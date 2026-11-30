@@ -108,6 +108,10 @@ See [MVP Task Progress Reporting](../docs/decisions/mvp-task-progress-reporting.
 
 ## MVP workflow dependency contract
 
+- Workers execute only tasks that passed Orchestrator publish-time definition validation and per-attempt runtime validation.
+- Workers still validate their claimed assignment and local execution prerequisites immediately before starting; never assume scheduler validation guarantees local device or input readiness.
+- Report structured capability/version mismatch, missing input/artifact, integrity, or runtime prerequisite failures through the Worker Gateway/API. Do not silently alter the task contract or downgrade required capabilities.
+
 - Workers execute only tasks made eligible and successfully claimed through the Worker Gateway/API; they do not evaluate or mutate the global workflow graph.
 - Consume upstream inputs through declared durable artifact references and contracts, never machine-specific paths.
 - Produce outputs to attempt-scoped locations and promote only validated artifacts. Intermediate, partial, failed, or cancelled outputs do not satisfy downstream dependencies.
