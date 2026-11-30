@@ -38,6 +38,8 @@ Editorial definitions and content-development assets belong in `udienz/video-edi
 
 16. **Priority-based scheduling with anti-starvation:** the Orchestrator orders eligible waiting tasks by priority and aging, without bypassing capability/resource gates or preempting running MVP tasks. See [MVP Task Priority and Fairness](docs/decisions/mvp-task-priority-fairness.md).
 
+17. **Cancel-only task control for MVP:** the owner can cancel queued or running tasks; running cancellation is cooperative and durable, and pause/resume is deferred. See [MVP Task Cancellation](docs/decisions/mvp-task-cancellation.md).
+
 ## Repository map
 
 - `apps/`: user-facing applications
