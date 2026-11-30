@@ -11,3 +11,11 @@ Deployment and operations assets. Keep secrets external and document network exp
 - Do not create public WAN port-forwarding rules to the dashboard or API origin.
 - Authentication is required on both paths through the existing authentik service. LAN membership alone is not authorization. Remote access additionally passes Cloudflare Access; the app's own OIDC session remains required.
 - See [MVP Identity and Access Model](../docs/decisions/mvp-identity-access-model.md) and [udienz/auth](https://github.com/udienz/auth).
+
+## Artifact storage and backup
+
+- NAS is the durable shared repository for persisted production artifacts; local SSD is used for per-node workspace, cache, and scratch.
+- Google Drive is the off-site backup/archive destination, not a live render filesystem.
+- PostgreSQL stores operational metadata and artifact references, not media bytes.
+- Keep NAS services private to the trusted homelab network. Backups must be independently recoverable and restore-tested.
+- See [MVP Storage Model](../docs/decisions/mvp-storage-model.md).
