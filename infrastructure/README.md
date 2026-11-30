@@ -19,3 +19,11 @@ Deployment and operations assets. Keep secrets external and document network exp
 - PostgreSQL stores operational metadata and artifact references, not media bytes.
 - Keep NAS services private to the trusted homelab network. Backups must be independently recoverable and restore-tested.
 - See [MVP Storage Model](../docs/decisions/mvp-storage-model.md).
+
+## Task queue infrastructure
+
+- Run Redis as an internal-only service for the Dramatiq broker; do not expose it to the public internet.
+- Dramatiq workers consume dispatched tasks; PostgreSQL remains the authoritative task/workflow ledger.
+- Redis persistence is useful for broker recovery but does not replace PostgreSQL-backed reconciliation and task recovery.
+- Keep broker credentials and connection settings in deployment secrets/configuration, never in Git.
+- See [MVP Job Queue and Task Dispatch](../docs/decisions/mvp-job-queue.md).
