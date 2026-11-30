@@ -14,4 +14,4 @@ Decision records with proposed/accepted/rejected/superseded status, context, con
 - [MVP Task Cancellation](mvp-task-cancellation.md) — accepted cancel-only task control for MVP; pause/resume deferred.
 - [MVP Task Timeout Policy](mvp-task-timeout-policy.md) — accepted task-class-specific execution timeouts, benchmark-tuned; exact values deferred.
 - [MVP Task Progress Reporting](mvp-task-progress-reporting.md) — accepted hybrid reporting: phase-based baseline, optional trustworthy percentage, heartbeat, and status.
-- [MVP Task Dependency and Workflow](mvp-task-dependency-workflow.md) — accepted database-first versioned DAG workflows with canonical JSONB definitions and derived relational node/edge projections; independent tasks may run in parallel.
+- [MVP Task Dependency and Workflow](mvp-task-dependency-workflow.md) — accepted database-first versioned DAG workflows with canonical JSONB definitions and derived relational node/edge projections; strict validation before publish and runtime checks before dispatch.
