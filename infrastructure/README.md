@@ -110,3 +110,13 @@ Deployment and operations assets. Keep secrets external and document network exp
 - Rate-limit or summarize progress history rather than retaining unbounded high-frequency events.
 - Expose stale heartbeat/reporting separately from lack of measurable progress.
 - See [MVP Task Progress Reporting](../docs/decisions/mvp-task-progress-reporting.md).
+
+## Task dependency and workflow model
+
+- Persist versioned workflow definitions, task instances, dependency edges, and dependency outcomes in PostgreSQL.
+- Use validated acyclic DAGs. The Orchestrator determines dependency readiness and owns workflow state transitions.
+- Independent ready tasks may run concurrently, subject to priority, worker capability, health, concurrency, and resource-admission policies.
+- Downstream tasks consume validated durable artifact references; local cache is not the dependency source of truth.
+- Failed, HOLD, or cancelled prerequisites must not be treated as successful dependencies. Do not dispatch blocked descendants.
+- MVP uses static DAGs; conditional routing, loops, runtime graph mutation, dynamic fan-out, and sub-workflows are deferred.
+- See [MVP Task Dependency and Workflow](../docs/decisions/mvp-task-dependency-workflow.md).
