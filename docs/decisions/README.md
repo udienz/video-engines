@@ -7,3 +7,4 @@ Decision records with proposed/accepted/rejected/superseded status, context, con
 - [MVP Job Queue and Task Dispatch](mvp-job-queue.md) — accepted Dramatiq + Redis dispatch with PostgreSQL as the authoritative task ledger.
 - [MVP Worker Runtime](mvp-worker-runtime.md) — accepted controlled hybrid runtime: Docker default, iGPU device passthrough for selected containers, native only by exception.
 - [MVP Worker Scheduling](mvp-worker-scheduling.md) — accepted capability-based task-to-worker selection.
+- [MVP Resource Management](mvp-resource-management.md) — accepted hybrid policy combining hard concurrency limits with dynamic resource-aware admission.
