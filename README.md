@@ -28,7 +28,7 @@ Editorial definitions and content-development assets belong in `udienz/video-edi
 7. **Human approval:** publishing requires the configured human approval gate.
 8. **Local-first, extensible storage:** local storage can be primary; Google Drive can serve as a backup/archive provider. Do not render directly on a cloud-mounted drive.
 9. **Platform-neutral core:** duration, aspect ratio, codec, and destination are job/deliverable parameters, not global engine assumptions.
-10. **Single-user MVP, multi-user-ready boundary:** start with one authenticated project-owner account through Cloudflare Access Free + Google OIDC. Keep identity/authentication boundaries extensible, but defer user administration, RBAC, invitations, per-channel ownership, delegation, and approval hierarchy until a confirmed need. See [MVP Identity and Access Model](docs/decisions/mvp-identity-access-model.md).
+10. **Single-user MVP, multi-user-ready boundary:** one project-owner account; direct LAN access with mandatory authentication, and remote access through Cloudflare Access Free + Google OIDC. LAN access is restricted by firewall to the trusted subnet/VLAN and is not treated as authentication. Defer user administration, RBAC, invitations, per-channel ownership, delegation, and approval hierarchy. See [MVP Identity and Access Model](docs/decisions/mvp-identity-access-model.md).
 
 ## Repository map
 
