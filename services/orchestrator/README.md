@@ -24,7 +24,9 @@ Telemetry can reduce admission below configured limits but cannot override them.
 
 The Orchestrator owns failure classification, lease expiry, fencing/generation changes, retry budgets, checkpoint selection, and recovery state transitions in PostgreSQL. When a worker disappears or a lease expires, invalidate the old generation before reassigning work and reject late results from the stale worker.
 
-Retry eligible transient failures automatically within the bounded task-class policy. Resume only from a durable, validated checkpoint supported by the execution adapter; otherwise restart from durable inputs. Re-enter normal capability scheduling and resource admission for every recovery attempt. Permanent validation/policy/capability failures are not blindly retried. Exhausted retries become visible for operator review.
+Retry eligible transient failures automatically within the bounded task-class policy. Resume only from a durable, validated checkpoint supported by the execution adapter; otherwise restart from durable inputs. Re-enter normal capability scheduling and resource admission for every recovery attempt. Permanent validation, policy, or unsupported-capability failures are not blindly retried.
+
+Fatal failures, unsafe unknown failures, repeated systemic failures, and exhausted retry budgets transition the task to `HOLD`. HOLD requires human review and an explicit resume/retry-after-correction or cancel action.
 
 Redis/Dramatiq messages remain transient dispatch signals; PostgreSQL-backed reconciliation must be able to redispatch eligible recovery attempts after broker or node interruption.
 
