@@ -79,3 +79,15 @@ The Orchestrator remains authoritative for lifecycle state, timeout, cancellatio
 Persist the latest progress snapshot and relevant timestamps in PostgreSQL. Progress history may be rate-limited or summarized. Distinguish queue wait, staging, active execution, finalization, retry backoff, cancellation, and terminal outcomes where applicable.
 
 See [MVP Task Progress Reporting](../../docs/decisions/mvp-task-progress-reporting.md).
+
+## MVP task dependency and workflow
+
+Represent each workflow instance as a versioned directed acyclic graph (DAG) of task instances and explicit dependency edges. Validate the graph before execution; reject cycles, missing task references, and unsupported dependency definitions. The Orchestrator owns dependency evaluation and persists workflow/task state in PostgreSQL.
+
+A task becomes dependency-ready only when every required predecessor satisfies its explicit successful completion condition. Independent ready tasks may execute concurrently, but must still pass priority/anti-starvation, capability, health/lease, hard concurrency, and dynamic resource-admission checks. Join tasks wait for all required predecessor conditions.
+
+Failed or HOLD prerequisites block dependent tasks until successfully recovered. Cancellation is not success and must not silently release downstream tasks. Only validated, promoted artifact references satisfy downstream input dependencies. Dramatiq/Redis remains dispatch infrastructure, not workflow state.
+
+MVP supports static validated DAGs; conditional branches, loops, dynamic graph mutation/fan-out, sub-workflows, and workflow-wide cancellation semantics are deferred.
+
+See [MVP Task Dependency and Workflow](../../docs/decisions/mvp-task-dependency-workflow.md).
