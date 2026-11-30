@@ -57,6 +57,15 @@ The workflow graph defines dependency order; it does not itself guarantee parall
 - A workflow may contain sequential chains, parallel branches, and join points within the same DAG.
 - Task retries reuse the workflow dependency model and do not create implicit duplicate downstream tasks.
 
+## Workflow definition schema evolution
+
+- **Automatic schema migration:** when a stored definition uses an older supported schema version, the Orchestrator's migration layer automatically applies a deterministic, ordered migration chain to produce the current normalized representation before strict validation, projection rebuild, workflow-instance materialization, or execution.
+- Never overwrite or mutate the original canonical JSONB document of a published definition. Preserve its original `schema_version`, immutable definition-version identity, and checksum. The migrated/normalized representation is derived data and may be cached or persisted separately with its source version and target schema version.
+- Every migration step must be versioned, deterministic, testable, and idempotent. Record the migration-chain/version identity and source/target schema versions so the normalized result can be reproduced and audited.
+- If a migration is missing, ambiguous, lossy, or fails validation, stop processing that definition and surface a structured error; do not guess, silently drop fields, or partially migrate it. Do not dispatch tasks from an invalid migrated representation.
+- Workflow instances continue to pin the original immutable definition version. Their effective normalized representation must be reproducible from that version and the recorded migration-chain version; migration does not silently create a new published definition version or change the active-version pointer.
+- Retain migration code/compatibility metadata for as long as any protected workflow definition or workflow instance may need it for execution, rollback, audit, or recovery. Database backup/restore must include the migration metadata required to reproduce normalized definitions.
+
 ## Workflow definition versioning
 
 - Store the canonical workflow definition and its version metadata in PostgreSQL; do not make a checked-in YAML/JSON file the runtime authority.
@@ -90,7 +99,7 @@ The workflow graph defines dependency order; it does not itself guarantee parall
 
 ## Deferred
 
-- Exact PostgreSQL table/column/index design, JSONB schema evolution and compatibility policy, projection rebuild implementation, and migration tooling.
+- Exact PostgreSQL table/column/index design, supported migration-chain range, normalized-representation cache format, projection rebuild implementation, and migration tooling details.
 - Definition authoring UX, draft collaboration, manual activation/default-version selection, detailed rollback UX, rollback eligibility rules for schema/runtime compatibility, retention-period values, archival storage/format, cleanup scheduling, and deletion authorization.
 - Exact dependency edge types and success predicates beyond the MVP default.
 - Conditional routing, runtime graph mutation, loops, dynamic fan-out, and sub-workflows.
