@@ -82,7 +82,9 @@ See [MVP Task Progress Reporting](../../docs/decisions/mvp-task-progress-reporti
 
 ## MVP task dependency and workflow
 
-Store canonical workflow definitions and immutable versions in PostgreSQL. Validate draft definitions before publication; only published versions can start new workflow instances. Never edit a published version in place: create a new version instead. Each workflow instance pins the exact definition version from which its task instances and dependency edges were materialized. PostgreSQL is authoritative for definition versions, publication state, workflow instances, and execution state; Git files are not the runtime source of truth.
+Store each canonical workflow definition as a schema-versioned JSONB document in PostgreSQL, with relational projections for graph nodes and dependency edges used by queries and scheduling. JSONB is authoritative; projections are derived, transactionally maintained, and rebuildable, never independently edited. Validate draft definitions before publication; publish the canonical version and its projections atomically. Only published versions can start new workflow instances. Never edit a published version in place: create a new version instead. Each workflow instance pins the exact definition version from which its task instances and dependency edges were materialized. PostgreSQL is authoritative for definition versions, publication state, workflow instances, and execution state; Git files are not the runtime source of truth.
+
+The Orchestrator must be able to detect projection drift and rebuild relational projections deterministically from the canonical JSONB definition. A missing or inconsistent projection must not cause the system to silently execute a graph different from the canonical version.
 
 Represent each workflow instance as a versioned directed acyclic graph (DAG) of task instances and explicit dependency edges. Reject cycles, missing task references, and unsupported dependency definitions before publication. The Orchestrator owns dependency evaluation and persists workflow/task state in PostgreSQL.
 
