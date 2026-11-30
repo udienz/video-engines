@@ -14,4 +14,10 @@ Workers claim and validate assignments through the Worker Gateway/API. Dramatiq 
 
 Capability-based selection does not require a separate Redis queue for every capability. Queue topology and worker selection/fairness algorithms remain deferred.
 
-See [MVP Worker Scheduling](../../docs/decisions/mvp-worker-scheduling.md).
+## MVP resource admission
+
+The Orchestrator must enforce hard per-worker concurrency limits and consider fresh resource observations before assigning work. Admission requires a compatible capability, healthy worker, available hard concurrency slot, and sufficient reported CPU, effective memory, accelerator/device, and scratch capacity where the task declares those requirements.
+
+Telemetry can reduce admission below configured limits but cannot override them. Workers also enforce local concurrency immediately before execution. If required telemetry is stale or unavailable, resource-sensitive work is not assigned. If no eligible worker exists, keep the task pending/retryable with a clear reason.
+
+See [MVP Resource Management](../../docs/decisions/mvp-resource-management.md).
