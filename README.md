@@ -31,6 +31,7 @@ Editorial definitions and content-development assets belong in `udienz/video-edi
 10. **Platform-neutral core:** duration, aspect ratio, codec, and destination are job/deliverable parameters, not global engine assumptions.
 11. **Single-user MVP, multi-user-ready boundary:** one project-owner account authenticated by the existing [`udienz/auth`](https://github.com/udienz/auth) authentik OIDC service. The application uses authentik OIDC on LAN and remote paths; remote access adds Cloudflare Access Free using the same authentik identity provider. LAN is firewall-restricted and is not treated as authentication. Defer user administration, RBAC, invitations, per-channel ownership, delegation, and approval hierarchy. See [MVP Identity and Access Model](docs/decisions/mvp-identity-access-model.md).
 12. **Controlled hybrid worker runtime:** Docker Compose is the MVP default for Control Plane and workers. iGPU-capable workers stay containerized with narrowly scoped device passthrough; native host workers are exceptions only for demonstrated compatibility needs. See [MVP Worker Runtime](docs/decisions/mvp-worker-runtime.md).
+13. **Capability-based worker scheduling:** tasks declare required capabilities and workers advertise validated capabilities and capacity. The Orchestrator assigns work only to eligible workers; capability scheduling does not prescribe a fixed Redis queue topology. See [MVP Worker Scheduling](docs/decisions/mvp-worker-scheduling.md).
 
 ## Repository map
 
