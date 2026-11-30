@@ -72,3 +72,14 @@ See [MVP Worker Selection Algorithm](../docs/decisions/mvp-worker-selection-algo
 - Preserve original priority and expose effective priority/dispatch reason for audit. Exact priority levels and aging parameters are deferred.
 
 See [MVP Task Priority and Fairness](../docs/decisions/mvp-task-priority-fairness.md).
+
+## MVP task cancellation
+
+- Workers receive cancellation requests through the Worker Gateway/API; they do not mutate authoritative workflow state.
+- Running handlers cooperate by checking for cancellation at defined safe points and stopping only the processes they own for that task.
+- Report acknowledgement and the actual stop outcome; do not claim cancellation is complete merely because a signal was received.
+- Write to attempt-scoped temporary locations. Partial outputs from cancelled attempts must never be promoted as final artifacts.
+- Reject late results from cancelled/stale generations. Resource slots and leases are released only when execution is stopped or safely fenced.
+- Cancellation is not a retry condition. MVP workers do not expose pause/resume.
+
+See [MVP Task Cancellation](../docs/decisions/mvp-task-cancellation.md).
