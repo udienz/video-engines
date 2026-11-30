@@ -5,3 +5,4 @@ Decision records with proposed/accepted/rejected/superseded status, context, con
 - [MVP Identity and Access Model](mvp-identity-access-model.md) — accepted single-user MVP with an extensible boundary for future multi-user support.
 - [MVP Storage Model](mvp-storage-model.md) — accepted hybrid storage: NAS durable artifact store, local SSD workspace/scratch, Google Drive off-site backup.
 - [MVP Job Queue and Task Dispatch](mvp-job-queue.md) — accepted Dramatiq + Redis dispatch with PostgreSQL as the authoritative task ledger.
+- [MVP Worker Runtime](mvp-worker-runtime.md) — accepted controlled hybrid runtime: Docker default, iGPU device passthrough for selected containers, native only by exception.
