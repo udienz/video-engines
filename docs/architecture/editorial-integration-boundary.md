@@ -40,7 +40,7 @@ The editorial decision workflow is documented in the [Automated Editorial Handof
 2. Claim-level evidence review, editorial quality assessment, and AntiSlop checks.
 3. A separate AI reviewer instance with isolated context when material reviewer disagreement is detected; a different provider/model is optional, not required.
 4. An editorial quality score of at least 85/100, in addition to every hard gate.
-5. Mandatory human review before handoff for substantive religious content: a knowledgeable subject-matter reviewer assesses the relevant religious context and sources, then the brand/channel owner records final approval. The reviewer need not belong to the religion being discussed. Other configured high-risk categories follow their own designated approval authority.
+5. Mandatory human review before handoff for substantive religious content: a knowledgeable subject-matter reviewer assesses the relevant religious context and sources, then the single explicitly designated owner for that channel records final approval. The reviewer need not belong to the religion being discussed. Other managers/operators may assist but cannot provide final approval unless formally designated as that channel's owner. Any owner reassignment or time-bounded delegation must be explicit, scoped, and auditable. Other configured high-risk categories follow their own designated approval authority.
 6. Policy evaluation producing AUTO_ACCEPT, HOLD, or REJECT.
 7. A durable decision record bound to package_id, package_revision, contract version, policy version, and rubric version.
 
@@ -70,7 +70,7 @@ Editorial handoff approval is distinct from Video Engines production QC and publ
 ## Audit and security requirements
 
 - Preserve immutable reviewer reports and decision records, including policy version and reason codes.
-- For religious content, retain the subject-matter reviewer's identity, relevant expertise/context, findings, and recommendation, plus the brand/channel owner's final decision, identity, timestamp, and rationale.
+- For religious content, retain the subject-matter reviewer's identity, relevant expertise/context, findings, and recommendation, plus the designated channel owner's identity/channel assignment, final decision, timestamp, and rationale. Retain any explicit delegation or reassignment reference and its scope/validity.
 - Record any human override or policy exception with actor, timestamp, reason, scope, and package revision.
 - Treat package content, reviewer output, prompts, URLs, and metadata as untrusted input.
 - Never execute embedded package scripts or commands.
