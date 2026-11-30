@@ -37,3 +37,11 @@ Deployment and operations assets. Keep secrets external and document network exp
 - Keep CPU fallback available where practical and report whether a task actually used hardware acceleration.
 - Native host workers are allowed only as documented exceptions when a demonstrated compatibility requirement cannot be met reliably in Docker.
 - See [MVP Worker Runtime](../docs/decisions/mvp-worker-runtime.md).
+
+## Worker scheduling
+
+- Tasks declare required capabilities and optional preferences; workers advertise validated capabilities, health/readiness, and available capacity.
+- The Orchestrator makes the authoritative eligibility and assignment decision; workers claim tasks through the Worker Gateway/API.
+- A worker missing any required capability is ineligible. CPU fallback is allowed only when the task explicitly permits it.
+- Do not assume capability scheduling requires one Redis queue per capability; queue topology remains a separate decision.
+- See [MVP Worker Scheduling](../docs/decisions/mvp-worker-scheduling.md).
