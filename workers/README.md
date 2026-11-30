@@ -5,3 +5,16 @@ Execution-plane components. Each worker declares supported operations, capabilit
 ## MVP execution contract
 
 Workers are invoked through Dramatiq + Redis but must claim and validate task eligibility through the Worker Gateway/API. Workers do not connect directly to PostgreSQL or Redis. Handlers must be idempotent and tolerate duplicate delivery, retries, worker restarts, and stale results; durable outputs are promoted through the Artifact Storage Manager. See [MVP Job Queue and Task Dispatch](../docs/decisions/mvp-job-queue.md).
+
+## MVP runtime policy
+
+- Docker is the default runtime for all workers; Docker Compose is the MVP deployment mechanism.
+- CPU-oriented workers run in containers with resource limits and concurrency configured by deployment policy.
+- Workers requiring Intel iGPU acceleration also run in containers, with only the necessary host device node(s) and permissions passed through.
+- Prefer narrowly scoped access to the required `/dev/dri` render node; do not use privileged containers or expose the entire host `/dev` tree as a shortcut.
+- Validate host drivers, device permissions, container userspace libraries, codec/profile support, and workload-specific acceleration before enabling an iGPU capability.
+- Remotion/Chromium and FFmpeg acceleration are distinct capabilities; do not assume that device visibility accelerates every stage.
+- Native host workers are an exception for a demonstrated compatibility requirement. Document the reason and preserve the same Worker Gateway, task, artifact, and health contracts.
+- Worker capability/health reporting must make CPU fallback distinguishable from actual hardware-accelerated execution.
+
+See [MVP Worker Runtime](../docs/decisions/mvp-worker-runtime.md).
