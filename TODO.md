@@ -4,7 +4,7 @@ This file tracks decisions and design questions that are still open. Accepted de
 
 ## Workflow definition and instance lifecycle
 
-- [ ] **Workflow Instance Migration:** decide whether running workflow instances remain pinned to their original immutable definition, can be migrated manually, or migrate automatically. This is the next pending decision.
+- [x] **Workflow Instance Migration — decided: immutable pinning for MVP.** Each instance remains pinned to its exact definition version for its entire lifecycle; publishing/reactivating versions affects new instances only. Manual and automatic instance migration are out of MVP. See `docs/decisions/mvp-task-dependency-workflow.md`.
 - [ ] **Rollback eligibility:** define compatibility checks and safeguards before reactivating an older definition (for example, supported schema/migrator availability and current runtime compatibility).
 - [ ] **Retention policy parameters:** choose the retention period for unreferenced versions, archival format/location, cleanup cadence, and deletion authorization. Reference-based protection is already accepted.
 - [ ] **Schema migration support window:** define which historical schema versions remain automatically migratable and how unsupported versions are handled operationally.
@@ -33,3 +33,4 @@ This file tracks decisions and design questions that are still open. Accepted de
 - Owner rollback reactivates a previously published immutable version for new instances only.
 - Reference-based retention protects versions required by workflow instances, rollback, audit, and recovery.
 - Older supported definition schemas are automatically migrated through deterministic, versioned migrations without modifying the original immutable payload.
+- Workflow instances remain immutably pinned to their creation-time definition version; no manual or automatic instance migration in MVP.
