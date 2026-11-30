@@ -114,7 +114,7 @@ Deployment and operations assets. Keep secrets external and document network exp
 ## Task dependency and workflow model
 
 - Persist each immutable canonical workflow definition as JSONB in PostgreSQL, with derived relational projections for nodes and dependency edges to support queries and scheduling. Keep projections rebuildable from JSONB and never independently editable. Publish the definition and projections atomically; new workflow instances pin a published version, and published versions are never edited in place. Include canonical definitions, version metadata, and projection-recovery capability in database backup/restore planning. Git files are not the runtime source of truth.
-- Use validated acyclic DAGs. The Orchestrator determines dependency readiness and owns workflow state transitions.
+- Use validated acyclic DAGs. Strictly validate complete graph structure and static task/input/output contracts before publication; reject the entire version if any check fails. Revalidate dynamic worker capability/version, runtime compatibility, health, resource admission, and storage/artifact availability before each dispatch. The Orchestrator owns both validation stages, dependency readiness, and workflow state transitions.
 - Independent ready tasks may run concurrently, subject to priority, worker capability, health, concurrency, and resource-admission policies.
 - Downstream tasks consume validated durable artifact references; local cache is not the dependency source of truth.
 - Failed, HOLD, or cancelled prerequisites must not be treated as successful dependencies. Do not dispatch blocked descendants.
