@@ -82,7 +82,9 @@ See [MVP Task Progress Reporting](../../docs/decisions/mvp-task-progress-reporti
 
 ## MVP task dependency and workflow
 
-Represent each workflow instance as a versioned directed acyclic graph (DAG) of task instances and explicit dependency edges. Validate the graph before execution; reject cycles, missing task references, and unsupported dependency definitions. The Orchestrator owns dependency evaluation and persists workflow/task state in PostgreSQL.
+Store canonical workflow definitions and immutable versions in PostgreSQL. Validate draft definitions before publication; only published versions can start new workflow instances. Never edit a published version in place: create a new version instead. Each workflow instance pins the exact definition version from which its task instances and dependency edges were materialized. PostgreSQL is authoritative for definition versions, publication state, workflow instances, and execution state; Git files are not the runtime source of truth.
+
+Represent each workflow instance as a versioned directed acyclic graph (DAG) of task instances and explicit dependency edges. Reject cycles, missing task references, and unsupported dependency definitions before publication. The Orchestrator owns dependency evaluation and persists workflow/task state in PostgreSQL.
 
 A task becomes dependency-ready only when every required predecessor satisfies its explicit successful completion condition. Independent ready tasks may execute concurrently, but must still pass priority/anti-starvation, capability, health/lease, hard concurrency, and dynamic resource-admission checks. Join tasks wait for all required predecessor conditions.
 
