@@ -100,3 +100,13 @@ Deployment and operations assets. Keep secrets external and document network exp
 - Record timeout policy version, execution start/deadline, elapsed time, task class, worker, and termination outcome in operational state/diagnostics.
 - Do not treat timeout as an unconditional retry or promote partial outputs from timed-out attempts.
 - See [MVP Task Timeout Policy](../docs/decisions/mvp-task-timeout-policy.md).
+
+## Task progress and heartbeat reporting
+
+- Treat PostgreSQL as the source of truth for task lifecycle state and the latest accepted progress snapshot.
+- Use phase/status as the baseline; show numeric progress only when the worker adapter provides a trustworthy signal.
+- Keep heartbeat/lease liveness separate from progress. A task can be alive without percentage movement; progress events do not substitute for heartbeat renewal.
+- Authenticate worker updates and bind them to the active task attempt/generation; reject stale-generation updates.
+- Rate-limit or summarize progress history rather than retaining unbounded high-frequency events.
+- Expose stale heartbeat/reporting separately from lack of measurable progress.
+- See [MVP Task Progress Reporting](../docs/decisions/mvp-task-progress-reporting.md).
