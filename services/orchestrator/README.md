@@ -20,4 +20,12 @@ The Orchestrator must enforce hard per-worker concurrency limits and consider fr
 
 Telemetry can reduce admission below configured limits but cannot override them. Workers also enforce local concurrency immediately before execution. If required telemetry is stale or unavailable, resource-sensitive work is not assigned. If no eligible worker exists, keep the task pending/retryable with a clear reason.
 
-See [MVP Resource Management](../../docs/decisions/mvp-resource-management.md).
+## MVP failure recovery
+
+The Orchestrator owns failure classification, lease expiry, fencing/generation changes, retry budgets, checkpoint selection, and recovery state transitions in PostgreSQL. When a worker disappears or a lease expires, invalidate the old generation before reassigning work and reject late results from the stale worker.
+
+Retry eligible transient failures automatically within the bounded task-class policy. Resume only from a durable, validated checkpoint supported by the execution adapter; otherwise restart from durable inputs. Re-enter normal capability scheduling and resource admission for every recovery attempt. Permanent validation/policy/capability failures are not blindly retried. Exhausted retries become visible for operator review.
+
+Redis/Dramatiq messages remain transient dispatch signals; PostgreSQL-backed reconciliation must be able to redispatch eligible recovery attempts after broker or node interruption.
+
+See [MVP Worker Failure and Recovery](../../docs/decisions/mvp-worker-failure-recovery.md).
