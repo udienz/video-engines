@@ -113,7 +113,7 @@ Deployment and operations assets. Keep secrets external and document network exp
 
 ## Task dependency and workflow model
 
-- Persist versioned workflow definitions, task instances, dependency edges, and dependency outcomes in PostgreSQL.
+- Persist canonical workflow definitions, immutable version metadata, publication state, task instances, dependency edges, and dependency outcomes in PostgreSQL. New workflow instances pin a published definition version; published versions are never edited in place. Include definitions and version metadata in database backups. Git files are not the runtime source of truth.
 - Use validated acyclic DAGs. The Orchestrator determines dependency readiness and owns workflow state transitions.
 - Independent ready tasks may run concurrently, subject to priority, worker capability, health, concurrency, and resource-admission policies.
 - Downstream tasks consume validated durable artifact references; local cache is not the dependency source of truth.
