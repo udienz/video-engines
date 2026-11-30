@@ -35,16 +35,18 @@ These are deliverable/job parameters.
 
 The proposed default is the Balanced policy defined in Video Editorial. Editorial handoff can be automatic; a per-package human approval is not mandatory when the policy evaluator has returned AUTO_ACCEPT for the exact immutable package revision.
 
-The editorial decision workflow includes:
+The editorial decision workflow is documented in the [Automated Editorial Handoff Workflow](https://github.com/udienz/video-editorial/blob/main/docs/architecture/automated-editorial-handoff-workflow.md) and includes:
 1. Topic discovery and initial assessment, which do not by themselves authorize handoff.
 2. Claim-level evidence review, editorial quality assessment, and AntiSlop checks.
-3. Independent second review when material reviewer disagreement is detected.
-4. Policy evaluation producing AUTO_ACCEPT, HOLD, or REJECT.
-5. A durable decision record bound to package_id, package_revision, contract version, and policy version.
+3. A separate AI reviewer instance with isolated context when material reviewer disagreement is detected; a different provider/model is optional, not required.
+4. An editorial quality score of at least 85/100, in addition to every hard gate.
+5. Mandatory human review before handoff for substantive religious content and any other configured high-risk category.
+6. Policy evaluation producing AUTO_ACCEPT, HOLD, or REJECT.
+7. A durable decision record bound to package_id, package_revision, contract version, policy version, and rubric version.
 
 Only AUTO_ACCEPT or an explicitly recorded authorized override may issue APPROVED_FOR_HANDOFF for that exact package revision. HOLD and REJECT are never eligible for intake. A material package change requires a new immutable revision and new evaluation.
 
-Reviewer agreement is not proof of factual correctness. Factual claims must be decided from traceable evidence, not majority vote. If a material factual disagreement remains unresolved after the independent second review, the package stays on HOLD.
+Reviewer agreement is not proof of factual correctness. Factual claims must be decided from traceable evidence, not majority vote. If a material factual disagreement remains unresolved after the independent second review, the package stays on HOLD. An editorial score of 85 or above does not override failed hard gates or mandatory human review.
 
 ## Expected intake behavior
 
