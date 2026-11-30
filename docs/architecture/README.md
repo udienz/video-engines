@@ -9,4 +9,4 @@ Control Plane/Execution Plane, service boundaries, worker communication, artifac
 - [MVP Worker Runtime](../decisions/mvp-worker-runtime.md) — Docker Compose by default; containerized iGPU workers use scoped device passthrough, with native workers reserved for documented exceptions.
 - [MVP Worker Scheduling](../decisions/mvp-worker-scheduling.md) — Orchestrator selects eligible workers using task requirements and validated worker capabilities.
 - [MVP Resource Management](../decisions/mvp-resource-management.md) — hard worker concurrency limits combined with dynamic resource-aware admission.
-- [MVP Worker Failure and Recovery](../decisions/mvp-worker-failure-recovery.md) — automatic bounded retries, checkpoint/resume where supported, and safe restart otherwise.
+- [MVP Worker Failure and Recovery](../decisions/mvp-worker-failure-recovery.md) — bounded automatic retries, checkpoint/resume only when safe, otherwise restart; exhausted or fatal failures enter HOLD for human review.
