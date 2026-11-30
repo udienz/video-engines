@@ -51,3 +51,11 @@ Priority affects waiting-task order only; it never overrides workflow/dependency
 MVP priority is non-preemptive: a higher-priority task does not interrupt a running render/TTS task. Record original/effective priority and dispatch rationale. Exact levels, aging formula, tie-breakers, and Dramatiq queue topology remain deferred.
 
 See [MVP Task Priority and Fairness](../../docs/decisions/mvp-task-priority-fairness.md).
+
+## MVP task cancellation
+
+The project owner can cancel queued or running tasks. A task not yet started becomes `CANCELLED` and must no longer be dispatched. A running task first becomes `CANCEL_REQUESTED`; persist the request in PostgreSQL and signal the worker through the Worker Gateway/API. Transition to `CANCELLED` only after worker confirmation or after recovery/fencing establishes that the old execution cannot continue or publish results.
+
+Cancellation is idempotent and is not an automatic retry condition. Resolve completion/cancellation races without overwriting a validated completed artifact. Keep cancellation requests durable across worker/network interruption; do not claim success merely because a signal was sent. Pause/resume and preemption are out of scope for MVP.
+
+See [MVP Task Cancellation](../../docs/decisions/mvp-task-cancellation.md).
