@@ -16,11 +16,14 @@ For the MVP:
 
 - One user account is provisioned for the project owner.
 - The project owner is the sole human operator and final owner approver.
-- **Cloudflare Access Free** is the external access gateway for the dashboard and other protected web applications.
+- **LAN access is direct**: clients on the trusted homelab LAN reach the dashboard through its internal address, without traversing Cloudflare Access.
+- **Remote access uses Cloudflare Access Free** as the external access gateway for the dashboard and other protected web applications.
 - **Google OIDC** is the selected identity provider for Cloudflare Access. A Google account is used to authenticate the single project owner; Google Workspace is not required.
 - The current Cloudflare Access Free offer is $0 for up to 50 users, so the single-user MVP is within the published allowance. Recheck current plan limits before adding users or relying on additional Zero Trust features.
-- The application origin must not be publicly reachable around Cloudflare Access. Prefer Cloudflare Tunnel and restrict direct origin access.
-- The API must establish the authenticated principal only from a trusted Cloudflare Access assertion. Validate the Access JWT (signature, issuer, audience, expiry) at the trusted ingress/API boundary; do not trust a client-supplied identity header or email value by itself.
+- The dashboard must not be exposed through public port forwarding. Remote traffic enters through Cloudflare Tunnel and Cloudflare Access; the origin must not be publicly reachable around that path.
+- LAN access is allowed only from the explicitly trusted internal subnet/VLAN through firewall rules. Do not interpret being on the LAN as proof of user identity.
+- **Authentication remains mandatory on both paths.** Remote requests must be authenticated by Cloudflare Access; the API/ingress validates the Access JWT (signature, issuer, audience, expiry). Direct LAN requests must also authenticate the project owner before accessing protected application data or actions. The local authentication mechanism (for example, application-side Google OIDC or a trusted internal authentication gateway) remains a technical design item; do not enable unauthenticated LAN access as a shortcut.
+- Do not trust arbitrary client-supplied identity headers or email values. Identity headers may be accepted only when inserted by a trusted proxy after validation and when direct clients cannot spoof/bypass that proxy.
 - The application/API should treat the authenticated user as an identity/principal rather than hard-coding business logic around a person's name or email.
 - Keep authentication and authorization responsibilities behind clear application boundaries so future expansion does not require redesigning unrelated domains.
 
@@ -32,6 +35,15 @@ Do not build the following in the MVP:
 - Per-channel owner assignment
 - Delegation, owner reassignment, or approval hierarchy
 - Multi-user collaboration features
+
+## Network access paths
+
+| Path | Route | Authentication | Network control |
+|---|---|---|---|
+| Trusted LAN | Direct to internal dashboard address | Mandatory; local auth mechanism is a pre-deployment design item | Firewall allowlist to the designated trusted LAN/VLAN |
+| Remote | Cloudflare Tunnel → Cloudflare Access → application | Google OIDC through Cloudflare Access; validate Access JWT | No public origin exposure; no direct WAN port forwarding |
+
+The LAN bypass is a routing choice, not an authentication bypass. Do not enable the direct LAN route until its authentication mechanism and trusted subnet/VLAN are documented and tested.
 
 ## Cost and plan assumptions
 
@@ -46,7 +58,7 @@ Future multi-user support requires a separate design decision covering, at minim
 ## Consequences
 
 - MVP authentication and operations remain simple and use the selected Cloudflare Access Free + Google OIDC path.
-- Cloudflare Access is the perimeter authentication gate; a second application login screen is not required for the MVP.
+- Cloudflare Access is the remote perimeter authentication gate. The LAN-direct path requires its own authenticated identity boundary; whether that is application-side Google OIDC or a trusted internal authentication gateway must be resolved before enabling the LAN bypass. Reuse the same Google identity where practical, but do not assume Cloudflare Access assertions exist on direct LAN requests.
 - The project owner is the only approver for owner-level decisions during the MVP.
 - Religious-content review still requires both a knowledgeable subject-matter reviewer and final approval by the project owner.
 - Multi-user ownership and channel-level approval configuration are explicitly deferred.
