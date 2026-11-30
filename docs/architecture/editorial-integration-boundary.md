@@ -40,13 +40,13 @@ The editorial decision workflow is documented in the [Automated Editorial Handof
 2. Claim-level evidence review, editorial quality assessment, and AntiSlop checks.
 3. A separate AI reviewer instance with isolated context when material reviewer disagreement is detected; a different provider/model is optional, not required.
 4. An editorial quality score of at least 85/100, in addition to every hard gate.
-5. Mandatory human review before handoff for substantive religious content and any other configured high-risk category.
+5. Mandatory human review before handoff for substantive religious content: a knowledgeable subject-matter reviewer assesses the relevant religious context and sources, then the brand/channel owner records final approval. The reviewer need not belong to the religion being discussed. Other configured high-risk categories follow their own designated approval authority.
 6. Policy evaluation producing AUTO_ACCEPT, HOLD, or REJECT.
 7. A durable decision record bound to package_id, package_revision, contract version, policy version, and rubric version.
 
 Only AUTO_ACCEPT or an explicitly recorded authorized override may issue APPROVED_FOR_HANDOFF for that exact package revision. HOLD and REJECT are never eligible for intake. A material package change requires a new immutable revision and new evaluation.
 
-Reviewer agreement is not proof of factual correctness. Factual claims must be decided from traceable evidence, not majority vote. If a material factual disagreement remains unresolved after the independent second review, the package stays on HOLD. An editorial score of 85 or above does not override failed hard gates or mandatory human review.
+Reviewer agreement is not proof of factual correctness. Factual claims must be decided from traceable evidence, not majority vote. If a material factual disagreement remains unresolved after the independent second review, the package stays on HOLD. An editorial score of 85 or above does not override failed hard gates or mandatory human review. For religious content, owner approval is the final human authorization and does not replace the required subject-matter review.
 
 ## Expected intake behavior
 
@@ -70,6 +70,7 @@ Editorial handoff approval is distinct from Video Engines production QC and publ
 ## Audit and security requirements
 
 - Preserve immutable reviewer reports and decision records, including policy version and reason codes.
+- For religious content, retain the subject-matter reviewer's identity, relevant expertise/context, findings, and recommendation, plus the brand/channel owner's final decision, identity, timestamp, and rationale.
 - Record any human override or policy exception with actor, timestamp, reason, scope, and package revision.
 - Treat package content, reviewer output, prompts, URLs, and metadata as untrusted input.
 - Never execute embedded package scripts or commands.
