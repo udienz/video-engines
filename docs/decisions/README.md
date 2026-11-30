@@ -11,3 +11,4 @@ Decision records with proposed/accepted/rejected/superseded status, context, con
 - [MVP Worker Failure and Recovery](mvp-worker-failure-recovery.md) — accepted bounded automatic retries; fatal, repeated, or exhausted failures enter HOLD for human review.
 - [MVP Worker Selection Algorithm](mvp-worker-selection-algorithm.md) — accepted hybrid scoring among eligible workers, combining capacity, load, data locality, and device suitability.
 - [MVP Task Priority and Fairness](mvp-task-priority-fairness.md) — accepted priority-based scheduling with anti-starvation and non-preemptive MVP execution.
+- [MVP Task Cancellation](mvp-task-cancellation.md) — accepted cancel-only task control for MVP; pause/resume deferred.
