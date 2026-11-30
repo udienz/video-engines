@@ -61,3 +61,14 @@ See [MVP Worker Failure and Recovery](../docs/decisions/mvp-worker-failure-recov
 - Record the selected worker, decisive ranking factors, and rejected-candidate reasons. Exact weights and tie-break rules remain deferred until workload benchmarking.
 
 See [MVP Worker Selection Algorithm](../docs/decisions/mvp-worker-selection-algorithm.md).
+
+## MVP task priority and fairness
+
+- Task priority is an Orchestrator-owned scheduling attribute; workers cannot raise their own priority.
+- The Orchestrator orders ready/eligible waiting tasks by effective priority with bounded aging or an equivalent anti-starvation mechanism.
+- Priority never bypasses capability, health, lease, hard concurrency, or resource-admission requirements.
+- Workers execute only successfully claimed tasks. They do not reorder the global task backlog or infer priority from Dramatiq delivery order.
+- MVP scheduling is non-preemptive: a higher-priority waiting task does not interrupt an active render or TTS task.
+- Preserve original priority and expose effective priority/dispatch reason for audit. Exact priority levels and aging parameters are deferred.
+
+See [MVP Task Priority and Fairness](../docs/decisions/mvp-task-priority-fairness.md).
