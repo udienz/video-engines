@@ -31,3 +31,13 @@ Fatal failures, unsafe unknown failures, repeated systemic failures, and exhaust
 Redis/Dramatiq messages remain transient dispatch signals; PostgreSQL-backed reconciliation must be able to redispatch eligible recovery attempts after broker or node interruption.
 
 See [MVP Worker Failure and Recovery](../../docs/decisions/mvp-worker-failure-recovery.md).
+
+## MVP worker selection
+
+After hard eligibility and resource-admission checks, the Orchestrator ranks eligible workers using hybrid scoring: resource headroom, current load, data locality, device suitability, and expected staging/transfer overhead where reliable. Scoring must never override required capabilities, hard concurrency limits, health/lease requirements, or task resource constraints.
+
+Local cache is only an optimization; validate artifact identity/version/integrity and fall back to staging the authoritative artifact from NAS. Record the selected worker and a concise placement explanation. Re-evaluate placement on every recovery attempt.
+
+Exact score weights, normalization, and tie-break policy remain deferred until representative workloads are benchmarked.
+
+See [MVP Worker Selection Algorithm](../../docs/decisions/mvp-worker-selection-algorithm.md).
