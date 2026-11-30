@@ -28,7 +28,9 @@ Use **Dramatiq with Redis as the message broker** for asynchronous task dispatch
 - Use task leases, heartbeat, expiry, and fencing/generation checks as defined by the worker execution architecture.
 - A stale or duplicate worker result must be rejected by the control plane.
 - Retry policy is task-class-aware, bounded, observable, and records attempt/failure metadata in PostgreSQL.
-- Distinguish transient failures from permanent validation, policy, or unsupported-capability failures.
+- Automatically retry eligible transient failures within the bounded task-class retry budget. Do not blindly retry permanent validation, policy, invalid-input, or unsupported-capability failures.
+- When a supported execution adapter provides a durable, integrity-checked, compatible checkpoint, recovery may resume from it. Otherwise, restart the task from durable inputs; checkpoint/resume is not assumed for every task class.
+- Retry attempts use attempt-scoped outputs and idempotent side effects. Only validated, complete artifacts may be promoted.
 - Do not use Redis queue state as the only recovery mechanism. A PostgreSQL-backed reconciliation process must find eligible, expired, or undispatched tasks and safely re-enqueue them.
 - Ensure the state-change-to-dispatch path is recoverable. A transactional outbox or equivalent durable dispatch-intent mechanism should be evaluated during implementation to avoid losing dispatch signals between a PostgreSQL commit and broker publication.
 
@@ -57,6 +59,7 @@ Use **Dramatiq with Redis as the message broker** for asynchronous task dispatch
 - Worker process/thread counts and concurrency limits
 - Retry/backoff values and poison-task handling thresholds
 - Transactional outbox schema and implementation details
+- Checkpoint schema, cadence, retention, and task-class support matrix
 - Whether any future task class needs a different broker or execution mechanism
 
 These are implementation and capacity-planning decisions, not reasons to replace Dramatiq for the MVP.
