@@ -34,6 +34,8 @@ Editorial definitions and content-development assets belong in `udienz/video-edi
 13. **Capability-based worker scheduling:** tasks declare required capabilities and workers advertise validated capabilities and capacity. The Orchestrator assigns work only to eligible workers; capability scheduling does not prescribe a fixed Redis queue topology. See [MVP Worker Scheduling](docs/decisions/mvp-worker-scheduling.md).
 14. **Hybrid resource management:** hard worker concurrency limits are combined with dynamic CPU, memory, and applicable accelerator/device telemetry. Telemetry can restrict admission but never override hard limits. See [MVP Resource Management](docs/decisions/mvp-resource-management.md).
 
+15. **Hybrid worker selection:** after hard capability and resource eligibility checks, the Orchestrator ranks eligible workers using resource headroom, current load, data locality, and device suitability. Scoring never overrides hard constraints. See [MVP Worker Selection Algorithm](docs/decisions/mvp-worker-selection-algorithm.md).
+
 ## Repository map
 
 - `apps/`: user-facing applications
