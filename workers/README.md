@@ -105,3 +105,13 @@ See [MVP Task Timeout Policy](../docs/decisions/mvp-task-timeout-policy.md).
 - Adapter support must be validated individually: FFmpeg, Remotion, and TTS may expose different levels of progress detail.
 
 See [MVP Task Progress Reporting](../docs/decisions/mvp-task-progress-reporting.md).
+
+## MVP workflow dependency contract
+
+- Workers execute only tasks made eligible and successfully claimed through the Worker Gateway/API; they do not evaluate or mutate the global workflow graph.
+- Consume upstream inputs through declared durable artifact references and contracts, never machine-specific paths.
+- Produce outputs to attempt-scoped locations and promote only validated artifacts. Intermediate, partial, failed, or cancelled outputs do not satisfy downstream dependencies.
+- Independent tasks may execute in parallel when the Orchestrator admits them; workers must not assume sequential workflow execution.
+- Report terminal success/failure accurately so the Orchestrator can evaluate dependent tasks. A cancellation is not a successful predecessor outcome.
+
+See [MVP Task Dependency and Workflow](../docs/decisions/mvp-task-dependency-workflow.md).
