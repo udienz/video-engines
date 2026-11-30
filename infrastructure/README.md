@@ -91,3 +91,12 @@ Deployment and operations assets. Keep secrets external and document network exp
 - Do not promote partial outputs from cancelled attempts. Do not release execution capacity until the worker has stopped or the old generation is safely fenced.
 - MVP supports cancel only; pause/resume and priority preemption are deferred.
 - See [MVP Task Cancellation](../docs/decisions/mvp-task-cancellation.md).
+
+## Task timeout policy
+
+- Configure maximum execution duration centrally by task class, with initial values established by representative workload benchmarks.
+- Keep execution timeout distinct from queue wait, retry backoff, heartbeat/lease expiry, and user-requested cancellation.
+- A timeout must trigger the durable cancel-only protocol; retain the request until termination is confirmed or recovery/fencing establishes that the old execution cannot publish.
+- Record timeout policy version, execution start/deadline, elapsed time, task class, worker, and termination outcome in operational state/diagnostics.
+- Do not treat timeout as an unconditional retry or promote partial outputs from timed-out attempts.
+- See [MVP Task Timeout Policy](../docs/decisions/mvp-task-timeout-policy.md).
