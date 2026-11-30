@@ -8,7 +8,7 @@
 
 Use a **DAG-based workflow** (directed acyclic graph). A workflow is a set of tasks connected by explicit dependency edges. Independent tasks may execute in parallel when worker capability, resource, priority, and concurrency policies permit.
 
-Workflow definitions are **database-first**: PostgreSQL stores the canonical, versioned definition as JSONB, alongside relational projections of nodes and dependency edges for efficient querying and scheduling. The JSONB document is authoritative; projections are derived, transactionally maintained, and rebuildable. A published version is immutable; changes create a new version rather than modifying a version already referenced by workflow instances. Each workflow instance pins the exact definition version it started from.
+Workflow definitions are **database-first**: PostgreSQL stores the canonical, versioned definition as JSONB, alongside relational projections of nodes and dependency edges for efficient querying and scheduling. The JSONB document is authoritative; projections are derived, transactionally maintained, and rebuildable. A published version is immutable; changes create a new version rather than modifying a version already referenced by workflow instances. Each workflow instance pins the exact definition version it started from for its entire lifecycle; MVP does not migrate existing instances to newer or reactivated versions.
 
 The workflow graph defines dependency order; it does not itself guarantee parallel capacity or bypass the Orchestrator's scheduling controls.
 
@@ -21,7 +21,9 @@ The workflow graph defines dependency order; it does not itself guarantee parall
 - JSONB remains authoritative if a projection is missing or inconsistent. Projections must never become a second independently editable source of truth.
 - **Automatic publishing and activation:** once all strict publish-time validations pass, atomically publish the canonical definition and its relational projections, then make that version the active/default version for new workflow instances. No separate human approval or activation step is required. If any validation fails, reject the entire version; a partially published or active version must never be exposed.
 - Provide a deterministic rebuild/reconciliation path that regenerates projections from the canonical JSONB version and detects projection drift.
-- Workflow instances pin the immutable definition version; their materialized task instances and dependency state remain operational records, not edits to the source definition.
+- **Immutable instance pinning (MVP):** each workflow instance remains bound to the exact immutable definition version resolved at creation for its entire lifecycle. Publishing, activating, or reactivating another version affects only newly created instances; it never changes an existing instance's definition reference.
+- Do not provide manual or automatic workflow-instance migration in the MVP. If an old instance cannot safely continue because its required adapter/runtime or migration support is unavailable, place affected work in a structured blocked/HOLD state for explicit operational handling; never silently switch it to another definition version.
+- Materialized task instances and dependency state remain operational records, not edits to the source definition.
 - Create a draft version and automatically publish and activate it after all strict publish-time validations pass. Publication and the update of the workflow's active/default-version pointer must be atomic, so new workflow instances resolve to the newly activated version only after the complete transaction commits. No manual approval or activation gate is part of MVP. Any validation error rejects the whole version and leaves the previously active version unchanged. Existing instances remain pinned to their original version.
 - Never edit a published version in place. A change creates a new version with its own validation result and lifecycle metadata.
 - **Rollback by reactivation:** the project owner may select a previously published immutable version and reactivate it as the active/default version for newly created workflow instances. Reactivation changes only the active-version pointer; it does not copy, rewrite, republish, or mutate the selected version.
@@ -57,6 +59,14 @@ The workflow graph defines dependency order; it does not itself guarantee parall
 - A workflow may contain sequential chains, parallel branches, and join points within the same DAG.
 - Task retries reuse the workflow dependency model and do not create implicit duplicate downstream tasks.
 
+## Workflow instance migration policy
+
+- **Immutable pinning for MVP:** a workflow instance is permanently associated with the exact immutable definition version selected when the instance is created.
+- Publishing a new version or reactivating an older version changes the default only for future instances; it does not alter, migrate, or rematerialize existing instances.
+- Manual and automatic migration of running workflow instances are out of MVP scope. Do not add an implicit migration path or silently substitute a definition version.
+- If an instance cannot safely proceed with its pinned version because a required adapter, runtime, or schema-migration component is unavailable, keep the affected task/workflow blocked or in HOLD with a structured reason and require explicit operational resolution.
+- Schema normalization/migration is distinct from workflow-instance migration: supported schema migrations may derive a current normalized representation from the pinned immutable definition without changing the instance's definition-version identity.
+
 ## Workflow definition schema evolution
 
 - **Automatic schema migration:** when a stored definition uses an older supported schema version, the Orchestrator's migration layer automatically applies a deterministic, ordered migration chain to produce the current normalized representation before strict validation, projection rebuild, workflow-instance materialization, or execution.
@@ -72,7 +82,7 @@ The workflow graph defines dependency order; it does not itself guarantee parall
 - Definition authoring and publication are controlled through the application/API or trusted administrative tooling; workers cannot author, publish, or mutate workflow definitions.
 - Apply strict publish-time validation to graph structure and static task/input/output contracts; any error rejects publication of the complete version.
 - Apply runtime validation again before each dispatch for dynamic capability, worker/runtime version, health, resource, storage, and artifact availability constraints. Runtime validation cannot rewrite the published definition.
-- Starting a workflow instance resolves the workflow's active/default version and records that immutable version ID before materializing task/dependency instances. Later publication and activation affect only newly created instances; existing instances remain pinned unless an explicit migration mechanism is introduced in a future decision.
+- Starting a workflow instance resolves the workflow's active/default version and records that immutable version ID before materializing task/dependency instances. Later publication, activation, or rollback affects only newly created instances; existing instances remain pinned for their entire lifecycle.
 - Database backups must include workflow definitions and version metadata alongside operational workflow state.
 
 ## MVP scope boundaries
