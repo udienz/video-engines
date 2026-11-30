@@ -1,0 +1,50 @@
+# Video Engines
+
+The production and execution platform for the Video Engine ecosystem.
+
+This repository is **not a Shorts-only renderer**. It is intended to support video production across durations, aspect ratios, content types, rendering engines, and distribution platforms.
+
+## Responsibility
+
+Video Engines owns the operational and technical lifecycle:
+- Dashboard and API
+- Orchestration and workflow state transitions
+- Node registration, worker gateway, scheduling, and execution
+- Media processing and rendering integrations
+- Artifact Storage Manager and storage-provider adapters
+- Quality control, approvals integration, and publishing adapters
+- Deployment, observability, backup, and operational runbooks
+
+Editorial definitions and content-development assets belong in `udienz/video-editorial`. Do not duplicate its brand policies, topic catalog, research dossiers, or scripts as a second source of truth.
+
+## Architectural principles
+
+1. **Modular monolith first:** clear domain boundaries before considering microservices.
+2. **Control Plane / Execution Plane:** orchestration and state management are separated from worker execution.
+3. **PostgreSQL is operational source of truth:** job, task, node, approval, and artifact metadata state lives in the database.
+4. **Artifact abstraction:** use provider-neutral artifact IDs and object keys; never expose machine-specific absolute paths in cross-node contracts.
+5. **Workers are replaceable:** workers communicate through documented APIs/contracts and do not access PostgreSQL or Redis directly.
+6. **Idempotent and recoverable execution:** leases, heartbeats, fencing/generation, retries, and reconciliation protect distributed work.
+7. **Human approval:** publishing requires the configured human approval gate.
+8. **Local-first, extensible storage:** local storage can be primary; Google Drive can serve as a backup/archive provider. Do not render directly on a cloud-mounted drive.
+9. **Platform-neutral core:** duration, aspect ratio, codec, and destination are job/deliverable parameters, not global engine assumptions.
+
+## Repository map
+
+- `apps/`: user-facing applications
+- `services/`: API and control-plane services
+- `workers/`: execution workers grouped by responsibility
+- `packages/`: shared contracts and reusable libraries
+- `infrastructure/`: deployment and operations
+- `config/`: safe example configuration (never secrets)
+- `docs/`: architecture, decisions, workflows, and runbooks
+- `tests/`: unit, integration, and end-to-end tests
+- `scripts/`: development and maintenance utilities
+
+## Related repository
+
+- Editorial source of truth: [udienz/video-editorial](https://github.com/udienz/video-editorial)
+
+## Status
+
+Repository foundation and architecture are being established. Proposed technologies and deployment choices must be marked as proposals until explicitly accepted.
