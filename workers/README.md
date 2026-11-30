@@ -108,7 +108,7 @@ See [MVP Task Progress Reporting](../docs/decisions/mvp-task-progress-reporting.
 
 ## MVP workflow dependency contract
 
-- Workers execute only tasks from workflow-definition versions automatically published by the Orchestrator after all strict publish-time validations pass, and that also pass per-attempt runtime validation.
+- Workers execute only tasks belonging to a workflow instance's pinned immutable definition version. The Orchestrator automatically publishes and activates new versions after strict validation; workers do not select or change the active version. Each task still passes per-attempt runtime validation.
 - Workers still validate their claimed assignment and local execution prerequisites immediately before starting; never assume scheduler validation guarantees local device or input readiness.
 - Report structured capability/version mismatch, missing input/artifact, integrity, or runtime prerequisite failures through the Worker Gateway/API. Do not silently alter the task contract or downgrade required capabilities.
 
