@@ -94,3 +94,14 @@ See [MVP Task Cancellation](../docs/decisions/mvp-task-cancellation.md).
 - Exact timeout values are benchmark-tuned per task class.
 
 See [MVP Task Timeout Policy](../docs/decisions/mvp-task-timeout-policy.md).
+
+## MVP task progress reporting
+
+- Report a stable task phase and structured status through the Worker Gateway/API for every task.
+- Report numeric percentage only when the adapter exposes a meaningful and reliable progress signal; otherwise report phase/status without inventing a percentage.
+- Keep phase-local progress distinct from overall task progress. Do not average phases into an overall percentage without validated weights.
+- Send heartbeats independently of progress updates. A healthy heartbeat does not require measurable progress, and progress does not renew a lease.
+- Include attempt/generation identity with updates; stale or cancelled-generation progress must not overwrite current task status.
+- Adapter support must be validated individually: FFmpeg, Remotion, and TTS may expose different levels of progress detail.
+
+See [MVP Task Progress Reporting](../docs/decisions/mvp-task-progress-reporting.md).
