@@ -24,11 +24,12 @@ Editorial definitions and content-development assets belong in `udienz/video-edi
 3. **PostgreSQL is operational source of truth:** job, task, node, approval, and artifact metadata state lives in the database.
 4. **Artifact abstraction:** use provider-neutral artifact IDs and object keys; never expose machine-specific absolute paths in cross-node contracts.
 5. **Workers are replaceable:** workers communicate through documented APIs/contracts and do not access PostgreSQL or Redis directly.
-6. **Idempotent and recoverable execution:** leases, heartbeats, fencing/generation, retries, and reconciliation protect distributed work.
-7. **Human approval:** publishing requires the configured human approval gate.
-8. **Hybrid artifact storage:** NAS is the durable shared artifact store; local SSD is per-node workspace/cache/scratch; Google Drive is the off-site backup/archive destination. PostgreSQL stores operational metadata, not media bytes. Do not render directly on a cloud-mounted drive. See [MVP Storage Model](docs/decisions/mvp-storage-model.md).
-9. **Platform-neutral core:** duration, aspect ratio, codec, and destination are job/deliverable parameters, not global engine assumptions.
-10. **Single-user MVP, multi-user-ready boundary:** one project-owner account authenticated by the existing [`udienz/auth`](https://github.com/udienz/auth) authentik OIDC service. The application uses authentik OIDC on LAN and remote paths; remote access adds Cloudflare Access Free using the same authentik identity provider. LAN is firewall-restricted and is not treated as authentication. Defer user administration, RBAC, invitations, per-channel ownership, delegation, and approval hierarchy. See [MVP Identity and Access Model](docs/decisions/mvp-identity-access-model.md).
+6. **Dramatiq + Redis task dispatch:** Dramatiq dispatches asynchronous work through Redis; PostgreSQL remains authoritative for task state, leases, retries, and recovery. Workers never access PostgreSQL or Redis directly. See [MVP Job Queue](docs/decisions/mvp-job-queue.md).
+7. **Idempotent and recoverable execution:** leases, heartbeats, fencing/generation, retries, and reconciliation protect distributed work.
+8. **Human approval:** publishing requires the configured human approval gate.
+9. **Hybrid artifact storage:** NAS is the durable shared artifact store; local SSD is per-node workspace/cache/scratch; Google Drive is the off-site backup/archive destination. PostgreSQL stores operational metadata, not media bytes. Do not render directly on a cloud-mounted drive. See [MVP Storage Model](docs/decisions/mvp-storage-model.md).
+10. **Platform-neutral core:** duration, aspect ratio, codec, and destination are job/deliverable parameters, not global engine assumptions.
+11. **Single-user MVP, multi-user-ready boundary:** one project-owner account authenticated by the existing [`udienz/auth`](https://github.com/udienz/auth) authentik OIDC service. The application uses authentik OIDC on LAN and remote paths; remote access adds Cloudflare Access Free using the same authentik identity provider. LAN is firewall-restricted and is not treated as authentication. Defer user administration, RBAC, invitations, per-channel ownership, delegation, and approval hierarchy. See [MVP Identity and Access Model](docs/decisions/mvp-identity-access-model.md).
 
 ## Repository map
 
