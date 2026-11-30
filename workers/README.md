@@ -108,7 +108,7 @@ See [MVP Task Progress Reporting](../docs/decisions/mvp-task-progress-reporting.
 
 ## MVP workflow dependency contract
 
-- Workers execute only tasks that passed Orchestrator publish-time definition validation and per-attempt runtime validation.
+- Workers execute only tasks from workflow-definition versions automatically published by the Orchestrator after all strict publish-time validations pass, and that also pass per-attempt runtime validation.
 - Workers still validate their claimed assignment and local execution prerequisites immediately before starting; never assume scheduler validation guarantees local device or input readiness.
 - Report structured capability/version mismatch, missing input/artifact, integrity, or runtime prerequisite failures through the Worker Gateway/API. Do not silently alter the task contract or downgrade required capabilities.
 
