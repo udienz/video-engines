@@ -28,4 +28,14 @@ Workers are invoked through Dramatiq + Redis but must claim and validate task el
 - Capability names and task requirements remain node-neutral; do not embed hostnames or device paths in portable task definitions.
 - Capability-based scheduling does not yet define Redis queue names, routing keys, priority lanes, fairness, or worker selection algorithms.
 
-See [MVP Worker Scheduling](../docs/decisions/mvp-worker-scheduling.md).
+## MVP resource management
+
+- Enforce hard maximum active-task limits per worker and, where needed, per workload class or exclusive device.
+- Combine those hard limits with dynamic resource observations: CPU, effective container/cgroup memory, active slots, accelerator/device use where measurable, health, and telemetry freshness.
+- Resource telemetry may make a worker temporarily ineligible even when a concurrency slot remains; it must never authorize work beyond a hard limit.
+- Enforce concurrency both at scheduler admission and locally before execution to handle duplicate dispatch, races, and stale reports.
+- Missing or stale telemetry makes a worker ineligible for resource-sensitive tasks; never assume capacity from missing measurements.
+- CPU fallback is allowed only when the task contract permits it. Report resource pressure, rejection, fallback, and accelerator unavailability with reason codes.
+- Exact limits, thresholds, sampling intervals, and safety margins are deferred until representative workload benchmarks.
+
+See [MVP Resource Management](../docs/decisions/mvp-resource-management.md).
