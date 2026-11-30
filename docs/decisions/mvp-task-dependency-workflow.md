@@ -19,10 +19,10 @@ The workflow graph defines dependency order; it does not itself guarantee parall
 - Store each complete canonical workflow definition as a JSONB document per immutable version. Keep the graph self-contained and schema-versioned.
 - Maintain relational projections for queryable/schedulable graph elements, at minimum workflow-version nodes and dependency edges, with stable identifiers and indexed references.
 - JSONB remains authoritative if a projection is missing or inconsistent. Projections must never become a second independently editable source of truth.
-- Publish a validated definition and its relational projections atomically. A partially published version must never be available to create workflow instances.
+- **Automatic publishing:** once all strict publish-time validations pass, publish the canonical definition and its relational projections atomically. No separate human approval is required. If any validation fails, reject the entire version; a partially published version must never be available to create workflow instances.
 - Provide a deterministic rebuild/reconciliation path that regenerates projections from the canonical JSONB version and detects projection drift.
 - Workflow instances pin the immutable definition version; their materialized task instances and dependency state remain operational records, not edits to the source definition.
-- Create and validate a draft version before publishing it. Only published/active versions may start new workflow instances; existing instances remain pinned to their original version.
+- Create a draft version and automatically publish it after all strict publish-time validations pass. Publication is atomic across the canonical JSONB definition, relational projections, and publication metadata; no manual approval gate is part of MVP publishing. Any validation error rejects the whole version. Only successfully published versions may start new workflow instances; existing instances remain pinned to their original version.
 - Never edit a published version in place. A change creates a new version with its own validation result and lifecycle metadata.
 - Record version identity, creation/publication timestamps, and relevant change/audit metadata. Retain old versions while referenced by active or historical workflow instances and their audit/recovery requirements.
 - **Publish-time strict validation:** before publication, validate the complete graph structure and all static contracts. Reject cycles, missing/duplicate task identifiers, dangling or invalid edges, unsupported dependency semantics, malformed task definitions, missing required parameters, and incompatible input/output artifact contracts. Publication is all-or-nothing; any error blocks the entire version.
@@ -85,7 +85,7 @@ The workflow graph defines dependency order; it does not itself guarantee parall
 ## Deferred
 
 - Exact PostgreSQL table/column/index design, JSONB schema evolution and compatibility policy, projection rebuild implementation, and migration tooling.
-- Definition authoring UX, draft collaboration, approval/promotion workflow, rollback UX, and retention/archival policy.
+- Definition authoring UX, draft collaboration, activation/default-version selection, rollback UX, and retention/archival policy.
 - Exact dependency edge types and success predicates beyond the MVP default.
 - Conditional routing, runtime graph mutation, loops, dynamic fan-out, and sub-workflows.
 - Workflow-level retry, cancellation, and partial-success semantics.
