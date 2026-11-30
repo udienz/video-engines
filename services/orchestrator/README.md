@@ -86,7 +86,9 @@ Store each canonical workflow definition as a schema-versioned JSONB document in
 
 The Orchestrator must be able to detect projection drift and rebuild relational projections deterministically from the canonical JSONB definition. A missing or inconsistent projection must not cause the system to silently execute a graph different from the canonical version.
 
-Represent each workflow instance as a versioned directed acyclic graph (DAG) of task instances and explicit dependency edges. Reject cycles, missing task references, and unsupported dependency definitions before publication. The Orchestrator owns dependency evaluation and persists workflow/task state in PostgreSQL.
+Represent each workflow instance as a versioned directed acyclic graph (DAG) of task instances and explicit dependency edges. Before publication, strictly validate the entire graph and static contracts: acyclicity, unique identifiers, complete references, valid edges, supported dependency semantics, required parameters, and input/output artifact contracts. Reject publication atomically if any validation error exists.
+
+Before each dispatch, perform runtime validation of dynamic conditions: worker capabilities and supported versions, adapter/runtime compatibility, worker health/readiness, resource admission, storage/artifact availability and integrity, and current execution constraints. A runtime failure prevents dispatch and is recorded with a structured reason; transient conditions may be re-evaluated. Runtime validation never mutates the immutable workflow definition. The Orchestrator owns both validation stages, dependency evaluation, and workflow/task state in PostgreSQL.
 
 A task becomes dependency-ready only when every required predecessor satisfies its explicit successful completion condition. Independent ready tasks may execute concurrently, but must still pass priority/anti-starvation, capability, health/lease, hard concurrency, and dynamic resource-admission checks. Join tasks wait for all required predecessor conditions.
 
