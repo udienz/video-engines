@@ -6,3 +6,5 @@ Control Plane/Execution Plane, service boundaries, worker communication, artifac
 ## Key architecture decisions
 
 - [MVP Storage Model](../decisions/mvp-storage-model.md) — NAS for durable shared artifacts, local SSD for worker workspace/scratch, and Google Drive for off-site backup.
+
+- [MVP Job Queue and Task Dispatch](../decisions/mvp-job-queue.md) — Dramatiq + Redis for dispatch, with PostgreSQL authoritative for task state and recovery.
