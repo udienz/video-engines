@@ -1,3 +1,4 @@
 # API
 
 Application API boundary. Own request validation, authentication/authorization integration, API versioning, and orchestration of domain operations. Do not embed long-running media execution in request handlers.
+\n\nFor the MVP, authentication serves one provisioned project-owner account. Keep identity and authorization integration behind this API boundary so future multi-user support remains possible, but do not build user administration, RBAC, invitations, channel ownership, or delegation flows yet. See [MVP Identity and Access Model](../../docs/decisions/mvp-identity-access-model.md).\n
