@@ -59,3 +59,13 @@ The project owner can cancel queued or running tasks. A task not yet started bec
 Cancellation is idempotent and is not an automatic retry condition. Resolve completion/cancellation races without overwriting a validated completed artifact. Keep cancellation requests durable across worker/network interruption; do not claim success merely because a signal was sent. Pause/resume and preemption are out of scope for MVP.
 
 See [MVP Task Cancellation](../../docs/decisions/mvp-task-cancellation.md).
+
+## MVP task timeout policy
+
+Every executable task must resolve to a centrally configured timeout for its task class before dispatch. The execution timer starts when the worker claims the task and reports execution start; queue wait and retry backoff are excluded. Keep input staging, initialization, artifact promotion, and cleanup measurable as separate phases where practical.
+
+The Orchestrator owns deadline evaluation and timeout transitions in PostgreSQL. A timeout triggers the durable cancel-only protocol; do not mark a running task fully stopped until worker termination is confirmed or recovery/fencing proves the old generation cannot publish. Heartbeat/lease expiry remains a separate liveness mechanism and does not extend the maximum execution duration.
+
+Timeout is not automatically retryable. Apply the existing bounded retry policy only when the failure is classified as safe to retry; otherwise transition to HOLD. Preserve timeout reason, task class, configured limit, elapsed time, worker, and attempt diagnostics. Exact class values are deferred until representative benchmarks.
+
+See [MVP Task Timeout Policy](../../docs/decisions/mvp-task-timeout-policy.md).
