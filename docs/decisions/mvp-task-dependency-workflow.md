@@ -8,11 +8,17 @@
 
 Use a **DAG-based workflow** (directed acyclic graph). A workflow is a set of tasks connected by explicit dependency edges. Independent tasks may execute in parallel when worker capability, resource, priority, and concurrency policies permit.
 
+Workflow definitions are **database-first**: PostgreSQL stores the canonical, versioned definition. A published version is immutable; changes create a new version rather than modifying a version already referenced by workflow instances. Each workflow instance pins the exact definition version it started from.
+
 The workflow graph defines dependency order; it does not itself guarantee parallel capacity or bypass the Orchestrator's scheduling controls.
 
 ## Core rules
 
-- Each workflow instance references a versioned workflow definition and contains task instances plus explicit dependency edges.
+- Each workflow instance references a specific immutable workflow-definition version and contains task instances plus explicit dependency edges.
+- PostgreSQL is the canonical source of truth for workflow definitions, version metadata, publication/activation state, workflow instances, and execution state. Git files are not the runtime source of truth for definitions.
+- Create and validate a draft version before publishing it. Only published/active versions may start new workflow instances; existing instances remain pinned to their original version.
+- Never edit a published version in place. A change creates a new version with its own validation result and lifecycle metadata.
+- Record version identity, creation/publication timestamps, and relevant change/audit metadata. Retain old versions while referenced by active or historical workflow instances and their audit/recovery requirements.
 - The graph must be acyclic and validated before execution. Reject cycles, missing task references, invalid edge definitions, and unsupported dependency semantics before dispatch.
 - A task becomes dependency-ready only after all required predecessor tasks reach their configured successful completion condition.
 - Tasks with no unresolved dependencies may become eligible concurrently. The Orchestrator still applies priority/anti-starvation, capability matching, worker health, leases, hard concurrency, and dynamic resource admission.
@@ -36,6 +42,14 @@ The workflow graph defines dependency order; it does not itself guarantee parall
 - Independent branches may run concurrently, while join tasks wait for all required predecessor conditions.
 - A workflow may contain sequential chains, parallel branches, and join points within the same DAG.
 - Task retries reuse the workflow dependency model and do not create implicit duplicate downstream tasks.
+
+## Workflow definition versioning
+
+- Store the canonical workflow definition and its version metadata in PostgreSQL; do not make a checked-in YAML/JSON file the runtime authority.
+- Definition authoring and publication are controlled through the application/API or trusted administrative tooling; workers cannot author, publish, or mutate workflow definitions.
+- Validate graph structure and task/edge contracts before publication, then validate task-specific runtime compatibility again before dispatch where worker capability/version constraints apply.
+- Starting a workflow instance records the immutable definition version and materializes its task/dependency instances. Later definition changes affect only newly created instances unless an explicit migration mechanism is introduced in a future decision.
+- Database backups must include workflow definitions and version metadata alongside operational workflow state.
 
 ## MVP scope boundaries
 
@@ -61,7 +75,8 @@ The workflow graph defines dependency order; it does not itself guarantee parall
 
 ## Deferred
 
-- Workflow definition serialization format and schema/version migration policy.
+- Exact PostgreSQL schema, definition serialization format (e.g. JSONB versus normalized relational representation), and schema migration policy.
+- Definition authoring UX, draft collaboration, approval/promotion workflow, rollback UX, and retention/archival policy.
 - Exact dependency edge types and success predicates beyond the MVP default.
 - Conditional routing, runtime graph mutation, loops, dynamic fan-out, and sub-workflows.
 - Workflow-level retry, cancellation, and partial-success semantics.
