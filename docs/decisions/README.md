@@ -8,4 +8,4 @@ Decision records with proposed/accepted/rejected/superseded status, context, con
 - [MVP Worker Runtime](mvp-worker-runtime.md) — accepted controlled hybrid runtime: Docker default, iGPU device passthrough for selected containers, native only by exception.
 - [MVP Worker Scheduling](mvp-worker-scheduling.md) — accepted capability-based task-to-worker selection.
 - [MVP Resource Management](mvp-resource-management.md) — accepted hybrid policy combining hard concurrency limits with dynamic resource-aware admission.
-- [MVP Worker Failure and Recovery](mvp-worker-failure-recovery.md) — accepted automatic bounded retry with checkpoint/resume when safely supported, otherwise restart.
+- [MVP Worker Failure and Recovery](mvp-worker-failure-recovery.md) — accepted bounded automatic retries; fatal, repeated, or exhausted failures enter HOLD for human review.
