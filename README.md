@@ -36,6 +36,8 @@ Editorial definitions and content-development assets belong in `udienz/video-edi
 
 15. **Hybrid worker selection:** after hard capability and resource eligibility checks, the Orchestrator ranks eligible workers using resource headroom, current load, data locality, and device suitability. Scoring never overrides hard constraints. See [MVP Worker Selection Algorithm](docs/decisions/mvp-worker-selection-algorithm.md).
 
+16. **Priority-based scheduling with anti-starvation:** the Orchestrator orders eligible waiting tasks by priority and aging, without bypassing capability/resource gates or preempting running MVP tasks. See [MVP Task Priority and Fairness](docs/decisions/mvp-task-priority-fairness.md).
+
 ## Repository map
 
 - `apps/`: user-facing applications
