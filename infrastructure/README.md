@@ -45,3 +45,12 @@ Deployment and operations assets. Keep secrets external and document network exp
 - A worker missing any required capability is ineligible. CPU fallback is allowed only when the task explicitly permits it.
 - Do not assume capability scheduling requires one Redis queue per capability; queue topology remains a separate decision.
 - See [MVP Worker Scheduling](../docs/decisions/mvp-worker-scheduling.md).
+
+## Resource management
+
+- Use hard concurrency limits per worker and, where necessary, per workload class or exclusive accelerator/device.
+- Combine hard limits with dynamic resource-aware admission using CPU, effective container memory, active slots, accelerator/device use where measurable, and telemetry freshness.
+- Telemetry can restrict admission but cannot override hard concurrency limits.
+- Enforce safety both in the Orchestrator and locally in the worker; stale/missing telemetry must not be interpreted as free capacity.
+- Keep exact thresholds, concurrency numbers, and sampling intervals configurable and defer them until workload benchmarking.
+- See [MVP Resource Management](../docs/decisions/mvp-resource-management.md).
