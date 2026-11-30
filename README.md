@@ -44,7 +44,7 @@ Editorial definitions and content-development assets belong in `udienz/video-edi
 
 19. **Hybrid task progress reporting:** phase/status is the baseline; show percentages only when an adapter provides trustworthy progress, with heartbeat reported separately. See [MVP Task Progress Reporting](docs/decisions/mvp-task-progress-reporting.md).
 
-20. **Hybrid workflow serialization, validation, and publishing:** PostgreSQL stores immutable DAG definitions as canonical JSONB plus derived relational node/edge projections. A definition is automatically published and activated as the default for new instances when all strict structural and contract validations pass; publication and active-version update are atomic, and any validation error leaves the previous active version unchanged. Dynamic worker/runtime/resource checks are repeated before dispatch. See [MVP Task Dependency and Workflow](docs/decisions/mvp-task-dependency-workflow.md).
+20. **Hybrid workflow serialization, validation, and publishing:** PostgreSQL stores immutable DAG definitions as canonical JSONB plus derived relational node/edge projections. A definition is automatically published and activated as the default for new instances when all strict structural and contract validations pass; publication and active-version update are atomic, and any validation error leaves the previous active version unchanged. The owner can roll back by reactivating a previously published immutable version; existing workflow instances remain pinned. Dynamic worker/runtime/resource checks are repeated before dispatch. See [MVP Task Dependency and Workflow](docs/decisions/mvp-task-dependency-workflow.md).
 
 ## Repository map
 
