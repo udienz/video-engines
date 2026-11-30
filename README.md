@@ -44,6 +44,8 @@ Editorial definitions and content-development assets belong in `udienz/video-edi
 
 19. **Hybrid task progress reporting:** phase/status is the baseline; show percentages only when an adapter provides trustworthy progress, with heartbeat reported separately. See [MVP Task Progress Reporting](docs/decisions/mvp-task-progress-reporting.md).
 
+20. **DAG-based task workflows:** workflow dependencies are explicit and acyclic; independent ready tasks may run in parallel subject to scheduling and resource constraints. See [MVP Task Dependency and Workflow](docs/decisions/mvp-task-dependency-workflow.md).
+
 ## Repository map
 
 - `apps/`: user-facing applications
