@@ -17,4 +17,15 @@ Workers are invoked through Dramatiq + Redis but must claim and validate task el
 - Native host workers are an exception for a demonstrated compatibility requirement. Document the reason and preserve the same Worker Gateway, task, artifact, and health contracts.
 - Worker capability/health reporting must make CPU fallback distinguishable from actual hardware-accelerated execution.
 
-See [MVP Worker Runtime](../docs/decisions/mvp-worker-runtime.md).
+## MVP capability-based scheduling
+
+- Each task declares required capabilities, optional preferences, and relevant compatibility/resource constraints.
+- Each worker advertises its supported and validated capabilities, versions where relevant, health/readiness, and available capacity through the Worker Gateway/API.
+- The Orchestrator selects only workers that satisfy all hard requirements; preferences cannot override a missing required capability.
+- A worker must claim the task through the Worker Gateway/API. A queue message alone is not permission to execute.
+- If no eligible worker is available, the task remains pending/retryable with an observable scheduling reason; it must not be sent to an incompatible worker.
+- CPU fallback is allowed only when the task contract permits it. Required iGPU work must not silently run on a CPU-only worker.
+- Capability names and task requirements remain node-neutral; do not embed hostnames or device paths in portable task definitions.
+- Capability-based scheduling does not yet define Redis queue names, routing keys, priority lanes, fairness, or worker selection algorithms.
+
+See [MVP Worker Scheduling](../docs/decisions/mvp-worker-scheduling.md).
