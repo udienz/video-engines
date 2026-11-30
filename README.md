@@ -26,7 +26,7 @@ Editorial definitions and content-development assets belong in `udienz/video-edi
 5. **Workers are replaceable:** workers communicate through documented APIs/contracts and do not access PostgreSQL or Redis directly.
 6. **Idempotent and recoverable execution:** leases, heartbeats, fencing/generation, retries, and reconciliation protect distributed work.
 7. **Human approval:** publishing requires the configured human approval gate.
-8. **Local-first, extensible storage:** local storage can be primary; Google Drive can serve as a backup/archive provider. Do not render directly on a cloud-mounted drive.
+8. **Hybrid artifact storage:** NAS is the durable shared artifact store; local SSD is per-node workspace/cache/scratch; Google Drive is the off-site backup/archive destination. PostgreSQL stores operational metadata, not media bytes. Do not render directly on a cloud-mounted drive. See [MVP Storage Model](docs/decisions/mvp-storage-model.md).
 9. **Platform-neutral core:** duration, aspect ratio, codec, and destination are job/deliverable parameters, not global engine assumptions.
 10. **Single-user MVP, multi-user-ready boundary:** one project-owner account authenticated by the existing [`udienz/auth`](https://github.com/udienz/auth) authentik OIDC service. The application uses authentik OIDC on LAN and remote paths; remote access adds Cloudflare Access Free using the same authentik identity provider. LAN is firewall-restricted and is not treated as authentication. Defer user administration, RBAC, invitations, per-channel ownership, delegation, and approval hierarchy. See [MVP Identity and Access Model](docs/decisions/mvp-identity-access-model.md).
 
