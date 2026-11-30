@@ -42,6 +42,8 @@ Editorial definitions and content-development assets belong in `udienz/video-edi
 
 18. **Task-class-specific execution timeouts:** each workload class has a centrally configured maximum execution duration tuned through benchmarks; timeout uses the durable cancellation protocol and does not automatically imply retry. See [MVP Task Timeout Policy](docs/decisions/mvp-task-timeout-policy.md).
 
+19. **Hybrid task progress reporting:** phase/status is the baseline; show percentages only when an adapter provides trustworthy progress, with heartbeat reported separately. See [MVP Task Progress Reporting](docs/decisions/mvp-task-progress-reporting.md).
+
 ## Repository map
 
 - `apps/`: user-facing applications
