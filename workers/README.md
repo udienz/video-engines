@@ -50,3 +50,14 @@ Workers are invoked through Dramatiq + Redis but must claim and validate task el
 - Fatal, unknown unsafe, repeated systemic, or retry-budget-exhausted failures enter `HOLD` with diagnostics and attempt history. A human action is required before resuming or cancelling.
 
 See [MVP Worker Failure and Recovery](../docs/decisions/mvp-worker-failure-recovery.md).
+
+## MVP worker selection
+
+- The Orchestrator applies hard capability, health, lease, concurrency, and resource-admission gates before ranking candidates.
+- Rank only eligible workers using resource headroom, current load, data locality/cache availability, device suitability, and expected staging/transfer overhead where reliable.
+- Scoring never overrides a missing required capability, hard concurrency limit, or failed resource-admission check.
+- Local cache is an optimization, not the source of truth. Validate artifact identity/version/integrity and stage from NAS when local data is absent or invalid.
+- Required iGPU/device capability is a hard gate; CPU fallback is allowed only when the task contract explicitly permits it.
+- Record the selected worker, decisive ranking factors, and rejected-candidate reasons. Exact weights and tie-break rules remain deferred until workload benchmarking.
+
+See [MVP Worker Selection Algorithm](../docs/decisions/mvp-worker-selection-algorithm.md).
