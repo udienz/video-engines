@@ -27,3 +27,13 @@ Deployment and operations assets. Keep secrets external and document network exp
 - Redis persistence is useful for broker recovery but does not replace PostgreSQL-backed reconciliation and task recovery.
 - Keep broker credentials and connection settings in deployment secrets/configuration, never in Git.
 - See [MVP Job Queue and Task Dispatch](../docs/decisions/mvp-job-queue.md).
+
+## Worker runtime and hardware access
+
+- Docker Compose is the MVP default deployment mechanism for Control Plane services and workers.
+- Intel iGPU-capable workers remain containerized and receive narrowly scoped device passthrough for only the required device nodes and permissions.
+- Host driver availability, render-node permissions, container userspace libraries, and workload-specific codec support must be validated on each target node.
+- Do not use privileged containers or broad `/dev` passthrough as a convenience.
+- Keep CPU fallback available where practical and report whether a task actually used hardware acceleration.
+- Native host workers are allowed only as documented exceptions when a demonstrated compatibility requirement cannot be met reliably in Docker.
+- See [MVP Worker Runtime](../docs/decisions/mvp-worker-runtime.md).
