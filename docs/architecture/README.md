@@ -14,3 +14,4 @@ Control Plane/Execution Plane, service boundaries, worker communication, artifac
 - [MVP Task Priority and Fairness](../decisions/mvp-task-priority-fairness.md) — priority-based ordering of eligible waiting tasks with anti-starvation; no MVP preemption.
 - [MVP Task Cancellation](../decisions/mvp-task-cancellation.md) — owner-initiated cancel-only control, with durable cancellation requests and cooperative worker termination; no MVP pause/resume.
 - [MVP Task Timeout Policy](../decisions/mvp-task-timeout-policy.md) — centrally configured execution timeouts per task class, tuned through benchmarks and distinct from queue wait and worker liveness.
+- [MVP Task Progress Reporting](../decisions/mvp-task-progress-reporting.md) — phase/status reporting by default, trustworthy percentages when available, and independent worker heartbeats.
