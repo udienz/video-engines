@@ -27,7 +27,10 @@ The workflow graph defines dependency order; it does not itself guarantee parall
 - **Rollback by reactivation:** the project owner may select a previously published immutable version and reactivate it as the active/default version for newly created workflow instances. Reactivation changes only the active-version pointer; it does not copy, rewrite, republish, or mutate the selected version.
 - Commit reactivation atomically in PostgreSQL and record the selected version, previous active version, actor, timestamp, and supplied reason in the audit history. Existing workflow instances remain pinned to their original versions; rollback does not migrate, cancel, or alter running instances.
 - Reactivation does not bypass per-attempt runtime validation. The selected version must still satisfy current worker/runtime/resource/storage conditions before its tasks are dispatched.
-- Record version identity, creation/publication timestamps, and relevant change/audit metadata. Retain old versions while referenced by active or historical workflow instances and their audit/recovery requirements.
+- Record version identity, creation/publication timestamps, and relevant change/audit metadata.
+- **Reference-based retention:** retain a published version while it is referenced by any active workflow instance, retained historical workflow instance, rollback/active-version pointer, audit record, or recovery/reproduction requirement. Do not delete or make unavailable any version still needed by those references.
+- Once a version has no protected references, it may be archived or deleted after the configured retention period and applicable audit/recovery requirements are satisfied. Preserve enough version metadata and audit history to explain retention and cleanup actions; archival must preserve integrity and allow restoration when required.
+- Retention/cleanup must be reference-aware and race-safe: re-check references transactionally before deletion, and never remove a version that became referenced again (for example, through rollback/reactivation or a new workflow instance).
 - **Publish-time strict validation:** before publication, validate the complete graph structure and all static contracts. Reject cycles, missing/duplicate task identifiers, dangling or invalid edges, unsupported dependency semantics, malformed task definitions, missing required parameters, and incompatible input/output artifact contracts. Publication is all-or-nothing; any error blocks the entire version.
 - **Runtime validation before dispatch:** re-check dynamic execution conditions for each task attempt, including worker capability and supported versions, runtime adapter compatibility, worker health/readiness, resource admission, storage/artifact availability and integrity, and current execution constraints. Runtime validation does not mutate the immutable definition.
 - If runtime validation fails, do not dispatch the task. Keep it pending/blocked or route it to the appropriate failure/HOLD state with a structured reason; re-evaluate transient conditions when appropriate.
@@ -88,7 +91,7 @@ The workflow graph defines dependency order; it does not itself guarantee parall
 ## Deferred
 
 - Exact PostgreSQL table/column/index design, JSONB schema evolution and compatibility policy, projection rebuild implementation, and migration tooling.
-- Definition authoring UX, draft collaboration, manual activation/default-version selection, detailed rollback UX, rollback eligibility rules for schema/runtime compatibility, and retention/archival policy.
+- Definition authoring UX, draft collaboration, manual activation/default-version selection, detailed rollback UX, rollback eligibility rules for schema/runtime compatibility, retention-period values, archival storage/format, cleanup scheduling, and deletion authorization.
 - Exact dependency edge types and success predicates beyond the MVP default.
 - Conditional routing, runtime graph mutation, loops, dynamic fan-out, and sub-workflows.
 - Workflow-level retry, cancellation, and partial-success semantics.
