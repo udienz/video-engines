@@ -73,3 +73,12 @@ Deployment and operations assets. Keep secrets external and document network exp
 - Local cache is not durable truth; verify artifact identity/version/integrity and stage authoritative artifacts from NAS when needed.
 - Keep scoring explainable; record placement factors and rejected-candidate reasons. Defer exact weights until benchmarking.
 - See [MVP Worker Selection Algorithm](../docs/decisions/mvp-worker-selection-algorithm.md).
+
+## Task priority and fairness
+
+- PostgreSQL stores durable task priority and relevant scheduling timestamps; the Orchestrator owns effective priority, aging, and dispatch order.
+- Use priority-based ordering with anti-starvation for ready/eligible waiting tasks. Preserve stable ordering among equal effective priorities.
+- Priority cannot override capability matching, worker health, leases, hard concurrency, or dynamic resource admission.
+- MVP priority is non-preemptive; do not interrupt active renders merely because a higher-priority task arrives.
+- Dramatiq queue delivery order is not the source of truth for priority/fairness. Exact broker topology and aging parameters remain deferred.
+- See [MVP Task Priority and Fairness](../docs/decisions/mvp-task-priority-fairness.md).
