@@ -25,7 +25,9 @@ The workflow graph defines dependency order; it does not itself guarantee parall
 - Create and validate a draft version before publishing it. Only published/active versions may start new workflow instances; existing instances remain pinned to their original version.
 - Never edit a published version in place. A change creates a new version with its own validation result and lifecycle metadata.
 - Record version identity, creation/publication timestamps, and relevant change/audit metadata. Retain old versions while referenced by active or historical workflow instances and their audit/recovery requirements.
-- The graph must be acyclic and validated before execution. Reject cycles, missing task references, invalid edge definitions, and unsupported dependency semantics before dispatch.
+- **Publish-time strict validation:** before publication, validate the complete graph structure and all static contracts. Reject cycles, missing/duplicate task identifiers, dangling or invalid edges, unsupported dependency semantics, malformed task definitions, missing required parameters, and incompatible input/output artifact contracts. Publication is all-or-nothing; any error blocks the entire version.
+- **Runtime validation before dispatch:** re-check dynamic execution conditions for each task attempt, including worker capability and supported versions, runtime adapter compatibility, worker health/readiness, resource admission, storage/artifact availability and integrity, and current execution constraints. Runtime validation does not mutate the immutable definition.
+- If runtime validation fails, do not dispatch the task. Keep it pending/blocked or route it to the appropriate failure/HOLD state with a structured reason; re-evaluate transient conditions when appropriate.
 - A task becomes dependency-ready only after all required predecessor tasks reach their configured successful completion condition.
 - Tasks with no unresolved dependencies may become eligible concurrently. The Orchestrator still applies priority/anti-starvation, capability matching, worker health, leases, hard concurrency, and dynamic resource admission.
 - A task's successful completion condition is explicit in its contract; merely starting or producing an intermediate artifact does not satisfy a dependency.
@@ -53,7 +55,8 @@ The workflow graph defines dependency order; it does not itself guarantee parall
 
 - Store the canonical workflow definition and its version metadata in PostgreSQL; do not make a checked-in YAML/JSON file the runtime authority.
 - Definition authoring and publication are controlled through the application/API or trusted administrative tooling; workers cannot author, publish, or mutate workflow definitions.
-- Validate graph structure and task/edge contracts before publication, then validate task-specific runtime compatibility again before dispatch where worker capability/version constraints apply.
+- Apply strict publish-time validation to graph structure and static task/input/output contracts; any error rejects publication of the complete version.
+- Apply runtime validation again before each dispatch for dynamic capability, worker/runtime version, health, resource, storage, and artifact availability constraints. Runtime validation cannot rewrite the published definition.
 - Starting a workflow instance records the immutable definition version and materializes its task/dependency instances. Later definition changes affect only newly created instances unless an explicit migration mechanism is introduced in a future decision.
 - Database backups must include workflow definitions and version metadata alongside operational workflow state.
 
@@ -75,7 +78,7 @@ The workflow graph defines dependency order; it does not itself guarantee parall
 
 ### Trade-offs
 
-- The Orchestrator must validate graphs and evaluate dependency readiness correctly.
+- The Orchestrator must implement strict publish-time validation and repeat dynamic runtime eligibility checks before dispatch.
 - Failure, cancellation, and HOLD states can block downstream work and need clear dashboard visibility.
 - Parallel branches can increase resource contention; existing admission and fairness policies remain essential.
 
