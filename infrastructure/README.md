@@ -54,3 +54,13 @@ Deployment and operations assets. Keep secrets external and document network exp
 - Enforce safety both in the Orchestrator and locally in the worker; stale/missing telemetry must not be interpreted as free capacity.
 - Keep exact thresholds, concurrency numbers, and sampling intervals configurable and defer them until workload benchmarking.
 - See [MVP Resource Management](../docs/decisions/mvp-resource-management.md).
+
+## Worker failure recovery
+
+- Recover interrupted tasks through PostgreSQL-authoritative lease expiry, fencing/generation checks, and reconciliation.
+- Automatically retry eligible transient failures within bounded task-class retry budgets.
+- Use checkpoint/resume only where the execution adapter provides a durable, validated, compatible checkpoint; otherwise restart from durable inputs.
+- Persist recovery-critical checkpoints and final artifacts to NAS. Local SSD scratch is not durable across node loss.
+- Use attempt-scoped temporary outputs and promote only complete, integrity-checked artifacts. Reject late results from stale worker generations.
+- Stop automatic retries for permanent validation, policy, or unsupported-capability failures and expose exhausted attempts for operator review.
+- See [MVP Worker Failure and Recovery](../docs/decisions/mvp-worker-failure-recovery.md).
