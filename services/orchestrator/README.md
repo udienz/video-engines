@@ -97,3 +97,13 @@ Failed or HOLD prerequisites block dependent tasks until successfully recovered.
 MVP supports static validated DAGs; conditional branches, loops, dynamic graph mutation/fan-out, sub-workflows, and workflow-wide cancellation semantics are deferred.
 
 See [MVP Task Dependency and Workflow](../../docs/decisions/mvp-task-dependency-workflow.md).
+
+## MVP workflow lifecycle and operational rules
+
+Workflow instances remain pinned to their creation-time immutable definition version. Rollback and automatic activation affect new instances only; existing instances are never manually or automatically migrated in MVP. Reactivate a historical version only after checksum, supported schema/migration chain, strict definition validation, adapter/task/artifact contract, and audit metadata checks pass. Worker capacity and health remain runtime dispatch checks.
+
+Retain published definition versions indefinitely in PostgreSQL for MVP. Support the current schema and previous two schema versions (N-2); unsupported or un-migratable definitions enter structured HOLD. Store normalized representations as immutable, checksummed PostgreSQL cache records keyed by source version, target schema, and migration-chain fingerprint. Relational graph projections are derived and rebuildable; projection drift blocks scheduling until a transactionally rebuilt projection passes validation.
+
+Definition authoring is single-owner/single-editor with one draft per workflow and optimistic concurrency. MVP dependency edges are required all-of (AND): every predecessor must succeed and promote validated durable artifacts. Retry is task-scoped; explicit workflow cancellation fans out durable cancellation to nonterminal tasks. Workflow success requires every required task to succeed; partial branch outputs remain available but do not count as success.
+
+Strict validation enforces initial limits of 100 task nodes, 500 edges, and dependency depth 20. Conditional routing, loops, dynamic fan-out/graph mutation, map/reduce, and sub-workflows remain deferred. The complete policy, logical PostgreSQL schema contract, migration packaging/testing, and retention/audit safeguards are recorded in [MVP Workflow Lifecycle and Operations](../../docs/decisions/mvp-workflow-lifecycle-and-operations.md).
