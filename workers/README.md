@@ -83,3 +83,14 @@ See [MVP Task Priority and Fairness](../docs/decisions/mvp-task-priority-fairnes
 - Cancellation is not a retry condition. MVP workers do not expose pause/resume.
 
 See [MVP Task Cancellation](../docs/decisions/mvp-task-cancellation.md).
+
+## MVP task timeout policy
+
+- Each task class has a centrally configured execution timeout; workers must not silently substitute unlimited or arbitrary local defaults.
+- Report execution start, heartbeat, progress, and termination outcome through the Worker Gateway/API so the Orchestrator can enforce the deadline.
+- Queue waiting and retry backoff are not execution time. Staging and artifact-promotion phases should be separately observable where practical.
+- On timeout, cooperate with the Orchestrator's durable cancellation request and report whether termination is confirmed or still pending.
+- Do not promote partial output from a timed-out attempt. A timeout is not an automatic retry instruction.
+- Exact timeout values are benchmark-tuned per task class.
+
+See [MVP Task Timeout Policy](../docs/decisions/mvp-task-timeout-policy.md).
