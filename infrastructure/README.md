@@ -5,7 +5,9 @@ Deployment and operations assets. Keep secrets external and document network exp
 ## Dashboard network exposure
 
 - Trusted LAN clients use the dashboard's internal address directly; restrict this route to an explicitly defined trusted subnet/VLAN using firewall rules.
-- Remote clients use Cloudflare Tunnel and Cloudflare Access Free with Google OIDC.
+- Remote clients use Cloudflare Tunnel and Cloudflare Access Free, configured with the existing `udienz/auth` authentik OIDC provider.
+- The Video Engines application uses a separate OIDC client registered in authentik for both LAN and remote application sessions.
+- Register a distinct OIDC client in authentik for Cloudflare Access; never reuse the Video Engines application's client secret.
 - Do not create public WAN port-forwarding rules to the dashboard or API origin.
-- Authentication is required on both paths. LAN membership alone is not authorization; define and test the local identity/authentication boundary before enabling the LAN-direct route.
-- See [MVP Identity and Access Model](../docs/decisions/mvp-identity-access-model.md).
+- Authentication is required on both paths through the existing authentik service. LAN membership alone is not authorization. Remote access additionally passes Cloudflare Access; the app's own OIDC session remains required.
+- See [MVP Identity and Access Model](../docs/decisions/mvp-identity-access-model.md) and [udienz/auth](https://github.com/udienz/auth).
