@@ -11,3 +11,4 @@ Control Plane/Execution Plane, service boundaries, worker communication, artifac
 - [MVP Resource Management](../decisions/mvp-resource-management.md) — hard worker concurrency limits combined with dynamic resource-aware admission.
 - [MVP Worker Failure and Recovery](../decisions/mvp-worker-failure-recovery.md) — bounded automatic retries, checkpoint/resume only when safe, otherwise restart; exhausted or fatal failures enter HOLD for human review.
 - [MVP Worker Selection Algorithm](../decisions/mvp-worker-selection-algorithm.md) — hybrid scoring ranks eligible workers using resource headroom, current load, data locality, and device suitability after hard eligibility gates.
+- [MVP Task Priority and Fairness](../decisions/mvp-task-priority-fairness.md) — priority-based ordering of eligible waiting tasks with anti-starvation; no MVP preemption.
