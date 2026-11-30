@@ -64,3 +64,12 @@ Deployment and operations assets. Keep secrets external and document network exp
 - Use attempt-scoped temporary outputs and promote only complete, integrity-checked artifacts. Reject late results from stale worker generations.
 - Fatal, unsafe unknown, systemic repeated, and retry-budget-exhausted failures enter `HOLD` for human review.
 - See [MVP Worker Failure and Recovery](../docs/decisions/mvp-worker-failure-recovery.md).
+
+## Worker selection
+
+- First filter workers by required validated capabilities, health/readiness, lease eligibility, hard concurrency, resource admission, and mandatory storage/runtime constraints.
+- Rank only eligible workers using resource headroom, current load, data locality, device suitability, and expected transfer/staging overhead where measurable.
+- Scoring cannot override hard eligibility. Required iGPU tasks must not be assigned to CPU-only workers unless the task contract explicitly permits fallback.
+- Local cache is not durable truth; verify artifact identity/version/integrity and stage authoritative artifacts from NAS when needed.
+- Keep scoring explainable; record placement factors and rejected-candidate reasons. Defer exact weights until benchmarking.
+- See [MVP Worker Selection Algorithm](../docs/decisions/mvp-worker-selection-algorithm.md).
