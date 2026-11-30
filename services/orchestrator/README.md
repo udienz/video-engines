@@ -41,3 +41,13 @@ Local cache is only an optimization; validate artifact identity/version/integrit
 Exact score weights, normalization, and tie-break policy remain deferred until representative workloads are benchmarked.
 
 See [MVP Worker Selection Algorithm](../../docs/decisions/mvp-worker-selection-algorithm.md).
+
+## MVP task priority and fairness
+
+The Orchestrator orders ready, eligible waiting tasks by effective priority. Apply bounded priority aging (or an equivalent deterministic anti-starvation mechanism) so lower-priority eligible tasks are not postponed indefinitely. Preserve stable ordering among equivalent effective priorities.
+
+Priority affects waiting-task order only; it never overrides workflow/dependency readiness, required capabilities, worker health, lease rules, hard concurrency limits, or dynamic resource admission. Tasks blocked by unavailable compatible capacity remain pending with an observable reason. Retry attempts re-enter normal ordering after backoff and eligibility checks.
+
+MVP priority is non-preemptive: a higher-priority task does not interrupt a running render/TTS task. Record original/effective priority and dispatch rationale. Exact levels, aging formula, tie-breakers, and Dramatiq queue topology remain deferred.
+
+See [MVP Task Priority and Fairness](../../docs/decisions/mvp-task-priority-fairness.md).
