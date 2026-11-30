@@ -82,3 +82,12 @@ Deployment and operations assets. Keep secrets external and document network exp
 - MVP priority is non-preemptive; do not interrupt active renders merely because a higher-priority task arrives.
 - Dramatiq queue delivery order is not the source of truth for priority/fairness. Exact broker topology and aging parameters remain deferred.
 - See [MVP Task Priority and Fairness](../docs/decisions/mvp-task-priority-fairness.md).
+
+## Task cancellation
+
+- Persist cancellation requests and task state in PostgreSQL; do not treat deletion of a broker message as cancellation of a running task.
+- Signal running workers through the Worker Gateway/API and retain `CANCEL_REQUESTED` until termination is confirmed or recovery/fencing proves the old execution cannot continue.
+- Keep cancellation idempotent and reject late results from cancelled/stale generations.
+- Do not promote partial outputs from cancelled attempts. Do not release execution capacity until the worker has stopped or the old generation is safely fenced.
+- MVP supports cancel only; pause/resume and priority preemption are deferred.
+- See [MVP Task Cancellation](../docs/decisions/mvp-task-cancellation.md).
