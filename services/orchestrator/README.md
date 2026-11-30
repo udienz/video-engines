@@ -69,3 +69,13 @@ The Orchestrator owns deadline evaluation and timeout transitions in PostgreSQL.
 Timeout is not automatically retryable. Apply the existing bounded retry policy only when the failure is classified as safe to retry; otherwise transition to HOLD. Preserve timeout reason, task class, configured limit, elapsed time, worker, and attempt diagnostics. Exact class values are deferred until representative benchmarks.
 
 See [MVP Task Timeout Policy](../../docs/decisions/mvp-task-timeout-policy.md).
+
+## MVP task progress reporting
+
+Workers report lifecycle phase, structured status, optional trustworthy percentage, and heartbeat through the Worker Gateway/API. Phase/status is the baseline for every task class; percentage is included only when the execution adapter provides a meaningful progress signal. Do not fabricate an overall percentage by averaging phases without validated weights.
+
+The Orchestrator remains authoritative for lifecycle state, timeout, cancellation, lease, and recovery. Progress and heartbeat are separate: a task may be alive without measurable progress, and progress updates do not replace heartbeat/lease renewal. Accept updates only for the active task attempt/generation; reject stale or cancelled-generation updates.
+
+Persist the latest progress snapshot and relevant timestamps in PostgreSQL. Progress history may be rate-limited or summarized. Distinguish queue wait, staging, active execution, finalization, retry backoff, cancellation, and terminal outcomes where applicable.
+
+See [MVP Task Progress Reporting](../../docs/decisions/mvp-task-progress-reporting.md).
