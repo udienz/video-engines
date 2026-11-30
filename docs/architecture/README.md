@@ -15,3 +15,4 @@ Control Plane/Execution Plane, service boundaries, worker communication, artifac
 - [MVP Task Cancellation](../decisions/mvp-task-cancellation.md) — owner-initiated cancel-only control, with durable cancellation requests and cooperative worker termination; no MVP pause/resume.
 - [MVP Task Timeout Policy](../decisions/mvp-task-timeout-policy.md) — centrally configured execution timeouts per task class, tuned through benchmarks and distinct from queue wait and worker liveness.
 - [MVP Task Progress Reporting](../decisions/mvp-task-progress-reporting.md) — phase/status reporting by default, trustworthy percentages when available, and independent worker heartbeats.
+- [MVP Task Dependency and Workflow](../decisions/mvp-task-dependency-workflow.md) — validated DAG dependencies with parallel execution of independent ready tasks, coordinated by the Orchestrator.
