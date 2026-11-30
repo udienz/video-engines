@@ -25,7 +25,7 @@ Editorial definitions and content-development assets belong in `udienz/video-edi
 4. **Artifact abstraction:** use provider-neutral artifact IDs and object keys; never expose machine-specific absolute paths in cross-node contracts.
 5. **Workers are replaceable:** workers communicate through documented APIs/contracts and do not access PostgreSQL or Redis directly.
 6. **Dramatiq + Redis task dispatch:** Dramatiq dispatches asynchronous work through Redis; PostgreSQL remains authoritative for task state, leases, retries, and recovery. Workers never access PostgreSQL or Redis directly. See [MVP Job Queue](docs/decisions/mvp-job-queue.md).
-7. **Idempotent and recoverable execution:** leases, heartbeats, fencing/generation, retries, and reconciliation protect distributed work.
+7. **Idempotent and recoverable execution:** leases, heartbeats, fencing/generation, bounded retries, checkpoint/resume when supported, and reconciliation protect distributed work. See [MVP Worker Failure and Recovery](docs/decisions/mvp-worker-failure-recovery.md).
 8. **Human approval:** publishing requires the configured human approval gate.
 9. **Hybrid artifact storage:** NAS is the durable shared artifact store; local SSD is per-node workspace/cache/scratch; Google Drive is the off-site backup/archive destination. PostgreSQL stores operational metadata, not media bytes. Do not render directly on a cloud-mounted drive. See [MVP Storage Model](docs/decisions/mvp-storage-model.md).
 10. **Platform-neutral core:** duration, aspect ratio, codec, and destination are job/deliverable parameters, not global engine assumptions.
