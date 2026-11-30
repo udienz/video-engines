@@ -38,4 +38,15 @@ Workers are invoked through Dramatiq + Redis but must claim and validate task el
 - CPU fallback is allowed only when the task contract permits it. Report resource pressure, rejection, fallback, and accelerator unavailability with reason codes.
 - Exact limits, thresholds, sampling intervals, and safety margins are deferred until representative workload benchmarks.
 
-See [MVP Resource Management](../docs/decisions/mvp-resource-management.md).
+## MVP failure recovery
+
+- Workers emit heartbeats and report progress/failure through the Worker Gateway/API. The Orchestrator uses lease expiry and reconciliation to detect interrupted execution.
+- Expired assignments are fenced with a new generation before recovery; late results from the old worker generation are rejected.
+- Retry transient failures automatically within the bounded, task-class-aware retry budget. Do not retry permanent validation, policy, or unsupported-capability failures without a corrected task.
+- Resume from a checkpoint only when the execution adapter supports it and the checkpoint is durable, complete, integrity-checked, and compatible with the task/runtime.
+- If checkpoint/resume is unsupported or unsafe, restart from durable task inputs. Do not assume every renderer can resume mid-job.
+- Write outputs to attempt-scoped temporary locations. Only validated outputs are promoted; partial or stale attempts cannot replace accepted artifacts.
+- Checkpoints needed for recovery must be persisted to NAS; local SSD scratch alone is not durable across node loss.
+- When retry budget is exhausted, stop automatic attempts and expose the failure with attempt history for operator review.
+
+See [MVP Worker Failure and Recovery](../docs/decisions/mvp-worker-failure-recovery.md).
