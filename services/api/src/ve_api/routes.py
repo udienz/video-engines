@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Header, Path, Query, Request, Response
@@ -11,7 +12,7 @@ from fastapi.responses import JSONResponse
 from ve_api import intake
 from ve_api.auth import CurrentSubmitter
 from ve_api.config import ApiSettings
-from ve_artifacts import ArtifactStore, StorageError
+from ve_artifacts import ArtifactStore, StorageError, TooLargeError
 from ve_orchestrator import artifacts
 from ve_orchestrator.artifacts import StorageSettings
 from ve_orchestrator.errors import UnprocessableError
@@ -41,11 +42,20 @@ async def register_asset(
 
     asset = await asyncio.to_thread(existing)
     if asset is not None:
+        digest = hashlib.sha256()
         received = 0
-        async for chunk in request.stream():  # read the body so the client gets the answer
+        async for chunk in request.stream():
             received += len(chunk)
             if received > settings.max_artifact_bytes:
-                break
+                raise artifacts.api_error(
+                    TooLargeError(f"the object is larger than {settings.max_artifact_bytes} bytes")
+                )
+            digest.update(chunk)
+        if digest.hexdigest() != sha256:
+            raise UnprocessableError(
+                "The uploaded bytes have another SHA-256",
+                code="artifact.integrity_mismatch",
+            )
     else:
         try:
             upload = await asyncio.to_thread(store.upload, settings.max_artifact_bytes)
