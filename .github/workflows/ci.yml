@@ -45,6 +45,33 @@ jobs:
       - name: Links, anchors, orphans, archive
         run: python3 scripts/check_docs.py
 
+  dashboard:
+    name: dashboard lint, types, tests, and build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.17.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ env.PYTHON_VERSION }}
+      - name: Install Python workspace
+        run: make setup
+      - name: Install dashboard workspace
+        run: make dashboard-setup
+      - name: Generate OpenAPI snapshot and typed client
+        run: make dashboard-generate-api
+      - name: Ensure generated files are current
+        run: git diff --exit-code -- apps/dashboard/openapi.json apps/dashboard/src/api/schema.d.ts
+      - name: Dashboard checks
+        run: make dashboard-check
+
   checks:
     name: lint, types, tests
     needs: changes

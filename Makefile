@@ -1,6 +1,8 @@
 # Developer commands. See docs/development.md.
 
 UV ?= uv
+PNPM ?= corepack pnpm
+PNPM_STORE_DIR ?= .pnpm-store
 SMOKE_TIMEOUT ?= 90
 SECRETS_DIR ?= secrets
 # --dev makes the files readable without root. For a real host: sudo make secrets SECRETS_MODE=
@@ -11,7 +13,7 @@ TELEGRAM = $(if $(wildcard $(VE_DEV_SECRETS_DIR)/ve_notify_telegram_bot_token),-
 COMPOSE = docker compose --env-file .env -f infrastructure/compose/compose.dev.yaml $(TELEGRAM)
 
 .DEFAULT_GOAL := help
-.PHONY: help setup lint format typecheck test test-integration docs-check check db-upgrade db-check db-current db-revision env compose-config secrets up up-media submitter smoke probe probe-igpu ingress-ca down logs ps
+.PHONY: help setup lint format typecheck test test-integration docs-check check dashboard-setup dashboard-generate-api dashboard-lint dashboard-typecheck dashboard-test dashboard-build dashboard-check db-upgrade db-check db-current db-revision env compose-config secrets up up-media submitter smoke probe probe-igpu ingress-ca down logs ps
 
 help: ## List commands
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-18s %s\n", $$1, $$2}'
@@ -40,6 +42,27 @@ docs-check: ## Broken links, missing anchors, orphan documents, links into docs/
 	$(UV) run --locked python scripts/check_docs.py
 
 check: lint typecheck test docs-check ## lint + typecheck + unit tests + docs check
+
+dashboard-setup: ## Install dashboard workspace dependencies
+	$(PNPM) install --frozen-lockfile --store-dir $(PNPM_STORE_DIR)
+
+dashboard-generate-api: ## Generate the typed dashboard client from the API OpenAPI schema
+	$(UV) run --locked python apps/dashboard/scripts/export_openapi.py > apps/dashboard/openapi.json
+	$(PNPM) --filter @video-engines/dashboard generate:api
+
+dashboard-lint: ## Lint the dashboard
+	$(PNPM) --filter @video-engines/dashboard lint
+
+dashboard-typecheck: ## Type-check the dashboard
+	$(PNPM) --filter @video-engines/dashboard typecheck
+
+dashboard-test: ## Run dashboard unit tests
+	$(PNPM) --filter @video-engines/dashboard test
+
+dashboard-build: ## Build the dashboard
+	$(PNPM) --filter @video-engines/dashboard build
+
+dashboard-check: dashboard-lint dashboard-typecheck dashboard-test dashboard-build ## Run all dashboard checks
 
 db-upgrade: ## Apply all database migrations (needs VE_DATABASE_URL)
 	$(UV) run --locked python -m ve_persistence.migrate upgrade

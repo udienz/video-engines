@@ -247,6 +247,8 @@ Tugas dan kategorinya: [M7 di GitHub](https://github.com/udienz/video-engines/mi
 
 **Exit criteria:** seluruh tindakan UI melewati API dan gerbang approval tidak dapat dilewati oleh worker atau dashboard.
 
+Paket C menambahkan scaffold React/Vite/TypeScript, client bertipe dari snapshot OpenAPI, dan pemeriksaan lint, tipe, tes, serta build di CI. Scaffold belum menampilkan data operasional atau melakukan tindakan; integrasi API, login, QC, approval, dan publishing masih menunggu paket berikutnya.
+
 ### Milestone 8: End-to-end validation and MVP release
 
 Tugas dan kategorinya: [M8 di GitHub](https://github.com/udienz/video-engines/milestone/9).

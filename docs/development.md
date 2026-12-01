@@ -14,7 +14,7 @@ Panduan menjalankan fondasi Milestone 1 di komputer sendiri. Semua perintah di s
 - Setiap layanan punya `/healthz` dan `/readyz`, logging JSON dengan correlation ID, format galat yang stabil, dan validasi konfigurasi saat start.
 - PostgreSQL 16 dan Redis 7.4 lewat Docker Compose.
 
-Belum ada: API HTTP pemilik (issue #62, bersama login), NAS dan backup (sisa Milestone 6), worker AI, QC, dan publishing, dashboard (Milestone 7).
+Belum ada: API HTTP pemilik (issue #62, bersama login), NAS dan backup (sisa Milestone 6), worker AI, QC, dan publishing. Dashboard Milestone 7 masih berupa scaffold tanpa data produksi.
 
 ## Prasyarat
 
@@ -24,6 +24,8 @@ Belum ada: API HTTP pemilik (issue #62, bersama login), NAS dan backup (sisa Mil
 | Python | 3.13 (uv bisa mengunduhnya) | layanan |
 | Docker Engine dengan Compose v2 | Compose 2.17 atau lebih baru (butuh `--wait`) | PostgreSQL, Redis, image layanan |
 | GNU make | apa saja | perintah developer |
+| Node.js | 22.12 atau lebih baru | dashboard |
+| Corepack dengan pnpm 12 | pnpm 12.17.0 dipatok di workspace | dashboard |
 | FFmpeg dan FFprobe | dari paket distro | tes integrasi adaptor media |
 
 Tidak ada secret yang perlu Anda ketik. `config/.env.example` hanya berisi port dan placeholder. Password dan token adalah berkas yang dibangkitkan `make secrets` (lihat [Secret](#secret)).
@@ -37,6 +39,17 @@ make env       # salin config/.env.example ke .env (sekali saja)
 make secrets   # bangkitkan password dan token sebagai berkas di ./secrets (make up juga memanggilnya)
 make up        # build image, jalankan semua layanan, tunggu sampai healthy
 ```
+
+Dashboard dikembangkan terpisah dari layanan Python:
+
+```bash
+make dashboard-setup
+make dashboard-generate-api
+corepack pnpm --filter @video-engines/dashboard dev
+make dashboard-check
+```
+
+Dashboard saat ini hanya menampilkan status belum terhubung. API client dan skema OpenAPI sudah disiapkan; alur autentikasi dan data operasional belum tersedia.
 
 Cek layanan:
 
