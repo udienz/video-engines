@@ -135,6 +135,11 @@ jobs:
         run: make env
       - name: Validate Compose file
         run: make compose-config
+      - name: Validate optional owner authentication overlay
+        run: |
+          mkdir -p secrets
+          touch secrets/oidc_client_secret
+          make compose-config
       - name: Build and start, wait for health checks
         run: make up
       - name: Readiness through published ports

@@ -1,0 +1,19 @@
+# Optional owner login configuration. The Makefile adds this only after the
+# external oidc_client_secret file has been created by `make secrets --external`.
+services:
+  api:
+    environment:
+      VE_OWNER_SUBJECT: ${VE_OWNER_SUBJECT:-}
+      VE_OIDC_ISSUER: ${VE_OIDC_ISSUER:-}
+      VE_OIDC_CLIENT_ID: ${VE_OIDC_CLIENT_ID:-}
+      VE_OIDC_REDIRECT_URI: ${VE_OIDC_REDIRECT_URI:-}
+      VE_OIDC_LAN_REDIRECT_URI: ${VE_OIDC_LAN_REDIRECT_URI:-}
+      VE_OWNER_PUBLIC_ORIGIN: ${VE_OWNER_PUBLIC_ORIGIN:-}
+      VE_CLOUDFLARE_ACCESS_ISSUER: ${VE_CLOUDFLARE_ACCESS_ISSUER:-}
+      VE_CLOUDFLARE_ACCESS_AUDIENCE: ${VE_CLOUDFLARE_ACCESS_AUDIENCE:-}
+    secrets:
+      - oidc_client_secret
+
+secrets:
+  oidc_client_secret:
+    file: ${VE_DEV_SECRETS_DIR:-../../secrets}/oidc_client_secret

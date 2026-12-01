@@ -197,7 +197,7 @@ def publish(
 
 
 def _parse_revision_etag(value: str) -> int:
-    match = re.fullmatch(r'"([1-9][0-9]*)"', value)
+    match = re.fullmatch(r'"(0|[1-9][0-9]*)"', value)
     if match is None:
         raise OwnerApiError("If-Match is not a draft revision ETag", code="draft.etag_invalid")
     return int(match.group(1))
