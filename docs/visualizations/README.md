@@ -17,8 +17,8 @@ Status di bawah mengikuti [Implementation Roadmap](../implementation-roadmap.md)
 | Workflow definition dan instance engine | Selesai (M3) | Berjalan sebagai lapisan layanan Python |
 | Orchestrator, dispatch, recovery | Selesai (M4) | State machine, penjadwal, outbox, rekonsiliasi, dan notifikasi HOLD |
 | Worker Gateway dan runtime worker | Selesai (M5) | Gateway, dispatch agent, SDK worker, secrets, dan ingress HTTPS; worker produksi masih terbatas |
-| Artifact Storage Manager dan adaptor media | Berikutnya (M6) | NAS/SSD/backup merupakan keputusan arsitektur; Storage Manager dan adaptor media belum selesai |
-| Dashboard, QC, approval, publishing | Belum dimulai (M7) | Termasuk dashboard dan intake editorial end-to-end |
+| Artifact Storage Manager, adaptor media, intake editorial | Sebagian (M6) | Penyimpanan di sebuah direktori, adaptor FFmpeg, dan API intake sudah ada; NAS dan backup belum. Gambar belum digambar ulang |
+| Dashboard, QC, approval, publishing | Belum dimulai (M7) | Termasuk dashboard dan gerbang persetujuan publikasi |
 | Validasi end-to-end dan rilis MVP | Belum dimulai (M8) | Pipeline produksi menyeluruh belum tersedia |
 
 **Legenda status visual:**

@@ -9,9 +9,16 @@ Versioned contracts for data that crosses a process or repository boundary (`ve_
 | `workflow-definition` | 1 | `schemas/workflow-definition.v1.schema.json` | `WorkflowDefinitionV1` | Canonical definition payload stored per published version |
 | `dispatch-message` | 1 | `schemas/dispatch-message.v1.schema.json` | `DispatchMessageV1` | Dramatiq wake-up signal: task ID and attempt ID, plus an optional worker ID that tells the node agent whom to wake |
 | `artifact-ref` | 1 | `schemas/artifact-ref.v1.schema.json` | `ArtifactRefV1` | Provider-neutral reference to a promoted artifact |
-| `production-request` | 1 | `schemas/production-request.v1.schema.json` | `ProductionRequestV1` | **Internal and temporary**: starts a workflow instance until editorial intake is accepted (issue #24). Not for other repositories |
+| `intake-request` | 1 | `schemas/intake-request.v1.schema.json` | `IntakeRequestV1` | One approved editorial package and its decision record ([Editorial Intake](../../docs/architecture/editorial-intake.md)) |
+| `intake-result` | 1 | `schemas/intake-result.v1.schema.json` | `IntakeResultV1` | The engine's answer: accepted or rejected, with coded errors and warnings |
 
 The workflow-definition schema is structural. Unique task IDs, edges that point at existing tasks, acyclicity, and the graph limits (100 nodes, 500 edges, depth 20) are checked by the strict publish validator in Milestone 3, not by the schema.
+
+The `production-request` contract that Milestone 3 used was internal and temporary; intake replaced it and it is removed.
+
+## The editorial schema we accept
+
+`schemas/external/video-editorial/production-handoff.schema.json` is an exact copy from `udienz/video-editorial`, which owns it. `registry.py` records its source commit and SHA-256, and a contract test fails when the copy and the pin differ. `intake-request` refers to it for the `package` object. Its model allows the extra fields that schema allows.
 
 ## Rules
 

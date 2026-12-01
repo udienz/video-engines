@@ -23,7 +23,7 @@ Every function takes a SQLAlchemy `Connection` and runs inside the caller's tran
 | `reactivate_version` | `definitions.authoring` | Rollback: make an earlier compatible version active for new instances |
 | `check_projection` | `definitions.projection` | Compare the stored projection with the canonical payload |
 | `rebuild_projection` | `definitions.projection` | Rebuild a drifted projection under a version lock |
-| `create_instance` | `instances` | Materialize an instance of the active version from a production request |
+| `create_instance` | `instances` | Materialize an instance of the active version of a workflow |
 | `derive_workflow_state` | `instances` | Workflow state from its task states |
 
 ## Drafts and publishing
@@ -78,7 +78,7 @@ The projection is derived from the normalized definition: one node row per task,
 
 ## Instances
 
-`create_instance` takes a `production-request` v1, the internal and temporary request contract (issue #24) that will be replaced by editorial intake. It:
+`create_instance` takes a workflow key, the actor, and the request to keep with the instance. [Editorial Intake](editorial-intake.md) calls it for an accepted package; it replaced the temporary `production-request` contract. It:
 
 - takes a shared lock on the workflow row and the active version row, so publish, rollback, and projection rebuild cannot change them while the instance is created;
 - refuses when the projection is not consistent;

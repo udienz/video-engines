@@ -30,3 +30,5 @@ We chose **a notification table with pluggable senders, Telegram first**.
 
 - 2026-12-01: the Telegram bot exists. Notifications still stay pending until its token and the chat ID are entered: the token as the secret file `ve_notify_telegram_bot_token` (`make secrets SECRETS_ARGS=--external` prompts for it) and the chat ID as `VE_NOTIFY_TELEGRAM_CHAT_ID`. The Compose topology does not mount that secret into the Orchestrator yet, so the first delivery also needs that wiring.
 - Telegram sees the message text, so the message stays free of content.
+- 2026-12-01: the Compose topology now passes the token to the Orchestrator when the secret file exists (the Makefile adds `compose.telegram.yaml`), and `VE_NOTIFY_TELEGRAM_CHAT_ID` from `.env` (issue #83). No message has been delivered on the owner's host yet.
+

@@ -2,6 +2,10 @@
 
 Own job/task lifecycle coordination, state transitions, scheduling requests, recovery/reconciliation, and human approval gates. PostgreSQL remains authoritative for workflow state.
 
+## Artifact Storage Manager
+
+`ve_orchestrator.artifacts` owns artifact records, verified promotion, asset registration, and recovery. The Worker Gateway and the API call it as a library, so there is one implementation of the promotion rules ([Artifact Storage](../../docs/architecture/artifact-storage.md)).
+
 ## MVP task dispatch
 
 The Orchestrator owns authoritative job/task state transitions, eligibility, scheduling, lease policy, retries, and reconciliation in PostgreSQL. It dispatches eligible work through Dramatiq using Redis as the broker. Queue messages are transient dispatch signals (prefer task IDs and contract versions), not workflow state. A PostgreSQL-backed recovery/reconciliation path must safely re-enqueue eligible or expired work. See [MVP Job Queue and Task Dispatch](../../docs/decisions/mvp-job-queue.md).

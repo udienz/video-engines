@@ -57,8 +57,17 @@ The dispatch message itself is the [`dispatch-message` contract](../../packages/
 
 | Table | Holds | Database rules |
 |---|---|---|
-| `artifact` | Provider-neutral artifact identity: type, media type, state, storage provider and object key, size, SHA-256, producing attempt, provenance, rights | Unique `(storage_provider, object_key)`; **object key may not be an absolute path, contain `..` segments, or start with a drive letter**; `VALIDATED` and `PROMOTED` require SHA-256 and size; `PROMOTED` requires `promoted_at` |
+| `artifact` | Provider-neutral artifact identity: type, media type, state, storage provider and object key, size, SHA-256, producing attempt and output slot, provenance, rights | At most one artifact that is not `INVALID` per `(produced_by_attempt_id, output_slot)` (migration `0005`). Unique `(storage_provider, object_key)`; **object key may not be an absolute path, contain `..` segments, or start with a drive letter**; `VALIDATED` and `PROMOTED` require SHA-256 and size; `PROMOTED` requires `promoted_at` |
 | `task_artifact` | Which artifacts a task used or produced, by role (`input`, `output`, `checkpoint`) and slot name | Primary key `(task_id, role, name)` |
+
+## Editorial intake
+
+| Table | Holds | Database rules |
+|---|---|---|
+| `submitter_credential` | Service tokens of intake submitters, as SHA-256, with revocation time | Unique token hash; name format checked |
+| `intake_record` | One accepted package revision: package and decision record as received, content hash, verified assets, warnings, submitter, correlation ID, and the workflow instance it started | Unique `(package_id, package_revision)`, unique `decision_id`, unique instance; **UPDATE, DELETE, and TRUNCATE rejected by trigger** |
+
+Both come with migration `0005`. Refused packages create no row; they are recorded as audit events. See [Editorial Intake](editorial-intake.md).
 
 ## Notifications
 

@@ -4,16 +4,17 @@ Panduan menjalankan fondasi Milestone 1 di komputer sendiri. Semua perintah di s
 
 ## Yang sudah ada
 
-- Layanan Python: API (port 8000), Worker Gateway (8100), Orchestrator (8200), dan dispatch agent (8300); dua yang terakhir tidak dipublikasikan ke host. Satu worker echo untuk pengembangan.
+- Layanan Python: API (port 8000), Worker Gateway (8100), Orchestrator (8200), dan dispatch agent (8300); dua yang terakhir tidak dipublikasikan ke host. Satu worker echo untuk pengembangan dan satu worker FFmpeg (profil `media`).
 - Skema PostgreSQL dengan migrasi Alembic (`packages/persistence`) dan kontrak berversi (`packages/contracts`).
 - Mesin workflow sebagai lapisan layanan Python, belum lewat HTTP: draft, validasi ketat, publish, rollback, proyeksi, dan pembuatan instance ([Workflow Engine](architecture/workflow-engine.md)).
-- Eksekusi task: state machine, attempt dengan lease dan fencing, penjadwal, outbox dispatch ke Dramatiq, rekonsiliasi, notifikasi HOLD, dan `/metrics` ([Task Execution](architecture/task-execution.md)). Worker masih tiruan di tes.
+- Eksekusi task: state machine, attempt dengan lease dan fencing, penjadwal, outbox dispatch ke Dramatiq, rekonsiliasi, notifikasi HOLD, dan `/metrics` ([Task Execution](architecture/task-execution.md)).
 - Worker Gateway ([Worker Gateway](architecture/worker-gateway.md)): autentikasi token per worker, registrasi, claim, heartbeat, progress, handoff artefak, hasil, dan pembatalan lewat HTTP.
 - Dispatch agent per node ([Dispatch Agent](architecture/dispatch-agent.md)), SDK worker, worker echo, dan suite konformansi ([Worker Conformance](architecture/worker-conformance.md)).
-- Setiap layanan baru punya `/healthz` dan `/readyz`, logging JSON dengan correlation ID, format galat yang stabil, dan validasi konfigurasi saat start. Belum ada logika domain.
+- Artifact Storage di sebuah direktori ([Artifact Storage](architecture/artifact-storage.md)) dan intake editorial di API ([Editorial Intake](architecture/editorial-intake.md)).
+- Setiap layanan punya `/healthz` dan `/readyz`, logging JSON dengan correlation ID, format galat yang stabil, dan validasi konfigurasi saat start.
 - PostgreSQL 16 dan Redis 7.4 lewat Docker Compose.
 
-Belum ada: API HTTP pemilik (issue #62, bersama login), worker sungguhan (media, AI, QC, publishing; Milestone 6 dan 7), dashboard (Milestone 7).
+Belum ada: API HTTP pemilik (issue #62, bersama login), NAS dan backup (sisa Milestone 6), worker AI, QC, dan publishing, dashboard (Milestone 7).
 
 ## Prasyarat
 
@@ -23,6 +24,7 @@ Belum ada: API HTTP pemilik (issue #62, bersama login), worker sungguhan (media,
 | Python | 3.13 (uv bisa mengunduhnya) | layanan |
 | Docker Engine dengan Compose v2 | Compose 2.17 atau lebih baru (butuh `--wait`) | PostgreSQL, Redis, image layanan |
 | GNU make | apa saja | perintah developer |
+| FFmpeg dan FFprobe | dari paket distro | tes integrasi adaptor media |
 
 Tidak ada secret yang perlu Anda ketik. `config/.env.example` hanya berisi port dan placeholder. Password dan token adalah berkas yang dibangkitkan `make secrets` (lihat [Secret](#secret)).
 
@@ -86,6 +88,8 @@ make secrets SECRETS_ARGS="--rotate ve_node_token_dev-node"   # ganti satu secre
 make secrets SECRETS_ARGS="--external"         # sekali isi: OIDC, bot Telegram, token Cloudflare
 ```
 
+Token bot Telegram dipasang ke Orchestrator hanya kalau berkasnya ada: Makefile menambahkan `compose.telegram.yaml` sendiri. Isi juga `VE_NOTIFY_TELEGRAM_CHAT_ID` di `.env`, lalu `make up`.
+
 Perintah ini idempoten: berkas yang sudah ada tidak pernah ditimpa kecuali disebut di `--rotate`. Yang tercetak hanya nama. Mode strict (tanpa `--dev`, butuh root) memberikan tiap berkas ke uid yang membacanya (10001 untuk layanan, 999 untuk berkas ACL Redis) dengan mode 0400; tes di `tests/integration/test_secrets_docker.py` membuktikan uid 10001 bisa membacanya dan uid lain tidak. Mengganti password database lewat `--rotate postgres_password` juga memerlukan `ALTER ROLE` di PostgreSQL.
 
 Yang dibangkitkan: `postgres_password`, `ve_database_url`, `redis_admin_password` (akun darurat, tidak dipasang di layanan mana pun), `ve_redis_url_orchestrator`, `ve_redis_url_<node>`, `ve_node_token_<node>`, dan `redis_acl` (hanya hash, tanpa password terang). Orchestrator boleh menerbitkan ke semua antrean; agent satu node hanya boleh menyentuh antrean node itu. Token worker diterbitkan oleh `enroll` (lihat [Workers](#workers)). Di development, `secrets/local.env` berisi URL untuk menjalankan layanan dan tes di luar Compose.
@@ -113,10 +117,22 @@ Untuk melayani LAN, isi `VE_INGRESS_BIND` dan `VE_INGRESS_ADDRESS` di `.env` den
 
 ```bash
 make up
-make smoke     # satu task echo lewat scheduler, outbox, Redis, agent, Gateway, worker
+make smoke     # satu task echo lewat scheduler, outbox, Redis, agent, Gateway, worker, artifact store
 ```
 
-`make smoke` membuat workflow echo, memulainya, dan menunggu sampai `SUCCEEDED` (batas `SMOKE_TIMEOUT`, bawaan 90 detik). Kode keluar 0 berarti seluruh jalur bekerja. Aturan worker dan cara menguji worker baru ada di [Worker Conformance](architecture/worker-conformance.md).
+`make smoke` membuat workflow echo dengan satu keluaran (jadi staging dan promosi ikut teruji), memulainya, dan menunggu sampai `SUCCEEDED` (batas `SMOKE_TIMEOUT`, bawaan 90 detik). Kode keluar 0 berarti seluruh jalur bekerja. Aturan worker dan cara menguji worker baru ada di [Worker Conformance](architecture/worker-conformance.md).
+
+## Artefak, worker media, dan intake
+
+Artifact store di development adalah dua volume Compose: worker menulis ke `staging` dan hanya membaca `objects`. Layanan `storage-init` menandainya. Aturan dan variabelnya ada di [Artifact Storage](architecture/artifact-storage.md).
+
+```bash
+make up
+make up-media     # worker FFmpeg di dev-node
+make submitter    # token intake untuk video-editorial di secrets/ve_submitter_token (aman diulang)
+```
+
+Intake memulai workflow yang disebut `VE_INTAKE_WORKFLOW_KEY` di `.env`. Selama variabel itu kosong, `POST /v1/intake` menjawab 503. Kontrak, pemeriksaan, dan contoh permintaan ada di [Editorial Intake](architecture/editorial-intake.md).
 
 ## Penjadwal dan notifikasi
 
@@ -142,7 +158,7 @@ Memeriksa tautan relatif dan anchor yang rusak, dokumen orphan (tidak bisa dicap
 
 ## Tes integrasi
 
-Tes integrasi butuh PostgreSQL dan Redis sungguhan. Paling mudah memakai Compose yang sedang berjalan:
+Tes integrasi butuh PostgreSQL, Redis, dan FFmpeg sungguhan. Paling mudah memakai Compose yang sedang berjalan:
 
 ```bash
 make up
@@ -173,22 +189,30 @@ Layanan membaca variabel berawalan `VE_`. Tanpa konfigurasi wajib, proses berhen
 | `VE_DEPENDENCY_TIMEOUT_SECONDS` | `2` | batas tiap pemeriksaan readiness |
 | `VE_DATABASE_URL` | wajib | `postgresql://...` |
 | `VE_REDIS_URL` | wajib untuk Orchestrator | `redis://...` atau `rediss://...` |
+| `VE_STORAGE_DIR` | `/var/lib/video-engines/artifacts` | artifact store; variabel `VE_STORAGE_*` lain di [Artifact Storage](architecture/artifact-storage.md#configuration) |
+| `VE_INTAKE_WORKFLOW_KEY` | kosong | workflow yang dimulai intake; kosong berarti intake menjawab 503 |
+| `VE_INTAKE_MAX_BODY_BYTES` | 1048576 | batas ukuran permintaan intake |
 
 ## Tata letak kode
 
 ```
 pyproject.toml              root workspace uv, konfigurasi ruff, mypy, pytest
 uv.lock                     lockfile, selalu di-commit
-packages/shared/            ve_shared: config, logging, errors, health, service (app factory)
+packages/shared/            ve_shared: config, logging, errors, health, token, service (app factory)
+packages/artifact-storage/  ve_artifacts: interface penyimpanan dan adaptor filesystem
+packages/worker-sdk/        ve_worker: klien Gateway dan agent, run loop, antarmuka adaptor
 packages/contracts/         ve_contracts: JSON Schema, model Pydantic, JSON kanonis dan SHA-256
 packages/persistence/       ve_persistence: skema tabel, migrasi, readiness skema
 services/api/               ve_api
 services/orchestrator/      ve_orchestrator
 services/worker-gateway/    ve_worker_gateway
+services/dispatch-agent/    ve_dispatch_agent
+workers/dev/                worker echo untuk pengembangan
+workers/media/              ve_worker_media: adaptor FFmpeg
 tests/unit/                 tes tanpa layanan luar
 tests/contract/             fixture kontrak: JSON Schema dan Pydantic harus sepakat
 tests/integration/          tes dengan PostgreSQL dan Redis sungguhan (marker integration)
-infrastructure/docker/      satu Dockerfile untuk semua layanan Python
+infrastructure/docker/      Dockerfile layanan Python, worker media, dan tunnel
 infrastructure/compose/     compose.dev.yaml
 .github/workflows/ci.yml    lint, tipe, tes unit, tes integrasi, build image, boot Compose
 ```

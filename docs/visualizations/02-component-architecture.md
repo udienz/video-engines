@@ -20,7 +20,7 @@
 | Worker adapters | Menjalankan operasi AI, media, QC, publishing | Belum boleh diasumsikan executable |
 | Contracts | Bentuk data dan versi komunikasi | Kontrak versi 1 sudah tersedia |
 | Persistence | Skema, constraint, migrasi database | Migrasi awal tersedia |
-| Artifact Storage | Identitas, metadata, promosi, adaptor storage | Package dan adaptor runtime di M6 |
+| Artifact Storage | Identitas, metadata, promosi, adaptor storage | Adaptor filesystem dan promosi tersedia (M6); NAS dan backup belum |
 
 ## Prinsip batas
 

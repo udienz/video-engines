@@ -4,7 +4,7 @@ Video Engines adalah platform operasional untuk mengelola siklus produksi video:
 
 Repositori ini **bukan renderer khusus YouTube Shorts**. Platform dirancang agar dapat menangani berbagai durasi, rasio aspek, format konten, mesin render, dan kanal distribusi. Durasi, resolusi, codec, rasio aspek, bahasa, dan tujuan distribusi ditentukan pada tingkat deliverable/job.
 
-> **Status repositori:** Milestone 0 sampai 4 selesai; M5 sampai M8 masih dalam roadmap. Keberadaan dokumen atau folder belum berarti seluruh fitur sudah tersedia sebagai kode yang dapat dijalankan. Lihat [Implementation Roadmap](docs/implementation-roadmap.md).
+> **Status repositori:** Milestone 0 sampai 5 selesai; M6 sedang dikerjakan, M7 dan M8 masih dalam roadmap. Keberadaan dokumen atau folder belum berarti seluruh fitur sudah tersedia sebagai kode yang dapat dijalankan. Lihat [Implementation Roadmap](docs/implementation-roadmap.md).
 
 ## Mulai membaca
 
@@ -89,4 +89,4 @@ Jika dokumen bertentangan, ikuti hierarki sumber kebenaran di Implementation Gui
 
 ## Status
 
-Milestone 0 sampai 4 selesai. Milestone 5 sampai 8 masih dalam roadmap. Status implementasi terperinci ada di [Implementation Roadmap](docs/implementation-roadmap.md). Diagram arsitektur dan folder rancangan tidak boleh dianggap sebagai fitur yang sudah berjalan.
+Milestone 0 sampai 5 selesai. Milestone 6 sedang dikerjakan (NAS dan backup ditunda), Milestone 7 dan 8 masih dalam roadmap. Status implementasi terperinci ada di [Implementation Roadmap](docs/implementation-roadmap.md). Diagram arsitektur dan folder rancangan tidak boleh dianggap sebagai fitur yang sudah berjalan.

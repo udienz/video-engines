@@ -80,21 +80,23 @@ Rincian hubungan antarkomponen ada di [Arsitektur](architecture.md).
 
 ## 5. Status implementasi saat ini
 
-Per 1 Desember 2026, **Milestone 0 sampai Milestone 4 sudah selesai** menurut [Implementation Roadmap](implementation-roadmap.md).
+Per 1 Desember 2026, **Milestone 0 sampai Milestone 5 sudah selesai** dan Milestone 6 sedang dikerjakan menurut [Implementation Roadmap](implementation-roadmap.md).
 
 Yang sudah tersedia:
 - Workspace Python (uv), formatting, lint, type checking, test runner, dan perintah developer.
 - Kerangka layanan API, Orchestrator, dan Worker Gateway dengan health/readiness, logging, dan validasi konfigurasi.
 - Docker Compose untuk dependensi dan layanan pengembangan.
 - PostgreSQL dengan migrasi awal serta constraint durable.
-- Kontrak data berversi untuk workflow definition, dispatch message, dan artifact reference.
+- Kontrak data berversi untuk workflow definition, dispatch message, artifact reference, serta permintaan dan hasil intake.
 - Workflow Engine sebagai service layer Python: draft, validasi, publish versi immutable, proyeksi node/edge, rollback, dan pembuatan workflow instance.
-- Eksekusi task di Orchestrator: state machine, attempt dengan lease dan fencing, penjadwal, outbox ke Dramatiq, rekonsiliasi, notifikasi HOLD, dan `/metrics`. Semuanya diuji dengan worker tiruan.
+- Eksekusi task di Orchestrator: state machine, attempt dengan lease dan fencing, penjadwal, outbox ke Dramatiq, rekonsiliasi, notifikasi HOLD, dan `/metrics`. Semuanya diuji dengan worker tiruan dan worker sungguhan.
+- Worker Gateway, dispatch agent, SDK worker, worker echo, dan ingress HTTPS (M5).
+- Artifact Storage di sebuah direktori (promosi terverifikasi dan pemulihan), adaptor transcode FFmpeg, dan intake editorial (M6).
 - Tes otomatis dan CI untuk fondasi, persistence, contracts, workflow engine, dan eksekusi task. CI melewati job berat bila yang berubah hanya dokumentasi.
 
 Yang belum selesai:
-- Worker Gateway runtime, dispatch agent, serta worker adapters (M5).
-- Artifact Storage Manager dan adaptor storage/media (M6).
+- NAS belum dipilih atau diuji, dan backup terenkripsi belum dibuat (sisa M6).
+- Adaptor TTS dan Remotion.
 - Dashboard, QC, approval, dan publishing handoff (M7).
 - Validasi end-to-end dan rilis MVP (M8).
 

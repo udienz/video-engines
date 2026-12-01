@@ -1,6 +1,6 @@
 # Worker Gateway
 
-- Status: Implemented in Milestone 5
+- Status: Implemented in Milestone 5; artifact handoff changed in Milestone 6
 - Code: [`services/worker-gateway`](../../services/worker-gateway/README.md), built on the fenced operations in [`ve_orchestrator.execution.attempts`](task-execution.md)
 - Decisions: [MVP Dispatch Agent](../decisions/mvp-dispatch-agent.md), [MVP Worker Transport, Dispatch Queues, and Worker Credentials](../decisions/mvp-worker-transport-and-credentials.md), [MVP Worker Scheduling](../decisions/mvp-worker-scheduling.md)
 
@@ -24,7 +24,7 @@ All paths are under `/v1`. Bodies are JSON, unknown fields are refused (`422 req
 | `POST /attempts/{id}/start` | Start executing; the timeout clock starts here |
 | `POST /attempts/{id}/heartbeat` | Renew the lease. The reply says whether cancellation was requested and how long the worker has to stop |
 | `POST /attempts/{id}/progress` | Report a phase and, only when trustworthy, a percentage. Does not renew the lease |
-| `POST /attempts/{id}/artifacts` | Register an output the worker wrote. Repeating the same handoff returns the same artifact |
+| `POST /attempts/{id}/artifacts` | Promote an output the worker staged. Repeating the same handoff returns the same artifact |
 | `POST /attempts/{id}/complete` | Report success with an artifact ID for every declared output |
 | `POST /attempts/{id}/fail` | Report failure with a class (`transient`, `fatal`, `unknown`) and a reason code |
 | `POST /attempts/{id}/cancelled` | Confirm that the worker stopped after a cancellation request |
@@ -45,10 +45,14 @@ Each report replaces the set: a capability that is missing from the latest repor
 
 ## Artifact handoff
 
-The worker writes the object, then registers it with provider, object key, size, SHA-256, and `durable`. With `durable: true` the artifact is `PROMOTED` and can satisfy a dependency; otherwise it is `VALIDATED` and cannot complete a task. The Gateway trusts that statement in Milestone 5. Milestone 6 adds the Artifact Storage Manager, which promotes and verifies objects itself. Object keys are provider-neutral; a key that already holds a different artifact is `409 artifact.conflict`.
+The worker copies the output to `staging/<attempt_id>/<slot>` in the store, then sends the slot name, artifact type, media type, size, SHA-256, and provenance. The Gateway verifies the staged bytes, publishes its own copy, and answers with the artifact ID and `PROMOTED`. The worker never chooses the object key and cannot declare an artifact durable. The steps and refusal codes are in [Artifact Storage](artifact-storage.md).
+
+`complete` accepts only artifacts that this attempt handed off, each in its own slot.
+
+Milestone 6 removed `storage_provider`, `object_key`, and `durable` from the handoff body without a new protocol version: every worker lives in this repository and none was deployed. A body that still sends them gets `422 request.invalid`.
 
 ## Operations
 
-- `/healthz`, `/readyz` (PostgreSQL and schema version), and `/metrics`. The Gateway exposes the same `ve_stale_rejections_total` counter as the Orchestrator, labelled by operation.
+- `/healthz`, `/readyz` (PostgreSQL, schema version, and the artifact store), and `/metrics`. The Gateway exposes the same `ve_stale_rejections_total` counter as the Orchestrator, labelled by operation.
 - Every state change goes through the same transition function as the rest of the system, so it writes the audit event in the same transaction.
-- The Gateway holds no state of its own, so any number of instances can run behind one address.
+- The Gateway holds no state of its own, so any number of instances can run behind one address. Each runs the [storage recovery pass](artifact-storage.md#recovery).

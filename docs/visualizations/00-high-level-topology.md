@@ -22,14 +22,15 @@ Diagram ini adalah peta arsitektur target MVP dengan status implementasi per 1 D
 |---|---|
 | Fondasi Control Plane, Workflow Engine, Orchestrator, PostgreSQL, Redis dispatch | Selesai sampai M4 |
 | Worker Gateway, Dispatch Agent, SDK worker, ingress HTTPS, autentikasi worker | Selesai sampai M5 |
-| Dashboard dan intake editorial end-to-end | Target M7 |
-| Storage Manager, promosi artefak durable, adaptor media produksi | Target M6 |
+| Dashboard | Target M7 |
+| Storage Manager (di sebuah direktori), promosi artefak, adaptor FFmpeg, API intake editorial | Selesai di M6 |
+| NAS dan backup off-site | Belum (sisa M6) |
 | QC, approval, publishing handoff | Target M7 |
 | Validasi end-to-end dan rilis MVP | Target M8 |
 
 Warna hijau menunjukkan fondasi/kemampuan yang sudah diimplementasikan. Biru menunjukkan layanan dasar yang tersedia tetapi belum mencakup seluruh fungsi produk. Kuning menunjukkan komponen target yang belum selesai. Garis putus-putus menandai integrasi target atau jalur yang belum menjadi alur produksi lengkap.
 
-**Catatan penting:** M5 menyediakan runtime worker dan jalur dispatch, tetapi belum berarti pipeline video produksi sudah dapat berjalan end-to-end. Storage Manager dan adaptor media masih berada di M6; dashboard, intake editorial, QC, approval, dan publishing handoff berada di M7.
+**Catatan penting:** pipeline video produksi belum berjalan end-to-end. Gambar di atas dibuat sebelum M6, jadi masih mewarnai Storage Manager, adaptor media, dan intake sebagai target; tabel status ini yang terbaru. Task belum bisa membaca aset paket editorial (issue #84), dan dashboard, QC, approval, serta publishing handoff berada di M7.
 
 ## Lihat lebih detail
 
