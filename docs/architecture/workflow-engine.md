@@ -95,10 +95,10 @@ The projection is derived from the normalized definition: one node row per task,
 | Every task succeeded | `SUCCEEDED` |
 | Workflow cancellation requested | `CANCELLED` once every task is terminal, otherwise `CANCEL_REQUESTED` |
 | Some task is ready, dispatched, claimed, running, in retry backoff, or being cancelled | `RUNNING` |
-| Nothing can progress and a task failed | `FAILED` |
-| Nothing can progress and nothing failed (HOLD, cancelled tasks, or tasks waiting on them) | `BLOCKED` |
+| Nothing can progress and a task failed or is on HOLD | `FAILED` |
+| Nothing can progress, nothing failed or held (cancelled tasks, or tasks waiting on them) | `BLOCKED` |
 
-A task on HOLD waits for a human decision, so it blocks the workflow instead of failing it. This split is our default and not confirmed yet.
+The lifecycle decision (section 8) lists HOLD together with unrecoverable failure under `FAILED`. A held task still lets the owner retry it, which moves the workflow back to `RUNNING`.
 
 ## Locks at a glance
 
