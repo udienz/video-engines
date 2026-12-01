@@ -1,0 +1,14 @@
+# Build context is the repository root; send only what images need.
+.git
+.github
+.venv
+**/__pycache__
+**/.mypy_cache
+**/.pytest_cache
+**/.ruff_cache
+.env
+.env.*
+docs
+tests
+apps
+node_modules

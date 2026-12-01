@@ -11,6 +11,7 @@ Repositori ini **bukan renderer khusus YouTube Shorts**. Platform dirancang agar
 Jika baru mengenal proyek ini, ikuti urutan berikut:
 
 1. [Getting Started](docs/getting-started.md) — tujuan platform, prasyarat, status saat ini, dan cara memahami proyek.
+   Untuk menjalankan kode: [Lingkungan Developer](docs/development.md).
 2. [Komponen repositori](docs/components.md) — fungsi folder dan tanggung jawab setiap komponen.
 3. [Alur kerja produksi](docs/workflow.md) — perjalanan satu permintaan produksi dari intake sampai publikasi.
 4. [Input dan output](docs/inputs-and-outputs.md) — data yang diterima, hasil setiap tahap, dan batas tanggung jawab.

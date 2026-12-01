@@ -1,0 +1,123 @@
+# Development topology (Milestone 1). Run from the repository root:
+#   make env   # creates .env from config/.env.example
+#   make up
+# Ports are bound to 127.0.0.1 only. Nothing here is a production deployment.
+# No dev worker yet: worker contracts and the dispatch agent arrive in Milestone 5
+# (docs/decisions/mvp-dispatch-agent.md).
+
+name: video-engines-dev
+
+x-python-service: &python-service
+  restart: unless-stopped
+  networks: [control]
+  healthcheck:
+    # VE_HTTP_PORT is set per service below; /readyz returns 503 until dependencies answer.
+    test:
+      - CMD
+      - python
+      - -c
+      - "import os,urllib.request; urllib.request.urlopen(f\"http://127.0.0.1:{os.environ['VE_HTTP_PORT']}/readyz\", timeout=3)"
+    interval: 10s
+    timeout: 5s
+    retries: 12
+    start_period: 10s
+
+x-service-env: &service-env
+  VE_ENVIRONMENT: dev
+  VE_LOG_LEVEL: ${VE_LOG_LEVEL:-INFO}
+  VE_LOG_FORMAT: json
+  VE_DATABASE_URL: postgresql://video_engines:${VE_DEV_POSTGRES_PASSWORD:?run make env first}@postgres:5432/video_engines
+
+services:
+  postgres:
+    image: postgres:16.16-bookworm
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: video_engines
+      POSTGRES_USER: video_engines
+      POSTGRES_PASSWORD: ${VE_DEV_POSTGRES_PASSWORD:?run make env first}
+    ports:
+      - "127.0.0.1:${VE_DEV_POSTGRES_PORT:-55432}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    networks: [control]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U video_engines -d video_engines"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    # Broker for Dramatiq dispatch signals. Internal only; persistence and ACLs
+    # are deferred (docs/decisions/mvp-job-queue.md).
+    image: redis:7.4.12-bookworm
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${VE_DEV_REDIS_PORT:-56379}:6379"
+    networks: [control]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  api:
+    <<: *python-service
+    build:
+      context: ../..
+      dockerfile: infrastructure/docker/python-service.Dockerfile
+      args:
+        SERVICE_PACKAGE: ve-api
+        SERVICE_MODULE: ve_api
+    image: video-engines/api:dev
+    environment:
+      <<: *service-env
+      VE_HTTP_PORT: "8000"
+    ports:
+      - "127.0.0.1:${VE_DEV_API_PORT:-8000}:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  orchestrator:
+    <<: *python-service
+    build:
+      context: ../..
+      dockerfile: infrastructure/docker/python-service.Dockerfile
+      args:
+        SERVICE_PACKAGE: ve-orchestrator
+        SERVICE_MODULE: ve_orchestrator
+    image: video-engines/orchestrator:dev
+    environment:
+      <<: *service-env
+      VE_HTTP_PORT: "8200"
+      VE_REDIS_URL: redis://redis:6379/0
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  worker-gateway:
+    <<: *python-service
+    build:
+      context: ../..
+      dockerfile: infrastructure/docker/python-service.Dockerfile
+      args:
+        SERVICE_PACKAGE: ve-worker-gateway
+        SERVICE_MODULE: ve_worker_gateway
+    image: video-engines/worker-gateway:dev
+    environment:
+      <<: *service-env
+      VE_HTTP_PORT: "8100"
+    ports:
+      - "127.0.0.1:${VE_DEV_GATEWAY_PORT:-8100}:8100"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+networks:
+  control: {}
+
+volumes:
+  postgres-data: {}
