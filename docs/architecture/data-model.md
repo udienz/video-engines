@@ -1,10 +1,10 @@
 # Data Model
 
-- Status: Implemented in migration `0001` (Milestone 2)
+- Status: Implemented in migrations `0001` (Milestone 2) and `0002` (Milestone 3)
 - Source of truth: [`packages/persistence/src/ve_persistence/schema.py`](../../packages/persistence/src/ve_persistence/schema.py) and its migrations
 - Decisions: [MVP Workflow Lifecycle and Operations](../decisions/mvp-workflow-lifecycle-and-operations.md) (section 11 lists the logical records), [MVP Task Dependency and Workflow](../decisions/mvp-task-dependency-workflow.md), [MVP Worker Failure and Recovery](../decisions/mvp-worker-failure-recovery.md), [MVP Storage Model](../decisions/mvp-storage-model.md)
 
-PostgreSQL is the operational source of truth. This page describes what each table holds and which rules the database enforces on its own. Behavior that needs application logic (publishing, scheduling, the task state machine) arrives in Milestones 3 and 4 and is not described here.
+PostgreSQL is the operational source of truth. This page describes what each table holds and which rules the database enforces on its own. Behavior that needs application logic is described in [Workflow Engine](workflow-engine.md) (publishing, rollback, projections, instances) and, from Milestone 4, in the scheduling documents.
 
 ## Conventions
 
@@ -33,7 +33,7 @@ The decision record names the audit table `workflow_audit_event`. We use one `au
 | Table | Holds | Database rules |
 |---|---|---|
 | `workflow_instance` | A run of a workflow, pinned to `definition_version_id` plus the normalized schema version and chain fingerprint; derived state; priority; the internal request | **Changing the pinned version, workflow, schema version, or fingerprint is rejected by trigger**; state list checked |
-| `task_instance` | One task of an instance: state, reason code, priority, `ready_at` (basis for aging), `next_eligible_at` (backoff), attempt count, `generation` (fencing token), current attempt, timeout, phase, progress, cancellation request | Composite foreign keys tie the task to its instance's pinned version and to a node of that version; state list, counters, timeout, and 0-100 progress checked |
+| `task_instance` | One task of an instance: state, reason code, priority, `ready_at` (basis for aging), `next_eligible_at` (backoff), attempt count, `generation` (fencing token), current attempt, timeout, phase, progress, cancellation request | Composite foreign keys tie the task to its instance's pinned version and to a node of that version; the node key is `DEFERRABLE` (migration `0002`) so a projection rebuild can replace nodes in one transaction; state list, counters, timeout, and 0-100 progress checked |
 | `task_dependency` | Materialized all-of edges between task instances, with the artifacts each edge requires and when it was satisfied | Primary key `(successor_task_id, edge_id)`; no self-dependency |
 
 Workflow states: `PENDING`, `RUNNING`, `BLOCKED`, `CANCEL_REQUESTED`, `SUCCEEDED`, `FAILED`, `CANCELLED`.

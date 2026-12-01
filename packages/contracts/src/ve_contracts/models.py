@@ -99,8 +99,17 @@ class ArtifactRefV1(Contract):
     sha256: Sha256Hex
 
 
+class ProductionRequestV1(Contract):
+    """Internal and temporary: replaced by editorial intake (decision D7, issue #24)."""
+
+    schema_version: Literal[1]
+    workflow_key: Identifier
+    parameters: dict[str, Any] = {}
+
+
 MODELS: dict[tuple[str, int], type[Contract]] = {
     ("workflow-definition", 1): WorkflowDefinitionV1,
     ("dispatch-message", 1): DispatchMessageV1,
     ("artifact-ref", 1): ArtifactRefV1,
+    ("production-request", 1): ProductionRequestV1,
 }

@@ -9,6 +9,7 @@ Versioned contracts for data that crosses a process or repository boundary (`ve_
 | `workflow-definition` | 1 | `schemas/workflow-definition.v1.schema.json` | `WorkflowDefinitionV1` | Canonical definition payload stored per published version |
 | `dispatch-message` | 1 | `schemas/dispatch-message.v1.schema.json` | `DispatchMessageV1` | Dramatiq wake-up signal: task ID and attempt ID only |
 | `artifact-ref` | 1 | `schemas/artifact-ref.v1.schema.json` | `ArtifactRefV1` | Provider-neutral reference to a promoted artifact |
+| `production-request` | 1 | `schemas/production-request.v1.schema.json` | `ProductionRequestV1` | **Internal and temporary**: starts a workflow instance until editorial intake is accepted (issue #24). Not for other repositories |
 
 The workflow-definition schema is structural. Unique task IDs, edges that point at existing tasks, acyclicity, and the graph limits (100 nodes, 500 edges, depth 20) are checked by the strict publish validator in Milestone 3, not by the schema.
 
