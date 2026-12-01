@@ -2,9 +2,9 @@
 # The upstream image is distroless and accepts the token only as an argument or an environment
 # variable; setting it in Compose would show it in `docker inspect` (docs/decisions/mvp-secret-handling.md).
 # Here the token is read inside the container, into the environment of cloudflared alone.
-FROM cloudflare/cloudflared:2025.2.1 AS cloudflared
+FROM cloudflare/cloudflared:2026.11.2 AS cloudflared
 
-FROM debian:12-slim
+FROM debian:13-slim
 COPY --from=cloudflared /usr/local/bin/cloudflared /usr/local/bin/cloudflared
 RUN useradd --system --uid 10001 --no-create-home --shell /usr/sbin/nologin ve
 USER ve

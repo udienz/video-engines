@@ -44,6 +44,31 @@ sudo certbot --nginx -d <public-host>
 
 Then sign in with a browser: the callback ends at `/api/v1/owner/session`. Another authentik account must be refused.
 
+## Upgrade PostgreSQL 16 to 19
+
+PostgreSQL 19 does not start on a data volume written by 16: the container exits and leaves the data as it is. Move the data with a dump, in this order. Step 3 deletes the old database, so check the dump first.
+
+```bash
+compose stop api orchestrator
+# 1. Before pulling: dump from the running 16 server.
+(umask 077; compose exec -T postgres pg_dump -U video_engines -d video_engines --format=custom > ~/ve-pg16.dump)
+# 2. Check that the dump is readable.
+compose exec -T postgres pg_restore --list < ~/ve-pg16.dump > /dev/null && ls -l ~/ve-pg16.dump
+# 3. Remove the 16 server and its volume.
+compose down
+docker volume rm video-engines-dev_postgres-data
+# 4. Start 19 and restore.
+git pull --ff-only
+compose up --detach --wait postgres
+compose exec -T postgres pg_restore -U video_engines -d video_engines --no-owner --exit-on-error < ~/ve-pg16.dump
+# 5. Rebuild and start.
+compose build api
+compose build orchestrator
+compose up --detach --no-build --wait api orchestrator
+```
+
+Delete the dump after you have signed in again; it holds session hashes and workflow data.
+
 ## Remove
 
 ```bash

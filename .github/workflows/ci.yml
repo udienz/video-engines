@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Run by hand on a branch whose commits skip CI, such as a Dependabot pull request.
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -13,7 +15,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  UV_VERSION: "0.11.32"
+  UV_VERSION: "0.13.10"
   PYTHON_VERSION: "3.13"
 
 jobs:
@@ -27,7 +29,7 @@ jobs:
     outputs:
       full: ${{ steps.classify.outputs.full }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - id: classify
@@ -41,7 +43,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Links, anchors, orphans, archive
         run: python3 scripts/check_docs.py
 
@@ -50,14 +52,14 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
         with:
           version: 12.17.0
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@v7
         with:
           version: ${{ env.UV_VERSION }}
           python-version: ${{ env.PYTHON_VERSION }}
@@ -80,7 +82,7 @@ jobs:
     timeout-minutes: 15
     services:
       postgres:
-        image: postgres:16.16-bookworm
+        image: postgres:19.0-bookworm
         env:
           POSTGRES_PASSWORD: ci-only-password
         ports: ["5432:5432"]
@@ -88,7 +90,7 @@ jobs:
           --health-cmd "pg_isready -U postgres"
           --health-interval 5s --health-timeout 3s --health-retries 20
       redis:
-        image: redis:7.4.12-bookworm
+        image: redis:8.4.0-bookworm
         ports: ["6379:6379"]
         options: >-
           --health-cmd "redis-cli ping"
@@ -98,8 +100,8 @@ jobs:
       VE_TEST_REDIS_URL: redis://localhost:6379/0
       VE_REQUIRE_INTEGRATION: "1"
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
         with:
           version: ${{ env.UV_VERSION }}
           python-version: ${{ env.PYTHON_VERSION }}
@@ -130,7 +132,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Create .env from the example
         run: make env
       - name: Validate Compose file

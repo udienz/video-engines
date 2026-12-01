@@ -40,7 +40,7 @@ x-service-env: &service-env
 
 services:
   postgres:
-    image: postgres:16.16-bookworm
+    image: postgres:19.0-bookworm
     restart: unless-stopped
     environment:
       POSTGRES_DB: video_engines
@@ -49,7 +49,8 @@ services:
     ports:
       - "127.0.0.1:${VE_DEV_POSTGRES_PORT:-55432}:5432"
     volumes:
-      - postgres-data:/var/lib/postgresql/data
+      # PostgreSQL 18 and later keep data in a version directory below this path.
+      - postgres-data:/var/lib/postgresql
     secrets:
       - postgres_password
     networks: [control]
@@ -62,7 +63,7 @@ services:
   redis:
     # Broker for Dramatiq dispatch signals. One account for the Orchestrator and one per node,
     # each limited to its own queue (docs/decisions/mvp-worker-transport-and-credentials.md).
-    image: redis:7.4.12-bookworm
+    image: redis:8.4.0-bookworm
     restart: unless-stopped
     command: [redis-server, --aclfile, /run/secrets/redis_acl]
     secrets:
@@ -191,7 +192,7 @@ services:
   # Bound to 127.0.0.1 here. To serve the LAN, set VE_INGRESS_BIND and VE_INGRESS_ADDRESS to the
   # host's LAN address, then trust the root certificate on each device (make ingress-ca).
   ingress:
-    image: caddy:2.10.0-alpine
+    image: caddy:2.11.9-alpine
     restart: unless-stopped
     environment:
       VE_INGRESS_ADDRESS: ${VE_INGRESS_ADDRESS:-127.0.0.1}
