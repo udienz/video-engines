@@ -191,7 +191,7 @@ services:
   # Bound to 127.0.0.1 here. To serve the LAN, set VE_INGRESS_BIND and VE_INGRESS_ADDRESS to the
   # host's LAN address, then trust the root certificate on each device (make ingress-ca).
   ingress:
-    image: caddy:2.10.0-alpine
+    image: caddy:2.11.9-alpine
     restart: unless-stopped
     environment:
       VE_INGRESS_ADDRESS: ${VE_INGRESS_ADDRESS:-127.0.0.1}
