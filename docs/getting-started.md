@@ -92,15 +92,16 @@ Yang sudah tersedia:
 - Eksekusi task di Orchestrator: state machine, attempt dengan lease dan fencing, penjadwal, outbox ke Dramatiq, rekonsiliasi, notifikasi HOLD, dan `/metrics`. Semuanya diuji dengan worker tiruan dan worker sungguhan.
 - Worker Gateway, dispatch agent, SDK worker, worker echo, dan ingress HTTPS (M5).
 - Artifact Storage di sebuah direktori (promosi terverifikasi dan pemulihan), adaptor transcode FFmpeg, dan intake editorial (M6).
-- Tes otomatis dan CI untuk fondasi, persistence, contracts, workflow engine, dan eksekusi task. CI melewati job berat bila yang berubah hanya dokumentasi.
+- Task yang membaca aset paket, QC teknis (`media.qc`), gerbang approval, publishing handoff, API pemilik, dan dashboard (M7).
+- Tes otomatis dan CI, termasuk satu alur dari intake sampai publishing handoff dengan FFmpeg asli dan [peta skenario gangguan](testing/fault-scenarios.md). CI melewati job berat bila yang berubah hanya dokumentasi.
 
 Yang belum selesai:
-- NAS belum dipilih atau diuji, dan backup terenkripsi belum dibuat (sisa M6).
-- Adaptor TTS dan Remotion.
-- Dashboard, QC, approval, dan publishing handoff (M7).
-- Validasi end-to-end dan rilis MVP (M8).
+- NAS belum dipilih atau diuji, dan backup ke tujuan off-site belum diuji di host (sisa M6).
+- Adaptor TTS dan Remotion, serta adaptor publikasi.
+- Dashboard belum disajikan lewat ingress; login LAN dan Cloudflare Access belum diuji di host (sisa M7).
+- Validasi di hardware pemilik, benchmark, dan rilis MVP (M8). Lihat [release checklist](runbooks/release-checklist.md).
 
-Workflow Engine dan Orchestrator belum menyediakan endpoint HTTP; API pemilik dan login datang di issue #62. Registry task saat ini hanya memiliki `test.echo` untuk kebutuhan tes, bukan worker produksi media.
+Tipe task yang ada: `media.transcode`, `media.qc`, dan `test.echo` (khusus tes).
 
 **Jangan menganggap fitur tersedia hanya karena folder atau diagram arsitektur sudah ada.** Status milestone dinaikkan hanya dengan bukti kode, tes, konfigurasi, dan dokumentasi operasional.
 

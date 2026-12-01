@@ -1,6 +1,6 @@
 # Data Model
 
-- Status: Implemented in migrations `0001`-`0006` (Milestones 2-7)
+- Status: Implemented in migrations `0001`-`0008` (Milestones 2-8)
 - Source of truth: [`packages/persistence/src/ve_persistence/schema.py`](../../packages/persistence/src/ve_persistence/schema.py) and its migrations
 - Decisions: [MVP Workflow Lifecycle and Operations](../decisions/mvp-workflow-lifecycle-and-operations.md) (section 11 lists the logical records), [MVP Task Dependency and Workflow](../decisions/mvp-task-dependency-workflow.md), [MVP Worker Failure and Recovery](../decisions/mvp-worker-failure-recovery.md), [MVP Storage Model](../decisions/mvp-storage-model.md)
 
@@ -79,6 +79,22 @@ See [Owner Access Runbook](../runbooks/owner-access.md) for provisioning and hos
 
 Both come with migration `0005`. Refused packages create no row; they are recorded as audit events. See [Editorial Intake](editorial-intake.md).
 
+## Quality control and approval
+
+| Table | Holds | Database rules |
+|---|---|---|
+| `qc_result` | One accepted QC report: task, attempt, report artifact, checked artifact, checker and version, verdict, findings | Unique report artifact; **UPDATE, DELETE, and TRUNCATE rejected by trigger** |
+| `approval` | An owner decision for one artifact (with its SHA-256) and destination, with the QC evidence at that moment | Append-only; no new decision after a handoff (`ve.approval_after_handoff`) |
+| `publication` | One handoff per artifact and destination | Refused unless the governing decision is an approval (`ve.publication_not_approved`); immutable |
+
+See [QC and approval](qc-and-approval.md).
+
+## Liveness
+
+| Table | Holds | Database rules |
+|---|---|---|
+| `service_heartbeat` | The last completed pass of a background loop (today the scheduler), shown in the owner's status view. Nothing is scheduled or fenced on it | One row per service |
+
 ## Notifications
 
 | Table | Holds | Database rules |
@@ -99,6 +115,9 @@ All triggers raise SQLSTATE `23000` with a message that starts with a stable cod
 | `ve.derived_immutable` | A projection or normalization row is updated in place |
 | `ve.audit_append_only` | An audit event is updated, deleted, or truncated |
 | `ve.instance_pinned` | A workflow instance's pinned version or normalization identity changes |
+| `ve.qc_result_immutable`, `ve.approval_immutable`, `ve.publication_immutable` | A QC result, decision, or handoff is updated, deleted, or truncated |
+| `ve.publication_not_approved` | A handoff without a governing approval |
+| `ve.approval_after_handoff` | A decision after the handoff |
 
 ## Migrations
 

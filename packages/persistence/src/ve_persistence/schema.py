@@ -610,6 +610,84 @@ intake_record = Table(
     comment="Accepted packages only. Immutable: UPDATE, DELETE, and TRUNCATE are rejected",
 )
 
+# --- Liveness ------------------------------------------------------------------
+
+service_heartbeat = Table(
+    "service_heartbeat",
+    metadata,
+    Column("service", Text, primary_key=True),
+    Column("beat_at", DateTime(timezone=True), nullable=False),
+    comment="The last completed pass of a background loop, for the owner's status view",
+)
+
+# --- Quality control, approval, and publishing handoff -------------------------
+
+QC_VERDICTS = ("PASS", "FAIL")
+APPROVAL_DECISIONS = ("APPROVED", "REJECTED")
+
+qc_result = Table(
+    "qc_result",
+    metadata,
+    Column("id", BigInteger, Identity(always=True), primary_key=True),
+    Column("task_id", UUID(as_uuid=True), ForeignKey("task_instance.id"), nullable=False),
+    Column("attempt_id", UUID(as_uuid=True), ForeignKey("task_attempt.id"), nullable=False),
+    Column("report_artifact_id", UUID(as_uuid=True), ForeignKey("artifact.id"), nullable=False),
+    Column("subject_artifact_id", UUID(as_uuid=True), ForeignKey("artifact.id"), nullable=False),
+    Column("checker", Text, nullable=False),
+    Column("checker_version", Text, nullable=False),
+    Column("verdict", Text, nullable=False),
+    Column("findings", JSONB, nullable=False),
+    _created_at(),
+    UniqueConstraint("report_artifact_id"),
+    CheckConstraint(_in("verdict", QC_VERDICTS), name="verdict_valid"),
+    Index(None, "subject_artifact_id"),
+    Index(None, "task_id"),
+    comment="One row per accepted QC report. Immutable",
+)
+
+approval = Table(
+    "approval",
+    metadata,
+    Column("id", BigInteger, Identity(always=True), primary_key=True),
+    Column(
+        "workflow_instance_id",
+        UUID(as_uuid=True),
+        ForeignKey("workflow_instance.id"),
+        nullable=False,
+    ),
+    Column("artifact_id", UUID(as_uuid=True), ForeignKey("artifact.id"), nullable=False),
+    Column("artifact_sha256", Text, nullable=False),
+    Column("destination", Text, nullable=False),
+    Column("decision", Text, nullable=False),
+    Column("decided_by", Text, nullable=False, comment="OIDC sub of the person who decided"),
+    Column("reason", Text),
+    Column("qc_result_ids", JSONB, nullable=False, comment="QC evidence at decision time"),
+    _created_at(),
+    UniqueConstraint("id", "artifact_id", "destination"),
+    CheckConstraint(_in("decision", APPROVAL_DECISIONS), name="decision_valid"),
+    CheckConstraint(f"destination {IDENTIFIER_CHECK}", name="destination_format"),
+    CheckConstraint(f"artifact_sha256 {SHA256_CHECK}", name="artifact_sha256_format"),
+    Index(None, "artifact_id", "destination", "id"),
+    comment="Owner decisions, append-only; the latest per artifact and destination governs",
+)
+
+publication = Table(
+    "publication",
+    metadata,
+    _uuid_pk(),
+    Column("approval_id", BigInteger, nullable=False),
+    Column("artifact_id", UUID(as_uuid=True), nullable=False),
+    Column("destination", Text, nullable=False),
+    Column("created_by", Text, nullable=False),
+    _created_at(),
+    UniqueConstraint("artifact_id", "destination"),
+    ForeignKeyConstraint(
+        ["approval_id", "artifact_id", "destination"],
+        ["approval.id", "approval.artifact_id", "approval.destination"],
+    ),
+    comment="Publishing handoffs. A trigger refuses one without a governing approval",
+)
+
 # --- Audit ---------------------------------------------------------------------
 
 audit_event = Table(

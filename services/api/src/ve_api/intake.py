@@ -27,8 +27,9 @@ from ve_contracts.models import (
     IntakeRequestV1,
     IntakeResultV1,
 )
-from ve_orchestrator import artifacts
-from ve_orchestrator.errors import NotFoundError, UnavailableError
+from ve_orchestrator import artifacts, instance_inputs
+from ve_orchestrator.errors import NotFoundError, UnavailableError, UnprocessableError
+from ve_orchestrator.instance_inputs import InstanceAsset
 from ve_orchestrator.instances import create_instance
 from ve_persistence import audit
 from ve_persistence.schema import artifact, intake_record
@@ -40,6 +41,14 @@ ASSET_REF = re.compile(
     r"artifact:(?P<id>[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})"
     r"@sha256:(?P<sha256>[0-9a-f]{64})"
 )
+
+
+# Why the configured workflow cannot take this package's assets, in the submitter's terms.
+INPUT_REFUSALS = {
+    instance_inputs.ASSET_MISSING: "intake.workflow_input_missing",
+    instance_inputs.ASSET_AMBIGUOUS: "intake.workflow_input_ambiguous",
+    instance_inputs.ASSET_INVALID: "intake.workflow_input_invalid",
+}
 
 
 @dataclass(frozen=True)
@@ -234,6 +243,7 @@ def verify_assets(
                     "artifact_id": str(found),
                     "sha256": sha256,
                     "required": asset.required,
+                    **_present(role=asset.role),
                 }
             )
         elif asset.required:
@@ -326,7 +336,7 @@ def _submit(
     actor: audit.Actor,
     credential_id: UUID,
 ) -> Outcome:
-    package, decision = request.package, request.decision_record
+    package = request.package
     named: dict[str, Any] = {
         "package_id": package.id,
         "package_revision": package.package_revision,
@@ -342,6 +352,35 @@ def _submit(
     # Outside any transaction: hashing large assets must not hold locks.
     verified, errors, warnings = verify_assets(intake, package.assets)
 
+    try:
+        return _accept(
+            intake, request, content_sha256, verified, errors, warnings, actor, named, credential_id
+        )
+    except UnprocessableError as exc:
+        if exc.code not in INPUT_REFUSALS:
+            raise
+        slot = (exc.details or {}).get("instance_input")
+        refusal = _issue(
+            INPUT_REFUSALS[exc.code], "package.assets", f"Workflow input {slot!r}: {exc.message}"
+        )
+    # The acceptance was rolled back; the refusal is recorded on its own.
+    with intake.engine.begin() as conn:
+        return _rejection(conn, actor, [refusal], warnings=warnings, **named)
+
+
+def _accept(
+    intake: Intake,
+    request: IntakeRequestV1,
+    content_sha256: str,
+    verified: list[dict[str, Any]],
+    errors: list[IntakeIssue],
+    warnings: list[IntakeIssue],
+    actor: audit.Actor,
+    named: dict[str, Any],
+    credential_id: UUID,
+) -> Outcome:
+    """Decide and, if accepted, create the instance and the record in one transaction."""
+    package, decision = request.package, request.decision_record
     with intake.engine.begin() as conn:
         _lock(conn, f"intake:package:{package.id}")
         found = _existing(conn, package.id, package.package_revision)
@@ -387,7 +426,17 @@ def _submit(
             "assets": verified,
         }
         try:
-            instance_id = create_instance(conn, intake.workflow_key, actor=actor, request=source)
+            instance_id = create_instance(
+                conn,
+                intake.workflow_key,
+                actor=actor,
+                request=source,
+                assets=[
+                    InstanceAsset(a["asset_id"], UUID(a["artifact_id"]), a["sha256"], a.get("role"))
+                    for a in verified
+                ],
+                storage_provider=intake.provider,
+            )
         except (NotFoundError, UnavailableError) as exc:
             raise UnavailableError(
                 "The configured production workflow cannot start",

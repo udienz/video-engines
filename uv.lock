@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = "==3.13.*"
 
 [manifest]
@@ -964,12 +964,14 @@ version = "0.1.0"
 source = { editable = "workers/media" }
 dependencies = [
     { name = "pydantic" },
+    { name = "ve-contracts" },
     { name = "ve-worker-sdk" },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "pydantic", specifier = ">=2.10" },
+    { name = "ve-contracts", editable = "packages/contracts" },
     { name = "ve-worker-sdk", editable = "packages/worker-sdk" },
 ]
 

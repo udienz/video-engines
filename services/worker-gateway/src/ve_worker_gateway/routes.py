@@ -139,10 +139,17 @@ def hand_off_artifact(
 
 @router.post("/attempts/{attempt_id}/complete")
 def complete(
-    attempt_id: UUID, body: CompleteRequest, who: CurrentWorker, engine: EngineDep
+    attempt_id: UUID,
+    body: CompleteRequest,
+    who: CurrentWorker,
+    request: Request,
+    engine: EngineDep,
 ) -> StateResponse:
     with engine.begin() as conn:
-        core.complete(conn, attempt_id, who.worker_id, body.generation, body.outputs)
+        reports = ops.read_reports(conn, request.app.state.store, body.outputs)
+        core.complete(
+            conn, attempt_id, who.worker_id, body.generation, body.outputs, reports=reports
+        )
         # After the fencing checks, in the same transaction: a refusal here changes nothing.
         artifacts.require_own_outputs(conn, attempt_id, body.outputs)
         return StateResponse(task_state=_task_state(conn, attempt_id))

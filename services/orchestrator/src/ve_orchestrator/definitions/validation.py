@@ -4,8 +4,8 @@ Returns every problem found, each with a stable code and a path such as
 ``tasks[1].id`` or ``edges[0].to``, so an editor can point at the field.
 An empty list means the definition may be published.
 
-The structural contract (``WorkflowDefinitionV1``) is checked first. Graph and
-artifact rules run only on a structurally valid document.
+The structural contract (``WorkflowDefinitionV2``, the current version) is checked first.
+Graph and artifact rules run only on a structurally valid document.
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ from typing import Any
 
 from pydantic import ValidationError
 
-from ve_contracts.models import ArtifactSlot, WorkflowDefinitionV1
+from ve_contracts.models import ArtifactSlot, InstanceInput, WorkflowDefinitionV2
 from ve_orchestrator.definitions.task_types import TASK_TYPES, TaskType
 
 
@@ -60,7 +60,7 @@ def validate_definition(
     allow_test_types: bool = False,
 ) -> list[ValidationIssue]:
     try:
-        definition = WorkflowDefinitionV1.model_validate(dict(payload))
+        definition = WorkflowDefinitionV2.model_validate(dict(payload))
     except ValidationError as exc:
         return [
             ValidationIssue("definition.contract_invalid", _path(err["loc"]), err["msg"])
@@ -206,15 +206,52 @@ def validate_definition(
                 )
             supplied[(edge.target, key)] += 1
 
+    declared: dict[str, InstanceInput] = {}
+    for i, declaration in enumerate(definition.instance_inputs):
+        if declaration.id in declared:
+            add(
+                ValidationIssue(
+                    "graph.duplicate_instance_input_id",
+                    f"instance_inputs[{i}].id",
+                    f"Instance input id {declaration.id!r} is used twice",
+                )
+            )
+        declared.setdefault(declaration.id, declaration)
+
+    used: set[str] = set()
     for i, task in enumerate(tasks):
         for j, slot in enumerate(task.inputs):
             count = supplied[(task.id, _slot_key(slot))]
+            if slot.instance_input is not None:
+                count += 1
+                used.add(slot.instance_input)
+                origin = declared.get(slot.instance_input)
+                path = f"tasks[{i}].inputs[{j}].instance_input"
+                if origin is None:
+                    add(
+                        ValidationIssue(
+                            "artifact.instance_input_unknown",
+                            path,
+                            f"No instance input with id {slot.instance_input!r}",
+                        )
+                    )
+                elif (origin.artifact_type, origin.contract_version) != (
+                    slot.artifact_type,
+                    slot.contract_version,
+                ):
+                    add(
+                        ValidationIssue(
+                            "artifact.instance_input_mismatch",
+                            path,
+                            f"Instance input {origin.id!r} has another type or contract version",
+                        )
+                    )
             if count == 0:
                 add(
                     ValidationIssue(
                         "artifact.input_unsatisfied",
                         f"tasks[{i}].inputs[{j}]",
-                        f"No edge supplies input {slot.name!r}",
+                        f"Nothing supplies input {slot.name!r}",
                     )
                 )
             elif count > 1:
@@ -222,9 +259,18 @@ def validate_definition(
                     ValidationIssue(
                         "artifact.input_ambiguous",
                         f"tasks[{i}].inputs[{j}]",
-                        f"{count} edges supply input {slot.name!r}",
+                        f"{count} sources supply input {slot.name!r}",
                     )
                 )
+    for i, declaration in enumerate(definition.instance_inputs):
+        if declaration.id not in used:
+            add(
+                ValidationIssue(
+                    "artifact.instance_input_unused",
+                    f"instance_inputs[{i}]",
+                    f"No task reads instance input {declaration.id!r}",
+                )
+            )
 
     depth = _longest_path(list(task_index), graph)
     if depth is None:

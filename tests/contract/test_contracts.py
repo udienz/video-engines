@@ -47,12 +47,17 @@ def _ecma_pattern(
 EcmaValidator = validators.extend(Draft202012Validator, {"pattern": _ecma_pattern})
 
 
+def fixture_dir(contract: str, version: int) -> Path:
+    base = FIXTURES / contract
+    return base if version == 1 else base / f"v{version}"
+
+
 def fixtures() -> list[Any]:
     cases = []
     for contract, versions in CONTRACTS.items():
         for version in versions:
             for kind in ("valid", "invalid"):
-                for path in sorted((FIXTURES / contract / kind).glob("*.json")):
+                for path in sorted((fixture_dir(contract, version) / kind).glob("*.json")):
                     cases.append(
                         pytest.param(
                             contract, version, kind, path, id=f"{contract}-{kind}-{path.stem}"
@@ -87,8 +92,8 @@ def test_schema_is_valid_2020_12(contract: str, version: int) -> None:
 )
 def test_every_contract_has_fixtures_and_a_model(contract: str, version: int) -> None:
     assert (contract, version) in MODELS
-    assert list((FIXTURES / contract / "valid").glob("*.json"))
-    assert list((FIXTURES / contract / "invalid").glob("*.json"))
+    assert list((fixture_dir(contract, version) / "valid").glob("*.json"))
+    assert list((fixture_dir(contract, version) / "invalid").glob("*.json"))
 
 
 def test_edge_aliases_round_trip() -> None:

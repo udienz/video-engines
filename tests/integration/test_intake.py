@@ -495,3 +495,20 @@ def test_enrolling_a_submitter_is_safe_to_repeat_and_rotates_on_request(
             text("SELECT token_sha256 FROM submitter_credential WHERE revoked_at IS NULL")
         ).scalars()
         assert list(live) == [hashlib.sha256(path.read_text().strip().encode()).hexdigest()]
+
+
+# --- restart -----------------------------------------------------------------------------------
+
+
+def test_a_restarted_api_answers_a_repeat_without_a_second_production(
+    api: Api, fresh_database_url: str
+) -> None:
+    """The API holds no state of its own: a caller that lost the answer simply asks again."""
+    document = api.package()
+    first = api.submit(document)
+    assert first.status_code == 201
+    with make_client(fresh_database_url, api.store.root) as restarted:
+        again = restarted.post("/v1/intake", content=json.dumps(document), headers=api.headers)
+    assert again.status_code == 200 and again.json()["replayed"] is True
+    assert again.json()["workflow_instance_id"] == first.json()["workflow_instance_id"]
+    assert api.count("workflow_instance") == 1

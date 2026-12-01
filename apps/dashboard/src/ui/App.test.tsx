@@ -1,0 +1,310 @@
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Schemas } from "../api/client";
+import { App } from "./App";
+import { aspect, recent } from "./format";
+
+const NOW = "2026-12-02T10:00:00Z";
+const JOB = "22222222-2222-2222-2222-222222222222";
+const task: Schemas["Task"] = {
+  id: "11111111-1111-1111-1111-111111111111",
+  workflow_instance_id: JOB,
+  workflow_key: "production",
+  node_id: "transcode",
+  task_type: "media.transcode",
+  task_class: "ffmpeg",
+  state: "HOLD",
+  state_reason_code: "retry.exhausted",
+  state_changed_at: "2026-12-02T09:59:00Z",
+  phase: null,
+  progress_percent: null,
+  progress_updated_at: null,
+  last_heartbeat_at: null,
+  depends_on: [],
+  actions: ["retry", "cancel"],
+};
+const job: Schemas["InstanceSummary"] = {
+  id: JOB,
+  workflow_key: "production",
+  workflow_name: "Vertikal",
+  title: "Judul contoh",
+  updated_at: NOW,
+  width: 1080,
+  height: 1920,
+  awaiting_review: false,
+  current_task: {
+    id: task.id,
+    node_id: "render",
+    task_type: "media.transcode",
+    state: "RUNNING",
+    state_reason_code: null,
+    phase: "transcode",
+    progress_percent: null,
+  },
+  state: "RUNNING",
+  state_reason_code: null,
+  priority: 50,
+  created_at: NOW,
+  completed_at: null,
+  package_id: "PH-DEMO-001",
+  package_revision: "1.0",
+  task_counts: { RUNNING: 1 },
+};
+const review: Schemas["Review"] = {
+  artifact: {
+    id: "33333333-3333-3333-3333-333333333333",
+    artifact_type: "media.video",
+    media_type: "video/mp4",
+    state: "PROMOTED",
+    size_bytes: 2048,
+    sha256: "a".repeat(64),
+    created_at: NOW,
+    produced_by_task_id: task.id,
+  },
+  workflow_instance_id: JOB,
+  workflow_key: "production",
+  package_id: "PH-DEMO-001",
+  package_revision: "1.0",
+  title: "Judul contoh",
+  width: 1080,
+  height: 1920,
+  duration_seconds: 120,
+  qc_passed: true,
+  qc: [],
+  decisions: [],
+  publications: [],
+};
+const summary: Schemas["Summary"] = {
+  active_productions: 4,
+  awaiting_review: 2,
+  held_tasks: 1,
+  workers_online: 3,
+  workers_total: 4,
+  storage_ready: true,
+  orchestrator_active: true,
+  orchestrator_last_pass: NOW,
+  server_time: NOW,
+};
+
+type Sent = { method: string; path: string; body: unknown; csrf: string | null };
+let sent: Sent[] = [];
+let replies: Record<string, unknown> = {};
+
+function json(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json" },
+  });
+}
+
+beforeEach(() => {
+  sent = [];
+  replies = {
+    "GET /api/v1/owner/session": { subject: "sub", display_name: "Operator", csrf_token: "t-1" },
+    "GET /api/v1/owner/summary": summary,
+    "GET /api/v1/owner/instances": { items: [job], next: null },
+    "GET /api/v1/owner/tasks": { items: [task], next: null, server_time: NOW },
+    "GET /api/v1/owner/reviews": { items: [], next: null },
+    "GET /api/v1/owner/workers": { items: [], server_time: NOW },
+    "GET /api/v1/owner/audit": { items: [], next: null },
+  };
+  detail([]);
+  vi.stubGlobal("fetch", async (request: Request) => {
+    const path = new URL(request.url).pathname;
+    const text = await request.text();
+    sent.push({
+      method: request.method,
+      path,
+      body: text ? JSON.parse(text) : null,
+      csrf: request.headers.get("x-csrf-token"),
+    });
+    const reply = replies[`${request.method} ${path}`];
+    if (reply === undefined) {
+      return json({ error: { code: "auth.unauthorized", message: "Sign in" } }, 401);
+    }
+    return reply instanceof Response ? reply.clone() : json(reply);
+  });
+});
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  window.location.hash = "";
+});
+
+const writes = () => sent.filter((call) => call.method !== "GET");
+const button = (name: string) => screen.getByRole("button", { name });
+
+function detail(tasks: Schemas["Task"][]) {
+  replies[`GET /api/v1/owner/instances/${JOB}`] = {
+    instance: job,
+    version_number: 1,
+    tasks,
+    can_cancel: true,
+    server_time: NOW,
+  };
+}
+
+describe("dashboard", () => {
+  it("asks for a sign-in when there is no session", async () => {
+    replies = {};
+    render(<App />);
+
+    const link = await screen.findByRole("link", { name: "Masuk" });
+    expect(link.getAttribute("href")).toBe("/api/v1/owner/login");
+    expect(screen.queryByRole("navigation")).toBeNull();
+  });
+
+  it("shows the counts, the control plane health, and the active job", async () => {
+    detail([{ ...task, state: "RUNNING", node_id: "render" }]);
+    render(<App />);
+
+    const numbers = await screen.findByRole("list", { name: "Ringkasan angka" });
+    await waitFor(() => expect(within(numbers).getByText("3/4")).toBeTruthy());
+    expect(screen.getByText("Control Plane sehat")).toBeTruthy();
+    expect(await screen.findByText("9:16")).toBeTruthy();
+    // A running task without a trustworthy percentage shows its phase and no bar.
+    expect(screen.getByText("transcode")).toBeTruthy();
+    expect(screen.queryByRole("progressbar")).toBeNull();
+  });
+
+  it("says the control plane is unwell when the orchestrator is silent", async () => {
+    replies["GET /api/v1/owner/summary"] = { ...summary, orchestrator_active: false };
+    render(<App />);
+
+    expect(await screen.findByText("Control Plane bermasalah")).toBeTruthy();
+    expect(screen.getByText("Orchestrator diam")).toBeTruthy();
+  });
+
+  it("explains a HOLD and retries only after a reason, with the CSRF token", async () => {
+    replies[`POST /api/v1/owner/tasks/${task.id}/retry`] = { state: "READY" };
+    render(<App />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Ulangi task Transcode" }));
+    expect(screen.getByText("Percobaan ulang habis")).toBeTruthy();
+    expect(screen.getByText("retry.exhausted")).toBeTruthy();
+    expect(writes()).toEqual([]);
+    fireEvent.change(screen.getByLabelText("Alasan untuk ulangi task Transcode"), {
+      target: { value: "disk dikosongkan" },
+    });
+    fireEvent.click(button("Konfirmasi ulangi"));
+
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    expect(writes()[0]).toMatchObject({ body: { reason: "disk dikosongkan" }, csrf: "t-1" });
+  });
+
+  it("shows the code when the API refuses an action", async () => {
+    replies[`POST /api/v1/owner/tasks/${task.id}/cancel`] = json(
+      { error: { code: "task.already_finished", message: "The task already finished" } },
+      409,
+    );
+    render(<App />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Batalkan task Transcode" }));
+    fireEvent.click(button("Konfirmasi batalkan"));
+
+    expect((await screen.findByRole("alert")).textContent).toContain("task.already_finished");
+  });
+
+  it("keeps publication locked until approved", async () => {
+    replies["GET /api/v1/owner/reviews"] = { items: [review], next: null };
+    detail([]);
+    render(<App />);
+
+    expect(await screen.findByText("Publikasi terkunci sampai disetujui")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Tinjau QC" }).getAttribute("href")).toBe(
+      `#/qc/${review.artifact.id}`,
+    );
+  });
+
+  it("always shows a phase, a percentage only when reported, and the heartbeat apart", async () => {
+    const running = {
+      ...task,
+      state: "RUNNING",
+      phase: "decode",
+      last_heartbeat_at: "2026-12-02T09:59:48Z",
+      actions: ["cancel" as const],
+    };
+    detail([running, { ...running, id: "4".repeat(36), node_id: "qc", progress_percent: 42 }]);
+    window.location.hash = `#/jobs/${JOB}`;
+    render(<App />);
+
+    expect(await screen.findByText("42%")).toBeTruthy();
+    expect(screen.getAllByText("decode")).toHaveLength(2);
+    expect(screen.getAllByText("12 dtk lalu")).toHaveLength(2);
+    expect(screen.getAllByRole("progressbar")).toHaveLength(1);
+  });
+
+  it("closes approval when quality control failed", async () => {
+    replies["GET /api/v1/owner/reviews"] = {
+      items: [{ ...review, qc_passed: false }],
+      next: null,
+    };
+    window.location.hash = "#/qc";
+    render(<App />);
+
+    fireEvent.change(await screen.findByLabelText("Tujuan publikasi"), {
+      target: { value: "youtube" },
+    });
+
+    expect(button("Setujui")).toHaveProperty("disabled", true);
+    expect(button("Tolak")).toHaveProperty("disabled", false);
+    expect(button("Serahkan ke publikasi")).toHaveProperty("disabled", true);
+  });
+
+  it("hands off only an approved destination", async () => {
+    replies["GET /api/v1/owner/reviews"] = {
+      items: [
+        {
+          ...review,
+          decisions: [
+            {
+              id: 1,
+              destination: "youtube",
+              decision: "APPROVED",
+              decided_by: "owner",
+              reason: null,
+              created_at: NOW,
+            },
+          ],
+        },
+      ],
+      next: null,
+    };
+    replies["POST /api/v1/owner/publications"] = {
+      publication_id: "5".repeat(36),
+      approval_id: 1,
+      created: true,
+    };
+    window.location.hash = "#/qc";
+    render(<App />);
+    const destination = await screen.findByLabelText("Tujuan publikasi");
+
+    fireEvent.change(destination, { target: { value: "tiktok" } });
+    expect(button("Serahkan ke publikasi")).toHaveProperty("disabled", true);
+    fireEvent.change(destination, { target: { value: "youtube" } });
+    fireEvent.click(button("Serahkan ke publikasi"));
+
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    expect(writes()[0]).toMatchObject({
+      path: "/api/v1/owner/publications",
+      body: { artifact_id: review.artifact.id, destination: "youtube" },
+    });
+  });
+});
+
+describe("formatting", () => {
+  it("reduces a size to its aspect ratio", () => {
+    expect(aspect(1080, 1920)).toBe("9:16");
+    expect(aspect(1920, 1080)).toBe("16:9");
+    expect(aspect(1366, 768)).toBe("1366 × 768");
+    expect(aspect(null, null)).toBe("Mengikuti sumber");
+  });
+
+  it("names today and yesterday", () => {
+    const now = new Date("2026-12-02T12:00:00");
+    expect(recent("2026-12-02T09:42:00", now)).toMatch(/^Hari ini, 09:42/);
+    expect(recent("2026-12-01T09:42:00", now)).toMatch(/^Kemarin, /);
+    expect(recent(null, now)).toBe("Belum ada");
+  });
+});

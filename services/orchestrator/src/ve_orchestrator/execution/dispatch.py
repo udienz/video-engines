@@ -20,6 +20,7 @@ from sqlalchemy import Connection, func, insert, select, text, update
 
 from ve_contracts.models import DispatchMessageV1
 from ve_orchestrator.definitions.projection import check_projection
+from ve_orchestrator.execution.inputs import task_inputs
 from ve_orchestrator.execution.scheduling import (
     NO_ELIGIBLE_WORKER,
     Placement,
@@ -37,6 +38,7 @@ log = logging.getLogger(__name__)
 
 REASON_NO_TIMEOUT = "timeout.unconfigured"
 REASON_PROJECTION = "definition.projection_unavailable"
+REASON_INPUT = "input.unresolved"
 ACTOR_NAME = "dispatch-message"
 
 
@@ -64,23 +66,6 @@ class DramatiqPublisher:
 
     def close(self) -> None:
         self._broker.close()
-
-
-def _input_artifacts(conn: Connection, task_id: UUID) -> frozenset[str]:
-    rows = (
-        conn.execute(
-            text(
-                "SELECT ta.artifact_id::text FROM task_dependency d "
-                "JOIN task_artifact ta "
-                "ON ta.task_id = d.predecessor_task_id AND ta.role = 'output' "
-                "WHERE d.successor_task_id = :t"
-            ),
-            {"t": task_id},
-        )
-        .scalars()
-        .all()
-    )
-    return frozenset(rows)
 
 
 def _ready_tasks(conn: Connection, now: datetime, settings: ExecutionSettings) -> list[Any]:
@@ -150,7 +135,14 @@ def dispatch_ready(
                 conn, task.id, Event.HOLD, actor=SYSTEM, now=now, reason_code=REASON_NO_TIMEOUT
             )
             continue
-        placement = place(task.spec, workers, _input_artifacts(conn, task.id), now, settings)
+        inputs = task_inputs(conn, task.id)
+        if sorted(r.name for r in inputs) != sorted(s["name"] for s in task.spec.get("inputs", [])):
+            # A slot without exactly one source would fail every claim: hold it instead.
+            transition_task(
+                conn, task.id, Event.HOLD, actor=SYSTEM, now=now, reason_code=REASON_INPUT
+            )
+            continue
+        placement = place(task.spec, workers, frozenset(str(r.id) for r in inputs), now, settings)
         if placement.selected is None:
             if task.state_reason_code != NO_ELIGIBLE_WORKER:
                 conn.execute(

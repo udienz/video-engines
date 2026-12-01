@@ -23,6 +23,7 @@ Dokumentasi untuk memahami, mengembangkan, dan mengoperasikan platform Video Eng
 - [Keputusan](decisions/): keputusan MVP, proposal, dan keputusan yang digantikan.
 - [Alur kerja](workflows/): alur operasional.
 - [Runbook](runbooks/): prosedur deployment, pemeliharaan, insiden, backup, dan restore.
+- [Pengujian](testing/README.md): peta skenario gangguan dan tes yang membuktikannya.
 
 ## Arsip
 

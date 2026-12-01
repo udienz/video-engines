@@ -1,7 +1,7 @@
 # Implementation Roadmap
 
-**Status:** Milestone 5 selesai; Milestone 6 sebagian (NAS dan backup ditunda)  
-**Last reviewed:** 2026-12-01  
+**Status:** Milestone 5 selesai; Milestone 6 sampai 8 berjalan (bukti di host masih kurang)  
+**Last reviewed:** 2026-12-02  
 **Branch reviewed:** `main`
 
 Dokumen ini mencatat posisi implementasi berdasarkan isi repositori yang benar-benar diperiksa. Status milestone tidak boleh dinaikkan hanya karena README, TODO, atau rancangan sudah tersedia.
@@ -17,8 +17,8 @@ Dokumen ini mencatat posisi implementasi berdasarkan isi repositori yang benar-b
 | 4 | Orchestrator, dispatch durability, dan recovery | `DONE` | [M4](https://github.com/udienz/video-engines/milestone/5) |
 | 5 | Worker Gateway dan runtime worker | `DONE` | [M5](https://github.com/udienz/video-engines/milestone/6) |
 | 6 | Artifact Storage Manager dan adaptor media | `IN_PROGRESS` | [M6](https://github.com/udienz/video-engines/milestone/7) |
-| 7 | Dashboard, QC, approval, dan publishing handoff | `NOT_STARTED` | [M7](https://github.com/udienz/video-engines/milestone/8) |
-| 8 | Validasi end-to-end dan rilis MVP | `NOT_STARTED` | [M8](https://github.com/udienz/video-engines/milestone/9) |
+| 7 | Dashboard, QC, approval, dan publishing handoff | `IN_PROGRESS` | [M7](https://github.com/udienz/video-engines/milestone/8) |
+| 8 | Validasi end-to-end dan rilis MVP | `IN_PROGRESS` | [M8](https://github.com/udienz/video-engines/milestone/9) |
 
 Status ini adalah snapshot, bukan perkiraan persentase penyelesaian.
 
@@ -247,11 +247,34 @@ Tugas dan kategorinya: [M7 di GitHub](https://github.com/udienz/video-engines/mi
 
 **Exit criteria:** seluruh tindakan UI melewati API dan gerbang approval tidak dapat dilewati oleh worker atau dashboard.
 
-Paket C menambahkan scaffold React/Vite/TypeScript, client bertipe dari snapshot OpenAPI, dan pemeriksaan lint, tipe, tes, serta build di CI. Scaffold belum menampilkan data operasional atau melakukan tindakan; integrasi API, login, QC, approval, dan publishing masih menunggu paket berikutnya.
+Cara kerjanya: [Owner API](architecture/owner-api.md), [QC and approval](architecture/qc-and-approval.md), [dashboard](../apps/dashboard/README.md), [Owner Access](runbooks/owner-access.md).
+
+Yang dikerjakan:
+
+- Login pemilik lewat authentik dengan sesi BFF dan API workflow pemilik (#44, #62; PR #91 dan #93).
+- QC: kontrak `qc-report` v1, task `media.qc`, tabel `qc_result`, gerbang approval per artefak dan tujuan, dan publishing handoff. Trigger database menolak handoff tanpa approval yang berlaku (migrasi `0007`).
+- Endpoint operasional pemilik (ringkasan, job, task, worker, artefak, audit, review, pengaturan), heartbeat scheduler (migrasi `0008`), dan dashboard berbahasa Indonesia mengikuti desain referensi.
+
+Bukti lokal (2026-12-02, VM pengembangan): tes gerbang approval, API pemilik, dan adaptor QC lolos terhadap PostgreSQL 19, Redis 8.4, dan FFmpeg 7.1; `make dashboard-check` lolos dengan 11 tes. Tampilan diperiksa dengan Chromium headless pada 1536x960 dan 390 px memakai API tiruan.
+
+Bukti CI PR #114 pada commit `4c6966c`, semua job sukses. [Run 46705181176](https://github.com/udienz/video-engines/actions/runs/46705181176): ruff, mypy 105 file tanpa masalah, `docs-check`, migrasi `0001` sampai `0008` dari database kosong lalu `migrate check`, 458 tes unit dan kontrak serta 291 tes integrasi lolos (2 dilewati karena milik workflow NFS), dashboard 11 tes dan build, dan topologi Compose sehat. [Run NFS 46705181655](https://github.com/udienz/video-engines/actions/runs/46705181655): gangguan mount NFS dan restore Restic, 2 tes lolos.
+
+Belum terpenuhi: login di jalur LAN dan Cloudflare Access belum diuji di host (#44), dashboard belum disajikan lewat ingress, dan belum ada adaptor publikasi. Karena itu exit criteria "pemilik dapat mengoperasikan workflow" belum dibuktikan di host.
 
 ### Milestone 8: End-to-end validation and MVP release
 
 Tugas dan kategorinya: [M8 di GitHub](https://github.com/udienz/video-engines/milestone/9).
+
+Yang dikerjakan:
+
+- Task membaca aset paket editorial lewat definisi workflow skema 2 (#84, [Workflow Instance Asset Inputs](architecture/workflow-instance-assets.md)). Sekaligus memperbaiki cacat lama: output predecessor yang tidak dibawa edge ikut menjadi input bila namanya sama.
+- Alur end-to-end otomatis (`tests/integration/conformance/test_end_to_end.py`): intake, version pinning, DAG, transcode FFmpeg, promosi artefak, QC, approval, dan handoff di klaster hidup (#47, bagian perangkat lunak).
+- [Peta skenario gangguan](testing/fault-scenarios.md): setiap skenario Implementation Guide punya tes, dan tes baru menutup restart API serta disk penuh (#48).
+- Runbook deployment, upgrade, rollback, insiden, recovery, worker, dan [release checklist](runbooks/release-checklist.md) (#50).
+
+Bukti CI untuk pekerjaan ini ada di run PR #114 pada [Milestone 7](#milestone-7-dashboard-qc-approval-and-publishing-handoff).
+
+Belum terpenuhi: run di hardware pemilik (#47), NAS (#89), benchmark (#49), token Telegram (#83), dan persetujuan rilis dari pemilik.
 
 **Exit criteria:** acceptance test wajib lulus, prosedur operasi teruji, dan bukti kesiapan rilis disetujui pemilik.
 
@@ -265,6 +288,9 @@ Sesuai keputusan D8 di [MVP Implementation Stack](decisions/mvp-implementation-s
 | Port layanan | API 8000, Worker Gateway 8100, Orchestrator 8200 | Milestone 1 |
 | Draft setelah publish | Dihapus; perubahan berikutnya memulai draft baru | Milestone 3 |
 | Angka eksekusi (heartbeat, lease, retry, aging, timeout, bobot) | Lihat [MVP Execution Defaults](decisions/mvp-execution-defaults.md); diterima sebagai nilai awal | Milestone 4 |
+| Pilihan gerbang approval (tanpa override QC, satu keputusan per artefak dan tujuan) | Lihat [QC and approval](architecture/qc-and-approval.md#choices-not-confirmed-yet) | Milestone 7 |
+| `role` aset paket sebagai ekstensi opsional engine | Lihat [Workflow Instance Asset Inputs](architecture/workflow-instance-assets.md#choices-not-confirmed-yet) | Milestone 8 |
+| Nama pemilik di dashboard (`VE_OWNER_DISPLAY_NAME`) | `Pemilik` | Milestone 7 |
 
 ## Keputusan yang sudah dijawab
 

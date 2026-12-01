@@ -1,0 +1,47 @@
+import { useCallback, useId } from "react";
+import { api, unwrap } from "../../api/client";
+import { useResource } from "../hooks";
+import { jobRef } from "../labels";
+import { Loaded } from "../parts";
+import { Job } from "./Job";
+
+/** The task graph of a chosen job; without a choice, of the newest one. */
+export function Graph({ id }: { id?: string }) {
+  const field = useId();
+  const list = useResource(
+    useCallback(
+      () => unwrap(api.GET("/v1/owner/instances", { params: { query: { limit: 100 } } })),
+      [],
+    ),
+    false,
+  );
+  return (
+    <Loaded resource={list} what="daftar job">
+      {({ items }) => {
+        const chosen = id ?? items[0]?.id;
+        if (!chosen) return <p className="empty">Belum ada job untuk ditampilkan.</p>;
+        return (
+          <>
+            <p className="filter">
+              <label htmlFor={field}>Job</label>
+              <select
+                id={field}
+                value={chosen}
+                onChange={(e) => {
+                  window.location.hash = `#/graph/${e.target.value}`;
+                }}
+              >
+                {items.map((job) => (
+                  <option key={job.id} value={job.id}>
+                    {jobRef(job)}: {job.title}
+                  </option>
+                ))}
+              </select>
+            </p>
+            <Job key={chosen} id={chosen} />
+          </>
+        );
+      }}
+    </Loaded>
+  );
+}

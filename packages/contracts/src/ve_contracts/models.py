@@ -86,6 +86,43 @@ class WorkflowDefinitionV1(Contract):
     edges: list[Edge] = []
 
 
+class InputSlot(ArtifactSlot):
+    instance_input: Identifier | None = None  # filled from the instance, not by an edge
+
+
+class AssetSelector(Contract):
+    asset_id: Annotated[str, Field(min_length=1, max_length=128)] | None = None
+    role: Identifier | None = None
+
+    @model_validator(mode="after")
+    def _exactly_one(self) -> Self:
+        if (self.asset_id is None) == (self.role is None):
+            raise ValueError("name exactly one of asset_id or role")
+        return self
+
+
+class InstanceInput(Contract):
+    id: Identifier
+    artifact_type: DottedName
+    contract_version: Annotated[int, Field(ge=1)]
+    asset: AssetSelector
+
+
+class TaskNodeV2(TaskNode):
+    inputs: list[InputSlot] = []  # type: ignore[assignment]
+
+
+class WorkflowDefinitionV2(Contract):
+    """Version 1 plus inputs that are filled from the assets of the instance."""
+
+    schema_version: Literal[2]
+    name: Identifier
+    description: Annotated[str, Field(max_length=2000)] | None = None
+    tasks: Annotated[list[TaskNodeV2], Field(min_length=1)]
+    edges: list[Edge] = []
+    instance_inputs: Annotated[list[InstanceInput], Field(max_length=100)] = []
+
+
 class DispatchMessageV1(Contract):
     schema_version: Literal[1]
     task_id: UuidText
@@ -119,6 +156,7 @@ class EditorialAsset(EditorialDocument):
     asset_id: str
     required: bool
     artifact_ref: str | None = None
+    role: Identifier | None = None  # engine extension: what the asset is for
     provenance: str | None = None
     rights: str | None = None
 
@@ -219,10 +257,39 @@ class IntakeResultV1(Contract):
         return self
 
 
+class QcSubject(Contract):
+    artifact_id: UuidText
+    sha256: Sha256Hex
+
+
+class QcFinding(Contract):
+    rule: DottedName
+    passed: bool
+    expected: Annotated[str, Field(max_length=256)] | None = None
+    actual: Annotated[str, Field(max_length=256)] | None = None
+
+
+class QcReportV1(Contract):
+    schema_version: Literal[1]
+    checker: DottedName
+    checker_version: Annotated[str, Field(min_length=1, max_length=64)]
+    subject: QcSubject
+    verdict: Literal["PASS", "FAIL"]
+    findings: Annotated[list[QcFinding], Field(min_length=1, max_length=200)]
+
+    @model_validator(mode="after")
+    def _verdict_matches_findings(self) -> Self:
+        if (self.verdict == "PASS") != all(f.passed for f in self.findings):
+            raise ValueError("the verdict is PASS only when every finding passed")
+        return self
+
+
 MODELS: dict[tuple[str, int], type[Contract]] = {
     ("workflow-definition", 1): WorkflowDefinitionV1,
+    ("workflow-definition", 2): WorkflowDefinitionV2,
     ("dispatch-message", 1): DispatchMessageV1,
     ("artifact-ref", 1): ArtifactRefV1,
     ("intake-request", 1): IntakeRequestV1,
     ("intake-result", 1): IntakeResultV1,
+    ("qc-report", 1): QcReportV1,
 }

@@ -59,7 +59,7 @@ A worker call is accepted only if the attempt is the task's current one, still a
 | `start` | `CLAIMED` to `RUNNING`, sets the deadline | The execution clock starts here, not at dispatch and not during backoff |
 | `heartbeat` | Renews the lease | Never moves the deadline. The reply says whether a stop was requested and the grace period |
 | `report_progress` | Stores phase and, only if given, a percentage | Never renews the lease. A percentage outside 0 to 100 is refused; nothing is invented |
-| `complete` | `RUNNING` (or `CANCEL_REQUESTED`) to `SUCCEEDED` | Every output the node declares must be a `PROMOTED` artifact of the declared type, else `result.artifact_invalid` and nothing changes. Idempotent |
+| `complete` | `RUNNING` (or `CANCEL_REQUESTED`) to `SUCCEEDED` | Every output the node declares must be a `PROMOTED` artifact of the declared type, else `result.artifact_invalid` and nothing changes. A `qc.report` output must also pass the [QC checks](qc-and-approval.md#qc-results), else `result.report_invalid`. Idempotent |
 | `fail` | Applies the failure policy | If a stop was pending, the failure counts as the confirmation |
 | `confirm_cancelled` | `CANCEL_REQUESTED` to `CANCELLED` (or `HOLD` after a timeout stop) | Idempotent |
 
@@ -90,7 +90,7 @@ The budget counts executions that were claimed. A dispatch nobody claimed does n
 | A definition version with unfinished tasks has a drifted projection | Rebuilt from the canonical payload under a version lock. If that fails, the definition stays blocked, an error is logged, and `ve_reconcile_actions_total{action="projection_rebuild_failed"}` counts it |
 | `HOLD` for 24 hours | One reminder notification |
 
-`tick` is one scheduler pass: reconcile, dispatch, publish the outbox, deliver notifications. A stage that raises is logged and counted, and the others still run. The Orchestrator service runs `tick` on an interval (`VE_EXEC_TICK_INTERVAL_SECONDS`) from its lifespan unless `VE_SCHEDULER_ENABLED=false`.
+`tick` is one scheduler pass: reconcile, dispatch, publish the outbox, deliver notifications. After a pass the loop records `service_heartbeat`, which only the owner's status view reads. A stage that raises is logged and counted, and the others still run. The Orchestrator service runs `tick` on an interval (`VE_EXEC_TICK_INTERVAL_SECONDS`) from its lifespan unless `VE_SCHEDULER_ENABLED=false`.
 
 ## Dispatch: priority, gates, ranking, outbox
 
@@ -109,6 +109,7 @@ The budget counts executions that were claimed. A dispatch nobody claimed does n
    A task is also not dispatched while its definition's projection is inconsistent (reason `definition.projection_unavailable`, a check per version per pass).
 
    `allow_cpu_fallback` is carried in the definition but not used yet: the mapping from an accelerated capability to its CPU fallback needs the capability registry from Milestone 5.
+   A task with a declared input that has no source, or more than one, is held with reason `input.unresolved` ([instance inputs](workflow-instance-assets.md#delivery-to-the-worker)).
 3. **Ranking**, only among workers that passed. The score is a weighted mean of resource headroom, free concurrency, how many input artifacts the worker already holds, and how many preferred capabilities it has validated. A score never overrides a gate. Ties go to the lowest worker ID. The candidates, each score and its factors, and every rejection with its reason are stored on the attempt (`placement`).
 4. **Nothing eligible.** The task stays `READY` with reason `scheduling.no_eligible_worker`. A task whose class has no configured timeout is held with `timeout.unconfigured` instead of being dispatched.
 5. **Dispatch writes three things in one transaction:** the task moves to `DISPATCHED` with the new generation and its timeout, the attempt row is inserted with its lease, and a row is added to `dispatch_outbox`. A crash before the commit leaves nothing behind.

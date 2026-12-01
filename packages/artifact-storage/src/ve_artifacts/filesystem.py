@@ -272,6 +272,18 @@ class FilesystemStore:
         if measured != expected:
             raise IntegrityError("the object does not match its record")
 
+    def readable_path(self, key: str) -> Path:
+        path = self.object_path(key)
+        self.check()
+        with _reachable():
+            try:
+                mode = path.lstat().st_mode
+            except FileNotFoundError:
+                raise StagedMissingError("the object is not in the store") from None
+        if not stat.S_ISREG(mode):
+            raise UnsafeObjectError("the object is not a regular file")
+        return path
+
     def delete(self, key: str) -> None:
         path = self.object_path(key)
         self.check()

@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import re
+from datetime import datetime
 from typing import Annotated, Any
 from uuid import UUID
 
@@ -57,6 +58,45 @@ class InstanceRequest(BaseModel):
     request: dict[str, Any] = Field(default_factory=dict)
 
 
+class OwnerSession(BaseModel):
+    subject: str
+    display_name: str
+    csrf_token: str
+
+
+class WorkflowCreated(BaseModel):
+    workflow_id: UUID
+
+
+class Draft(BaseModel):
+    revision: int
+    schema_version: int
+    payload: dict[str, Any]
+
+
+class DraftSaved(BaseModel):
+    revision: int
+
+
+class Published(BaseModel):
+    version_id: UUID
+    version_number: int
+
+
+class Version(BaseModel):
+    id: UUID
+    version_number: int
+    published_at: datetime
+
+
+class RolledBack(BaseModel):
+    changed: bool
+
+
+class InstanceCreated(BaseModel):
+    instance_id: UUID
+
+
 @router.get(
     "/owner/login",
     status_code=302,
@@ -80,11 +120,15 @@ async def login_callback(request: Request, code: str, state: str) -> RedirectRes
 
 
 @router.get("/owner/session")
-def owner_session(request: Request, who: CurrentOwner) -> dict[str, str]:
+def owner_session(request: Request, who: CurrentOwner) -> OwnerSession:
     csrf = request.cookies.get("ve_owner_csrf")
     if not csrf:
         raise OwnerApiError("CSRF cookie is missing", code="auth.csrf_missing", http_status=401)
-    return {"subject": who.subject, "csrf_token": csrf}
+    return OwnerSession(
+        subject=who.subject,
+        display_name=request.app.state.settings.owner_display_name,
+        csrf_token=csrf,
+    )
 
 
 @router.post("/owner/logout", status_code=204)
@@ -106,7 +150,7 @@ def owner_logout(request: Request, who: CurrentOwner) -> Response:
 @router.post("/owner/workflows", status_code=201)
 def create_owner_workflow(
     request: Request, body: WorkflowCreate, who: CurrentOwner
-) -> dict[str, str]:
+) -> WorkflowCreated:
     try:
         with request.app.state.engine.begin() as conn:
             workflow_id = authoring.create_workflow(
@@ -121,7 +165,7 @@ def create_owner_workflow(
         if constraint != "uq_workflow_definition_key":
             raise
         raise ConflictError("Workflow key already exists", code="workflow.key_conflict") from None
-    return {"workflow_id": str(workflow_id)}
+    return WorkflowCreated(workflow_id=workflow_id)
 
 
 def _owned_workflow(conn: Any, workflow_id: UUID, subject: str) -> Any:
@@ -138,9 +182,7 @@ def _owned_workflow(conn: Any, workflow_id: UUID, subject: str) -> Any:
 
 
 @router.get("/owner/workflows/{workflow_id}/draft")
-def get_draft(
-    request: Request, response: Response, workflow_id: UUID, who: CurrentOwner
-) -> dict[str, Any]:
+def get_draft(request: Request, response: Response, workflow_id: UUID, who: CurrentOwner) -> Draft:
     with request.app.state.engine.connect() as conn:
         _owned_workflow(conn, workflow_id, who.subject)
         row = (
@@ -153,11 +195,9 @@ def get_draft(
 
         raise NotFoundError("Draft not found", code="draft.not_found")
     response.headers["ETag"] = f'"{row["revision"]}"'
-    return {
-        "revision": row["revision"],
-        "schema_version": row["schema_version"],
-        "payload": row["payload"],
-    }
+    return Draft(
+        revision=row["revision"], schema_version=row["schema_version"], payload=row["payload"]
+    )
 
 
 @router.put("/owner/workflows/{workflow_id}/draft")
@@ -168,7 +208,7 @@ def put_draft(
     body: DraftPayload,
     who: CurrentOwner,
     if_match: Annotated[str | None, Header(alias="If-Match")] = None,
-) -> dict[str, int]:
+) -> DraftSaved:
     if if_match is None:
         raise OwnerApiError("If-Match is required", code="draft.if_match_required", http_status=428)
     expected = None if if_match == "*" else _parse_revision_etag(if_match)
@@ -182,7 +222,7 @@ def put_draft(
             actor=who.actor,
         )
     response.headers["ETag"] = f'"{revision}"'
-    return {"revision": revision}
+    return DraftSaved(revision=revision)
 
 
 @router.post("/owner/workflows/{workflow_id}/publish")
@@ -191,7 +231,7 @@ def publish(
     workflow_id: UUID,
     who: CurrentOwner,
     if_match: Annotated[str | None, Header(alias="If-Match")] = None,
-) -> dict[str, Any]:
+) -> Published:
     if if_match is None:
         raise OwnerApiError("If-Match is required", code="draft.if_match_required", http_status=428)
     expected_revision = _parse_revision_etag(if_match)
@@ -200,7 +240,7 @@ def publish(
         result = authoring.publish_draft(
             conn, workflow_id=workflow_id, expected_revision=expected_revision, actor=who.actor
         )
-    return {"version_id": str(result.id), "version_number": result.version_number}
+    return Published(version_id=result.id, version_number=result.version_number)
 
 
 def _parse_revision_etag(value: str) -> int:
@@ -211,7 +251,7 @@ def _parse_revision_etag(value: str) -> int:
 
 
 @router.get("/owner/workflows/{workflow_id}/versions")
-def list_versions(request: Request, workflow_id: UUID, who: CurrentOwner) -> list[dict[str, Any]]:
+def list_versions(request: Request, workflow_id: UUID, who: CurrentOwner) -> list[Version]:
     with request.app.state.engine.connect() as conn:
         _owned_workflow(conn, workflow_id, who.subject)
         rows = (
@@ -224,11 +264,11 @@ def list_versions(request: Request, workflow_id: UUID, who: CurrentOwner) -> lis
             .all()
         )
     return [
-        {
-            "id": str(row["id"]),
-            "version_number": row["version_number"],
-            "published_at": row["published_at"].isoformat(),
-        }
+        Version(
+            id=row["id"],
+            version_number=row["version_number"],
+            published_at=row["published_at"],
+        )
         for row in rows
     ]
 
@@ -236,7 +276,7 @@ def list_versions(request: Request, workflow_id: UUID, who: CurrentOwner) -> lis
 @router.post("/owner/workflows/{workflow_id}/rollback")
 def rollback(
     request: Request, workflow_id: UUID, body: RollbackRequest, who: CurrentOwner
-) -> dict[str, bool]:
+) -> RolledBack:
     with request.app.state.engine.begin() as conn:
         _owned_workflow(conn, workflow_id, who.subject)
         changed = authoring.reactivate_version(
@@ -246,17 +286,17 @@ def rollback(
             actor=who.actor,
             reason=body.reason,
         )
-    return {"changed": changed}
+    return RolledBack(changed=changed)
 
 
 @router.post("/owner/workflows/{workflow_id}/instances", status_code=201)
 def create_owner_instance(
     request: Request, workflow_id: UUID, body: InstanceRequest, who: CurrentOwner
-) -> dict[str, str]:
+) -> InstanceCreated:
     with request.app.state.engine.begin() as conn:
         workflow = _owned_workflow(conn, workflow_id, who.subject)
         instance_id = create_instance(conn, workflow.key, actor=who.actor, request=body.request)
-    return {"instance_id": str(instance_id)}
+    return InstanceCreated(instance_id=instance_id)
 
 
 ARTIFACT_TYPE = r"^[a-z][a-z0-9_-]*(\.[a-z0-9][a-z0-9_-]*)+$"

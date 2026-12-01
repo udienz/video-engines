@@ -6,15 +6,28 @@ import asyncio
 import logging
 from collections.abc import Sequence
 
-from sqlalchemy import Engine
+from sqlalchemy import Engine, func
+from sqlalchemy.dialects.postgresql import insert
 
+from ve_orchestrator import SERVICE_NAME
 from ve_orchestrator.execution.dispatch import Publisher
 from ve_orchestrator.execution.reconcile import tick
 from ve_orchestrator.execution.settings import ExecutionSettings
 from ve_orchestrator.metrics import TICK_FAILURES
 from ve_orchestrator.notifications import NotificationSettings, Sender
+from ve_persistence.schema import service_heartbeat
 
 log = logging.getLogger(__name__)
+
+
+def record_beat(engine: Engine) -> None:
+    """Say that a pass completed. Informational: nothing is scheduled or fenced on it."""
+    with engine.begin() as conn:
+        conn.execute(
+            insert(service_heartbeat)
+            .values(service=SERVICE_NAME, beat_at=func.now())
+            .on_conflict_do_update(index_elements=["service"], set_={"beat_at": func.now()})
+        )
 
 
 async def run_scheduler(
@@ -28,6 +41,7 @@ async def run_scheduler(
     while not stop.is_set():
         try:
             await asyncio.to_thread(tick, engine, publisher, senders, notify_settings, settings)
+            await asyncio.to_thread(record_beat, engine)
         except Exception:
             TICK_FAILURES.inc()
             log.exception("scheduler pass failed")

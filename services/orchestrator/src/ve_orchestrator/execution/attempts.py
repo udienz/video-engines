@@ -22,6 +22,7 @@ from uuid import UUID
 
 from sqlalchemy import Connection, insert, select, update
 
+from ve_orchestrator import qc
 from ve_orchestrator.errors import ConflictError, NotFoundError, UnprocessableError
 from ve_orchestrator.execution.settings import ExecutionSettings
 from ve_orchestrator.execution.states import REASON_TIMEOUT, Event, State
@@ -268,12 +269,15 @@ def complete(
     generation: int,
     outputs: Mapping[str, UUID],
     *,
+    reports: Mapping[UUID, Mapping[str, Any]] | None = None,
     now: datetime | None = None,
 ) -> None:
     """Accept a result. Every declared output must be a promoted artifact of the right type.
 
     A result that arrives while a cancellation is pending wins: the validated
     artifacts are kept and the task succeeds (cancellation decision, race rule).
+    ``reports`` holds the content of each ``qc.report`` output, keyed by artifact ID; the
+    caller reads it from storage.
     """
     now = now or utcnow()
     attempt, task = load_attempt(conn, attempt_id)
@@ -319,6 +323,17 @@ def complete(
         )
     if rows:
         conn.execute(insert(task_artifact), rows)
+    for slot in declared:
+        if slot["artifact_type"] == qc.REPORT_TYPE:
+            qc.record_report(
+                conn,
+                task_id=task.id,
+                attempt_id=attempt.id,
+                slot=slot["name"],
+                report_artifact_id=outputs[slot["name"]],
+                document=(reports or {}).get(outputs[slot["name"]]),
+                actor=worker_actor(worker_id),
+            )
     conn.execute(
         update(task_attempt)
         .where(task_attempt.c.id == attempt.id)

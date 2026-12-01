@@ -1,0 +1,14 @@
+{
+  "schema_version": 2,
+  "name": "plain",
+  "tasks": [
+    {
+      "id": "a",
+      "task_type": "test.echo",
+      "task_class": "echo",
+      "requires": {
+        "capabilities": []
+      }
+    }
+  ]
+}

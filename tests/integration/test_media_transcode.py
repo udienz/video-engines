@@ -223,3 +223,16 @@ def test_a_file_that_is_not_media_is_fatal(adapter: TranscodeAdapter, tmp_path: 
     with pytest.raises(TaskFailureError) as failed:
         adapter.execute(Run(tmp_path, junk, {}).ctx)
     assert failed.value.failure_class == "fatal"
+
+
+def test_a_full_scratch_disk_is_a_transient_failure(
+    adapter: TranscodeAdapter, clip: Path, tmp_path: Path
+) -> None:
+    run = Run(tmp_path, clip, {"preset": "ultrafast"})
+    (run.scratch / "output.mp4").symlink_to("/dev/full")  # every write fails with ENOSPC
+    with pytest.raises(TaskFailureError) as failed:
+        adapter.execute(run.ctx)
+    assert (failed.value.reason_code, failed.value.failure_class) == (
+        "storage.scratch_full",
+        "transient",
+    )

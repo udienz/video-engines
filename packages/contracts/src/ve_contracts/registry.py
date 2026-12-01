@@ -8,11 +8,12 @@ from importlib.resources import files
 from typing import Any
 
 CONTRACTS = {
-    "workflow-definition": (1,),
+    "workflow-definition": (1, 2),
     "dispatch-message": (1,),
     "artifact-ref": (1,),
     "intake-request": (1,),
     "intake-result": (1,),
+    "qc-report": (1,),
 }
 
 # The editorial schema intake accepts: an exact copy from udienz/video-editorial. Accepting a

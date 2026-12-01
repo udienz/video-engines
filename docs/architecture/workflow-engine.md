@@ -6,9 +6,9 @@
 
 The engine turns a draft into an immutable published version, keeps its node/edge projection consistent, rolls back to an earlier version, and creates workflow instances pinned to the active version. What happens to the tasks it creates (state machine, scheduling, dispatch, recovery) is described in [Task Execution](task-execution.md).
 
-## No HTTP endpoints yet
+## HTTP access
 
-We decided on 2026-12-01 that Milestone 3 ships the engine as Python functions without HTTP endpoints. No endpoint may run without authentication, and owner login arrives with issue #44. The owner HTTP API and its OpenAPI document are tracked in issue #62. Until then the engine is used by tests and, later, by the Orchestrator itself.
+Milestone 3 shipped the engine as Python functions only, because no endpoint may run without authentication. The [Owner API](owner-api.md) now exposes drafts, publish, rollback, and instances behind the owner session.
 
 ## Calling convention
 
@@ -54,13 +54,14 @@ Every function takes a SQLAlchemy `Connection` and runs inside the caller's tran
 | `task.test_type_not_allowed` | Test-only task type outside tests |
 | `artifact.duplicate_slot` | Input or output name declared twice on a task |
 | `artifact.not_produced`, `artifact.not_consumed` | Edge artifact is not an output of its source or not an input of its target (name, type, and contract version must all match) |
-| `artifact.input_unsatisfied`, `artifact.input_ambiguous` | A task input is supplied by no edge, or by more than one |
+| `artifact.input_unsatisfied`, `artifact.input_ambiguous` | A task input has no source, or more than one |
+| `artifact.instance_input_unknown`, `artifact.instance_input_mismatch`, `artifact.instance_input_unused`, `graph.duplicate_instance_input_id` | An [instance input](workflow-instance-assets.md) declaration is wrong |
 
-Every declared task input must come from an incoming edge. Workflow-level inputs (for example assets from an editorial package) are not part of schema version 1.
+Every declared task input has exactly one source: an incoming edge, or an [instance input](workflow-instance-assets.md) (schema version 2), which is filled from the assets of the instance.
 
 ### Task types
 
-`definitions.task_types.TASK_TYPES` lists the types the engine accepts. Today it has one: `test.echo` (class `echo`), a test-only type for running DAGs without media (issue #25). It is rejected unless the caller passes `allow_test_types=True`. Real task types arrive with their workers.
+`definitions.task_types.TASK_TYPES` lists the types the engine accepts. `media.transcode` (class `ffmpeg`) and `media.qc` (class `qc`) are done by the [media worker](../../workers/media/README.md). `test.echo` (class `echo`) is a test-only type for running DAGs without media (issue #25), rejected unless the caller passes `allow_test_types=True`.
 
 ## Projections and drift
 
@@ -83,6 +84,7 @@ The projection is derived from the normalized definition: one node row per task,
 - takes a shared lock on the workflow row and the active version row, so publish, rollback, and projection rebuild cannot change them while the instance is created;
 - refuses when the projection is not consistent;
 - pins the instance to the version, the normalized schema version, and the upgrade-chain fingerprint;
+- resolves every instance input against the verified assets and pins the artifacts to their task slots, or refuses the instance;
 - creates one task per node (`READY` with `ready_at` when it has no predecessor, otherwise `PENDING`) and one all-of dependency per edge with the artifacts it requires;
 - records `workflow_instance.create`.
 

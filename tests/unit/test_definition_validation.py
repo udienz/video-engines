@@ -31,7 +31,7 @@ def make_valid() -> dict[str, Any]:
     b["outputs"] = [dict(SLOT, name="in0")]
     c["outputs"] = [dict(SLOT, name="in1")]
     return {
-        "schema_version": 1,
+        "schema_version": 2,
         "name": "diamond",
         "tasks": [a, b, c, d],
         "edges": [
@@ -112,7 +112,7 @@ def test_graph_limits_are_configurable() -> None:
 
 def test_depth_counts_edges_on_the_longest_path() -> None:
     chain = {
-        "schema_version": 1,
+        "schema_version": 2,
         "name": "chain",
         "tasks": [task("t0")] + [task(f"t{i}", inputs=0) for i in range(1, 22)],
         "edges": [{"id": f"e{i}", "from": f"t{i}", "to": f"t{i + 1}"} for i in range(21)],

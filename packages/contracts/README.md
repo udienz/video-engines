@@ -6,7 +6,9 @@ Versioned contracts for data that crosses a process or repository boundary (`ve_
 
 | Contract | Version | Schema | Model | Used for |
 |---|---|---|---|---|
-| `workflow-definition` | 1 | `schemas/workflow-definition.v1.schema.json` | `WorkflowDefinitionV1` | Canonical definition payload stored per published version |
+| `workflow-definition` | 1 | `schemas/workflow-definition.v1.schema.json` | `WorkflowDefinitionV1` | Definition payload of versions published before instance inputs; upgraded to 2 when used |
+| `workflow-definition` | 2 | `schemas/workflow-definition.v2.schema.json` | `WorkflowDefinitionV2` | Current definition schema, with [instance inputs](../../docs/architecture/workflow-instance-assets.md) |
+| `qc-report` | 1 | `schemas/qc-report.v1.schema.json` | `QcReportV1` | What one checker found in one artifact ([QC and approval](../../docs/architecture/qc-and-approval.md)) |
 | `dispatch-message` | 1 | `schemas/dispatch-message.v1.schema.json` | `DispatchMessageV1` | Dramatiq wake-up signal: task ID and attempt ID, plus an optional worker ID that tells the node agent whom to wake |
 | `artifact-ref` | 1 | `schemas/artifact-ref.v1.schema.json` | `ArtifactRefV1` | Provider-neutral reference to a promoted artifact |
 | `intake-request` | 1 | `schemas/intake-request.v1.schema.json` | `IntakeRequestV1` | One approved editorial package and its decision record ([Editorial Intake](../../docs/architecture/editorial-intake.md)) |
@@ -29,4 +31,4 @@ The `production-request` contract that Milestone 3 used was internal and tempora
 
 ## Tests
 
-`tests/contract/` runs every fixture in `tests/contract/fixtures/<contract>/{valid,invalid}/` through both the JSON Schema and the Pydantic model and requires the same verdict. Every contract needs at least one valid and one invalid fixture. Python's `re` lets `$` match before a trailing newline; the test validator applies the ECMA-262 meaning that JSON Schema specifies.
+`tests/contract/` runs every fixture in `tests/contract/fixtures/<contract>/{valid,invalid}/` (versions after 1 under `<contract>/v<N>/`) through both the JSON Schema and the Pydantic model and requires the same verdict. Every contract needs at least one valid and one invalid fixture. Python's `re` lets `$` match before a trailing newline; the test validator applies the ECMA-262 meaning that JSON Schema specifies.

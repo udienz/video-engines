@@ -6,7 +6,8 @@ Panduan menjalankan fondasi Milestone 1 di komputer sendiri. Semua perintah di s
 
 - Layanan Python: API (port 8000), Worker Gateway (8100), Orchestrator (8200), dan dispatch agent (8300); dua yang terakhir tidak dipublikasikan ke host. Satu worker echo untuk pengembangan dan satu worker FFmpeg (profil `media`).
 - Skema PostgreSQL dengan migrasi Alembic (`packages/persistence`) dan kontrak berversi (`packages/contracts`).
-- Mesin workflow sebagai lapisan layanan Python, belum lewat HTTP: draft, validasi ketat, publish, rollback, proyeksi, dan pembuatan instance ([Workflow Engine](architecture/workflow-engine.md)).
+- Mesin workflow: draft, validasi ketat, publish, rollback, proyeksi, dan pembuatan instance ([Workflow Engine](architecture/workflow-engine.md)), dipakai lewat [Owner API](architecture/owner-api.md).
+- QC teknis, gerbang approval, dan publishing handoff ([QC and approval](architecture/qc-and-approval.md)), serta [dashboard](../apps/dashboard/README.md).
 - Eksekusi task: state machine, attempt dengan lease dan fencing, penjadwal, outbox dispatch ke Dramatiq, rekonsiliasi, notifikasi HOLD, dan `/metrics` ([Task Execution](architecture/task-execution.md)).
 - Worker Gateway ([Worker Gateway](architecture/worker-gateway.md)): autentikasi token per worker, registrasi, claim, heartbeat, progress, handoff artefak, hasil, dan pembatalan lewat HTTP.
 - Dispatch agent per node ([Dispatch Agent](architecture/dispatch-agent.md)), SDK worker, worker echo, dan suite konformansi ([Worker Conformance](architecture/worker-conformance.md)).
@@ -14,7 +15,7 @@ Panduan menjalankan fondasi Milestone 1 di komputer sendiri. Semua perintah di s
 - Setiap layanan punya `/healthz` dan `/readyz`, logging JSON dengan correlation ID, format galat yang stabil, dan validasi konfigurasi saat start.
 - PostgreSQL 19 dan Redis 8.4 lewat Docker Compose.
 
-Belum ada: API HTTP pemilik (issue #62, bersama login), NAS dan backup (sisa Milestone 6), worker AI, QC, dan publishing. Dashboard Milestone 7 masih berupa scaffold tanpa data produksi.
+Belum ada: uji NAS dan backup di host (sisa Milestone 6), worker AI (TTS dan Remotion), adaptor publikasi, dan penyajian dashboard lewat ingress. Daftar bukti yang masih kurang ada di [release checklist](runbooks/release-checklist.md).
 
 ## Prasyarat
 
@@ -49,7 +50,7 @@ corepack pnpm --filter @video-engines/dashboard dev
 make dashboard-check
 ```
 
-Dashboard saat ini hanya menampilkan status belum terhubung. API client dan skema OpenAPI sudah disiapkan; alur autentikasi dan data operasional belum tersedia.
+Dev server meneruskan `/api` ke API di port 8000. Login dan data operasional butuh konfigurasi pemilik; lihat [README dashboard](../apps/dashboard/README.md).
 
 Cek layanan:
 

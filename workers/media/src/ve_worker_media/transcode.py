@@ -119,7 +119,13 @@ def _follow(stream: IO[str], position: list[float]) -> None:
             position[0] = int(value) / 1_000_000
 
 
-def run_ffmpeg(argv: list[str], ctx: TaskContext, duration: float | None, errors: Path) -> int:
+def run_ffmpeg(
+    argv: list[str],
+    ctx: TaskContext,
+    duration: float | None,
+    errors: Path,
+    phase: str = "transcode",
+) -> int:
     """Run to completion, reporting progress. Cancellation or fencing stops the process."""
     position = [0.0]
     with errors.open("w") as stderr:
@@ -143,7 +149,7 @@ def run_ffmpeg(argv: list[str], ctx: TaskContext, duration: float | None, errors
                 percent = None
                 if duration:
                     percent = round(min(99.0, position[0] / duration * 100), 1)
-                ctx.progress("transcode", percent)
+                ctx.progress(phase, percent)
     finally:
         if process.poll() is None:
             process.terminate()

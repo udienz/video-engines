@@ -7,7 +7,7 @@ For the MVP, the application authenticates both LAN and remote sessions through 
 
 ## What is implemented
 
-Port 8000, package `ve_api`: health endpoints, submitter asset registration/package intake ([Editorial Intake](../../docs/architecture/editorial-intake.md)), owner OIDC session routes, and owner workflow authoring APIs.
+Port 8000, package `ve_api`: health endpoints, submitter asset registration/package intake ([Editorial Intake](../../docs/architecture/editorial-intake.md)), owner OIDC session routes, and the [Owner API](../../docs/architecture/owner-api.md) for authoring, operations, QC review, approval, and publishing handoff.
 
 | Module | Holds |
 |---|---|
@@ -15,6 +15,7 @@ Port 8000, package `ve_api`: health endpoints, submitter asset registration/pack
 | `owner_auth.py` | Authentik OIDC login, PKCE, session authentication, CSRF and Access JWT validation |
 | `submitters.py` | `python -m ve_api.submitters`: enroll, rotate, and revoke submitters |
 | `routes.py` | Submitter and owner HTTP routes; `/v1/owner/workflows` supports draft authoring, publish, rollback, and instances |
+| `operations.py` | Owner views and actions: productions, tasks, workers, artifacts, audit, review, approval, handoff |
 | `intake.py` | Decision binding, asset verification, idempotent acceptance |
 
 Configuration: `VE_DATABASE_URL`, [storage variables](../../docs/architecture/artifact-storage.md#configuration), `VE_INTAKE_WORKFLOW_KEY`, `VE_INTAKE_MAX_BODY_BYTES`, and the OIDC/Cloudflare variables documented in the [Owner Access Runbook](../../docs/runbooks/owner-access.md). The authentik client registers separate public and LAN callback URIs; login chooses the matching callback host so the resulting session stays on that access path.
