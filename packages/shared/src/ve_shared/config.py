@@ -7,14 +7,21 @@ echoes their values.
 
 from __future__ import annotations
 
+import os
 from typing import Annotated, Any, Literal, Self
 
 from pydantic import Field, SecretStr, ValidationError, field_validator, model_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import (
+    BaseSettings,
+    PydanticBaseSettingsSource,
+    SecretsSettingsSource,
+    SettingsConfigDict,
+)
 
 from ve_shared.errors import ConfigurationError
 
 ENV_PREFIX = "VE_"
+SECRETS_DIR_VARIABLE = "VE_SECRETS_DIR"
 PLACEHOLDER_MARKER = "change-me"
 
 Environment = Literal["dev", "test", "prod"]
@@ -33,6 +40,22 @@ class CommonSettings(BaseSettings):
     log_level: LogLevel = "INFO"
     log_format: LogFormat = "json"
     dependency_timeout_seconds: float = Field(default=2.0, gt=0, le=30)
+
+    @classmethod
+    def settings_customise_sources(
+        cls,
+        settings_cls: type[BaseSettings],
+        init_settings: PydanticBaseSettingsSource,
+        env_settings: PydanticBaseSettingsSource,
+        dotenv_settings: PydanticBaseSettingsSource,
+        file_secret_settings: PydanticBaseSettingsSource,
+    ) -> tuple[PydanticBaseSettingsSource, ...]:
+        """Secrets come from files in VE_SECRETS_DIR; an environment variable still wins."""
+        sources = (init_settings, env_settings, dotenv_settings)
+        directories = [d for d in os.environ.get(SECRETS_DIR_VARIABLE, "").split(os.pathsep) if d]
+        if not directories:
+            return sources
+        return (*sources, SecretsSettingsSource(settings_cls, secrets_dir=directories))
 
     @model_validator(mode="after")
     def _reject_placeholders_in_prod(self) -> Self:

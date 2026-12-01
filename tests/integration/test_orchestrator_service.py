@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import time
+from datetime import UTC, datetime
 from typing import Any
 
 import pytest
@@ -92,7 +93,10 @@ def test_the_scheduler_runs_inside_the_service_and_stops_with_it(
     import redis
 
     publish(engine, "one", chain_definition(1, with_artifacts=False))
-    FakeWorker.register(engine, CFG)
+    worker = FakeWorker.register(engine, CFG)
+    # The running scheduler uses the real clock; a heartbeat stamped at import time goes stale
+    # (lease_seconds) when the suite has been running for a while.
+    worker.beat(datetime.now(UTC))
     t0 = task_ids(engine, start_instance(engine, "one"))["t0"]
     queue = f"ve.test.svc.{t0.hex[:8]}"
     monkeypatch.setenv("VE_DATABASE_URL", fresh_database_url)
@@ -107,13 +111,13 @@ def test_the_scheduler_runs_inside_the_service_and_stops_with_it(
             state: Any = None
             while time.monotonic() < deadline:
                 state = task(engine, t0).state
-                if state == "DISPATCHED" and client.llen(f"dramatiq:{queue}") == 1:
+                if state == "DISPATCHED" and client.llen(f"dramatiq:{queue}.n1") == 1:
                     break
                 time.sleep(0.2)
         assert (
             state == "DISPATCHED"
         )  # dispatched by the running scheduler, with no test code calling tick
-        assert client.llen(f"dramatiq:{queue}") == 1  # and its message reached Redis
+        assert client.llen(f"dramatiq:{queue}.n1") == 1  # and its message reached Redis
     finally:
         for key in client.scan_iter(match=f"dramatiq:{queue}*"):
             client.delete(key)

@@ -1,11 +1,15 @@
-# Development topology (Milestone 1). Run from the repository root:
-#   make env   # creates .env from config/.env.example
+# Development topology. Run from the repository root:
+#   make env       # creates .env from config/.env.example
+#   make secrets   # generates the secret files (make up does this for you)
 #   make up
+# Secrets are files mounted at /run/secrets, each only in the services that need it
+# (docs/decisions/mvp-secret-handling.md). No password is set through the environment.
 # Ports are bound to 127.0.0.1 only. Nothing here is a production deployment.
 # The one-shot `migrate` service applies database migrations before the
 # services start; they report not ready while the schema is behind.
-# No dev worker yet: worker contracts and the dispatch agent arrive in Milestone 5
-# (docs/decisions/mvp-dispatch-agent.md).
+# One dev node (`dev-node`) runs the dispatch agent and one echo worker. Networks keep the worker off
+# the control network: it reaches only the Worker Gateway and its node's agent, and it holds no
+# database or Redis credential (docs/decisions/mvp-dispatch-agent.md).
 
 name: video-engines-dev
 
@@ -28,7 +32,7 @@ x-service-env: &service-env
   VE_ENVIRONMENT: dev
   VE_LOG_LEVEL: ${VE_LOG_LEVEL:-INFO}
   VE_LOG_FORMAT: json
-  VE_DATABASE_URL: postgresql://video_engines:${VE_DEV_POSTGRES_PASSWORD:?run make env first}@postgres:5432/video_engines
+  VE_SECRETS_DIR: /run/secrets
 
 services:
   postgres:
@@ -37,11 +41,13 @@ services:
     environment:
       POSTGRES_DB: video_engines
       POSTGRES_USER: video_engines
-      POSTGRES_PASSWORD: ${VE_DEV_POSTGRES_PASSWORD:?run make env first}
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
     ports:
       - "127.0.0.1:${VE_DEV_POSTGRES_PORT:-55432}:5432"
     volumes:
       - postgres-data:/var/lib/postgresql/data
+    secrets:
+      - postgres_password
     networks: [control]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U video_engines -d video_engines"]
@@ -50,15 +56,21 @@ services:
       retries: 20
 
   redis:
-    # Broker for Dramatiq dispatch signals. Internal only; persistence and ACLs
-    # are deferred (docs/decisions/mvp-job-queue.md).
+    # Broker for Dramatiq dispatch signals. One account for the Orchestrator and one per node,
+    # each limited to its own queue (docs/decisions/mvp-worker-transport-and-credentials.md).
     image: redis:7.4.12-bookworm
     restart: unless-stopped
+    command: [redis-server, --aclfile, /run/secrets/redis_acl]
+    secrets:
+      - redis_acl
+      - redis_admin_password
     ports:
       - "127.0.0.1:${VE_DEV_REDIS_PORT:-56379}:6379"
     networks: [control]
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test:
+        - CMD-SHELL
+        - redis-cli --user admin --pass "$$(cat /run/secrets/redis_admin_password)" --no-auth-warning ping | grep -q PONG
       interval: 5s
       timeout: 3s
       retries: 20
@@ -75,6 +87,8 @@ services:
     restart: "no"
     environment:
       <<: *service-env
+    secrets:
+      - ve_database_url
     networks: [control]
     depends_on:
       postgres:
@@ -92,6 +106,8 @@ services:
     environment:
       <<: *service-env
       VE_HTTP_PORT: "8000"
+    secrets:
+      - ve_database_url
     ports:
       - "127.0.0.1:${VE_DEV_API_PORT:-8000}:8000"
     depends_on:
@@ -110,7 +126,10 @@ services:
     environment:
       <<: *service-env
       VE_HTTP_PORT: "8200"
-      VE_REDIS_URL: redis://redis:6379/0
+    secrets:
+      - ve_database_url
+      - source: ve_redis_url_orchestrator
+        target: ve_redis_url
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -119,6 +138,7 @@ services:
 
   worker-gateway:
     <<: *python-service
+    networks: [control, workers]
     build:
       context: ../..
       dockerfile: infrastructure/docker/python-service.Dockerfile
@@ -129,14 +149,208 @@ services:
     environment:
       <<: *service-env
       VE_HTTP_PORT: "8100"
+    secrets:
+      - ve_database_url
     ports:
       - "127.0.0.1:${VE_DEV_GATEWAY_PORT:-8100}:8100"
     depends_on:
       migrate:
         condition: service_completed_successfully
 
+  # HTTPS entry for the LAN: Caddy with its internal CA (docs/decisions/mvp-lan-ingress.md).
+  # /api/* reaches the API and /gateway/* the Worker Gateway; /metrics is never routed.
+  # Bound to 127.0.0.1 here. To serve the LAN, set VE_INGRESS_BIND and VE_INGRESS_ADDRESS to the
+  # host's LAN address, then trust the root certificate on each device (make ingress-ca).
+  ingress:
+    image: caddy:2.10.0-alpine
+    restart: unless-stopped
+    environment:
+      VE_INGRESS_ADDRESS: ${VE_INGRESS_ADDRESS:-127.0.0.1}
+    ports:
+      - "${VE_INGRESS_BIND:-127.0.0.1}:${VE_DEV_HTTPS_PORT:-8443}:443"
+    volumes:
+      - ../caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+    networks: [control, workers]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:2019/config/"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    depends_on:
+      api:
+        condition: service_healthy
+      worker-gateway:
+        condition: service_healthy
+
+  # The remote path: Cloudflare Tunnel to the same ingress. Starts only with `--profile remote`
+  # once the tunnel token is in secrets/cloudflare_tunnel_token (make secrets SECRETS_ARGS=--external).
+  # Point the tunnel's public hostname at https://ingress:443 with "No TLS Verify" on: the hop is
+  # inside this private network, and browsers see Cloudflare's own certificate.
+  tunnel:
+    profiles: [remote]
+    build:
+      context: ../..
+      dockerfile: infrastructure/docker/tunnel.Dockerfile
+    image: video-engines/tunnel:dev
+    restart: unless-stopped
+    secrets:
+      - cloudflare_tunnel_token
+    networks: [control]
+    depends_on:
+      ingress:
+        condition: service_healthy
+
+  # Creates the dev worker and writes its token (mode 0400, owned by uid 10001) to a volume.
+  # Safe to run on every start: a token that is still valid is kept.
+  enroll-worker:
+    build:
+      context: ../..
+      dockerfile: infrastructure/docker/python-service.Dockerfile
+      args:
+        SERVICE_PACKAGE: ve-worker-gateway
+        SERVICE_MODULE: ve_worker_gateway
+    image: video-engines/worker-gateway:dev
+    user: "0:0"
+    command:
+      - python
+      - -m
+      - ve_worker_gateway.enroll
+      - enroll
+      - --node
+      - dev-node
+      - --name
+      - dev-worker
+      - --token-file
+      - /worker-token/ve_worker_token
+      - --owner-uid
+      - "10001"
+    restart: "no"
+    environment:
+      <<: *service-env
+    secrets:
+      - ve_database_url
+    volumes:
+      - dev-worker-token:/worker-token
+    networks: [control]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  # The only Dramatiq consumer on dev-node. No database credential, no task authority.
+  dispatch-agent:
+    <<: *python-service
+    networks: [control, node]
+    build:
+      context: ../..
+      dockerfile: infrastructure/docker/python-service.Dockerfile
+      args:
+        SERVICE_PACKAGE: ve-dispatch-agent
+        SERVICE_MODULE: ve_dispatch_agent
+    image: video-engines/dispatch-agent:dev
+    environment:
+      VE_ENVIRONMENT: dev
+      VE_LOG_LEVEL: ${VE_LOG_LEVEL:-INFO}
+      VE_LOG_FORMAT: json
+      VE_SECRETS_DIR: /run/secrets
+      VE_HTTP_PORT: "8300"
+      VE_QUEUE: ve.dispatch.dev-node
+    secrets:
+      - source: ve_redis_url_dev-node
+        target: ve_redis_url
+      - source: ve_node_token_dev-node
+        target: ve_node_token
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  # The development worker: runs the test.echo task and nothing else. Not a production worker.
+  worker-dev:
+    build:
+      context: ../..
+      dockerfile: infrastructure/docker/python-service.Dockerfile
+      args:
+        SERVICE_PACKAGE: ve-worker-dev
+        SERVICE_MODULE: ve_worker_dev
+    image: video-engines/worker-dev:dev
+    restart: unless-stopped
+    environment:
+      VE_LOG_LEVEL: ${VE_LOG_LEVEL:-INFO}
+      VE_SECRETS_DIR: /run/secrets:/run/worker-token
+      VE_GATEWAY_URL: http://worker-gateway:8100
+      VE_AGENT_URL: http://dispatch-agent:8300
+      VE_HEALTH_FILE: /tmp/worker-alive
+    secrets:
+      - source: ve_node_token_dev-node
+        target: ve_node_token
+    volumes:
+      - dev-worker-token:/run/worker-token:ro
+      - dev-artifacts:/var/lib/video-engines/artifacts
+    networks: [workers, node]
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import os,sys,time; sys.exit(0 if time.time()-os.path.getmtime('/tmp/worker-alive')<60 else 1)"
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
+    depends_on:
+      enroll-worker:
+        condition: service_completed_successfully
+      worker-gateway:
+        condition: service_healthy
+      dispatch-agent:
+        condition: service_healthy
+
+  # Proves what a media worker can do on this host, then exits. It starts only on request
+  # (`make probe`, or `make probe-igpu` with compose.igpu.yaml) and joins no network.
+  media-probe:
+    profiles: [media]
+    build:
+      context: ../..
+      dockerfile: infrastructure/docker/worker-media.Dockerfile
+    image: video-engines/worker-media:dev
+    restart: "no"
+    network_mode: none
+    environment:
+      VE_STORAGE_DIR: /var/lib/video-engines/artifacts
+    volumes:
+      - dev-artifacts:/var/lib/video-engines/artifacts
+
 networks:
   control: {}
+  # Worker Gateway and workers. Internal: nothing here reaches the outside or the control network.
+  workers:
+    internal: true
+  # A node's agent and its workers.
+  node:
+    internal: true
 
 volumes:
   postgres-data: {}
+  # Caddy's internal CA and certificates. Losing it means every device must trust a new root.
+  caddy-data: {}
+  # The dev worker's own token, written by enroll-worker. Only that worker reads it.
+  dev-worker-token: {}
+  dev-artifacts: {}
+
+secrets:
+  cloudflare_tunnel_token:
+    file: ${VE_DEV_SECRETS_DIR:-../../secrets}/cloudflare_tunnel_token
+  postgres_password:
+    file: ${VE_DEV_SECRETS_DIR:-../../secrets}/postgres_password
+  ve_database_url:
+    file: ${VE_DEV_SECRETS_DIR:-../../secrets}/ve_database_url
+  redis_acl:
+    file: ${VE_DEV_SECRETS_DIR:-../../secrets}/redis_acl
+  redis_admin_password:
+    file: ${VE_DEV_SECRETS_DIR:-../../secrets}/redis_admin_password
+  ve_redis_url_orchestrator:
+    file: ${VE_DEV_SECRETS_DIR:-../../secrets}/ve_redis_url_orchestrator
+  ve_redis_url_dev-node:
+    file: ${VE_DEV_SECRETS_DIR:-../../secrets}/ve_redis_url_dev-node
+  ve_node_token_dev-node:
+    file: ${VE_DEV_SECRETS_DIR:-../../secrets}/ve_node_token_dev-node

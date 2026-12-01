@@ -1,0 +1,22 @@
+[project]
+name = "ve-dispatch-agent"
+version = "0.1.0"
+description = "Video Engines dispatch agent: the only Dramatiq consumer on a node; wakes local workers, holds no task authority."
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "dramatiq[redis]>=1.17",
+    "prometheus-client>=0.21",
+    "ve-contracts",
+    "ve-shared",
+]
+
+[project.scripts]
+ve-dispatch-agent = "ve_dispatch_agent.__main__:main"
+
+[tool.uv.sources]
+ve-contracts = { workspace = true }
+ve-shared = { workspace = true }
+
+[build-system]
+requires = ["uv_build>=0.11,<0.12"]
+build-backend = "uv_build"

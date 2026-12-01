@@ -3,7 +3,7 @@
 - Status: Accepted
 - Decision date: 2026-12-01
 - Scope: How passwords, tokens, and keys reach services outside development
-- Issues: decided in #51; implemented in #66
+- Issues: decided in #51; implemented in #66 (Milestone 5, see [Development environment](../development.md#secret))
 
 ## Context
 

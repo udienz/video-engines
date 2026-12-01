@@ -405,6 +405,19 @@ worker_capability = Table(
     Index(None, "capability", "status"),
 )
 
+worker_credential = Table(
+    "worker_credential",
+    metadata,
+    _uuid_pk(),
+    Column("worker_id", UUID(as_uuid=True), ForeignKey("worker.id"), nullable=False),
+    Column("token_sha256", Text, nullable=False, comment="SHA-256 of the token; never the token"),
+    _created_at(),
+    Column("revoked_at", DateTime(timezone=True)),
+    UniqueConstraint("token_sha256"),
+    CheckConstraint("token_sha256 " + SHA256_CHECK, name="token_sha256_format"),
+    Index(None, "worker_id"),
+)
+
 task_attempt = Table(
     "task_attempt",
     metadata,
@@ -446,6 +459,13 @@ dispatch_outbox = Table(
     Column("task_id", UUID(as_uuid=True), ForeignKey("task_instance.id"), nullable=False),
     Column("attempt_id", UUID(as_uuid=True), ForeignKey("task_attempt.id"), nullable=False),
     Column("message", JSONB, nullable=False, comment="dispatch-message contract"),
+    Column(
+        "queue",
+        Text,
+        nullable=False,
+        server_default=text("'dispatch'"),
+        comment="Dramatiq queue of the node that owns the selected worker",
+    ),
     _created_at(),
     Column("published_at", DateTime(timezone=True)),
     Column("publish_attempts", Integer, nullable=False, server_default=text("0")),

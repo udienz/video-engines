@@ -2,14 +2,15 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:video-engines:contract:dispatch-message:1",
   "title": "Dispatch message, schema version 1",
-  "description": "Body of a Dramatiq dispatch signal. A wake-up only: the worker must still claim the attempt through the Worker Gateway (docs/decisions/mvp-dispatch-agent.md). Never carries media, secrets, paths, or mutable state.",
+  "description": "Body of a Dramatiq dispatch signal. A wake-up only: the worker must still claim the attempt through the Worker Gateway (docs/decisions/mvp-dispatch-agent.md). The optional worker_id tells the node agent which local worker to wake; it grants no authority. Never carries media, secrets, paths, or mutable state.",
   "type": "object",
   "additionalProperties": false,
   "required": ["schema_version", "task_id", "attempt_id"],
   "properties": {
     "schema_version": {"const": 1},
     "task_id": {"$ref": "#/$defs/uuid"},
-    "attempt_id": {"$ref": "#/$defs/uuid"}
+    "attempt_id": {"$ref": "#/$defs/uuid"},
+    "worker_id": {"$ref": "#/$defs/uuid"}
   },
   "$defs": {
     "uuid": {

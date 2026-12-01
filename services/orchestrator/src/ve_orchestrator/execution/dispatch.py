@@ -41,25 +41,24 @@ ACTOR_NAME = "dispatch-message"
 
 
 class Publisher(Protocol):
-    def publish(self, message: dict[str, Any]) -> None: ...
+    def publish(self, message: dict[str, Any], queue: str) -> None: ...
 
 
 class DramatiqPublisher:
-    """Publishes dispatch messages to a Redis-backed Dramatiq queue.
+    """Publishes dispatch messages to Redis-backed Dramatiq queues, one per node.
 
-    The consumer is the per-node dispatch agent (Milestone 5). A message is only
-    a wake-up signal; the worker still claims through the Worker Gateway.
+    The consumer is the per-node dispatch agent. A message is only a wake-up
+    signal; the worker still claims through the Worker Gateway.
     """
 
-    def __init__(self, redis_url: str, queue: str) -> None:
+    def __init__(self, redis_url: str) -> None:
         self._broker = RedisBroker(url=redis_url)  # type: ignore[no-untyped-call]
-        self._queue = queue
-        self._broker.declare_queue(queue)
 
-    def publish(self, message: dict[str, Any]) -> None:
+    def publish(self, message: dict[str, Any], queue: str) -> None:
+        self._broker.declare_queue(queue)  # idempotent; a new node needs no setup here
         self._broker.enqueue(
             dramatiq.Message(
-                queue_name=self._queue, actor_name=ACTOR_NAME, args=(), kwargs=message, options={}
+                queue_name=queue, actor_name=ACTOR_NAME, args=(), kwargs=message, options={}
             )
         )
 
@@ -211,10 +210,18 @@ def _dispatch(
         },
         detail={"worker_id": str(worker.id), "attempt_id": str(attempt_id)},
     )
-    message = DispatchMessageV1(schema_version=1, task_id=str(task.id), attempt_id=str(attempt_id))
+    message = DispatchMessageV1(
+        schema_version=1,
+        task_id=str(task.id),
+        attempt_id=str(attempt_id),
+        worker_id=str(worker.id),
+    )
     conn.execute(
         insert(dispatch_outbox).values(
-            task_id=task.id, attempt_id=attempt_id, message=message.model_dump(mode="json")
+            task_id=task.id,
+            attempt_id=attempt_id,
+            message=message.model_dump(mode="json"),
+            queue=f"{settings.dispatch_queue}.{worker.node_name}",
         )
     )
 
@@ -234,7 +241,7 @@ def relay_outbox(
     published = 0
     for row in rows:
         try:
-            publisher.publish(row.message)
+            publisher.publish(row.message, row.queue)
         except Exception as exc:  # the broker may be down; the next pass retries
             OUTBOX_PUBLISH_FAILURES.inc()
             conn.execute(

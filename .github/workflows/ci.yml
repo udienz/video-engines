@@ -115,6 +115,34 @@ jobs:
           docker compose --env-file .env -f infrastructure/compose/compose.dev.yaml \
             exec -T orchestrator python -c \
             "import urllib.request; print(urllib.request.urlopen('http://127.0.0.1:8200/readyz').read().decode())"
+      - name: One echo task through scheduler, Redis, agent, Gateway, and worker
+        run: make smoke
+      - name: The worker holds no database or Redis secret
+        run: |
+          docker compose --env-file .env -f infrastructure/compose/compose.dev.yaml \
+            exec -T worker-dev sh -c 'ls /run/secrets; test ! -e /run/secrets/ve_database_url && test ! -e /run/secrets/ve_redis_url'
+      - name: The media image proves the CPU path and reports no device honestly
+        run: |
+          make probe | tee probe.json
+          grep -q '"probe.no_device"' probe.json
+          grep -q '"ffmpeg.software"' probe.json
+      - name: HTTPS ingress works with the exported root and fails without it
+        run: |
+          make ingress-ca
+          curl --fail --silent --show-error --cacert secrets/video-engines-root.crt \
+            https://127.0.0.1:8443/api/healthz
+          if curl --silent --output /dev/null https://127.0.0.1:8443/api/healthz; then
+            echo "the ingress answered a client that does not trust its root"
+            exit 1
+          fi
+      - name: The ingress never routes /metrics
+        run: |
+          for path in /metrics /api/metrics /gateway/metrics /api/Metrics/ "/api/%6Detrics"; do
+            code=$(curl --silent --output /dev/null --write-out '%{http_code}' --path-as-is \
+              --cacert secrets/video-engines-root.crt "https://127.0.0.1:8443$path")
+            echo "$path -> $code"
+            test "$code" = 404
+          done
       - name: Service logs
         if: always()
         run: docker compose --env-file .env -f infrastructure/compose/compose.dev.yaml logs --no-color

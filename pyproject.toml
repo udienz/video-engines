@@ -10,9 +10,12 @@ members = [
     "packages/contracts",
     "packages/persistence",
     "packages/shared",
+    "packages/worker-sdk",
     "services/api",
+    "services/dispatch-agent",
     "services/orchestrator",
     "services/worker-gateway",
+    "workers/dev",
 ]
 
 [dependency-groups]
@@ -39,7 +42,7 @@ select = ["E", "F", "W", "I", "B", "UP", "S", "ASYNC", "RUF", "N", "SIM"]
 "**/migrations/versions/*.py" = ["E501"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["ve_contracts", "ve_persistence", "ve_shared", "ve_api", "ve_orchestrator", "ve_worker_gateway"]
+known-first-party = ["ve_contracts", "ve_persistence", "ve_shared", "ve_api", "ve_dispatch_agent", "ve_orchestrator", "ve_worker_gateway", "ve_worker", "ve_worker_dev"]
 
 [tool.mypy]
 python_version = "3.13"
@@ -48,9 +51,12 @@ files = [
     "packages/contracts/src",
     "packages/persistence/src",
     "packages/shared/src",
+    "packages/worker-sdk/src",
     "services/api/src",
+    "services/dispatch-agent/src",
     "services/orchestrator/src",
     "services/worker-gateway/src",
+    "workers/dev/src",
     "scripts",
 ]
 plugins = ["pydantic.mypy"]

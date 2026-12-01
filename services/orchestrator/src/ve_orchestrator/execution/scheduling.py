@@ -47,6 +47,7 @@ class WorkerView:
     telemetry_at: datetime | None
     capabilities: frozenset[str]
     active: int = 0
+    node_name: str = ""
 
 
 @dataclass(frozen=True)
@@ -100,16 +101,17 @@ def load_workers(conn: Connection) -> list[WorkerView]:
     rows = conn.execute(
         text(
             """
-            SELECT w.id, w.name, w.max_concurrency, w.last_heartbeat_at,
+            SELECT w.id, w.name, n.name AS node_name, w.max_concurrency, w.last_heartbeat_at,
                    w.telemetry, w.telemetry_at,
                    COALESCE(
                      array_agg(c.capability) FILTER (WHERE c.status = 'validated'), '{}'
                    ) AS caps,
                    (SELECT COUNT(*) FROM task_attempt a
                      WHERE a.worker_id = w.id AND a.state = ANY(:active)) AS active
-            FROM worker w LEFT JOIN worker_capability c ON c.worker_id = w.id
+            FROM worker w JOIN node n ON n.id = w.node_id
+            LEFT JOIN worker_capability c ON c.worker_id = w.id
             WHERE w.state = 'ONLINE'
-            GROUP BY w.id ORDER BY w.id
+            GROUP BY w.id, n.name ORDER BY w.id
             """
         ),
         {"active": list(ACTIVE_ATTEMPT_STATES)},
@@ -124,6 +126,7 @@ def load_workers(conn: Connection) -> list[WorkerView]:
             r.telemetry_at,
             frozenset(r.caps),
             int(r.active),
+            r.node_name,
         )
         for r in rows
     ]

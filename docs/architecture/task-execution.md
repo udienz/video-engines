@@ -112,9 +112,9 @@ The budget counts executions that were claimed. A dispatch nobody claimed does n
 3. **Ranking**, only among workers that passed. The score is a weighted mean of resource headroom, free concurrency, how many input artifacts the worker already holds, and how many preferred capabilities it has validated. A score never overrides a gate. Ties go to the lowest worker ID. The candidates, each score and its factors, and every rejection with its reason are stored on the attempt (`placement`).
 4. **Nothing eligible.** The task stays `READY` with reason `scheduling.no_eligible_worker`. A task whose class has no configured timeout is held with `timeout.unconfigured` instead of being dispatched.
 5. **Dispatch writes three things in one transaction:** the task moves to `DISPATCHED` with the new generation and its timeout, the attempt row is inserted with its lease, and a row is added to `dispatch_outbox`. A crash before the commit leaves nothing behind.
-6. **Relay.** `relay_outbox` publishes unpublished rows to the Dramatiq queue (`ve.dispatch`) and marks them. Publishing is at least once: a crash between publishing and marking publishes the row again, and `claim` makes the duplicate harmless. When the broker is down, the failure is counted and the row is tried again on the next pass.
+6. **Relay.** `relay_outbox` publishes unpublished rows to the Dramatiq queue recorded on the row (`ve.dispatch.<node-name>`, one queue per node) and marks them. Publishing is at least once: a crash between publishing and marking publishes the row again, and `claim` makes the duplicate harmless. When the broker is down, the failure is counted and the row is tried again on the next pass.
 
-The message is the `dispatch-message` contract: task ID and attempt ID, nothing else.
+The message is the `dispatch-message` contract: task ID, attempt ID, and the ID of the selected worker so the node agent wakes the right one. It carries nothing else and grants no authority.
 
 Telemetry fields the scheduler reads, to be formalized with the Worker Gateway in Milestone 5: `cpu_cores_free`, `cpu_cores_total`, `memory_mb_free`, `memory_mb_total`, `scratch_mb_free`, `devices_free`, `storage_ready`, `cached_artifacts`.
 
@@ -148,7 +148,7 @@ All values are `VE_EXEC_*` settings with the defaults of [MVP Execution Defaults
 |---|---|---|
 | `VE_EXEC_TICK_INTERVAL_SECONDS` | 5 | Pause between scheduler passes |
 | `VE_EXEC_DISPATCH_BATCH` | 50 | Most tasks dispatched per pass |
-| `VE_EXEC_DISPATCH_QUEUE` | `ve.dispatch` | Dramatiq queue name |
+| `VE_EXEC_DISPATCH_QUEUE` | `ve.dispatch` | Queue name prefix; the full queue is `<prefix>.<node-name>` |
 | `VE_NOTIFY_MAX_ATTEMPTS` | 10 | Delivery attempts per notification |
 | `VE_NOTIFY_RETRY_BASE_SECONDS`, `VE_NOTIFY_RETRY_CAP_SECONDS` | 30, 600 | Delivery backoff |
 | `VE_SCHEDULER_ENABLED` | true | Whether the Orchestrator service runs the scheduler |

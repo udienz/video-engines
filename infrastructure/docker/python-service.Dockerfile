@@ -1,6 +1,10 @@
-# One image recipe for every Python control-plane service.
-#   SERVICE_PACKAGE: uv workspace member to install (ve-api, ve-orchestrator, ve-worker-gateway)
-#   SERVICE_MODULE:  module started with `python -m` (ve_api, ve_orchestrator, ve_worker_gateway)
+# One image recipe for every Python service and worker.
+#   SERVICE_PACKAGE: uv workspace member to install (ve-api, ve-orchestrator, ve-worker-gateway,
+#                    ve-dispatch-agent, ve-worker-dev)
+#   SERVICE_MODULE:  module started with `python -m` (ve_api, ve_orchestrator, ve_worker_gateway,
+#                    ve_dispatch_agent, ve_worker_dev)
+# Only the chosen package and its own dependencies are installed, so a worker image holds no
+# database or broker client.
 # Build context is the repository root.
 
 ARG PYTHON_IMAGE=python:3.13.18-slim-bookworm
@@ -16,12 +20,14 @@ WORKDIR /src
 COPY pyproject.toml uv.lock ./
 COPY packages ./packages
 COPY services ./services
+COPY workers ./workers
 ARG SERVICE_PACKAGE
 RUN test -n "${SERVICE_PACKAGE}" \
     && uv sync --locked --no-dev --no-editable --package "${SERVICE_PACKAGE}"
 
 FROM ${PYTHON_IMAGE}
-RUN useradd --system --uid 10001 --no-create-home --shell /usr/sbin/nologin ve
+RUN useradd --system --uid 10001 --no-create-home --shell /usr/sbin/nologin ve \
+    && install -d -o ve /var/lib/video-engines/artifacts
 COPY --from=build /opt/venv /opt/venv
 ARG SERVICE_MODULE
 ENV PATH=/opt/venv/bin:${PATH} \

@@ -21,3 +21,9 @@ node_modules/
 .idea/
 .vscode/
 .DS_Store
+
+# Local Redis dump
+dump.rdb
+
+# Generated secrets (make secrets)
+/secrets/

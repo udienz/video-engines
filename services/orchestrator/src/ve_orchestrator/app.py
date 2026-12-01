@@ -28,7 +28,7 @@ def create_app(settings: OrchestratorSettings) -> FastAPI:
     execution = load_settings(ExecutionSettings)
     notify = load_settings(NotificationSettings)
     engine = make_engine(settings.database_url.get_secret_value())
-    publisher = DramatiqPublisher(settings.redis_url.get_secret_value(), execution.dispatch_queue)
+    publisher = DramatiqPublisher(settings.redis_url.get_secret_value())
     http = httpx.Client()
     senders = senders_from_settings(notify, http)
     state = CollectorRegistry()

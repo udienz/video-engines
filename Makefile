@@ -1,10 +1,15 @@
 # Developer commands. See docs/development.md.
 
 UV ?= uv
+SMOKE_TIMEOUT ?= 90
+SECRETS_DIR ?= secrets
+# --dev makes the files readable without root. For a real host: sudo make secrets SECRETS_MODE=
+SECRETS_MODE ?= --dev
+export VE_DEV_SECRETS_DIR := $(abspath $(SECRETS_DIR))
 COMPOSE := docker compose --env-file .env -f infrastructure/compose/compose.dev.yaml
 
 .DEFAULT_GOAL := help
-.PHONY: help setup lint format typecheck test test-integration docs-check check db-upgrade db-check db-current db-revision env compose-config up down logs ps
+.PHONY: help setup lint format typecheck test test-integration docs-check check db-upgrade db-check db-current db-revision env compose-config secrets up smoke probe probe-igpu ingress-ca down logs ps
 
 help: ## List commands
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-18s %s\n", $$1, $$2}'
@@ -50,10 +55,25 @@ db-revision: ## Autogenerate a migration: make db-revision MSG="add x"
 env: ## Create .env from config/.env.example if missing
 	@test -f .env || (cp config/.env.example .env && echo "Created .env from config/.env.example")
 
-compose-config: env ## Validate the Compose file
+secrets: ## Generate the internal secret files (idempotent; never overwrites)
+	python3 scripts/make_secrets.py --dir $(SECRETS_DIR) $(SECRETS_MODE) $(SECRETS_ARGS)
+
+compose-config: env secrets ## Validate the Compose file
 	$(COMPOSE) config --quiet
 
-up: env ## Build and start the dev topology, wait until healthy
+smoke: ## Run one echo task through the running dev topology (make up first)
+	$(COMPOSE) exec -T orchestrator python -m ve_orchestrator.smoke --timeout $(SMOKE_TIMEOUT)
+
+probe: env secrets ## Prove what a media worker can do on this host (CPU path; no device)
+	$(COMPOSE) --profile media run --rm media-probe
+
+probe-igpu: env secrets ## Same, with one render node passed in (set VE_RENDER_GID)
+	$(COMPOSE) -f infrastructure/compose/compose.igpu.yaml --profile media run --rm media-probe
+
+ingress-ca: ## Export the ingress root certificate and print how to trust it on each device
+	python3 scripts/export_ingress_ca.py --out $(SECRETS_DIR)/video-engines-root.crt
+
+up: env secrets ## Build and start the dev topology, wait until healthy
 	$(COMPOSE) up --detach --build --wait
 
 down: ## Stop the dev topology (keeps the database volume)

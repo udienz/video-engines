@@ -6,10 +6,13 @@ requires-python = "==3.13.*"
 members = [
     "ve-api",
     "ve-contracts",
+    "ve-dispatch-agent",
     "ve-orchestrator",
     "ve-persistence",
     "ve-shared",
+    "ve-worker-dev",
     "ve-worker-gateway",
+    "ve-worker-sdk",
 ]
 
 [manifest.dependency-groups]
@@ -721,6 +724,25 @@ dependencies = [
 requires-dist = [{ name = "pydantic", specifier = ">=2.10" }]
 
 [[package]]
+name = "ve-dispatch-agent"
+version = "0.1.0"
+source = { editable = "services/dispatch-agent" }
+dependencies = [
+    { name = "dramatiq", extra = ["redis"] },
+    { name = "prometheus-client" },
+    { name = "ve-contracts" },
+    { name = "ve-shared" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "dramatiq", extras = ["redis"], specifier = ">=1.17" },
+    { name = "prometheus-client", specifier = ">=0.21" },
+    { name = "ve-contracts", editable = "packages/contracts" },
+    { name = "ve-shared", editable = "packages/shared" },
+]
+
+[[package]]
 name = "ve-orchestrator"
 version = "0.1.0"
 source = { editable = "services/orchestrator" }
@@ -788,16 +810,48 @@ requires-dist = [
 ]
 
 [[package]]
+name = "ve-worker-dev"
+version = "0.1.0"
+source = { editable = "workers/dev" }
+dependencies = [
+    { name = "ve-worker-sdk" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "ve-worker-sdk", editable = "packages/worker-sdk" }]
+
+[[package]]
 name = "ve-worker-gateway"
 version = "0.1.0"
 source = { editable = "services/worker-gateway" }
 dependencies = [
+    { name = "ve-contracts" },
+    { name = "ve-orchestrator" },
     { name = "ve-persistence" },
     { name = "ve-shared" },
 ]
 
 [package.metadata]
 requires-dist = [
+    { name = "ve-contracts", editable = "packages/contracts" },
+    { name = "ve-orchestrator", editable = "services/orchestrator" },
     { name = "ve-persistence", editable = "packages/persistence" },
     { name = "ve-shared", editable = "packages/shared" },
+]
+
+[[package]]
+name = "ve-worker-sdk"
+version = "0.1.0"
+source = { editable = "packages/worker-sdk" }
+dependencies = [
+    { name = "httpx" },
+    { name = "pydantic" },
+    { name = "pydantic-settings" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "httpx", specifier = ">=0.28" },
+    { name = "pydantic", specifier = ">=2.10" },
+    { name = "pydantic-settings", specifier = ">=2.7" },
 ]
