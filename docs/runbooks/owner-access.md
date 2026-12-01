@@ -6,7 +6,7 @@ This runbook configures the two separate authentik clients required by [MVP Iden
 
 Create two **confidential OIDC clients** at the existing `auth.udienz.web.id` authentik instance and use the existing Google source as the upstream sign-in method.
 
-1. **Video Engines API**: enable Authorization Code, require PKCE with `S256`, and register both exact callback URIs: `VE_OIDC_REDIRECT_URI` for the public dashboard host and `VE_OIDC_LAN_REDIRECT_URI` for the internal LAN host. Both end in `/api/v1/owner/callback`; Caddy removes the `/api` prefix before forwarding to the API. Use only the `openid` scope. Authenticate the token exchange with HTTP Basic. Store the client ID and secret in the API's secret store.
+1. **Video Engines API**: enable Authorization Code, require PKCE with `S256`, and register both exact callback URIs: `VE_OIDC_REDIRECT_URI` for the public dashboard host and `VE_OIDC_LAN_REDIRECT_URI` for the internal LAN host. Both end in `/api/v1/owner/callback`; Caddy removes the `/api` prefix before forwarding to the API. Allow the `openid` and `profile` scopes: the API asks for both and reads the owner's `name` from the ID token. If authentik does not offer `profile` for this client, sign-in still works and the dashboard shows `VE_OWNER_DISPLAY_NAME`. Authenticate the token exchange with HTTP Basic. Store the client ID and secret in the API's secret store.
 2. **Cloudflare Access**: configure Cloudflare Zero Trust to use the same authentik issuer as a separate OIDC identity provider. Register the exact callback URI shown by the Cloudflare dashboard. Store this second client secret only in Cloudflare.
 
 The API owner allowlist is the authentik user's stable `sub`, never the email address. Obtain it from a verified ID token or the authentik user record, confirm the value belongs to the intended operator, then set `VE_OWNER_SUBJECT`. No real subject or credential belongs in this repository.
@@ -18,7 +18,7 @@ Set the owner and OIDC values together or leave all unset. The two Cloudflare Ac
 | Variable | Value |
 |---|---|
 | `VE_OWNER_SUBJECT` | Exact configured owner's OIDC `sub` |
-| `VE_OWNER_DISPLAY_NAME` | Optional name the dashboard shows for the owner (default `Pemilik`) |
+| `VE_OWNER_DISPLAY_NAME` | Optional. The name the dashboard shows when authentik gave none at sign-in (default `Pemilik`). A session made before the update keeps showing it until the owner signs in again |
 | `VE_OIDC_ISSUER` | Exact authentik issuer URL |
 | `VE_OIDC_CLIENT_ID` | Video Engines client ID |
 | `VE_OIDC_CLIENT_SECRET` | Video Engines client secret |
@@ -28,7 +28,7 @@ Set the owner and OIDC values together or leave all unset. The two Cloudflare Ac
 | `VE_CLOUDFLARE_ACCESS_ISSUER` | `https://<team-name>.cloudflareaccess.com` |
 | `VE_CLOUDFLARE_ACCESS_AUDIENCE` | Access application's audience tag |
 
-An incomplete OIDC configuration, or only one Access value, prevents startup. `VE_OWNER_SESSION_SECONDS` defaults to 28,800 seconds (8 hours), and is capped at 86,400. Apply migration `0006` before starting the API. Keep the dashboard origin behind the trusted LAN firewall and Cloudflare Tunnel; do not expose the origin directly to the Internet. Remote ingress must validate/inject `Cf-Access-Jwt-Assertion`; direct LAN requests do not carry this assertion but still require the API session.
+An incomplete OIDC configuration, or only one Access value, prevents startup. `VE_OWNER_SESSION_SECONDS` defaults to 28,800 seconds (8 hours), and is capped at 86,400. Apply the migrations before starting the API (`0006` creates the session tables, `0009` adds the owner's name to them). Keep the dashboard origin behind the trusted LAN firewall and Cloudflare Tunnel; do not expose the origin directly to the Internet. Remote ingress must validate/inject `Cf-Access-Jwt-Assertion`; direct LAN requests do not carry this assertion but still require the API session.
 
 In Compose, keep the client secret in the external file `oidc_client_secret` under the secrets directory; do not export `VE_OIDC_CLIENT_SECRET`. `make` includes the optional owner-auth Compose overlay only when that file exists. For example, on the host run `sudo make secrets SECRETS_DIR=/etc/video-engines/secrets SECRETS_MODE= SECRETS_ARGS=--external` and enter only the Video Engines API client secret at the prompt. Set the other values in the host's untracked `.env`, set `SECRETS_DIR=/etc/video-engines/secrets` for Compose commands, then run `make compose-config` and `make up`.
 

@@ -1,6 +1,6 @@
 # Data Model
 
-- Status: Implemented in migrations `0001`-`0008` (Milestones 2-8)
+- Status: Implemented in migrations `0001`-`0009` (Milestones 2-8)
 - Source of truth: [`packages/persistence/src/ve_persistence/schema.py`](../../packages/persistence/src/ve_persistence/schema.py) and its migrations
 - Decisions: [MVP Workflow Lifecycle and Operations](../decisions/mvp-workflow-lifecycle-and-operations.md) (section 11 lists the logical records), [MVP Task Dependency and Workflow](../decisions/mvp-task-dependency-workflow.md), [MVP Worker Failure and Recovery](../decisions/mvp-worker-failure-recovery.md), [MVP Storage Model](../decisions/mvp-storage-model.md)
 
@@ -58,7 +58,7 @@ The dispatch message itself is the [`dispatch-message` contract](../../packages/
 | Table | Holds | Database rules |
 |---|---|---|
 | `owner_login_flow` | Short-lived OIDC state hash, nonce, PKCE verifier, and exact public or LAN redirect URI for one authorization attempt | State hash is unique; callback consumes the row once |
-| `owner_session` | Hash of the opaque session cookie, CSRF token hash, owner `sub`, and expiry | Cookie and CSRF secrets are never stored; expiry is indexed |
+| `owner_session` | Hash of the opaque session cookie, CSRF token hash, owner `sub`, the name authentik gave at sign-in (optional, 1 to 64 characters), and expiry | Cookie and CSRF secrets are never stored; expiry is indexed |
 | `owner_auth_rate` | Per-client-IP hashed login/callback counter for the current minute | Composite key identifies the rate-limit window |
 
 See [Owner Access Runbook](../runbooks/owner-access.md) for provisioning and host verification.

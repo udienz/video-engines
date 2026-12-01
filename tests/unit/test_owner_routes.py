@@ -10,13 +10,15 @@ import pytest
 from starlette.requests import Request
 
 from ve_api.owner_auth import (
+    Owner,
     OwnerAuthError,
     OwnerAuthUnavailableError,
     callback,
     current_owner,
+    display_name_from,
     login,
 )
-from ve_api.routes import router
+from ve_api.routes import owner_session, router
 
 
 def _request(
@@ -77,6 +79,7 @@ class _SessionConnection:
         return SimpleNamespace(
             one_or_none=lambda: SimpleNamespace(
                 subject=self.subject,
+                display_name=None,
                 csrf_sha256=hashlib.sha256(self.csrf.encode()).hexdigest(),
                 expires_at=datetime.now(UTC),
             )
@@ -263,3 +266,35 @@ def test_owner_access_runbook_uses_ingress_routes_and_a_protected_write_probe() 
     assert "/api/v1/owner/session" in text
     assert "POST /api/v1/owner/workflows" in text
     assert "GET /v1/owner/workflows" not in text
+
+
+@pytest.mark.parametrize(
+    ("claim", "shown"),
+    [
+        ("Ada Owner", "Ada Owner"),
+        ("  Ada \t  Owner\n", "Ada Owner"),
+        ("Ä" * 64, "Ä" * 64),
+        ("Ä" * 65, None),
+        ("", None),
+        ("   ", None),
+        ("Ada\x00Owner", None),
+        ("Ada\u200bOwner", None),
+        (None, None),
+        (42, None),
+        (["Ada"], None),
+    ],
+)
+def test_the_name_comes_from_the_id_token_only_when_it_is_usable(claim, shown):
+    claims = {"sub": "owner-subject"} if claim is None else {"sub": "owner-subject", "name": claim}
+    assert display_name_from(claims) == shown
+
+
+def test_the_session_names_the_owner_from_authentik_else_from_the_setting():
+    request = _request(cookies={"ve_owner_csrf": "csrf-cookie"})
+    request.app.state.settings.owner_display_name = "Pemilik"
+
+    named = owner_session(request, Owner("owner-subject", "Ada Owner"))
+    unnamed = owner_session(request, Owner("owner-subject", None))
+
+    assert named.display_name == "Ada Owner"
+    assert unnamed.display_name == "Pemilik"

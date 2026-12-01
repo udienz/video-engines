@@ -126,7 +126,7 @@ def owner_session(request: Request, who: CurrentOwner) -> OwnerSession:
         raise OwnerApiError("CSRF cookie is missing", code="auth.csrf_missing", http_status=401)
     return OwnerSession(
         subject=who.subject,
-        display_name=request.app.state.settings.owner_display_name,
+        display_name=who.display_name or request.app.state.settings.owner_display_name,
         csrf_token=csrf,
     )
 
