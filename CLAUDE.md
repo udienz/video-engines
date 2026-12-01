@@ -16,6 +16,13 @@ Before substantive work, read:
 
 Do not scan the whole repository by default. Follow the domain map and inspect only relevant code.
 
+## Core principles: clustered, scalable, auditable
+Every feature must hold all three. A design that cannot needs a decision record before implementation.
+
+- **Clustered.** One control plane coordinates many execution nodes. No feature may assume a single host, a shared local disk, a fixed hostname, or that work returns to the node that started it. Nodes and workers have stable IDs; work moves between them only through the Worker Gateway and provider-neutral artifact references. In the MVP the cluster is homelab nodes running Docker Compose, not Kubernetes (deferred by `IMPLEMENTATION_GUIDE.md` section 10).
+- **Scalable.** Capacity grows by adding workers or nodes, not by changing code. Keep processes stateless apart from PostgreSQL and artifact storage. Bound every queue, retry, batch, page, and query. Put limits in configuration and tune them from measurements.
+- **Auditable.** Every state change can answer who, what, when, why, and against which version. Write append-only audit events in the same transaction as the change, carry correlation IDs and stable reason codes, and never overwrite history. Logs never contain secrets.
+
 ## System boundaries
 - `udienz/video-editorial` owns editorial definitions and content assets.
 - This repository owns operational software, workflow state, workers, artifact management, QC, and publishing integrations.
@@ -43,7 +50,20 @@ Do not create a parallel editorial catalog or duplicate editorial policies here.
 4. Make the smallest coherent change and preserve public contracts unless a versioned change is intended.
 5. Add or update tests for behavior changes.
 6. Run relevant checks and report exact commands/results.
-7. Update docs and examples when contracts or operations change.
+7. Update docs and examples in the same change, and run `make docs-check` (see Documentation rules).
+
+## Documentation rules
+1. A feature, contract, configuration variable, or operational change is not done until its documentation ships in the same pull request: folder README, `docs/`, decision record, or runbook, whichever applies.
+2. Documentation must match the code at every merge. When behavior changes, find every document that describes it and update it.
+3. No orphan documents. Every Markdown file must be reachable by links starting from `README.md`, `CLAUDE.md`, or `AGENTS.md`. Link a new document from its folder README or from `docs/README.md`.
+4. Outdated documents move to `docs/archive/` instead of being deleted: `git mv` the file, add a note at the top (date, reason, replacement), and list it in `docs/archive/README.md`. Active documents link only to `docs/archive/README.md`, never to an archived file.
+5. Do not read `docs/archive/` for current guidance, decisions, or status. Open it only when the user explicitly asks about history.
+6. `make docs-check` (`scripts/check_docs.py`) checks links, anchors, orphans, and archive links. It runs in CI and must pass.
+
+## Work tracking
+- The roadmap is the GitHub milestones M0-M8 (https://github.com/udienz/video-engines/milestones). Tasks are issues in a milestone with an `area:*` label. Open owner decisions are issues labelled `decision-needed`.
+- A pull request names the issues it closes (`Closes #n`). Open an issue for new work before starting it.
+- `docs/implementation-roadmap.md` holds milestone status and the evidence. Close a milestone only after its exit criteria and evidence are recorded there.
 
 ## Change safety
 - Do not delete, rename, migrate production data, rotate credentials, or change deployment/network exposure without explicit approval.

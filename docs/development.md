@@ -25,7 +25,7 @@ Tidak ada secret sungguhan yang dibutuhkan. Semua nilai di `config/.env.example`
 
 ```bash
 make setup     # uv sync --locked --all-packages
-make check     # ruff, mypy strict, tes unit
+make check     # ruff, mypy strict, tes unit, pemeriksaan dokumentasi
 make env       # salin config/.env.example ke .env (sekali saja)
 make up        # build image, jalankan semua layanan, tunggu sampai healthy
 ```
@@ -41,6 +41,14 @@ make down      # berhenti, volume database tetap ada
 ```
 
 `/healthz` hanya menjawab bahwa proses hidup. `/readyz` memeriksa dependensi (PostgreSQL untuk API dan Gateway, PostgreSQL dan Redis untuk Orchestrator) dengan batas waktu `VE_DEPENDENCY_TIMEOUT_SECONDS`, lalu mengembalikan 503 bila ada yang gagal. Isi respons hanya memuat kode alasan dan nama kelas galat, bukan pesan galat mentah.
+
+## Pemeriksaan dokumentasi
+
+```bash
+make docs-check
+```
+
+Memeriksa tautan relatif dan anchor yang rusak, dokumen orphan (tidak bisa dicapai dari `README.md`, `CLAUDE.md`, atau `AGENTS.md`), dan tautan ke dokumen di `docs/archive/`. Aturannya ada di bagian "Documentation rules" pada [CLAUDE.md](../CLAUDE.md). Pemeriksaan ini juga berjalan di CI.
 
 ## Tes integrasi
 

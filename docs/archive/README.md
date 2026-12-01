@@ -1,0 +1,15 @@
+# Arsip dokumentasi
+
+Folder ini menyimpan dokumen yang sudah usang. Isinya **bukan** panduan, keputusan, atau status saat ini.
+
+- Agen AI dan kontributor: jangan membaca atau mengikuti dokumen di folder ini untuk pekerjaan baru, kecuali pengguna meminta riwayatnya secara eksplisit.
+- Dokumen aktif tidak boleh menautkan langsung ke file di folder ini. Yang boleh ditautkan hanya halaman ini. `make docs-check` menolak tautan lain.
+- Isi dokumen arsip tidak diubah, kecuali catatan arsip di bagian atasnya. Tautan di dalamnya tidak dipelihara.
+
+Cara mengarsipkan dokumen ada di bagian "Documentation rules" pada [CLAUDE.md](../../CLAUDE.md).
+
+## Daftar arsip
+
+| Dokumen | Diarsipkan | Alasan | Pengganti |
+|---|---|---|---|
+| [2026-12-01-workflow-decisions-todo.md](2026-12-01-workflow-decisions-todo.md) | 2026-12-01 | Dulu `TODO.md` di root. Semua butir sudah diputuskan; pelacakan tugas pindah ke GitHub | [MVP Workflow Lifecycle and Operations](../decisions/mvp-workflow-lifecycle-and-operations.md), [GitHub milestones](https://github.com/udienz/video-engines/milestones) |

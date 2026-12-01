@@ -186,7 +186,7 @@ Tempat utilitas pengembangan, validasi, migrasi, dan pemeliharaan yang dapat diu
 | `AGENTS.md` | Instruksi untuk agen coding |
 | `CLAUDE.md` | Panduan khusus Claude Code |
 | `IMPLEMENTATION_GUIDE.md` | Urutan implementasi, batas keputusan, dan definisi selesai |
-| `TODO.md` | Daftar pekerjaan; bukan bukti implementasi |
+| `Makefile` | Perintah developer: setup, lint, tes, pemeriksaan dokumentasi, Compose |
 
 ## 11. Hubungan antarkomponen
 

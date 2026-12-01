@@ -1,26 +1,33 @@
 # Implementation Roadmap
 
-**Status:** Milestone 1 selesai (menunggu merge PR #1); Milestone 2 berikutnya  
+**Status:** Milestone 1 selesai dan di-merge (PR #1); Milestone 2 berikutnya  
 **Last reviewed:** 2026-12-01  
-**Branch reviewed:** `main` (Milestone 0); Milestone 1 dikerjakan di branch `m1-project-foundation`
+**Branch reviewed:** `main`
 
 Dokumen ini mencatat posisi implementasi berdasarkan isi repositori yang benar-benar diperiksa. Status milestone tidak boleh dinaikkan hanya karena README, TODO, atau rancangan sudah tersedia.
 
 ## Ringkasan status
 
-| Milestone | Cakupan | Status |
-|---|---|---|
-| 0 | Reconnaissance dan rencana implementasi | `DONE` |
-| 1 | Fondasi proyek dan developer experience | `DONE` |
-| 2 | Database dan kontrak data durable | `NOT_STARTED` |
-| 3 | Workflow definition dan instance engine | `NOT_STARTED` |
-| 4 | Orchestrator, dispatch durability, dan recovery | `NOT_STARTED` |
-| 5 | Worker Gateway dan runtime worker | `NOT_STARTED` |
-| 6 | Artifact Storage Manager dan adaptor media | `NOT_STARTED` |
-| 7 | Dashboard, QC, approval, dan publishing handoff | `NOT_STARTED` |
-| 8 | Validasi end-to-end dan rilis MVP | `NOT_STARTED` |
+| Milestone | Cakupan | Status | Tugas di GitHub |
+|---|---|---|---|
+| 0 | Reconnaissance dan rencana implementasi | `DONE` | [M0](https://github.com/udienz/video-engines/milestone/1) |
+| 1 | Fondasi proyek dan developer experience | `DONE` | [M1](https://github.com/udienz/video-engines/milestone/2) |
+| 2 | Database dan kontrak data durable | `NOT_STARTED` | [M2](https://github.com/udienz/video-engines/milestone/3) |
+| 3 | Workflow definition dan instance engine | `NOT_STARTED` | [M3](https://github.com/udienz/video-engines/milestone/4) |
+| 4 | Orchestrator, dispatch durability, dan recovery | `NOT_STARTED` | [M4](https://github.com/udienz/video-engines/milestone/5) |
+| 5 | Worker Gateway dan runtime worker | `NOT_STARTED` | [M5](https://github.com/udienz/video-engines/milestone/6) |
+| 6 | Artifact Storage Manager dan adaptor media | `NOT_STARTED` | [M6](https://github.com/udienz/video-engines/milestone/7) |
+| 7 | Dashboard, QC, approval, dan publishing handoff | `NOT_STARTED` | [M7](https://github.com/udienz/video-engines/milestone/8) |
+| 8 | Validasi end-to-end dan rilis MVP | `NOT_STARTED` | [M8](https://github.com/udienz/video-engines/milestone/9) |
 
 Status ini adalah snapshot, bukan perkiraan persentase penyelesaian.
+
+## Pelacakan pekerjaan
+
+- Roadmap: [GitHub milestones](https://github.com/udienz/video-engines/milestones), satu milestone per baris tabel di atas.
+- Tugas: issue di dalam milestone, dengan label `area:*` sebagai kategori. Pekerjaan yang selesai ditutup dengan checklist dan waktu selesai (UTC).
+- Keputusan pemilik yang masih terbuka: [issue berlabel `decision-needed`](https://github.com/udienz/video-engines/issues?q=is%3Aissue+is%3Aopen+label%3Adecision-needed).
+- Dokumen ini menyimpan status milestone dan buktinya. Daftar tugas rinci hanya ada di GitHub, supaya tidak ada dua daftar yang bisa berbeda.
 
 ## Hasil reconnaissance
 
@@ -85,7 +92,7 @@ Branch `m1-project-foundation`, satu PR draft. Panduan pemakaian: [Lingkungan De
 - [x] Topologi Compose dev: PostgreSQL, Redis, API, Orchestrator, Worker Gateway. Worker dev ditunda ke Milestone 5 karena kontrak worker dan dispatch agent belum ada.
 - [x] CI: lint, tipe, tes unit, tes integrasi dengan PostgreSQL dan Redis, build image, boot Compose.
 - [x] CI hijau di GitHub untuk PR Milestone 1: [run 46549788078](https://github.com/udienz/video-engines/actions/runs/46549788078) pada commit `24edc23`. Job `lint, types, tests`: ruff bersih, mypy 18 file tanpa masalah, 23 tes unit dan 3 tes integrasi lulus. Job `build images and boot dev topology`: image dibangun dari Dockerfile asli, kelima layanan healthy, `/readyz` lolos.
-- [ ] PR Milestone 1 direview dan di-merge.
+- [x] PR #1 di-merge sebagai `ec5fed7` (2026-12-01 01:03 UTC). Rincian per kategori dengan waktu selesai: issue #3 sampai #11.
 
 Bukti lokal (2026-12-01, sesi cloud):
 
@@ -101,67 +108,43 @@ Belum termasuk: pemeriksaan migrasi database di CI (mulai Milestone 2), pengecek
 
 ### Milestone 2 — Database and durable contracts
 
-- Implementasikan migration PostgreSQL dan constraint untuk workflow, task, attempt/lease, worker, outbox, artifact metadata, approval, audit, serta cache normalisasi.
-- Tetapkan kontrak API, pesan, workflow, task, dan artefak yang berversi.
-- Implementasikan registry migrasi workflow N-2.
-- Uji integritas payload kanonis, determinisme, idempotensi, dan full migration chain.
+Tugas dan kategorinya: [M2 di GitHub](https://github.com/udienz/video-engines/milestone/3).
 
 **Exit criteria:** database bersih dapat dibangun dari migration; constraint dan tes kontrak/migrasi lulus.
 
 ### Milestone 3 — Workflow definition and instance engine
 
-- Draft CRUD dengan optimistic concurrency.
-- Strict validation, immutable publish, dan aktivasi atomik.
-- JSONB kanonis, proyeksi node/edge, checksum, cache normalisasi, dan projection rebuild.
-- Rollback dengan audit.
-- Materialisasi DAG statis, all-of dependency, graph limit, dan instance version pinning.
+Tugas dan kategorinya: [M3 di GitHub](https://github.com/udienz/video-engines/milestone/4).
 
 **Exit criteria:** invariant lifecycle dibuktikan oleh unit dan PostgreSQL integration tests.
 
 ### Milestone 4 — Orchestrator, dispatch durability, and recovery
 
-- Satu state machine task yang otoritatif.
-- Dependency readiness, prioritas/aging, eligibility worker, dan resource admission.
-- Dispatch-intent/outbox yang tahan crash.
-- Lease, heartbeat, fencing, retry terbatas, timeout, cancellation, HOLD, dan reconciliation.
+Tugas dan kategorinya: [M4 di GitHub](https://github.com/udienz/video-engines/milestone/5).
 
 **Exit criteria:** tes race, duplicate delivery, broker outage, worker loss, stale result, cancellation, dan recovery lulus.
 
 ### Milestone 5 — Worker Gateway and worker runtime
 
-- Autentikasi worker dan registrasi kapabilitas.
-- Claim, lease renewal, heartbeat, progress, cancellation, dan result reporting.
-- Runtime container default dan device passthrough terbatas untuk worker iGPU.
-- Worker contoh dengan kontrak input/output yang dapat diuji.
+Tugas dan kategorinya: [M5 di GitHub](https://github.com/udienz/video-engines/milestone/6).
 
 **Exit criteria:** worker dapat menjalankan task melalui gateway tanpa akses langsung ke PostgreSQL/Redis; duplicate dan stale execution aman.
 
 ### Milestone 6 — Artifact Storage Manager and media adapters
 
-- Provider-neutral artifact ID dan object key.
-- NAS durable storage, local SSD staging, checksum, validation, dan promotion.
-- Adaptor media bertahap, dimulai dari satu vertical slice yang terukur.
-- Backup off-site dan uji restore.
+Tugas dan kategorinya: [M6 di GitHub](https://github.com/udienz/video-engines/milestone/7).
 
 **Exit criteria:** artefak dapat dibuat, divalidasi, dipromosikan, dibaca lintas-node, dan dipulihkan sesuai prosedur.
 
 ### Milestone 7 — Dashboard, QC, approval, and publishing handoff
 
-- Dashboard membaca API sebagai sumber status.
-- Monitoring job/task/node/worker dan artifact review.
-- QC report yang tertaut pada artefak dan versi pemeriksa.
-- Approval produksi oleh pemilik.
-- Publishing adapter yang hanya berjalan setelah approval.
+Tugas dan kategorinya: [M7 di GitHub](https://github.com/udienz/video-engines/milestone/8).
 
 **Exit criteria:** seluruh tindakan UI melewati API dan gerbang approval tidak dapat dilewati oleh worker atau dashboard.
 
 ### Milestone 8 — End-to-end validation and MVP release
 
-- Uji alur penuh dari intake sampai hasil publikasi.
-- Uji keamanan akses LAN/remote dan secret handling.
-- Uji backup/restore, NAS outage, Redis outage, worker loss, dan recovery.
-- Uji beban dan benchmark resource/timeout.
-- Lengkapi runbook, release notes, known limitations, dan rollback deployment.
+Tugas dan kategorinya: [M8 di GitHub](https://github.com/udienz/video-engines/milestone/9).
 
 **Exit criteria:** acceptance test wajib lulus, prosedur operasi teruji, dan bukti kesiapan rilis disetujui pemilik.
 
@@ -176,15 +159,18 @@ Sesuai keputusan D8 di [MVP Implementation Stack](decisions/mvp-implementation-s
 
 ## Keputusan yang masih terbuka
 
-| # | Topik | Dibutuhkan sebelum |
+Dilacak sebagai issue berlabel `decision-needed`. Jawaban dicatat sebagai decision record di `decisions/`.
+
+| Issue | Topik | Dibutuhkan sebelum |
 |---|---|---|
-| D9a | Manajemen secret di deployment (file env, Docker secrets, atau lainnya) | deployment pertama di luar dev |
-| D9b | Ingress LAN dan TLS internal (reverse proxy) | deployment pertama di luar dev |
-| D9c | Tumpukan observabilitas (metrik, log, alert) | Milestone 4 |
-| D9d | Saluran notifikasi HOLD | Milestone 4 |
-| D10 | Inventaris hardware: node, NAS, generasi iGPU | Milestone 5 |
-| — | Batas editorial dan kontrak intake ([Editorial Integration Boundary](architecture/editorial-integration-boundary.md) masih Proposed) | intake dari Video Editorial |
-| — | Parameter yang ditunda di decision record (lease, heartbeat, retry, prioritas, aging, timeout, bobot skor, protokol NAS) | milestone yang memakainya |
+| [#51](https://github.com/udienz/video-engines/issues/51) | D9a: manajemen secret di deployment | Milestone 5 |
+| [#52](https://github.com/udienz/video-engines/issues/52) | D9b: ingress LAN dan TLS internal | Milestone 5 |
+| [#53](https://github.com/udienz/video-engines/issues/53) | D9c: tumpukan observabilitas | Milestone 4 |
+| [#54](https://github.com/udienz/video-engines/issues/54) | D9d: saluran notifikasi HOLD | Milestone 4 |
+| [#55](https://github.com/udienz/video-engines/issues/55) | D10: inventaris hardware | Milestone 5 |
+| [#56](https://github.com/udienz/video-engines/issues/56) | Menerima batas editorial ([Editorial Integration Boundary](architecture/editorial-integration-boundary.md) masih Proposed) | Milestone 3 |
+| [#57](https://github.com/udienz/video-engines/issues/57) | Nilai parameter eksekusi yang ditunda | Milestone 4 |
+| [#58](https://github.com/udienz/video-engines/issues/58) | Batas pull Docker Hub di CI | bila CI mulai gagal karena 429 |
 
 ## Aturan perubahan status
 

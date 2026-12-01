@@ -4,7 +4,7 @@ UV ?= uv
 COMPOSE := docker compose --env-file .env -f infrastructure/compose/compose.dev.yaml
 
 .DEFAULT_GOAL := help
-.PHONY: help setup lint format typecheck test test-integration check env compose-config up down logs ps
+.PHONY: help setup lint format typecheck test test-integration docs-check check env compose-config up down logs ps
 
 help: ## List commands
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-18s %s\n", $$1, $$2}'
@@ -29,7 +29,10 @@ test: ## Unit tests
 test-integration: ## Tests against real PostgreSQL and Redis (needs VE_TEST_* variables)
 	$(UV) run --locked pytest -m integration
 
-check: lint typecheck test ## lint + typecheck + unit tests
+docs-check: ## Broken links, missing anchors, orphan documents, links into docs/archive
+	$(UV) run --locked python scripts/check_docs.py
+
+check: lint typecheck test docs-check ## lint + typecheck + unit tests + docs check
 
 env: ## Create .env from config/.env.example if missing
 	@test -f .env || (cp config/.env.example .env && echo "Created .env from config/.env.example")
