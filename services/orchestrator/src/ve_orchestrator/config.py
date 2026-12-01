@@ -5,3 +5,4 @@ from ve_shared.config import DatabaseSettings, Port, RedisSettings, ServiceSetti
 
 class OrchestratorSettings(ServiceSettings, DatabaseSettings, RedisSettings):
     http_port: Port = 8200
+    scheduler_enabled: bool = True

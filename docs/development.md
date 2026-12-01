@@ -7,10 +7,11 @@ Panduan menjalankan fondasi Milestone 1 di komputer sendiri. Semua perintah di s
 - Tiga layanan Python: API (port 8000), Worker Gateway (8100), dan Orchestrator (8200, tidak dipublikasikan ke host).
 - Skema PostgreSQL dengan migrasi Alembic (`packages/persistence`) dan kontrak berversi (`packages/contracts`).
 - Mesin workflow sebagai lapisan layanan Python, belum lewat HTTP: draft, validasi ketat, publish, rollback, proyeksi, dan pembuatan instance ([Workflow Engine](architecture/workflow-engine.md)).
+- Eksekusi task: state machine, attempt dengan lease dan fencing, penjadwal, outbox dispatch ke Dramatiq, rekonsiliasi, notifikasi HOLD, dan `/metrics` ([Task Execution](architecture/task-execution.md)). Worker masih tiruan di tes; Worker Gateway dan dispatch agent datang di Milestone 5.
 - Setiap layanan baru punya `/healthz` dan `/readyz`, logging JSON dengan correlation ID, format galat yang stabil, dan validasi konfigurasi saat start. Belum ada logika domain.
 - PostgreSQL 16 dan Redis 7.4 lewat Docker Compose.
 
-Belum ada: API HTTP pemilik (issue #62, bersama login), state machine dan dispatch (Milestone 4), worker dan dispatch agent (Milestone 5), dashboard (Milestone 7).
+Belum ada: API HTTP pemilik (issue #62, bersama login), Worker Gateway, worker, dan dispatch agent (Milestone 5), dashboard (Milestone 7).
 
 ## Prasyarat
 
@@ -56,6 +57,14 @@ make db-revision MSG="tambah kolom x"   # bangkitkan migrasi baru, lalu review
 ```
 
 Migrasi hanya maju (tanpa downgrade). Aturan menambah migrasi ada di [README paket persistence](../packages/persistence/README.md), dan desain tabel di [Data Model](architecture/data-model.md).
+
+## Penjadwal dan notifikasi
+
+Layanan Orchestrator menjalankan penjadwal di dalam prosesnya: tiap `VE_EXEC_TICK_INTERVAL_SECONDS` (bawaan 5 detik) ia merekonsiliasi, mendispatch, menerbitkan pesan outbox ke Redis (Dramatiq), dan mengirim notifikasi. Matikan dengan `VE_SCHEDULER_ENABLED=false`. Semua angka eksekusi adalah konfigurasi `VE_EXEC_*` dan daftar lengkapnya ada di [Task Execution](architecture/task-execution.md#configuration).
+
+Notifikasi HOLD terkirim hanya jika salah satu saluran diisi di `.env`: `VE_NOTIFY_WEBHOOK_URL`, atau `VE_NOTIFY_TELEGRAM_BOT_TOKEN` bersama `VE_NOTIFY_TELEGRAM_CHAT_ID`. Tanpa itu, notifikasi tetap tersimpan di tabel `notification` dan tidak ada yang rusak. `VE_NOTIFY_DASHBOARD_BASE_URL` menambahkan tautan ke pesan.
+
+Metrik Prometheus ada di `/metrics` tiap layanan. Jangan diteruskan lewat ingress publik.
 
 ## Pemeriksaan dokumentasi
 

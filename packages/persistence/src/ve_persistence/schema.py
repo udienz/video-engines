@@ -502,6 +502,28 @@ task_artifact = Table(
     Index(None, "artifact_id"),
 )
 
+# --- Notifications -------------------------------------------------------------
+
+notification = Table(
+    "notification",
+    metadata,
+    Column("id", BigInteger, Identity(always=True), primary_key=True),
+    Column("kind", Text, nullable=False),
+    Column("dedupe_key", Text, nullable=False, comment="One notification per key"),
+    Column("payload", JSONB, nullable=False),
+    _created_at(),
+    Column(
+        "next_attempt_at", DateTime(timezone=True), nullable=False, server_default=text("now()")
+    ),
+    Column("attempts", Integer, nullable=False, server_default=text("0")),
+    Column("last_error_code", Text),
+    Column("sent_at", DateTime(timezone=True)),
+    UniqueConstraint("dedupe_key"),
+    CheckConstraint("attempts >= 0", name="attempts_non_negative"),
+    Index("ix_notification_pending", "next_attempt_at", postgresql_where=text("sent_at IS NULL")),
+    comment="Written in the same transaction as the event; delivered by senders",
+)
+
 # --- Audit ---------------------------------------------------------------------
 
 audit_event = Table(

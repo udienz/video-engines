@@ -59,8 +59,13 @@ def derive_workflow_state(task_states: Iterable[str], *, cancel_requested: bool 
     return "BLOCKED"
 
 
-def create_instance(conn: Connection, request: ProductionRequestV1, *, actor: audit.Actor) -> UUID:
-    """Create an instance of the workflow's active version with its tasks and dependencies."""
+def create_instance(
+    conn: Connection, request: ProductionRequestV1, *, actor: audit.Actor, priority: int = 50
+) -> UUID:
+    """Create an instance of the workflow's active version with its tasks and dependencies.
+
+    ``priority`` is the numeric value of a priority level; 50 is NORMAL in the execution defaults.
+    """
     # Shared row locks: publish, rollback, and projection rebuild take exclusive
     # locks on the same rows, so the version read here cannot change underneath.
     workflow = conn.execute(
@@ -106,6 +111,7 @@ def create_instance(conn: Connection, request: ProductionRequestV1, *, actor: au
             chain_fingerprint=upgraded.fingerprint,
             request=request.model_dump(mode="json"),
             created_by=actor.id,
+            priority=priority,
         )
         .returning(workflow_instance.c.id)
     ).scalar_one()
@@ -135,6 +141,7 @@ def create_instance(conn: Connection, request: ProductionRequestV1, *, actor: au
                 node_id=node.node_id,
                 task_class=node.task_class,
                 state=state,
+                priority=priority,
                 ready_at=func.now() if ready else None,
             )
             .returning(task_instance.c.id)
