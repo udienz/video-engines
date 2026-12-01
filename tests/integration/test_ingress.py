@@ -8,6 +8,7 @@ upstream, however the path is written.
 from __future__ import annotations
 
 import shutil
+import socket
 import ssl
 import subprocess
 import time
@@ -173,6 +174,20 @@ def test_remote_listener_marks_the_request_and_lan_listener_strips_client_marker
     assert lan_status == 200 and lan_headers.startswith("remote=;client=")
     assert lan_headers.removeprefix("remote=;client=")
     assert remote_status == 200 and remote_headers == "remote=required;client=203.0.113.42"
+
+
+def test_the_tunnel_listener_accepts_the_name_cloudflared_sends(ingress: Ingress) -> None:
+    # cloudflared sends the origin's host name as SNI and the public host name as Host.
+    context = ssl.create_default_context(cafile=str(ingress.root))
+    with (
+        socket.create_connection(("127.0.0.1", ingress.remote_port), timeout=10) as raw,
+        context.wrap_socket(raw, server_hostname="ingress") as connection,
+    ):
+        connection.sendall(
+            b"GET /api/headers HTTP/1.1\r\nHost: video.example\r\nConnection: close\r\n\r\n"
+        )
+        response = b"".join(iter(lambda: connection.recv(4096), b""))
+    assert response.startswith(b"HTTP/1.1 200") and b"remote=required" in response
 
 
 @pytest.mark.parametrize(

@@ -42,7 +42,9 @@ https://{$VE_INGRESS_ADDRESS:127.0.0.1} {
 
 # The tunnel is the only route to this internal listener. It adds the remote marker itself, so the
 # API never guesses whether Cloudflare Access applies from a Host header supplied by a client.
-https://:8444 {
+# `ingress` is the Compose service name cloudflared sends in the TLS handshake: naming it here makes
+# Caddy issue that certificate. `:8444` keeps the routes open to any Host header.
+https://:8444, https://ingress:8444 {
 	tls internal
 
 	@metrics path_regexp metrics (?i)(^|/)metrics(/|$)
