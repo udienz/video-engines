@@ -4,23 +4,23 @@ Control Plane/Execution Plane, service boundaries, worker communication, artifac
 
 ## Documents
 
-- [Data Model](data-model.md) — PostgreSQL tables, constraints, and the rules enforced by triggers.
-- [Workflow Engine](workflow-engine.md) — drafts, strict validation, publish, rollback, projections, and instance creation.
-- [Task Execution](task-execution.md) — task state machine, attempts with leases and fencing, scheduling, dispatch outbox, recovery, notifications, and metrics.
-- [Editorial Integration Boundary](editorial-integration-boundary.md) — responsibility split with Video Editorial (accepted; the handoff policy stays a proposal in `video-editorial`).
+- [Data Model](data-model.md): PostgreSQL tables, constraints, and the rules enforced by triggers.
+- [Workflow Engine](workflow-engine.md): drafts, strict validation, publish, rollback, projections, and instance creation.
+- [Task Execution](task-execution.md): task state machine, attempts with leases and fencing, scheduling, dispatch outbox, recovery, notifications, and metrics.
+- [Editorial Integration Boundary](editorial-integration-boundary.md): responsibility split with Video Editorial (accepted; the handoff policy stays a proposal in `video-editorial`).
 
 ## Key architecture decisions
 
-- [MVP Storage Model](../decisions/mvp-storage-model.md) — NAS for durable shared artifacts, local SSD for worker workspace/scratch, and Google Drive for off-site backup.
-- [MVP Job Queue and Task Dispatch](../decisions/mvp-job-queue.md) — Dramatiq + Redis for dispatch, with PostgreSQL authoritative for task state and recovery.
-- [MVP Worker Runtime](../decisions/mvp-worker-runtime.md) — Docker Compose by default; containerized iGPU workers use scoped device passthrough, with native workers reserved for documented exceptions.
-- [MVP Worker Scheduling](../decisions/mvp-worker-scheduling.md) — Orchestrator selects eligible workers using task requirements and validated worker capabilities.
-- [MVP Resource Management](../decisions/mvp-resource-management.md) — hard worker concurrency limits combined with dynamic resource-aware admission.
-- [MVP Worker Failure and Recovery](../decisions/mvp-worker-failure-recovery.md) — bounded automatic retries, checkpoint/resume only when safe, otherwise restart; exhausted or fatal failures enter HOLD for human review.
-- [MVP Worker Selection Algorithm](../decisions/mvp-worker-selection-algorithm.md) — hybrid scoring ranks eligible workers using resource headroom, current load, data locality, and device suitability after hard eligibility gates.
-- [MVP Task Priority and Fairness](../decisions/mvp-task-priority-fairness.md) — priority-based ordering of eligible waiting tasks with anti-starvation; no MVP preemption.
-- [MVP Task Cancellation](../decisions/mvp-task-cancellation.md) — owner-initiated cancel-only control, with durable cancellation requests and cooperative worker termination; no MVP pause/resume.
-- [MVP Task Timeout Policy](../decisions/mvp-task-timeout-policy.md) — centrally configured execution timeouts per task class, tuned through benchmarks and distinct from queue wait and worker liveness.
-- [MVP Task Progress Reporting](../decisions/mvp-task-progress-reporting.md) — phase/status reporting by default, trustworthy percentages when available, and independent worker heartbeats.
-- [MVP Task Dependency and Workflow](../decisions/mvp-task-dependency-workflow.md) — database-first immutable workflow-definition versions in PostgreSQL, canonical JSONB definitions with rebuildable relational node/edge projections, deterministic automatic migration of older supported schema versions without mutating original payloads, automatic atomic publishing and activation as the default version for new instances after all strict graph/contract validations pass; owner-controlled rollback reactivates a previously published immutable version for new instances only; published versions are retained indefinitely in PostgreSQL for MVP; workflow instances are immutable-pinned; rollback eligibility, N-2 schema support, normalized caching, projection recovery, all-of dependencies, workflow cancellation/failure aggregation, single-owner authoring, and conservative graph limits are specified in the workflow lifecycle decision.
-- [MVP Workflow Lifecycle and Operations](../decisions/mvp-workflow-lifecycle-and-operations.md) — rollback compatibility, indefinite definition retention, schema support/migration, projection recovery, dependency semantics, workflow outcomes, graph limits, and PostgreSQL/migration/audit contracts.
+- [MVP Storage Model](../decisions/mvp-storage-model.md): NAS for durable shared artifacts, local SSD for worker workspace/scratch, and Google Drive for off-site backup.
+- [MVP Job Queue and Task Dispatch](../decisions/mvp-job-queue.md): Dramatiq + Redis for dispatch, with PostgreSQL authoritative for task state and recovery.
+- [MVP Worker Runtime](../decisions/mvp-worker-runtime.md): Docker Compose by default; containerized iGPU workers use scoped device passthrough, with native workers reserved for documented exceptions.
+- [MVP Worker Scheduling](../decisions/mvp-worker-scheduling.md): Orchestrator selects eligible workers using task requirements and validated worker capabilities.
+- [MVP Resource Management](../decisions/mvp-resource-management.md): hard worker concurrency limits combined with dynamic resource-aware admission.
+- [MVP Worker Failure and Recovery](../decisions/mvp-worker-failure-recovery.md): bounded automatic retries, checkpoint/resume only when safe, otherwise restart; exhausted or fatal failures enter HOLD for human review.
+- [MVP Worker Selection Algorithm](../decisions/mvp-worker-selection-algorithm.md): hybrid scoring ranks eligible workers using resource headroom, current load, data locality, and device suitability after hard eligibility gates.
+- [MVP Task Priority and Fairness](../decisions/mvp-task-priority-fairness.md): priority-based ordering of eligible waiting tasks with anti-starvation; no MVP preemption.
+- [MVP Task Cancellation](../decisions/mvp-task-cancellation.md): owner-initiated cancel-only control, with durable cancellation requests and cooperative worker termination; no MVP pause/resume.
+- [MVP Task Timeout Policy](../decisions/mvp-task-timeout-policy.md): centrally configured execution timeouts per task class, tuned through benchmarks and distinct from queue wait and worker liveness.
+- [MVP Task Progress Reporting](../decisions/mvp-task-progress-reporting.md): phase/status reporting by default, trustworthy percentages when available, and independent worker heartbeats.
+- [MVP Task Dependency and Workflow](../decisions/mvp-task-dependency-workflow.md): database-first immutable workflow-definition versions in PostgreSQL, canonical JSONB definitions with rebuildable relational node/edge projections, deterministic automatic migration of older supported schema versions without mutating original payloads, automatic atomic publishing and activation as the default version for new instances after all strict graph/contract validations pass; owner-controlled rollback reactivates a previously published immutable version for new instances only; published versions are retained indefinitely in PostgreSQL for MVP; workflow instances are immutable-pinned; rollback eligibility, N-2 schema support, normalized caching, projection recovery, all-of dependencies, workflow cancellation/failure aggregation, single-owner authoring, and conservative graph limits are specified in the workflow lifecycle decision.
+- [MVP Workflow Lifecycle and Operations](../decisions/mvp-workflow-lifecycle-and-operations.md): rollback compatibility, indefinite definition retention, schema support/migration, projection recovery, dependency semantics, workflow outcomes, graph limits, and PostgreSQL/migration/audit contracts.

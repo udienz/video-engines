@@ -62,7 +62,7 @@ Daftar ini berarti belum ditemukan bukti pada pemeriksaan repositori, bukan klai
 
 ## Rencana per milestone
 
-### Milestone 0 — Repository reconnaissance and execution plan
+### Milestone 0: Repository reconnaissance and execution plan
 
 **Tujuan:** mengetahui kondisi awal, menjaga keputusan yang sudah diterima, dan mengunci urutan kerja.
 
@@ -78,7 +78,7 @@ Pekerjaan:
 
 **Exit criteria:** inventaris kode dan tooling lengkap, tidak ada konflik arsitektur tersembunyi, dan rencana Milestone 1 disetujui.
 
-### Milestone 1 — Project foundation and developer experience
+### Milestone 1: Project foundation and developer experience
 
 Branch `m1-project-foundation`, satu PR draft. Panduan pemakaian: [Lingkungan Developer](development.md).
 
@@ -106,7 +106,7 @@ Belum termasuk: pemeriksaan migrasi database di CI (mulai Milestone 2), pengecek
 
 **Exit criteria:** developer baru dapat menjalankan dependensi, pemeriksaan, dan layanan minimum mengikuti dokumentasi tanpa secret produksi.
 
-### Milestone 2 — Database and durable contracts
+### Milestone 2: Database and durable contracts
 
 Tugas dan kategorinya: [M2 di GitHub](https://github.com/udienz/video-engines/milestone/3). Desain tabel: [Data Model](architecture/data-model.md).
 
@@ -131,7 +131,7 @@ Bukti lokal (2026-12-01, sesi cloud):
 
 **Exit criteria:** database bersih dapat dibangun dari migration; constraint dan tes kontrak/migrasi lulus.
 
-### Milestone 3 — Workflow definition and instance engine
+### Milestone 3: Workflow definition and instance engine
 
 Tugas dan kategorinya: [M3 di GitHub](https://github.com/udienz/video-engines/milestone/4). Cara kerja mesinnya: [Workflow Engine](architecture/workflow-engine.md).
 
@@ -158,7 +158,7 @@ Bukti lokal (2026-12-01, sesi cloud):
 
 **Exit criteria:** invariant lifecycle dibuktikan oleh unit dan PostgreSQL integration tests.
 
-### Milestone 4 — Orchestrator, dispatch durability, and recovery
+### Milestone 4: Orchestrator, dispatch durability, and recovery
 
 Tugas dan kategorinya: [M4 di GitHub](https://github.com/udienz/video-engines/milestone/5). Cara kerjanya: [Task Execution](architecture/task-execution.md).
 
@@ -190,25 +190,25 @@ Belum termasuk (Milestone 5): Worker Gateway (HTTP, autentikasi worker, registra
 
 **Exit criteria:** tes race, duplicate delivery, broker outage, worker loss, stale result, cancellation, dan recovery lulus.
 
-### Milestone 5 — Worker Gateway and worker runtime
+### Milestone 5: Worker Gateway and worker runtime
 
 Tugas dan kategorinya: [M5 di GitHub](https://github.com/udienz/video-engines/milestone/6).
 
 **Exit criteria:** worker dapat menjalankan task melalui gateway tanpa akses langsung ke PostgreSQL/Redis; duplicate dan stale execution aman.
 
-### Milestone 6 — Artifact Storage Manager and media adapters
+### Milestone 6: Artifact Storage Manager and media adapters
 
 Tugas dan kategorinya: [M6 di GitHub](https://github.com/udienz/video-engines/milestone/7).
 
 **Exit criteria:** artefak dapat dibuat, divalidasi, dipromosikan, dibaca lintas-node, dan dipulihkan sesuai prosedur.
 
-### Milestone 7 — Dashboard, QC, approval, and publishing handoff
+### Milestone 7: Dashboard, QC, approval, and publishing handoff
 
 Tugas dan kategorinya: [M7 di GitHub](https://github.com/udienz/video-engines/milestone/8).
 
 **Exit criteria:** seluruh tindakan UI melewati API dan gerbang approval tidak dapat dilewati oleh worker atau dashboard.
 
-### Milestone 8 — End-to-end validation and MVP release
+### Milestone 8: End-to-end validation and MVP release
 
 Tugas dan kategorinya: [M8 di GitHub](https://github.com/udienz/video-engines/milestone/9).
 

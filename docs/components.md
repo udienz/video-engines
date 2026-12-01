@@ -16,7 +16,7 @@ Dokumen ini menjelaskan fungsi setiap bagian berdasarkan struktur branch `main`,
 | `tests/` | Pengujian | Struktur pengujian direncanakan |
 | `scripts/` | Utilitas pengembangan/operasi | Kerangka dokumentasi |
 
-## 1. Aplikasi pengguna — `apps/`
+## 1. Aplikasi pengguna: `apps/`
 
 ### `apps/dashboard/`
 
@@ -32,7 +32,7 @@ Cakupan yang direncanakan:
 
 Dashboard menggunakan API. Dashboard bukan sumber kebenaran kedua untuk status operasional.
 
-## 2. Layanan — `services/`
+## 2. Layanan: `services/`
 
 Layanan berada pada Control Plane. Setiap layanan harus memiliki tanggung jawab, batas API, health check, dan mode kegagalan yang dapat diamati.
 
@@ -89,7 +89,7 @@ Peran:
 
 Worker tidak mengakses PostgreSQL atau Redis secara langsung.
 
-## 3. Worker — `workers/`
+## 3. Worker: `workers/`
 
 Worker adalah pelaksana pekerjaan. Satu worker sebaiknya memiliki kemampuan, kebutuhan sumber daya, kontrak input/output, timeout, dan health reporting yang jelas.
 
@@ -118,7 +118,7 @@ Kelompok worker integrasi distribusi/publikasi. Eksekusi publikasi hanya boleh d
 - Worker iGPU tetap di container dengan akses perangkat yang dibatasi; visibilitas perangkat saja tidak membuktikan akselerasi benar-benar digunakan.
 - CPU fallback hanya boleh dilakukan bila kontrak task mengizinkannya.
 
-## 4. Package bersama — `packages/`
+## 4. Package bersama: `packages/`
 
 ### `packages/contracts/`
 
@@ -136,7 +136,7 @@ Artifact Storage Manager dan adaptor penyimpanan. Tujuannya menyediakan identita
 
 Utilitas bersama yang benar-benar dibutuhkan lebih dari satu domain. Jangan menjadikannya tempat menaruh kode hanya karena belum tahu harus diletakkan di mana.
 
-## 5. Infrastruktur — `infrastructure/`
+## 5. Infrastruktur: `infrastructure/`
 
 ### `infrastructure/compose/`
 
@@ -154,11 +154,11 @@ Komponen observabilitas dan pemantauan layanan, node, worker, serta infrastruktu
 
 Prosedur dan konfigurasi backup/restore. NAS bukan backup dari dirinya sendiri; salinan off-site harus dapat dipulihkan dan diuji.
 
-## 6. Konfigurasi — `config/`
+## 6. Konfigurasi: `config/`
 
 Hanya untuk contoh konfigurasi, nilai default yang aman, dan skema. Jangan pernah menyimpan token, password, private key, kredensial produksi, atau file environment rahasia ke Git.
 
-## 7. Dokumentasi — `docs/`
+## 7. Dokumentasi: `docs/`
 
 | Folder | Isi |
 |---|---|
@@ -169,7 +169,7 @@ Hanya untuk contoh konfigurasi, nilai default yang aman, dan skema. Jangan perna
 
 Decision records harus dibaca sebelum mengubah perilaku yang sudah diputuskan.
 
-## 8. Tes — `tests/`
+## 8. Tes: `tests/`
 
 Jenis tes yang direncanakan:
 - `unit/`: logika domain secara terisolasi.
@@ -178,7 +178,7 @@ Jenis tes yang direncanakan:
 
 Pengujian kontrak, recovery, dan kompatibilitas juga diperlukan sesuai komponen yang diimplementasikan.
 
-## 9. Skrip — `scripts/`
+## 9. Skrip: `scripts/`
 
 Tempat utilitas pengembangan, validasi, migrasi, dan pemeliharaan yang dapat diulang. Setiap skrip harus menjelaskan cara pakai dan menandai perilaku destruktif secara eksplisit.
 

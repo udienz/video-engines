@@ -44,7 +44,7 @@ Publishing adapter/worker
 Status dan artefak hasil
 ```
 
-## Tahap 1 — Persiapan editorial dan paket deliverable
+## Tahap 1: Persiapan editorial dan paket deliverable
 
 Video Editorial menyiapkan materi editorial dan paket deliverable yang memiliki identitas serta revisi tertentu.
 
@@ -58,7 +58,7 @@ Paket dapat merujuk pada:
 
 Satu konsep dapat menghasilkan beberapa deliverable. Karena itu, satu topik bukan otomatis satu job dan tidak selalu menghasilkan satu format video.
 
-## Tahap 2 — Intake dan validasi
+## Tahap 2: Intake dan validasi
 
 API menerima paket dan memvalidasi:
 1. Keluarga dan versi kontrak.
@@ -72,7 +72,7 @@ Keputusan editorial seperti AUTO_ACCEPT, HOLD, atau REJECT adalah keputusan hand
 
 Jika lolos, sistem membuat catatan operasional milik Video Engines. Jika gagal, API harus mengembalikan hasil validasi terstruktur; paket tidak boleh diam-diam diterima.
 
-## Tahap 3 — Membuat job dan workflow instance
+## Tahap 3: Membuat job dan workflow instance
 
 Job adalah catatan pekerjaan produksi. Workflow adalah definisi urutan task yang diperlukan untuk menghasilkan deliverable.
 
@@ -87,7 +87,7 @@ MVP menggunakan workflow berbentuk DAG statis:
 
 Setelah semua validasi definisi berhasil, versi dipublikasikan dan diaktifkan secara atomik untuk instance baru. Jika validasi gagal, versi aktif sebelumnya tidak berubah. Instance yang sudah berjalan tidak berpindah versi ketika ada publikasi atau rollback.
 
-## Tahap 4 — Menentukan task yang siap
+## Tahap 4: Menentukan task yang siap
 
 Orchestrator mengevaluasi dependensi. Task baru siap jika semua prasyaratnya berhasil dan artefak input yang dibutuhkan sudah tervalidasi serta tersimpan secara tahan lama.
 
@@ -95,7 +95,7 @@ Task yang gagal, HOLD, dibatalkan, atau hanya menghasilkan output parsial tidak 
 
 Task independen dapat berjalan paralel selama memenuhi batas prioritas, kapabilitas, kesehatan worker, konkurensi, dan sumber daya.
 
-## Tahap 5 — Memilih worker
+## Tahap 5: Memilih worker
 
 Setiap task menyatakan:
 - Kapabilitas wajib.
@@ -111,7 +111,7 @@ Orchestrator lebih dahulu menerapkan syarat keras. Worker yang tidak memenuhi ka
 
 Jika tidak ada worker yang layak, task tetap menunggu dengan alasan penjadwalan yang dapat diamati.
 
-## Tahap 6 — Dispatch dan claim
+## Tahap 6: Dispatch dan claim
 
 Orchestrator mengirim sinyal task melalui Dramatiq dengan Redis sebagai broker.
 
@@ -119,7 +119,7 @@ Pesan antrean bukan sumber status dan bukan izin eksekusi. Worker tetap harus me
 
 Pesan harus kecil dan berversi. Jangan mengirim byte media, secret, status workflow yang mutable, atau path absolut mesin sebagai isi pesan.
 
-## Tahap 7 — Eksekusi dan pelaporan
+## Tahap 7: Eksekusi dan pelaporan
 
 Worker:
 1. Mengambil input melalui referensi artefak yang dideklarasikan.
@@ -134,7 +134,7 @@ Worker:
 
 Hanya artefak yang lengkap, tervalidasi, dan tahan lama yang memenuhi dependensi task berikutnya.
 
-## Tahap 8 — Kegagalan dan pemulihan
+## Tahap 8: Kegagalan dan pemulihan
 
 Sistem dirancang untuk menghadapi pesan duplikat, worker mati, lease kedaluwarsa, storage tidak tersedia, atau hasil terlambat.
 
@@ -149,7 +149,7 @@ Sistem dirancang untuk menghadapi pesan duplikat, worker mati, lease kedaluwarsa
 
 Timeout eksekusi dibedakan dari waktu antrean, backoff retry, heartbeat/lease, dan permintaan pembatalan.
 
-## Tahap 9 — Quality Control
+## Tahap 9: Quality Control
 
 Setelah task produksi selesai, workflow dapat menjalankan pemeriksaan kualitas sesuai kontrak deliverable.
 
@@ -157,13 +157,13 @@ Hasil QC harus terhubung ke artefak yang diperiksa, versi pemeriksa, aturan yang
 
 QC otomatis bukan persetujuan publikasi.
 
-## Tahap 10 — Persetujuan manusia
+## Tahap 10: Persetujuan manusia
 
 Sebelum publikasi, gerbang approval produksi yang dikonfigurasi harus terpenuhi. Keputusan dan identitas artefak yang disetujui perlu dapat diaudit.
 
 Persetujuan editorial untuk handoff dan persetujuan produksi untuk publikasi adalah dua keputusan berbeda.
 
-## Tahap 11 — Publikasi dan hasil akhir
+## Tahap 11: Publikasi dan hasil akhir
 
 Setelah approval, publishing worker/adaptor meneruskan deliverable ke tujuan yang ditentukan job.
 
