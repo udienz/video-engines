@@ -66,6 +66,12 @@ Notifikasi HOLD terkirim hanya jika salah satu saluran diisi di `.env`: `VE_NOTI
 
 Metrik Prometheus ada di `/metrics` tiap layanan. Jangan diteruskan lewat ingress publik.
 
+## CI
+
+Tiap pull request dan push ke `main` menjalankan job `what changed` yang membandingkan dua commit dengan `scripts/ci_changes.py`. Kalau yang berubah hanya berkas dokumentasi (`*.md`, isi `docs/`, `LICENSE*`, `.editorconfig`, `.gitignore`), job `lint, types, tests` dan `build images and boot dev topology` dilewati, dan hanya `documentation check` yang berjalan (sekitar sepuluh detik, tanpa dependensi). Perubahan lain, termasuk workflow, skrip, konfigurasi, Dockerfile, dan `uv.lock`, menjalankan semuanya. Kalau daftar berkas tidak bisa ditentukan (cabang baru, push pertama), semuanya juga berjalan.
+
+Job dilewati lewat kondisi `if` pada job, bukan filter path pada workflow. Job yang dilewati dilaporkan sebagai lolos, jadi pengecekan wajib di branch protection kelak tidak menunggu tanpa akhir.
+
 ## Pemeriksaan dokumentasi
 
 ```bash
