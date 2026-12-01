@@ -196,7 +196,6 @@ Sesuai keputusan D8 di [MVP Implementation Stack](decisions/mvp-implementation-s
 |---|---|---|
 | Batas waktu tiap pemeriksaan readiness (`VE_DEPENDENCY_TIMEOUT_SECONDS`) | 2 detik | Milestone 1 |
 | Port layanan | API 8000, Worker Gateway 8100, Orchestrator 8200 | Milestone 1 |
-| Status workflow saat task HOLD dan tidak ada yang bisa jalan | `BLOCKED` (task `FAILED` membuat workflow `FAILED`) | Milestone 3 |
 | Draft setelah publish | Dihapus; perubahan berikutnya memulai draft baru | Milestone 3 |
 
 ## Keputusan yang masih terbuka

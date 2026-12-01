@@ -42,10 +42,10 @@ def derive_workflow_state(task_states: Iterable[str], *, cancel_requested: bool 
     - SUCCEEDED: every task succeeded.
     - Cancellation requested: CANCELLED once every task is terminal, else CANCEL_REQUESTED.
     - RUNNING: some task is executing or can execute (including retry backoff).
-    - FAILED: nothing can progress and a task failed terminally.
-    - BLOCKED: nothing can progress and nothing failed (tasks on HOLD, cancelled
-      tasks, or tasks waiting on those). HOLD waits for a human decision, so it
-      blocks rather than fails; this split is our default, not confirmed yet.
+    - FAILED: nothing can progress and a task failed terminally or is on HOLD.
+      The lifecycle decision (section 8) lists HOLD with unrecoverable failure.
+    - BLOCKED: nothing can progress and nothing failed or is held: cancelled
+      tasks, or tasks waiting on them.
     """
     states = list(task_states)
     if states and all(s == "SUCCEEDED" for s in states):
@@ -54,7 +54,7 @@ def derive_workflow_state(task_states: Iterable[str], *, cancel_requested: bool 
         return "CANCELLED" if all(s in TERMINAL for s in states) else "CANCEL_REQUESTED"
     if any(s in PROGRESSING for s in states):
         return "RUNNING"
-    if any(s == "FAILED" for s in states):
+    if any(s in ("FAILED", "HOLD") for s in states):
         return "FAILED"
     return "BLOCKED"
 
