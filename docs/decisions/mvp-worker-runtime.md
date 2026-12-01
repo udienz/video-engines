@@ -3,6 +3,7 @@
 - Status: Accepted
 - Decision date: 2026-11-30
 - Scope: MVP worker deployment and hardware access
+- Clarified by: [MVP Dispatch Agent](mvp-dispatch-agent.md) (2026-12-01): rule 5 applies to worker adapters; the per-node dispatch agent is the only Dramatiq consumer and has no authority over task state.
 
 ## Decision
 

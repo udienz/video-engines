@@ -1,0 +1,32 @@
+# One image recipe for every Python control-plane service.
+#   SERVICE_PACKAGE: uv workspace member to install (ve-api, ve-orchestrator, ve-worker-gateway)
+#   SERVICE_MODULE:  module started with `python -m` (ve_api, ve_orchestrator, ve_worker_gateway)
+# Build context is the repository root.
+
+ARG PYTHON_IMAGE=python:3.13.18-slim-bookworm
+
+FROM ${PYTHON_IMAGE} AS build
+ARG UV_VERSION=0.11.32
+RUN pip install --no-cache-dir "uv==${UV_VERSION}"
+ENV UV_COMPILE_BYTECODE=1 \
+    UV_LINK_MODE=copy \
+    UV_PYTHON_DOWNLOADS=never \
+    UV_PROJECT_ENVIRONMENT=/opt/venv
+WORKDIR /src
+COPY pyproject.toml uv.lock ./
+COPY packages ./packages
+COPY services ./services
+ARG SERVICE_PACKAGE
+RUN test -n "${SERVICE_PACKAGE}" \
+    && uv sync --locked --no-dev --no-editable --package "${SERVICE_PACKAGE}"
+
+FROM ${PYTHON_IMAGE}
+RUN useradd --system --uid 10001 --no-create-home --shell /usr/sbin/nologin ve
+COPY --from=build /opt/venv /opt/venv
+ARG SERVICE_MODULE
+ENV PATH=/opt/venv/bin:${PATH} \
+    PYTHONUNBUFFERED=1 \
+    VE_SERVICE_MODULE=${SERVICE_MODULE} \
+    VE_HTTP_HOST=0.0.0.0
+USER ve
+CMD ["sh", "-c", "exec python -m \"$VE_SERVICE_MODULE\""]

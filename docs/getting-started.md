@@ -80,17 +80,15 @@ Rincian hubungan antarkomponen ada di [Arsitektur](architecture.md).
 
 ## 5. Status implementasi saat ini
 
-Pemeriksaan terhadap branch `main` pada 1 Desember 2026 menunjukkan bahwa repositori sudah memiliki dokumen arsitektur dan keputusan MVP yang cukup rinci, tetapi sebagian besar direktori aplikasi, layanan, package, dan worker masih berupa kerangka README.
+Per 1 Desember 2026, Milestone 1 (fondasi proyek) sedang dikerjakan. Yang sudah bisa dijalankan:
 
-Karena itu:
+- Workspace Python (uv) dengan tiga layanan kerangka: API, Orchestrator, dan Worker Gateway. Masing-masing hanya punya endpoint `/healthz` dan `/readyz`, logging terstruktur, dan validasi konfigurasi.
+- PostgreSQL dan Redis untuk pengembangan lewat Docker Compose.
+- Lint, pemeriksaan tipe, tes unit, tes integrasi, dan CI.
 
-- Dokumen desain dapat dibaca dan digunakan untuk memahami target sistem.
-- `IMPLEMENTATION_GUIDE.md` menjelaskan urutan implementasi yang harus diikuti.
-- Folder `apps/`, `services/`, dan `workers/` menunjukkan batas tanggung jawab yang direncanakan, bukan bukti bahwa aplikasi sudah tersedia.
-- Belum ada dasar yang cukup untuk menyatakan bahwa dashboard, API, database migration, worker, atau deployment stack sudah bisa dijalankan.
-- Belum ada perintah instalasi atau perintah start yang dapat dijamin berhasil dari isi repositori yang diperiksa.
+Belum ada logika domain: belum ada skema database, workflow, worker, penyimpanan artefak, atau dashboard. Cara menjalankan lingkungan developer ada di [Lingkungan Developer](development.md). Status per milestone ada di [Implementation Roadmap](implementation-roadmap.md).
 
-**Jangan menganggap proyek siap dijalankan hanya karena struktur folder dan keputusan teknisnya sudah ada.** Panduan instalasi operasional perlu dilengkapi setelah manifest dependensi, kode aplikasi, konfigurasi deployment, dan tes runnable tersedia.
+**Jangan menganggap fitur tersedia hanya karena folder atau keputusan teknisnya sudah ada.** Status milestone dinaikkan hanya dengan bukti kode, tes, dan CI.
 
 ## 6. Urutan memahami repositori
 

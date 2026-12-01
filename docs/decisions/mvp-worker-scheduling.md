@@ -3,6 +3,7 @@
 - Status: Accepted
 - Decision date: 2026-11-30
 - Scope: MVP worker eligibility and task-to-worker selection
+- Clarified by: [MVP Dispatch Agent](mvp-dispatch-agent.md) (2026-12-01): Dramatiq messages reach a node through its dispatch agent; the worker still claims through the Worker Gateway.
 
 ## Decision
 

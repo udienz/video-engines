@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+build/
+dist/
+
+# Local configuration and secrets: only config/*.example belongs in Git
+.env
+.env.*
+!config/.env.example
+
+# Node (dashboard, Milestone 7)
+node_modules/
+
+# Editors and OS
+.idea/
+.vscode/
+.DS_Store
