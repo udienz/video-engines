@@ -157,6 +157,50 @@ services:
       migrate:
         condition: service_completed_successfully
 
+  # HTTPS entry for the LAN: Caddy with its internal CA (docs/decisions/mvp-lan-ingress.md).
+  # /api/* reaches the API and /gateway/* the Worker Gateway; /metrics is never routed.
+  # Bound to 127.0.0.1 here. To serve the LAN, set VE_INGRESS_BIND and VE_INGRESS_ADDRESS to the
+  # host's LAN address, then trust the root certificate on each device (make ingress-ca).
+  ingress:
+    image: caddy:2.10.0-alpine
+    restart: unless-stopped
+    environment:
+      VE_INGRESS_ADDRESS: ${VE_INGRESS_ADDRESS:-127.0.0.1}
+    ports:
+      - "${VE_INGRESS_BIND:-127.0.0.1}:${VE_DEV_HTTPS_PORT:-8443}:443"
+    volumes:
+      - ../caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+    networks: [control, workers]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:2019/config/"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    depends_on:
+      api:
+        condition: service_healthy
+      worker-gateway:
+        condition: service_healthy
+
+  # The remote path: Cloudflare Tunnel to the same ingress. Starts only with `--profile remote`
+  # once the tunnel token is in secrets/cloudflare_tunnel_token (make secrets SECRETS_ARGS=--external).
+  # Point the tunnel's public hostname at https://ingress:443 with "No TLS Verify" on: the hop is
+  # inside this private network, and browsers see Cloudflare's own certificate.
+  tunnel:
+    profiles: [remote]
+    build:
+      context: ../..
+      dockerfile: infrastructure/docker/tunnel.Dockerfile
+    image: video-engines/tunnel:dev
+    restart: unless-stopped
+    secrets:
+      - cloudflare_tunnel_token
+    networks: [control]
+    depends_on:
+      ingress:
+        condition: service_healthy
+
   # Creates the dev worker and writes its token (mode 0400, owned by uid 10001) to a volume.
   # Safe to run on every start: a token that is still valid is kept.
   enroll-worker:
@@ -287,11 +331,15 @@ networks:
 
 volumes:
   postgres-data: {}
+  # Caddy's internal CA and certificates. Losing it means every device must trust a new root.
+  caddy-data: {}
   # The dev worker's own token, written by enroll-worker. Only that worker reads it.
   dev-worker-token: {}
   dev-artifacts: {}
 
 secrets:
+  cloudflare_tunnel_token:
+    file: ${VE_DEV_SECRETS_DIR:-../../secrets}/cloudflare_tunnel_token
   postgres_password:
     file: ${VE_DEV_SECRETS_DIR:-../../secrets}/postgres_password
   ve_database_url:

@@ -3,7 +3,7 @@
 - Status: Accepted
 - Decision date: 2026-12-01
 - Scope: HTTPS for LAN access to the API, Worker Gateway, and later the dashboard
-- Issues: decided in #52; implemented in #67
+- Issues: decided in #52; implemented in #67 (see [HTTPS Ingress](../architecture/ingress.md))
 - Refines: [MVP Identity and Access Model](mvp-identity-access-model.md)
 
 ## Context

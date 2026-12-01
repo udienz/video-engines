@@ -92,6 +92,17 @@ Yang dibangkitkan: `postgres_password`, `ve_database_url`, `redis_admin_password
 
 Layanan membaca secret dari `VE_SECRETS_DIR` (satu atau beberapa direktori, dipisah `:`): berkas bernama sama dengan variabelnya dalam huruf kecil, misalnya `ve_database_url`. Variabel lingkungan tetap menang, jadi `.env` biasa tetap bisa dipakai.
 
+## Ingress HTTPS
+
+`make up` juga menjalankan Caddy sebagai satu pintu HTTPS ke API (`/api/*`) dan Worker Gateway (`/gateway/*`) di `https://127.0.0.1:8443`. `/metrics` tidak pernah diteruskan. Sertifikat dibuat Caddy dari CA internalnya; agar perangkat memercayainya:
+
+```bash
+make ingress-ca     # menulis secrets/video-engines-root.crt, mencetak fingerprint dan langkah per perangkat
+curl --cacert secrets/video-engines-root.crt https://127.0.0.1:8443/api/healthz
+```
+
+Untuk melayani LAN, isi `VE_INGRESS_BIND` dan `VE_INGRESS_ADDRESS` di `.env` dengan alamat LAN host. Jalur remote lewat Cloudflare Tunnel dan detail lainnya ada di [HTTPS Ingress](architecture/ingress.md).
+
 ## Probe hardware worker
 
 `make probe` menjalankan image media (FFmpeg dan VA-API) sekali tanpa device dan mencetak profil mesin sebagai JSON: CPU, memori, dan hasil probe. Di host dengan iGPU Intel, `VE_RENDER_GID=$(getent group render | cut -d: -f3) make probe-igpu` meneruskan satu render node (tanpa privileged, tanpa `/dev` penuh). Hasilnya dan cara membacanya ada di [Worker Hardware Profile](architecture/worker-hardware-profile.md).

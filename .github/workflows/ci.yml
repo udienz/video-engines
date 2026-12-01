@@ -126,6 +126,23 @@ jobs:
           make probe | tee probe.json
           grep -q '"probe.no_device"' probe.json
           grep -q '"ffmpeg.software"' probe.json
+      - name: HTTPS ingress works with the exported root and fails without it
+        run: |
+          make ingress-ca
+          curl --fail --silent --show-error --cacert secrets/video-engines-root.crt \
+            https://127.0.0.1:8443/api/healthz
+          if curl --silent --output /dev/null https://127.0.0.1:8443/api/healthz; then
+            echo "the ingress answered a client that does not trust its root"
+            exit 1
+          fi
+      - name: The ingress never routes /metrics
+        run: |
+          for path in /metrics /api/metrics /gateway/metrics /api/Metrics/ "/api/%6Detrics"; do
+            code=$(curl --silent --output /dev/null --write-out '%{http_code}' --path-as-is \
+              --cacert secrets/video-engines-root.crt "https://127.0.0.1:8443$path")
+            echo "$path -> $code"
+            test "$code" = 404
+          done
       - name: Service logs
         if: always()
         run: docker compose --env-file .env -f infrastructure/compose/compose.dev.yaml logs --no-color

@@ -1,6 +1,6 @@
 # Implementation Roadmap
 
-**Status:** Milestone 4 selesai (PR #74); Milestone 5 berikutnya  
+**Status:** Milestone 5 selesai (PR menyusul); Milestone 6 berikutnya  
 **Last reviewed:** 2026-12-01  
 **Branch reviewed:** `main`
 
@@ -15,7 +15,7 @@ Dokumen ini mencatat posisi implementasi berdasarkan isi repositori yang benar-b
 | 2 | Database dan kontrak data durable | `DONE` | [M2](https://github.com/udienz/video-engines/milestone/3) |
 | 3 | Workflow definition dan instance engine | `DONE` | [M3](https://github.com/udienz/video-engines/milestone/4) |
 | 4 | Orchestrator, dispatch durability, dan recovery | `DONE` | [M4](https://github.com/udienz/video-engines/milestone/5) |
-| 5 | Worker Gateway dan runtime worker | `NOT_STARTED` | [M5](https://github.com/udienz/video-engines/milestone/6) |
+| 5 | Worker Gateway dan runtime worker | `DONE` | [M5](https://github.com/udienz/video-engines/milestone/6) |
 | 6 | Artifact Storage Manager dan adaptor media | `NOT_STARTED` | [M6](https://github.com/udienz/video-engines/milestone/7) |
 | 7 | Dashboard, QC, approval, dan publishing handoff | `NOT_STARTED` | [M7](https://github.com/udienz/video-engines/milestone/8) |
 | 8 | Validasi end-to-end dan rilis MVP | `NOT_STARTED` | [M8](https://github.com/udienz/video-engines/milestone/9) |
@@ -192,7 +192,20 @@ Belum termasuk (Milestone 5): Worker Gateway (HTTP, autentikasi worker, registra
 
 ### Milestone 5: Worker Gateway and worker runtime
 
-Tugas dan kategorinya: [M5 di GitHub](https://github.com/udienz/video-engines/milestone/6).
+Tugas dan kategorinya: [M5 di GitHub](https://github.com/udienz/video-engines/milestone/6). Cara kerjanya: [Worker Gateway](architecture/worker-gateway.md), [Dispatch Agent](architecture/dispatch-agent.md), [Worker Conformance](architecture/worker-conformance.md), [Worker Hardware Profile](architecture/worker-hardware-profile.md), [HTTPS Ingress](architecture/ingress.md).
+
+Yang dikerjakan (issue #33 sampai #38, #66 sampai #68):
+
+- Keputusan yang ditunda ke M5 kami putuskan bersama: worker long-poll ke agent, agent hanya memberi sinyal, satu antrean dan satu akun Redis per node, token per worker disimpan sebagai hash ([MVP Worker Transport, Dispatch Queues, and Worker Credentials](decisions/mvp-worker-transport-and-credentials.md)).
+- Worker Gateway: autentikasi token per worker, registrasi dan kapabilitas (`advertised`, `validated`, `failed`), heartbeat worker terpisah dari heartbeat attempt, claim dengan input artefak, start, progres, handoff artefak yang idempoten, hasil, kegagalan, dan konfirmasi batal. Semuanya di atas operasi attempt yang sudah memakai fencing dari M4.
+- Dispatch agent per node: satu-satunya konsumen Dramatiq, tanpa kredensial PostgreSQL dan tanpa otoritas atas task. Pesan dispatch membawa `worker_id` sebagai petunjuk routing (opsional di kontrak v1).
+- SDK worker (`ve_worker`) tanpa klien database atau broker, worker echo untuk pengembangan, dan suite konformansi yang menjalankan klaster hidup.
+- `make secrets` dan loader `VE_SECRETS_DIR`; akun Redis per node dengan ACL; Compose memasang tiap secret hanya di layanan yang perlu.
+- Profil hardware worker (CPU, memori dengan batas cgroup, perangkat, storage) dan probe iGPU nyata (`vainfo` dan encode FFmpeg), image media, dan override Compose yang hanya meneruskan satu render node.
+- Ingress HTTPS dengan Caddy dan CA internal, skrip ekspor sertifikat root, konektor Cloudflare Tunnel (profil `remote`), dan `/metrics` yang tidak pernah diteruskan.
+- Migrasi `0004` (`worker_credential`, `dispatch_outbox.queue`).
+
+Temuan selama pengerjaan: tanpa `default_sni`, handshake ke alamat IP polos gagal karena klien tidak mengirim nama server dan pemetaan port Docker menyembunyikan alamat tujuan; dan `respond` di Caddy berjalan setelah `handle_path`, jadi `/api/metrics` lolos sampai urutan blok `handle` diperbaiki. Keduanya tertangkap oleh pengujian dan sekarang punya tes.
 
 **Exit criteria:** worker dapat menjalankan task melalui gateway tanpa akses langsung ke PostgreSQL/Redis; duplicate dan stale execution aman.
 

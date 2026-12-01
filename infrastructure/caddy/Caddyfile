@@ -1,0 +1,39 @@
+# LAN and tunnel ingress (decision: docs/decisions/mvp-lan-ingress.md).
+#
+# One HTTPS entry in front of the API and the Worker Gateway; the dashboard joins in Milestone 7.
+# Caddy issues and renews the certificates itself from its internal CA. The site address is a bare
+# IP address by default (VE_INGRESS_ADDRESS); `ingress` is the name the Cloudflare Tunnel uses
+# inside the Compose network.
+{
+	# Never touch the container's trust store: devices trust the exported root instead
+	# (make ingress-ca prints the steps).
+	skip_install_trust
+
+	# A client that opens https://<ip>/ sends no server name, and Docker's port mapping hides the
+	# address it dialed. Without this, the handshake to a bare IP address fails.
+	default_sni {$VE_INGRESS_ADDRESS:127.0.0.1}
+}
+
+https://{$VE_INGRESS_ADDRESS:127.0.0.1}, https://ingress {
+	tls internal
+
+	# /metrics is for an internal scraper, never for the ingress. Refuse it under any prefix.
+	# The blocks below are `handle` blocks on purpose: they run in the order written and the first
+	# match wins. A bare `respond` would run after `handle_path` and the metrics would get through.
+	@metrics path_regexp metrics (?i)(^|/)metrics(/|$)
+	handle @metrics {
+		respond 404
+	}
+
+	handle_path /api/* {
+		reverse_proxy api:8000
+	}
+
+	handle_path /gateway/* {
+		reverse_proxy worker-gateway:8100
+	}
+
+	handle {
+		respond 404
+	}
+}
