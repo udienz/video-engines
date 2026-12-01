@@ -22,6 +22,6 @@ Decision records with proposed/accepted/rejected/superseded status, context, con
 - [MVP LAN Ingress](mvp-lan-ingress.md) — accepted Caddy with its internal certificate authority for HTTPS on the LAN, automatic issuance and renewal, one certificate trust step per device.
 - [MVP Hardware Discovery](mvp-hardware-discovery.md) — accepted automatic discovery: workers profile themselves and probe iGPU acceleration at startup; the NAS is a mount path.
 - [MVP HOLD Notifications](mvp-hold-notifications.md) — accepted notification table written with the HOLD transition, pluggable senders, Telegram first.
-- [MVP Observability](mvp-observability.md) — accepted Prometheus-format `/metrics` on every service now; the collection stack is decided after Milestone 4.
+- [MVP Observability](mvp-observability.md) — accepted Prometheus-format `/metrics` on every service; after Milestone 4 we chose to add no collection stack yet.
 - [MVP Editorial Intake](mvp-editorial-intake.md) — accepted editorial boundary and automatic service-to-service intake from `video-editorial`.
 - [MVP Execution Defaults](mvp-execution-defaults.md) — accepted starting values for heartbeat, lease, retry, priority aging, concurrency, timeouts, and ranking weights; all configurable, replaced by measurements in Milestone 8.

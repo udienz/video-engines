@@ -24,3 +24,13 @@ The signals to expose as each part lands: queue age, eligible-but-undispatched t
 
 - Milestone 4 is not blocked.
 - The metrics format is a standard, so the later stack choice does not change the services.
+
+## Update after Milestone 4 (2026-12-01)
+
+Milestone 4 delivered the signals ([Task Execution](../architecture/task-execution.md#metrics)), and we were asked to choose the collection stack (#75). We decided to **keep only `/metrics` for now and add no stack yet.**
+
+- Nothing extra runs. The metrics stay available to scrape by hand, and the HOLD notifications (decision [HOLD Notifications](mvp-hold-notifications.md)) already reach the owner without any metrics stack.
+- Until a stack exists there is no history and no alert for platform health (outbox age, overdue leases, failing scheduler passes).
+- The option we would take later is Prometheus and Grafana as an optional Compose profile provisioned entirely from files in the repository, so nothing is configured by hand. Choosing it needs a new decision issue.
+- Revisit when the dashboard (Milestone 7) shows what the owner still cannot see, or when the first deployment outside development needs platform alerts (Milestone 8 at the latest).
+
