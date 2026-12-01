@@ -2,7 +2,8 @@
 
 **Status:** Accepted for MVP  
 **Decision date:** 2026-11-30  
-**Scope:** Asynchronous task dispatch in the initial Video Engines deployment
+**Scope:** Asynchronous task dispatch in the initial Video Engines deployment  
+**Clarified by:** [MVP Dispatch Agent](mvp-dispatch-agent.md) (2026-12-01): on execution nodes, only the dispatch agent consumes Dramatiq messages; worker adapters do not connect to Redis.
 
 ## Decision
 
