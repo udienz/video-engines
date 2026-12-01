@@ -30,6 +30,7 @@ class WorkerSettings(BaseSettings):
     storage_dir: Path = Path("/var/lib/video-engines/artifacts")
     storage_provider: str = "dev-local"
     log_level: str = "INFO"
+    probe_interval_seconds: float = Field(default=3600, gt=0)
     health_file: Path | None = None  # touched while the worker is alive, for a container check
 
     @classmethod

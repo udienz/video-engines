@@ -9,7 +9,7 @@ export VE_DEV_SECRETS_DIR := $(abspath $(SECRETS_DIR))
 COMPOSE := docker compose --env-file .env -f infrastructure/compose/compose.dev.yaml
 
 .DEFAULT_GOAL := help
-.PHONY: help setup lint format typecheck test test-integration docs-check check db-upgrade db-check db-current db-revision env compose-config secrets up smoke down logs ps
+.PHONY: help setup lint format typecheck test test-integration docs-check check db-upgrade db-check db-current db-revision env compose-config secrets up smoke probe probe-igpu down logs ps
 
 help: ## List commands
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-18s %s\n", $$1, $$2}'
@@ -63,6 +63,12 @@ compose-config: env secrets ## Validate the Compose file
 
 smoke: ## Run one echo task through the running dev topology (make up first)
 	$(COMPOSE) exec -T orchestrator python -m ve_orchestrator.smoke --timeout $(SMOKE_TIMEOUT)
+
+probe: env secrets ## Prove what a media worker can do on this host (CPU path; no device)
+	$(COMPOSE) --profile media run --rm media-probe
+
+probe-igpu: env secrets ## Same, with one render node passed in (set VE_RENDER_GID)
+	$(COMPOSE) -f infrastructure/compose/compose.igpu.yaml --profile media run --rm media-probe
 
 up: env secrets ## Build and start the dev topology, wait until healthy
 	$(COMPOSE) up --detach --build --wait

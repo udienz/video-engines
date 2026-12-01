@@ -261,6 +261,21 @@ services:
       dispatch-agent:
         condition: service_healthy
 
+  # Proves what a media worker can do on this host, then exits. It starts only on request
+  # (`make probe`, or `make probe-igpu` with compose.igpu.yaml) and joins no network.
+  media-probe:
+    profiles: [media]
+    build:
+      context: ../..
+      dockerfile: infrastructure/docker/worker-media.Dockerfile
+    image: video-engines/worker-media:dev
+    restart: "no"
+    network_mode: none
+    environment:
+      VE_STORAGE_DIR: /var/lib/video-engines/artifacts
+    volumes:
+      - dev-artifacts:/var/lib/video-engines/artifacts
+
 networks:
   control: {}
   # Worker Gateway and workers. Internal: nothing here reaches the outside or the control network.

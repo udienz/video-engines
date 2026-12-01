@@ -121,6 +121,11 @@ jobs:
         run: |
           docker compose --env-file .env -f infrastructure/compose/compose.dev.yaml \
             exec -T worker-dev sh -c 'ls /run/secrets; test ! -e /run/secrets/ve_database_url && test ! -e /run/secrets/ve_redis_url'
+      - name: The media image proves the CPU path and reports no device honestly
+        run: |
+          make probe | tee probe.json
+          grep -q '"probe.no_device"' probe.json
+          grep -q '"ffmpeg.software"' probe.json
       - name: Service logs
         if: always()
         run: docker compose --env-file .env -f infrastructure/compose/compose.dev.yaml logs --no-color

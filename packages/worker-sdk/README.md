@@ -9,6 +9,7 @@ Protocol: [Worker Gateway](../../docs/architecture/worker-gateway.md) and [Dispa
 | `config.py` | `WorkerSettings`: Gateway URL, agent URL, the worker token, the node token, storage |
 | `client.py` | `Gateway` and `Agent` HTTP clients; `GatewayError` with the stable error code |
 | `adapter.py` | The `Adapter` protocol, `TaskContext`, `OutputObject`, and the control-flow exceptions |
+| `profile.py` | `Profiler`: CPU, memory, devices, storage, and the iGPU probe ([Worker Hardware Profile](../../docs/architecture/worker-hardware-profile.md)) |
 | `runtime.py` | `Worker`: register, heartbeat, wait for a wake-up, claim, run, report |
 
 ## Writing an adapter

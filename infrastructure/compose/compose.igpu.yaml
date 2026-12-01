@@ -1,0 +1,10 @@
+# Grants the media-probe service one Intel render node. Use it on a host that has an iGPU:
+#   VE_RENDER_GID=$(getent group render | cut -d: -f3) make probe-igpu
+# Only the render node and the render group are passed in: no privileged mode, no /dev tree.
+# Adjust the device if the host's render node is not renderD128.
+services:
+  media-probe:
+    devices:
+      - /dev/dri/renderD128:/dev/dri/renderD128
+    group_add:
+      - "${VE_RENDER_GID:?set VE_RENDER_GID to the host render group id (getent group render)}"

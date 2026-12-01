@@ -92,6 +92,10 @@ Yang dibangkitkan: `postgres_password`, `ve_database_url`, `redis_admin_password
 
 Layanan membaca secret dari `VE_SECRETS_DIR` (satu atau beberapa direktori, dipisah `:`): berkas bernama sama dengan variabelnya dalam huruf kecil, misalnya `ve_database_url`. Variabel lingkungan tetap menang, jadi `.env` biasa tetap bisa dipakai.
 
+## Probe hardware worker
+
+`make probe` menjalankan image media (FFmpeg dan VA-API) sekali tanpa device dan mencetak profil mesin sebagai JSON: CPU, memori, dan hasil probe. Di host dengan iGPU Intel, `VE_RENDER_GID=$(getent group render | cut -d: -f3) make probe-igpu` meneruskan satu render node (tanpa privileged, tanpa `/dev` penuh). Hasilnya dan cara membacanya ada di [Worker Hardware Profile](architecture/worker-hardware-profile.md).
+
 ## Worker dev dan smoke test
 
 `make up` menjalankan satu node (`dev-node`) dengan dispatch agent dan worker echo. Worker berada di jaringan `workers` dan `node` saja: ia tidak bisa menjangkau PostgreSQL atau Redis, dan tidak memegang kredensial keduanya. Tokennya dibuat otomatis oleh layanan `enroll-worker` dan disimpan di volume `dev-secrets`. Token node dev adalah berkas secret yang hanya dipasang di agent dan worker node itu.
