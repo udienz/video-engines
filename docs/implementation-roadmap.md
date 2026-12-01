@@ -239,6 +239,7 @@ Semua keputusan `decision-needed` dari Milestone 0 sampai 3 dijawab pada 2026-12
 | #56 | [Batas editorial diterima, intake otomatis dari video-editorial](decisions/mvp-editorial-intake.md) | #71 |
 | #57 | [Default angka eksekusi diterima sebagai nilai awal](decisions/mvp-execution-defaults.md) | #32 |
 | #58 | Batas pull Docker Hub: tunggu sampai CI benar-benar gagal, lalu tambahkan login di CI | tidak ada |
+| #75 | [Belum ada stack pengumpul metrik, hanya `/metrics`](decisions/mvp-observability.md#update-after-milestone-4-2026-12-01) | tidak ada |
 
 Keputusan yang masih terbuka dilacak sebagai [issue berlabel `decision-needed`](https://github.com/udienz/video-engines/issues?q=is%3Aissue+is%3Aopen+label%3Adecision-needed). Saat ini tidak ada.
 
