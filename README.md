@@ -67,6 +67,10 @@ Materi editorial tetap dimiliki repositori [udienz/video-editorial](https://gith
 19. **Pelaporan progres yang jujur.** Fase/status adalah informasi dasar. Persentase hanya ditampilkan jika adaptor menyediakan sinyal yang dapat dipercaya; heartbeat dilaporkan terpisah. Lihat [MVP Task Progress Reporting](docs/decisions/mvp-task-progress-reporting.md).
 20. **Workflow tervalidasi dan berversi.** PostgreSQL menyimpan definisi DAG kanonis sebagai JSONB serta proyeksi node/edge relasional yang dapat dibangun ulang. Versi yang lolos validasi struktural dan kontrak dipublikasikan serta diaktifkan secara atomik untuk instance baru. Instance yang sudah dibuat tetap terpaku pada versi asal. Versi workflow yang telah dipublikasikan dipertahankan tanpa batas waktu pada MVP. Lihat [MVP Task Dependency and Workflow](docs/decisions/mvp-task-dependency-workflow.md) dan [MVP Workflow Lifecycle and Operations](docs/decisions/mvp-workflow-lifecycle-and-operations.md).
 
+## Status implementasi
+
+Lihat [Implementation Roadmap](docs/implementation-roadmap.md) untuk status milestone, hasil reconnaissance, gap yang terverifikasi, dan kriteria penyelesaian. Status hanya dinaikkan berdasarkan bukti kode, tes, konfigurasi, dan dokumentasi.
+
 ## Sumber keputusan dan implementasi
 
 - [Decision records](docs/decisions/README.md) adalah sumber keputusan arsitektur MVP.
