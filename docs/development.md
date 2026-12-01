@@ -6,10 +6,11 @@ Panduan menjalankan fondasi Milestone 1 di komputer sendiri. Semua perintah di s
 
 - Tiga layanan Python: API (port 8000), Worker Gateway (8100), dan Orchestrator (8200, tidak dipublikasikan ke host).
 - Skema PostgreSQL dengan migrasi Alembic (`packages/persistence`) dan kontrak berversi (`packages/contracts`).
+- Mesin workflow sebagai lapisan layanan Python, belum lewat HTTP: draft, validasi ketat, publish, rollback, proyeksi, dan pembuatan instance ([Workflow Engine](architecture/workflow-engine.md)).
 - Setiap layanan baru punya `/healthz` dan `/readyz`, logging JSON dengan correlation ID, format galat yang stabil, dan validasi konfigurasi saat start. Belum ada logika domain.
 - PostgreSQL 16 dan Redis 7.4 lewat Docker Compose.
 
-Belum ada: logika workflow (Milestone 3), state machine dan dispatch (Milestone 4), worker dan dispatch agent (Milestone 5), dashboard (Milestone 7).
+Belum ada: API HTTP pemilik (issue #62, bersama login), state machine dan dispatch (Milestone 4), worker dan dispatch agent (Milestone 5), dashboard (Milestone 7).
 
 ## Prasyarat
 

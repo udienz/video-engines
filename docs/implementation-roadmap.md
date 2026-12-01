@@ -1,6 +1,6 @@
 # Implementation Roadmap
 
-**Status:** Milestone 2 selesai (PR #60); Milestone 3 berikutnya  
+**Status:** Milestone 3 selesai (PR #63); Milestone 4 berikutnya  
 **Last reviewed:** 2026-12-01  
 **Branch reviewed:** `main`
 
@@ -13,7 +13,7 @@ Dokumen ini mencatat posisi implementasi berdasarkan isi repositori yang benar-b
 | 0 | Reconnaissance dan rencana implementasi | `DONE` | [M0](https://github.com/udienz/video-engines/milestone/1) |
 | 1 | Fondasi proyek dan developer experience | `DONE` | [M1](https://github.com/udienz/video-engines/milestone/2) |
 | 2 | Database dan kontrak data durable | `DONE` | [M2](https://github.com/udienz/video-engines/milestone/3) |
-| 3 | Workflow definition dan instance engine | `NOT_STARTED` | [M3](https://github.com/udienz/video-engines/milestone/4) |
+| 3 | Workflow definition dan instance engine | `DONE` | [M3](https://github.com/udienz/video-engines/milestone/4) |
 | 4 | Orchestrator, dispatch durability, dan recovery | `NOT_STARTED` | [M4](https://github.com/udienz/video-engines/milestone/5) |
 | 5 | Worker Gateway dan runtime worker | `NOT_STARTED` | [M5](https://github.com/udienz/video-engines/milestone/6) |
 | 6 | Artifact Storage Manager dan adaptor media | `NOT_STARTED` | [M6](https://github.com/udienz/video-engines/milestone/7) |
@@ -133,7 +133,28 @@ Bukti lokal (2026-12-01, sesi cloud):
 
 ### Milestone 3 — Workflow definition and instance engine
 
-Tugas dan kategorinya: [M3 di GitHub](https://github.com/udienz/video-engines/milestone/4).
+Tugas dan kategorinya: [M3 di GitHub](https://github.com/udienz/video-engines/milestone/4). Cara kerja mesinnya: [Workflow Engine](architecture/workflow-engine.md).
+
+Kami memutuskan (2026-12-01) M3 dibangun sebagai lapisan layanan Python tanpa endpoint HTTP, karena tidak boleh ada endpoint tanpa autentikasi dan login pemilik baru datang di issue #44. API HTTP dan OpenAPI pindah ke issue #62 (M7).
+
+Yang dikerjakan (issue #19 sampai #26):
+
+- Draft dengan revisi untuk optimistic concurrency; validasi ketat yang mengembalikan semua masalah dengan kode stabil dan path field.
+- Publish dan aktivasi atomik: versi, proyeksi, cache normalisasi, pointer aktif, dan event audit dalam satu transaksi; publish yang gagal tidak menulis apa pun.
+- Deteksi drift proyeksi dan rebuild di bawah kunci versi; migrasi `0002` membuat foreign key task ke node `DEFERRABLE` agar rebuild tidak terhalang instance yang sudah ada.
+- Rollback dengan pemeriksaan kelayakan (checksum, rantai skema, validasi ketat, tipe task, proyeksi) dan audit.
+- Materialisasi instance DAG statis yang terpaku pada versi, skema ternormalisasi, dan fingerprint rantai; status workflow diturunkan dari status task.
+- Kontrak internal sementara `production-request` v1 dan tipe task `test.echo` yang hanya untuk tes.
+
+Bukti lokal (2026-12-01, sesi cloud):
+
+- CI hijau di PR #63: [run 46556922885](https://github.com/udienz/video-engines/actions/runs/46556922885) pada commit `9108930`. Job `lint, types, tests`: ruff bersih, mypy 40 file tanpa masalah, `docs-check` lolos, 110 tes unit dan kontrak lolos, migrasi `0001` dan `0002` dari database kosong lalu `migrate check` tanpa selisih, 49 tes integrasi lolos. Job `build images and boot dev topology` sukses.
+- `make lint`, `make typecheck` (40 file sumber tanpa masalah), `make docs-check` lolos.
+- `make test`: 110 lolos (12 tes validator, satu per kode galat; 50 tes kontrak).
+- `make test-integration` dengan `VE_REQUIRE_INTEGRATION=1`: 49 lolos terhadap PostgreSQL 16.15 dan Redis 7.0, termasuk 25 tes mesin workflow dan 5 tes konkurensi.
+- Uji mutasi: tanpa kunci baris bersama di `create_instance`, tes race rollback gagal karena instance terpaku ke versi yang salah; dengan kunci, lolos.
+- `migrate upgrade` sampai `0002` lalu `migrate check`: tanpa selisih.
+
 
 **Exit criteria:** invariant lifecycle dibuktikan oleh unit dan PostgreSQL integration tests.
 
@@ -175,6 +196,8 @@ Sesuai keputusan D8 di [MVP Implementation Stack](decisions/mvp-implementation-s
 |---|---|---|
 | Batas waktu tiap pemeriksaan readiness (`VE_DEPENDENCY_TIMEOUT_SECONDS`) | 2 detik | Milestone 1 |
 | Port layanan | API 8000, Worker Gateway 8100, Orchestrator 8200 | Milestone 1 |
+| Status workflow saat task HOLD dan tidak ada yang bisa jalan | `BLOCKED` (task `FAILED` membuat workflow `FAILED`) | Milestone 3 |
+| Draft setelah publish | Dihapus; perubahan berikutnya memulai draft baru | Milestone 3 |
 
 ## Keputusan yang masih terbuka
 

@@ -316,6 +316,10 @@ task_instance = Table(
     ForeignKeyConstraint(
         ["definition_version_id", "node_id"],
         ["workflow_version_node.definition_version_id", "workflow_version_node.node_id"],
+        # Deferrable so a projection rebuild can delete and re-insert nodes that
+        # tasks reference, inside one transaction (SET CONSTRAINTS ... DEFERRED).
+        deferrable=True,
+        initially="IMMEDIATE",
     ),
     CheckConstraint(_in("state", TASK_STATES), name="state_valid"),
     CheckConstraint("attempt_count >= 0 AND generation >= 0", name="counters_valid"),

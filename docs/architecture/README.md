@@ -5,6 +5,7 @@ Control Plane/Execution Plane, service boundaries, worker communication, artifac
 ## Documents
 
 - [Data Model](data-model.md) — PostgreSQL tables, constraints, and the rules enforced by triggers.
+- [Workflow Engine](workflow-engine.md) — drafts, strict validation, publish, rollback, projections, and instance creation.
 - [Editorial Integration Boundary](editorial-integration-boundary.md) — responsibility split with Video Editorial (proposed).
 
 ## Key architecture decisions

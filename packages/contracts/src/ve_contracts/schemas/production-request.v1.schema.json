@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:video-engines:contract:production-request:1",
+  "title": "Production request (internal, temporary), schema version 1",
+  "description": "INTERNAL AND TEMPORARY. Starts a workflow instance until editorial intake from Video Editorial is accepted (decision D7, issue #24). Do not expose it to other repositories; it will be replaced by the editorial handoff contract.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "workflow_key"],
+  "properties": {
+    "schema_version": {"const": 1},
+    "workflow_key": {"type": "string", "pattern": "^[a-z][a-z0-9_-]{0,62}$"},
+    "parameters": {"type": "object"}
+  }
+}

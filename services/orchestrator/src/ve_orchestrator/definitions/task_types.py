@@ -1,0 +1,23 @@
+"""Task types the Orchestrator recognizes.
+
+Strict validation rejects a definition whose task uses an unknown type or a
+task class other than the one registered for that type. Execution details
+(capabilities, adapters, timeouts) arrive with the workers in later milestones.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class TaskType:
+    name: str
+    task_class: str
+    test_only: bool = False
+
+
+TASK_TYPES: dict[str, TaskType] = {
+    # Runs a DAG without media (issue #25). Never accepted in production.
+    "test.echo": TaskType("test.echo", "echo", test_only=True),
+}

@@ -11,6 +11,7 @@ CONTRACTS = {
     "workflow-definition": (1,),
     "dispatch-message": (1,),
     "artifact-ref": (1,),
+    "production-request": (1,),
 }
 
 
