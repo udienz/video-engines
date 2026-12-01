@@ -261,6 +261,8 @@ Bukti CI PR #114 pada commit `4c6966c`, semua job sukses. [Run 46705181176](http
 
 Dashboard disajikan Caddy pada origin yang sama dengan API (#115): listener LAN dan tunnel, serta listener HTTP loopback untuk reverse proxy di host yang hanya meneruskan dashboard dan `/api/v1/owner/`. Callback login berakhir di dashboard.
 
+Bukti host (2026-12-01 UTC, VPS sementara tanpa Cloudflare Access, commit `fa0f519`): dua login pemilik berakhir di callback 303, pembacaan dashboard sesudahnya 200, logout 204, dan sesi tanpa cookie ditolak 401. Rinciannya di [komentar #44](https://github.com/udienz/video-engines/issues/44#issuecomment-7320691764). Tampilan operasional (#45) diterima berdasarkan tes dashboard dan tes API pemilik. Tidak ada worker di host itu, dan aksi retry serta cancel belum dijalankan di sana.
+
 Belum terpenuhi: login di jalur LAN dan Cloudflare Access belum diuji di host (#44), dan belum ada adaptor publikasi. Karena itu exit criteria "pemilik dapat mengoperasikan workflow" belum dibuktikan di host.
 
 ### Milestone 8: End-to-end validation and MVP release

@@ -193,6 +193,24 @@ describe("dashboard", () => {
     expect(writes()[0]).toMatchObject({ body: { reason: "disk dikosongkan" }, csrf: "t-1" });
   });
 
+  it("shows why a task is blocked and offers only cancel", async () => {
+    detail([
+      {
+        ...task,
+        state: "READY",
+        state_reason_code: "scheduling.no_eligible_worker",
+        actions: ["cancel"],
+      },
+    ]);
+    window.location.hash = `#/jobs/${JOB}`;
+    render(<App />);
+
+    expect(await screen.findByText("Tidak ada worker yang memenuhi syarat")).toBeTruthy();
+    expect(screen.getByText("scheduling.no_eligible_worker")).toBeTruthy();
+    expect(button("Batalkan task Transcode")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Ulangi task Transcode" })).toBeNull();
+  });
+
   it("shows the code when the API refuses an action", async () => {
     replies[`POST /api/v1/owner/tasks/${task.id}/cancel`] = json(
       { error: { code: "task.already_finished", message: "The task already finished" } },
