@@ -51,7 +51,7 @@ The allowed transitions between them are defined by the task state machine in [T
 | `task_attempt` | One execution attempt: generation, worker, lease expiry, heartbeat, claim/start/deadline/finish times, failure class and reason code, checkpoint, placement rationale, actual execution path | Unique `(task_id, attempt_number)` and `(task_id, generation)`; failure class is `transient`, `fatal`, or `unknown` |
 | `dispatch_outbox` | Dispatch intents written in the same transaction as the state change; a relay publishes them to Dramatiq | One entry per attempt; `queue` names the Dramatiq queue of the selected worker's node; partial index on unpublished rows |
 
-The dispatch message itself is the [`dispatch-message` contract](../../packages/contracts/README.md): task ID and attempt ID only.
+The dispatch message itself is the [`dispatch-message` contract](../../packages/contracts/README.md): task ID and attempt ID, plus the selected worker ID as a routing hint.
 
 ## Artifacts
 

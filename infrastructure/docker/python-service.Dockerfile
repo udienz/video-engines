@@ -1,6 +1,6 @@
 # One image recipe for every Python control-plane service.
-#   SERVICE_PACKAGE: uv workspace member to install (ve-api, ve-orchestrator, ve-worker-gateway)
-#   SERVICE_MODULE:  module started with `python -m` (ve_api, ve_orchestrator, ve_worker_gateway)
+#   SERVICE_PACKAGE: uv workspace member to install (ve-api, ve-orchestrator, ve-worker-gateway, ve-dispatch-agent)
+#   SERVICE_MODULE:  module started with `python -m` (ve_api, ve_orchestrator, ve_worker_gateway, ve_dispatch_agent)
 # Build context is the repository root.
 
 ARG PYTHON_IMAGE=python:3.13.18-slim-bookworm

@@ -8,6 +8,7 @@ Control Plane/Execution Plane, service boundaries, worker communication, artifac
 - [Workflow Engine](workflow-engine.md): drafts, strict validation, publish, rollback, projections, and instance creation.
 - [Task Execution](task-execution.md): task state machine, attempts with leases and fencing, scheduling, dispatch outbox, recovery, notifications, and metrics.
 - [Worker Gateway](worker-gateway.md): the authenticated protocol workers use to register, claim, run, report, and hand off artifacts.
+- [Dispatch Agent](dispatch-agent.md): the per-node Dramatiq consumer that wakes local workers and holds no task authority.
 - [Editorial Integration Boundary](editorial-integration-boundary.md): responsibility split with Video Editorial (accepted; the handoff policy stays a proposal in `video-editorial`).
 
 ## Key architecture decisions

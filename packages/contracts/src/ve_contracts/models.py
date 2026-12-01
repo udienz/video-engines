@@ -90,6 +90,7 @@ class DispatchMessageV1(Contract):
     schema_version: Literal[1]
     task_id: UuidText
     attempt_id: UuidText
+    worker_id: UuidText | None = None  # routing hint for the node agent, never authority
 
 
 class ArtifactRefV1(Contract):

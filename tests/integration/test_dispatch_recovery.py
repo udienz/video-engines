@@ -93,7 +93,7 @@ def test_a_message_goes_to_the_queue_of_the_workers_node(engine: Engine) -> None
 
 
 def test_the_relay_publishes_the_contract_message_once(engine: Engine) -> None:
-    _, _, t0 = one_task(engine)
+    w, _, t0 = one_task(engine)
     publisher = MemoryPublisher()
     dispatch(engine, at(1))
     (row,) = outbox(engine)
@@ -102,7 +102,12 @@ def test_the_relay_publishes_the_contract_message_once(engine: Engine) -> None:
     assert relay(engine, publisher, at(3)) == 0  # nothing left to publish
     attempt = attempts_of(engine, t0)[0]
     assert publisher.messages == [
-        {"schema_version": 1, "task_id": str(t0), "attempt_id": str(attempt.id)}
+        {
+            "schema_version": 1,
+            "task_id": str(t0),
+            "attempt_id": str(attempt.id),
+            "worker_id": str(w.id),
+        }
     ]
     DispatchMessageV1.model_validate(
         publisher.messages[0]
@@ -204,7 +209,7 @@ def test_duplicate_delayed_and_reordered_messages_cannot_corrupt_state(engine: E
 def test_dramatiq_carries_the_message_through_a_real_redis(engine: Engine, redis_url: str) -> None:
     from dramatiq.brokers.redis import RedisBroker
 
-    _, _, t0 = one_task(engine)
+    w, _, t0 = one_task(engine)
     queue = f"ve.test.{t0.hex[:8]}.n1"  # the queue of node n1
     publisher = DramatiqPublisher(redis_url)
     consumer_broker = RedisBroker(url=redis_url)  # type: ignore[no-untyped-call]
@@ -221,6 +226,7 @@ def test_dramatiq_carries_the_message_through_a_real_redis(engine: Engine, redis
             "schema_version": 1,
             "task_id": str(t0),
             "attempt_id": str(attempt.id),
+            "worker_id": str(w.id),
         }
         consumer.ack(message)
     finally:

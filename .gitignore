@@ -21,3 +21,6 @@ node_modules/
 .idea/
 .vscode/
 .DS_Store
+
+# Local Redis dump
+dump.rdb

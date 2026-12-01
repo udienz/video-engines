@@ -114,7 +114,7 @@ The budget counts executions that were claimed. A dispatch nobody claimed does n
 5. **Dispatch writes three things in one transaction:** the task moves to `DISPATCHED` with the new generation and its timeout, the attempt row is inserted with its lease, and a row is added to `dispatch_outbox`. A crash before the commit leaves nothing behind.
 6. **Relay.** `relay_outbox` publishes unpublished rows to the Dramatiq queue recorded on the row (`ve.dispatch.<node-name>`, one queue per node) and marks them. Publishing is at least once: a crash between publishing and marking publishes the row again, and `claim` makes the duplicate harmless. When the broker is down, the failure is counted and the row is tried again on the next pass.
 
-The message is the `dispatch-message` contract: task ID and attempt ID, nothing else.
+The message is the `dispatch-message` contract: task ID, attempt ID, and the ID of the selected worker so the node agent wakes the right one. It carries nothing else and grants no authority.
 
 Telemetry fields the scheduler reads, to be formalized with the Worker Gateway in Milestone 5: `cpu_cores_free`, `cpu_cores_total`, `memory_mb_free`, `memory_mb_total`, `scratch_mb_free`, `devices_free`, `storage_ready`, `cached_artifacts`.
 

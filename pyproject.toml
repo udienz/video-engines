@@ -11,6 +11,7 @@ members = [
     "packages/persistence",
     "packages/shared",
     "services/api",
+    "services/dispatch-agent",
     "services/orchestrator",
     "services/worker-gateway",
 ]
@@ -39,7 +40,7 @@ select = ["E", "F", "W", "I", "B", "UP", "S", "ASYNC", "RUF", "N", "SIM"]
 "**/migrations/versions/*.py" = ["E501"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["ve_contracts", "ve_persistence", "ve_shared", "ve_api", "ve_orchestrator", "ve_worker_gateway"]
+known-first-party = ["ve_contracts", "ve_persistence", "ve_shared", "ve_api", "ve_dispatch_agent", "ve_orchestrator", "ve_worker_gateway"]
 
 [tool.mypy]
 python_version = "3.13"
@@ -49,6 +50,7 @@ files = [
     "packages/persistence/src",
     "packages/shared/src",
     "services/api/src",
+    "services/dispatch-agent/src",
     "services/orchestrator/src",
     "services/worker-gateway/src",
     "scripts",

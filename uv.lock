@@ -6,6 +6,7 @@ requires-python = "==3.13.*"
 members = [
     "ve-api",
     "ve-contracts",
+    "ve-dispatch-agent",
     "ve-orchestrator",
     "ve-persistence",
     "ve-shared",
@@ -719,6 +720,25 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [{ name = "pydantic", specifier = ">=2.10" }]
+
+[[package]]
+name = "ve-dispatch-agent"
+version = "0.1.0"
+source = { editable = "services/dispatch-agent" }
+dependencies = [
+    { name = "dramatiq", extra = ["redis"] },
+    { name = "prometheus-client" },
+    { name = "ve-contracts" },
+    { name = "ve-shared" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "dramatiq", extras = ["redis"], specifier = ">=1.17" },
+    { name = "prometheus-client", specifier = ">=0.21" },
+    { name = "ve-contracts", editable = "packages/contracts" },
+    { name = "ve-shared", editable = "packages/shared" },
+]
 
 [[package]]
 name = "ve-orchestrator"

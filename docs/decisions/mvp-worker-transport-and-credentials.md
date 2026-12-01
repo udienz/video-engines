@@ -18,6 +18,7 @@ The agent serves a small HTTP API on a node-local Compose network. A worker conn
 
 - The agent holds each Dramatiq message until a waiting worker takes it. It acknowledges the message once a worker has received it.
 - If no worker is waiting when a message arrives, the agent rejects it (decision 4 of the dispatch agent record). Reconciliation in the Orchestrator re-dispatches the attempt.
+- The dispatch message carries the selected worker's ID as a routing hint, so the agent wakes the right worker when a node runs several. The hint grants nothing: the claim is still checked against the assignment at the Gateway.
 - Workers prove they belong to the node with a node-local token (a secret file mounted in the agent and in that node's workers). The token grants only the wake-up endpoint; it grants nothing at the Gateway.
 
 Not chosen: Unix sockets on a shared volume (fragile when a worker restarts, needs shared storage between containers) and an HTTP server in every worker (more attack surface, needs a stable address per worker).

@@ -7,7 +7,7 @@ Versioned contracts for data that crosses a process or repository boundary (`ve_
 | Contract | Version | Schema | Model | Used for |
 |---|---|---|---|---|
 | `workflow-definition` | 1 | `schemas/workflow-definition.v1.schema.json` | `WorkflowDefinitionV1` | Canonical definition payload stored per published version |
-| `dispatch-message` | 1 | `schemas/dispatch-message.v1.schema.json` | `DispatchMessageV1` | Dramatiq wake-up signal: task ID and attempt ID only |
+| `dispatch-message` | 1 | `schemas/dispatch-message.v1.schema.json` | `DispatchMessageV1` | Dramatiq wake-up signal: task ID and attempt ID, plus an optional worker ID that tells the node agent whom to wake |
 | `artifact-ref` | 1 | `schemas/artifact-ref.v1.schema.json` | `ArtifactRefV1` | Provider-neutral reference to a promoted artifact |
 | `production-request` | 1 | `schemas/production-request.v1.schema.json` | `ProductionRequestV1` | **Internal and temporary**: starts a workflow instance until editorial intake is accepted (issue #24). Not for other repositories |
 

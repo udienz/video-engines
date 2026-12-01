@@ -210,7 +210,12 @@ def _dispatch(
         },
         detail={"worker_id": str(worker.id), "attempt_id": str(attempt_id)},
     )
-    message = DispatchMessageV1(schema_version=1, task_id=str(task.id), attempt_id=str(attempt_id))
+    message = DispatchMessageV1(
+        schema_version=1,
+        task_id=str(task.id),
+        attempt_id=str(attempt_id),
+        worker_id=str(worker.id),
+    )
     conn.execute(
         insert(dispatch_outbox).values(
             task_id=task.id,
