@@ -1,0 +1,47 @@
+import { useCallback } from "react";
+import { api, unwrap } from "../../api/client";
+import { age } from "../format";
+import { useResource } from "../hooks";
+import { capabilityLabel, stateLabel } from "../labels";
+import { Badge, Loaded, Panel, Table } from "../parts";
+import { WorkerList } from "../panels/WorkerList";
+
+export function Workers() {
+  const list = useResource(useCallback(() => unwrap(api.GET("/v1/owner/workers")), []));
+  return (
+    <Loaded resource={list} what="worker">
+      {({ items, server_time }) => (
+        <>
+          <Panel icon="server" title="Status" note="Heartbeat dan pemakaian sumber daya.">
+            <WorkerList workers={items} now={server_time} />
+          </Panel>
+          <Panel icon="list" title="Rincian" note="Kapasitas dan kapabilitas per worker.">
+            <Table
+              caption="Rincian worker"
+              columns={["Worker", "Node", "Status", "Dipakai", "Telemetri", "Kapabilitas"]}
+              empty="Belum ada worker."
+              rows={items.map((worker) => ({
+                key: worker.id,
+                cells: [
+                  worker.name,
+                  worker.node_name,
+                  <Badge value={worker.state} />,
+                  `${worker.active_attempts} dari ${worker.max_concurrency}`,
+                  age(worker.telemetry_at, server_time),
+                  <ul className="plain-list">
+                    {worker.capabilities.map((c) => (
+                      <li key={c.capability}>
+                        {capabilityLabel(c.capability)} <code>{c.capability}</code>{" "}
+                        {c.status === "validated" ? "tervalidasi" : stateLabel(c.status)}
+                      </li>
+                    ))}
+                  </ul>,
+                ],
+              }))}
+            />
+          </Panel>
+        </>
+      )}
+    </Loaded>
+  );
+}

@@ -1,10 +1,10 @@
 import React from "react";
 import { createRoot } from "react-dom/client";
-import { Dashboard } from "./ui/Dashboard";
+import { App } from "./ui/App";
 import "./style.css";
 
 createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
-    <Dashboard />
+    <App />
   </React.StrictMode>,
 );

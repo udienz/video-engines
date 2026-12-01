@@ -78,6 +78,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/owner/approvals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Approval */
+        post: operations["create_approval_v1_owner_approvals_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/artifacts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Artifacts */
+        get: operations["list_artifacts_v1_owner_artifacts_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/artifacts/{artifact_id}/content": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Artifact Content */
+        get: operations["artifact_content_v1_owner_artifacts__artifact_id__content_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/audit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Audit */
+        get: operations["list_audit_v1_owner_audit_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/owner/callback": {
         parameters: {
             query?: never;
@@ -89,6 +157,60 @@ export interface paths {
         get: operations["login_callback_v1_owner_callback_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/instances": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Instances
+         * @description ``active`` keeps what is unfinished or still waits for the owner's decision.
+         */
+        get: operations["list_instances_v1_owner_instances_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/instances/{instance_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Instance */
+        get: operations["get_instance_v1_owner_instances__instance_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/instances/{instance_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel Instance */
+        post: operations["cancel_instance_v1_owner_instances__instance_id__cancel_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -129,6 +251,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/owner/publications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Publication */
+        post: operations["create_publication_v1_owner_publications_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Reviews
+         * @description Outputs of succeeded workflows that a checker looked at, newest first.
+         */
+        get: operations["list_reviews_v1_owner_reviews_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/owner/session": {
         parameters: {
             query?: never;
@@ -146,7 +305,78 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/owner/workflows": {
+    "/v1/owner/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Owner Settings */
+        get: operations["owner_settings_v1_owner_settings_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Summary
+         * @description The counts and the health of the control plane, from one database snapshot.
+         */
+        get: operations["summary_v1_owner_summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Tasks */
+        get: operations["list_tasks_v1_owner_tasks_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/tasks/{task_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Task */
+        get: operations["get_task_v1_owner_tasks__task_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/tasks/{task_id}/cancel": {
         parameters: {
             query?: never;
             header?: never;
@@ -154,6 +384,58 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
+        put?: never;
+        /** Cancel Task */
+        post: operations["cancel_task_v1_owner_tasks__task_id__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/tasks/{task_id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Retry Task */
+        post: operations["retry_task_v1_owner_tasks__task_id__retry_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/workers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Workers */
+        get: operations["list_workers_v1_owner_workers_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/workflows": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Workflows */
+        get: operations["list_workflows_v1_owner_workflows_get"];
         put?: never;
         /** Create Owner Workflow */
         post: operations["create_owner_workflow_v1_owner_workflows_post"];
@@ -253,6 +535,193 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** ApprovalReply */
+        ApprovalReply: {
+            /** Approval Id */
+            approval_id: number;
+        };
+        /** ApprovalRequest */
+        ApprovalRequest: {
+            /**
+             * Artifact Id
+             * Format: uuid
+             */
+            artifact_id: string;
+            /**
+             * Decision
+             * @enum {string}
+             */
+            decision: "APPROVED" | "REJECTED";
+            /** Destination */
+            destination: string;
+            /** Reason */
+            reason?: string | null;
+        };
+        /** Artifact */
+        Artifact: {
+            /** Artifact Type */
+            artifact_type: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Media Type */
+            media_type: string | null;
+            /** Produced By Task Id */
+            produced_by_task_id: string | null;
+            /** Sha256 */
+            sha256: string | null;
+            /** Size Bytes */
+            size_bytes: number | null;
+            /** State */
+            state: string;
+        };
+        /** ArtifactPage */
+        ArtifactPage: {
+            /** Items */
+            items: components["schemas"]["Artifact"][];
+            /** Next */
+            next: string | null;
+        };
+        /** Attempt */
+        Attempt: {
+            /** Attempt Number */
+            attempt_number: number;
+            /** Claimed At */
+            claimed_at: string | null;
+            /** Deadline At */
+            deadline_at: string | null;
+            /** Failure Class */
+            failure_class: string | null;
+            /** Failure Reason Code */
+            failure_reason_code: string | null;
+            /** Finished At */
+            finished_at: string | null;
+            /** Last Heartbeat At */
+            last_heartbeat_at: string | null;
+            /** Lease Expires At */
+            lease_expires_at: string | null;
+            /** Node Name */
+            node_name: string | null;
+            /** Started At */
+            started_at: string | null;
+            /** State */
+            state: string;
+            /** Worker Name */
+            worker_name: string | null;
+        };
+        /** AuditEvent */
+        AuditEvent: {
+            /** Action */
+            action: string;
+            /** Actor Id */
+            actor_id: string;
+            /** Actor Type */
+            actor_type: string;
+            /** After */
+            after: {
+                [key: string]: unknown;
+            } | null;
+            /** Before */
+            before: {
+                [key: string]: unknown;
+            } | null;
+            /** Entity Id */
+            entity_id: string;
+            /** Entity Type */
+            entity_type: string;
+            /** Id */
+            id: number;
+            /** Node Id */
+            node_id: string | null;
+            /**
+             * Occurred At
+             * Format: date-time
+             */
+            occurred_at: string;
+            /** Package Id */
+            package_id: string | null;
+            /** Reason */
+            reason: string | null;
+            /** Reason Code */
+            reason_code: string | null;
+            /** Title */
+            title: string | null;
+            /** Workflow Instance Id */
+            workflow_instance_id: string | null;
+        };
+        /** AuditPage */
+        AuditPage: {
+            /** Items */
+            items: components["schemas"]["AuditEvent"][];
+            /** Next */
+            next: number | null;
+        };
+        /** Capability */
+        Capability: {
+            /** Capability */
+            capability: string;
+            /** Status */
+            status: string;
+        };
+        /**
+         * CurrentTask
+         * @description The task that says where a production stands: a held one first, then a running one.
+         */
+        CurrentTask: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Node Id */
+            node_id: string;
+            /** Phase */
+            phase: string | null;
+            /** Progress Percent */
+            progress_percent: number | null;
+            /** State */
+            state: string;
+            /** State Reason Code */
+            state_reason_code: string | null;
+            /** Task Type */
+            task_type: string;
+        };
+        /** Decision */
+        Decision: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Decided By */
+            decided_by: string;
+            /** Decision */
+            decision: string;
+            /** Destination */
+            destination: string;
+            /** Id */
+            id: number;
+            /** Reason */
+            reason: string | null;
+        };
+        /** Draft */
+        Draft: {
+            /** Payload */
+            payload: {
+                [key: string]: unknown;
+            };
+            /** Revision */
+            revision: number;
+            /** Schema Version */
+            schema_version: number;
+        };
         /** DraftPayload */
         DraftPayload: {
             /** Schema Version */
@@ -260,10 +729,45 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /** DraftSaved */
+        DraftSaved: {
+            /** Revision */
+            revision: number;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
+        };
+        /** InstanceCreated */
+        InstanceCreated: {
+            /**
+             * Instance Id
+             * Format: uuid
+             */
+            instance_id: string;
+        };
+        /** InstanceDetail */
+        InstanceDetail: {
+            /** Can Cancel */
+            can_cancel: boolean;
+            instance: components["schemas"]["InstanceSummary"];
+            /**
+             * Server Time
+             * Format: date-time
+             */
+            server_time: string;
+            /** Tasks */
+            tasks: components["schemas"]["Task"][];
+            /** Version Number */
+            version_number: number;
+        };
+        /** InstancePage */
+        InstancePage: {
+            /** Items */
+            items: components["schemas"]["InstanceSummary"][];
+            /** Next */
+            next: string | null;
         };
         /** InstanceRequest */
         InstanceRequest: {
@@ -271,6 +775,216 @@ export interface components {
             request?: {
                 [key: string]: unknown;
             };
+        };
+        /** InstanceSummary */
+        InstanceSummary: {
+            /** Awaiting Review */
+            awaiting_review: boolean;
+            /** Completed At */
+            completed_at: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            current_task: components["schemas"]["CurrentTask"] | null;
+            /** Height */
+            height: number | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Package Id */
+            package_id: string | null;
+            /** Package Revision */
+            package_revision: string | null;
+            /** Priority */
+            priority: number;
+            /** State */
+            state: string;
+            /** State Reason Code */
+            state_reason_code: string | null;
+            /** Task Counts */
+            task_counts: {
+                [key: string]: number;
+            };
+            /** Title */
+            title: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Width */
+            width: number | null;
+            /** Workflow Key */
+            workflow_key: string;
+            /** Workflow Name */
+            workflow_name: string;
+        };
+        /** NamedArtifact */
+        NamedArtifact: {
+            artifact: components["schemas"]["Artifact"];
+            /** Name */
+            name: string;
+        };
+        /** OwnerSession */
+        OwnerSession: {
+            /** Csrf Token */
+            csrf_token: string;
+            /** Display Name */
+            display_name: string;
+            /** Subject */
+            subject: string;
+        };
+        /**
+         * OwnerSettings
+         * @description The effective settings an operator can check. Changing them is server configuration.
+         */
+        OwnerSettings: {
+            /** Heartbeat Interval Seconds */
+            heartbeat_interval_seconds: number;
+            /** Intake Workflow Key */
+            intake_workflow_key: string | null;
+            /** Lease Seconds */
+            lease_seconds: number;
+            /** Max Artifact Bytes */
+            max_artifact_bytes: number;
+            /** Max Executions */
+            max_executions: number;
+            /** Session Seconds */
+            session_seconds: number;
+            /** Storage Provider */
+            storage_provider: string;
+            /** Timeouts Seconds */
+            timeouts_seconds: {
+                [key: string]: number;
+            };
+        };
+        /** Publication */
+        Publication: {
+            /** Approval Id */
+            approval_id: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Created By */
+            created_by: string;
+            /** Destination */
+            destination: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+        };
+        /** PublicationReply */
+        PublicationReply: {
+            /** Approval Id */
+            approval_id: number;
+            /** Created */
+            created: boolean;
+            /**
+             * Publication Id
+             * Format: uuid
+             */
+            publication_id: string;
+        };
+        /** PublicationRequest */
+        PublicationRequest: {
+            /**
+             * Artifact Id
+             * Format: uuid
+             */
+            artifact_id: string;
+            /** Destination */
+            destination: string;
+        };
+        /** Published */
+        Published: {
+            /**
+             * Version Id
+             * Format: uuid
+             */
+            version_id: string;
+            /** Version Number */
+            version_number: number;
+        };
+        /** QcResult */
+        QcResult: {
+            /** Checker */
+            checker: string;
+            /** Checker Version */
+            checker_version: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Findings */
+            findings: {
+                [key: string]: unknown;
+            }[];
+            /** Id */
+            id: number;
+            /**
+             * Report Artifact Id
+             * Format: uuid
+             */
+            report_artifact_id: string;
+            /** Verdict */
+            verdict: string;
+        };
+        /** ReasonOptional */
+        ReasonOptional: {
+            /** Reason */
+            reason?: string | null;
+        };
+        /** ReasonRequired */
+        ReasonRequired: {
+            /** Reason */
+            reason: string;
+        };
+        /** Review */
+        Review: {
+            artifact: components["schemas"]["Artifact"];
+            /** Decisions */
+            decisions: components["schemas"]["Decision"][];
+            /** Duration Seconds */
+            duration_seconds: number | null;
+            /** Height */
+            height: number | null;
+            /** Package Id */
+            package_id: string | null;
+            /** Package Revision */
+            package_revision: string | null;
+            /** Publications */
+            publications: components["schemas"]["Publication"][];
+            /** Qc */
+            qc: components["schemas"]["QcResult"][];
+            /** Qc Passed */
+            qc_passed: boolean;
+            /** Title */
+            title: string;
+            /** Width */
+            width: number | null;
+            /**
+             * Workflow Instance Id
+             * Format: uuid
+             */
+            workflow_instance_id: string;
+            /** Workflow Key */
+            workflow_key: string;
+        };
+        /** ReviewPage */
+        ReviewPage: {
+            /** Items */
+            items: components["schemas"]["Review"][];
+            /** Next */
+            next: string | null;
         };
         /** RollbackRequest */
         RollbackRequest: {
@@ -281,6 +995,109 @@ export interface components {
              * Format: uuid
              */
             version_id: string;
+        };
+        /** RolledBack */
+        RolledBack: {
+            /** Changed */
+            changed: boolean;
+        };
+        /** Summary */
+        Summary: {
+            /** Active Productions */
+            active_productions: number;
+            /** Awaiting Review */
+            awaiting_review: number;
+            /** Held Tasks */
+            held_tasks: number;
+            /** Orchestrator Active */
+            orchestrator_active: boolean;
+            /** Orchestrator Last Pass */
+            orchestrator_last_pass: string | null;
+            /**
+             * Server Time
+             * Format: date-time
+             */
+            server_time: string;
+            /** Storage Ready */
+            storage_ready: boolean;
+            /** Workers Online */
+            workers_online: number;
+            /** Workers Total */
+            workers_total: number;
+        };
+        /** Task */
+        Task: {
+            /** Actions */
+            actions: ("retry" | "cancel")[];
+            /** Depends On */
+            depends_on: string[];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Last Heartbeat At */
+            last_heartbeat_at: string | null;
+            /** Node Id */
+            node_id: string;
+            /** Phase */
+            phase: string | null;
+            /** Progress Percent */
+            progress_percent: number | null;
+            /** Progress Updated At */
+            progress_updated_at: string | null;
+            /** State */
+            state: string;
+            /**
+             * State Changed At
+             * Format: date-time
+             */
+            state_changed_at: string;
+            /** State Reason Code */
+            state_reason_code: string | null;
+            /** Task Class */
+            task_class: string;
+            /** Task Type */
+            task_type: string;
+            /**
+             * Workflow Instance Id
+             * Format: uuid
+             */
+            workflow_instance_id: string;
+            /** Workflow Key */
+            workflow_key: string;
+        };
+        /** TaskDetail */
+        TaskDetail: {
+            /** Attempts */
+            attempts: components["schemas"]["Attempt"][];
+            /** Inputs */
+            inputs: components["schemas"]["NamedArtifact"][];
+            /** Outputs */
+            outputs: components["schemas"]["NamedArtifact"][];
+            /**
+             * Server Time
+             * Format: date-time
+             */
+            server_time: string;
+            task: components["schemas"]["Task"];
+        };
+        /** TaskPage */
+        TaskPage: {
+            /** Items */
+            items: components["schemas"]["Task"][];
+            /** Next */
+            next: string | null;
+            /**
+             * Server Time
+             * Format: date-time
+             */
+            server_time: string;
+        };
+        /** TaskStateReply */
+        TaskStateReply: {
+            /** State */
+            state: string;
         };
         /** ValidationError */
         ValidationError: {
@@ -295,6 +1112,83 @@ export interface components {
             /** Error Type */
             type: string;
         };
+        /** Version */
+        Version: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Published At
+             * Format: date-time
+             */
+            published_at: string;
+            /** Version Number */
+            version_number: number;
+        };
+        /** Worker */
+        Worker: {
+            /** Active Attempts */
+            active_attempts: number;
+            /** Capabilities */
+            capabilities: components["schemas"]["Capability"][];
+            /** Cpu Cores Free */
+            cpu_cores_free: number | null;
+            /** Cpu Cores Total */
+            cpu_cores_total: number | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Last Heartbeat At */
+            last_heartbeat_at: string | null;
+            /** Max Concurrency */
+            max_concurrency: number;
+            /** Memory Mb Free */
+            memory_mb_free: number | null;
+            /** Memory Mb Total */
+            memory_mb_total: number | null;
+            /** Name */
+            name: string;
+            /** Node Name */
+            node_name: string;
+            /** Online */
+            online: boolean;
+            /** State */
+            state: string;
+            /** Telemetry At */
+            telemetry_at: string | null;
+        };
+        /** WorkerList */
+        WorkerList: {
+            /** Items */
+            items: components["schemas"]["Worker"][];
+            /**
+             * Server Time
+             * Format: date-time
+             */
+            server_time: string;
+        };
+        /** Workflow */
+        Workflow: {
+            /** Active Version Id */
+            active_version_id: string | null;
+            /** Active Version Number */
+            active_version_number: number | null;
+            /** Display Name */
+            display_name: string;
+            /** Draft Revision */
+            draft_revision: number | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Key */
+            key: string;
+        };
         /** WorkflowCreate */
         WorkflowCreate: {
             /** Description */
@@ -303,6 +1197,14 @@ export interface components {
             display_name: string;
             /** Key */
             key: string;
+        };
+        /** WorkflowCreated */
+        WorkflowCreated: {
+            /**
+             * Workflow Id
+             * Format: uuid
+             */
+            workflow_id: string;
         };
     };
     responses: never;
@@ -424,6 +1326,151 @@ export interface operations {
             };
         };
     };
+    create_approval_v1_owner_approvals_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApprovalRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalReply"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_artifacts_v1_owner_artifacts_get: {
+        parameters: {
+            query?: {
+                artifact_type?: string | null;
+                limit?: number;
+                before?: string | null;
+            };
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    artifact_content_v1_owner_artifacts__artifact_id__content_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                artifact_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The bytes of a promoted artifact; supports Range */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_audit_v1_owner_audit_get: {
+        parameters: {
+            query?: {
+                entity_type?: string | null;
+                entity_id?: string | null;
+                limit?: number;
+                before?: number | null;
+            };
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     login_callback_v1_owner_callback_get: {
         parameters: {
             query: {
@@ -442,6 +1489,118 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_instances_v1_owner_instances_get: {
+        parameters: {
+            query?: {
+                state?: ("PENDING" | "RUNNING" | "BLOCKED" | "CANCEL_REQUESTED" | "SUCCEEDED" | "FAILED" | "CANCELLED") | null;
+                active?: boolean;
+                limit?: number;
+                before?: string | null;
+            };
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InstancePage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_instance_v1_owner_instances__instance_id__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                instance_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InstanceDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_instance_v1_owner_instances__instance_id__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                instance_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReasonOptional"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskStateReply"];
+                };
             };
             /** @description Validation Error */
             422: {
@@ -503,6 +1662,79 @@ export interface operations {
             };
         };
     };
+    create_publication_v1_owner_publications_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PublicationRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicationReply"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_reviews_v1_owner_reviews_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                before?: string | null;
+            };
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     owner_session_v1_owner_session_get: {
         parameters: {
             query?: never;
@@ -522,9 +1754,289 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: string;
-                    };
+                    "application/json": components["schemas"]["OwnerSession"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    owner_settings_v1_owner_settings_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnerSettings"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    summary_v1_owner_summary_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Summary"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_tasks_v1_owner_tasks_get: {
+        parameters: {
+            query?: {
+                state?: ("PENDING" | "READY" | "DISPATCHED" | "CLAIMED" | "RUNNING" | "RETRY_WAIT" | "CANCEL_REQUESTED" | "SUCCEEDED" | "FAILED" | "CANCELLED" | "HOLD") | null;
+                limit?: number;
+                before?: string | null;
+            };
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_task_v1_owner_tasks__task_id__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_task_v1_owner_tasks__task_id__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReasonOptional"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskStateReply"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    retry_task_v1_owner_tasks__task_id__retry_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReasonRequired"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskStateReply"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_workers_v1_owner_workers_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkerList"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_workflows_v1_owner_workflows_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Workflow"][];
                 };
             };
             /** @description Validation Error */
@@ -561,9 +2073,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: string;
-                    };
+                    "application/json": components["schemas"]["WorkflowCreated"];
                 };
             };
             /** @description Validation Error */
@@ -598,9 +2108,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["Draft"];
                 };
             };
             /** @description Validation Error */
@@ -640,9 +2148,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: number;
-                    };
+                    "application/json": components["schemas"]["DraftSaved"];
                 };
             };
             /** @description Validation Error */
@@ -681,9 +2187,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: string;
-                    };
+                    "application/json": components["schemas"]["InstanceCreated"];
                 };
             };
             /** @description Validation Error */
@@ -719,9 +2223,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["Published"];
                 };
             };
             /** @description Validation Error */
@@ -760,9 +2262,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: boolean;
-                    };
+                    "application/json": components["schemas"]["RolledBack"];
                 };
             };
             /** @description Validation Error */
@@ -797,9 +2297,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    }[];
+                    "application/json": components["schemas"]["Version"][];
                 };
             };
             /** @description Validation Error */
