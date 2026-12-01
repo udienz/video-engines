@@ -139,3 +139,44 @@ def test_owner_oidc_secret_loads_from_the_compose_secret_target(
     settings = load_settings(ApiSettings)
 
     assert settings.oidc_client_secret.get_secret_value() == "ci-oidc-secret"
+
+
+def _set_owner_login(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("VE_DATABASE_URL", DB_URL)
+    monkeypatch.setenv("VE_OWNER_SUBJECT", "owner-sub")
+    monkeypatch.setenv("VE_OIDC_ISSUER", "https://auth.example/")
+    monkeypatch.setenv("VE_OIDC_CLIENT_ID", "video-engines")
+    monkeypatch.setenv("VE_OIDC_CLIENT_SECRET", "test-secret")
+    monkeypatch.setenv("VE_OIDC_REDIRECT_URI", "https://video.example/api/v1/owner/callback")
+    monkeypatch.setenv("VE_OIDC_LAN_REDIRECT_URI", "https://video.example/api/v1/owner/callback")
+    monkeypatch.setenv("VE_OWNER_PUBLIC_ORIGIN", "https://video.example")
+
+
+def test_owner_login_does_not_require_cloudflare_access(monkeypatch: pytest.MonkeyPatch) -> None:
+    _set_owner_login(monkeypatch)
+    monkeypatch.setenv("VE_CLOUDFLARE_ACCESS_ISSUER", "")  # what the Compose overlay passes
+    monkeypatch.setenv("VE_CLOUDFLARE_ACCESS_AUDIENCE", "")
+
+    settings = load_settings(ApiSettings)
+
+    assert settings.cloudflare_access_issuer is None
+    assert settings.cloudflare_access_audience is None
+
+
+@pytest.mark.parametrize(
+    ("variable", "value"),
+    [
+        ("VE_CLOUDFLARE_ACCESS_ISSUER", "https://team.cloudflareaccess.com"),
+        ("VE_CLOUDFLARE_ACCESS_AUDIENCE", "access-app"),
+    ],
+)
+def test_half_a_cloudflare_access_configuration_is_rejected(
+    monkeypatch: pytest.MonkeyPatch, variable: str, value: str
+) -> None:
+    _set_owner_login(monkeypatch)
+    monkeypatch.setenv(variable, value)
+
+    with pytest.raises(ConfigurationError) as caught:
+        load_settings(ApiSettings)
+
+    assert "must be set together" in str(caught.value.details)
