@@ -5,6 +5,7 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
+import time
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -20,6 +21,7 @@ from ve_api import submitters
 from ve_api.app import create_app
 from ve_api.config import ApiSettings
 from ve_artifacts import FilesystemStore
+from ve_artifacts.filesystem import FilesystemUpload
 from ve_contracts.models import IntakeResultV1
 from ve_orchestrator.artifacts import StorageSettings
 
@@ -168,6 +170,23 @@ def test_the_same_asset_is_registered_once(api: Api) -> None:
     assert (row.state, row.sha256, row.media_type) == ("PROMOTED", SHA, "video/mp4")
     assert (api.store.root / row.object_key).read_bytes() == VIDEO
     assert row.provenance == {"registered_by": "submitter:video-editorial"}
+
+
+def test_concurrent_uploads_of_one_asset_register_it_once(
+    api: Api, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    commit = FilesystemUpload.commit
+
+    def slow_commit(upload: FilesystemUpload, key: str) -> None:
+        time.sleep(0.5)  # long enough for every other upload to look for the asset
+        commit(upload, key)
+
+    monkeypatch.setattr(FilesystemUpload, "commit", slow_commit)
+    with ThreadPoolExecutor(4) as pool:
+        answers = list(pool.map(lambda _: api.upload(), range(4)))
+    assert sorted(a.status_code for a in answers) == [200, 200, 200, 201]
+    assert len({a.json()["artifact_id"] for a in answers}) == 1
+    assert api.count("artifact") == 1
 
 
 def test_an_upload_with_other_bytes_than_declared_registers_nothing(api: Api) -> None:

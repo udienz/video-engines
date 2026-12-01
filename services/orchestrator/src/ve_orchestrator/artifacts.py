@@ -370,37 +370,45 @@ def register_asset(
     actor: audit.Actor,
 ) -> Asset:
     """Publish a sealed upload as a promoted artifact. The same content and type is one asset."""
-    lock = f"asset:{measured.sha256}:{artifact_type}"
+    lock = {"k": f"asset:{measured.sha256}:{artifact_type}"}
     try:
-        with engine.begin() as conn:
-            conn.execute(text("SELECT pg_advisory_xact_lock(hashtextextended(:k, 0))"), {"k": lock})
-            existing = find_asset(conn, settings.provider, measured.sha256, artifact_type)
-            if existing is not None:
-                return existing
-            record = _insert_pending(
-                conn,
-                settings.provider,
-                measured,
-                {
-                    "artifact_type": artifact_type,
-                    "media_type": media_type,
-                    "provenance": {"registered_by": actor.id},
-                },
-            )
-            audit.record(
-                conn,
-                actor=actor,
-                action="artifact.registered",
-                entity_type="artifact",
-                entity_id=record.id,
-                after={"state": "PENDING", "sha256": measured.sha256},
-            )
-        try:
-            upload.commit(record.object_key)
-        except StorageError as exc:
-            raise api_error(exc) from None  # recovery discards the unfinished record
-        with engine.begin() as conn:
-            _set_promoted(conn, record.id, actor=actor, now=utcnow())
+        # One connection holds the lock across both transactions, until the asset is promoted:
+        # a concurrent upload of the same content then finds it instead of registering a twin.
+        with engine.connect() as conn:
+            conn.execute(text("SELECT pg_advisory_lock(hashtextextended(:k, 0))"), lock)
+            conn.commit()
+            try:
+                with conn.begin():
+                    existing = find_asset(conn, settings.provider, measured.sha256, artifact_type)
+                    if existing is not None:
+                        return existing
+                    record = _insert_pending(
+                        conn,
+                        settings.provider,
+                        measured,
+                        {
+                            "artifact_type": artifact_type,
+                            "media_type": media_type,
+                            "provenance": {"registered_by": actor.id},
+                        },
+                    )
+                    audit.record(
+                        conn,
+                        actor=actor,
+                        action="artifact.registered",
+                        entity_type="artifact",
+                        entity_id=record.id,
+                        after={"state": "PENDING", "sha256": measured.sha256},
+                    )
+                try:
+                    upload.commit(record.object_key)
+                except StorageError as exc:
+                    raise api_error(exc) from None  # recovery discards the unfinished record
+                with conn.begin():
+                    _set_promoted(conn, record.id, actor=actor, now=utcnow())
+            finally:
+                conn.execute(text("SELECT pg_advisory_unlock(hashtextextended(:k, 0))"), lock)
+                conn.commit()
         return Asset(record.id, artifact_type, measured.sha256, measured.size_bytes, created=True)
     finally:
         upload.abort()  # a no-op once committed
