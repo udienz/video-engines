@@ -6,6 +6,7 @@ Control Plane/Execution Plane, service boundaries, worker communication, artifac
 
 - [Data Model](data-model.md): PostgreSQL tables, constraints, and the rules enforced by triggers.
 - [Workflow Engine](workflow-engine.md): drafts, strict validation, publish, rollback, projections, and instance creation.
+- [Workflow Instance Asset Inputs](workflow-instance-assets.md): proposed v2 workflow inputs resolved from accepted package assets for issue #84.
 - [Task Execution](task-execution.md): task state machine, attempts with leases and fencing, scheduling, dispatch outbox, recovery, notifications, and metrics.
 - [Worker Gateway](worker-gateway.md): the authenticated protocol workers use to register, claim, run, report, and hand off artifacts.
 - [Artifact Storage](artifact-storage.md): the store's layout and access, verified promotion, recovery, and readiness.
