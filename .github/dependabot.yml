@@ -1,0 +1,65 @@
+# Dependency update pull requests from Dependabot (see "Dependabot" in docs/development.md).
+# Minor and patch updates are grouped into one pull request per ecosystem; a major update comes
+# on its own. The commit message prefix makes GitHub Actions skip CI on these pull requests, so
+# run the checks by hand before merging one. The trailing space stops Dependabot adding a colon.
+version: 2
+updates:
+  - package-ecosystem: uv
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      timezone: Asia/Jakarta
+    commit-message:
+      prefix: "[skip ci] "
+    groups:
+      python-minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      timezone: Asia/Jakarta
+    commit-message:
+      prefix: "[skip ci] "
+    groups:
+      npm-minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      timezone: Asia/Jakarta
+    commit-message:
+      prefix: "[skip ci] "
+    groups:
+      actions-minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: docker
+    directory: /infrastructure/docker
+    schedule:
+      interval: weekly
+      day: monday
+      timezone: Asia/Jakarta
+    commit-message:
+      prefix: "[skip ci] "
+    groups:
+      docker-minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: docker-compose
+    directory: /infrastructure/compose
+    schedule:
+      interval: weekly
+      day: monday
+      timezone: Asia/Jakarta
+    commit-message:
+      prefix: "[skip ci] "
+    groups:
+      compose-minor-and-patch:
+        update-types: [minor, patch]
