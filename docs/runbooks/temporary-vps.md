@@ -1,6 +1,6 @@
 # Temporary VPS deployment
 
-Owner API only, without Cloudflare Access. Read [the decision](../decisions/mvp-temporary-vps-access.md) first. Run these from a checkout of `main` on the VPS.
+Dashboard and owner API only, without Cloudflare Access. Read [the decision](../decisions/mvp-temporary-vps-access.md) first. Run these from a checkout of `main` on the VPS.
 
 ## Secrets and settings
 
@@ -13,17 +13,32 @@ Enter only the Video Engines OIDC client secret at the prompt. In `.env`, set th
 
 ## Start the services
 
-Only the control plane runs. Workers, the Worker Gateway, the Caddy ingress, and the tunnel stay stopped.
+Only the control plane and Caddy run. Workers, the Worker Gateway, and the tunnel stay stopped, so Caddy starts with `--no-deps`.
 
 ```bash
 export VE_DEV_SECRETS_DIR=/etc/video-engines/secrets
 compose() { docker compose --env-file .env -f infrastructure/compose/compose.dev.yaml -f infrastructure/compose/compose.oidc.yaml "$@"; }
 compose build api
 compose build orchestrator
+compose build ingress
 compose up --detach --no-build --wait api orchestrator
+compose up --detach --no-build --wait --no-deps ingress
 ```
 
-To update, pull `main` and run the last three commands again.
+## Update
+
+Take a backup first: migrations are forward-only. Then pull, build, and start as above.
+
+```bash
+(umask 077; compose exec -T postgres pg_dump -U video_engines -d video_engines --format=custom > ~/ve-before-update.dump)
+compose exec -T postgres pg_restore --list < ~/ve-before-update.dump > /dev/null && ls -l ~/ve-before-update.dump
+git pull --ff-only
+compose build api && compose build orchestrator && compose build ingress
+compose up --detach --no-build --wait api orchestrator
+compose up --detach --no-build --wait --no-deps ingress
+```
+
+`api` brings `migrate` up first, which applies new migrations. `ingress` mounts the Caddyfile from the checkout; after a change to that file alone, run `compose restart ingress`. Delete the dump once the update is verified; it holds session hashes and workflow data.
 
 ## Publish
 
@@ -38,18 +53,19 @@ sudo certbot --nginx -d <public-host>
 
 | Request to `https://<public-host>` | Expected |
 |---|---|
+| `GET /` | 200, the dashboard |
 | `GET /api/v1/owner/login` | 302 to authentik |
 | `GET /api/v1/owner/session` without a session | 401 |
-| `POST /api/v1/intake`, `GET /api/healthz`, `GET /gateway/readyz` | 404 |
+| `POST /api/v1/intake`, `GET /api/healthz`, `GET /gateway/readyz`, `GET /metrics` | 404 |
 
-Then sign in with a browser: the callback ends at `/api/v1/owner/session`. Another authentik account must be refused.
+Then sign in with a browser: the callback ends on the dashboard. Another authentik account must be refused. With no worker running, the dashboard shows no online worker, which is correct here.
 
 ## Upgrade PostgreSQL 16 to 19
 
 PostgreSQL 19 does not start on a data volume written by 16: the container exits and leaves the data as it is. Move the data with a dump, in this order. Step 3 deletes the old database, so check the dump first.
 
 ```bash
-compose stop api orchestrator
+compose stop api orchestrator ingress
 # 1. Before pulling: dump from the running 16 server.
 (umask 077; compose exec -T postgres pg_dump -U video_engines -d video_engines --format=custom > ~/ve-pg16.dump)
 # 2. Check that the dump is readable.
@@ -64,7 +80,9 @@ compose exec -T postgres pg_restore -U video_engines -d video_engines --no-owner
 # 5. Rebuild and start.
 compose build api
 compose build orchestrator
+compose build ingress
 compose up --detach --no-build --wait api orchestrator
+compose up --detach --no-build --wait --no-deps ingress
 ```
 
 Delete the dump after you have signed in again; it holds session hashes and workflow data.

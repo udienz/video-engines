@@ -10,5 +10,9 @@
 .env.*
 docs
 tests
-apps
+# Only the ingress image needs an app, and it builds the dashboard itself.
+apps/*
+!apps/dashboard
+apps/dashboard/node_modules
+apps/dashboard/dist
 node_modules

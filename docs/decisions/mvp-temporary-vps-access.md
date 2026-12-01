@@ -24,6 +24,12 @@ We chose to publish the owner API through nginx on the VPS, protected by the app
 - The origin is reachable without Cloudflare. The same application checks apply there.
 - The deployment uses the development Compose file. It is a trial, not a production setup, and holds no data we cannot lose.
 
+## Update, 2026-12-02: the dashboard through Caddy
+
+We decided to serve the dashboard on this VPS too. nginx still terminates TLS and now forwards to Caddy's loopback listener instead of the API port. That listener routes only the static dashboard files and `/api/v1/owner/`; intake, assets, the Worker Gateway, health, and metrics stay unreachable from outside.
+
+The new public surface is the dashboard files. They hold no data and no credential, and everything they show needs the owner session. nginx limits the sign-in routes tightly and the rest generously, because a signed-in dashboard polls.
+
 ## Revisit trigger
 
 When the mini PC is ready: remove the nginx site and this VPS deployment. LAN access there needs no Cloudflare Access. Remote access follows the accepted identity model, and needs a new decision if we still cannot use Zero Trust.

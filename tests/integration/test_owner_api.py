@@ -357,7 +357,7 @@ def test_owner_login_flow_binds_state_to_browser_and_redirects_to_api_session(
     )
 
     assert callback.status_code == 303
-    assert callback.headers["location"] == "/api/v1/owner/session"
+    assert callback.headers["location"] == "/"
     assert "ve_owner_session=" in callback.headers["set-cookie"]
     assert any(
         value.startswith("ve_owner_login_state=") and "max-age=0" in value.lower()

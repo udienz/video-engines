@@ -1,8 +1,9 @@
 # LAN and tunnel ingress (decision: docs/decisions/mvp-lan-ingress.md).
 #
-# Separate LAN and tunnel-only HTTPS entries in front of the API and Worker Gateway; the dashboard
-# joins in Milestone 7. Caddy issues and renews its internal certificates. The LAN address is a
-# bare IP by default (VE_INGRESS_ADDRESS); the tunnel-only listener uses port 8444.
+# Separate LAN and tunnel-only HTTPS entries in front of the dashboard, the API, and the Worker
+# Gateway. Caddy issues and renews its internal certificates. The LAN address is a bare IP by
+# default (VE_INGRESS_ADDRESS); the tunnel-only listener uses port 8444. Port 8080 is plain HTTP
+# for a reverse proxy on the same host and exposes only the dashboard and the owner API.
 {
 	# Never touch the container's trust store: devices trust the exported root instead
 	# (make ingress-ca prints the steps).
@@ -11,6 +12,29 @@
 	# A client that opens https://<ip>/ sends no server name, and Docker's port mapping hides the
 	# address it dialed. Without this, the handshake to a bare IP address fails.
 	default_sni {$VE_INGRESS_ADDRESS:127.0.0.1}
+}
+
+# The built dashboard (static files, no data of its own), on the same origin as the API.
+# Anything that is not a file of it is a 404.
+(dashboard) {
+	handle {
+		root * /srv/dashboard
+		header {
+			Content-Security-Policy "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'"
+			X-Content-Type-Options nosniff
+			X-Frame-Options DENY
+			Referrer-Policy no-referrer
+		}
+		# Built assets carry a content hash in their name; the page that names them is revalidated.
+		@hashed {
+			path /assets/*
+			file
+		}
+		header @hashed Cache-Control "public, max-age=31536000, immutable"
+		@page not path /assets/*
+		header @page Cache-Control no-cache
+		file_server
+	}
 }
 
 https://{$VE_INGRESS_ADDRESS:127.0.0.1} {
@@ -35,9 +59,7 @@ https://{$VE_INGRESS_ADDRESS:127.0.0.1} {
 		reverse_proxy worker-gateway:8100
 	}
 
-	handle {
-		respond 404
-	}
+	import dashboard
 }
 
 # The tunnel is the only route to this internal listener. It adds the remote marker itself, so the
@@ -65,7 +87,32 @@ https://:8444, https://ingress:8444 {
 		reverse_proxy worker-gateway:8100
 	}
 
-	handle {
+	import dashboard
+}
+
+# Plain HTTP for a reverse proxy on the same host that terminates TLS (the temporary VPS). Compose
+# publishes it on loopback only. The proxy must set X-VE-Client-IP itself: the API trusts it.
+# Intake, assets, the Worker Gateway, health, and metrics are not routed here.
+http://:8080 {
+	@metrics path_regexp metrics (?i)(^|/)metrics(/|$)
+	handle @metrics {
 		respond 404
 	}
+
+	handle /api/v1/owner/* {
+		uri strip_prefix /api
+		reverse_proxy api:8000 {
+			header_up -X-VE-Remote-Access
+		}
+	}
+
+	handle /api/* {
+		respond 404
+	}
+
+	handle /gateway/* {
+		respond 404
+	}
+
+	import dashboard
 }

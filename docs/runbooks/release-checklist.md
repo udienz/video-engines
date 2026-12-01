@@ -33,7 +33,6 @@ On commit `4c6966c` of pull request #114, [CI](https://github.com/udienz/video-e
 ## Known limitations
 
 - No publishing adapter: a handoff is a record that a person acts on.
-- The dashboard is not served by any ingress; it runs from the development server.
 - Only the development Compose topology exists. Multi-node operation is untested on separate hosts.
 - Media work is CPU transcode and technical QC. No TTS, render, or editorial QC.
 - Single owner. No roles or delegation.

@@ -1,8 +1,12 @@
-# Temporary public entry for the owner API on a VPS, without Cloudflare Access
-# (docs/decisions/mvp-temporary-vps-access.md). Only /api/v1/owner/ reaches the API.
+# Temporary public entry for the dashboard and owner API on a VPS, without Cloudflare Access
+# (docs/decisions/mvp-temporary-vps-access.md). nginx terminates TLS and forwards to Caddy's
+# loopback listener, which routes only the dashboard and /api/v1/owner/.
 # Replace the server name, install as a site, then add TLS with certbot --nginx.
 
+# Sign-in is the part an unknown visitor can reach, so it is limited tightly. A signed-in
+# dashboard polls several times in ten seconds and fetches video in ranges.
 limit_req_zone $binary_remote_addr zone=ve_owner:1m rate=30r/m;
+limit_req_zone $binary_remote_addr zone=ve_dashboard:1m rate=20r/s;
 
 server {
     listen 80;
@@ -37,18 +41,20 @@ server {
 
     client_max_body_size 2m;
 
-    location /api/v1/owner/ {
+    # These two headers are trusted by the API, so this proxy removes or sets them itself.
+    proxy_set_header Host $host;
+    proxy_set_header X-VE-Remote-Access "";
+    proxy_set_header X-VE-Client-IP $remote_addr;
+    limit_req_status 429;
+
+    location ~ ^/api/v1/owner/(login|callback)$ {
         limit_req zone=ve_owner burst=20 nodelay;
-        limit_req_status 429;
-        proxy_pass http://127.0.0.1:8000/v1/owner/;
-        proxy_set_header Host $host;
-        # The API trusts these two headers, so this proxy removes or sets them itself.
-        proxy_set_header X-VE-Remote-Access "";
-        proxy_set_header X-VE-Client-IP $remote_addr;
+        proxy_pass http://127.0.0.1:8080;
     }
 
-    # Intake, assets, the Worker Gateway, health, and metrics stay private.
+    # Caddy refuses intake, assets, the Worker Gateway, health, and metrics.
     location / {
-        return 404;
+        limit_req zone=ve_dashboard burst=60 nodelay;
+        proxy_pass http://127.0.0.1:8080;
     }
 }

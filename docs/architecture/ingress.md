@@ -1,10 +1,10 @@
 # HTTPS Ingress
 
 - Status: Implemented in Milestone 5
-- Code: [`infrastructure/caddy/Caddyfile`](../../infrastructure/caddy/Caddyfile), the `ingress` and `tunnel` services in [`compose.dev.yaml`](../../infrastructure/compose/compose.dev.yaml), [`scripts/export_ingress_ca.py`](../../scripts/export_ingress_ca.py)
+- Code: [`infrastructure/caddy/Caddyfile`](../../infrastructure/caddy/Caddyfile), [`ingress.Dockerfile`](../../infrastructure/docker/ingress.Dockerfile), the `ingress` and `tunnel` services in [`compose.dev.yaml`](../../infrastructure/compose/compose.dev.yaml), [`scripts/export_ingress_ca.py`](../../scripts/export_ingress_ca.py)
 - Decision: [MVP LAN Ingress](../decisions/mvp-lan-ingress.md); [MVP Identity and Access Model](../decisions/mvp-identity-access-model.md)
 
-Caddy is the one HTTPS entry in front of the API and the Worker Gateway. The dashboard joins it in Milestone 7. Caddy issues and renews its certificates from its own internal CA, so nothing depends on public DNS or on a Cloudflare token.
+Caddy is the one HTTPS entry in front of the dashboard, the API, and the Worker Gateway. Its image carries the built dashboard, so the page and the API share an origin. Caddy issues and renews its certificates from its own internal CA, so nothing depends on public DNS or on a Cloudflare token.
 
 ## Routes
 
@@ -13,11 +13,18 @@ Caddy is the one HTTPS entry in front of the API and the Worker Gateway. The das
 | `/api/*` | the API, with the `/api` prefix removed |
 | `/gateway/*` | the Worker Gateway, with the `/gateway` prefix removed |
 | any path containing a `metrics` segment | refused with 404, in any case and under any prefix |
+| `/` and `/assets/*` | the [dashboard](../../apps/dashboard/README.md) files |
 | everything else | 404 |
 
 `/metrics` is for an internal scraper. The refusal is a `handle` block written before the proxy blocks, because Caddy runs `handle` blocks in the order written and a bare `respond` would run after the proxy and let `/api/metrics` through. The tests request the metrics path in nine spellings (case, percent-encoding, double slash, dot segments) and check that no upstream saw it.
 
 Workers on other machines reach the Gateway at `https://<ingress address>/gateway`. Workers on the same Compose network keep using `http://worker-gateway:8100` on the `workers` network.
+
+The dashboard is static and holds no data; every read goes through the owner API and its session. Its responses carry a content security policy limited to the same origin, `nosniff`, no framing, and no referrer. Hashed assets are cached for a year and the page is revalidated.
+
+## Plain listener for a proxy on the same host
+
+Port 8080 is plain HTTP, published on `127.0.0.1` only (`VE_DEV_PROXY_PORT`). It is for a reverse proxy on the same host that terminates TLS, as on the [temporary VPS](../runbooks/temporary-vps.md). It routes the dashboard and `/api/v1/owner/` and nothing else: intake, assets, the Worker Gateway, health, and metrics answer 404. The proxy must set `X-VE-Client-IP`, which the API trusts for rate limiting; the listener removes the remote-access marker.
 
 ## Addresses and certificates
 

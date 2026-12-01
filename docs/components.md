@@ -6,7 +6,7 @@ Dokumen ini menjelaskan fungsi setiap bagian berdasarkan struktur branch `main`,
 
 | Lokasi | Peran | Status yang dapat dipastikan |
 |---|---|---|
-| `apps/` | Antarmuka pengguna | Dashboard pemilik (belum disajikan lewat ingress) |
+| `apps/` | Antarmuka pengguna | Dashboard pemilik, disajikan Caddy |
 | `services/` | Layanan Control Plane | Batas layanan dan tanggung jawab terdokumentasi |
 | `workers/` | Eksekusi pekerjaan | Kebijakan worker terdokumentasi; implementasi belum dapat diasumsikan |
 | `packages/` | Kontrak dan pustaka bersama | Batas package direncanakan |

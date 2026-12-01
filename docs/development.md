@@ -15,7 +15,7 @@ Panduan menjalankan fondasi Milestone 1 di komputer sendiri. Semua perintah di s
 - Setiap layanan punya `/healthz` dan `/readyz`, logging JSON dengan correlation ID, format galat yang stabil, dan validasi konfigurasi saat start.
 - PostgreSQL 19 dan Redis 8.4 lewat Docker Compose.
 
-Belum ada: uji NAS dan backup di host (sisa Milestone 6), worker AI (TTS dan Remotion), adaptor publikasi, dan penyajian dashboard lewat ingress. Daftar bukti yang masih kurang ada di [release checklist](runbooks/release-checklist.md).
+Belum ada: uji NAS dan backup di host (sisa Milestone 6), worker AI (TTS dan Remotion), dan adaptor publikasi. Daftar bukti yang masih kurang ada di [release checklist](runbooks/release-checklist.md).
 
 ## Prasyarat
 

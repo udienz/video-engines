@@ -192,12 +192,17 @@ services:
   # Bound to 127.0.0.1 here. To serve the LAN, set VE_INGRESS_BIND and VE_INGRESS_ADDRESS to the
   # host's LAN address, then trust the root certificate on each device (make ingress-ca).
   ingress:
-    image: caddy:2.11.9-alpine
+    build:
+      context: ../..
+      dockerfile: infrastructure/docker/ingress.Dockerfile
+    image: video-engines/ingress:dev
     restart: unless-stopped
     environment:
       VE_INGRESS_ADDRESS: ${VE_INGRESS_ADDRESS:-127.0.0.1}
     ports:
       - "${VE_INGRESS_BIND:-127.0.0.1}:${VE_DEV_HTTPS_PORT:-8443}:443"
+      # Plain HTTP for a reverse proxy on this host. Always loopback, whatever the LAN binding.
+      - "127.0.0.1:${VE_DEV_PROXY_PORT:-8080}:8080"
     volumes:
       - ../caddy/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy-data:/data

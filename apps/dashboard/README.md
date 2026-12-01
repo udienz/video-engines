@@ -49,8 +49,8 @@ corepack pnpm --filter @video-engines/dashboard dev
 
 The dev server binds to `127.0.0.1` and forwards `/api` to the API on `127.0.0.1:8000`. Sign-in needs the [owner authentication settings](../../docs/runbooks/owner-access.md) with `VE_OWNER_PUBLIC_ORIGIN` and the redirect URI pointing at the origin you browse to. Run the checks with `make dashboard-check`.
 
-## Not deployed yet
+## Deployment
 
-No ingress route serves the built dashboard, and the sign-in callback still ends at `/api/v1/owner/session`. Serving it changes what the ingress exposes, which needs a decision first.
+The [ingress image](../../infrastructure/docker/ingress.Dockerfile) builds the dashboard, and [Caddy](../../docs/architecture/ingress.md) serves it on the same origin as the API. Sign-in ends on it.
 
 Both LAN and remote access require application authentication, and remote access also uses Cloudflare Access ([identity model](../../docs/decisions/mvp-identity-access-model.md)). Do not expose the dashboard through public port forwarding.
