@@ -207,6 +207,8 @@ Yang dikerjakan (issue #33 sampai #38, #66 sampai #68):
 
 Temuan selama pengerjaan: tanpa `default_sni`, handshake ke alamat IP polos gagal karena klien tidak mengirim nama server dan pemetaan port Docker menyembunyikan alamat tujuan; dan `respond` di Caddy berjalan setelah `handle_path`, jadi `/api/metrics` lolos sampai urutan blok `handle` diperbaiki. Keduanya tertangkap oleh pengujian dan sekarang punya tes.
 
+Belum termasuk: menjalankan probe iGPU di hardware pemilik (`make probe-igpu`); issue #36 tetap terbuka sampai hasilnya tercatat. Probe diuji dengan perangkat palsu dan probe yang gagal, dan jalur CPU dijalankan di dalam image. Jalur tunnel Cloudflare belum dijalankan karena butuh token; konfigurasinya valid dan image-nya terbangun.
+
 **Exit criteria:** worker dapat menjalankan task melalui gateway tanpa akses langsung ke PostgreSQL/Redis; duplicate dan stale execution aman.
 
 ### Milestone 6: Artifact Storage Manager and media adapters
