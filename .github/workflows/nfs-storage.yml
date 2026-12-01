@@ -1,0 +1,62 @@
+name: NFS storage outage
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/nfs-storage.yml'
+      - 'packages/artifact-storage/**'
+      - 'services/worker-gateway/**'
+      - 'services/orchestrator/**'
+      - 'infrastructure/backup/**'
+      - 'tests/integration/test_backup_restore.py'
+      - 'tests/integration/test_nfs_storage.py'
+      - 'tests/integration/test_worker_gateway.py'
+      - 'pyproject.toml'
+      - 'uv.lock'
+
+jobs:
+  nfs-outage:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: video_engines
+          POSTGRES_PASSWORD: video_engines
+          POSTGRES_DB: video_engines
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U video_engines"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: astral-sh/setup-uv@v6
+      - name: Install NFS server and client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y nfs-kernel-server nfs-common restic rclone
+      - name: Export and mount an NFSv4 store
+        run: |
+          sudo mkdir -p /srv/ve-nfs
+          sudo chown "$USER" /srv/ve-nfs
+          sudo mkdir -p /etc/exports.d
+          echo '/srv/ve-nfs 127.0.0.1(rw,sync,no_subtree_check,no_root_squash,fsid=0)' | sudo tee /etc/exports.d/ve-nfs.exports
+          sudo exportfs -rav
+          sudo systemctl restart nfs-kernel-server
+          sudo mkdir -p "$RUNNER_TEMP/ve-nfs-store"
+          sudo mount -t nfs4 -o vers=4,proto=tcp 127.0.0.1:/ "$RUNNER_TEMP/ve-nfs-store"
+          sudo chown "$USER" "$RUNNER_TEMP/ve-nfs-store"
+      - name: Run the real NFS outage test
+        env:
+          VE_NFS_TEST_STORE: ${{ runner.temp }}/ve-nfs-store
+          VE_TEST_DATABASE_URL: postgresql://video_engines:video_engines@localhost:5432/video_engines
+          VE_REQUIRE_INTEGRATION: '1'
+        run: |
+          uv sync --locked --all-packages
+          uv run pytest -q tests/integration/test_nfs_storage.py tests/integration/test_backup_restore.py
