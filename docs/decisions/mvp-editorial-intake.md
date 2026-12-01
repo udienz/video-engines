@@ -25,3 +25,7 @@ How the submitter authenticates, synchronous or asynchronous intake with retries
 
 - Milestone 3's internal `production-request` contract stays until #71 replaces it.
 - The sending side in `video-editorial` is tracked in that repository.
+
+## Status
+
+- 2026-12-01: implemented in #71. The engine-owned items are answered in [Editorial Intake](../architecture/editorial-intake.md), where the choices we have not confirmed yet are marked. The `production-request` contract is removed. The sending side is [udienz/video-editorial#4](https://github.com/udienz/video-editorial/issues/4).

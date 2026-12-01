@@ -5,7 +5,10 @@ from __future__ import annotations
 import threading
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any, Protocol
+
+from ve_artifacts import ArtifactStore, Measured
 
 
 class TaskCancelledError(Exception):
@@ -35,14 +38,11 @@ class TaskFailureError(Exception):
 
 @dataclass(frozen=True)
 class OutputObject:
-    """An output the adapter wrote. ``object_key`` is provider-neutral, never a host path."""
+    """An output the adapter wrote to local scratch. The run loop stages and hands it off."""
 
     artifact_type: str
-    object_key: str
-    size_bytes: int
-    sha256: str
+    path: Path
     media_type: str | None = None
-    durable: bool = False
     provenance: dict[str, Any] = field(default_factory=dict)
 
 
@@ -55,6 +55,8 @@ class TaskContext:
     generation: int
     spec: dict[str, Any]
     inputs: list[dict[str, Any]]
+    scratch: Path  # local directory of this attempt, removed when the attempt ends
+    _store: ArtifactStore
     _progress: Callable[[str, float | None], None]
     _cancel: threading.Event
     _fenced: threading.Event
@@ -63,6 +65,16 @@ class TaskContext:
     def parameters(self) -> dict[str, Any]:
         params: dict[str, Any] = self.spec.get("parameters") or {}
         return params
+
+    def stage_input(self, name: str) -> Path:
+        """Copy a declared input from the store into scratch and verify it."""
+        for item in self.inputs:
+            if item["name"] == name:
+                destination = self.scratch / f"input-{name}"
+                expected = Measured(item["size_bytes"], item["sha256"])
+                self._store.fetch(item["object_key"], destination, expected)
+                return destination
+        raise TaskFailureError("task.input_missing", failure_class="fatal", detail={"slot": name})
 
     def progress(self, phase: str, percent: float | None = None) -> None:
         """Report a phase, and a percentage only when it is trustworthy."""

@@ -18,7 +18,6 @@ import uuid
 
 from sqlalchemy import Engine, text
 
-from ve_contracts.models import ProductionRequestV1
 from ve_orchestrator.definitions import authoring
 from ve_orchestrator.instances import create_instance
 from ve_persistence import audit
@@ -43,7 +42,8 @@ def run_echo(engine: Engine, timeout_seconds: float) -> str:
                 "task_type": "test.echo",
                 "task_class": "echo",
                 "requires": {"capabilities": ["test.echo"]},
-                "outputs": [],
+                # One output, so the run also proves staging and promotion in the store.
+                "outputs": [{"name": "proof", "artifact_type": "test.echo", "contract_version": 1}],
             }
         ],
         "edges": [],
@@ -60,9 +60,7 @@ def run_echo(engine: Engine, timeout_seconds: float) -> str:
             actor=OWNER,
             allow_test_types=True,
         )
-        instance = create_instance(
-            conn, ProductionRequestV1(schema_version=1, workflow_key=key), actor=OWNER
-        )
+        instance = create_instance(conn, key, actor=OWNER)
     deadline = time.monotonic() + timeout_seconds
     state = "PENDING"
     while time.monotonic() < deadline:

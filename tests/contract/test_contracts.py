@@ -7,20 +7,31 @@ Pydantic do not; the validator below applies ECMA semantics for ``$``.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from collections.abc import Iterator
+from importlib.resources import files
 from pathlib import Path
 from typing import Any
 
 import pytest
 from jsonschema import Draft202012Validator, ValidationError, validators
 from pydantic import ValidationError as PydanticError
+from referencing import Registry, Resource
 
 from ve_contracts.models import MODELS
-from ve_contracts.registry import CONTRACTS, load_schema
+from ve_contracts.registry import (
+    CONTRACTS,
+    EDITORIAL_HANDOFF_PATH,
+    EDITORIAL_HANDOFF_SHA256,
+    load_editorial_handoff_schema,
+    load_schema,
+)
 
 FIXTURES = Path(__file__).parent / "fixtures"
+EDITORIAL = load_editorial_handoff_schema()
+EXTERNAL = Registry().with_resource(EDITORIAL["$id"], Resource.from_contents(EDITORIAL))
 
 
 def _ecma_pattern(
@@ -53,7 +64,7 @@ def fixtures() -> list[Any]:
 @pytest.mark.parametrize(("contract", "version", "kind", "path"), fixtures())
 def test_schema_and_model_agree(contract: str, version: int, kind: str, path: Path) -> None:
     document = json.loads(path.read_text())
-    schema_ok = EcmaValidator(load_schema(contract, version)).is_valid(document)
+    schema_ok = EcmaValidator(load_schema(contract, version), registry=EXTERNAL).is_valid(document)
     try:
         MODELS[(contract, version)].model_validate(document)
         model_ok = True
@@ -85,3 +96,10 @@ def test_edge_aliases_round_trip() -> None:
     model = MODELS[("workflow-definition", 1)].model_validate(document)
     dumped = model.model_dump(by_alias=True, exclude_unset=True)
     assert dumped == document
+
+
+def test_the_accepted_editorial_schema_is_pinned_byte_for_byte() -> None:
+    """Changing the editorial schema we accept is a deliberate edit of the copy and the pin."""
+    data = files("ve_contracts").joinpath(*EDITORIAL_HANDOFF_PATH).read_bytes()
+    assert hashlib.sha256(data).hexdigest() == EDITORIAL_HANDOFF_SHA256
+    Draft202012Validator.check_schema(EDITORIAL)

@@ -3,12 +3,21 @@ name = "ve-api"
 version = "0.1.0"
 description = "Video Engines application API (control plane)."
 requires-python = ">=3.13,<3.14"
-dependencies = ["ve-persistence", "ve-shared"]
+dependencies = [
+    "ve-artifact-storage",
+    "ve-contracts",
+    "ve-orchestrator",
+    "ve-persistence",
+    "ve-shared",
+]
 
 [project.scripts]
 ve-api = "ve_api.__main__:main"
 
 [tool.uv.sources]
+ve-artifact-storage = { workspace = true }
+ve-contracts = { workspace = true }
+ve-orchestrator = { workspace = true }
 ve-persistence = { workspace = true }
 ve-shared = { workspace = true }
 

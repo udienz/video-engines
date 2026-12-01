@@ -8,6 +8,8 @@ Control Plane/Execution Plane, service boundaries, worker communication, artifac
 - [Workflow Engine](workflow-engine.md): drafts, strict validation, publish, rollback, projections, and instance creation.
 - [Task Execution](task-execution.md): task state machine, attempts with leases and fencing, scheduling, dispatch outbox, recovery, notifications, and metrics.
 - [Worker Gateway](worker-gateway.md): the authenticated protocol workers use to register, claim, run, report, and hand off artifacts.
+- [Artifact Storage](artifact-storage.md): the store's layout and access, verified promotion, recovery, and readiness.
+- [Editorial Intake](editorial-intake.md): how approved packages and their assets enter the engine.
 - [Dispatch Agent](dispatch-agent.md): the per-node Dramatiq consumer that wakes local workers and holds no task authority.
 - [Worker Conformance](worker-conformance.md): the suite a worker implementation must pass, and the task contract it follows.
 - [Worker Hardware Profile](worker-hardware-profile.md): what a worker measures and proves about its machine, and the media worker image.

@@ -30,7 +30,7 @@ Behavior cannot be provoked in an arbitrary worker, so the suite uses one task t
 - `parameters.sleep` (seconds): do simulated work for that long, checking for cancellation at least twice a second.
 - `parameters.crash` (true): fail with an unhandled exception.
 - `parameters.fail` (`transient`, `fatal`, or `unknown`): report a failure of that class with the reason code `echo.requested_failure`.
-- Otherwise write one small object for every declared output slot, hand it off with its SHA-256 and size, and report success.
+- Otherwise stage and verify every input, write one small output for every declared slot, hand each off with its SHA-256 and size, and report success.
 
 ## Testing a new worker
 

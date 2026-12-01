@@ -7,7 +7,7 @@ forbid unknown fields, and are immutable.
 
 from __future__ import annotations
 
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -100,17 +100,129 @@ class ArtifactRefV1(Contract):
     sha256: Sha256Hex
 
 
-class ProductionRequestV1(Contract):
-    """Internal and temporary: replaced by editorial intake (decision D7, issue #24)."""
+class EditorialDocument(BaseModel):
+    """Mirrors the pinned editorial schema, which allows fields the engine does not read."""
 
+    model_config = ConfigDict(strict=True, extra="allow", frozen=True)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _reject_null_in_declared_fields(cls, data: Any) -> Any:
+        if isinstance(data, dict):
+            nulls = sorted(k for k in cls.model_fields if k in data and data[k] is None)
+            if nulls:
+                raise ValueError(f"null is not allowed for: {', '.join(nulls)}")
+        return data
+
+
+class EditorialAsset(EditorialDocument):
+    asset_id: str
+    required: bool
+    artifact_ref: str | None = None
+    provenance: str | None = None
+    rights: str | None = None
+
+
+Outcome = Literal["AUTO_ACCEPT", "HOLD", "REJECT", "AUTHORIZED_OVERRIDE"]
+
+
+class EditorialDecision(EditorialDocument):
+    outcome: Outcome
+    policy_version: str | None = None
+    decision_id: str | None = None
+    approver: str | None = None
+    rationale: str | None = None
+
+
+class EditorialHandoff(EditorialDocument):
+    """The package, with the bounds the intake contract adds to the editorial schema."""
+
+    id: Annotated[str, Field(max_length=128, pattern=r"^PH-[A-Z0-9]+(-[A-Z0-9]+)*-[0-9]{3,}$")]
+    revision: str
+    status: str
+    title: str
+    package_revision: Annotated[str, Field(max_length=64, pattern=r"^[0-9]+\.[0-9]+(\.[0-9]+)?$")]
+    deliverable_id: Annotated[str, Field(pattern=r"^DEL-")]
+    topic_id: Annotated[str, Field(pattern=r"^TOP-")] | None = None
+    concept_id: Annotated[str, Field(pattern=r"^CON-")] | None = None
+    treatment_id: Annotated[str, Field(pattern=r"^TRT-")] | None = None
+    assets: Annotated[list[EditorialAsset], Field(max_length=200)]
+    decision: EditorialDecision
+
+
+CorrelationId = Annotated[str, Field(pattern=r"^[A-Za-z0-9._:-]{1,128}$")]
+
+
+class DecisionRecord(Contract):
+    """The editorial decision and what it is bound to."""
+
+    decision_id: Annotated[str, Field(min_length=1, max_length=128)]
+    package_id: Annotated[str, Field(min_length=1, max_length=128)]
+    package_revision: Annotated[str, Field(min_length=1, max_length=64)]
+    contract_version: Annotated[str, Field(min_length=1, max_length=64)]
+    policy_version: Annotated[str, Field(min_length=1, max_length=64)]
+    rubric_version: Annotated[str, Field(min_length=1, max_length=64)]
+    outcome: Outcome
+    decided_at: Annotated[
+        str,
+        Field(
+            pattern=r"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?"
+            r"(Z|[+-][0-9]{2}:[0-9]{2})$"
+        ),
+    ]
+    decided_by: Annotated[str, Field(min_length=1, max_length=256)]
+    rationale: Annotated[str, Field(min_length=1, max_length=4000)] | None = None
+
+
+class IntakeRequestV1(Contract):
     schema_version: Literal[1]
-    workflow_key: Identifier
-    parameters: dict[str, Any] = {}
+    package: EditorialHandoff
+    decision_record: DecisionRecord
+    correlation_id: CorrelationId | None = None
+
+
+class IntakeIssue(Contract):
+    code: DottedName
+    path: str
+    message: str
+
+
+class IntakeResultV1(Contract):
+    schema_version: Literal[1]
+    status: Literal["ACCEPTED", "REJECTED"]
+    replayed: bool
+    package_id: str | None = None
+    package_revision: str | None = None
+    decision_id: str | None = None
+    intake_id: UuidText | None = None
+    workflow_instance_id: UuidText | None = None
+    correlation_id: CorrelationId | None = None
+    errors: list[IntakeIssue]
+    warnings: list[IntakeIssue]
+
+    @model_validator(mode="after")
+    def _status_matches_content(self) -> Self:
+        if self.status == "REJECTED":
+            if not self.errors:
+                raise ValueError("a rejection names at least one error")
+            return self
+        needed = (
+            "package_id",
+            "package_revision",
+            "decision_id",
+            "intake_id",
+            "workflow_instance_id",
+        )
+        missing = [name for name in needed if getattr(self, name) is None]
+        if missing or self.errors:
+            raise ValueError("an acceptance carries its identifiers and no errors")
+        return self
 
 
 MODELS: dict[tuple[str, int], type[Contract]] = {
     ("workflow-definition", 1): WorkflowDefinitionV1,
     ("dispatch-message", 1): DispatchMessageV1,
     ("artifact-ref", 1): ArtifactRefV1,
-    ("production-request", 1): ProductionRequestV1,
+    ("intake-request", 1): IntakeRequestV1,
+    ("intake-result", 1): IntakeResultV1,
 }

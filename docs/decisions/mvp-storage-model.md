@@ -65,3 +65,8 @@ Resolve these during infrastructure sizing and implementation planning. Do not a
 - Google Drive is isolated from the render hot path and serves as independent off-site protection.
 - NAS outage becomes a production dependency and must be reflected in worker health checks, task retry policy, and operational alerts.
 - Storage capacity planning must account for NAS durable artifacts plus local SSD scratch/cache capacity.
+
+## Status
+
+- 2026-12-01: Milestone 6 built the Artifact Storage Manager with a filesystem adapter on a directory ([Artifact Storage](../architecture/artifact-storage.md)). We decided to postpone the NAS choices: product, protocol, and layout are still open, and nothing has been tested on a NAS. We also postponed backup (issue #42).
+

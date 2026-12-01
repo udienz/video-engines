@@ -20,4 +20,6 @@ class TaskType:
 TASK_TYPES: dict[str, TaskType] = {
     # Runs a DAG without media (issue #25). Never accepted in production.
     "test.echo": TaskType("test.echo", "echo", test_only=True),
+    # One video in, one H.264/AAC MP4 out (workers/media).
+    "media.transcode": TaskType("media.transcode", "ffmpeg"),
 }

@@ -1,0 +1,125 @@
+# Editorial Intake
+
+- Status: Implemented in Milestone 6 (issue #71). This is the design note for that issue; we decided to ship it in the same pull request as the code.
+- Code: [`ve_api.intake`](../../services/api/src/ve_api/intake.py), [`ve_api.routes`](../../services/api/src/ve_api/routes.py), contracts [`intake-request` and `intake-result` v1](../../packages/contracts/README.md)
+- Decision: [MVP Editorial Intake](../decisions/mvp-editorial-intake.md). Boundary: [Editorial Integration Boundary](editorial-integration-boundary.md)
+
+A pipeline in `video-editorial` registers a package's assets and then submits the package. The engine checks the decision record and the assets, and starts one production for each accepted package revision. It never publishes.
+
+## Choices in this design
+
+The ownership split, automatic intake, and a service credential come from the decision record. The rows below are defaults we chose while building it; they are not confirmed yet.
+
+| Question | Choice | Why |
+|---|---|---|
+| How the submitter authenticates | A bearer token per service, stored as SHA-256 | Same mechanism as workers; no dependency on the owner login (issue #44) |
+| Synchronous or asynchronous | Synchronous, safe to repeat | One caller, no result queue to run; the caller retries until it has an answer |
+| How an asset is referenced | `artifact:<artifact_id>@sha256:<hex>` in `artifact_ref` | The editorial schema allows only a string; this carries identity and content |
+| Which workflow a package starts | One configured workflow for every package | No routing rule exists yet |
+| How integrity is verified | Every referenced asset is read and hashed again at intake | The decision says the engine does not trust the editorial claim |
+
+## Flow
+
+1. For each asset: `PUT /api/v1/assets/{sha256}?artifact_type=media.video` with the file as the request body and its media type in `Content-Type`. The answer holds `artifact_ref`. A new asset answers 201, a known one 200.
+2. `POST /api/v1/intake` with an `intake-request` v1 document. The answer is an `intake-result` v1 document.
+
+The paths above go through the [ingress](ingress.md); the API itself serves them under `/v1`.
+
+## Authentication
+
+Every request carries `Authorization: Bearer <token>`. The token starts with `ves_`, is 32 random bytes, and only its SHA-256 is in `submitter_credential`. It grants asset registration and intake and nothing else. A worker token does not work here, and a submitter token does not work on the Worker Gateway.
+
+```bash
+python -m ve_api.submitters enroll --name video-editorial --token-file <path>
+python -m ve_api.submitters enroll --name video-editorial --token-file <path> --rotate
+python -m ve_api.submitters revoke --name video-editorial
+```
+
+`enroll` writes the token with mode `0400`, prints only names, and changes nothing when the file already holds a live token. In development, `make submitter` writes `secrets/ve_submitter_token`.
+
+## The request
+
+```json
+{
+  "schema_version": 1,
+  "package": { "...": "an editorial production-handoff document" },
+  "decision_record": {
+    "decision_id": "DEC-1",
+    "package_id": "PH-DEMO-001",
+    "package_revision": "1.0",
+    "contract_version": "0.2.1-draft",
+    "policy_version": "balanced-0.1",
+    "rubric_version": "r1",
+    "outcome": "AUTO_ACCEPT",
+    "decided_at": "2026-12-01T10:00:00Z",
+    "decided_by": "policy-evaluator"
+  },
+  "correlation_id": "pipeline-run-42"
+}
+```
+
+`package` must satisfy the editorial [`production-handoff` schema](../../packages/contracts/src/ve_contracts/schemas/external/video-editorial/production-handoff.schema.json), copied from `udienz/video-editorial` at commit `e2fe972`. A contract test pins the copy's SHA-256. Fields the schema allows and the engine does not read are stored as received. The engine adds bounds: 200 assets, 128 characters for the package ID, and a request of at most `VE_INTAKE_MAX_BODY_BYTES` (1 MiB).
+
+To accept a newer editorial schema, copy it again, change the pin in `ve_contracts.registry`, and update the model and fixtures. A change that existing requests would fail needs `intake-request` v2.
+
+## Checks
+
+| Code | Refused when |
+|---|---|
+| `intake.contract_invalid` | The body is not JSON that satisfies the contract |
+| `intake.status_not_approved` | `package.status` is not `APPROVED_FOR_HANDOFF` |
+| `intake.decision_not_eligible` | The outcome is `HOLD` or `REJECT` |
+| `intake.override_incomplete` | `AUTHORIZED_OVERRIDE` without a rationale |
+| `intake.decision_binding_mismatch` | The decision record and the package disagree on package ID, revision, outcome, decision ID, or policy version |
+| `intake.decision_reused` | The decision already approved another package revision |
+| `intake.asset_duplicate` | An asset ID appears twice |
+| `intake.asset_missing` | A required asset has no `artifact_ref` |
+| `intake.asset_ref_invalid` | The reference is not in the engine's format, for example a host path |
+| `intake.asset_unregistered` | No promoted artifact has that ID |
+| `intake.asset_identity_mismatch` | The artifact has another SHA-256 |
+| `intake.asset_integrity_failed` | The stored bytes are missing or do not match the record |
+| `intake.revision_conflict` | The revision was accepted with other content |
+
+A broken reference on an optional asset does not refuse the package: it is left out with the warning `intake.optional_asset_omitted`. A new revision of an accepted package carries the warning `intake.earlier_revision_exists`.
+
+The engine does not run the editorial policy again. Scores, reviewer independence, and human review for religious content belong to `video-editorial`, which states the result in the decision record.
+
+## Answers and retries
+
+| HTTP | Body | What the submitter does |
+|---|---|---|
+| 201 | `intake-result`, `ACCEPTED` | Done |
+| 200 | `ACCEPTED`, `replayed: true` | Done: this revision was already accepted |
+| 422 | `REJECTED` with errors | Fix the package or its assets. The same revision may be sent again while it was never accepted |
+| 409 | `REJECTED`, `intake.revision_conflict` | Create a new package revision |
+| 401, 413 | error body | Fix the credential or the request size |
+| 503 | error body: `storage.unavailable` or `intake.not_configured` | Retry later. Nothing was decided |
+
+A timeout or a network error is safe to retry. Intake is idempotent by package ID and revision: concurrent submissions of one revision create one production. Content means the `package` and `decision_record` objects in canonical JSON; `correlation_id` is not part of it.
+
+## What acceptance records
+
+| Decision record and package | Engine record |
+|---|---|
+| `package.id`, `package.package_revision` | `intake_record.package_id`, `package_revision` (unique together) |
+| `decision_id` | `intake_record.decision_id` (unique) |
+| The whole decision record, including policy, rubric, and contract versions | `intake_record.decision_record` |
+| The package document | `intake_record.package` |
+| Both, hashed | `intake_record.content_sha256` |
+| Verified assets | `intake_record.assets` and the workflow instance's `request` |
+| The submitter | `intake_record.submitter_credential_id`, and the instance's `created_by` |
+
+`intake_record` cannot be updated or deleted. The workflow instance is created in the same transaction, pinned to the active version of the workflow named by `VE_INTAKE_WORKFLOW_KEY`. While that variable is empty or names a workflow without a published version, intake answers 503.
+
+## Correlation and audit
+
+The engine gives every request an `X-Request-ID` (or keeps the caller's) and records the optional `correlation_id`. Both are written with the audit events: `intake.accepted`, `intake.replayed`, `intake.rejected` (with the error codes), and `artifact.registered`.
+
+## Not in this version
+
+- A task cannot read a package asset yet: workflow inputs come only from predecessor outputs. The assets are recorded on the instance; issue #84 adds the way in.
+- Rights and provenance strings are stored, not validated.
+- There is no status query; repeating the submission returns the result.
+- There is no rate limit on uploads or intake.
+- The sending side is tracked in [udienz/video-editorial#4](https://github.com/udienz/video-editorial/issues/4).
+- Publishing needs the engine's own approval gate (Milestone 7).

@@ -13,6 +13,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Request
 from sqlalchemy import Connection, Engine, text
 
+from ve_orchestrator import artifacts
 from ve_orchestrator.execution import attempts as core
 from ve_orchestrator.execution.settings import ExecutionSettings
 from ve_worker_gateway import attempts as ops
@@ -128,11 +129,12 @@ def progress(
 
 @router.post("/attempts/{attempt_id}/artifacts")
 def hand_off_artifact(
-    attempt_id: UUID, body: ArtifactHandoff, who: CurrentWorker, engine: EngineDep
+    attempt_id: UUID, body: ArtifactHandoff, who: CurrentWorker, request: Request, engine: EngineDep
 ) -> ArtifactResponse:
-    with engine.begin() as conn:
-        artifact_id, state = ops.hand_off_artifact(conn, who, attempt_id, body)
-    return ArtifactResponse(artifact_id=artifact_id, state=state)
+    artifact_id = ops.hand_off_artifact(
+        engine, request.app.state.store, request.app.state.storage, who, attempt_id, body
+    )
+    return ArtifactResponse(artifact_id=artifact_id, state="PROMOTED")
 
 
 @router.post("/attempts/{attempt_id}/complete")
@@ -141,6 +143,8 @@ def complete(
 ) -> StateResponse:
     with engine.begin() as conn:
         core.complete(conn, attempt_id, who.worker_id, body.generation, body.outputs)
+        # After the fencing checks, in the same transaction: a refusal here changes nothing.
+        artifacts.require_own_outputs(conn, attempt_id, body.outputs)
         return StateResponse(task_state=_task_state(conn, attempt_id))
 
 

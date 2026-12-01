@@ -7,6 +7,10 @@
 # Ports are bound to 127.0.0.1 only. Nothing here is a production deployment.
 # The one-shot `migrate` service applies database migrations before the
 # services start; they report not ready while the schema is behind.
+# The artifact store is two volumes, standing in for a share: workers write `staging` and only
+# read `objects`; the API and the Gateway write both. The one-shot `storage-init` marks them.
+# On real storage, run `python -m ve_artifacts init` once by hand instead: a missing marker is
+# how an absent mount is detected (docs/architecture/artifact-storage.md).
 # One dev node (`dev-node`) runs the dispatch agent and one echo worker. Networks keep the worker off
 # the control network: it reaches only the Worker Gateway and its node's agent, and it holds no
 # database or Redis credential (docs/decisions/mvp-dispatch-agent.md).
@@ -94,6 +98,21 @@ services:
       postgres:
         condition: service_healthy
 
+  storage-init:
+    build:
+      context: ../..
+      dockerfile: infrastructure/docker/python-service.Dockerfile
+      args:
+        SERVICE_PACKAGE: ve-api
+        SERVICE_MODULE: ve_api
+    image: video-engines/api:dev
+    command: ["python", "-m", "ve_artifacts", "init"]
+    restart: "no"
+    network_mode: none
+    volumes: &control-storage
+      - dev-artifacts-staging:/var/lib/video-engines/artifacts/staging
+      - dev-artifacts-objects:/var/lib/video-engines/artifacts/objects
+
   api:
     <<: *python-service
     build:
@@ -106,12 +125,17 @@ services:
     environment:
       <<: *service-env
       VE_HTTP_PORT: "8000"
+      # The published workflow that an accepted editorial package starts; empty disables intake.
+      VE_INTAKE_WORKFLOW_KEY: ${VE_INTAKE_WORKFLOW_KEY:-}
     secrets:
       - ve_database_url
+    volumes: *control-storage
     ports:
       - "127.0.0.1:${VE_DEV_API_PORT:-8000}:8000"
     depends_on:
       migrate:
+        condition: service_completed_successfully
+      storage-init:
         condition: service_completed_successfully
 
   orchestrator:
@@ -126,6 +150,8 @@ services:
     environment:
       <<: *service-env
       VE_HTTP_PORT: "8200"
+      # HOLD notifications by Telegram need this and the token secret (compose.telegram.yaml).
+      VE_NOTIFY_TELEGRAM_CHAT_ID: ${VE_NOTIFY_TELEGRAM_CHAT_ID:-}
     secrets:
       - ve_database_url
       - source: ve_redis_url_orchestrator
@@ -151,10 +177,13 @@ services:
       VE_HTTP_PORT: "8100"
     secrets:
       - ve_database_url
+    volumes: *control-storage
     ports:
       - "127.0.0.1:${VE_DEV_GATEWAY_PORT:-8100}:8100"
     depends_on:
       migrate:
+        condition: service_completed_successfully
+      storage-init:
         condition: service_completed_successfully
 
   # HTTPS entry for the LAN: Caddy with its internal CA (docs/decisions/mvp-lan-ingress.md).
@@ -285,7 +314,8 @@ services:
         target: ve_node_token
     volumes:
       - dev-worker-token:/run/worker-token:ro
-      - dev-artifacts:/var/lib/video-engines/artifacts
+      - dev-artifacts-staging:/var/lib/video-engines/artifacts/staging
+      - dev-artifacts-objects:/var/lib/video-engines/artifacts/objects:ro
     networks: [workers, node]
     healthcheck:
       test:
@@ -299,6 +329,8 @@ services:
       start_period: 15s
     depends_on:
       enroll-worker:
+        condition: service_completed_successfully
+      storage-init:
         condition: service_completed_successfully
       worker-gateway:
         condition: service_healthy
@@ -315,10 +347,87 @@ services:
     image: video-engines/worker-media:dev
     restart: "no"
     network_mode: none
-    environment:
-      VE_STORAGE_DIR: /var/lib/video-engines/artifacts
     volumes:
-      - dev-artifacts:/var/lib/video-engines/artifacts
+      - dev-artifacts-staging:/var/lib/video-engines/artifacts/staging
+      - dev-artifacts-objects:/var/lib/video-engines/artifacts/objects:ro
+
+  # The FFmpeg worker (`make up-media`). It shares dev-node with the echo worker.
+  enroll-media-worker:
+    profiles: [media]
+    build:
+      context: ../..
+      dockerfile: infrastructure/docker/python-service.Dockerfile
+      args:
+        SERVICE_PACKAGE: ve-worker-gateway
+        SERVICE_MODULE: ve_worker_gateway
+    image: video-engines/worker-gateway:dev
+    user: "0:0"
+    command:
+      - python
+      - -m
+      - ve_worker_gateway.enroll
+      - enroll
+      - --node
+      - dev-node
+      - --name
+      - media-worker
+      - --token-file
+      - /worker-token/ve_worker_token
+      - --owner-uid
+      - "10001"
+    restart: "no"
+    environment:
+      <<: *service-env
+    secrets:
+      - ve_database_url
+    volumes:
+      - dev-media-token:/worker-token
+    networks: [control]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  worker-media:
+    profiles: [media]
+    build:
+      context: ../..
+      dockerfile: infrastructure/docker/worker-media.Dockerfile
+    image: video-engines/worker-media:dev
+    command: ["python", "-m", "ve_worker_media"]
+    restart: unless-stopped
+    environment:
+      VE_LOG_LEVEL: ${VE_LOG_LEVEL:-INFO}
+      VE_SECRETS_DIR: /run/secrets:/run/worker-token
+      VE_GATEWAY_URL: http://worker-gateway:8100
+      VE_AGENT_URL: http://dispatch-agent:8300
+      VE_HEALTH_FILE: /tmp/worker-alive
+    secrets:
+      - source: ve_node_token_dev-node
+        target: ve_node_token
+    volumes:
+      - dev-media-token:/run/worker-token:ro
+      - dev-artifacts-staging:/var/lib/video-engines/artifacts/staging
+      - dev-artifacts-objects:/var/lib/video-engines/artifacts/objects:ro
+    networks: [workers, node]
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import os,sys,time; sys.exit(0 if time.time()-os.path.getmtime('/tmp/worker-alive')<60 else 1)"
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
+    depends_on:
+      enroll-media-worker:
+        condition: service_completed_successfully
+      storage-init:
+        condition: service_completed_successfully
+      worker-gateway:
+        condition: service_healthy
+      dispatch-agent:
+        condition: service_healthy
 
 networks:
   control: {}
@@ -335,7 +444,10 @@ volumes:
   caddy-data: {}
   # The dev worker's own token, written by enroll-worker. Only that worker reads it.
   dev-worker-token: {}
-  dev-artifacts: {}
+  dev-media-token: {}
+  # The artifact store of the dev topology (see the comment at the top).
+  dev-artifacts-staging: {}
+  dev-artifacts-objects: {}
 
 secrets:
   cloudflare_tunnel_token:

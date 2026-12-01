@@ -5,6 +5,7 @@ requires-python = "==3.13.*"
 [manifest]
 members = [
     "ve-api",
+    "ve-artifact-storage",
     "ve-contracts",
     "ve-dispatch-agent",
     "ve-orchestrator",
@@ -12,6 +13,7 @@ members = [
     "ve-shared",
     "ve-worker-dev",
     "ve-worker-gateway",
+    "ve-worker-media",
     "ve-worker-sdk",
 ]
 
@@ -702,15 +704,26 @@ name = "ve-api"
 version = "0.1.0"
 source = { editable = "services/api" }
 dependencies = [
+    { name = "ve-artifact-storage" },
+    { name = "ve-contracts" },
+    { name = "ve-orchestrator" },
     { name = "ve-persistence" },
     { name = "ve-shared" },
 ]
 
 [package.metadata]
 requires-dist = [
+    { name = "ve-artifact-storage", editable = "packages/artifact-storage" },
+    { name = "ve-contracts", editable = "packages/contracts" },
+    { name = "ve-orchestrator", editable = "services/orchestrator" },
     { name = "ve-persistence", editable = "packages/persistence" },
     { name = "ve-shared", editable = "packages/shared" },
 ]
+
+[[package]]
+name = "ve-artifact-storage"
+version = "0.1.0"
+source = { editable = "packages/artifact-storage" }
 
 [[package]]
 name = "ve-contracts"
@@ -750,6 +763,7 @@ dependencies = [
     { name = "dramatiq", extra = ["redis"] },
     { name = "httpx" },
     { name = "prometheus-client" },
+    { name = "ve-artifact-storage" },
     { name = "ve-contracts" },
     { name = "ve-persistence" },
     { name = "ve-shared" },
@@ -760,6 +774,7 @@ requires-dist = [
     { name = "dramatiq", extras = ["redis"], specifier = ">=1.17" },
     { name = "httpx", specifier = ">=0.28" },
     { name = "prometheus-client", specifier = ">=0.21" },
+    { name = "ve-artifact-storage", editable = "packages/artifact-storage" },
     { name = "ve-contracts", editable = "packages/contracts" },
     { name = "ve-persistence", editable = "packages/persistence" },
     { name = "ve-shared", editable = "packages/shared" },
@@ -825,6 +840,7 @@ name = "ve-worker-gateway"
 version = "0.1.0"
 source = { editable = "services/worker-gateway" }
 dependencies = [
+    { name = "ve-artifact-storage" },
     { name = "ve-contracts" },
     { name = "ve-orchestrator" },
     { name = "ve-persistence" },
@@ -833,10 +849,26 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
+    { name = "ve-artifact-storage", editable = "packages/artifact-storage" },
     { name = "ve-contracts", editable = "packages/contracts" },
     { name = "ve-orchestrator", editable = "services/orchestrator" },
     { name = "ve-persistence", editable = "packages/persistence" },
     { name = "ve-shared", editable = "packages/shared" },
+]
+
+[[package]]
+name = "ve-worker-media"
+version = "0.1.0"
+source = { editable = "workers/media" }
+dependencies = [
+    { name = "pydantic" },
+    { name = "ve-worker-sdk" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "pydantic", specifier = ">=2.10" },
+    { name = "ve-worker-sdk", editable = "packages/worker-sdk" },
 ]
 
 [[package]]
@@ -847,6 +879,7 @@ dependencies = [
     { name = "httpx" },
     { name = "pydantic" },
     { name = "pydantic-settings" },
+    { name = "ve-artifact-storage" },
 ]
 
 [package.metadata]
@@ -854,4 +887,5 @@ requires-dist = [
     { name = "httpx", specifier = ">=0.28" },
     { name = "pydantic", specifier = ">=2.10" },
     { name = "pydantic-settings", specifier = ">=2.7" },
+    { name = "ve-artifact-storage", editable = "packages/artifact-storage" },
 ]

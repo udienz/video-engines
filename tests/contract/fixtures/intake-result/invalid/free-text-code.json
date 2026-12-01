@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "status": "REJECTED",
+  "replayed": false,
+  "errors": [
+    {
+      "code": "Bad thing",
+      "path": "",
+      "message": "x"
+    }
+  ],
+  "warnings": []
+}

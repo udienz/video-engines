@@ -91,16 +91,17 @@ class ProgressRequest(Generation):
 
 
 class ArtifactHandoff(Generation):
-    """An output the worker has written. ``durable`` says it is already in durable storage."""
+    """An output the worker has staged under its attempt and this slot name.
 
-    name: str = Field(min_length=1, max_length=128)
+    The size and hash say what the worker wrote; the Gateway verifies them before it
+    publishes anything. The worker never chooses where the artifact is stored.
+    """
+
+    name: str = Field(min_length=1, max_length=63)
     artifact_type: str = Field(min_length=1, max_length=128)
     media_type: str | None = Field(default=None, max_length=128)
-    storage_provider: str = Field(min_length=1, max_length=64)
-    object_key: str = Field(min_length=1, max_length=1024)
     size_bytes: int = Field(ge=0)
     sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
-    durable: bool
     provenance: dict[str, Any] = Field(default_factory=dict)
 
 

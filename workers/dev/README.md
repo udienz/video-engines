@@ -4,4 +4,4 @@ Runs the `test.echo` task and nothing else (`ve_worker_dev`). It exists to exerc
 
 It starts with `make up` as the `worker-dev` service on the node `dev-node`. `make smoke` runs one task through it. See [Development environment](../../docs/development.md#worker-dev-dan-smoke-test).
 
-Task parameters steer it (`sleep`, `fail`, `crash`); the contract is in [Worker Conformance](../../docs/architecture/worker-conformance.md#the-conformance-task-contract). Outputs are small files under `VE_STORAGE_DIR` with the provider name `dev-local`.
+Task parameters steer it (`sleep`, `fail`, `crash`); the contract is in [Worker Conformance](../../docs/architecture/worker-conformance.md#the-conformance-task-contract). It stages and verifies its inputs and hands off small output files through the [artifact store](../../docs/architecture/artifact-storage.md).

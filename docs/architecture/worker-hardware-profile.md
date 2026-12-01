@@ -13,9 +13,9 @@ Nobody fills in an inventory. A worker measures its own machine and proves what 
 | CPU | The affinity mask, capped by a cgroup CPU quota | `cpu_cores_total`, `cpu_cores_free` (cores minus the one-minute load) |
 | Memory | `/proc/meminfo`, replaced by the cgroup limit and usage when the container has one | `memory_mb_total`, `memory_mb_free` |
 | Devices | Render nodes under `/dev/dri` | `devices_free`, and `render_nodes` in the runtime attributes |
-| Storage | A write, flush, and delete in the storage mount; free space from the filesystem | `storage_ready`, `scratch_mb_free` |
+| Storage | The store's markers and a write in its staging area; a write and free space in local scratch | `storage_ready`, `scratch_mb_free` |
 
-These are the keys the scheduler reads ([Task Execution](task-execution.md)). A worker sends them with every worker heartbeat. Missing or stale values make the worker ineligible for resource-sensitive tasks; the Orchestrator never assumes capacity. The NAS is a mount path: SMB or NFS is the operating system's concern, and the readiness check proves the path is writable and reports free space.
+These are the keys the scheduler reads ([Task Execution](task-execution.md)). A worker sends them with every worker heartbeat. Missing or stale values make the worker ineligible for resource-sensitive tasks; the Orchestrator never assumes capacity. A shared store is a mount path: SMB or NFS is the operating system's concern, and the marker files prove that the mount is there ([Artifact Storage](artifact-storage.md)).
 
 ## What a worker proves
 
@@ -30,7 +30,7 @@ Probes run at startup and again every `VE_PROBE_INTERVAL_SECONDS` (default one h
 
 ## Images and device passthrough
 
-`worker-media.Dockerfile` builds a base image with FFmpeg, `vainfo`, and the Intel media driver, plus the worker SDK. It holds no database or broker client and starts no privileged process. Milestone 6 adds media adapters on top of it.
+`worker-media.Dockerfile` builds the media worker image: FFmpeg, `vainfo`, the Intel media driver, the worker SDK, and the [media adapters](../../workers/media/README.md). It holds no database or broker client and starts no privileged process. Its default command only prints this profile.
 
 An iGPU is granted at run time with one render node and the render group, nothing else:
 

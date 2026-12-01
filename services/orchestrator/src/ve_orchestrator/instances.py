@@ -8,12 +8,12 @@ inside the caller's transaction.
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
+from typing import Any
 from uuid import UUID
 
 from sqlalchemy import Connection, func, insert, select, update
 
-from ve_contracts.models import ProductionRequestV1
 from ve_orchestrator.definitions.authoring import ensure_normalization
 from ve_orchestrator.definitions.projection import check_projection, lock_version
 from ve_orchestrator.definitions.upgrade import REGISTRY, DefinitionUpgradeError
@@ -60,17 +60,24 @@ def derive_workflow_state(task_states: Iterable[str], *, cancel_requested: bool 
 
 
 def create_instance(
-    conn: Connection, request: ProductionRequestV1, *, actor: audit.Actor, priority: int = 50
+    conn: Connection,
+    workflow_key: str,
+    *,
+    actor: audit.Actor,
+    request: Mapping[str, Any] | None = None,
+    priority: int = 50,
 ) -> UUID:
     """Create an instance of the workflow's active version with its tasks and dependencies.
 
-    ``priority`` is the numeric value of a priority level; 50 is NORMAL in the execution defaults.
+    ``request`` records why the instance exists (editorial intake stores the package it came
+    from). ``priority`` is the numeric value of a priority level; 50 is NORMAL in the
+    execution defaults.
     """
     # Shared row locks: publish, rollback, and projection rebuild take exclusive
     # locks on the same rows, so the version read here cannot change underneath.
     workflow = conn.execute(
         select(workflow_definition)
-        .where(workflow_definition.c.key == request.workflow_key)
+        .where(workflow_definition.c.key == workflow_key)
         .with_for_update(read=True)
     ).one_or_none()
     if workflow is None:
@@ -109,7 +116,7 @@ def create_instance(
             definition_version_id=version_id,
             normalized_schema_version=upgraded.target_version,
             chain_fingerprint=upgraded.fingerprint,
-            request=request.model_dump(mode="json"),
+            request=dict(request or {}),
             created_by=actor.id,
             priority=priority,
         )

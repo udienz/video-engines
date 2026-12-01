@@ -116,7 +116,7 @@ The budget counts executions that were claimed. A dispatch nobody claimed does n
 
 The message is the `dispatch-message` contract: task ID, attempt ID, and the ID of the selected worker so the node agent wakes the right one. It carries nothing else and grants no authority.
 
-Telemetry fields the scheduler reads, to be formalized with the Worker Gateway in Milestone 5: `cpu_cores_free`, `cpu_cores_total`, `memory_mb_free`, `memory_mb_total`, `scratch_mb_free`, `devices_free`, `storage_ready`, `cached_artifacts`.
+Telemetry fields the scheduler reads: `cpu_cores_free`, `cpu_cores_total`, `memory_mb_free`, `memory_mb_total`, `scratch_mb_free`, `devices_free`, `storage_ready`, `cached_artifacts`.
 
 ## HOLD notifications
 

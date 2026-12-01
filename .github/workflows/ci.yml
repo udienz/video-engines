@@ -78,6 +78,8 @@ jobs:
           python-version: ${{ env.PYTHON_VERSION }}
       - name: Install workspace from uv.lock
         run: make setup
+      - name: Install FFmpeg for the media adapter tests
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
       - name: Lint and format check
         run: make lint
       - name: Type check
@@ -91,7 +93,7 @@ jobs:
           make db-upgrade
           make db-check
           make db-current
-      - name: Integration tests (PostgreSQL, Redis)
+      - name: Integration tests (PostgreSQL, Redis, FFmpeg)
         run: make test-integration
 
   compose:
@@ -115,7 +117,7 @@ jobs:
           docker compose --env-file .env -f infrastructure/compose/compose.dev.yaml \
             exec -T orchestrator python -c \
             "import urllib.request; print(urllib.request.urlopen('http://127.0.0.1:8200/readyz').read().decode())"
-      - name: One echo task through scheduler, Redis, agent, Gateway, and worker
+      - name: One echo task through scheduler, Redis, agent, Gateway, worker, and artifact store
         run: make smoke
       - name: The worker holds no database or Redis secret
         run: |
@@ -126,6 +128,31 @@ jobs:
           make probe | tee probe.json
           grep -q '"probe.no_device"' probe.json
           grep -q '"ffmpeg.software"' probe.json
+      - name: The FFmpeg worker registers and stays healthy
+        run: make up-media
+      - name: The workers cannot write promoted objects
+        run: |
+          for worker in worker-dev worker-media; do
+            docker compose --env-file .env -f infrastructure/compose/compose.dev.yaml \
+              --profile media exec -T "$worker" sh -c \
+              '! touch /var/lib/video-engines/artifacts/objects/probe 2>/dev/null'
+          done
+      - name: A submitter registers an asset through the API
+        run: |
+          make submitter
+          printf 'ci asset' > "$RUNNER_TEMP/asset.bin"
+          sha=$(sha256sum "$RUNNER_TEMP/asset.bin" | cut -d' ' -f1)
+          curl --fail --silent --show-error --request PUT \
+            --header "Authorization: Bearer $(cat secrets/ve_submitter_token)" \
+            --data-binary "@$RUNNER_TEMP/asset.bin" \
+            "http://127.0.0.1:8000/v1/assets/$sha?artifact_type=media.video"
+      - name: The Telegram token reaches the Orchestrator only when its file exists
+        run: |
+          printf 'ci-placeholder\n' > secrets/ve_notify_telegram_bot_token
+          chmod 444 secrets/ve_notify_telegram_bot_token
+          make up
+          docker compose --env-file .env -f infrastructure/compose/compose.dev.yaml \
+            exec -T orchestrator test -r /run/secrets/ve_notify_telegram_bot_token
       - name: HTTPS ingress works with the exported root and fails without it
         run: |
           make ingress-ca
@@ -145,7 +172,7 @@ jobs:
           done
       - name: Service logs
         if: always()
-        run: docker compose --env-file .env -f infrastructure/compose/compose.dev.yaml logs --no-color
+        run: docker compose --env-file .env -f infrastructure/compose/compose.dev.yaml --profile media logs --no-color
       - name: Tear down
         if: always()
-        run: docker compose --env-file .env -f infrastructure/compose/compose.dev.yaml down --volumes
+        run: docker compose --env-file .env -f infrastructure/compose/compose.dev.yaml --profile media down --volumes

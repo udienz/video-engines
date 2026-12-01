@@ -25,8 +25,10 @@ import uvicorn
 from execsupport import chain_definition, publish, start_instance
 from sqlalchemy import Engine, text
 
+from ve_artifacts import FilesystemStore
 from ve_dispatch_agent.app import create_app as create_agent_app
 from ve_dispatch_agent.config import DispatchAgentSettings
+from ve_orchestrator.artifacts import StorageSettings
 from ve_orchestrator.execution.dispatch import DramatiqPublisher
 from ve_orchestrator.execution.reconcile import tick
 from ve_orchestrator.execution.settings import ExecutionSettings
@@ -45,7 +47,7 @@ EXEC_ENV = {
     "VE_EXEC_LEASE_SECONDS": str(LEASE),
     "VE_EXEC_CANCEL_GRACE_SECONDS": "5",
     "VE_EXEC_LEASE_GRACE_SECONDS": "0.5",
-    "VE_EXEC_TIMEOUTS_SECONDS": '{"echo": 3600}',
+    "VE_EXEC_TIMEOUTS_SECONDS": '{"echo": 3600, "ffmpeg": 600}',
     "VE_EXEC_TICK_INTERVAL_SECONDS": "0.2",
     "VE_EXEC_BACKOFF_BASE_SECONDS": "0.2",
     "VE_EXEC_BACKOFF_JITTER": "0",
@@ -114,8 +116,12 @@ class Cluster:
     queue_prefix: str
     execution: ExecutionSettings
     worker: RunningWorker
-    storage_dir: Path
+    settings: WorkerSettings
     node: str
+
+    @property
+    def storage_dir(self) -> Path:
+        return self.settings.storage_dir
 
     def define(
         self, key: str, tasks: list[dict[str, Any]], edges: list[dict[str, Any]] | None = None
@@ -172,8 +178,12 @@ def cluster(
     with engine.begin() as conn:
         _, worker_token = enroll.enroll_worker(conn, node, "w1")
 
+    FilesystemStore(tmp_path / "artifacts").initialize()
     gateway = LiveServer(
-        create_gateway_app(WorkerGatewaySettings(database_url=fresh_database_url))  # type: ignore[arg-type]
+        create_gateway_app(
+            WorkerGatewaySettings(database_url=fresh_database_url),  # type: ignore[arg-type]
+            StorageSettings(dir=tmp_path / "artifacts"),
+        )
     )
     agent = LiveServer(
         create_agent_app(
@@ -195,8 +205,8 @@ def cluster(
         node_token=NODE_TOKEN,  # type: ignore[arg-type]
         wake_wait_seconds=2,
         storage_dir=tmp_path / "artifacts",
+        scratch_dir=tmp_path / "scratch",
     )
-    settings.storage_dir.mkdir()
     worker = IMPLEMENTATIONS[request.param](settings)
 
     publisher = DramatiqPublisher(redis_url)
@@ -213,7 +223,7 @@ def cluster(
     scheduler_thread.start()
     worker.start()
     try:
-        yield Cluster(engine, redis_url, prefix, exec_for_ticks, worker, settings.storage_dir, node)
+        yield Cluster(engine, redis_url, prefix, exec_for_ticks, worker, settings, node)
     finally:
         worker.stop()
         stop.set()

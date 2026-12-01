@@ -6,10 +6,12 @@ SECRETS_DIR ?= secrets
 # --dev makes the files readable without root. For a real host: sudo make secrets SECRETS_MODE=
 SECRETS_MODE ?= --dev
 export VE_DEV_SECRETS_DIR := $(abspath $(SECRETS_DIR))
-COMPOSE := docker compose --env-file .env -f infrastructure/compose/compose.dev.yaml
+# The Telegram override is added only when its token file exists, so a host without one still starts.
+TELEGRAM = $(if $(wildcard $(VE_DEV_SECRETS_DIR)/ve_notify_telegram_bot_token),-f infrastructure/compose/compose.telegram.yaml)
+COMPOSE = docker compose --env-file .env -f infrastructure/compose/compose.dev.yaml $(TELEGRAM)
 
 .DEFAULT_GOAL := help
-.PHONY: help setup lint format typecheck test test-integration docs-check check db-upgrade db-check db-current db-revision env compose-config secrets up smoke probe probe-igpu ingress-ca down logs ps
+.PHONY: help setup lint format typecheck test test-integration docs-check check db-upgrade db-check db-current db-revision env compose-config secrets up up-media submitter smoke probe probe-igpu ingress-ca down logs ps
 
 help: ## List commands
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-18s %s\n", $$1, $$2}'
@@ -31,7 +33,7 @@ typecheck: ## mypy (strict) on all service and package sources
 test: ## Unit tests
 	$(UV) run --locked pytest -m "not integration"
 
-test-integration: ## Tests against real PostgreSQL and Redis (needs VE_TEST_* variables)
+test-integration: ## Tests against real PostgreSQL, Redis, and FFmpeg (needs VE_TEST_* variables)
 	$(UV) run --locked pytest -m integration
 
 docs-check: ## Broken links, missing anchors, orphan documents, links into docs/archive
@@ -61,6 +63,14 @@ secrets: ## Generate the internal secret files (idempotent; never overwrites)
 compose-config: env secrets ## Validate the Compose file
 	$(COMPOSE) config --quiet
 
+up-media: env secrets ## Also build and start the FFmpeg worker (after make up)
+	$(COMPOSE) --profile media up --detach --build --wait worker-media
+
+submitter: ## Write the intake service token for video-editorial to the secrets directory (after make up)
+	$(COMPOSE) run --rm --no-deps --user 0:0 -v "$(VE_DEV_SECRETS_DIR):/out" api \
+		python -m ve_api.submitters enroll --name video-editorial \
+		--token-file /out/ve_submitter_token --owner-uid $$(id -u)
+
 smoke: ## Run one echo task through the running dev topology (make up first)
 	$(COMPOSE) exec -T orchestrator python -m ve_orchestrator.smoke --timeout $(SMOKE_TIMEOUT)
 
@@ -77,7 +87,7 @@ up: env secrets ## Build and start the dev topology, wait until healthy
 	$(COMPOSE) up --detach --build --wait
 
 down: ## Stop the dev topology (keeps the database volume)
-	$(COMPOSE) down
+	$(COMPOSE) --profile media down
 
 logs: ## Follow service logs
 	$(COMPOSE) logs --follow

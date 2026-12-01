@@ -22,6 +22,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from ve_artifacts import FilesystemStore, StorageError
+
 CAPABILITY_VAAPI = "ffmpeg.vaapi"
 CAPABILITY_SOFTWARE = "ffmpeg.software"
 
@@ -128,6 +130,15 @@ def storage_status(path: Path) -> dict[str, Any]:
     return {"ready": True, "reason": None, "free_mb": stats.f_bavail * stats.f_frsize // MB}
 
 
+def store_status(root: Path) -> bool:
+    """Whether the artifact store is mounted and this worker can stage outputs in it."""
+    try:
+        FilesystemStore(root).check(writable=("staging",))
+    except StorageError:
+        return False
+    return True
+
+
 # --- Acceleration probe --------------------------------------------------------------------------
 
 
@@ -221,6 +232,7 @@ class Profiler:
         self,
         storage_dir: Path,
         *,
+        scratch_dir: Path | None = None,
         probe_interval_seconds: float = 3600,
         roots: Roots = Roots(),
         run: Runner = run_command,
@@ -228,6 +240,7 @@ class Profiler:
         media: bool = True,
     ) -> None:
         self.storage_dir = storage_dir
+        self.scratch_dir = scratch_dir or storage_dir
         self.probe_interval_seconds = probe_interval_seconds
         self.roots = roots
         self.run = run
@@ -264,10 +277,11 @@ class Profiler:
             load = os.getloadavg()[0]
         except OSError:
             load = 0.0
-        storage = storage_status(self.storage_dir)
+        scratch = storage_status(self.scratch_dir)
         return {
-            "storage_ready": storage["ready"],
-            "scratch_mb_free": storage["free_mb"],
+            # Admission of tasks with inputs or outputs needs the shared store and local scratch.
+            "storage_ready": store_status(self.storage_dir) and scratch["ready"],
+            "scratch_mb_free": scratch["free_mb"],
             "cpu_cores_total": cores,
             "cpu_cores_free": max(0.0, round(cores - load, 2)),
             "memory_mb_total": total,
@@ -281,7 +295,8 @@ def main() -> int:
     import json
 
     storage = Path(os.environ.get("VE_STORAGE_DIR", tempfile.gettempdir()))
-    profiler = Profiler(storage)
+    scratch = Path(os.environ.get("VE_SCRATCH_DIR", tempfile.gettempdir()))
+    profiler = Profiler(storage, scratch_dir=scratch)
     print(
         json.dumps(
             {

@@ -9,11 +9,13 @@ stops reporting and does nothing else.
 from __future__ import annotations
 
 import logging
+import shutil
 import threading
 from typing import Any
 
 import httpx
 
+from ve_artifacts import ArtifactStore, FilesystemStore, StorageError
 from ve_worker.adapter import (
     Adapter,
     FencedError,
@@ -33,6 +35,10 @@ CANCELLED = "cancelled"
 FENCED = "fenced"
 FAILED = "failed"
 LOST = "lost"
+# Refusals of a handoff that another attempt may not meet again.
+TRANSIENT_CODES = frozenset(
+    {"storage.unavailable", "artifact.integrity_mismatch", "artifact.staged_missing"}
+)
 
 
 class Worker:
@@ -43,13 +49,16 @@ class Worker:
         *,
         gateway: Gateway | None = None,
         agent: Agent | None = None,
+        store: ArtifactStore | None = None,
     ) -> None:
         self.settings = settings
         self.adapter = adapter
+        self.store = store or FilesystemStore(settings.storage_dir)
         self.gateway = gateway or Gateway(
             settings.gateway_url,
             settings.worker_token.get_secret_value(),
             settings.request_timeout_seconds,
+            settings.handoff_timeout_seconds,
         )
         self.agent = agent or Agent(
             settings.agent_url,
@@ -83,6 +92,7 @@ class Worker:
                 log.warning("worker heartbeat failed", extra={"fields": {"error": str(exc)[:120]}})
 
     def run_forever(self, stop: threading.Event) -> None:
+        self.settings.scratch_dir.mkdir(parents=True, exist_ok=True)
         self.register()
         beat = threading.Thread(target=self._keep_alive, args=(stop,), daemon=True)
         beat.start()
@@ -122,14 +132,21 @@ class Worker:
                 if exc.is_stale:
                     fenced.set()
                     raise FencedError from None
-                raise
+                if exc.status < 500:
+                    raise
+                log.warning("progress not sent", extra={"fields": {"error": exc.code}})
+            except httpx.HTTPError as exc:  # progress is informational; the lease decides
+                log.warning("progress not sent", extra={"fields": {"error": type(exc).__name__}})
 
+        scratch = self.settings.scratch_dir / attempt_id
         ctx = TaskContext(
             task_id=str(claim["task_id"]),
             attempt_id=attempt_id,
             generation=generation,
             spec=claim["spec"],
             inputs=claim["inputs"],
+            scratch=scratch,
+            _store=self.store,
             _progress=progress,
             _cancel=cancel,
             _fenced=fenced,
@@ -152,6 +169,7 @@ class Worker:
         finally:
             done.set()
             beat.join(timeout=5)
+            shutil.rmtree(scratch, ignore_errors=True)
 
     def _renew_lease(
         self,
@@ -177,6 +195,7 @@ class Worker:
 
     def _run(self, ctx: TaskContext) -> str:
         try:
+            ctx.scratch.mkdir(parents=True, exist_ok=True)
             outputs = self.adapter.execute(ctx)
             ctx.check_fenced()
             ids = {slot: self._hand_off(ctx, slot, obj) for slot, obj in outputs.items()}
@@ -194,7 +213,10 @@ class Worker:
         except GatewayError as exc:
             if exc.is_stale:
                 return FENCED
-            return self._send(ctx, FAILED, ("unknown", exc.code, None))
+            failure_class = "transient" if exc.code in TRANSIENT_CODES else "unknown"
+            return self._send(ctx, FAILED, (failure_class, exc.code, None))
+        except StorageError as exc:
+            return self._send(ctx, FAILED, ("transient", exc.code, None))
         except httpx.HTTPError:
             return LOST  # cannot report; the lease runs out and reconciliation recovers
         except Exception as exc:  # an adapter bug is reported by class name, never by message
@@ -204,6 +226,7 @@ class Worker:
             )
 
     def _hand_off(self, ctx: TaskContext, slot: str, obj: OutputObject) -> str:
+        staged = self.store.stage(ctx.attempt_id, slot, obj.path)
         return self.gateway.hand_off(
             ctx.attempt_id,
             ctx.generation,
@@ -211,11 +234,8 @@ class Worker:
                 "name": slot,
                 "artifact_type": obj.artifact_type,
                 "media_type": obj.media_type,
-                "storage_provider": self.settings.storage_provider,
-                "object_key": obj.object_key,
-                "size_bytes": obj.size_bytes,
-                "sha256": obj.sha256,
-                "durable": obj.durable,
+                "size_bytes": staged.size_bytes,
+                "sha256": staged.sha256,
                 "provenance": obj.provenance,
             },
         )

@@ -492,7 +492,19 @@ artifact = Table(
     Column("rights", JSONB, nullable=False, server_default=text("'{}'::jsonb")),
     _created_at(),
     Column("promoted_at", DateTime(timezone=True)),
+    Column("output_slot", Text, comment="Output slot of the producing attempt; null for uploads"),
     UniqueConstraint("storage_provider", "object_key"),
+    # One live artifact per output slot of an attempt, so a repeated handoff cannot fork it.
+    Index(
+        "uq_artifact_attempt_output_slot",
+        "produced_by_attempt_id",
+        "output_slot",
+        unique=True,
+        postgresql_where=text("output_slot IS NOT NULL AND state <> 'INVALID'"),
+    ),
+    # The maintenance loop looks only at unfinished promotions.
+    Index("ix_artifact_pending", "created_at", postgresql_where=text("state = 'PENDING'")),
+    Index("ix_artifact_sha256", "sha256"),
     CheckConstraint(_in("state", ARTIFACT_STATES), name="state_valid"),
     CheckConstraint(
         "object_key !~ '^/' AND object_key !~ '(^|/)\\.\\.(/|$)' AND object_key !~ '^[A-Za-z]:'",
@@ -542,6 +554,60 @@ notification = Table(
     CheckConstraint("attempts >= 0", name="attempts_non_negative"),
     Index("ix_notification_pending", "next_attempt_at", postgresql_where=text("sent_at IS NULL")),
     comment="Written in the same transaction as the event; delivered by senders",
+)
+
+# --- Editorial intake -----------------------------------------------------------
+
+submitter_credential = Table(
+    "submitter_credential",
+    metadata,
+    _uuid_pk(),
+    Column("name", Text, nullable=False, comment="Service that submits assets and packages"),
+    Column("token_sha256", Text, nullable=False, comment="SHA-256 of the token; never the token"),
+    _created_at(),
+    Column("revoked_at", DateTime(timezone=True)),
+    UniqueConstraint("token_sha256"),
+    CheckConstraint(f"name {IDENTIFIER_CHECK}", name="name_format"),
+    CheckConstraint("token_sha256 " + SHA256_CHECK, name="token_sha256_format"),
+    Index(None, "name"),
+)
+
+intake_record = Table(
+    "intake_record",
+    metadata,
+    _uuid_pk(),
+    Column("package_id", Text, nullable=False),
+    Column("package_revision", Text, nullable=False),
+    Column(
+        "content_sha256",
+        Text,
+        nullable=False,
+        comment="Canonical hash of package and decision record; one revision has one content",
+    ),
+    Column("package", JSONB, nullable=False, comment="Editorial handoff document as received"),
+    Column("decision_record", JSONB, nullable=False),
+    Column("decision_id", Text, nullable=False),
+    Column("assets", JSONB, nullable=False, comment="Verified artifact identities"),
+    Column("warnings", JSONB, nullable=False, comment="Warnings returned with the acceptance"),
+    Column(
+        "submitter_credential_id",
+        UUID(as_uuid=True),
+        ForeignKey("submitter_credential.id"),
+        nullable=False,
+    ),
+    Column("correlation_id", Text),
+    Column(
+        "workflow_instance_id",
+        UUID(as_uuid=True),
+        ForeignKey("workflow_instance.id"),
+        nullable=False,
+    ),
+    _created_at(),
+    UniqueConstraint("package_id", "package_revision"),
+    UniqueConstraint("decision_id"),
+    UniqueConstraint("workflow_instance_id"),
+    CheckConstraint(f"content_sha256 {SHA256_CHECK}", name="content_sha256_format"),
+    comment="Accepted packages only. Immutable: UPDATE, DELETE, and TRUNCATE are rejected",
 )
 
 # --- Audit ---------------------------------------------------------------------

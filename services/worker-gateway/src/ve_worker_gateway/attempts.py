@@ -2,7 +2,8 @@
 
 Every function here delegates to the fenced service layer in
 ``ve_orchestrator.execution.attempts``. The Gateway adds only what the transport
-needs: the worker's identity, the inputs of a claimed task, and artifact handoff.
+needs: the worker's identity, the inputs of a claimed task, and artifact handoff to the
+Artifact Storage Manager.
 """
 
 from __future__ import annotations
@@ -10,14 +11,14 @@ from __future__ import annotations
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import Connection, insert, select, text
+from sqlalchemy import Connection, Engine, text
 
-from ve_orchestrator.errors import ConflictError, UnprocessableError
+from ve_artifacts import ArtifactStore, Measured
+from ve_orchestrator import artifacts
+from ve_orchestrator.artifacts import StorageSettings
+from ve_orchestrator.errors import ConflictError
 from ve_orchestrator.execution import attempts as core
 from ve_orchestrator.execution.settings import ExecutionSettings
-from ve_orchestrator.execution.transitions import utcnow
-from ve_persistence import audit
-from ve_persistence.schema import artifact
 from ve_worker_gateway.auth import WorkerIdentity
 from ve_worker_gateway.schemas import ArtifactHandoff, InputArtifact
 
@@ -78,79 +79,26 @@ def claim(
 
 
 def hand_off_artifact(
-    conn: Connection,
+    engine: Engine,
+    store: ArtifactStore,
+    settings: StorageSettings,
     identity: WorkerIdentity,
     attempt_id: UUID,
     body: ArtifactHandoff,
-    *,
-    now: datetime | None = None,
-) -> tuple[UUID, str]:
-    """Register an output the worker wrote. Repeating the same handoff returns the same artifact.
-
-    ``durable`` is the worker's statement that the object is already in durable storage; only then
-    is the artifact PROMOTED and able to satisfy a dependency. Milestone 6 replaces that statement
-    with promotion and verification by the Artifact Storage Manager.
-    """
-    now = now or utcnow()
-    attempt, task = core.load_attempt(conn, attempt_id)
-    core.require_current(
-        attempt,
-        task,
+) -> UUID:
+    """Promote an output the worker staged. Repeating the same handoff returns the same artifact."""
+    return artifacts.hand_off_output(
+        engine,
+        store,
+        settings,
+        attempt_id=attempt_id,
         worker_id=identity.worker_id,
         generation=body.generation,
-        operation="artifact",
-        states=("RUNNING",),
-    )
-    slots = {s["name"]: s for s in core.task_spec(conn, task).get("outputs", [])}
-    slot = slots.get(body.name)
-    if slot is None or slot["artifact_type"] != body.artifact_type:
-        raise UnprocessableError(
-            f"Output {body.name!r} is not declared with type {body.artifact_type!r}",
-            code="artifact.not_declared",
-            details={"slot": body.name},
-        )
-    existing = conn.execute(
-        select(
-            artifact.c.id,
-            artifact.c.state,
-            artifact.c.sha256,
-            artifact.c.produced_by_attempt_id,
-        ).where(
-            artifact.c.storage_provider == body.storage_provider,
-            artifact.c.object_key == body.object_key,
-        )
-    ).one_or_none()
-    if existing is not None:
-        if existing.produced_by_attempt_id != attempt_id or existing.sha256 != body.sha256:
-            raise ConflictError(
-                "That object key already holds a different artifact",
-                code="artifact.conflict",
-                details={"object_key": body.object_key},
-            )
-        return existing.id, str(existing.state)
-    state = "PROMOTED" if body.durable else "VALIDATED"
-    artifact_id = conn.execute(
-        insert(artifact)
-        .values(
+        output=artifacts.OutputClaim(
+            slot=body.name,
             artifact_type=body.artifact_type,
+            expected=Measured(body.size_bytes, body.sha256),
             media_type=body.media_type,
-            state=state,
-            storage_provider=body.storage_provider,
-            object_key=body.object_key,
-            size_bytes=body.size_bytes,
-            sha256=body.sha256,
-            produced_by_attempt_id=attempt_id,
             provenance=body.provenance,
-            promoted_at=now if body.durable else None,
-        )
-        .returning(artifact.c.id)
-    ).scalar_one()
-    audit.record(
-        conn,
-        actor=core.worker_actor(identity.worker_id),
-        action="artifact.handed_off",
-        entity_type="artifact",
-        entity_id=artifact_id,
-        after={"state": state, "slot": body.name, "attempt_id": str(attempt_id)},
+        ),
     )
-    return artifact_id, state

@@ -2,7 +2,8 @@
 
 Task parameters steer it, so one adapter can act out every case the conformance suite
 needs: ``sleep`` (seconds of simulated work in half-second steps), ``fail`` (a failure
-class), and ``crash``. Each declared output is a small file under the storage directory.
+class), and ``crash``. It stages and verifies every input, and writes one small file for each
+declared output.
 """
 
 from __future__ import annotations
@@ -24,6 +25,7 @@ class EchoAdapter:
         # An echo worker proves no media capability; it still reports real CPU, memory, and storage.
         self._profiler = profiler or Profiler(
             settings.storage_dir,
+            scratch_dir=settings.scratch_dir,
             probe_interval_seconds=settings.probe_interval_seconds,
             media=False,
         )
@@ -57,22 +59,14 @@ class EchoAdapter:
             raise TaskFailureError(
                 "echo.requested_failure", failure_class=str(failure), detail={"asked": True}
             )
+        inputs = [ctx.stage_input(item["name"]) for item in ctx.inputs]
+        seen = "".join(hashlib.sha256(path.read_bytes()).hexdigest() for path in inputs)
         outputs: dict[str, OutputObject] = {}
         for slot in ctx.spec.get("outputs", []):
-            outputs[slot["name"]] = self._write(ctx, slot)
+            outputs[slot["name"]] = self._write(ctx, slot, seen)
         return outputs
 
-    def _write(self, ctx: TaskContext, slot: dict[str, Any]) -> OutputObject:
-        data = f"echo:{ctx.task_id}:{slot['name']}\n".encode()
-        key = f"echo/{ctx.attempt_id}/{slot['name']}"
-        target = self._settings.storage_dir / key
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_bytes(data)
-        return OutputObject(
-            artifact_type=slot["artifact_type"],
-            object_key=key,
-            size_bytes=len(data),
-            sha256=hashlib.sha256(data).hexdigest(),
-            media_type="text/plain",
-            durable=True,
-        )
+    def _write(self, ctx: TaskContext, slot: dict[str, Any], seen: str) -> OutputObject:
+        path = ctx.scratch / f"output-{slot['name']}"
+        path.write_bytes(f"echo:{ctx.task_id}:{slot['name']}:{seen}\n".encode())
+        return OutputObject(artifact_type=slot["artifact_type"], path=path, media_type="text/plain")

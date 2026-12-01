@@ -17,7 +17,6 @@ import pytest
 from alembic import command
 from sqlalchemy import Engine, func, select, text
 
-from ve_contracts.models import ProductionRequestV1
 from ve_orchestrator.definitions import authoring, projection
 from ve_orchestrator.errors import ConflictError, NotFoundError
 from ve_orchestrator.instances import create_instance
@@ -88,9 +87,7 @@ def publish(engine: Engine, wf: UUID) -> UUID:
 
 def start(engine: Engine) -> UUID:
     with engine.begin() as conn:
-        return create_instance(
-            conn, ProductionRequestV1(schema_version=1, workflow_key="race"), actor=OWNER
-        )
+        return create_instance(conn, "race", actor=OWNER)
 
 
 def together[T](pool: ThreadPoolExecutor, *calls: Callable[[], T]) -> list[Future[T]]:
@@ -192,9 +189,7 @@ def test_rollback_and_instance_creation_serialize(engine: Engine, pool: ThreadPo
 
     # Instance first: a rollback requested meanwhile waits; the instance keeps the version it saw.
     with engine.connect() as conn, conn.begin() as tx:
-        second = create_instance(
-            conn, ProductionRequestV1(schema_version=1, workflow_key="race"), actor=OWNER
-        )
+        second = create_instance(conn, "race", actor=OWNER)
 
         def roll_forward() -> bool:
             with engine.begin() as other:

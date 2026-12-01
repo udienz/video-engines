@@ -1,10 +1,11 @@
-# Base image for media workers: FFmpeg with VA-API, plus the worker SDK. Build context is the
-# repository root. A worker adapter package is added on top of this image (Milestone 6).
+# The media worker: FFmpeg with VA-API, the worker SDK, and the media adapters. Build context is
+# the repository root. The default command only probes the host; the worker itself is started
+# with `python -m ve_worker_media`.
 #
 # The image contains no database or broker client, no privileged setup, and no device. An iGPU is
 # granted at run time with a single render node (infrastructure/compose/compose.igpu.yaml), never
 # with --privileged or the whole /dev tree (docs/decisions/mvp-worker-runtime.md).
-#   SERVICE_PACKAGE: uv workspace member to install; ve-worker-sdk gives the probe command only
+#   SERVICE_PACKAGE: uv workspace member to install
 
 ARG PYTHON_IMAGE=python:3.13.18-slim-bookworm
 
@@ -20,7 +21,7 @@ COPY pyproject.toml uv.lock ./
 COPY packages ./packages
 COPY services ./services
 COPY workers ./workers
-ARG SERVICE_PACKAGE=ve-worker-sdk
+ARG SERVICE_PACKAGE=ve-worker-media
 RUN uv sync --locked --no-dev --no-editable --package "${SERVICE_PACKAGE}"
 
 FROM ${PYTHON_IMAGE}
@@ -29,10 +30,13 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends ffmpeg vainfo intel-media-va-driver \
     && rm -rf /var/lib/apt/lists/*
 RUN useradd --system --uid 10001 --no-create-home --shell /usr/sbin/nologin ve \
-    && install -d -o ve /var/lib/video-engines/artifacts
+    && install -d -o ve /var/lib/video-engines/artifacts \
+        /var/lib/video-engines/artifacts/staging /var/lib/video-engines/artifacts/objects \
+        /var/lib/video-engines/scratch
 COPY --from=build /opt/venv /opt/venv
 ENV PATH=/opt/venv/bin:${PATH} \
     PYTHONUNBUFFERED=1 \
-    VE_STORAGE_DIR=/var/lib/video-engines/artifacts
+    VE_STORAGE_DIR=/var/lib/video-engines/artifacts \
+    VE_SCRATCH_DIR=/var/lib/video-engines/scratch
 USER ve
 CMD ["python", "-m", "ve_worker.profile"]

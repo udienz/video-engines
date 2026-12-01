@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "status": "ACCEPTED",
+  "replayed": false,
+  "package_id": "PH-DEMO-001",
+  "package_revision": "1.0",
+  "decision_id": "DEC-1",
+  "intake_id": "00000000-0000-4000-8000-000000000002",
+  "workflow_instance_id": "00000000-0000-4000-8000-000000000003",
+  "errors": [],
+  "warnings": []
+}

@@ -1,6 +1,6 @@
 # Implementation Roadmap
 
-**Status:** Milestone 5 selesai (PR menyusul); Milestone 6 berikutnya  
+**Status:** Milestone 5 selesai; Milestone 6 sebagian (NAS dan backup ditunda)  
 **Last reviewed:** 2026-12-01  
 **Branch reviewed:** `main`
 
@@ -16,7 +16,7 @@ Dokumen ini mencatat posisi implementasi berdasarkan isi repositori yang benar-b
 | 3 | Workflow definition dan instance engine | `DONE` | [M3](https://github.com/udienz/video-engines/milestone/4) |
 | 4 | Orchestrator, dispatch durability, dan recovery | `DONE` | [M4](https://github.com/udienz/video-engines/milestone/5) |
 | 5 | Worker Gateway dan runtime worker | `DONE` | [M5](https://github.com/udienz/video-engines/milestone/6) |
-| 6 | Artifact Storage Manager dan adaptor media | `NOT_STARTED` | [M6](https://github.com/udienz/video-engines/milestone/7) |
+| 6 | Artifact Storage Manager dan adaptor media | `IN_PROGRESS` | [M6](https://github.com/udienz/video-engines/milestone/7) |
 | 7 | Dashboard, QC, approval, dan publishing handoff | `NOT_STARTED` | [M7](https://github.com/udienz/video-engines/milestone/8) |
 | 8 | Validasi end-to-end dan rilis MVP | `NOT_STARTED` | [M8](https://github.com/udienz/video-engines/milestone/9) |
 
@@ -220,6 +220,26 @@ Belum termasuk: menjalankan probe iGPU di hardware pemilik (`make probe-igpu`); 
 Tugas dan kategorinya: [M6 di GitHub](https://github.com/udienz/video-engines/milestone/7).
 
 **Exit criteria:** artefak dapat dibuat, divalidasi, dipromosikan, dibaca lintas-node, dan dipulihkan sesuai prosedur.
+
+Cara kerjanya: [Artifact Storage](architecture/artifact-storage.md), [Editorial Intake](architecture/editorial-intake.md), [adaptor media](../workers/media/README.md).
+
+Yang dikerjakan (issue #40, #41, #71, #83, dan sebagian #39):
+
+- Kami memutuskan membangun penyimpanan di sebuah direktori dulu: NAS, protokolnya, dan tata letaknya belum dipilih. Backup (#42) ditunda. Catatan desain intake dan kodenya masuk dalam satu pull request.
+- Paket `ve_artifacts` (adaptor filesystem) dan Artifact Storage Manager: staging per attempt, promosi dengan salinan yang di-hash, penanda store untuk mount yang hilang, pemulihan berkala, dan pemeriksaan readiness.
+- Handoff artefak Worker Gateway diganti: worker tidak lagi memilih object key atau menyatakan `durable`. Hasil task hanya boleh menyebut artefak yang diserahkan attempt itu.
+- Adaptor transcode FFmpeg (`media.transcode`) dan worker media.
+- Intake editorial: kredensial layanan, pendaftaran aset, kontrak `intake-request` dan `intake-result` v1 dengan salinan skema editorial yang dipin, dan penerimaan idempoten. Kontrak `production-request` dihapus.
+- Token bot Telegram dipasang ke Orchestrator bila berkasnya ada.
+- Migrasi `0005` (`artifact.output_slot`, `submitter_credential`, `intake_record`).
+
+Bukti CI: [run 46614314997](https://github.com/udienz/video-engines/actions/runs/46614314997) pada commit `a916dd5`, semua job sukses. `lint, types, tests`: ruff, mypy, `docs-check`, migrasi `0001` sampai `0005`, 396 tes unit dan kontrak serta 223 tes integrasi lolos tanpa yang dilewati. `build images and boot dev topology`: image dari Dockerfile asli sehat, `make smoke` lewat artifact store `SUCCEEDED`, worker FFmpeg sehat, worker tidak bisa menulis ke `objects`, aset terdaftar lewat API dengan token submitter, dan token Telegram terbaca Orchestrator saat berkasnya ada.
+
+Tinjauan sebelum merge menemukan satu cacat: empat unggahan serentak dengan isi yang sama membuat empat artefak. Tesnya gagal dulu (empat jawaban 201), lalu lolos setelah kunci advisory dipegang sampai promosi selesai.
+
+Bukti lokal (2026-12-01, VM pengembangan): `ruff`, `mypy` (94 file sumber), dan `docs-check` lolos; migrasi `0001` sampai `0005` dari database kosong lalu `migrate check` tanpa selisih; 599 tes lolos terhadap PostgreSQL 16, Redis 7.4, dan FFmpeg 7.1.5. Dua berkas tes yang menarik image Docker (secret mode strict dan ingress) dan topologi Compose tidak dijalankan di mesin ini, hanya di CI. Angka 599 dihitung sebelum perbaikan unggahan serentak; sesudahnya tes intake dan artefak (53) dijalankan ulang dan lolos. Uji mutasi: 15 pemeriksaan keamanan baru (penolakan tautan dan pipa di staging, penanda store, hash promosi, fencing kedua, kepemilikan keluaran, binding keputusan, konflik revisi, integritas aset, hash unggahan, token dicabut, daftar demuxer) masing-masing dihapus sekali dan tesnya gagal.
+
+Belum termasuk: NAS sungguhan (#39), backup dan uji restore (#42), task yang membaca aset paket (#84), pengiriman paket dari `video-editorial`, dan notifikasi Telegram pertama di host (butuh token dan chat ID). Bagian "dipulihkan sesuai prosedur" dari exit criteria belum terpenuhi.
 
 ### Milestone 7: Dashboard, QC, approval, and publishing handoff
 
