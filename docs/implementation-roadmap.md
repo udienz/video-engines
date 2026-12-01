@@ -1,6 +1,6 @@
 # Implementation Roadmap
 
-**Status:** Milestone 4 sedang dikerjakan (branch `m4-orchestrator-recovery`)  
+**Status:** Milestone 4 selesai (PR #74); Milestone 5 berikutnya  
 **Last reviewed:** 2026-12-01  
 **Branch reviewed:** `main`
 
@@ -14,7 +14,7 @@ Dokumen ini mencatat posisi implementasi berdasarkan isi repositori yang benar-b
 | 1 | Fondasi proyek dan developer experience | `DONE` | [M1](https://github.com/udienz/video-engines/milestone/2) |
 | 2 | Database dan kontrak data durable | `DONE` | [M2](https://github.com/udienz/video-engines/milestone/3) |
 | 3 | Workflow definition dan instance engine | `DONE` | [M3](https://github.com/udienz/video-engines/milestone/4) |
-| 4 | Orchestrator, dispatch durability, dan recovery | `IN_PROGRESS` | [M4](https://github.com/udienz/video-engines/milestone/5) |
+| 4 | Orchestrator, dispatch durability, dan recovery | `DONE` | [M4](https://github.com/udienz/video-engines/milestone/5) |
 | 5 | Worker Gateway dan runtime worker | `NOT_STARTED` | [M5](https://github.com/udienz/video-engines/milestone/6) |
 | 6 | Artifact Storage Manager dan adaptor media | `NOT_STARTED` | [M6](https://github.com/udienz/video-engines/milestone/7) |
 | 7 | Dashboard, QC, approval, dan publishing handoff | `NOT_STARTED` | [M7](https://github.com/udienz/video-engines/milestone/8) |
@@ -173,6 +173,8 @@ Yang dikerjakan (issue #27 sampai #32, #69, #70):
 - Migrasi `0003` (tabel `notification`).
 
 Kekurangan M3 yang ditutup di sini: evaluasi dependensi (membuka task berikutnya setelah predecessor sukses) dan pembatalan workflow ke semua task.
+
+Bukti CI: [run 46572242632](https://github.com/udienz/video-engines/actions/runs/46572242632) pada commit `0a48452`, kedua job sukses. `lint, types, tests`: ruff bersih, mypy 53 file tanpa masalah, `docs-check` lolos, 280 tes unit dan kontrak lolos, migrasi `0001` sampai `0003` dari database kosong lalu `migrate check` tanpa selisih, 99 tes integrasi lolos. `build images and boot dev topology`: image dari Dockerfile asli, kelima layanan sehat.
 
 Bukti lokal (2026-12-01, sesi cloud):
 
