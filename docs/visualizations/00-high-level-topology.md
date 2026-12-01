@@ -6,70 +6,7 @@ Diagram ini adalah peta arsitektur target MVP dengan status implementasi per 1 D
 
 ## Diagram utama
 
-```mermaid
-flowchart LR
-  subgraph SOURCES["Sumber dan pengguna"]
-    EDIT["Video Editorial<br/>paket deliverable"]
-    USER["Pemilik / browser"]
-  end
-
-  subgraph ACCESS["Akses dan identitas"]
-    EDGE["Caddy HTTPS"]
-    REMOTE["Cloudflare Access<br/>+ Tunnel"]
-    AUTH["authentik OIDC"]
-  end
-
-  subgraph CONTROL["Control Plane · mengatur pekerjaan"]
-    UI["Dashboard<br/>target M7"]
-    API["API<br/>fondasi tersedia"]
-    WF["Workflow Engine"]
-    ORCH["Orchestrator"]
-    DB[("PostgreSQL<br/>status dan metadata")]
-    QUEUE[("Redis / Dramatiq<br/>sinyal dispatch")]
-  end
-
-  subgraph EXEC["Execution Plane · menjalankan pekerjaan"]
-    AGENT["Dispatch Agent<br/>per execution node"]
-    GATE["Worker Gateway"]
-    WORKER["Worker adapters<br/>AI · media · QC · publishing"]
-  end
-
-  subgraph DATA["Artefak dan penyimpanan"]
-    LOCAL["SSD node<br/>workspace sementara"]
-    NAS[("NAS<br/>artefak durable")]
-    BACKUP[("Google Drive<br/>backup off-site")]
-  end
-
-  EDIT -. "intake deliverable · target M7" .-> API
-  USER --> EDGE
-  USER -. "akses remote" .-> REMOTE
-  REMOTE -.-> EDGE
-  EDGE --> UI
-  EDGE --> API
-  API <--> AUTH
-  UI --> API
-  API --> WF
-  WF <--> DB
-  ORCH <--> DB
-  ORCH --> QUEUE
-  QUEUE --> AGENT
-  AGENT --> WORKER
-  WORKER <--> GATE
-  GATE <--> API
-  WORKER <--> LOCAL
-  WORKER -. "promosi melalui Storage Manager · M6" .-> NAS
-  NAS -. "backup terjadwal" .-> BACKUP
-
-  classDef done fill:#d9f2df,stroke:#238636,color:#163b22
-  classDef partial fill:#dbeafe,stroke:#2563eb,color:#17365d
-  classDef planned fill:#fff1cc,stroke:#b78103,color:#5a4100,stroke-dasharray: 5 4
-  classDef external fill:#e8edf3,stroke:#64748b,color:#263445
-
-  class EDGE,AUTH,WF,ORCH,DB,QUEUE,AGENT,GATE done
-  class API partial
-  class UI,WORKER,LOCAL,NAS planned
-  class EDIT,USER,REMOTE,BACKUP external
-```
+![Topologi tingkat tinggi Video Engines](00-high-level-topology.png)
 
 ## Cara membaca
 

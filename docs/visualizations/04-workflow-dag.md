@@ -4,30 +4,7 @@
 
 ## Diagram contoh
 
-```mermaid
-flowchart TD
-  IN["Input tersedia<br/>dari package / artifact refs"]
-  PREP["Persiapan aset"]
-  TTS["Generate voice"]
-  VIS["Generate / siapkan visual"]
-  CAP["Siapkan caption"]
-  RENDER["Render video"]
-  QC["Quality checks"]
-  APPROVAL["Persetujuan manusia"]
-  PUBLISH["Publikasi"]
-
-  IN --> PREP
-  PREP --> TTS
-  PREP --> VIS
-  PREP --> CAP
-  TTS --> RENDER
-  VIS --> RENDER
-  CAP --> RENDER
-  RENDER --> QC --> APPROVAL --> PUBLISH
-
-  classDef example fill:#e8edf3,stroke:#64748b,color:#263445
-  class IN,PREP,TTS,VIS,CAP,RENDER,QC,APPROVAL,PUBLISH example
-```
+![Workflow DAG Video Engines](04-workflow-dag.png)
 
 > Contoh ini ilustratif untuk menjelaskan DAG, bukan workflow produksi baku atau daftar task type yang sudah terdaftar. Registry baru memiliki `test.echo` khusus tes; task type produksi datang bersama worker di M5.
 

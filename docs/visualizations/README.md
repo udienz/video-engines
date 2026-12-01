@@ -4,7 +4,7 @@ Kumpulan diagram untuk memahami arsitektur, komponen, alur produksi, workflow, l
 
 ## Cara membaca
 
-Diagram menggunakan Mermaid agar sumbernya dapat ditinjau melalui Git dan dirender langsung oleh GitHub. Diagram menjelaskan hubungan logis; diagram deployment menjelaskan penempatan dan jalur jaringan. Keduanya tidak boleh dianggap sebagai bukti bahwa seluruh komponen sudah berjalan.
+Diagram disimpan sebagai gambar PNG agar tampil konsisten di GitHub dan pembaca dokumentasi lainnya. Setiap gambar memiliki halaman Markdown pendamping yang memuat penjelasan, status implementasi, batas arsitektur, dan sumber rujukan. Diagram menjelaskan hubungan logis; diagram deployment menjelaskan penempatan dan jalur jaringan. Gambar tidak boleh dianggap sebagai bukti bahwa seluruh komponen sudah berjalan.
 
 ## Status implementasi
 

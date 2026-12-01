@@ -6,41 +6,7 @@
 
 ## Diagram
 
-```mermaid
-flowchart TD
-  A["Video Editorial<br/>topik · riset · naskah · storyboard"]
-  B["Deliverable Package<br/>package_id + revision"]
-  C["Editorial handoff decision<br/>AUTO_ACCEPT / HOLD / REJECT"]
-  D{"Intake API<br/>kontrak · revisi · aset · idempotensi"}
-  E["Buat job operasional"]
-  F["Workflow Engine<br/>pilih versi aktif · validasi DAG"]
-  G["Workflow Instance<br/>terpaku pada versi"]
-  H["Orchestrator<br/>task siap · dependency · eligibility"]
-  I["Pilih worker kompatibel<br/>capability · health · resource"]
-  J["Dispatch outbox ke Dramatiq / Redis"]
-  K["Dispatch Agent per node"]
-  L["Worker claim via Worker Gateway"]
-  M["Eksekusi adapter<br/>AI · TTS · media · render"]
-  N["Validasi output + checksum"]
-  O["Artifact Storage Manager<br/>promosi ke NAS"]
-  P["QC<br/>hasil terkait artifact + versi pemeriksa"]
-  Q{"Persetujuan produksi<br/>oleh manusia"}
-  R["Publishing adapter"]
-  S["Status publikasi + artifact final"]
-
-  A --> B --> C --> D
-  D -->|"valid"| E
-  D -->|"invalid / HOLD / REJECT"| X["Tolak atau tahan intake<br/>alasan terstruktur"]
-  E --> F --> G --> H --> I --> J --> K --> L --> M --> N --> O --> P --> Q
-  Q -->|"disetujui"| R --> S
-  Q -->|"ditolak / perlu koreksi"| Y["HOLD / revisi / pemeriksaan"]
-  Y -. "tindakan pemilik" .-> H
-
-  classDef implemented fill:#d9f2df,stroke:#238636,color:#163b22
-  classDef planned fill:#fff1cc,stroke:#b78103,color:#5a4100,stroke-dasharray: 5 4
-  class A,B,C,D,E,I,K,L,M,N,O,P,Q,R,S,X,Y planned
-  class F,G,H,J implemented
-```
+![Pipeline produksi Video Engines](03-production-pipeline.png)
 
 ## Gerbang yang tidak boleh dilewati
 
