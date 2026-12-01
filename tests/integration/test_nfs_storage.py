@@ -26,6 +26,7 @@ def nfs_client(
     store = FilesystemStore(root)
     store.initialize()
     monkeypatch.setenv("VE_DATABASE_URL", fresh_database_url)
+    monkeypatch.setenv("VE_STORAGE_DIR", str(root))
     with TestClient(create_app(WorkerGatewaySettings())) as client:
         yield client
 

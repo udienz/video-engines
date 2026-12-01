@@ -73,9 +73,10 @@ def test_restic_restore_matches_promoted_artifact_hashes(
     subprocess.run(["infrastructure/backup/backup.sh"], check=True, env=env)
     result = subprocess.run(
         ["infrastructure/backup/verify-restore.sh"],
-        check=True,
+        check=False,
         capture_output=True,
         text=True,
         env=env,
     )
+    assert result.returncode == 0, f"{result.stdout}\n{result.stderr}"
     assert "Restore verified: 1 promoted artifact(s)" in result.stdout
