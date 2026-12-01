@@ -17,8 +17,38 @@ env:
   PYTHON_VERSION: "3.13"
 
 jobs:
+  # Documentation-only changes (see scripts/ci_changes.py) skip the heavy jobs below.
+  # The skip is a job-level condition, not a workflow path filter: a skipped job reports
+  # success, so a required check would not wait forever for a run that never starts.
+  changes:
+    name: what changed
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      full: ${{ steps.classify.outputs.full }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: classify
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: python3 scripts/ci_changes.py --base "$BASE" --head "$HEAD" >> "$GITHUB_OUTPUT"
+
+  docs:
+    name: documentation check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Links, anchors, orphans, archive
+        run: python3 scripts/check_docs.py
+
   checks:
     name: lint, types, tests
+    needs: changes
+    if: needs.changes.outputs.full == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     services:
@@ -52,8 +82,6 @@ jobs:
         run: make lint
       - name: Type check
         run: make typecheck
-      - name: Documentation check
-        run: make docs-check
       - name: Unit and contract tests
         run: make test
       - name: Database migrations build a clean database without drift
@@ -68,6 +96,8 @@ jobs:
 
   compose:
     name: build images and boot dev topology
+    needs: changes
+    if: needs.changes.outputs.full == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
