@@ -4,72 +4,7 @@
 
 ## Diagram
 
-```mermaid
-flowchart LR
-  subgraph EXT["Sistem eksternal"]
-    EDIT["Video Editorial<br/>Deliverable Package"]
-    AUTH["authentik OIDC<br/>udienz/auth"]
-    CF["Cloudflare Access<br/>jalur remote"]
-    DRIVE["Google Drive<br/>backup off-site"]
-  end
-
-  subgraph CP["Control Plane"]
-    DASH["Dashboard<br/><i>target M7</i>"]
-    CADDY["Caddy HTTPS ingress"]
-    API["API"]
-    ORCH["Orchestrator"]
-    WF["Workflow Engine<br/>definisi & instance"]
-    NODE["Node Manager<br/><i>target M5</i>"]
-    PG[("PostgreSQL<br/>sumber kebenaran")]
-    OUTBOX["Dispatch outbox<br/>relay"]
-    REDIS[("Redis<br/>broker Dramatiq")]
-  end
-
-  subgraph EP["Execution Plane"]
-    AGENT["Dispatch Agent<br/>satu per node"]
-    GATE["Worker Gateway"]
-    subgraph ADAPTERS["Worker adapters"]
-      AI["AI workers"]
-      MEDIA["Media workers<br/>Remotion / FFmpeg / TTS"]
-      QC["Quality workers"]
-      PUB["Publishing workers"]
-    end
-  end
-
-  subgraph STORAGE["Penyimpanan"]
-    NAS[("NAS<br/>artefak durable")]
-    SSD["SSD lokal<br/>workspace / cache / scratch"]
-  end
-
-  EDIT -. "paket + keputusan handoff" .-> API
-  AUTH -. "OIDC login" .-> API
-  CF -. "gerbang remote" .-> CADDY
-  CADDY --> API
-  CADDY -. "dashboard saat M7" .-> DASH
-  API --> ORCH
-  ORCH --> WF
-  ORCH <--> PG
-  WF <--> PG
-  ORCH --> OUTBOX
-  OUTBOX --> REDIS
-  REDIS --> AGENT
-  AGENT -->|"wake-up lokal"| ADAPTERS
-  ADAPTERS <-->|"claim / heartbeat / hasil"| GATE
-  GATE <--> API
-  NODE <--> PG
-  ADAPTERS <--> SSD
-  ADAPTERS -->|"promosi artefak tervalidasi"| NAS
-  NAS -. "backup terjadwal" .-> DRIVE
-
-  classDef done fill:#d9f2df,stroke:#238636,color:#163b22
-  classDef partial fill:#dbeafe,stroke:#2563eb,color:#17365d
-  classDef planned fill:#fff1cc,stroke:#b78103,color:#5a4100,stroke-dasharray: 5 4
-  classDef external fill:#e8edf3,stroke:#64748b,color:#263445
-  class WF,PG,ORCH,OUTBOX,REDIS done
-  class API,GATE partial
-  class DASH,NODE,AGENT,AI,MEDIA,QC,PUB,NAS,SSD,CADDY planned
-  class EDIT,AUTH,CF,DRIVE external
-```
+![Topologi sistem Video Engines](01-system-topology.png)
 
 ## Cara membaca
 

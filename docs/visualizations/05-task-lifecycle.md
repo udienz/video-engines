@@ -6,36 +6,7 @@
 
 Diagram ini sama dengan tabel transisi di kode (`TRANSITIONS` di `services/orchestrator/src/ve_orchestrator/execution/states.py`). Hanya `transition_task` yang boleh menulis `task_instance.state`.
 
-```mermaid
-stateDiagram-v2
-  [*] --> PENDING
-  [*] --> READY: tanpa predecessor
-  PENDING --> READY: semua dependency terpenuhi
-  READY --> DISPATCHED: dispatch intent dibuat
-  READY --> HOLD: tidak bisa didispatch
-  DISPATCHED --> CLAIMED: worker claim tervalidasi
-  DISPATCHED --> READY: tidak ada yang claim sebelum batas waktu
-  CLAIMED --> RUNNING: eksekusi dimulai
-  CLAIMED --> RETRY_WAIT: gagal sementara
-  CLAIMED --> HOLD: perlu keputusan manusia
-  RUNNING --> SUCCEEDED: output tervalidasi dan durable
-  RUNNING --> RETRY_WAIT: gagal sementara
-  RUNNING --> HOLD: fatal, tidak dikenal, retry habis, atau timeout
-  RETRY_WAIT --> READY: backoff selesai
-  HOLD --> READY: pemilik memilih retry
-  PENDING --> CANCELLED: dibatalkan
-  READY --> CANCELLED: dibatalkan
-  DISPATCHED --> CANCELLED: dibatalkan sebelum claim
-  RETRY_WAIT --> CANCELLED: dibatalkan
-  HOLD --> CANCELLED: dibatalkan
-  CLAIMED --> CANCEL_REQUESTED: pembatalan diminta
-  RUNNING --> CANCEL_REQUESTED: pembatalan diminta
-  CANCEL_REQUESTED --> CANCELLED: penghentian terkonfirmasi
-  CANCEL_REQUESTED --> HOLD: berhenti karena timeout
-  CANCEL_REQUESTED --> SUCCEEDED: worker selesai sebelum melihat pembatalan
-  SUCCEEDED --> [*]
-  CANCELLED --> [*]
-```
+![Lifecycle task Video Engines](05-task-lifecycle.png)
 
 `FAILED` ada di skema tetapi belum punya transisi masuk. Keputusan yang diterima mengirim semua hasil yang tidak bisa dipulihkan (fatal, tidak dikenal, retry habis, timeout) ke `HOLD` untuk ditangani pemilik, dan belum ada keputusan yang menyebut kapan task menjadi `FAILED`. `BLOCKED` bukan status task: workflow yang tidak bisa maju karena predecessor dibatalkan atau ditahan diturunkan menjadi `BLOCKED` di level workflow.
 
