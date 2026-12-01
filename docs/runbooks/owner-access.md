@@ -6,7 +6,7 @@ This runbook configures the two separate authentik clients required by [MVP Iden
 
 Create two **confidential OIDC clients** at the existing `auth.udienz.web.id` authentik instance and use the existing Google source as the upstream sign-in method.
 
-1. **Video Engines API**: enable Authorization Code, require PKCE with `S256`, and register both exact callback URIs: `VE_OIDC_REDIRECT_URI` for the public dashboard host and `VE_OIDC_LAN_REDIRECT_URI` for the internal LAN host. Both end in `/v1/owner/callback`. Use only the `openid` scope. Authenticate the token exchange with HTTP Basic. Store the client ID and secret in the API's secret store.
+1. **Video Engines API**: enable Authorization Code, require PKCE with `S256`, and register both exact callback URIs: `VE_OIDC_REDIRECT_URI` for the public dashboard host and `VE_OIDC_LAN_REDIRECT_URI` for the internal LAN host. Both end in `/api/v1/owner/callback`; Caddy removes the `/api` prefix before forwarding to the API. Use only the `openid` scope. Authenticate the token exchange with HTTP Basic. Store the client ID and secret in the API's secret store.
 2. **Cloudflare Access**: configure Cloudflare Zero Trust to use the same authentik issuer as a separate OIDC identity provider. Register the exact callback URI shown by the Cloudflare dashboard. Store this second client secret only in Cloudflare.
 
 The API owner allowlist is the authentik user's stable `sub`, never the email address. Obtain it from a verified ID token or the authentik user record, confirm the value belongs to the intended operator, then set `VE_OWNER_SUBJECT`. No real subject or credential belongs in this repository.
@@ -35,7 +35,7 @@ In Compose, keep the client secret in the external file `oidc_client_secret` und
 
 1. Confirm that both clients have distinct IDs and secrets and the exact callback URI is registered. Confirm the expected owner `sub` independently.
 2. Start the API with all environment values above and the current schema. Confirm incomplete configuration causes startup failure.
-3. From a trusted LAN browser, open `/v1/owner/login`, complete authentik sign-in, and confirm the dashboard session works. Repeat from outside the LAN through Cloudflare Access and confirm Access and application login both succeed.
-4. Confirm an unauthenticated request to `/v1/owner/workflows` is rejected, a wrong-sub account cannot create a session, and a request to the origin from the public Internet cannot bypass Access.
+3. From a trusted LAN browser, open `https://<lan-host>:8443/api/v1/owner/login`, complete authentik sign-in, and confirm the callback redirects to `/api/v1/owner/session`. Repeat from outside the LAN through Cloudflare Access at `https://<public-host>/api/v1/owner/login` and confirm Access and application login both succeed. Do not use `/`: Caddy does not route the root path.
+4. Confirm an unauthenticated `POST /api/v1/owner/workflows` with a valid JSON body is rejected with 401. The collection has no GET endpoint, so `GET /api/v1/owner/workflows` returns 405 before authentication is checked. Also confirm a wrong-sub account cannot create a session and a request to the origin from the public Internet cannot bypass Access.
 
 The LAN and remote sign-ins, both Authentik client registrations, the production owner `sub`, firewall/Tunnel routing, and public-origin bypass check are host-only evidence. They are not proven by CI and do not close issue #44 until recorded after deployment.

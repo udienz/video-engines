@@ -1,6 +1,9 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
+from datetime import UTC, datetime
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -16,12 +19,21 @@ from ve_api.owner_auth import (
 from ve_api.routes import router
 
 
-def _request(*, owner_subject="owner-subject", host="lan.internal", headers=(), cookies=None):
+def _request(
+    *,
+    owner_subject="owner-subject",
+    host="lan.internal",
+    headers=(),
+    cookies=None,
+    method="GET",
+    scheme="https",
+):
     app = SimpleNamespace(
         state=SimpleNamespace(
             settings=SimpleNamespace(
                 owner_subject=owner_subject,
                 owner_public_origin="https://video.example",
+                oidc_lan_redirect_uri="https://lan.internal:8443/api/v1/owner/callback",
                 cloudflare_access_issuer="https://team.cloudflareaccess.com",
                 cloudflare_access_audience="access-app",
             ),
@@ -36,8 +48,8 @@ def _request(*, owner_subject="owner-subject", host="lan.internal", headers=(), 
         "type": "http",
         "asgi": {"version": "3.0"},
         "http_version": "1.1",
-        "method": "GET",
-        "scheme": "https",
+        "method": method,
+        "scheme": scheme,
         "path": "/v1/owner/session",
         "raw_path": b"/v1/owner/session",
         "query_string": b"",
@@ -48,6 +60,35 @@ def _request(*, owner_subject="owner-subject", host="lan.internal", headers=(), 
         "app": app,
     }
     return Request(scope)
+
+
+class _SessionConnection:
+    def __init__(self, subject: str = "owner-subject", csrf: str = "csrf-token") -> None:
+        self.subject = subject
+        self.csrf = csrf
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        return None
+
+    def execute(self, *_):
+        return SimpleNamespace(
+            one_or_none=lambda: SimpleNamespace(
+                subject=self.subject,
+                csrf_sha256=hashlib.sha256(self.csrf.encode()).hexdigest(),
+                expires_at=datetime.now(UTC),
+            )
+        )
+
+
+class _SessionEngine:
+    def __init__(self, subject: str = "owner-subject", csrf: str = "csrf-token") -> None:
+        self.connection = _SessionConnection(subject, csrf)
+
+    def connect(self):
+        return self.connection
 
 
 def _dependency_calls(dependant):
@@ -89,15 +130,136 @@ def test_owner_routes_reject_missing_session():
     assert exc.value.code == "auth.unauthorized"
 
 
-def test_public_origin_requires_configured_cloudflare_assertion():
-    request = _request(host="video.example")
+def test_remote_listener_requires_configured_cloudflare_assertion():
+    request = _request(host="ingress", headers=[(b"x-ve-remote-access", b"required")])
+    request.cookies["ve_owner_session"] = "session-token"
+    request.app.state.engine = _SessionEngine()
     with pytest.raises(OwnerAuthError, match="Cloudflare Access assertion is required"):
         current_owner(request)
 
 
-def test_public_origin_rejects_assertion_when_access_validation_is_unconfigured():
-    request = _request(host="video.example", headers=[(b"cf-access-jwt-assertion", b"bad")])
+def test_remote_listener_rejects_assertion_when_access_validation_is_unconfigured():
+    request = _request(
+        host="ingress",
+        headers=[
+            (b"x-ve-remote-access", b"required"),
+            (b"cf-access-jwt-assertion", b"bad"),
+        ],
+    )
+    request.cookies["ve_owner_session"] = "session-token"
+    request.app.state.engine = _SessionEngine()
     request.app.state.settings.cloudflare_access_issuer = None
     request.app.state.settings.cloudflare_access_audience = None
     with pytest.raises(OwnerAuthError, match="Cloudflare Access assertion is required"):
         current_owner(request)
+
+
+@pytest.mark.parametrize("host", ["video.example.", "ingress"])
+def test_remote_listener_requires_access_independent_of_host(host: str) -> None:
+    request = _request(
+        host=host,
+        headers=[(b"x-ve-remote-access", b"required")],
+        cookies={"ve_owner_session": "session-token"},
+    )
+    request.app.state.engine = _SessionEngine()
+
+    with pytest.raises(OwnerAuthError, match="Cloudflare Access assertion is required"):
+        current_owner(request)
+
+
+def test_lan_write_accepts_configured_https_origin_behind_http_proxy() -> None:
+    csrf = "csrf-token"
+    request = _request(
+        host="lan.internal:8443",
+        headers=[(b"origin", b"https://lan.internal:8443")],
+        cookies={"ve_owner_session": "session-token"},
+        method="POST",
+        scheme="http",
+    )
+    request.app.state.engine = _SessionEngine(csrf=csrf)
+
+    owner = current_owner(request, origin="https://lan.internal:8443", x_csrf_token=csrf)
+
+    assert owner.subject == "owner-subject"
+
+
+@pytest.mark.parametrize(
+    ("origin", "csrf"),
+    [
+        (None, "csrf-token"),
+        ("https://attacker.example", "csrf-token"),
+        ("https://lan.internal:8443", None),
+        ("https://lan.internal:8443", "wrong"),
+    ],
+)
+def test_owner_write_rejects_missing_or_wrong_origin_and_csrf(origin: str | None, csrf: str | None):
+    request = _request(
+        host="lan.internal:8443",
+        cookies={"ve_owner_session": "session-token"},
+        method="POST",
+        scheme="http",
+    )
+    request.app.state.engine = _SessionEngine()
+
+    with pytest.raises(OwnerAuthError):
+        current_owner(request, origin=origin, x_csrf_token=csrf)
+
+
+def test_access_jwks_is_not_downloaded_without_an_owner_session(monkeypatch) -> None:
+    calls = 0
+
+    def fake_get(*_args, **_kwargs):
+        nonlocal calls
+        calls += 1
+        return SimpleNamespace(raise_for_status=lambda: None, json=lambda: {"keys": []})
+
+    monkeypatch.setattr("ve_api.owner_auth.httpx.get", fake_get)
+    monkeypatch.setattr("ve_api.owner_auth.verify_access_assertion", lambda *_: None)
+    request = _request(
+        host="ingress",
+        headers=[
+            (b"x-ve-remote-access", b"required"),
+            (b"cf-access-jwt-assertion", b"signed-token"),
+        ],
+    )
+
+    with pytest.raises(OwnerAuthError, match="Owner session is required"):
+        current_owner(request, cf_access_jwt_assertion="signed-token")
+
+    assert calls == 0
+
+
+def test_access_jwks_is_cached_for_authenticated_requests(monkeypatch) -> None:
+    calls = 0
+
+    def fake_get(*_args, **_kwargs):
+        nonlocal calls
+        calls += 1
+        return SimpleNamespace(raise_for_status=lambda: None, json=lambda: {"keys": []})
+
+    monkeypatch.setattr("ve_api.owner_auth.httpx.get", fake_get)
+    monkeypatch.setattr("ve_api.owner_auth.verify_access_assertion", lambda *_: None)
+    request = _request(
+        host="ingress",
+        headers=[
+            (b"x-ve-remote-access", b"required"),
+            (b"cf-access-jwt-assertion", b"signed-token"),
+        ],
+        cookies={"ve_owner_session": "session-token"},
+    )
+    request.app.state.engine = _SessionEngine()
+
+    current_owner(request, cf_access_jwt_assertion="signed-token")
+    current_owner(request, cf_access_jwt_assertion="signed-token")
+
+    assert calls == 1
+
+
+def test_owner_access_runbook_uses_ingress_routes_and_a_protected_write_probe() -> None:
+    runbook = Path(__file__).resolve().parents[2] / "docs/runbooks/owner-access.md"
+    text = runbook.read_text()
+
+    assert "/api/v1/owner/login" in text
+    assert "/api/v1/owner/session" in text
+    assert "POST /api/v1/owner/workflows" in text
+    assert "GET /v1/owner/workflows" not in text

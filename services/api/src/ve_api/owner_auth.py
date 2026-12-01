@@ -4,10 +4,13 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import ipaddress
 import secrets
+import threading
+import time
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import Annotated, Any
+from typing import Annotated, Any, cast
 from urllib.parse import urlsplit
 
 import httpx
@@ -53,7 +56,13 @@ def _settings(request: Request) -> ApiSettings:
 
 
 def _rate_limit(request: Request, name: str, limit: int) -> None:
-    ip = request.client.host if request.client else "unknown"
+    forwarded_ip = request.headers.get("x-ve-client-ip")
+    try:
+        ip = ipaddress.ip_address(forwarded_ip).compressed if forwarded_ip else None
+    except ValueError:
+        ip = None
+    if ip is None:
+        ip = request.client.host if request.client else "unknown"
     bucket = _sha(f"{name}:{ip}")
     now = datetime.now(UTC).replace(second=0, microsecond=0)
     with request.app.state.engine.begin() as conn:
@@ -74,6 +83,49 @@ def _rate_limit(request: Request, name: str, limit: int) -> None:
         )
     if row > limit:
         raise OwnerRateLimitedError("Too many authentication attempts")
+
+
+def _is_remote(request: Request) -> bool:
+    return request.headers.get("x-ve-remote-access", "").lower() == "required"
+
+
+def _cloudflare_jwks(request: Request, issuer: str) -> dict[str, Any]:
+    url = issuer.rstrip("/") + "/cdn-cgi/access/certs"
+    cache = getattr(request.app.state, "owner_access_jwks_cache", None)
+    if cache is None:
+        cache = {}
+        request.app.state.owner_access_jwks_cache = cache
+    lock = getattr(request.app.state, "owner_access_jwks_lock", None)
+    if lock is None:
+        lock = threading.Lock()
+        request.app.state.owner_access_jwks_lock = lock
+    with lock:
+        now = time.monotonic()
+        cached = cache.get(url)
+        if cached is not None and cached[0] > now:
+            return cast(dict[str, Any], cached[1])
+        response = httpx.get(url, timeout=5)
+        response.raise_for_status()
+        keys = cast(dict[str, Any], response.json())
+        if not isinstance(keys, dict) or not isinstance(keys.get("keys"), list):
+            raise ValueError("Cloudflare JWKS response is invalid")
+        cache[url] = (now + 300, keys)
+        return keys
+
+
+def _require_remote_access(
+    request: Request, settings: ApiSettings, assertion: str | None = None
+) -> None:
+    if not _is_remote(request):
+        return
+    assertion = assertion or request.headers.get("cf-access-jwt-assertion")
+    issuer, audience = settings.cloudflare_access_issuer, settings.cloudflare_access_audience
+    if not assertion or not issuer or not audience:
+        raise OwnerAuthError("A configured Cloudflare Access assertion is required")
+    try:
+        verify_access_assertion(assertion, _cloudflare_jwks(request, issuer), issuer, audience)
+    except (httpx.HTTPError, ValueError, KeyError, OwnerAuthError):
+        raise OwnerAuthError("Cloudflare Access assertion is invalid") from None
 
 
 async def _oidc(settings: ApiSettings) -> tuple[dict[str, Any], dict[str, Any]]:
@@ -149,16 +201,13 @@ def verify_access_assertion(token: str, jwks: dict[str, Any], issuer: str, audie
 
 async def login(request: Request) -> RedirectResponse:
     settings = _settings(request)
+    _require_remote_access(request, settings)
     _rate_limit(request, "login", 10)
     metadata, _ = await _oidc(settings)
     state, nonce = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
     verifier = _b64(secrets.token_bytes(32)) + _b64(secrets.token_bytes(16))
-    request_host = urlsplit(f"//{request.headers.get('host', '')}").hostname
-    public_host = urlsplit(settings.owner_public_origin).hostname
     redirect_uri = (
-        settings.oidc_redirect_uri
-        if request_host == public_host
-        else settings.oidc_lan_redirect_uri
+        settings.oidc_redirect_uri if _is_remote(request) else settings.oidc_lan_redirect_uri
     )
     if redirect_uri is None:
         raise OwnerAuthUnavailableError("Owner callback URI is not configured")
@@ -187,17 +236,31 @@ async def login(request: Request) -> RedirectResponse:
         "code_challenge": challenge,
         "code_challenge_method": "S256",
     }
-    return RedirectResponse(
+    response = RedirectResponse(
         str(httpx.URL(metadata["authorization_endpoint"]).copy_merge_params(params)),
         status_code=302,
     )
+    response.set_cookie(
+        "ve_owner_login_state",
+        state,
+        max_age=600,
+        httponly=True,
+        secure=True,
+        samesite="lax",
+        path="/",
+    )
+    return response
 
 
 async def callback(request: Request, code: str, state: str) -> RedirectResponse:
     settings = _settings(request)
+    _require_remote_access(request, settings)
     _rate_limit(request, "callback", 20)
     if not code or not state:
         raise OwnerAuthError("Missing authorization response")
+    browser_state = request.cookies.get("ve_owner_login_state")
+    if not browser_state or not secrets.compare_digest(browser_state, state):
+        raise OwnerAuthError("Login state does not match this browser")
     with request.app.state.engine.begin() as conn:
         flow = conn.execute(
             delete(owner_login_flow)
@@ -250,7 +313,7 @@ async def callback(request: Request, code: str, state: str) -> RedirectResponse:
                 expires_at=expires,
             )
         )
-    response = RedirectResponse("/", status_code=303)
+    response = RedirectResponse("/api/v1/owner/session", status_code=303)
     response.set_cookie(
         "ve_owner_session",
         token_cookie,
@@ -269,6 +332,7 @@ async def callback(request: Request, code: str, state: str) -> RedirectResponse:
         samesite="lax",
         path="/",
     )
+    response.delete_cookie("ve_owner_login_state", path="/")
     return response
 
 
@@ -288,31 +352,6 @@ def current_owner(
     cf_access_jwt_assertion: Annotated[str | None, Header()] = None,
 ) -> Owner:
     settings = _settings(request)
-    public = urlsplit(settings.owner_public_origin)
-    request_host = request.headers.get("host", "").split(":", 1)[0].lower()
-    public_path = request_host == (public.hostname or "").lower()
-    if public_path and not (
-        cf_access_jwt_assertion
-        and settings.cloudflare_access_issuer
-        and settings.cloudflare_access_audience
-    ):
-        raise OwnerAuthError(
-            "A configured Cloudflare Access assertion is required for the public origin"
-        )
-    if cf_access_jwt_assertion:
-        if not settings.cloudflare_access_issuer or not settings.cloudflare_access_audience:
-            raise OwnerAuthError("Cloudflare Access validation is not configured")
-        try:
-            jwks_uri = settings.cloudflare_access_issuer.rstrip("/") + "/cdn-cgi/access/certs"
-            keys = httpx.get(jwks_uri, timeout=5).json()["keys"]
-            verify_access_assertion(
-                cf_access_jwt_assertion,
-                {"keys": keys},
-                settings.cloudflare_access_issuer,
-                settings.cloudflare_access_audience,
-            )
-        except (httpx.HTTPError, ValueError, KeyError, OwnerAuthError):
-            raise OwnerAuthError("Cloudflare Access assertion is invalid") from None
     session_token = request.cookies.get("ve_owner_session")
     if not session_token:
         raise OwnerAuthError("Owner session is required")
@@ -325,10 +364,12 @@ def current_owner(
         ).one_or_none()
     if session is None or session.subject != settings.owner_subject:
         raise OwnerAuthError("Owner session is invalid or expired")
+    _require_remote_access(request, settings, cf_access_jwt_assertion)
     if request.method not in {"GET", "HEAD", "OPTIONS"}:
-        local_origin = f"{request.url.scheme}://{request_host}"
+        lan_callback = urlsplit(settings.oidc_lan_redirect_uri or "")
+        lan_origin = f"{lan_callback.scheme}://{lan_callback.netloc}"
         if (
-            origin not in {settings.owner_public_origin, local_origin}
+            origin not in {settings.owner_public_origin, lan_origin}
             or not x_csrf_token
             or _sha(x_csrf_token) != session.csrf_sha256
         ):

@@ -28,7 +28,9 @@ UPSTREAM = (
     "import http.server as h, sys\n"
     "class H(h.BaseHTTPRequestHandler):\n"
     "    def do_GET(s):\n"
-    "        s.send_response(200); s.end_headers(); s.wfile.write(('UPSTREAM '+s.path).encode())\n"
+    "        s.send_response(200); s.end_headers(); "
+    "s.wfile.write((('remote='+s.headers.get('X-VE-Remote-Access', '')+';client='+"
+    "s.headers.get('X-VE-Client-IP', '')) if s.path == '/headers' else 'UPSTREAM '+s.path).encode())\n"
     "    log_message = lambda *a: print('REQUEST', a[2], flush=True)\n"
     "h.ThreadingHTTPServer(('0.0.0.0', int(sys.argv[1])), H).serve_forever()\n"
 )
@@ -42,12 +44,28 @@ def docker(*args: str, check: bool = True) -> subprocess.CompletedProcess[str]:
 
 
 class Ingress:
-    def __init__(self, port: int, root: Path, containers: dict[str, str]) -> None:
-        self.port, self.root, self.containers = port, root, containers
+    def __init__(self, port: int, remote_port: int, root: Path, containers: dict[str, str]) -> None:
+        self.port, self.remote_port, self.root, self.containers = (
+            port,
+            remote_port,
+            root,
+            containers,
+        )
 
-    def get(self, path: str, *, trust: bool) -> tuple[int, str]:
+    def get(
+        self,
+        path: str,
+        *,
+        trust: bool,
+        remote: bool = False,
+        headers: dict[str, str] | None = None,
+    ) -> tuple[int, str]:
         context = ssl.create_default_context(cafile=str(self.root)) if trust else None
-        request = urllib.request.Request(f"https://127.0.0.1:{self.port}{path}")
+        port = self.remote_port if remote else self.port
+        request_headers = dict(headers or {})
+        if remote:
+            request_headers["Host"] = "video.example."
+        request = urllib.request.Request(f"https://127.0.0.1:{port}{path}", headers=request_headers)
         try:
             with urllib.request.urlopen(request, context=context, timeout=10) as response:  # noqa: S310
                 return response.status, response.read().decode()
@@ -77,7 +95,8 @@ def ingress(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Ingress]:
                 PYTHON_IMAGE, "python", "-c", UPSTREAM, port,
             ).stdout.strip()  # fmt: skip
         containers["caddy"] = docker(
-            "run", "-d", "--rm", "--network", network, "-p", "127.0.0.1::443",
+            "run", "-d", "--rm", "--network", network,
+            "-p", "127.0.0.1::443", "-p", "127.0.0.1::8444",
             "-e", "VE_INGRESS_ADDRESS=127.0.0.1",
             "-v", f"{ROOT / 'infrastructure/caddy/Caddyfile'}:/etc/caddy/Caddyfile:ro",
             CADDY_IMAGE,
@@ -93,6 +112,8 @@ def ingress(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Ingress]:
                 break
             time.sleep(0.5)
         port = int(mapping.splitlines()[0].rsplit(":", 1)[1])
+        remote_mapping = docker("port", containers["caddy"], "8444").stdout.strip()
+        remote_port = int(remote_mapping.splitlines()[0].rsplit(":", 1)[1])
         root = tmp_path_factory.mktemp("ca") / "root.crt"
         for _ in range(40):  # the root exists once Caddy has issued its first certificate
             exported = subprocess.run(
@@ -104,7 +125,7 @@ def ingress(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Ingress]:
                 break
             time.sleep(0.5)
         assert exported.returncode == 0, exported.stderr
-        yield Ingress(port, root, containers)
+        yield Ingress(port, remote_port, root, containers)
     finally:
         for container in containers.values():
             docker("rm", "-f", container, check=False)
@@ -131,6 +152,27 @@ def test_each_prefix_reaches_its_own_upstream(ingress: Ingress) -> None:
     assert "/only-api" in ingress.upstream_requests("api")
     assert "/only-api" not in ingress.upstream_requests("worker-gateway")
     assert "/only-gateway" in ingress.upstream_requests("worker-gateway")
+
+
+def test_remote_listener_marks_the_request_and_lan_listener_strips_client_marker(
+    ingress: Ingress,
+) -> None:
+    lan_status, lan_headers = ingress.get(
+        "/api/headers", trust=True, headers={"X-VE-Remote-Access": "required"}
+    )
+    remote_status, remote_headers = ingress.get(
+        "/api/headers",
+        trust=True,
+        remote=True,
+        headers={
+            "X-VE-Remote-Access": "spoofed",
+            "CF-Connecting-IP": "203.0.113.42",
+        },
+    )
+
+    assert lan_status == 200 and lan_headers.startswith("remote=;client=")
+    assert lan_headers.removeprefix("remote=;client=")
+    assert remote_status == 200 and remote_headers == "remote=required;client=203.0.113.42"
 
 
 @pytest.mark.parametrize(

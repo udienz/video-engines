@@ -186,7 +186,7 @@ services:
       storage-init:
         condition: service_completed_successfully
 
-  # HTTPS entry for the LAN: Caddy with its internal CA (docs/decisions/mvp-lan-ingress.md).
+  # HTTPS entry for the LAN and private tunnel-only listener (docs/decisions/mvp-lan-ingress.md).
   # /api/* reaches the API and /gateway/* the Worker Gateway; /metrics is never routed.
   # Bound to 127.0.0.1 here. To serve the LAN, set VE_INGRESS_BIND and VE_INGRESS_ADDRESS to the
   # host's LAN address, then trust the root certificate on each device (make ingress-ca).
@@ -214,8 +214,8 @@ services:
 
   # The remote path: Cloudflare Tunnel to the same ingress. Starts only with `--profile remote`
   # once the tunnel token is in secrets/cloudflare_tunnel_token (make secrets SECRETS_ARGS=--external).
-  # Point the tunnel's public hostname at https://ingress:443 with "No TLS Verify" on: the hop is
-  # inside this private network, and browsers see Cloudflare's own certificate.
+  # Point the tunnel's public hostname at https://ingress:8444 with "No TLS Verify" on: this
+  # private listener marks remote requests before they reach the API.
   tunnel:
     profiles: [remote]
     build:

@@ -12,6 +12,7 @@ from fastapi import APIRouter, Header, Path, Query, Request, Response
 from fastapi.responses import JSONResponse, RedirectResponse
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 
 from ve_api import intake
 from ve_api.auth import CurrentSubmitter
@@ -23,7 +24,7 @@ from ve_artifacts import ArtifactStore, StorageError, TooLargeError
 from ve_orchestrator import artifacts
 from ve_orchestrator.artifacts import StorageSettings
 from ve_orchestrator.definitions import authoring
-from ve_orchestrator.errors import UnprocessableError
+from ve_orchestrator.errors import ConflictError, UnprocessableError
 from ve_orchestrator.instances import create_instance
 from ve_persistence.schema import owner_session as owner_session_table
 from ve_persistence.schema import workflow_definition, workflow_definition_version, workflow_draft
@@ -106,14 +107,20 @@ def owner_logout(request: Request, who: CurrentOwner) -> Response:
 def create_owner_workflow(
     request: Request, body: WorkflowCreate, who: CurrentOwner
 ) -> dict[str, str]:
-    with request.app.state.engine.begin() as conn:
-        workflow_id = authoring.create_workflow(
-            conn,
-            key=body.key,
-            display_name=body.display_name,
-            description=body.description,
-            actor=who.actor,
-        )
+    try:
+        with request.app.state.engine.begin() as conn:
+            workflow_id = authoring.create_workflow(
+                conn,
+                key=body.key,
+                display_name=body.display_name,
+                description=body.description,
+                actor=who.actor,
+            )
+    except IntegrityError as exc:
+        constraint = getattr(getattr(exc.orig, "diag", None), "constraint_name", None)
+        if constraint != "uq_workflow_definition_key":
+            raise
+        raise ConflictError("Workflow key already exists", code="workflow.key_conflict") from None
     return {"workflow_id": str(workflow_id)}
 
 

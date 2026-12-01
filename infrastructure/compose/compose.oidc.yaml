@@ -12,7 +12,8 @@ services:
       VE_CLOUDFLARE_ACCESS_ISSUER: ${VE_CLOUDFLARE_ACCESS_ISSUER:-}
       VE_CLOUDFLARE_ACCESS_AUDIENCE: ${VE_CLOUDFLARE_ACCESS_AUDIENCE:-}
     secrets:
-      - oidc_client_secret
+      - source: oidc_client_secret
+        target: ve_oidc_client_secret
 
 secrets:
   oidc_client_secret:
