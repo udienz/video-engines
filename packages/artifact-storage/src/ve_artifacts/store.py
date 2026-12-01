@@ -100,6 +100,9 @@ class ArtifactStore(Protocol):
 
     def verify(self, key: str, expected: Measured) -> None: ...
 
+    def readable_path(self, key: str) -> Path:
+        """A promoted object as a local file, for the control plane to serve to the owner."""
+
     def delete(self, key: str) -> None: ...
 
     def discard_staging(self, attempt_id: str) -> None: ...

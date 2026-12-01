@@ -47,7 +47,7 @@ Each report replaces the set: a capability that is missing from the latest repor
 
 The worker copies the output to `staging/<attempt_id>/<slot>` in the store, then sends the slot name, artifact type, media type, size, SHA-256, and provenance. The Gateway verifies the staged bytes, publishes its own copy, and answers with the artifact ID and `PROMOTED`. The worker never chooses the object key and cannot declare an artifact durable. The steps and refusal codes are in [Artifact Storage](artifact-storage.md).
 
-`complete` accepts only artifacts that this attempt handed off, each in its own slot.
+`complete` accepts only artifacts that this attempt handed off, each in its own slot. Claim returns predecessor outputs and pinned [instance inputs](workflow-instance-assets.md). For a `qc.report` output the Gateway reads the report from the store, and the result is accepted only with a valid [QC report](qc-and-approval.md#qc-results).
 
 Milestone 6 removed `storage_provider`, `object_key`, and `durable` from the handoff body without a new protocol version: every worker lives in this repository and none was deployed. A body that still sends them gets `422 request.invalid`.
 

@@ -1,0 +1,124 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:video-engines:contract:workflow-definition:2",
+  "title": "Workflow definition, schema version 2",
+  "description": "Canonical workflow definition stored as JSONB per immutable version. Structural contract only: unique IDs, edge references, acyclicity, and graph limits are checked by the strict publish validator, not by this schema.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "name", "tasks"],
+  "properties": {
+    "schema_version": {"const": 2},
+    "name": {"$ref": "#/$defs/identifier"},
+    "description": {"type": "string", "maxLength": 2000},
+    "tasks": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/task"}},
+    "edges": {"type": "array", "items": {"$ref": "#/$defs/edge"}},
+    "instance_inputs": {
+      "type": "array",
+      "maxItems": 100,
+      "items": {"$ref": "#/$defs/instance_input"}
+    }
+  },
+  "$defs": {
+    "identifier": {"type": "string", "pattern": "^[a-z][a-z0-9_-]{0,62}$"},
+    "dotted_name": {
+      "type": "string",
+      "maxLength": 128,
+      "pattern": "^[a-z][a-z0-9_-]*(\\.[a-z0-9][a-z0-9_-]*)+$"
+    },
+    "artifact_slot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "artifact_type", "contract_version"],
+      "properties": {
+        "name": {"$ref": "#/$defs/identifier"},
+        "artifact_type": {"$ref": "#/$defs/dotted_name"},
+        "contract_version": {"type": "integer", "minimum": 1}
+      }
+    },
+    "input_slot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "artifact_type", "contract_version"],
+      "properties": {
+        "name": {"$ref": "#/$defs/identifier"},
+        "artifact_type": {"$ref": "#/$defs/dotted_name"},
+        "contract_version": {"type": "integer", "minimum": 1},
+        "instance_input": {"$ref": "#/$defs/identifier"}
+      }
+    },
+    "asset_selector": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "maxProperties": 1,
+      "properties": {
+        "asset_id": {"type": "string", "minLength": 1, "maxLength": 128},
+        "role": {"$ref": "#/$defs/identifier"}
+      }
+    },
+    "instance_input": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "artifact_type", "contract_version", "asset"],
+      "properties": {
+        "id": {"$ref": "#/$defs/identifier"},
+        "artifact_type": {"$ref": "#/$defs/dotted_name"},
+        "contract_version": {"type": "integer", "minimum": 1},
+        "asset": {"$ref": "#/$defs/asset_selector"}
+      }
+    },
+    "requirements": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["capabilities"],
+      "properties": {
+        "capabilities": {"type": "array", "items": {"$ref": "#/$defs/dotted_name"}},
+        "allow_cpu_fallback": {"type": "boolean"}
+      }
+    },
+    "preferences": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "capabilities": {"type": "array", "items": {"$ref": "#/$defs/dotted_name"}}
+      }
+    },
+    "resources": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "cpu_cores": {"type": "number", "exclusiveMinimum": 0},
+        "memory_mb": {"type": "integer", "minimum": 1},
+        "scratch_mb": {"type": "integer", "minimum": 0},
+        "devices": {"type": "array", "items": {"$ref": "#/$defs/identifier"}}
+      }
+    },
+    "task": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "task_type", "task_class", "requires"],
+      "properties": {
+        "id": {"$ref": "#/$defs/identifier"},
+        "task_type": {"$ref": "#/$defs/dotted_name"},
+        "task_class": {"$ref": "#/$defs/identifier"},
+        "requires": {"$ref": "#/$defs/requirements"},
+        "prefers": {"$ref": "#/$defs/preferences"},
+        "resources": {"$ref": "#/$defs/resources"},
+        "parameters": {"type": "object"},
+        "inputs": {"type": "array", "items": {"$ref": "#/$defs/input_slot"}},
+        "outputs": {"type": "array", "items": {"$ref": "#/$defs/artifact_slot"}}
+      }
+    },
+    "edge": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "from", "to"],
+      "properties": {
+        "id": {"$ref": "#/$defs/identifier"},
+        "from": {"$ref": "#/$defs/identifier"},
+        "to": {"$ref": "#/$defs/identifier"},
+        "artifacts": {"type": "array", "items": {"$ref": "#/$defs/artifact_slot"}}
+      }
+    }
+  }
+}

@@ -1,0 +1,35 @@
+{
+  "schema_version": 2,
+  "name": "assets",
+  "instance_inputs": [
+    {
+      "id": "master",
+      "asset": {
+        "role": "master",
+        "asset_id": "AST-1"
+      },
+      "artifact_type": "media.video",
+      "contract_version": 1
+    }
+  ],
+  "tasks": [
+    {
+      "id": "transcode",
+      "task_type": "media.transcode",
+      "task_class": "ffmpeg",
+      "requires": {
+        "capabilities": [
+          "media.transcode"
+        ]
+      },
+      "inputs": [
+        {
+          "name": "source",
+          "instance_input": "master",
+          "artifact_type": "media.video",
+          "contract_version": 1
+        }
+      ]
+    }
+  ]
+}

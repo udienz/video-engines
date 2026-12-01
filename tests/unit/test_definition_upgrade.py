@@ -154,9 +154,19 @@ def test_production_registry_covers_its_window() -> None:
 
 
 @pytest.mark.parametrize("path", sorted(FIXTURES.glob("*.json")), ids=lambda p: p.stem)
+def test_production_registry_upgrades_version_1_fixtures(path: Path) -> None:
+    payload = json.loads(path.read_text())
+    result = REGISTRY.upgrade(payload)
+    assert result.payload == {**payload, "schema_version": 2, "instance_inputs": []}
+    assert result.steps == ("workflow-definition-1-to-2",)
+    assert len(result.fingerprint) == 64
+
+
+@pytest.mark.parametrize(
+    "path", sorted((FIXTURES.parent / "v2" / "valid").glob("*.json")), ids=lambda p: p.stem
+)
 def test_production_registry_accepts_current_fixtures(path: Path) -> None:
     payload = json.loads(path.read_text())
     result = REGISTRY.upgrade(payload)
     assert result.payload == payload
     assert result.steps == ()
-    assert len(result.fingerprint) == 64

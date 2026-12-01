@@ -8,21 +8,29 @@ Artifact Storage Manager.
 
 from __future__ import annotations
 
+import json
+import tempfile
+from collections.abc import Mapping
 from datetime import datetime
+from pathlib import Path
+from typing import Any
 from uuid import UUID
 
-from sqlalchemy import Connection, Engine, text
+from sqlalchemy import Connection, Engine, select, text
 
-from ve_artifacts import ArtifactStore, Measured
-from ve_orchestrator import artifacts
+from ve_artifacts import ArtifactStore, Measured, StorageError, StorageUnavailableError
+from ve_orchestrator import artifacts, qc
 from ve_orchestrator.artifacts import StorageSettings
 from ve_orchestrator.errors import ConflictError
 from ve_orchestrator.execution import attempts as core
+from ve_orchestrator.execution.inputs import task_inputs
 from ve_orchestrator.execution.settings import ExecutionSettings
+from ve_persistence.schema import artifact
 from ve_worker_gateway.auth import WorkerIdentity
 from ve_worker_gateway.schemas import ArtifactHandoff, InputArtifact
 
 REASON_NOT_ACCEPTING = "worker.not_accepting"
+MAX_REPORT_BYTES = 256 * 1024
 
 
 def current_worker_state(conn: Connection, worker_id: UUID) -> str:
@@ -32,17 +40,7 @@ def current_worker_state(conn: Connection, worker_id: UUID) -> str:
 
 
 def inputs_of(conn: Connection, task_id: UUID, wanted: set[str]) -> list[InputArtifact]:
-    """Outputs of the predecessors that this task declared as inputs."""
-    rows = conn.execute(
-        text(
-            "SELECT ta.name, a.id, a.artifact_type, a.sha256, a.storage_provider, a.object_key, "
-            "a.size_bytes FROM task_dependency d "
-            "JOIN task_artifact ta ON ta.task_id = d.predecessor_task_id AND ta.role = 'output' "
-            "JOIN artifact a ON a.id = ta.artifact_id "
-            "WHERE d.successor_task_id = :t ORDER BY ta.name"
-        ),
-        {"t": task_id},
-    ).all()
+    """What this task declared as inputs: predecessor outputs and pinned instance assets."""
     return [
         InputArtifact(
             name=r.name,
@@ -53,7 +51,7 @@ def inputs_of(conn: Connection, task_id: UUID, wanted: set[str]) -> list[InputAr
             object_key=r.object_key,
             size_bytes=r.size_bytes,
         )
-        for r in rows
+        for r in task_inputs(conn, task_id)
         if r.name in wanted
     ]
 
@@ -76,6 +74,37 @@ def claim(
     result = core.claim(conn, attempt_id, identity.worker_id, settings, now=now)
     wanted = {slot["name"] for slot in result.spec.get("inputs", [])}
     return result, inputs_of(conn, result.task_id, wanted)
+
+
+def read_reports(
+    conn: Connection, store: ArtifactStore, outputs: Mapping[str, UUID]
+) -> dict[UUID, dict[str, Any]]:
+    """The content of the outputs that are QC reports. An unreadable one is left out."""
+    rows = conn.execute(
+        select(
+            artifact.c.id, artifact.c.object_key, artifact.c.size_bytes, artifact.c.sha256
+        ).where(
+            artifact.c.id.in_(list(outputs.values())),
+            artifact.c.artifact_type == qc.REPORT_TYPE,
+            artifact.c.state == "PROMOTED",
+        )
+    ).all()
+    reports: dict[UUID, dict[str, Any]] = {}
+    with tempfile.TemporaryDirectory(prefix="ve-report-") as scratch:
+        for row in rows:
+            if row.size_bytes > MAX_REPORT_BYTES:
+                continue
+            copy = Path(scratch) / str(row.id)
+            try:
+                store.fetch(row.object_key, copy, Measured(row.size_bytes, row.sha256))
+                document = json.loads(copy.read_bytes())
+            except StorageUnavailableError as exc:
+                raise artifacts.api_error(exc) from None  # the worker retries the result
+            except (StorageError, ValueError, RecursionError):
+                continue
+            if isinstance(document, dict):
+                reports[row.id] = document
+    return reports
 
 
 def hand_off_artifact(

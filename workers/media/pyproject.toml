@@ -1,14 +1,15 @@
 [project]
 name = "ve-worker-media"
 version = "0.1.0"
-description = "Media worker: the FFmpeg transcode adapter on the worker SDK."
+description = "Media worker: the FFmpeg transcode and quality control adapters on the worker SDK."
 requires-python = ">=3.13,<3.14"
-dependencies = ["pydantic>=2.10", "ve-worker-sdk"]
+dependencies = ["pydantic>=2.10", "ve-contracts", "ve-worker-sdk"]
 
 [project.scripts]
 ve-worker-media = "ve_worker_media.__main__:main"
 
 [tool.uv.sources]
+ve-contracts = { workspace = true }
 ve-worker-sdk = { workspace = true }
 
 [build-system]

@@ -1,0 +1,986 @@
+"""The owner's operational views and actions: instances, tasks, workers, artifacts, audit,
+QC review, approval, and publishing handoff.
+
+Every route needs the owner session, writes also need Origin and CSRF (``CurrentOwner``).
+Reads are bounded pages. Actions call the service layer, which enforces the state rules and
+writes the audit events; this module decides nothing on its own.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Annotated, Any, Literal
+from uuid import UUID
+
+from fastapi import APIRouter, Query, Request
+from fastapi.responses import FileResponse
+from pydantic import BaseModel, Field
+from sqlalchemy import Connection, text
+
+from ve_api.owner_auth import CurrentOwner
+from ve_artifacts import StorageError
+from ve_orchestrator import artifacts, publication
+from ve_orchestrator.errors import NotFoundError
+from ve_orchestrator.execution import control
+from ve_orchestrator.execution.states import TERMINAL, State
+from ve_persistence.schema import TASK_STATES, WORKFLOW_INSTANCE_STATES
+
+router = APIRouter(prefix="/v1/owner", tags=["owner-operations"])
+
+MAX_PAGE = 100
+MAX_WORKERS = 500
+PageSize = Annotated[int, Query(ge=1, le=MAX_PAGE)]
+InstanceState = Literal[WORKFLOW_INSTANCE_STATES]  # type: ignore[valid-type]
+TaskState = Literal[TASK_STATES]  # type: ignore[valid-type]
+Destination = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_-]{0,62}$")]
+# Types a browser may show in place. Everything else downloads: the stored media type comes
+# from a worker or a submitter, and must never make the browser run a document here.
+INLINE_TYPES = frozenset(
+    {"video/mp4", "video/webm", "audio/mpeg", "audio/mp4", "audio/wav", "image/png", "image/jpeg"}
+)
+
+
+# --- responses -------------------------------------------------------------------------------
+
+
+class Workflow(BaseModel):
+    id: UUID
+    key: str
+    display_name: str
+    active_version_id: UUID | None
+    active_version_number: int | None
+    draft_revision: int | None
+
+
+class CurrentTask(BaseModel):
+    """The task that says where a production stands: a held one first, then a running one."""
+
+    id: UUID
+    node_id: str
+    task_type: str
+    state: str
+    state_reason_code: str | None
+    phase: str | None
+    progress_percent: float | None
+
+
+class InstanceSummary(BaseModel):
+    id: UUID
+    workflow_key: str
+    workflow_name: str
+    title: str
+    updated_at: datetime
+    width: int | None
+    height: int | None
+    awaiting_review: bool
+    current_task: CurrentTask | None
+    state: str
+    state_reason_code: str | None
+    priority: int
+    created_at: datetime
+    completed_at: datetime | None
+    package_id: str | None
+    package_revision: str | None
+    task_counts: dict[str, int]
+
+
+class InstancePage(BaseModel):
+    items: list[InstanceSummary]
+    next: UUID | None
+
+
+class Task(BaseModel):
+    id: UUID
+    workflow_instance_id: UUID
+    workflow_key: str
+    node_id: str
+    task_type: str
+    task_class: str
+    state: str
+    state_reason_code: str | None
+    state_changed_at: datetime
+    phase: str | None
+    progress_percent: float | None
+    progress_updated_at: datetime | None
+    last_heartbeat_at: datetime | None
+    depends_on: list[str]
+    actions: list[Literal["retry", "cancel"]]
+
+
+class TaskPage(BaseModel):
+    items: list[Task]
+    next: UUID | None
+    server_time: datetime
+
+
+class InstanceDetail(BaseModel):
+    instance: InstanceSummary
+    version_number: int
+    tasks: list[Task]
+    can_cancel: bool
+    server_time: datetime
+
+
+class Attempt(BaseModel):
+    attempt_number: int
+    state: str
+    worker_name: str | None
+    node_name: str | None
+    claimed_at: datetime | None
+    started_at: datetime | None
+    last_heartbeat_at: datetime | None
+    lease_expires_at: datetime | None
+    deadline_at: datetime | None
+    finished_at: datetime | None
+    failure_class: str | None
+    failure_reason_code: str | None
+
+
+class Artifact(BaseModel):
+    id: UUID
+    artifact_type: str
+    media_type: str | None
+    state: str
+    size_bytes: int | None
+    sha256: str | None
+    created_at: datetime
+    produced_by_task_id: UUID | None
+
+
+class NamedArtifact(BaseModel):
+    name: str
+    artifact: Artifact
+
+
+class TaskDetail(BaseModel):
+    task: Task
+    attempts: list[Attempt]
+    inputs: list[NamedArtifact]
+    outputs: list[NamedArtifact]
+    server_time: datetime
+
+
+class ArtifactPage(BaseModel):
+    items: list[Artifact]
+    next: UUID | None
+
+
+class Capability(BaseModel):
+    capability: str
+    status: str
+
+
+class Worker(BaseModel):
+    id: UUID
+    name: str
+    node_name: str
+    state: str
+    online: bool
+    cpu_cores_total: float | None
+    cpu_cores_free: float | None
+    memory_mb_total: float | None
+    memory_mb_free: float | None
+    max_concurrency: int
+    active_attempts: int
+    last_heartbeat_at: datetime | None
+    telemetry_at: datetime | None
+    capabilities: list[Capability]
+
+
+class WorkerList(BaseModel):
+    items: list[Worker]
+    server_time: datetime
+
+
+class AuditEvent(BaseModel):
+    id: int
+    occurred_at: datetime
+    actor_type: str
+    actor_id: str
+    action: str
+    entity_type: str
+    entity_id: str
+    reason_code: str | None
+    reason: str | None
+    before: dict[str, Any] | None
+    after: dict[str, Any] | None
+    # The production the event belongs to, when it belongs to one.
+    workflow_instance_id: UUID | None
+    package_id: str | None
+    title: str | None
+    node_id: str | None
+
+
+class AuditPage(BaseModel):
+    items: list[AuditEvent]
+    next: int | None
+
+
+class QcResult(BaseModel):
+    id: int
+    checker: str
+    checker_version: str
+    verdict: str
+    findings: list[dict[str, Any]]
+    report_artifact_id: UUID
+    created_at: datetime
+
+
+class Decision(BaseModel):
+    id: int
+    destination: str
+    decision: str
+    decided_by: str
+    reason: str | None
+    created_at: datetime
+
+
+class Publication(BaseModel):
+    id: UUID
+    destination: str
+    approval_id: int
+    created_by: str
+    created_at: datetime
+
+
+class Review(BaseModel):
+    artifact: Artifact
+    workflow_instance_id: UUID
+    workflow_key: str
+    package_id: str | None
+    package_revision: str | None
+    title: str
+    width: int | None
+    height: int | None
+    duration_seconds: float | None
+    qc_passed: bool
+    qc: list[QcResult]
+    decisions: list[Decision]
+    publications: list[Publication]
+
+
+class ReviewPage(BaseModel):
+    items: list[Review]
+    next: UUID | None
+
+
+class Summary(BaseModel):
+    active_productions: int
+    awaiting_review: int
+    held_tasks: int
+    workers_online: int
+    workers_total: int
+    storage_ready: bool
+    orchestrator_active: bool
+    orchestrator_last_pass: datetime | None
+    server_time: datetime
+
+
+class OwnerSettings(BaseModel):
+    """The effective settings an operator can check. Changing them is server configuration."""
+
+    intake_workflow_key: str | None
+    storage_provider: str
+    max_artifact_bytes: int
+    session_seconds: int
+    heartbeat_interval_seconds: float
+    lease_seconds: float
+    max_executions: int
+    timeouts_seconds: dict[str, int]
+
+
+# --- requests --------------------------------------------------------------------------------
+
+
+class ReasonRequired(BaseModel):
+    reason: str = Field(min_length=1, max_length=2000)
+
+
+class ReasonOptional(BaseModel):
+    reason: str | None = Field(default=None, max_length=2000)
+
+
+class ApprovalRequest(BaseModel):
+    artifact_id: UUID
+    destination: Destination
+    decision: Literal["APPROVED", "REJECTED"]
+    reason: str | None = Field(default=None, max_length=2000)
+
+
+class PublicationRequest(BaseModel):
+    artifact_id: UUID
+    destination: Destination
+
+
+class TaskStateReply(BaseModel):
+    state: str
+
+
+class ApprovalReply(BaseModel):
+    approval_id: int
+
+
+class PublicationReply(BaseModel):
+    publication_id: UUID
+    approval_id: int
+    created: bool
+
+
+# --- queries ---------------------------------------------------------------------------------
+
+
+def _rows(conn: Connection, sql: str, **params: Any) -> list[dict[str, Any]]:
+    return [dict(r) for r in conn.execute(text(sql), params).mappings()]
+
+
+def _page(rows: list[dict[str, Any]], limit: int, key: str = "id") -> tuple[list[Any], Any]:
+    """Queries ask for one row more than the page, which says whether another page exists."""
+    items = rows[:limit]
+    return items, items[-1][key] if len(rows) > limit else None
+
+
+def _now(conn: Connection) -> datetime:
+    value: datetime = conn.execute(text("SELECT now()")).scalar_one()
+    return value
+
+
+# A finished production still waits for the owner while a checked output has neither been
+# handed off nor rejected.
+# Only an output of the production itself can be approved.
+_AWAITING = """(i.state = 'SUCCEEDED' AND EXISTS (
+    SELECT 1 FROM qc_result q
+    JOIN task_instance qt ON qt.id = q.task_id
+    JOIN artifact qx ON qx.id = q.subject_artifact_id
+    JOIN task_attempt qa ON qa.id = qx.produced_by_attempt_id
+    JOIN task_instance made ON made.id = qa.task_id AND made.workflow_instance_id = i.id
+    WHERE qt.workflow_instance_id = i.id
+      AND NOT EXISTS (SELECT 1 FROM publication p WHERE p.artifact_id = q.subject_artifact_id)
+      AND coalesce((SELECT ap.decision FROM approval ap
+                    WHERE ap.artifact_id = q.subject_artifact_id
+                    ORDER BY ap.id DESC LIMIT 1), '') <> 'REJECTED'))"""
+_ACTIVE = f"(i.state NOT IN ('SUCCEEDED', 'CANCELLED') OR {_AWAITING})"
+# The title a person recognizes: the editorial one, else the workflow's name.
+_TITLE = "coalesce(r.package ->> 'title', w.display_name)"
+
+_INSTANCES = f"""
+SELECT i.id, w.key AS workflow_key, w.display_name AS workflow_name, {_TITLE} AS title,
+       i.state, i.state_reason_code, i.priority, i.created_at, i.completed_at,
+       r.package_id, r.package_revision, v.version_number,
+       {_AWAITING} AS awaiting_review,
+       (SELECT greatest(i.updated_at, max(greatest(state_changed_at, progress_updated_at)))
+        FROM task_instance WHERE workflow_instance_id = i.id) AS updated_at,
+       (SELECT coalesce(jsonb_object_agg(c.state, c.n), '{{{{}}}}'::jsonb)
+        FROM (SELECT state, count(*) AS n FROM task_instance
+              WHERE workflow_instance_id = i.id GROUP BY state) c) AS task_counts,
+       size.width, size.height, current.task AS current_task
+FROM workflow_instance i
+JOIN workflow_definition w ON w.id = i.workflow_id
+JOIN workflow_definition_version v ON v.id = i.definition_version_id
+LEFT JOIN intake_record r ON r.workflow_instance_id = i.id
+-- The output size the definition asks for, when it asks for one.
+LEFT JOIN LATERAL (
+    SELECT (n.spec -> 'parameters' ->> 'width')::int AS width,
+           (n.spec -> 'parameters' ->> 'height')::int AS height
+    FROM workflow_version_node n
+    WHERE n.definition_version_id = i.definition_version_id
+      AND jsonb_typeof(n.spec -> 'parameters' -> 'width') = 'number'
+      AND jsonb_typeof(n.spec -> 'parameters' -> 'height') = 'number'
+    ORDER BY (n.task_type = 'media.qc'), n.node_id LIMIT 1
+) size ON true
+LEFT JOIN LATERAL (
+    SELECT jsonb_build_object(
+        'id', t.id, 'node_id', t.node_id, 'task_type', n.task_type, 'state', t.state,
+        'state_reason_code', t.state_reason_code, 'phase', t.phase,
+        'progress_percent', t.progress_percent) AS task
+    FROM task_instance t
+    JOIN workflow_version_node n
+      ON n.definition_version_id = t.definition_version_id AND n.node_id = t.node_id
+    WHERE t.workflow_instance_id = i.id
+    ORDER BY array_position(ARRAY['HOLD', 'FAILED', 'RUNNING', 'CANCEL_REQUESTED', 'CLAIMED',
+        'DISPATCHED', 'RETRY_WAIT', 'READY', 'PENDING', 'SUCCEEDED', 'CANCELLED'], t.state),
+        t.state_changed_at DESC, t.node_id
+    LIMIT 1
+) current ON true
+WHERE w.owner_subject = :owner AND {{where}}
+ORDER BY i.created_at DESC, i.id DESC
+LIMIT :limit
+"""  # noqa: S608  only fixed fragments are interpolated
+
+_TASKS = """
+SELECT t.id, t.workflow_instance_id, w.key AS workflow_key, t.node_id, n.task_type,
+       t.task_class, t.state, t.state_reason_code, t.state_changed_at, t.phase,
+       t.progress_percent, t.progress_updated_at, a.last_heartbeat_at,
+       coalesce((SELECT jsonb_agg(p.node_id ORDER BY p.node_id)
+                 FROM task_dependency d JOIN task_instance p ON p.id = d.predecessor_task_id
+                 WHERE d.successor_task_id = t.id), '[]'::jsonb) AS depends_on
+FROM task_instance t
+JOIN workflow_instance i ON i.id = t.workflow_instance_id
+JOIN workflow_definition w ON w.id = i.workflow_id
+JOIN workflow_version_node n
+  ON n.definition_version_id = t.definition_version_id AND n.node_id = t.node_id
+LEFT JOIN task_attempt a ON a.id = t.current_attempt_id
+WHERE w.owner_subject = :owner AND {where}
+ORDER BY {order}
+LIMIT :limit
+"""
+
+_ARTIFACT_COLUMNS = (
+    "x.id, x.artifact_type, x.media_type, x.state, x.size_bytes, x.sha256, x.created_at, "
+    "(SELECT task_id FROM task_attempt WHERE id = x.produced_by_attempt_id) "
+    "AS produced_by_task_id"
+)
+
+
+def _actions(state: str) -> list[Literal["retry", "cancel"]]:
+    actions: list[Literal["retry", "cancel"]] = ["retry"] if state == State.HOLD else []
+    if State(state) not in TERMINAL and state != State.CANCEL_REQUESTED:
+        actions.append("cancel")
+    return actions
+
+
+def _task(row: dict[str, Any]) -> Task:
+    return Task(**row, actions=_actions(row["state"]))
+
+
+def _one_task(conn: Connection, task_id: UUID, owner: str) -> Task:
+    rows = _rows(
+        conn, _TASKS.format(where="t.id = :id", order="t.id"), owner=owner, id=task_id, limit=1
+    )
+    if not rows:
+        raise NotFoundError("Task not found", code="task.not_found")
+    return _task(rows[0])
+
+
+def _one_instance(conn: Connection, instance_id: UUID, owner: str) -> dict[str, Any]:
+    rows = _rows(conn, _INSTANCES.format(where="i.id = :id"), owner=owner, id=instance_id, limit=1)
+    if not rows:
+        raise NotFoundError("Workflow instance not found", code="workflow_instance.not_found")
+    return rows[0]
+
+
+# --- views -----------------------------------------------------------------------------------
+
+TELEMETRY = ("cpu_cores_total", "cpu_cores_free", "memory_mb_total", "memory_mb_free")
+# Online means it said so within a lease: the same age at which the scheduler stops using it.
+_ONLINE = (
+    "coalesce(w.state IN ('ONLINE', 'DRAINING') "
+    "AND w.last_heartbeat_at > now() - make_interval(secs => :lease), false)"
+)
+
+
+@router.get("/summary")
+def summary(request: Request, who: CurrentOwner) -> Summary:
+    """The counts and the health of the control plane, from one database snapshot."""
+    execution = request.app.state.execution
+    try:
+        request.app.state.store.check(writable=())
+        storage_ready = True
+    except StorageError:
+        storage_ready = False
+    owned = (
+        "FROM workflow_instance i JOIN workflow_definition w ON w.id = i.workflow_id "
+        "WHERE w.owner_subject = :owner"
+    )
+    with request.app.state.engine.connect() as conn:
+        (row,) = _rows(
+            conn,
+            f"SELECT (SELECT count(*) {owned} AND {_ACTIVE}) AS active_productions, "  # noqa: S608
+            f"(SELECT count(*) {owned} AND {_AWAITING}) AS awaiting_review, "
+            "(SELECT count(*) FROM task_instance t "
+            " JOIN workflow_instance i ON i.id = t.workflow_instance_id "
+            " JOIN workflow_definition w ON w.id = i.workflow_id "
+            " WHERE w.owner_subject = :owner AND t.state = 'HOLD') AS held_tasks, "
+            f"(SELECT count(*) FROM worker w WHERE {_ONLINE}) AS workers_online, "
+            "(SELECT count(*) FROM worker WHERE state <> 'DISABLED') AS workers_total, "
+            "(SELECT beat_at FROM service_heartbeat WHERE service = 'orchestrator') "
+            "AS orchestrator_last_pass, "
+            "coalesce((SELECT beat_at > now() - make_interval(secs => :quiet) "
+            " FROM service_heartbeat WHERE service = 'orchestrator'), false) "
+            "AS orchestrator_active, now() AS server_time",
+            owner=who.subject,
+            lease=execution.lease_seconds,
+            quiet=max(30.0, execution.tick_interval_seconds * 6),
+        )
+    return Summary(storage_ready=storage_ready, **row)
+
+
+@router.get("/settings")
+def owner_settings(request: Request, who: CurrentOwner) -> OwnerSettings:
+    settings, storage = request.app.state.settings, request.app.state.storage
+    execution = request.app.state.execution
+    return OwnerSettings(
+        intake_workflow_key=settings.intake_workflow_key,
+        storage_provider=storage.provider,
+        max_artifact_bytes=storage.max_artifact_bytes,
+        session_seconds=settings.owner_session_seconds,
+        heartbeat_interval_seconds=execution.heartbeat_interval_seconds,
+        lease_seconds=execution.lease_seconds,
+        max_executions=execution.max_executions,
+        timeouts_seconds=execution.timeouts_seconds,
+    )
+
+
+@router.get("/workflows")
+def list_workflows(request: Request, who: CurrentOwner) -> list[Workflow]:
+    with request.app.state.engine.connect() as conn:
+        rows = _rows(
+            conn,
+            "SELECT w.id, w.key, w.display_name, w.active_version_id, "
+            "v.version_number AS active_version_number, d.revision AS draft_revision "
+            "FROM workflow_definition w "
+            "LEFT JOIN workflow_definition_version v ON v.id = w.active_version_id "
+            "LEFT JOIN workflow_draft d ON d.workflow_id = w.id "
+            "WHERE w.owner_subject = :owner ORDER BY w.key LIMIT :limit",
+            owner=who.subject,
+            limit=MAX_WORKERS,
+        )
+    return [Workflow(**r) for r in rows]
+
+
+@router.get("/instances")
+def list_instances(
+    request: Request,
+    who: CurrentOwner,
+    state: InstanceState | None = None,
+    active: bool = False,
+    limit: PageSize = 25,
+    before: UUID | None = None,
+) -> InstancePage:
+    """``active`` keeps what is unfinished or still waits for the owner's decision."""
+    where = [_ACTIVE if active else "true"]
+    if state is not None:
+        where.append("i.state = :state")
+    if before is not None:
+        where.append(
+            "(i.created_at, i.id) < "
+            "(SELECT created_at, id FROM workflow_instance WHERE id = :before)"
+        )
+    with request.app.state.engine.connect() as conn:
+        rows = _rows(
+            conn,
+            _INSTANCES.format(where=" AND ".join(where)),
+            owner=who.subject,
+            state=state,
+            before=before,
+            limit=limit + 1,
+        )
+    items, following = _page(rows, limit)
+    return InstancePage(items=[InstanceSummary(**r) for r in items], next=following)
+
+
+@router.get("/instances/{instance_id}")
+def get_instance(request: Request, instance_id: UUID, who: CurrentOwner) -> InstanceDetail:
+    with request.app.state.engine.connect() as conn:
+        row = _one_instance(conn, instance_id, who.subject)
+        # A definition holds at most 100 tasks, so one instance never needs a page.
+        tasks = _rows(
+            conn,
+            _TASKS.format(where="t.workflow_instance_id = :id", order="t.node_id"),
+            owner=who.subject,
+            id=instance_id,
+            limit=MAX_WORKERS,
+        )
+        now = _now(conn)
+    return InstanceDetail(
+        instance=InstanceSummary(**row),
+        version_number=row["version_number"],
+        tasks=[_task(t) for t in tasks],
+        can_cancel=row["state"] in ("PENDING", "RUNNING", "BLOCKED"),
+        server_time=now,
+    )
+
+
+@router.get("/tasks")
+def list_tasks(
+    request: Request,
+    who: CurrentOwner,
+    state: TaskState | None = None,
+    limit: PageSize = 25,
+    before: UUID | None = None,
+) -> TaskPage:
+    where = ["true"]
+    if state is not None:
+        where.append("t.state = :state")
+    if before is not None:
+        where.append(
+            "(t.state_changed_at, t.id) < "
+            "(SELECT state_changed_at, id FROM task_instance WHERE id = :before)"
+        )
+    with request.app.state.engine.connect() as conn:
+        rows = _rows(
+            conn,
+            _TASKS.format(where=" AND ".join(where), order="t.state_changed_at DESC, t.id DESC"),
+            owner=who.subject,
+            state=state,
+            before=before,
+            limit=limit + 1,
+        )
+        now = _now(conn)
+    items, following = _page(rows, limit)
+    return TaskPage(items=[_task(r) for r in items], next=following, server_time=now)
+
+
+@router.get("/tasks/{task_id}")
+def get_task(request: Request, task_id: UUID, who: CurrentOwner) -> TaskDetail:
+    with request.app.state.engine.connect() as conn:
+        found = _one_task(conn, task_id, who.subject)
+        attempts = _rows(
+            conn,
+            "SELECT a.attempt_number, a.state, w.name AS worker_name, n.name AS node_name, "
+            "a.claimed_at, a.started_at, a.last_heartbeat_at, a.lease_expires_at, "
+            "a.deadline_at, a.finished_at, a.failure_class, a.failure_reason_code "
+            "FROM task_attempt a LEFT JOIN worker w ON w.id = a.worker_id "
+            "LEFT JOIN node n ON n.id = w.node_id WHERE a.task_id = :t "
+            "ORDER BY a.attempt_number DESC LIMIT :limit",
+            t=task_id,
+            limit=MAX_PAGE,
+        )
+        # Pinned instance assets and recorded outputs, then what predecessors will supply.
+        linked = _rows(
+            conn,
+            f"SELECT s.role, s.name, {_ARTIFACT_COLUMNS} FROM ("  # noqa: S608  fixed columns
+            "SELECT role, name, artifact_id FROM task_artifact WHERE task_id = :t "
+            "UNION ALL SELECT 'input', ta.name, ta.artifact_id FROM task_dependency d "
+            "JOIN task_artifact ta ON ta.task_id = d.predecessor_task_id AND ta.role = 'output' "
+            "WHERE d.successor_task_id = :t AND d.required_artifacts "
+            "@> jsonb_build_array(jsonb_build_object('name', ta.name))"
+            ") s JOIN artifact x ON x.id = s.artifact_id ORDER BY s.role, s.name",
+            t=task_id,
+        )
+        now = _now(conn)
+
+    def named(role: str) -> list[NamedArtifact]:
+        return [
+            NamedArtifact(name=r["name"], artifact=Artifact(**r))
+            for r in linked
+            if r["role"] == role
+        ]
+
+    return TaskDetail(
+        task=found,
+        attempts=[Attempt(**a) for a in attempts],
+        inputs=named("input"),
+        outputs=named("output"),
+        server_time=now,
+    )
+
+
+@router.get("/workers")
+def list_workers(request: Request, who: CurrentOwner) -> WorkerList:
+    execution = request.app.state.execution
+    with request.app.state.engine.connect() as conn:
+        rows = _rows(
+            conn,
+            "SELECT w.id, w.name, n.name AS node_name, w.state, w.max_concurrency, "  # noqa: S608
+            "w.last_heartbeat_at, w.telemetry_at, "
+            f"{_ONLINE} AS online, "
+            + ", ".join(
+                # Old telemetry describes a machine that may have changed: it is not shown.
+                f"CASE WHEN w.telemetry_at > now() - make_interval(secs => :stale) "
+                f"AND jsonb_typeof(w.telemetry -> '{key}') = 'number' "
+                f"THEN (w.telemetry ->> '{key}')::float END AS {key}"
+                for key in TELEMETRY
+            )
+            + ", "
+            "(SELECT count(*) FROM task_attempt a WHERE a.worker_id = w.id "
+            " AND a.state IN ('DISPATCHED', 'CLAIMED', 'RUNNING')) AS active_attempts, "
+            "coalesce((SELECT jsonb_agg(jsonb_build_object('capability', c.capability, "
+            " 'status', c.status) ORDER BY c.capability) FROM worker_capability c "
+            " WHERE c.worker_id = w.id), '[]'::jsonb) AS capabilities "
+            "FROM worker w JOIN node n ON n.id = w.node_id ORDER BY n.name, w.name LIMIT :limit",
+            limit=MAX_WORKERS,
+            lease=execution.lease_seconds,
+            stale=execution.telemetry_stale_seconds,
+        )
+        now = _now(conn)
+    return WorkerList(items=[Worker(**r) for r in rows], server_time=now)
+
+
+@router.get("/artifacts")
+def list_artifacts(
+    request: Request,
+    who: CurrentOwner,
+    artifact_type: Annotated[str | None, Query(max_length=128)] = None,
+    limit: PageSize = 25,
+    before: UUID | None = None,
+) -> ArtifactPage:
+    where = ["true"]
+    if artifact_type is not None:
+        where.append("x.artifact_type = :artifact_type")
+    if before is not None:
+        where.append(
+            "(x.created_at, x.id) < (SELECT created_at, id FROM artifact WHERE id = :before)"
+        )
+    with request.app.state.engine.connect() as conn:
+        rows = _rows(
+            conn,
+            f"SELECT {_ARTIFACT_COLUMNS} FROM artifact x "  # noqa: S608  fixed clauses
+            f"WHERE {' AND '.join(where)} ORDER BY x.created_at DESC, x.id DESC LIMIT :limit",
+            artifact_type=artifact_type,
+            before=before,
+            limit=limit + 1,
+        )
+    items, following = _page(rows, limit)
+    return ArtifactPage(items=[Artifact(**r) for r in items], next=following)
+
+
+@router.get(
+    "/artifacts/{artifact_id}/content",
+    response_class=FileResponse,
+    responses={200: {"description": "The bytes of a promoted artifact; supports Range"}},
+)
+def artifact_content(request: Request, artifact_id: UUID, who: CurrentOwner) -> FileResponse:
+    with request.app.state.engine.connect() as conn:
+        rows = _rows(
+            conn,
+            "SELECT object_key, media_type, storage_provider FROM artifact "
+            "WHERE id = :id AND state = 'PROMOTED'",
+            id=artifact_id,
+        )
+    if not rows or rows[0]["storage_provider"] != request.app.state.storage.provider:
+        raise NotFoundError("No promoted artifact with this ID", code="artifact.not_found")
+    try:
+        path = request.app.state.store.readable_path(rows[0]["object_key"])
+    except StorageError as exc:
+        raise artifacts.api_error(exc) from None
+    media_type = rows[0]["media_type"]
+    inline = media_type in INLINE_TYPES
+    return FileResponse(
+        path,
+        media_type=media_type if inline else "application/octet-stream",
+        filename=str(artifact_id),
+        content_disposition_type="inline" if inline else "attachment",
+        headers={
+            "Cache-Control": "private, no-store",
+            "Content-Security-Policy": "default-src 'none'; sandbox",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
+
+
+# The page is cut first, then each of its events is traced to a production.
+_AUDIT = """
+WITH page AS (
+    SELECT id, occurred_at, actor_type, actor_id, action, entity_type, entity_id,
+           reason_code, reason, before, after,
+           -- The entity as a key, so the lookups below use the primary key indexes.
+           CASE WHEN entity_id ~ '^[0-9a-f]{{8}}(-[0-9a-f]{{4}}){{3}}-[0-9a-f]{{12}}$'
+                THEN entity_id::uuid END AS ref
+    FROM audit_event e WHERE {where} ORDER BY e.id DESC LIMIT :limit
+)
+SELECT page.*, i.id AS workflow_instance_id, r.package_id,
+       coalesce(r.package ->> 'title', w.display_name) AS title, link.node_id
+FROM page
+LEFT JOIN LATERAL (
+    SELECT t.workflow_instance_id AS instance_id, t.node_id FROM task_instance t
+    WHERE page.entity_type = 'task_instance' AND t.id = page.ref
+    UNION ALL
+    SELECT x.id, NULL FROM workflow_instance x
+    WHERE page.entity_type = 'workflow_instance' AND x.id = page.ref
+    UNION ALL
+    SELECT n.workflow_instance_id, NULL FROM intake_record n
+    WHERE page.entity_type = 'intake_record' AND n.id = page.ref
+    UNION ALL
+    SELECT t.workflow_instance_id, t.node_id FROM artifact f
+    JOIN task_attempt a ON a.id = f.produced_by_attempt_id
+    JOIN task_instance t ON t.id = a.task_id
+    WHERE page.entity_type = 'artifact' AND f.id = page.ref
+    LIMIT 1
+) link ON true
+LEFT JOIN workflow_instance i ON i.id = link.instance_id
+LEFT JOIN workflow_definition w ON w.id = i.workflow_id
+LEFT JOIN intake_record r ON r.workflow_instance_id = i.id
+ORDER BY page.id DESC
+"""
+
+
+@router.get("/audit")
+def list_audit(
+    request: Request,
+    who: CurrentOwner,
+    entity_type: Annotated[str | None, Query(max_length=64)] = None,
+    entity_id: Annotated[str | None, Query(max_length=256)] = None,
+    limit: PageSize = 50,
+    before: Annotated[int | None, Query(ge=1)] = None,
+) -> AuditPage:
+    where = ["true"]
+    if entity_type is not None:
+        where.append("entity_type = :entity_type")
+    if entity_id is not None:
+        where.append("entity_id = :entity_id")
+    if before is not None:
+        where.append("e.id < :before")
+    with request.app.state.engine.connect() as conn:
+        rows = _rows(
+            conn,
+            _AUDIT.format(where=" AND ".join(where)),
+            entity_type=entity_type,
+            entity_id=entity_id,
+            before=before,
+            limit=limit + 1,
+        )
+    items, following = _page(rows, limit)
+    return AuditPage(items=[AuditEvent(**r) for r in items], next=following)
+
+
+@router.get("/reviews")
+def list_reviews(
+    request: Request, who: CurrentOwner, limit: PageSize = 25, before: UUID | None = None
+) -> ReviewPage:
+    """Outputs of succeeded workflows that a checker looked at, newest first."""
+    cursor = (
+        "AND (x.created_at, x.id) < (SELECT created_at, id FROM artifact WHERE id = :before)"
+        if before is not None
+        else ""
+    )
+    with request.app.state.engine.connect() as conn:
+        rows = _rows(
+            conn,
+            f"SELECT {_ARTIFACT_COLUMNS}, i.id AS workflow_instance_id, "  # noqa: S608
+            "w.key AS workflow_key, r.package_id, r.package_revision, "
+            "coalesce(r.package ->> 'title', w.display_name) AS title, "
+            # What the producing adapter recorded about the file; absent for other adapters.
+            "CASE WHEN jsonb_typeof(x.provenance -> 'parameters' -> 'width') = 'number' "
+            "THEN (x.provenance -> 'parameters' ->> 'width')::int END AS width, "
+            "CASE WHEN jsonb_typeof(x.provenance -> 'parameters' -> 'height') = 'number' "
+            "THEN (x.provenance -> 'parameters' ->> 'height')::int END AS height, "
+            "CASE WHEN jsonb_typeof(x.provenance -> 'duration_seconds') = 'number' "
+            "THEN (x.provenance ->> 'duration_seconds')::float END AS duration_seconds "
+            "FROM artifact x "
+            "JOIN task_attempt a ON a.id = x.produced_by_attempt_id "
+            "JOIN task_instance t ON t.id = a.task_id "
+            "JOIN workflow_instance i ON i.id = t.workflow_instance_id "
+            "JOIN workflow_definition w ON w.id = i.workflow_id "
+            "LEFT JOIN intake_record r ON r.workflow_instance_id = i.id "
+            "WHERE w.owner_subject = :owner AND i.state = 'SUCCEEDED' AND x.state = 'PROMOTED' "
+            "AND EXISTS (SELECT 1 FROM qc_result q JOIN task_instance qt ON qt.id = q.task_id "
+            " WHERE q.subject_artifact_id = x.id AND qt.workflow_instance_id = i.id) "
+            f"{cursor} ORDER BY x.created_at DESC, x.id DESC LIMIT :limit",
+            owner=who.subject,
+            before=before,
+            limit=limit + 1,
+        )
+        items, following = _page(rows, limit)
+        ids = [r["id"] for r in items]
+        # Every result counts for the gate, so every result is shown.
+        checks = _rows(
+            conn,
+            "SELECT subject_artifact_id, id, checker, checker_version, verdict, findings, "
+            "report_artifact_id, created_at FROM qc_result "
+            "WHERE subject_artifact_id = ANY(:ids) ORDER BY subject_artifact_id, id",
+            ids=ids,
+        )
+        decisions = _rows(
+            conn,
+            "SELECT artifact_id, id, destination, decision, decided_by, reason, created_at "
+            "FROM approval WHERE artifact_id = ANY(:ids) ORDER BY id DESC",
+            ids=ids,
+        )
+        publications = _rows(
+            conn,
+            "SELECT artifact_id, id, destination, approval_id, created_by, created_at "
+            "FROM publication WHERE artifact_id = ANY(:ids) ORDER BY created_at DESC",
+            ids=ids,
+        )
+    reviews = []
+    for row in items:
+        qc = [c for c in checks if c["subject_artifact_id"] == row["id"]]
+        reviews.append(
+            Review(
+                artifact=Artifact(**row),
+                workflow_instance_id=row["workflow_instance_id"],
+                workflow_key=row["workflow_key"],
+                package_id=row["package_id"],
+                package_revision=row["package_revision"],
+                title=row["title"],
+                width=row["width"],
+                height=row["height"],
+                duration_seconds=row["duration_seconds"],
+                qc_passed=all(c["verdict"] == "PASS" for c in qc),
+                qc=[QcResult(**c) for c in qc],
+                decisions=[Decision(**d) for d in decisions if d["artifact_id"] == row["id"]],
+                publications=[
+                    Publication(**p) for p in publications if p["artifact_id"] == row["id"]
+                ],
+            )
+        )
+    return ReviewPage(items=reviews, next=following)
+
+
+# --- actions ---------------------------------------------------------------------------------
+
+
+@router.post("/tasks/{task_id}/retry")
+def retry_task(
+    request: Request, task_id: UUID, body: ReasonRequired, who: CurrentOwner
+) -> TaskStateReply:
+    with request.app.state.engine.begin() as conn:
+        _one_task(conn, task_id, who.subject)
+        state = control.retry_held_task(conn, task_id, actor=who.actor, reason=body.reason)
+    return TaskStateReply(state=state.value)
+
+
+@router.post("/tasks/{task_id}/cancel")
+def cancel_task(
+    request: Request, task_id: UUID, body: ReasonOptional, who: CurrentOwner
+) -> TaskStateReply:
+    with request.app.state.engine.begin() as conn:
+        _one_task(conn, task_id, who.subject)
+        state = control.cancel_task(conn, task_id, actor=who.actor, reason=body.reason)
+    return TaskStateReply(state=state.value)
+
+
+@router.post("/instances/{instance_id}/cancel")
+def cancel_instance(
+    request: Request, instance_id: UUID, body: ReasonOptional, who: CurrentOwner
+) -> TaskStateReply:
+    with request.app.state.engine.begin() as conn:
+        _one_instance(conn, instance_id, who.subject)
+        state = control.cancel_workflow(conn, instance_id, actor=who.actor, reason=body.reason)
+    return TaskStateReply(state=state)
+
+
+def _owned_artifact(conn: Connection, artifact_id: UUID, owner: str) -> None:
+    found = _rows(
+        conn,
+        "SELECT 1 FROM artifact x JOIN task_attempt a ON a.id = x.produced_by_attempt_id "
+        "JOIN task_instance t ON t.id = a.task_id "
+        "JOIN workflow_instance i ON i.id = t.workflow_instance_id "
+        "JOIN workflow_definition w ON w.id = i.workflow_id "
+        "WHERE x.id = :id AND w.owner_subject = :owner",
+        id=artifact_id,
+        owner=owner,
+    )
+    if not found:
+        raise NotFoundError("No task output with this ID", code="artifact.not_found")
+
+
+@router.post("/approvals", status_code=201)
+def create_approval(request: Request, body: ApprovalRequest, who: CurrentOwner) -> ApprovalReply:
+    with request.app.state.engine.begin() as conn:
+        _owned_artifact(conn, body.artifact_id, who.subject)
+        approval_id = publication.decide(
+            conn,
+            artifact_id=body.artifact_id,
+            destination=body.destination,
+            decision=body.decision,
+            actor=who.actor,
+            reason=body.reason,
+        )
+    return ApprovalReply(approval_id=approval_id)
+
+
+@router.post("/publications", status_code=201)
+def create_publication(
+    request: Request, body: PublicationRequest, who: CurrentOwner
+) -> PublicationReply:
+    with request.app.state.engine.begin() as conn:
+        _owned_artifact(conn, body.artifact_id, who.subject)
+        done = publication.hand_off(
+            conn, artifact_id=body.artifact_id, destination=body.destination, actor=who.actor
+        )
+    return PublicationReply(
+        publication_id=done.publication_id,
+        approval_id=done.approval_id,
+        created=done.created,
+    )

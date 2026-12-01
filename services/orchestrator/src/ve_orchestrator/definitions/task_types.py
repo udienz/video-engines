@@ -22,4 +22,6 @@ TASK_TYPES: dict[str, TaskType] = {
     "test.echo": TaskType("test.echo", "echo", test_only=True),
     # One video in, one H.264/AAC MP4 out (workers/media).
     "media.transcode": TaskType("media.transcode", "ffmpeg"),
+    # Checks one video and writes a qc-report (workers/media).
+    "media.qc": TaskType("media.qc", "qc"),
 }

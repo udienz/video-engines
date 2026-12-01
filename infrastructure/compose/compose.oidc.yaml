@@ -4,6 +4,7 @@ services:
   api:
     environment:
       VE_OWNER_SUBJECT: ${VE_OWNER_SUBJECT:-}
+      VE_OWNER_DISPLAY_NAME: ${VE_OWNER_DISPLAY_NAME:-Pemilik}
       VE_OIDC_ISSUER: ${VE_OIDC_ISSUER:-}
       VE_OIDC_CLIENT_ID: ${VE_OIDC_CLIENT_ID:-}
       VE_OIDC_REDIRECT_URI: ${VE_OIDC_REDIRECT_URI:-}

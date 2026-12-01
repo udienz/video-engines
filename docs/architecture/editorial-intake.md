@@ -79,8 +79,11 @@ To accept a newer editorial schema, copy it again, change the pin in `ve_contrac
 | `intake.asset_identity_mismatch` | The artifact has another SHA-256 |
 | `intake.asset_integrity_failed` | The stored bytes are missing or do not match the record |
 | `intake.revision_conflict` | The revision was accepted with other content |
+| `intake.workflow_input_missing`, `intake.workflow_input_ambiguous`, `intake.workflow_input_invalid` | The assets cannot fill an [instance input](workflow-instance-assets.md) of the production workflow |
 
 A broken reference on an optional asset does not refuse the package: it is left out with the warning `intake.optional_asset_omitted`. A new revision of an accepted package carries the warning `intake.earlier_revision_exists`.
+
+An asset may state a `role` (an identifier such as `master`), which a workflow can select by. The `artifact_type` chosen at upload must match the declaration that reads the asset, for example `media.video`.
 
 The engine does not run the editorial policy again. Scores, reviewer independence, and human review for religious content belong to `video-editorial`, which states the result in the decision record.
 
@@ -117,9 +120,8 @@ The engine gives every request an `X-Request-ID` (or keeps the caller's) and rec
 
 ## Not in this version
 
-- A task cannot read a package asset yet: workflow inputs come only from predecessor outputs. The assets are recorded on the instance; issue #84 adds the way in.
 - Rights and provenance strings are stored, not validated.
 - There is no status query; repeating the submission returns the result.
 - There is no rate limit on uploads or intake.
 - The sending side is tracked in [udienz/video-editorial#4](https://github.com/udienz/video-editorial/issues/4).
-- Publishing needs the engine's own approval gate (Milestone 7).
+- Publishing needs the engine's own [approval gate](qc-and-approval.md).

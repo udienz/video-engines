@@ -18,6 +18,7 @@ Set the owner and OIDC values together or leave all unset. The two Cloudflare Ac
 | Variable | Value |
 |---|---|
 | `VE_OWNER_SUBJECT` | Exact configured owner's OIDC `sub` |
+| `VE_OWNER_DISPLAY_NAME` | Optional name the dashboard shows for the owner (default `Pemilik`) |
 | `VE_OIDC_ISSUER` | Exact authentik issuer URL |
 | `VE_OIDC_CLIENT_ID` | Video Engines client ID |
 | `VE_OIDC_CLIENT_SECRET` | Video Engines client secret |

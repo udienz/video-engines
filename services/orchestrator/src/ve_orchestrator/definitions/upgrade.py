@@ -16,9 +16,8 @@ Rules enforced here:
 - The result records the ordered step identities and a fingerprint so the
   normalized payload can be reproduced and cached.
 
-Schema version 1 is the only version today, so the production registry has no
-steps. The machinery is tested with synthetic registries in
-tests/unit/test_definition_upgrade.py.
+Version 2 added instance inputs. The machinery is also tested with synthetic
+registries in tests/unit/test_definition_upgrade.py.
 """
 
 from __future__ import annotations
@@ -33,10 +32,10 @@ from typing import Any
 from pydantic import ValidationError
 
 from ve_contracts.canonical import sha256_hex
-from ve_contracts.models import WorkflowDefinitionV1
+from ve_contracts.models import WorkflowDefinitionV2
 from ve_shared.errors import VideoEnginesError
 
-CURRENT_SCHEMA_VERSION = 1
+CURRENT_SCHEMA_VERSION = 2
 SUPPORT_WINDOW = 2  # current plus the two previous schema versions
 
 Payload = dict[str, Any]
@@ -167,9 +166,31 @@ class UpgradeRegistry:
 
 
 def _validate_current(payload: Payload) -> None:
-    WorkflowDefinitionV1.model_validate(payload)
+    WorkflowDefinitionV2.model_validate(payload)
+
+
+def _v1_to_v2(payload: Payload) -> Payload:
+    """Version 2 adds instance inputs. A version 1 document must not already use them."""
+    tasks = payload.get("tasks")
+    slots = [
+        slot
+        for task in (tasks if isinstance(tasks, list) else [])
+        if isinstance(task, dict) and isinstance(task.get("inputs"), list)
+        for slot in task["inputs"]
+    ]
+    if "instance_inputs" in payload or any(
+        isinstance(slot, dict) and "instance_input" in slot for slot in slots
+    ):
+        raise DefinitionUpgradeError("Instance inputs need schema_version 2", code=UPGRADE_INVALID)
+    payload["instance_inputs"] = []
+    payload["schema_version"] = 2
+    return payload
 
 
 # Production registry. Add one UpgradeStep per new schema version, never edit
 # a released step, and add fixtures for every supported source version.
-REGISTRY = UpgradeRegistry((), current=CURRENT_SCHEMA_VERSION, validate=_validate_current)
+REGISTRY = UpgradeRegistry(
+    (UpgradeStep("workflow-definition-1-to-2", 1, _v1_to_v2),),
+    current=CURRENT_SCHEMA_VERSION,
+    validate=_validate_current,
+)

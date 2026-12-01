@@ -6,7 +6,7 @@ import sys
 import threading
 
 from ve_worker import Worker, WorkerSettings
-from ve_worker_media.transcode import TranscodeAdapter
+from ve_worker_media.adapter import MediaAdapter
 
 
 def main() -> int:
@@ -18,7 +18,7 @@ def main() -> int:
     stop = threading.Event()
     signal.signal(signal.SIGTERM, lambda *_: stop.set())
     signal.signal(signal.SIGINT, lambda *_: stop.set())
-    Worker(settings, TranscodeAdapter(settings)).run_forever(stop)
+    Worker(settings, MediaAdapter(settings)).run_forever(stop)
     return 0
 
 

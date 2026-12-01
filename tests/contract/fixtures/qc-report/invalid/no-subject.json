@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "checker": "media.qc",
+  "checker_version": "1",
+  "verdict": "PASS",
+  "findings": [
+    {
+      "rule": "media.decodes",
+      "passed": true
+    }
+  ]
+}

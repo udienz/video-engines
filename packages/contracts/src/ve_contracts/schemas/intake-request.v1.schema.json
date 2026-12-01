@@ -28,7 +28,15 @@
               "maxLength": 64
             },
             "assets": {
-              "maxItems": 200
+              "maxItems": 200,
+              "items": {
+                "properties": {
+                  "role": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9_-]{0,62}$"
+                  }
+                }
+              }
             }
           }
         }

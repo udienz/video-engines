@@ -1,16 +1,14 @@
-# Workflow instance asset inputs
+# Workflow Instance Asset Inputs
 
-**Status: Proposal for issue [#84](https://github.com/udienz/video-engines/issues/84).** This design is a recommendation for review, not an accepted decision.
+- Status: Implemented for issue [#84](https://github.com/udienz/video-engines/issues/84) in workflow definition schema version 2
+- Code: [`ve_orchestrator.instance_inputs`](../../services/orchestrator/src/ve_orchestrator/instance_inputs.py), [`ve_orchestrator.execution.inputs`](../../services/orchestrator/src/ve_orchestrator/execution/inputs.py)
+- Related: [Workflow Engine](workflow-engine.md), [Editorial Intake](editorial-intake.md)
 
-## Problem and recommendation
+A task can read an asset of the accepted package, not only the output of a predecessor.
 
-Editorial intake verifies package assets and stores their artifact IDs on the workflow instance request. Workflow definition schema v1 can only satisfy a task input through an incoming edge from a predecessor task. A task with no predecessor therefore cannot consume a package asset, and the Worker Gateway only resolves predecessor outputs.
+## Declaring an input
 
-Add explicit instance-input declarations to workflow definition schema v2. Each declaration names a package asset by `asset_id` or role and declares its artifact type and contract version. A task input slot can bind to one declaration. At instance creation, resolve and pin the verified artifact ID to that task slot. Keep graph edges for task-to-task dependencies.
-
-## Proposed schema v2
-
-Schema v1 remains immutable. Schema v2 adds a top-level `instance_inputs` array and an optional `instance_input` reference on task input slots:
+Schema version 2 adds a top-level `instance_inputs` list. A task input names one declaration with `instance_input` and then needs no edge.
 
 ```json
 {
@@ -19,98 +17,76 @@ Schema v1 remains immutable. Schema v2 adds a top-level `instance_inputs` array 
   "instance_inputs": [
     {
       "id": "package-video",
-      "artifact_type": "video.source",
+      "artifact_type": "media.video",
       "contract_version": 1,
-      "asset": { "asset_id": "master-video" }
+      "asset": { "role": "master" }
     }
   ],
   "tasks": [
     {
       "id": "transcode",
+      "task_type": "media.transcode",
+      "task_class": "ffmpeg",
+      "requires": { "capabilities": ["media.transcode"] },
       "inputs": [
         {
           "name": "source",
-          "artifact_type": "video.source",
+          "artifact_type": "media.video",
           "contract_version": 1,
           "instance_input": "package-video"
         }
-      ]
+      ],
+      "outputs": [{ "name": "video", "artifact_type": "media.video", "contract_version": 1 }]
     }
-  ],
-  "edges": []
+  ]
 }
 ```
 
-The `asset` selector is a strict choice of exactly one field: `asset_id` or `role`. A role matches the package asset's role field. The current pinned editorial handoff schema does not define `role`; it permits additional asset properties, but role naming, validation, and uniqueness are not a formal cross-repository contract. Asset ID matching can ship independently. Before relying on role matching, either pin a Video Editorial schema that defines it or explicitly validate the role extension at intake.
+`asset` names exactly one of:
 
-The task input's `instance_input` identifies its source. That slot must not also be supplied by an edge. Existing edge artifact contracts and task output slots retain their current shape.
+- `role`: what the asset is for. This is the selector to use for packages, because every package can state the same role while asset IDs differ.
+- `asset_id`: one specific asset. Useful when every package uses the same ID.
 
-## Strict validation
+One declaration may fill several task inputs.
 
-Extend publish-time validation so each task input has exactly one source:
+## Publish-time rules
 
-- one matching incoming edge, as in v1; or
-- one valid `instance_input` reference.
+Each task input has exactly one source: one edge, or one declaration.
 
-Reject a slot supplied by both paths, an unsupplied slot, an unknown declaration ID, duplicate declaration IDs, duplicate role selectors that could make resolution ambiguous, unused declarations, selectors with zero or two fields, and declaration/input artifact type or contract version mismatches. Use stable validation codes and paths in the existing `ValidationIssue` format. Graph limits and cycle checks stay unchanged. Instance inputs do not create graph edges.
-
-## Resolve and pin assets at instance creation
-
-Intake already verifies that referenced artifacts are registered, promoted, belong to the configured provider, and match their SHA-256. Extend its verified asset snapshot to retain artifact type and an optional role alongside `asset_id`, `artifact_id`, `sha256`, and `required`.
-
-Within the `create_instance` transaction, resolve each selector against that verified snapshot and recheck that its artifact row is still `PROMOTED`, uses the configured provider, has the expected SHA-256, and has the declared artifact type. Fail before creating any instance or task if resolution fails.
-
-The artifact table does not currently store an artifact contract version, and package assets do not currently declare one. Therefore the workflow declaration and task slot can be required to agree on `contract_version`, but the engine cannot independently prove the bytes conform to that version. Treat the declaration as the workflow's compatibility assertion for this change. If independent version verification is required, that needs a separate intake/registration contract decision and likely a persistence change. Do not claim that artifact rows are version-verified.
-
-Recommended stable errors:
-
-| Code | Meaning |
+| Code | Refused when |
 |---|---|
-| `workflow.instance_asset_missing` | No verified package asset matches the declared asset ID or role |
-| `workflow.instance_asset_ambiguous` | More than one package asset matches a role selector |
-| `workflow.instance_asset_invalid` | The selected artifact is absent, not promoted, from another provider, or has a different hash or artifact type |
+| `artifact.input_unsatisfied` | Nothing supplies the input |
+| `artifact.input_ambiguous` | An edge and a declaration, or two edges, supply it |
+| `artifact.instance_input_unknown` | No declaration has the named ID |
+| `artifact.instance_input_mismatch` | The declaration has another artifact type or contract version |
+| `artifact.instance_input_unused` | No task reads a declaration |
+| `graph.duplicate_instance_input_id` | Two declarations share an ID |
 
-Return the declaration ID and selector kind in structured details. Do not include host paths, file contents, or secrets.
+## Resolving and pinning
 
-## Persistence, dependencies, and task input delivery
+`create_instance` receives the assets the caller verified. Before it inserts anything, it finds the asset of every declaration and checks the artifact row again: it exists, is `PROMOTED`, belongs to the configured storage provider, has the verified SHA-256, and has the declared artifact type. The result is stored as `task_artifact` rows with the role `input`, in the same transaction, and listed in the `workflow_instance.create` audit event.
 
-Use the existing `task_artifact` table with role `input` to pin each resolved artifact to its task and input slot. The table already permits this role and has a primary key on task, role, and name. Keep the workflow instance request as the immutable accepted-package snapshot.
+| Code from `create_instance` | Code in the intake result | Meaning |
+|---|---|---|
+| `workflow.instance_asset_missing` | `intake.workflow_input_missing` | No verified asset matches, including an optional asset that was left out |
+| `workflow.instance_asset_ambiguous` | `intake.workflow_input_ambiguous` | More than one asset has the role |
+| `workflow.instance_asset_invalid` | `intake.workflow_input_invalid` | The artifact fails one of the checks above |
 
-No `task_dependency` row is needed for an instance input: it is verified before instance creation and does not represent work a predecessor must complete. A task with no task predecessors remains `READY`; tasks with predecessors retain the existing all-of readiness behavior.
+Intake rolls the acceptance back, answers 422 `REJECTED`, and records `intake.rejected` on its own. The revision was never accepted, so the corrected package can be sent again. Two assets with the same role are accepted as long as no declaration selects that role.
 
-Update `ve_worker_gateway.attempts.inputs_of` to combine the task's pinned `input` artifact rows with artifacts produced by predecessor tasks. Return only declared slot names and fail claim if an input is missing or has multiple sources. Keep fencing and claim authorization in the existing attempt service. Review `execution.dispatch._input_artifacts` too, so placement or locality logic that needs the complete input set includes pinned instance assets.
+The owner API starts instances without assets, so it answers `workflow.instance_asset_missing` for a workflow that declares instance inputs. Such workflows start through intake.
 
-The `media.transcode` adapter can remain unchanged: it requests the declared `source` slot through `TaskContext.stage_input`. Add a contract test proving an instance-supplied source reaches that same slot. The Gateway, not the adapter, resolves the source artifact.
+## Delivery to the worker
 
-A database migration is not expected because the current schema already allows `task_artifact.role = 'input'`. Confirm migration and trigger behavior during implementation; add a migration only if a constraint prevents these rows.
+The Gateway returns pinned inputs and predecessor outputs together at claim, one artifact per slot. A predecessor supplies a slot only when its edge carries that artifact. The scheduler uses the same query for data locality, and holds a task with reason `input.unresolved` if a declared input has no source or more than one, so it is never dispatched into a claim that cannot work.
 
-## Schema upgrades and compatibility
+## Compatibility
 
-- Add `workflow-definition.v2.schema.json` and a strict Pydantic model. Do not edit the v1 schema or model in place.
-- Register workflow-definition versions 1 and 2 in the contract registry.
-- Set the current definition schema version to 2 and add one pure, immutable 1-to-2 upgrade step. It adds an empty `instance_inputs` array; v1 edges and task inputs keep their meaning.
-- Add valid and invalid v2 contract fixtures, plus upgrade fixtures proving v1 definitions with and without edges normalize without changing the source payload.
-- Preserve upgrade fingerprint and normalization-cache behavior. Existing instances remain pinned to their original definition and normalized snapshot.
+Version 1 definitions stay stored as published. The step `workflow-definition-1-to-2` adds an empty `instance_inputs`; their projections do not change. A version 1 document that already uses the new fields is refused (`definition.upgrade_invalid`).
 
-## Tests
+## Choices not confirmed yet
 
-1. V2 contract shape, unknown fields, invalid selectors, duplicate declaration IDs, and declaration/input type or version mismatches.
-2. Strict validation for edge-supplied, instance-supplied, unsupplied, doubly supplied, and unknown declaration cases.
-3. Instance creation by asset ID and role; missing ID or role, ambiguous role, invalid artifact state, provider mismatch, hash mismatch, and artifact-type mismatch.
-4. Transaction rollback proving failed resolution creates no workflow instance, task rows, dependencies, or acceptance audit event.
-5. Pinned `task_artifact` input rows and Gateway claim delivery to the exact slot, including tasks that also receive predecessor outputs in other slots.
-6. Dispatch input enumeration when it uses the input set for worker selection.
-7. `media.transcode` receives the instance asset through `source` without adapter-specific changes.
-8. V1-to-v2 upgrade chain, source-payload immutability, and fixtures for every supported schema version.
-
-For security checks, include a control that fails when a check is removed, such as removing state/provider/hash/type validation and confirming the matching instance-creation test fails.
-
-## Open decisions
-
-These remain defaults until reviewed:
-
-- Whether role is formalized in the Video Editorial contract or accepted as a validated optional extension.
-- Whether one package asset may satisfy multiple declarations and multiple task slots. Recommendation: allow reuse, checking each task slot independently.
-- Exact error-code names and whether malformed role data is rejected at intake or reported as an unresolved selector.
-- Whether to name the top-level field `instance_inputs` or `inputs`. Recommendation: `instance_inputs` to distinguish it from task artifact slots.
-- Whether contract versions need independent verification on uploaded assets. Recommendation: defer and track separately unless implementation reveals an existing authoritative source.
+| Choice | Default |
+|---|---|
+| Where `role` comes from | The engine reads an optional `role` (an identifier) on package assets. The pinned editorial schema allows extra asset fields but does not define it; formalizing it belongs in `video-editorial` |
+| Contract versions of uploaded assets | The declaration asserts compatibility. Artifacts do not record a contract version, so the engine cannot check the bytes against it |

@@ -8,7 +8,7 @@ inside the caller's transaction.
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
 from uuid import UUID
 
@@ -18,8 +18,10 @@ from ve_orchestrator.definitions.authoring import ensure_normalization
 from ve_orchestrator.definitions.projection import check_projection, lock_version
 from ve_orchestrator.definitions.upgrade import REGISTRY, DefinitionUpgradeError
 from ve_orchestrator.errors import NotFoundError, UnavailableError
+from ve_orchestrator.instance_inputs import InstanceAsset, resolve
 from ve_persistence import audit
 from ve_persistence.schema import (
+    task_artifact,
     task_dependency,
     task_instance,
     workflow_definition,
@@ -66,12 +68,15 @@ def create_instance(
     actor: audit.Actor,
     request: Mapping[str, Any] | None = None,
     priority: int = 50,
+    assets: Sequence[InstanceAsset] = (),
+    storage_provider: str | None = None,
 ) -> UUID:
     """Create an instance of the workflow's active version with its tasks and dependencies.
 
     ``request`` records why the instance exists (editorial intake stores the package it came
     from). ``priority`` is the numeric value of a priority level; 50 is NORMAL in the
-    execution defaults.
+    execution defaults. ``assets`` are the verified assets that the definition's instance
+    inputs select from; a declaration that cannot be filled refuses the instance.
     """
     # Shared row locks: publish, rollback, and projection rebuild take exclusive
     # locks on the same rows, so the version read here cannot change underneath.
@@ -108,6 +113,7 @@ def create_instance(
             "Definition schema is not supported", code=exc.code, details=exc.details
         ) from None
     ensure_normalization(conn, version_id, upgraded)
+    pinned = resolve(conn, upgraded.payload.get("instance_inputs", []), assets, storage_provider)
 
     instance_id: UUID = conn.execute(
         insert(workflow_instance)
@@ -167,6 +173,19 @@ def create_instance(
                 for e in edges
             ],
         )
+    inputs = [
+        {
+            "task_id": task_ids[t["id"]],
+            "role": "input",
+            "name": slot["name"],
+            "artifact_id": pinned[slot["instance_input"]],
+        }
+        for t in upgraded.payload["tasks"]
+        for slot in t.get("inputs", [])
+        if "instance_input" in slot
+    ]
+    if inputs:
+        conn.execute(insert(task_artifact), inputs)
     state = derive_workflow_state(states)
     conn.execute(
         update(workflow_instance).where(workflow_instance.c.id == instance_id).values(state=state)
@@ -181,6 +200,7 @@ def create_instance(
             "definition_version_id": str(version_id),
             "chain_fingerprint": upgraded.fingerprint,
             "tasks": len(nodes),
+            "instance_inputs": {name: str(found) for name, found in pinned.items()},
             "state": state,
         },
     )

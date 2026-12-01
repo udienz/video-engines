@@ -315,7 +315,7 @@ def test_instance_materializes_tasks_and_all_of_dependencies(engine: Engine) -> 
         tasks = {r.node_id: r for r in conn.execute(select(task_instance)).all()}
         deps = conn.execute(select(task_dependency)).all()
     assert inst.definition_version_id == v1.id
-    assert len(inst.chain_fingerprint) == 64 and inst.normalized_schema_version == 1
+    assert len(inst.chain_fingerprint) == 64 and inst.normalized_schema_version == 2
     assert inst.state == "RUNNING"
     assert {n: t.state for n, t in tasks.items()} == {
         "a": "READY",
