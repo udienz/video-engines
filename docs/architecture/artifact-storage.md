@@ -40,7 +40,7 @@ A task result may only name artifacts that the same attempt handed off, each in 
 
 ## Registered assets
 
-A submitter registers an asset with `PUT /v1/assets/{sha256}?artifact_type=...` ([Editorial Intake](editorial-intake.md)). The API streams the body into `objects/` under a temporary name, compares the hash with the one in the path, records the artifact as `PENDING`, renames the file, and promotes it. The same content with the same type is one artifact.
+A submitter registers an asset with `PUT /v1/assets/{sha256}?artifact_type=...` ([Editorial Intake](editorial-intake.md)). For a new asset, the API streams the body into `objects/` under a temporary name, compares the hash with the one in the path, records the artifact as `PENDING`, renames the file, and promotes it. A retry that finds the same content and type still hashes the request body and enforces the size limit before returning the existing artifact reference. A different body is refused with `artifact.integrity_mismatch` (422), and an oversized body with `artifact.too_large` (413); this retry path does not write to the store.
 
 ## Refusals
 

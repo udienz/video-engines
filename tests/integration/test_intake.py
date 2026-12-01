@@ -172,6 +172,39 @@ def test_the_same_asset_is_registered_once(api: Api) -> None:
     assert row.provenance == {"registered_by": "submitter:video-editorial"}
 
 
+def test_reupload_of_existing_asset_with_different_bytes_is_refused(api: Api) -> None:
+    first = api.upload()
+    assert first.status_code == 201
+    before = {p.name for p in (api.store.root / "objects").iterdir()}
+
+    response = api.upload(data=b"different", sha=SHA)
+
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "artifact.integrity_mismatch"
+    assert api.count("artifact") == 1
+    (row,) = api.rows("SELECT * FROM artifact")
+    assert (api.store.root / row.object_key).read_bytes() == VIDEO
+    assert {p.name for p in (api.store.root / "objects").iterdir()} == before
+
+
+def test_oversized_reupload_of_existing_asset_is_refused(api: Api) -> None:
+    first = api.upload()
+    assert first.status_code == 201
+    api.client.app.state.storage = StorageSettings(  # type: ignore[attr-defined]
+        dir=api.store.root, max_artifact_bytes=len(VIDEO) - 1
+    )
+    before = {p.name for p in (api.store.root / "objects").iterdir()}
+
+    response = api.upload()
+
+    assert response.status_code == 413
+    assert response.json()["error"]["code"] == "artifact.too_large"
+    assert api.count("artifact") == 1
+    (row,) = api.rows("SELECT * FROM artifact")
+    assert (api.store.root / row.object_key).read_bytes() == VIDEO
+    assert {p.name for p in (api.store.root / "objects").iterdir()} == before
+
+
 def test_concurrent_uploads_of_one_asset_register_it_once(
     api: Api, monkeypatch: pytest.MonkeyPatch
 ) -> None:
