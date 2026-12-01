@@ -138,3 +138,29 @@ def test_strict_mode_refuses_to_run_without_root(
 def test_a_bad_node_name_is_refused(tmp_path: Path) -> None:
     assert run(tmp_path, "--nodes", "Bad_Node") == 2
     assert list(tmp_path.iterdir()) == []
+
+
+def test_external_secrets_are_prompted_without_echo_and_never_printed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    answers = iter(["oidc-secret-value-123", "", "tunnel-token-value-456"])  # the second is skipped
+    prompts: list[str] = []
+
+    def fake_getpass(prompt: str = "") -> str:
+        prompts.append(prompt)
+        return next(answers)
+
+    monkeypatch.setattr(MAKE.getpass, "getpass", fake_getpass)  # getpass never echoes the input
+    assert run(tmp_path, "--external") == 0
+    assert read(tmp_path, "oidc_client_secret") == "oidc-secret-value-123"
+    assert read(tmp_path, "cloudflare_tunnel_token") == "tunnel-token-value-456"
+    assert not (tmp_path / "ve_notify_telegram_bot_token").exists()  # empty input skips
+    out = capsys.readouterr().out
+    assert "created  oidc_client_secret" in out
+    assert "oidc-secret-value-123" not in out and "tunnel-token-value-456" not in out
+    assert len(prompts) == 3
+
+    asked: list[str] = []
+    monkeypatch.setattr(MAKE.getpass, "getpass", lambda prompt="": asked.append(prompt) or "")
+    run(tmp_path, "--external")
+    assert len(asked) == 1  # only the skipped Telegram token is asked for again
