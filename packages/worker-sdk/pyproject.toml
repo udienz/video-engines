@@ -1,0 +1,13 @@
+[project]
+name = "ve-worker-sdk"
+version = "0.1.0"
+description = "SDK for Video Engines workers: Gateway and agent clients, the claim and run loop, and the adapter interface. Imports no database or broker client."
+requires-python = ">=3.13,<3.14"
+dependencies = ["httpx>=0.28", "pydantic>=2.10", "pydantic-settings>=2.7"]
+
+[build-system]
+requires = ["uv_build>=0.11,<0.12"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "ve_worker"

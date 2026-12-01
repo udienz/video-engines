@@ -122,6 +122,9 @@ See [MVP Task Dependency and Workflow](../docs/decisions/mvp-task-dependency-wor
 
 ## Worker groups
 
+- [`dev/`](dev/README.md): the development echo worker and reference implementation
+- The [worker SDK](../packages/worker-sdk/README.md) holds the client, run loop, and adapter interface every worker uses
+
 - [`ai/`](ai/)
 - [`media/`](media/)
 - [`quality/`](quality/)

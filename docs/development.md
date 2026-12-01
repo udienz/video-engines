@@ -4,15 +4,16 @@ Panduan menjalankan fondasi Milestone 1 di komputer sendiri. Semua perintah di s
 
 ## Yang sudah ada
 
-- Tiga layanan Python: API (port 8000), Worker Gateway (8100), dan Orchestrator (8200, tidak dipublikasikan ke host).
+- Layanan Python: API (port 8000), Worker Gateway (8100), Orchestrator (8200), dan dispatch agent (8300); dua yang terakhir tidak dipublikasikan ke host. Satu worker echo untuk pengembangan.
 - Skema PostgreSQL dengan migrasi Alembic (`packages/persistence`) dan kontrak berversi (`packages/contracts`).
 - Mesin workflow sebagai lapisan layanan Python, belum lewat HTTP: draft, validasi ketat, publish, rollback, proyeksi, dan pembuatan instance ([Workflow Engine](architecture/workflow-engine.md)).
 - Eksekusi task: state machine, attempt dengan lease dan fencing, penjadwal, outbox dispatch ke Dramatiq, rekonsiliasi, notifikasi HOLD, dan `/metrics` ([Task Execution](architecture/task-execution.md)). Worker masih tiruan di tes.
 - Worker Gateway ([Worker Gateway](architecture/worker-gateway.md)): autentikasi token per worker, registrasi, claim, heartbeat, progress, handoff artefak, hasil, dan pembatalan lewat HTTP.
+- Dispatch agent per node ([Dispatch Agent](architecture/dispatch-agent.md)), SDK worker, worker echo, dan suite konformansi ([Worker Conformance](architecture/worker-conformance.md)).
 - Setiap layanan baru punya `/healthz` dan `/readyz`, logging JSON dengan correlation ID, format galat yang stabil, dan validasi konfigurasi saat start. Belum ada logika domain.
 - PostgreSQL 16 dan Redis 7.4 lewat Docker Compose.
 
-Belum ada: API HTTP pemilik (issue #62, bersama login), dispatch agent dan worker sungguhan (sisa Milestone 5), dashboard (Milestone 7).
+Belum ada: API HTTP pemilik (issue #62, bersama login), worker sungguhan (media, AI, QC, publishing; Milestone 6 dan 7), dashboard (Milestone 7).
 
 ## Prasyarat
 
@@ -71,6 +72,17 @@ uv run python -m ve_worker_gateway.enroll revoke --node n1 --name w1
 ```
 
 Perintah `enroll` aman diulang: kalau berkas sudah berisi token yang masih berlaku, tidak ada yang berubah. Hanya nama yang dicetak, tidak pernah tokennya. Database hanya menyimpan SHA-256 token.
+
+## Worker dev dan smoke test
+
+`make up` menjalankan satu node (`dev-node`) dengan dispatch agent dan worker echo. Worker berada di jaringan `workers` dan `node` saja: ia tidak bisa menjangkau PostgreSQL atau Redis, dan tidak memegang kredensial keduanya. Tokennya dibuat otomatis oleh layanan `enroll-worker` dan disimpan di volume `dev-secrets`. Token node dev ada di `.env` (`VE_DEV_NODE_TOKEN`).
+
+```bash
+make up
+make smoke     # satu task echo lewat scheduler, outbox, Redis, agent, Gateway, worker
+```
+
+`make smoke` membuat workflow echo, memulainya, dan menunggu sampai `SUCCEEDED` (batas `SMOKE_TIMEOUT`, bawaan 90 detik). Kode keluar 0 berarti seluruh jalur bekerja. Aturan worker dan cara menguji worker baru ada di [Worker Conformance](architecture/worker-conformance.md).
 
 ## Penjadwal dan notifikasi
 

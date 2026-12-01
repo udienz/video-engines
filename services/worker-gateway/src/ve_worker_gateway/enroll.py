@@ -124,7 +124,7 @@ def revoke_worker(conn: Connection, node_name: str, worker_name: str) -> int:
     return revoked
 
 
-def write_secret(path: Path, token: str) -> None:
+def write_secret(path: Path, token: str, owner_uid: int | None = None) -> None:
     """Write atomically with mode 0400, so a reader never sees a partial token."""
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".token-")
@@ -132,6 +132,8 @@ def write_secret(path: Path, token: str) -> None:
         with os.fdopen(fd, "w") as handle:
             handle.write(token + "\n")
         os.chmod(tmp, 0o400)
+        if owner_uid is not None:
+            os.chown(tmp, owner_uid, -1)
         os.replace(tmp, path)
     except BaseException:
         Path(tmp).unlink(missing_ok=True)
@@ -146,6 +148,9 @@ def _parser() -> argparse.ArgumentParser:
     enroll.add_argument("--name", required=True)
     enroll.add_argument("--token-file", required=True, type=Path)
     enroll.add_argument("--max-concurrency", type=int, default=1)
+    enroll.add_argument(
+        "--owner-uid", type=int, help="give the token file to this uid (needs root)"
+    )
     enroll.add_argument("--rotate", action="store_true", help="issue a new token even if valid")
     revoke = sub.add_parser("revoke", help="revoke every token of a worker")
     revoke.add_argument("--node", required=True)
@@ -173,7 +178,7 @@ def main(argv: list[str] | None = None) -> int:
                 log.info("already enrolled", extra={"fields": {"worker": args.name}})
                 return 0
         worker_id, token = enroll_worker(conn, args.node, args.name, args.max_concurrency)
-        write_secret(args.token_file, token)
+        write_secret(args.token_file, token, args.owner_uid)
     log.info(
         "enrolled",
         extra={"fields": {"worker": args.name, "node": args.node, "worker_id": str(worker_id)}},

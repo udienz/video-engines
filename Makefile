@@ -1,10 +1,11 @@
 # Developer commands. See docs/development.md.
 
 UV ?= uv
+SMOKE_TIMEOUT ?= 90
 COMPOSE := docker compose --env-file .env -f infrastructure/compose/compose.dev.yaml
 
 .DEFAULT_GOAL := help
-.PHONY: help setup lint format typecheck test test-integration docs-check check db-upgrade db-check db-current db-revision env compose-config up down logs ps
+.PHONY: help setup lint format typecheck test test-integration docs-check check db-upgrade db-check db-current db-revision env compose-config up smoke down logs ps
 
 help: ## List commands
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-18s %s\n", $$1, $$2}'
@@ -52,6 +53,9 @@ env: ## Create .env from config/.env.example if missing
 
 compose-config: env ## Validate the Compose file
 	$(COMPOSE) config --quiet
+
+smoke: ## Run one echo task through the running dev topology (make up first)
+	$(COMPOSE) exec -T orchestrator python -m ve_orchestrator.smoke --timeout $(SMOKE_TIMEOUT)
 
 up: env ## Build and start the dev topology, wait until healthy
 	$(COMPOSE) up --detach --build --wait

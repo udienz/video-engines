@@ -4,8 +4,9 @@
 # Ports are bound to 127.0.0.1 only. Nothing here is a production deployment.
 # The one-shot `migrate` service applies database migrations before the
 # services start; they report not ready while the schema is behind.
-# No dev worker yet: worker contracts and the dispatch agent arrive in Milestone 5
-# (docs/decisions/mvp-dispatch-agent.md).
+# One dev node (`dev-node`) runs the dispatch agent and one echo worker. Networks keep the worker off
+# the control network: it reaches only the Worker Gateway and its node's agent, and it holds no
+# database or Redis credential (docs/decisions/mvp-dispatch-agent.md).
 
 name: video-engines-dev
 
@@ -119,6 +120,7 @@ services:
 
   worker-gateway:
     <<: *python-service
+    networks: [control, workers]
     build:
       context: ../..
       dockerfile: infrastructure/docker/python-service.Dockerfile
@@ -135,8 +137,115 @@ services:
       migrate:
         condition: service_completed_successfully
 
+  # Creates the dev worker and writes its token (mode 0400, owned by uid 10001) to a volume.
+  # Safe to run on every start: a token that is still valid is kept.
+  enroll-worker:
+    build:
+      context: ../..
+      dockerfile: infrastructure/docker/python-service.Dockerfile
+      args:
+        SERVICE_PACKAGE: ve-worker-gateway
+        SERVICE_MODULE: ve_worker_gateway
+    image: video-engines/worker-gateway:dev
+    user: "0:0"
+    command:
+      - python
+      - -m
+      - ve_worker_gateway.enroll
+      - enroll
+      - --node
+      - dev-node
+      - --name
+      - dev-worker
+      - --token-file
+      - /secrets/worker-dev.token
+      - --owner-uid
+      - "10001"
+    restart: "no"
+    environment:
+      <<: *service-env
+    volumes:
+      - dev-secrets:/secrets
+    networks: [control]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  # The only Dramatiq consumer on dev-node. No database credential, no task authority.
+  dispatch-agent:
+    <<: *python-service
+    networks: [control, node]
+    build:
+      context: ../..
+      dockerfile: infrastructure/docker/python-service.Dockerfile
+      args:
+        SERVICE_PACKAGE: ve-dispatch-agent
+        SERVICE_MODULE: ve_dispatch_agent
+    image: video-engines/dispatch-agent:dev
+    environment:
+      VE_ENVIRONMENT: dev
+      VE_LOG_LEVEL: ${VE_LOG_LEVEL:-INFO}
+      VE_LOG_FORMAT: json
+      VE_HTTP_PORT: "8300"
+      VE_REDIS_URL: redis://redis:6379/0
+      VE_QUEUE: ve.dispatch.dev-node
+      VE_NODE_TOKEN: ${VE_DEV_NODE_TOKEN:?run make env first}
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  # The development worker: runs the test.echo task and nothing else. Not a production worker.
+  worker-dev:
+    build:
+      context: ../..
+      dockerfile: infrastructure/docker/python-service.Dockerfile
+      args:
+        SERVICE_PACKAGE: ve-worker-dev
+        SERVICE_MODULE: ve_worker_dev
+    image: video-engines/worker-dev:dev
+    restart: unless-stopped
+    command:
+      - sh
+      - -c
+      - 'VE_WORKER_TOKEN="$$(cat /secrets/worker-dev.token)" exec python -m ve_worker_dev'
+    environment:
+      VE_LOG_LEVEL: ${VE_LOG_LEVEL:-INFO}
+      VE_GATEWAY_URL: http://worker-gateway:8100
+      VE_AGENT_URL: http://dispatch-agent:8300
+      VE_NODE_TOKEN: ${VE_DEV_NODE_TOKEN:?run make env first}
+      VE_HEALTH_FILE: /tmp/worker-alive
+    volumes:
+      - dev-secrets:/secrets:ro
+      - dev-artifacts:/var/lib/video-engines/artifacts
+    networks: [workers, node]
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import os,sys,time; sys.exit(0 if time.time()-os.path.getmtime('/tmp/worker-alive')<60 else 1)"
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
+    depends_on:
+      enroll-worker:
+        condition: service_completed_successfully
+      worker-gateway:
+        condition: service_healthy
+      dispatch-agent:
+        condition: service_healthy
+
 networks:
   control: {}
+  # Worker Gateway and workers. Internal: nothing here reaches the outside or the control network.
+  workers:
+    internal: true
+  # A node's agent and its workers.
+  node:
+    internal: true
 
 volumes:
   postgres-data: {}
+  dev-secrets: {}
+  dev-artifacts: {}
