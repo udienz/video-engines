@@ -117,3 +117,25 @@ def test_a_missing_secret_still_names_the_variable_not_the_value(
     with pytest.raises(ConfigurationError) as caught:
         load_settings(DatabaseSettings)
     assert "VE_DATABASE_URL" in str(caught.value.details)
+
+
+def test_owner_oidc_secret_loads_from_the_compose_secret_target(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "ve_oidc_client_secret").write_text("ci-oidc-secret\n")
+    monkeypatch.setenv("VE_SECRETS_DIR", str(tmp_path))
+    monkeypatch.setenv("VE_DATABASE_URL", DB_URL)
+    monkeypatch.setenv("VE_OWNER_SUBJECT", "owner-sub")
+    monkeypatch.setenv("VE_OIDC_ISSUER", "https://auth.example/")
+    monkeypatch.setenv("VE_OIDC_CLIENT_ID", "video-engines")
+    monkeypatch.setenv("VE_OIDC_REDIRECT_URI", "https://video.example/api/v1/owner/callback")
+    monkeypatch.setenv(
+        "VE_OIDC_LAN_REDIRECT_URI", "https://lan.internal:8443/api/v1/owner/callback"
+    )
+    monkeypatch.setenv("VE_OWNER_PUBLIC_ORIGIN", "https://video.example")
+    monkeypatch.setenv("VE_CLOUDFLARE_ACCESS_ISSUER", "https://team.cloudflareaccess.com")
+    monkeypatch.setenv("VE_CLOUDFLARE_ACCESS_AUDIENCE", "access-app")
+
+    settings = load_settings(ApiSettings)
+
+    assert settings.oidc_client_secret.get_secret_value() == "ci-oidc-secret"

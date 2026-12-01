@@ -135,6 +135,24 @@ jobs:
         run: make env
       - name: Validate Compose file
         run: make compose-config
+      - name: Validate optional owner authentication overlay
+        run: |
+          mkdir -p secrets
+          printf 'ci-oidc-secret\n' > secrets/oidc_client_secret
+          cat >> .env <<'EOF'
+          VE_OWNER_SUBJECT=ci-owner
+          VE_OIDC_ISSUER=https://auth.example/
+          VE_OIDC_CLIENT_ID=ci-video-engines
+          VE_OIDC_REDIRECT_URI=https://video.example/api/v1/owner/callback
+          VE_OIDC_LAN_REDIRECT_URI=https://lan.internal:8443/api/v1/owner/callback
+          VE_OWNER_PUBLIC_ORIGIN=https://video.example
+          VE_CLOUDFLARE_ACCESS_ISSUER=https://team.cloudflareaccess.com
+          VE_CLOUDFLARE_ACCESS_AUDIENCE=ci-access-app
+          EOF
+          make compose-config
+          docker compose --env-file .env -f infrastructure/compose/compose.dev.yaml \
+            -f infrastructure/compose/compose.oidc.yaml config --format json \
+            | jq -e '.services.api.secrets[] | select(.source == "oidc_client_secret" and .target == "ve_oidc_client_secret")'
       - name: Build and start, wait for health checks
         run: make up
       - name: Readiness through published ports

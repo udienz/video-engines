@@ -1,6 +1,8 @@
 from __future__ import annotations
 
-from pydantic import Field, field_validator
+from urllib.parse import urlsplit
+
+from pydantic import Field, SecretStr, field_validator, model_validator
 
 from ve_shared.config import DatabaseSettings, Port, ServiceSettings
 
@@ -10,6 +12,69 @@ class ApiSettings(ServiceSettings, DatabaseSettings):
     # The published workflow an accepted package starts. Intake answers 503 while unset.
     intake_workflow_key: str | None = None
     intake_max_body_bytes: int = Field(default=1024**2, gt=0)
+    owner_subject: str | None = None
+    oidc_issuer: str | None = None
+    oidc_client_id: str | None = None
+    oidc_client_secret: SecretStr | None = None
+    oidc_redirect_uri: str | None = None
+    oidc_lan_redirect_uri: str | None = None
+    owner_public_origin: str | None = None
+    cloudflare_access_issuer: str | None = None
+    cloudflare_access_audience: str | None = None
+    owner_session_seconds: int = Field(default=28800, gt=0, le=86400)
+
+    @field_validator(
+        "owner_subject",
+        "oidc_issuer",
+        "oidc_client_id",
+        "oidc_redirect_uri",
+        "oidc_lan_redirect_uri",
+        "owner_public_origin",
+        "cloudflare_access_issuer",
+        "cloudflare_access_audience",
+    )
+    @classmethod
+    def _empty_owner_setting_means_unset(cls, value: str | None) -> str | None:
+        return value if value else None
+
+    @field_validator(
+        "oidc_issuer",
+        "oidc_redirect_uri",
+        "oidc_lan_redirect_uri",
+        "owner_public_origin",
+        "cloudflare_access_issuer",
+    )
+    @classmethod
+    def _owner_urls_require_https(cls, value: str | None) -> str | None:
+        if value is not None and urlsplit(value).scheme != "https":
+            raise ValueError("owner OIDC and Access URLs must use HTTPS")
+        return value
+
+    @model_validator(mode="after")
+    def _owner_configuration_is_complete(self) -> ApiSettings:
+        fields = (
+            self.oidc_issuer,
+            self.oidc_client_id,
+            self.oidc_redirect_uri,
+            self.oidc_lan_redirect_uri,
+            self.owner_public_origin,
+        )
+        access_complete = bool(self.cloudflare_access_issuer and self.cloudflare_access_audience)
+        secret_complete = bool(
+            self.oidc_client_secret and self.oidc_client_secret.get_secret_value()
+        )
+        owner_any = bool(
+            self.owner_subject
+            or any(fields)
+            or self.oidc_client_secret
+            or self.cloudflare_access_issuer
+            or self.cloudflare_access_audience
+        )
+        if owner_any and not (
+            self.owner_subject and all(fields) and secret_complete and access_complete
+        ):
+            raise ValueError("owner OIDC configuration must be complete")
+        return self
 
     @field_validator("intake_workflow_key")
     @classmethod

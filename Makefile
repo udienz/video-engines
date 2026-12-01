@@ -10,7 +10,8 @@ SECRETS_MODE ?= --dev
 export VE_DEV_SECRETS_DIR := $(abspath $(SECRETS_DIR))
 # The Telegram override is added only when its token file exists, so a host without one still starts.
 TELEGRAM = $(if $(wildcard $(VE_DEV_SECRETS_DIR)/ve_notify_telegram_bot_token),-f infrastructure/compose/compose.telegram.yaml)
-COMPOSE = docker compose --env-file .env -f infrastructure/compose/compose.dev.yaml $(TELEGRAM)
+OIDC = $(if $(wildcard $(VE_DEV_SECRETS_DIR)/oidc_client_secret),-f infrastructure/compose/compose.oidc.yaml)
+COMPOSE = docker compose --env-file .env -f infrastructure/compose/compose.dev.yaml $(TELEGRAM) $(OIDC)
 
 .DEFAULT_GOAL := help
 .PHONY: help setup lint format typecheck test test-integration docs-check check dashboard-setup dashboard-generate-api dashboard-lint dashboard-typecheck dashboard-test dashboard-build dashboard-check db-upgrade db-check db-current db-revision env compose-config secrets up up-media submitter smoke probe probe-igpu ingress-ca down logs ps

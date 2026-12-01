@@ -1,6 +1,6 @@
 # Data Model
 
-- Status: Implemented in migrations `0001` (Milestone 2), `0002` (Milestone 3), `0003` (Milestone 4), and `0004` (Milestone 5)
+- Status: Implemented in migrations `0001`-`0006` (Milestones 2-7)
 - Source of truth: [`packages/persistence/src/ve_persistence/schema.py`](../../packages/persistence/src/ve_persistence/schema.py) and its migrations
 - Decisions: [MVP Workflow Lifecycle and Operations](../decisions/mvp-workflow-lifecycle-and-operations.md) (section 11 lists the logical records), [MVP Task Dependency and Workflow](../decisions/mvp-task-dependency-workflow.md), [MVP Worker Failure and Recovery](../decisions/mvp-worker-failure-recovery.md), [MVP Storage Model](../decisions/mvp-storage-model.md)
 
@@ -52,6 +52,16 @@ The allowed transitions between them are defined by the task state machine in [T
 | `dispatch_outbox` | Dispatch intents written in the same transaction as the state change; a relay publishes them to Dramatiq | One entry per attempt; `queue` names the Dramatiq queue of the selected worker's node; partial index on unpublished rows |
 
 The dispatch message itself is the [`dispatch-message` contract](../../packages/contracts/README.md): task ID and attempt ID, plus the selected worker ID as a routing hint.
+
+## Owner authentication
+
+| Table | Holds | Database rules |
+|---|---|---|
+| `owner_login_flow` | Short-lived OIDC state hash, nonce, PKCE verifier, and exact public or LAN redirect URI for one authorization attempt | State hash is unique; callback consumes the row once |
+| `owner_session` | Hash of the opaque session cookie, CSRF token hash, owner `sub`, and expiry | Cookie and CSRF secrets are never stored; expiry is indexed |
+| `owner_auth_rate` | Per-client-IP hashed login/callback counter for the current minute | Composite key identifies the rate-limit window |
+
+See [Owner Access Runbook](../runbooks/owner-access.md) for provisioning and host verification.
 
 ## Artifacts
 

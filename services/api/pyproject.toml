@@ -9,6 +9,8 @@ dependencies = [
     "ve-orchestrator",
     "ve-persistence",
     "ve-shared",
+    "PyJWT[crypto]>=2.10,<3",
+    "httpx>=0.28",
 ]
 
 [project.scripts]

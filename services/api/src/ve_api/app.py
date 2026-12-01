@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import threading
 from importlib.metadata import version
 
 from fastapi import FastAPI
@@ -33,5 +34,7 @@ def create_app(settings: ApiSettings, storage: StorageSettings | None = None) ->
     app.state.engine = make_engine(settings.database_url.get_secret_value())
     app.state.store = store
     app.state.storage = storage
+    app.state.owner_access_jwks_cache = {}
+    app.state.owner_access_jwks_lock = threading.Lock()
     app.include_router(router)
     return app
