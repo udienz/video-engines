@@ -19,7 +19,7 @@ Use it for each release. A box is ticked only with evidence: a CI run, command o
 
 ## Evidence today (2026-12-02)
 
-CI covers the software boxes; see the [Implementation Roadmap](../implementation-roadmap.md) for runs. Every box that names a host is open.
+On commit `4c6966c` of pull request #114, [CI](https://github.com/udienz/video-engines/actions/runs/46705181176) and the [NFS workflow](https://github.com/udienz/video-engines/actions/runs/46705181655) passed: 458 unit and contract tests, 291 integration tests with 2 skipped there and run by the NFS workflow, 11 dashboard tests, and the Compose boot. That is evidence for CI and the fault scenarios, from an empty database only; an upgrade from the previous release is not tested. No release commit is chosen yet, so no box is ticked. Every box that names a host is open.
 
 | Open item | Issue |
 |---|---|
