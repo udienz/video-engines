@@ -792,12 +792,16 @@ name = "ve-worker-gateway"
 version = "0.1.0"
 source = { editable = "services/worker-gateway" }
 dependencies = [
+    { name = "ve-contracts" },
+    { name = "ve-orchestrator" },
     { name = "ve-persistence" },
     { name = "ve-shared" },
 ]
 
 [package.metadata]
 requires-dist = [
+    { name = "ve-contracts", editable = "packages/contracts" },
+    { name = "ve-orchestrator", editable = "services/orchestrator" },
     { name = "ve-persistence", editable = "packages/persistence" },
     { name = "ve-shared", editable = "packages/shared" },
 ]

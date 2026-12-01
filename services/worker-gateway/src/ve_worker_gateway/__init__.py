@@ -1,3 +1,3 @@
-"""Video Engines Worker Gateway. Milestone 1: health surface only."""
+"""Video Engines Worker Gateway: the authenticated boundary for workers."""
 
 SERVICE_NAME = "worker-gateway"

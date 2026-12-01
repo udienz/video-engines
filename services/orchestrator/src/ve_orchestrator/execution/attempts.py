@@ -120,7 +120,7 @@ def claim(
     """Validate the assignment and take it. Duplicate delivery of the same message is harmless."""
     now = now or utcnow()
     attempt, task = load_attempt(conn, attempt_id)
-    spec = _spec(conn, task)
+    spec = task_spec(conn, task)
     if (
         attempt.state in ("CLAIMED", "RUNNING")
         and attempt.worker_id == worker_id
@@ -169,7 +169,7 @@ def claim(
     return ClaimResult(task.id, attempt.id, attempt.generation, task.timeout_seconds, lease, spec)
 
 
-def _spec(conn: Connection, task: Any) -> dict[str, Any]:
+def task_spec(conn: Connection, task: Any) -> dict[str, Any]:
     spec = conn.execute(
         select(workflow_version_node.c.spec).where(
             workflow_version_node.c.definition_version_id == task.definition_version_id,
@@ -291,7 +291,7 @@ def complete(
         operation="complete",
         states=("RUNNING",),
     )
-    declared = _spec(conn, task).get("outputs", [])
+    declared = task_spec(conn, task).get("outputs", [])
     rows = []
     for slot in declared:
         artifact_id = outputs.get(slot["name"])

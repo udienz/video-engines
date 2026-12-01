@@ -7,11 +7,12 @@ Panduan menjalankan fondasi Milestone 1 di komputer sendiri. Semua perintah di s
 - Tiga layanan Python: API (port 8000), Worker Gateway (8100), dan Orchestrator (8200, tidak dipublikasikan ke host).
 - Skema PostgreSQL dengan migrasi Alembic (`packages/persistence`) dan kontrak berversi (`packages/contracts`).
 - Mesin workflow sebagai lapisan layanan Python, belum lewat HTTP: draft, validasi ketat, publish, rollback, proyeksi, dan pembuatan instance ([Workflow Engine](architecture/workflow-engine.md)).
-- Eksekusi task: state machine, attempt dengan lease dan fencing, penjadwal, outbox dispatch ke Dramatiq, rekonsiliasi, notifikasi HOLD, dan `/metrics` ([Task Execution](architecture/task-execution.md)). Worker masih tiruan di tes; Worker Gateway dan dispatch agent datang di Milestone 5.
+- Eksekusi task: state machine, attempt dengan lease dan fencing, penjadwal, outbox dispatch ke Dramatiq, rekonsiliasi, notifikasi HOLD, dan `/metrics` ([Task Execution](architecture/task-execution.md)). Worker masih tiruan di tes.
+- Worker Gateway ([Worker Gateway](architecture/worker-gateway.md)): autentikasi token per worker, registrasi, claim, heartbeat, progress, handoff artefak, hasil, dan pembatalan lewat HTTP.
 - Setiap layanan baru punya `/healthz` dan `/readyz`, logging JSON dengan correlation ID, format galat yang stabil, dan validasi konfigurasi saat start. Belum ada logika domain.
 - PostgreSQL 16 dan Redis 7.4 lewat Docker Compose.
 
-Belum ada: API HTTP pemilik (issue #62, bersama login), Worker Gateway, worker, dan dispatch agent (Milestone 5), dashboard (Milestone 7).
+Belum ada: API HTTP pemilik (issue #62, bersama login), dispatch agent dan worker sungguhan (sisa Milestone 5), dashboard (Milestone 7).
 
 ## Prasyarat
 
@@ -57,6 +58,19 @@ make db-revision MSG="tambah kolom x"   # bangkitkan migrasi baru, lalu review
 ```
 
 Migrasi hanya maju (tanpa downgrade). Aturan menambah migrasi ada di [README paket persistence](../packages/persistence/README.md), dan desain tabel di [Data Model](architecture/data-model.md).
+
+## Workers
+
+Worker Gateway menerima worker yang membawa token bearer sendiri ([Worker Gateway](architecture/worker-gateway.md)). Daftarkan worker dan tulis tokennya ke berkas (mode 0400):
+
+```bash
+set -a; . ./.env; set +a
+uv run python -m ve_worker_gateway.enroll enroll --node n1 --name w1 --token-file ./secrets/worker-w1.token
+uv run python -m ve_worker_gateway.enroll enroll ... --rotate    # token baru, yang lama dicabut
+uv run python -m ve_worker_gateway.enroll revoke --node n1 --name w1
+```
+
+Perintah `enroll` aman diulang: kalau berkas sudah berisi token yang masih berlaku, tidak ada yang berubah. Hanya nama yang dicetak, tidak pernah tokennya. Database hanya menyimpan SHA-256 token.
 
 ## Penjadwal dan notifikasi
 

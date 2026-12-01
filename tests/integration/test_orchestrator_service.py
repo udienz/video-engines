@@ -107,13 +107,13 @@ def test_the_scheduler_runs_inside_the_service_and_stops_with_it(
             state: Any = None
             while time.monotonic() < deadline:
                 state = task(engine, t0).state
-                if state == "DISPATCHED" and client.llen(f"dramatiq:{queue}") == 1:
+                if state == "DISPATCHED" and client.llen(f"dramatiq:{queue}.n1") == 1:
                     break
                 time.sleep(0.2)
         assert (
             state == "DISPATCHED"
         )  # dispatched by the running scheduler, with no test code calling tick
-        assert client.llen(f"dramatiq:{queue}") == 1  # and its message reached Redis
+        assert client.llen(f"dramatiq:{queue}.n1") == 1  # and its message reached Redis
     finally:
         for key in client.scan_iter(match=f"dramatiq:{queue}*"):
             client.delete(key)

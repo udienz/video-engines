@@ -1,0 +1,54 @@
+# Worker Gateway
+
+- Status: Implemented in Milestone 5
+- Code: [`services/worker-gateway`](../../services/worker-gateway/README.md), built on the fenced operations in [`ve_orchestrator.execution.attempts`](task-execution.md)
+- Decisions: [MVP Dispatch Agent](../decisions/mvp-dispatch-agent.md), [MVP Worker Transport, Dispatch Queues, and Worker Credentials](../decisions/mvp-worker-transport-and-credentials.md), [MVP Worker Scheduling](../decisions/mvp-worker-scheduling.md)
+
+The Worker Gateway is the only path by which a worker changes authoritative state. A worker holds one bearer token and the Gateway URL. It holds no PostgreSQL or Redis credential. A queue message wakes a worker up and grants nothing: the worker must claim the attempt here, and the Gateway accepts the claim only if the attempt is assigned to that worker.
+
+## Authentication
+
+Every request carries `Authorization: Bearer <token>`. The token is 32 random bytes; PostgreSQL stores its SHA-256 in `worker_credential`, never the token. Unknown or revoked tokens get `401 auth.unauthorized`, a disabled worker gets `403 auth.worker_disabled`. A token acts as one worker only.
+
+`python -m ve_worker_gateway.enroll enroll` creates the node and worker rows if they are missing, issues a token, and writes it to a file with mode 0400. Repeating it keeps a token that is still valid, so it can run on every start. `--rotate` issues a new token and revokes the old ones; `revoke` revokes them all. Both print names only. See [Development environment](../development.md#workers).
+
+## Protocol (version 1)
+
+All paths are under `/v1`. Bodies are JSON, unknown fields are refused (`422 request.invalid`), and errors use the shared shape with a stable `code`.
+
+| Call | Purpose |
+|---|---|
+| `POST /workers/register` | Go online with `max_concurrency`, runtime attributes, and capability reports |
+| `POST /workers/heartbeat` | Worker-level liveness and telemetry; may carry a fresh capability report |
+| `POST /attempts/{id}/claim` | Take an assigned attempt. Returns generation, timeout, lease, the task spec, and input artifacts. Repeating it returns the same claim |
+| `POST /attempts/{id}/start` | Start executing; the timeout clock starts here |
+| `POST /attempts/{id}/heartbeat` | Renew the lease. The reply says whether cancellation was requested and how long the worker has to stop |
+| `POST /attempts/{id}/progress` | Report a phase and, only when trustworthy, a percentage. Does not renew the lease |
+| `POST /attempts/{id}/artifacts` | Register an output the worker wrote. Repeating the same handoff returns the same artifact |
+| `POST /attempts/{id}/complete` | Report success with an artifact ID for every declared output |
+| `POST /attempts/{id}/fail` | Report failure with a class (`transient`, `fatal`, `unknown`) and a reason code |
+| `POST /attempts/{id}/cancelled` | Confirm that the worker stopped after a cancellation request |
+
+Attempt calls after `claim` carry the `generation` the worker was given. A call is accepted only if the attempt is the task's current one, the generation matches, and the caller is the assigned worker. Anything else is `409 attempt.stale` or `409 attempt.not_assigned` and changes nothing, so a worker whose lease expired and whose task moved on cannot report progress, results, or artifacts. Duplicate `claim`, `complete`, `cancelled`, and artifact handoffs are harmless.
+
+A worker that is not `ONLINE` (for example `DRAINING`) cannot claim: `409 worker.not_accepting`. Its dispatched attempt expires and reconciliation places it elsewhere.
+
+## Capabilities
+
+A report lists each capability with a status:
+
+- `advertised`: the worker claims it but has not proven it. The scheduler ignores it.
+- `validated`: the worker's own startup probe passed. Only these attract work.
+- `failed`: the probe failed. The capability is revoked with `reason_code` (default `capability.probe_failed`).
+
+Each report replaces the set: a capability that is missing from the latest report is revoked with `capability.not_reported`. Acceleration is a capability of its own (for example `ffmpeg.vaapi`), so a CPU fallback never passes as hardware.
+
+## Artifact handoff
+
+The worker writes the object, then registers it with provider, object key, size, SHA-256, and `durable`. With `durable: true` the artifact is `PROMOTED` and can satisfy a dependency; otherwise it is `VALIDATED` and cannot complete a task. The Gateway trusts that statement in Milestone 5. Milestone 6 adds the Artifact Storage Manager, which promotes and verifies objects itself. Object keys are provider-neutral; a key that already holds a different artifact is `409 artifact.conflict`.
+
+## Operations
+
+- `/healthz`, `/readyz` (PostgreSQL and schema version), and `/metrics`. The Gateway exposes the same `ve_stale_rejections_total` counter as the Orchestrator, labelled by operation.
+- Every state change goes through the same transition function as the rest of the system, so it writes the audit event in the same transaction.
+- The Gateway holds no state of its own, so any number of instances can run behind one address.
