@@ -2,6 +2,11 @@
 
 Control Plane/Execution Plane, service boundaries, worker communication, artifact lifecycle and recovery design.
 
+## Documents
+
+- [Data Model](data-model.md) — PostgreSQL tables, constraints, and the rules enforced by triggers.
+- [Editorial Integration Boundary](editorial-integration-boundary.md) — responsibility split with Video Editorial (proposed).
+
 ## Key architecture decisions
 
 - [MVP Storage Model](../decisions/mvp-storage-model.md) — NAS for durable shared artifacts, local SSD for worker workspace/scratch, and Google Drive for off-site backup.

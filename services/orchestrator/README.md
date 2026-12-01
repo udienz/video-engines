@@ -98,6 +98,10 @@ MVP supports static validated DAGs; conditional branches, loops, dynamic graph m
 
 See [MVP Task Dependency and Workflow](../../docs/decisions/mvp-task-dependency-workflow.md).
 
+## Workflow definition upgrade chain
+
+`ve_orchestrator.definitions.upgrade` turns a stored definition in schema version N-1 or N-2 into the current schema before validation, projection, or execution, without touching the original payload. Each step is a pure function registered once per source version; the result carries the step IDs and a fingerprint that keys the normalization cache in [the data model](../../docs/architecture/data-model.md). Unsupported versions, gaps in the chain, and results that fail the current contract are structured errors (`definition.schema_unsupported`, `definition.upgrade_step_missing`, `definition.upgrade_invalid`). Only schema version 1 exists today, so the production registry has no steps yet.
+
 ## MVP workflow lifecycle and operational rules
 
 Workflow instances remain pinned to their creation-time immutable definition version. Rollback and automatic activation affect new instances only; existing instances are never manually or automatically migrated in MVP. Reactivate a historical version only after checksum, supported schema/migration chain, strict definition validation, adapter/task/artifact contract, and audit metadata checks pass. Worker capacity and health remain runtime dispatch checks.

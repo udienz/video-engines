@@ -1,0 +1,93 @@
+{
+  "schema_version": 1,
+  "name": "explainer-video",
+  "description": "Narration rendered over slides.",
+  "tasks": [
+    {
+      "id": "tts",
+      "task_type": "tts.generate",
+      "task_class": "tts",
+      "requires": {
+        "capabilities": [
+          "tts.piper"
+        ],
+        "allow_cpu_fallback": true
+      },
+      "prefers": {
+        "capabilities": [
+          "tts.piper.fast"
+        ]
+      },
+      "resources": {
+        "cpu_cores": 1.5,
+        "memory_mb": 512,
+        "scratch_mb": 0,
+        "devices": []
+      },
+      "parameters": {
+        "voice": "id-female-1",
+        "speed": 1.0,
+        "notes": null
+      },
+      "inputs": [
+        {
+          "name": "script",
+          "artifact_type": "text.script",
+          "contract_version": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "narration",
+          "artifact_type": "audio.narration",
+          "contract_version": true
+        }
+      ]
+    },
+    {
+      "id": "render",
+      "task_type": "render.remotion",
+      "task_class": "render",
+      "requires": {
+        "capabilities": [
+          "render.remotion"
+        ]
+      },
+      "resources": {
+        "cpu_cores": 2,
+        "memory_mb": 2048,
+        "devices": [
+          "igpu"
+        ]
+      },
+      "inputs": [
+        {
+          "name": "narration",
+          "artifact_type": "audio.narration",
+          "contract_version": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "master",
+          "artifact_type": "video.master",
+          "contract_version": 1
+        }
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "id": "tts-to-render",
+      "from": "tts",
+      "to": "render",
+      "artifacts": [
+        {
+          "name": "narration",
+          "artifact_type": "audio.narration",
+          "contract_version": 1
+        }
+      ]
+    }
+  ]
+}

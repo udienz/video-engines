@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-from ve_shared.config import DatabaseSettings, Port, RedisSettings
+from ve_shared.config import DatabaseSettings, Port, RedisSettings, ServiceSettings
 
 
-class OrchestratorSettings(DatabaseSettings, RedisSettings):
+class OrchestratorSettings(ServiceSettings, DatabaseSettings, RedisSettings):
     http_port: Port = 8200

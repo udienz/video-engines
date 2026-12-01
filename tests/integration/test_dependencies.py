@@ -7,36 +7,17 @@ silently skipping it.
 
 from __future__ import annotations
 
-import os
-
 import pytest
+from alembic import command
 from fastapi.testclient import TestClient
 
 from ve_orchestrator.app import create_app
 from ve_orchestrator.config import OrchestratorSettings
+from ve_persistence.migrate import alembic_config
 from ve_shared.config import load_settings
 from ve_shared.health import postgres_check, redis_check, run_checks
 
 pytestmark = pytest.mark.integration
-
-
-def _require(name: str) -> str:
-    value = os.environ.get(name)
-    if value:
-        return value
-    if os.environ.get("VE_REQUIRE_INTEGRATION") == "1":
-        pytest.fail(f"{name} is not set but VE_REQUIRE_INTEGRATION=1")
-    pytest.skip(f"{name} is not set")
-
-
-@pytest.fixture
-def database_url() -> str:
-    return _require("VE_TEST_DATABASE_URL")
-
-
-@pytest.fixture
-def redis_url() -> str:
-    return _require("VE_TEST_REDIS_URL")
 
 
 async def test_real_dependencies_answer(database_url: str, redis_url: str) -> None:
@@ -55,11 +36,18 @@ async def test_unreachable_postgres_is_not_ready() -> None:
 
 
 def test_orchestrator_readyz_with_real_dependencies(
-    database_url: str, redis_url: str, monkeypatch: pytest.MonkeyPatch
+    fresh_database_url: str, redis_url: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("VE_DATABASE_URL", database_url)
+    monkeypatch.setenv("VE_DATABASE_URL", fresh_database_url)
     monkeypatch.setenv("VE_REDIS_URL", redis_url)
     client = TestClient(create_app(load_settings(OrchestratorSettings)))
+    before = client.get("/readyz")
+    assert before.status_code == 503
+    assert {c["name"]: c["reason_code"] for c in before.json()["checks"]}[
+        "schema"
+    ] == "dependency.schema_missing"
+
+    command.upgrade(alembic_config(fresh_database_url), "head")
     response = client.get("/readyz")
     assert response.status_code == 200, response.text
     assert response.json()["status"] == "ready"

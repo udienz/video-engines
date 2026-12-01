@@ -1,0 +1,522 @@
+"""PostgreSQL schema (SQLAlchemy Core) for the Video Engines control plane.
+
+This module is the source for Alembic autogenerate. Every change here needs a
+migration in ``ve_persistence/migrations/versions``; CI fails when the two
+differ. Rules that columns and constraints cannot express (immutability,
+append-only audit, instance pinning) are database triggers created in the
+migrations. The table design is documented in docs/architecture/data-model.md.
+"""
+
+from __future__ import annotations
+
+from sqlalchemy import (
+    BigInteger,
+    CheckConstraint,
+    Column,
+    DateTime,
+    ForeignKey,
+    ForeignKeyConstraint,
+    Identity,
+    Index,
+    Integer,
+    MetaData,
+    Numeric,
+    PrimaryKeyConstraint,
+    Table,
+    Text,
+    UniqueConstraint,
+    text,
+)
+from sqlalchemy.dialects.postgresql import JSONB, UUID
+
+NAMING_CONVENTION = {
+    "ix": "ix_%(table_name)s_%(column_0_N_name)s",
+    "uq": "uq_%(table_name)s_%(column_0_N_name)s",
+    "ck": "ck_%(table_name)s_%(constraint_name)s",
+    "fk": "fk_%(table_name)s_%(column_0_N_name)s_%(referred_table_name)s",
+    "pk": "pk_%(table_name)s",
+}
+
+metadata = MetaData(naming_convention=NAMING_CONVENTION)
+
+SHA256_CHECK = "~ '^[0-9a-f]{64}$'"
+IDENTIFIER_CHECK = "~ '^[a-z][a-z0-9_-]{0,62}$'"
+
+WORKFLOW_INSTANCE_STATES = (
+    "PENDING",
+    "RUNNING",
+    "BLOCKED",
+    "CANCEL_REQUESTED",
+    "SUCCEEDED",
+    "FAILED",
+    "CANCELLED",
+)
+TASK_STATES = (
+    "PENDING",
+    "READY",
+    "DISPATCHED",
+    "CLAIMED",
+    "RUNNING",
+    "RETRY_WAIT",
+    "CANCEL_REQUESTED",
+    "SUCCEEDED",
+    "FAILED",
+    "CANCELLED",
+    "HOLD",
+)
+ATTEMPT_STATES = (
+    "DISPATCHED",
+    "CLAIMED",
+    "RUNNING",
+    "SUCCEEDED",
+    "FAILED",
+    "CANCELLED",
+    "TIMED_OUT",
+    "FENCED",
+)
+FAILURE_CLASSES = ("transient", "fatal", "unknown")
+NODE_STATES = ("ONLINE", "OFFLINE", "MAINTENANCE", "DISABLED")
+WORKER_STATES = ("REGISTERED", "ONLINE", "DRAINING", "OFFLINE", "DISABLED")
+CAPABILITY_STATUSES = ("advertised", "validated", "revoked")
+ARTIFACT_STATES = ("PENDING", "VALIDATED", "PROMOTED", "INVALID")
+ARTIFACT_ROLES = ("input", "output", "checkpoint")
+ACTOR_TYPES = ("user", "system", "worker")
+
+
+def _in(column: str, values: tuple[str, ...]) -> str:
+    return f"{column} IN ({', '.join(repr(v) for v in values)})"
+
+
+def _uuid_pk() -> Column[object]:
+    return Column(
+        "id", UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")
+    )
+
+
+def _created_at() -> Column[object]:
+    return Column(
+        "created_at", DateTime(timezone=True), nullable=False, server_default=text("now()")
+    )
+
+
+def _updated_at() -> Column[object]:
+    return Column(
+        "updated_at", DateTime(timezone=True), nullable=False, server_default=text("now()")
+    )
+
+
+# --- Workflow definitions ---------------------------------------------------
+
+workflow_definition = Table(
+    "workflow_definition",
+    metadata,
+    _uuid_pk(),
+    Column("key", Text, nullable=False, unique=True),
+    Column("display_name", Text, nullable=False),
+    Column("description", Text),
+    Column("owner_subject", Text, nullable=False, comment="OIDC sub of the owning principal"),
+    Column(
+        "active_version_id",
+        UUID(as_uuid=True),
+        ForeignKey("workflow_definition_version.id", use_alter=True),
+        comment="Version used for new instances; changes only by publish or rollback",
+    ),
+    _created_at(),
+    _updated_at(),
+    CheckConstraint(f"key {IDENTIFIER_CHECK}", name="key_format"),
+)
+
+workflow_draft = Table(
+    "workflow_draft",
+    metadata,
+    Column(
+        "workflow_id",
+        UUID(as_uuid=True),
+        ForeignKey("workflow_definition.id"),
+        primary_key=True,
+        comment="Primary key enforces at most one mutable draft per workflow",
+    ),
+    Column("revision", BigInteger, nullable=False, server_default=text("1")),
+    Column("schema_version", Integer, nullable=False),
+    Column("payload", JSONB, nullable=False),
+    Column("updated_by", Text, nullable=False),
+    _created_at(),
+    _updated_at(),
+    CheckConstraint("revision >= 1", name="revision_positive"),
+)
+
+workflow_definition_version = Table(
+    "workflow_definition_version",
+    metadata,
+    _uuid_pk(),
+    Column("workflow_id", UUID(as_uuid=True), ForeignKey("workflow_definition.id"), nullable=False),
+    Column("version_number", Integer, nullable=False),
+    Column("schema_version", Integer, nullable=False),
+    Column("payload", JSONB, nullable=False, comment="Canonical definition; immutable"),
+    Column("payload_sha256", Text, nullable=False),
+    Column("validator_version", Text, nullable=False),
+    Column("published_by", Text, nullable=False),
+    Column("published_at", DateTime(timezone=True), nullable=False, server_default=text("now()")),
+    UniqueConstraint("workflow_id", "version_number"),
+    CheckConstraint("version_number >= 1", name="version_number_positive"),
+    CheckConstraint("schema_version >= 1", name="schema_version_positive"),
+    CheckConstraint(f"payload_sha256 {SHA256_CHECK}", name="payload_sha256_format"),
+)
+
+workflow_version_projection = Table(
+    "workflow_version_projection",
+    metadata,
+    Column(
+        "definition_version_id",
+        UUID(as_uuid=True),
+        ForeignKey("workflow_definition_version.id"),
+        primary_key=True,
+    ),
+    Column("projection_version", Integer, nullable=False),
+    Column("source_payload_sha256", Text, nullable=False),
+    Column("node_count", Integer, nullable=False),
+    Column("edge_count", Integer, nullable=False),
+    Column("content_sha256", Text, nullable=False),
+    Column("built_at", DateTime(timezone=True), nullable=False, server_default=text("now()")),
+    CheckConstraint(f"source_payload_sha256 {SHA256_CHECK}", name="source_sha256_format"),
+    CheckConstraint(f"content_sha256 {SHA256_CHECK}", name="content_sha256_format"),
+    CheckConstraint("node_count >= 1 AND edge_count >= 0", name="counts_valid"),
+    comment="Projection metadata used for drift detection",
+)
+
+workflow_version_node = Table(
+    "workflow_version_node",
+    metadata,
+    Column(
+        "definition_version_id",
+        UUID(as_uuid=True),
+        ForeignKey("workflow_definition_version.id"),
+        nullable=False,
+    ),
+    Column("node_id", Text, nullable=False),
+    Column("task_type", Text, nullable=False),
+    Column("task_class", Text, nullable=False),
+    Column("spec", JSONB, nullable=False),
+    PrimaryKeyConstraint("definition_version_id", "node_id"),
+)
+
+workflow_version_edge = Table(
+    "workflow_version_edge",
+    metadata,
+    Column("definition_version_id", UUID(as_uuid=True), nullable=False),
+    Column("edge_id", Text, nullable=False),
+    Column("source_node_id", Text, nullable=False),
+    Column("target_node_id", Text, nullable=False),
+    Column("artifact_contracts", JSONB, nullable=False, server_default=text("'[]'::jsonb")),
+    PrimaryKeyConstraint("definition_version_id", "edge_id"),
+    ForeignKeyConstraint(
+        ["definition_version_id", "source_node_id"],
+        ["workflow_version_node.definition_version_id", "workflow_version_node.node_id"],
+    ),
+    ForeignKeyConstraint(
+        ["definition_version_id", "target_node_id"],
+        ["workflow_version_node.definition_version_id", "workflow_version_node.node_id"],
+    ),
+    CheckConstraint("source_node_id <> target_node_id", name="no_self_loop"),
+    Index(None, "definition_version_id", "target_node_id"),
+)
+
+workflow_definition_normalization = Table(
+    "workflow_definition_normalization",
+    metadata,
+    _uuid_pk(),
+    Column(
+        "definition_version_id",
+        UUID(as_uuid=True),
+        ForeignKey("workflow_definition_version.id"),
+        nullable=False,
+    ),
+    Column("target_schema_version", Integer, nullable=False),
+    Column("chain_fingerprint", Text, nullable=False),
+    Column("source_payload_sha256", Text, nullable=False),
+    Column("normalized_payload", JSONB, nullable=False),
+    Column("normalized_sha256", Text, nullable=False),
+    _created_at(),
+    UniqueConstraint("definition_version_id", "target_schema_version", "chain_fingerprint"),
+    CheckConstraint(f"source_payload_sha256 {SHA256_CHECK}", name="source_sha256_format"),
+    CheckConstraint(f"normalized_sha256 {SHA256_CHECK}", name="normalized_sha256_format"),
+    CheckConstraint(f"chain_fingerprint {SHA256_CHECK}", name="chain_fingerprint_format"),
+    comment="Derived cache; rows are never updated, only discarded and rebuilt",
+)
+
+# --- Workflow and task instances ---------------------------------------------
+
+workflow_instance = Table(
+    "workflow_instance",
+    metadata,
+    _uuid_pk(),
+    Column("workflow_id", UUID(as_uuid=True), ForeignKey("workflow_definition.id"), nullable=False),
+    Column(
+        "definition_version_id",
+        UUID(as_uuid=True),
+        ForeignKey("workflow_definition_version.id"),
+        nullable=False,
+        comment="Pinned at creation; never changes",
+    ),
+    Column("normalized_schema_version", Integer, nullable=False),
+    Column("chain_fingerprint", Text, nullable=False),
+    Column("state", Text, nullable=False, server_default=text("'PENDING'")),
+    Column("state_reason_code", Text),
+    Column("priority", Integer, nullable=False, server_default=text("0")),
+    Column("request", JSONB, nullable=False, server_default=text("'{}'::jsonb")),
+    Column("created_by", Text, nullable=False),
+    _created_at(),
+    _updated_at(),
+    Column("completed_at", DateTime(timezone=True)),
+    UniqueConstraint("id", "definition_version_id"),
+    CheckConstraint(_in("state", WORKFLOW_INSTANCE_STATES), name="state_valid"),
+    CheckConstraint(f"chain_fingerprint {SHA256_CHECK}", name="chain_fingerprint_format"),
+    Index(None, "definition_version_id", "state"),
+    Index(None, "state", "created_at"),
+)
+
+task_instance = Table(
+    "task_instance",
+    metadata,
+    _uuid_pk(),
+    Column("workflow_instance_id", UUID(as_uuid=True), nullable=False),
+    Column("definition_version_id", UUID(as_uuid=True), nullable=False),
+    Column("node_id", Text, nullable=False),
+    Column("task_class", Text, nullable=False),
+    Column("state", Text, nullable=False, server_default=text("'PENDING'")),
+    Column("state_reason_code", Text),
+    Column(
+        "state_changed_at", DateTime(timezone=True), nullable=False, server_default=text("now()")
+    ),
+    Column("priority", Integer, nullable=False, server_default=text("0")),
+    Column("ready_at", DateTime(timezone=True), comment="Eligible since; basis for aging"),
+    Column("next_eligible_at", DateTime(timezone=True), comment="End of retry backoff"),
+    Column("attempt_count", Integer, nullable=False, server_default=text("0")),
+    Column(
+        "generation", BigInteger, nullable=False, server_default=text("0"), comment="Fencing token"
+    ),
+    Column(
+        "current_attempt_id",
+        UUID(as_uuid=True),
+        ForeignKey("task_attempt.id", use_alter=True),
+    ),
+    Column("timeout_seconds", Integer),
+    Column("phase", Text),
+    Column("progress_percent", Numeric(5, 2)),
+    Column("progress_updated_at", DateTime(timezone=True)),
+    Column("cancel_requested_at", DateTime(timezone=True)),
+    Column("cancel_requested_by", Text),
+    _created_at(),
+    _updated_at(),
+    UniqueConstraint("workflow_instance_id", "node_id"),
+    ForeignKeyConstraint(
+        ["workflow_instance_id", "definition_version_id"],
+        ["workflow_instance.id", "workflow_instance.definition_version_id"],
+    ),
+    ForeignKeyConstraint(
+        ["definition_version_id", "node_id"],
+        ["workflow_version_node.definition_version_id", "workflow_version_node.node_id"],
+    ),
+    CheckConstraint(_in("state", TASK_STATES), name="state_valid"),
+    CheckConstraint("attempt_count >= 0 AND generation >= 0", name="counters_valid"),
+    CheckConstraint("timeout_seconds IS NULL OR timeout_seconds > 0", name="timeout_positive"),
+    CheckConstraint(
+        "progress_percent IS NULL OR (progress_percent >= 0 AND progress_percent <= 100)",
+        name="progress_range",
+    ),
+    Index(None, "state", "priority", "ready_at"),
+    Index(None, "workflow_instance_id", "state"),
+)
+
+task_dependency = Table(
+    "task_dependency",
+    metadata,
+    Column(
+        "workflow_instance_id",
+        UUID(as_uuid=True),
+        ForeignKey("workflow_instance.id"),
+        nullable=False,
+    ),
+    Column(
+        "predecessor_task_id", UUID(as_uuid=True), ForeignKey("task_instance.id"), nullable=False
+    ),
+    Column("successor_task_id", UUID(as_uuid=True), ForeignKey("task_instance.id"), nullable=False),
+    Column("edge_id", Text, nullable=False),
+    Column("required_artifacts", JSONB, nullable=False, server_default=text("'[]'::jsonb")),
+    Column("satisfied_at", DateTime(timezone=True)),
+    PrimaryKeyConstraint("successor_task_id", "edge_id"),
+    CheckConstraint("predecessor_task_id <> successor_task_id", name="no_self_dependency"),
+    Index(None, "predecessor_task_id"),
+    Index(None, "workflow_instance_id"),
+)
+
+# --- Execution: nodes, workers, attempts, dispatch ---------------------------
+
+node = Table(
+    "node",
+    metadata,
+    _uuid_pk(),
+    Column("name", Text, nullable=False, unique=True),
+    Column("state", Text, nullable=False, server_default=text("'OFFLINE'")),
+    Column("hardware", JSONB, nullable=False, server_default=text("'{}'::jsonb")),
+    Column("last_seen_at", DateTime(timezone=True)),
+    _created_at(),
+    _updated_at(),
+    CheckConstraint(_in("state", NODE_STATES), name="state_valid"),
+)
+
+worker = Table(
+    "worker",
+    metadata,
+    _uuid_pk(),
+    Column("node_id", UUID(as_uuid=True), ForeignKey("node.id"), nullable=False),
+    Column("name", Text, nullable=False),
+    Column("state", Text, nullable=False, server_default=text("'REGISTERED'")),
+    Column("max_concurrency", Integer, nullable=False),
+    Column("runtime", JSONB, nullable=False, server_default=text("'{}'::jsonb")),
+    Column("last_heartbeat_at", DateTime(timezone=True)),
+    Column("telemetry", JSONB),
+    Column("telemetry_at", DateTime(timezone=True)),
+    _created_at(),
+    _updated_at(),
+    UniqueConstraint("node_id", "name"),
+    CheckConstraint(_in("state", WORKER_STATES), name="state_valid"),
+    CheckConstraint("max_concurrency >= 1", name="max_concurrency_positive"),
+)
+
+worker_capability = Table(
+    "worker_capability",
+    metadata,
+    Column("worker_id", UUID(as_uuid=True), ForeignKey("worker.id"), nullable=False),
+    Column("capability", Text, nullable=False),
+    Column("capability_version", Text),
+    Column("status", Text, nullable=False),
+    Column("validated_at", DateTime(timezone=True)),
+    Column("details", JSONB, nullable=False, server_default=text("'{}'::jsonb")),
+    PrimaryKeyConstraint("worker_id", "capability"),
+    CheckConstraint(_in("status", CAPABILITY_STATUSES), name="status_valid"),
+    CheckConstraint(
+        "status <> 'validated' OR validated_at IS NOT NULL", name="validated_has_timestamp"
+    ),
+    Index(None, "capability", "status"),
+)
+
+task_attempt = Table(
+    "task_attempt",
+    metadata,
+    _uuid_pk(),
+    Column("task_id", UUID(as_uuid=True), ForeignKey("task_instance.id"), nullable=False),
+    Column("attempt_number", Integer, nullable=False),
+    Column("generation", BigInteger, nullable=False),
+    Column("state", Text, nullable=False, server_default=text("'DISPATCHED'")),
+    Column("worker_id", UUID(as_uuid=True), ForeignKey("worker.id")),
+    Column("lease_expires_at", DateTime(timezone=True)),
+    Column("last_heartbeat_at", DateTime(timezone=True)),
+    Column("claimed_at", DateTime(timezone=True)),
+    Column("started_at", DateTime(timezone=True)),
+    Column("deadline_at", DateTime(timezone=True)),
+    Column("finished_at", DateTime(timezone=True)),
+    Column("failure_class", Text),
+    Column("failure_reason_code", Text),
+    Column("failure_detail", JSONB),
+    Column("checkpoint_artifact_id", UUID(as_uuid=True), ForeignKey("artifact.id", use_alter=True)),
+    Column("placement", JSONB, comment="Candidate set, ranking factors, rejection reasons"),
+    Column("execution", JSONB, comment="Adapter versions, acceleration mode actually used"),
+    _created_at(),
+    UniqueConstraint("task_id", "attempt_number"),
+    UniqueConstraint("task_id", "generation"),
+    CheckConstraint(_in("state", ATTEMPT_STATES), name="state_valid"),
+    CheckConstraint(
+        "failure_class IS NULL OR " + _in("failure_class", FAILURE_CLASSES),
+        name="failure_class_valid",
+    ),
+    CheckConstraint("attempt_number >= 1 AND generation >= 1", name="counters_positive"),
+    Index(None, "state", "lease_expires_at"),
+    Index(None, "worker_id", "state"),
+)
+
+dispatch_outbox = Table(
+    "dispatch_outbox",
+    metadata,
+    Column("id", BigInteger, Identity(always=True), primary_key=True),
+    Column("task_id", UUID(as_uuid=True), ForeignKey("task_instance.id"), nullable=False),
+    Column("attempt_id", UUID(as_uuid=True), ForeignKey("task_attempt.id"), nullable=False),
+    Column("message", JSONB, nullable=False, comment="dispatch-message contract"),
+    _created_at(),
+    Column("published_at", DateTime(timezone=True)),
+    Column("publish_attempts", Integer, nullable=False, server_default=text("0")),
+    Column("last_error_code", Text),
+    UniqueConstraint("attempt_id"),
+    Index("ix_dispatch_outbox_unpublished", "id", postgresql_where=text("published_at IS NULL")),
+)
+
+# --- Artifacts -----------------------------------------------------------------
+
+artifact = Table(
+    "artifact",
+    metadata,
+    _uuid_pk(),
+    Column("artifact_type", Text, nullable=False),
+    Column("media_type", Text),
+    Column("state", Text, nullable=False, server_default=text("'PENDING'")),
+    Column("storage_provider", Text, nullable=False),
+    Column("object_key", Text, nullable=False, comment="Provider-neutral key, never a host path"),
+    Column("size_bytes", BigInteger),
+    Column("sha256", Text),
+    Column("produced_by_attempt_id", UUID(as_uuid=True), ForeignKey("task_attempt.id")),
+    Column("provenance", JSONB, nullable=False, server_default=text("'{}'::jsonb")),
+    Column("rights", JSONB, nullable=False, server_default=text("'{}'::jsonb")),
+    _created_at(),
+    Column("promoted_at", DateTime(timezone=True)),
+    UniqueConstraint("storage_provider", "object_key"),
+    CheckConstraint(_in("state", ARTIFACT_STATES), name="state_valid"),
+    CheckConstraint(
+        "object_key !~ '^/' AND object_key !~ '(^|/)\\.\\.(/|$)' AND object_key !~ '^[A-Za-z]:'",
+        name="object_key_not_a_path",
+    ),
+    CheckConstraint("sha256 IS NULL OR sha256 " + SHA256_CHECK, name="sha256_format"),
+    CheckConstraint("size_bytes IS NULL OR size_bytes >= 0", name="size_non_negative"),
+    CheckConstraint(
+        "state NOT IN ('VALIDATED', 'PROMOTED') OR (sha256 IS NOT NULL AND size_bytes IS NOT NULL)",
+        name="validated_has_integrity",
+    ),
+    CheckConstraint(
+        "state <> 'PROMOTED' OR promoted_at IS NOT NULL", name="promoted_has_timestamp"
+    ),
+)
+
+task_artifact = Table(
+    "task_artifact",
+    metadata,
+    Column("task_id", UUID(as_uuid=True), ForeignKey("task_instance.id"), nullable=False),
+    Column("role", Text, nullable=False),
+    Column("name", Text, nullable=False),
+    Column("artifact_id", UUID(as_uuid=True), ForeignKey("artifact.id"), nullable=False),
+    _created_at(),
+    PrimaryKeyConstraint("task_id", "role", "name"),
+    CheckConstraint(_in("role", ARTIFACT_ROLES), name="role_valid"),
+    Index(None, "artifact_id"),
+)
+
+# --- Audit ---------------------------------------------------------------------
+
+audit_event = Table(
+    "audit_event",
+    metadata,
+    Column("id", BigInteger, Identity(always=True), primary_key=True),
+    Column("occurred_at", DateTime(timezone=True), nullable=False, server_default=text("now()")),
+    Column("actor_type", Text, nullable=False),
+    Column("actor_id", Text, nullable=False),
+    Column("action", Text, nullable=False),
+    Column("entity_type", Text, nullable=False),
+    Column("entity_id", Text, nullable=False),
+    Column("reason_code", Text),
+    Column("reason", Text),
+    Column("before", JSONB),
+    Column("after", JSONB),
+    Column("correlation", JSONB, nullable=False, server_default=text("'{}'::jsonb")),
+    CheckConstraint(_in("actor_type", ACTOR_TYPES), name="actor_type_valid"),
+    Index(None, "entity_type", "entity_id", "occurred_at"),
+    Index(None, "occurred_at"),
+    comment="Append-only: UPDATE, DELETE, and TRUNCATE are rejected by triggers",
+)

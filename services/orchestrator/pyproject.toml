@@ -3,12 +3,14 @@ name = "ve-orchestrator"
 version = "0.1.0"
 description = "Video Engines Orchestrator (control plane). Milestone 1: health surface only."
 requires-python = ">=3.13,<3.14"
-dependencies = ["ve-shared"]
+dependencies = ["ve-contracts", "ve-persistence", "ve-shared"]
 
 [project.scripts]
 ve-orchestrator = "ve_orchestrator.__main__:main"
 
 [tool.uv.sources]
+ve-contracts = { workspace = true }
+ve-persistence = { workspace = true }
 ve-shared = { workspace = true }
 
 [build-system]

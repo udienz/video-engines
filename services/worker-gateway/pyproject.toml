@@ -3,12 +3,13 @@ name = "ve-worker-gateway"
 version = "0.1.0"
 description = "Video Engines Worker Gateway (authenticated worker boundary). Milestone 1: health surface only."
 requires-python = ">=3.13,<3.14"
-dependencies = ["ve-shared"]
+dependencies = ["ve-persistence", "ve-shared"]
 
 [project.scripts]
 ve-worker-gateway = "ve_worker_gateway.__main__:main"
 
 [tool.uv.sources]
+ve-persistence = { workspace = true }
 ve-shared = { workspace = true }
 
 [build-system]

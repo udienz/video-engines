@@ -1,0 +1,21 @@
+[project]
+name = "ve-persistence"
+version = "0.1.0"
+description = "PostgreSQL schema, Alembic migrations, and database helpers for the Video Engines control plane."
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "alembic>=1.14",
+    "psycopg[binary]>=3.2",
+    "sqlalchemy>=2.0",
+    "ve-shared",
+]
+
+[project.scripts]
+ve-migrate = "ve_persistence.migrate:main"
+
+[tool.uv.sources]
+ve-shared = { workspace = true }
+
+[build-system]
+requires = ["uv_build>=0.11,<0.12"]
+build-backend = "uv_build"

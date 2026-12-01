@@ -54,11 +54,17 @@ jobs:
         run: make typecheck
       - name: Documentation check
         run: make docs-check
-      - name: Unit tests
+      - name: Unit and contract tests
         run: make test
+      - name: Database migrations build a clean database without drift
+        env:
+          VE_DATABASE_URL: ${{ env.VE_TEST_DATABASE_URL }}
+        run: |
+          make db-upgrade
+          make db-check
+          make db-current
       - name: Integration tests (PostgreSQL, Redis)
         run: make test-integration
-      # Database migration checks start in Milestone 2, when the first migration exists.
 
   compose:
     name: build images and boot dev topology
