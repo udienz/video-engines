@@ -1,0 +1,11 @@
+{
+  "name": "video-engines",
+  "private": true,
+  "packageManager": "pnpm@12.17.0",
+  "scripts": {
+    "dashboard:lint": "pnpm --filter @video-engines/dashboard lint",
+    "dashboard:typecheck": "pnpm --filter @video-engines/dashboard typecheck",
+    "dashboard:test": "pnpm --filter @video-engines/dashboard test",
+    "dashboard:build": "pnpm --filter @video-engines/dashboard build"
+  }
+}

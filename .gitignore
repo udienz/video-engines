@@ -16,6 +16,7 @@ dist/
 
 # Node (dashboard, Milestone 7)
 node_modules/
+.pnpm-store/
 
 # Editors and OS
 .idea/
