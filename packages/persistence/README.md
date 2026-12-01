@@ -10,7 +10,7 @@ The table design and the rules the database enforces are described in [docs/arch
 |---|---|
 | `schema.py` | SQLAlchemy Core tables: the source for autogenerate |
 | `migrations/` | Alembic environment and forward-only revisions |
-| `migrate.py` | `python -m ve_persistence.migrate upgrade|check|current|heads|revision` (no alembic.ini needed) |
+| `migrate.py` | `python -m ve_persistence.migrate` with `upgrade`, `check`, `current`, or `revision` (no alembic.ini needed) |
 | `readiness.py` | `/readyz` check that the database is at the code's migration head |
 | `db.py` | Maps `postgresql://` URLs to the psycopg 3 driver |
 

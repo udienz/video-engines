@@ -8,7 +8,7 @@ payload in the current schema by applying registered upgrade steps in order
 Rules enforced here:
 
 - One step per source version; each step moves exactly one version forward.
-- Only the current version and the previous ``window`` versions are supported.
+- Only the current version and the previous ``SUPPORT_WINDOW`` versions are supported.
   Anything else, or a gap in the chain, is a structured error: never a guess or
   a partial upgrade.
 - Steps are pure functions of the payload. They receive a deep copy, so the
@@ -92,10 +92,8 @@ class UpgradeRegistry:
         *,
         current: int,
         validate: Validator,
-        window: int = SUPPORT_WINDOW,
     ) -> None:
         self.current = current
-        self.window = window
         self._validate = validate
         self._steps: dict[int, UpgradeStep] = {}
         for step in steps:
@@ -107,7 +105,7 @@ class UpgradeRegistry:
 
     @property
     def oldest_supported(self) -> int:
-        return max(1, self.current - self.window)
+        return max(1, self.current - SUPPORT_WINDOW)
 
     def missing_steps(self) -> list[int]:
         """Source versions inside the support window that have no step."""

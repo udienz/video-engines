@@ -16,6 +16,31 @@ Before substantive work, read:
 
 Do not scan the whole repository by default. Follow the domain map and inspect only relevant code.
 
+## Coding discipline (always apply)
+Adapted from [andrej-karpathy-skills](https://github.com/multica-ai/andrej-karpathy-skills) (MIT). These rules favor caution over speed; for trivial changes (typos, obvious one-liners) use judgment.
+
+1. **Think before coding.** Do not assume silently, do not hide confusion, surface trade-offs.
+   - State assumptions explicitly. If uncertain, ask.
+   - If several interpretations exist, present them instead of picking one silently.
+   - If a simpler approach exists, say so. Push back when warranted.
+   - If something is unclear, stop, name what is confusing, and ask.
+2. **Simplicity first.** The minimum code that solves the problem; nothing speculative.
+   - No features beyond the request, no abstractions for single-use code, no flexibility or configuration nobody asked for.
+   - No error handling for impossible scenarios.
+   - If 200 lines could be 50, rewrite it.
+   - Check: would a senior engineer call this overcomplicated? If yes, simplify.
+3. **Surgical changes.** Touch only what you must; clean up only your own mess.
+   - Do not improve adjacent code, comments, or formatting, and do not refactor what is not broken.
+   - Match the existing style, even if you would write it differently.
+   - Mention unrelated dead code; do not delete it.
+   - Remove imports, variables, and functions that your own change made unused; leave pre-existing dead code unless asked.
+   - Check: every changed line traces directly to the request.
+4. **Goal-driven execution.** Define success criteria and loop until they are verified.
+   - "Add validation" becomes "write tests for invalid inputs, then make them pass"; "fix the bug" becomes "write a test that reproduces it, then make it pass"; "refactor X" becomes "tests pass before and after".
+   - For multi-step work, state a short plan first: `1. [step] → verify: [check]`.
+
+These rules sit alongside the core principles and documentation rules below; where a project rule is stricter, the stricter rule wins.
+
 ## Core principles: clustered, scalable, auditable
 Every feature must hold all three. A design that cannot needs a decision record before implementation.
 

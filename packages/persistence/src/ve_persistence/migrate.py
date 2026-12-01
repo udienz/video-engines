@@ -3,7 +3,6 @@
     python -m ve_persistence.migrate upgrade        # apply all migrations
     python -m ve_persistence.migrate check          # fail if schema.py and migrations differ
     python -m ve_persistence.migrate current        # revision in the database
-    python -m ve_persistence.migrate heads          # newest revision in the code
     python -m ve_persistence.migrate revision -m "add x"   # autogenerate a new migration
 
 Reads VE_DATABASE_URL. Migrations are forward-only: there is no downgrade.
@@ -63,16 +62,12 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("upgrade", help="apply all migrations")
     sub.add_parser("check", help="fail when schema.py has changes without a migration")
     sub.add_parser("current", help="show the revision applied to the database")
-    sub.add_parser("heads", help="show the newest revision in the code")
     revision = sub.add_parser("revision", help="autogenerate a migration from schema.py")
     revision.add_argument("-m", "--message", required=True)
     revision.add_argument("--rev-id")
     args = parser.parse_args(argv)
 
     configure_logging("migrate", fmt="console")
-    if args.command == "heads":
-        print(code_head())
-        return 0
     try:
         settings = load_settings(DatabaseSettings)
     except ConfigurationError as exc:
