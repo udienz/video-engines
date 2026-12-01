@@ -28,11 +28,9 @@ Each execution node runs one **dispatch agent**: a platform-owned process that i
 - **Workers pull from the Worker Gateway (long-poll); Redis is used only inside the control plane.** Strongest isolation, but it would replace the accepted Dramatiq dispatch path to workers and needs its own decision.
 - **Worker Gateway pushes work to workers over HTTP.** Every worker must run a reachable server. This adds network exposure and is harder to operate on a homelab LAN with containers.
 
-## Deferred to Milestone 5
+## Resolved in Milestone 5
 
-- Transport between the agent and local worker slots (Unix socket or loopback HTTP).
-- Whether the agent supervises worker processes or only signals long-running workers.
-- Exact Redis ACL rules and queue names per node.
+We settled the three open details, plus how workers authenticate, in [MVP Worker Transport, Dispatch Queues, and Worker Credentials](mvp-worker-transport-and-credentials.md): workers long-poll the agent over a node-local network, the agent only signals and never supervises, each node has its own queue and Redis account, and each worker has its own enrolled token.
 
 ## Consequences
 

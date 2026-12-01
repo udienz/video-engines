@@ -47,17 +47,22 @@ HALF = lambda: 0.5  # noqa: E731
 class MemoryPublisher:
     def __init__(self) -> None:
         self.messages: list[dict[str, Any]] = []
+        self.queues: list[str] = []
         self.down = False
 
-    def publish(self, message: dict[str, Any]) -> None:
+    def publish(self, message: dict[str, Any], queue: str) -> None:
         if self.down:
             raise ConnectionError("broker is down")
         self.messages.append(dict(message))
+        self.queues.append(queue)
 
 
-def dispatch(engine: Engine, now: Any) -> int:
+def dispatch(engine: Engine, now: Any, *, prefix: str | None = None) -> int:
+    cfg = (
+        CFG if prefix is None else settings(timeouts_seconds={"echo": 3600}, dispatch_queue=prefix)
+    )
     with engine.begin() as conn:
-        return dispatch_ready(conn, CFG, now=now)
+        return dispatch_ready(conn, cfg, now=now)
 
 
 def relay(engine: Engine, publisher: Any, now: Any) -> int:
@@ -75,6 +80,16 @@ def one_task(engine: Engine) -> tuple[FakeWorker, UUID, UUID]:
     worker = FakeWorker.register(engine, CFG)
     instance = start_instance(engine, "one")
     return worker, instance, task_ids(engine, instance)["t0"]
+
+
+def test_a_message_goes_to_the_queue_of_the_workers_node(engine: Engine) -> None:
+    one_task(engine)
+    publisher = MemoryPublisher()
+    dispatch(engine, at(1))
+    (row,) = outbox(engine)
+    assert row.queue == "ve.dispatch.n1"
+    relay(engine, publisher, at(2))
+    assert publisher.queues == ["ve.dispatch.n1"]
 
 
 def test_the_relay_publishes_the_contract_message_once(engine: Engine) -> None:
@@ -190,13 +205,13 @@ def test_dramatiq_carries_the_message_through_a_real_redis(engine: Engine, redis
     from dramatiq.brokers.redis import RedisBroker
 
     _, _, t0 = one_task(engine)
-    queue = f"ve.test.{t0.hex[:8]}"
-    publisher = DramatiqPublisher(redis_url, queue)
+    queue = f"ve.test.{t0.hex[:8]}.n1"  # the queue of node n1
+    publisher = DramatiqPublisher(redis_url)
     consumer_broker = RedisBroker(url=redis_url)  # type: ignore[no-untyped-call]
     consumer_broker.declare_queue(queue)
     consumer = consumer_broker.consume(queue, timeout=2000)
     try:
-        dispatch(engine, at(1))
+        dispatch(engine, at(1), prefix=queue.removesuffix(".n1"))
         assert relay(engine, publisher, at(2)) == 1
         message = next(consumer)
         assert message is not None
@@ -218,11 +233,12 @@ def test_a_message_lost_with_the_broker_is_dispatched_again(engine: Engine, redi
     import redis
 
     worker, instance, t0 = one_task(engine)
-    queue = f"ve.test.{t0.hex[:8]}"
-    publisher = DramatiqPublisher(redis_url, queue)
+    prefix = f"ve.test.{t0.hex[:8]}"
+    queue = f"{prefix}.n1"
+    publisher = DramatiqPublisher(redis_url)
     client = redis.Redis.from_url(redis_url)
     try:
-        dispatch(engine, at(1))
+        dispatch(engine, at(1), prefix=prefix)
         relay(engine, publisher, at(1))  # published, and marked as such in PostgreSQL
         for key in client.scan_iter(match=f"dramatiq:{queue}*"):
             client.delete(key)  # the broker lost its data
@@ -230,7 +246,7 @@ def test_a_message_lost_with_the_broker_is_dispatched_again(engine: Engine, redi
 
         reconcile(engine, CFG, now=at(70), rng=HALF)  # PostgreSQL knows nobody claimed it
         worker.beat(at(70))
-        dispatch(engine, at(71))
+        dispatch(engine, at(71), prefix=prefix)
         assert relay(engine, publisher, at(71)) == 1
         assert client.llen(f"dramatiq:{queue}") == 1  # a fresh message is waiting
         attempt = worker.current_attempt(t0)
@@ -247,7 +263,7 @@ def test_a_message_lost_with_the_broker_is_dispatched_again(engine: Engine, redi
 def test_a_down_redis_is_recorded_not_fatal(engine: Engine) -> None:
     _, _, _ = one_task(engine)
     dispatch(engine, at(1))
-    broken = DramatiqPublisher("redis://127.0.0.1:1/0", "ve.test.unreachable")
+    broken = DramatiqPublisher("redis://127.0.0.1:1/0")
     assert relay(engine, broken, at(2)) == 0
     (row,) = outbox(engine)
     assert row.published_at is None and row.publish_attempts == 1
