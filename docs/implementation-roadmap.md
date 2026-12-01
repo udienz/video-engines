@@ -1,6 +1,6 @@
 # Implementation Roadmap
 
-**Status:** Milestone 2 sedang dikerjakan (branch `m2-database-contracts`)  
+**Status:** Milestone 2 selesai (PR #60); Milestone 3 berikutnya  
 **Last reviewed:** 2026-12-01  
 **Branch reviewed:** `main`
 
@@ -12,7 +12,7 @@ Dokumen ini mencatat posisi implementasi berdasarkan isi repositori yang benar-b
 |---|---|---|---|
 | 0 | Reconnaissance dan rencana implementasi | `DONE` | [M0](https://github.com/udienz/video-engines/milestone/1) |
 | 1 | Fondasi proyek dan developer experience | `DONE` | [M1](https://github.com/udienz/video-engines/milestone/2) |
-| 2 | Database dan kontrak data durable | `IN_PROGRESS` | [M2](https://github.com/udienz/video-engines/milestone/3) |
+| 2 | Database dan kontrak data durable | `DONE` | [M2](https://github.com/udienz/video-engines/milestone/3) |
 | 3 | Workflow definition dan instance engine | `NOT_STARTED` | [M3](https://github.com/udienz/video-engines/milestone/4) |
 | 4 | Orchestrator, dispatch durability, dan recovery | `NOT_STARTED` | [M4](https://github.com/udienz/video-engines/milestone/5) |
 | 5 | Worker Gateway dan runtime worker | `NOT_STARTED` | [M5](https://github.com/udienz/video-engines/milestone/6) |
@@ -120,6 +120,7 @@ Yang dikerjakan (issue #13 sampai #18):
 
 Bukti lokal (2026-12-01, sesi cloud):
 
+- CI hijau di PR #60: [run 46555014843](https://github.com/udienz/video-engines/actions/runs/46555014843) pada commit `149c2ba`. Job `lint, types, tests`: ruff bersih, mypy 32 file tanpa masalah, `docs-check` lolos, 89 tes unit dan kontrak lolos, `migrate upgrade` membangun `0001` di database kosong lalu `migrate check` tidak menemukan selisih, 19 tes integrasi lolos. Job `build images and boot dev topology`: image dari Dockerfile asli, `migrate` lalu layanan sehat.
 - `make lint`, `make typecheck` (32 file sumber tanpa masalah), `make docs-check` lolos.
 - `make test`: 89 lolos (34 fixture kontrak dengan putusan yang sama dari JSON Schema dan Pydantic, 16 tes rantai upgrade).
 - `make test-integration` dengan `VE_REQUIRE_INTEGRATION=1`: 19 lolos terhadap PostgreSQL 16.15 dan Redis 7.0, termasuk 16 tes skema yang masing-masing memakai database baru (trigger, foreign key komposit, check constraint, readiness skema).
