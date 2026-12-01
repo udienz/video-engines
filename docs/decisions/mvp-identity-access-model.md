@@ -2,7 +2,8 @@
 
 **Status:** Accepted for MVP  
 **Decision date:** 2026-11-30  
-**Scope:** Initial Video Engines deployment
+**Scope:** Initial Video Engines deployment  
+**Temporary exception:** [Temporary VPS Access](mvp-temporary-vps-access.md)
 
 ## Context
 

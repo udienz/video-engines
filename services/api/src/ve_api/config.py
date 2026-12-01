@@ -59,7 +59,6 @@ class ApiSettings(ServiceSettings, DatabaseSettings):
             self.oidc_lan_redirect_uri,
             self.owner_public_origin,
         )
-        access_complete = bool(self.cloudflare_access_issuer and self.cloudflare_access_audience)
         secret_complete = bool(
             self.oidc_client_secret and self.oidc_client_secret.get_secret_value()
         )
@@ -70,10 +69,11 @@ class ApiSettings(ServiceSettings, DatabaseSettings):
             or self.cloudflare_access_issuer
             or self.cloudflare_access_audience
         )
-        if owner_any and not (
-            self.owner_subject and all(fields) and secret_complete and access_complete
-        ):
+        if owner_any and not (self.owner_subject and all(fields) and secret_complete):
             raise ValueError("owner OIDC configuration must be complete")
+        # Optional: without it, requests marked as remote are refused.
+        if bool(self.cloudflare_access_issuer) != bool(self.cloudflare_access_audience):
+            raise ValueError("Cloudflare Access issuer and audience must be set together")
         return self
 
     @field_validator("intake_workflow_key")

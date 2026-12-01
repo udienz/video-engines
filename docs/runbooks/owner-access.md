@@ -13,7 +13,7 @@ The API owner allowlist is the authentik user's stable `sub`, never the email ad
 
 ## API configuration
 
-Set all of these server-side values together or leave all unset:
+Set the owner and OIDC values together or leave all unset. The two Cloudflare Access values are a pair: set both, or leave both unset, which refuses every request on the remote listener (used by the [temporary VPS deployment](temporary-vps.md)):
 
 | Variable | Value |
 |---|---|
@@ -27,7 +27,7 @@ Set all of these server-side values together or leave all unset:
 | `VE_CLOUDFLARE_ACCESS_ISSUER` | `https://<team-name>.cloudflareaccess.com` |
 | `VE_CLOUDFLARE_ACCESS_AUDIENCE` | Access application's audience tag |
 
-An incomplete OIDC or Access configuration prevents startup. `VE_OWNER_SESSION_SECONDS` defaults to 28,800 seconds (8 hours), and is capped at 86,400. Apply migration `0006` before starting the API. Keep the dashboard origin behind the trusted LAN firewall and Cloudflare Tunnel; do not expose the origin directly to the Internet. Remote ingress must validate/inject `Cf-Access-Jwt-Assertion`; direct LAN requests do not carry this assertion but still require the API session.
+An incomplete OIDC configuration, or only one Access value, prevents startup. `VE_OWNER_SESSION_SECONDS` defaults to 28,800 seconds (8 hours), and is capped at 86,400. Apply migration `0006` before starting the API. Keep the dashboard origin behind the trusted LAN firewall and Cloudflare Tunnel; do not expose the origin directly to the Internet. Remote ingress must validate/inject `Cf-Access-Jwt-Assertion`; direct LAN requests do not carry this assertion but still require the API session.
 
 In Compose, keep the client secret in the external file `oidc_client_secret` under the secrets directory; do not export `VE_OIDC_CLIENT_SECRET`. `make` includes the optional owner-auth Compose overlay only when that file exists. For example, on the host run `sudo make secrets SECRETS_DIR=/etc/video-engines/secrets SECRETS_MODE= SECRETS_ARGS=--external` and enter only the Video Engines API client secret at the prompt. Set the other values in the host's untracked `.env`, set `SECRETS_DIR=/etc/video-engines/secrets` for Compose commands, then run `make compose-config` and `make up`.
 
