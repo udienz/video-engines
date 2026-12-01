@@ -1,8 +1,8 @@
 from __future__ import annotations
 
 import json
-from pathlib import Path
 import sys
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "services/api/src"))
@@ -17,6 +17,6 @@ from ve_orchestrator.artifacts import StorageSettings  # noqa: E402
 
 app = create_app(
     ApiSettings(database_url="postgresql://openapi:openapi@127.0.0.1/openapi"),
-    StorageSettings(dir=Path("/tmp/video-engines-openapi")),
+    StorageSettings(dir=Path.cwd() / "openapi-artifacts"),
 )
 print(json.dumps(app.openapi(), indent=2, sort_keys=True))
