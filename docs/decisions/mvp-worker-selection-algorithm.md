@@ -19,7 +19,7 @@ Select the highest-ranked eligible worker, subject to the safety and fallback ru
 
 ## Two-stage selection
 
-### Stage 1 — hard eligibility
+### Stage 1: hard eligibility
 
 A worker is excluded if any of the following apply:
 
@@ -32,7 +32,7 @@ A worker is excluded if any of the following apply:
 
 If no worker passes, leave the task pending/retryable with an observable reason. Do not weaken hard requirements to force a placement.
 
-### Stage 2 — hybrid ranking
+### Stage 2: hybrid ranking
 
 Rank only the eligible candidates using a documented scoring policy that considers:
 

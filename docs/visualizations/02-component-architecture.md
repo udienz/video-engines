@@ -8,11 +8,11 @@
 flowchart TB
   OWNER["Pemilik / operator"]
   subgraph APP["Lapisan aplikasi"]
-    DASH["apps/dashboard<br/>UI operasi · target M7"]
+    DASH["apps/dashboard<br/>UI operasi, target M7"]
     API["services/api<br/>HTTP boundary · auth · request"]
   end
 
-  subgraph DOMAIN["Control Plane — modular monolith"]
+  subgraph DOMAIN["Control Plane, modular monolith"]
     ORCH["services/orchestrator<br/>workflow · lifecycle · scheduling"]
     WF["Workflow Engine<br/>authoring · validation · publish · instance"]
     NODE["services/node-manager<br/>inventaris · health · capability"]
@@ -79,9 +79,9 @@ flowchart TB
   classDef implemented fill:#d9f2df,stroke:#238636,color:#163b22
   classDef partial fill:#dbeafe,stroke:#2563eb,color:#17365d
   classDef planned fill:#fff1cc,stroke:#b78103,color:#5a4100,stroke-dasharray: 5 4
-  class WF,CONTRACT,PERSIST,PG implemented
-  class API,ORCH,REDIS partial
-  class DASH,NODE,GATE,AGENT,AI,MED,QUAL,PUBLISH,ART,COMMON,NAS,SSD,OBS planned
+  class WF,CONTRACT,PERSIST,PG,ORCH,REDIS,COMMON implemented
+  class API,GATE partial
+  class DASH,NODE,AGENT,AI,MED,QUAL,PUBLISH,ART,NAS,SSD,OBS planned
 ```
 
 ## Tanggung jawab
@@ -89,11 +89,11 @@ flowchart TB
 | Bagian | Tanggung jawab | Batas penting |
 |---|---|---|
 | Dashboard | Antarmuka operator untuk melihat job, task, QC, approval | Tidak menjadi sumber status operasional |
-| API | Autentikasi, validasi request, endpoint aplikasi | Fondasi layanan ada; endpoint domain lengkap belum |
-| Orchestrator | Lifecycle, dependency evaluation, scheduling, retry, recovery | Kerangka layanan ada; dispatch dan recovery runtime masih M4 |
-| Workflow Engine | Draft, validasi DAG, publish versi immutable, instance | Saat M3 berupa service layer Python; belum HTTP endpoint |
-| Node Manager | Inventaris node, health, capability, telemetry | Target komponen M4–M5 |
-| Worker Gateway | Claim, heartbeat, progress, result, cancellation | Kerangka direktori/layanan ada; runtime worker ada di M5 |
+| API | Autentikasi, validasi request, endpoint aplikasi | Layanan dasar ada; endpoint pemilik belum (issue #62, bersama login) |
+| Orchestrator | Lifecycle, dependency evaluation, scheduling, retry, recovery | Selesai di M4: state machine, penjadwal, outbox, rekonsiliasi, notifikasi HOLD |
+| Workflow Engine | Draft, validasi DAG, publish versi immutable, instance | Service layer Python; belum ada endpoint HTTP |
+| Node Manager | Inventaris node, health, capability, telemetry | Target komponen M5; tabel `node` sudah ada |
+| Worker Gateway | Claim, heartbeat, progress, result, cancellation | Layanan dasar ada; claim, heartbeat, dan hasil datang di M5 |
 | Dispatch Agent | Mengonsumsi pesan dan membangunkan slot worker lokal | Komponen platform per node; direncanakan di M5 |
 | Worker adapters | Menjalankan operasi AI, media, QC, publishing | Belum boleh diasumsikan executable |
 | Contracts | Bentuk data dan versi komunikasi | Kontrak versi 1 sudah tersedia |
@@ -112,5 +112,6 @@ flowchart TB
 
 - [Komponen repositori](../components.md)
 - [Workflow Engine](../architecture/workflow-engine.md)
+- [Task Execution](../architecture/task-execution.md)
 - [Data Model](../architecture/data-model.md)
 - [MVP Dispatch Agent](../decisions/mvp-dispatch-agent.md)

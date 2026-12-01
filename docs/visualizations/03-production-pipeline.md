@@ -2,7 +2,7 @@
 
 **Pertanyaan yang dijawab:** bagaimana satu deliverable bergerak dari materi editorial menjadi hasil produksi yang siap dipublikasikan?
 
-> Diagram ini adalah alur target end-to-end. Per 1 Desember 2026, intake editorial otomatis, scheduling/dispatch, worker runtime, storage adapter, QC, approval UI, dan publishing belum seluruhnya tersedia sebagai pipeline runnable. Workflow definition dan instance engine sudah diimplementasikan, tetapi belum menjalankan task media.
+> Diagram ini adalah alur target end-to-end. Per 1 Desember 2026, workflow engine dan orchestrator (penjadwalan, dispatch ke outbox, rekonsiliasi) sudah ada dan diuji dengan worker tiruan. Intake editorial otomatis, worker sungguhan, storage adapter, QC, approval UI, dan publishing belum tersedia, jadi belum ada pipeline yang menjalankan task media.
 
 ## Diagram
 
@@ -17,7 +17,7 @@ flowchart TD
   G["Workflow Instance<br/>terpaku pada versi"]
   H["Orchestrator<br/>task siap · dependency · eligibility"]
   I["Pilih worker kompatibel<br/>capability · health · resource"]
-  J["Dispatch outbox → Dramatiq / Redis"]
+  J["Dispatch outbox ke Dramatiq / Redis"]
   K["Dispatch Agent per node"]
   L["Worker claim via Worker Gateway"]
   M["Eksekusi adapter<br/>AI · TTS · media · render"]
@@ -38,8 +38,8 @@ flowchart TD
 
   classDef implemented fill:#d9f2df,stroke:#238636,color:#163b22
   classDef planned fill:#fff1cc,stroke:#b78103,color:#5a4100,stroke-dasharray: 5 4
-  class A,B,C,D,E,H,I,J,K,L,M,N,O,P,Q,R,S,X,Y planned
-  class F,G implemented
+  class A,B,C,D,E,I,K,L,M,N,O,P,Q,R,S,X,Y planned
+  class F,G,H,J implemented
 ```
 
 ## Gerbang yang tidak boleh dilewati
@@ -58,6 +58,7 @@ Satu konsep editorial dapat menghasilkan beberapa deliverable. Durasi, rasio asp
 
 ## Sumber
 
+- [Task Execution](../architecture/task-execution.md)
 - [Alur kerja produksi](../workflow.md)
 - [Input dan output](../inputs-and-outputs.md)
 - [Editorial integration boundary](../architecture/editorial-integration-boundary.md)

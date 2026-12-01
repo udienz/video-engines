@@ -1,35 +1,43 @@
 # Lifecycle Task
 
-**Pertanyaan yang dijawab:** apa yang terjadi sejak task siap sampai selesai, gagal, ditahan, atau dibatalkan?
+**Pertanyaan yang dijawab:** apa yang terjadi sejak task siap sampai selesai, ditahan, atau dibatalkan?
 
 ## Diagram state
+
+Diagram ini sama dengan tabel transisi di kode (`TRANSITIONS` di `services/orchestrator/src/ve_orchestrator/execution/states.py`). Hanya `transition_task` yang boleh menulis `task_instance.state`.
 
 ```mermaid
 stateDiagram-v2
   [*] --> PENDING
+  [*] --> READY: tanpa predecessor
   PENDING --> READY: semua dependency terpenuhi
   READY --> DISPATCHED: dispatch intent dibuat
+  READY --> HOLD: tidak bisa didispatch
   DISPATCHED --> CLAIMED: worker claim tervalidasi
-  DISPATCHED --> READY: dispatch kedaluwarsa / perlu rekonsiliasi
+  DISPATCHED --> READY: tidak ada yang claim sebelum batas waktu
   CLAIMED --> RUNNING: eksekusi dimulai
-  CLAIMED --> READY: claim dilepas / lease pulih
+  CLAIMED --> RETRY_WAIT: gagal sementara
+  CLAIMED --> HOLD: perlu keputusan manusia
   RUNNING --> SUCCEEDED: output tervalidasi dan durable
-  RUNNING --> RETRY_WAIT: kegagalan transient yang aman
-  RETRY_WAIT --> READY: backoff selesai dan eligibility diperiksa ulang
-  RUNNING --> FAILED: kegagalan fatal / retry habis
-  RUNNING --> HOLD: kegagalan perlu keputusan manusia
-  HOLD --> READY: pemilik memilih retry setelah koreksi
-  READY --> CANCELLED: pembatalan sebelum eksekusi
-  DISPATCHED --> CANCELLED: pembatalan sebelum claim
+  RUNNING --> RETRY_WAIT: gagal sementara
+  RUNNING --> HOLD: fatal, tidak dikenal, retry habis, atau timeout
+  RETRY_WAIT --> READY: backoff selesai
+  HOLD --> READY: pemilik memilih retry
+  PENDING --> CANCELLED: dibatalkan
+  READY --> CANCELLED: dibatalkan
+  DISPATCHED --> CANCELLED: dibatalkan sebelum claim
+  RETRY_WAIT --> CANCELLED: dibatalkan
+  HOLD --> CANCELLED: dibatalkan
   CLAIMED --> CANCEL_REQUESTED: pembatalan diminta
   RUNNING --> CANCEL_REQUESTED: pembatalan diminta
-  CANCEL_REQUESTED --> CANCELLED: penghentian terkonfirmasi / fencing aman
+  CANCEL_REQUESTED --> CANCELLED: penghentian terkonfirmasi
+  CANCEL_REQUESTED --> HOLD: berhenti karena timeout
+  CANCEL_REQUESTED --> SUCCEEDED: worker selesai sebelum melihat pembatalan
   SUCCEEDED --> [*]
-  FAILED --> [*]
   CANCELLED --> [*]
 ```
 
-Catatan: diagram merangkum lifecycle yang diterima; transisi final harus mengikuti state machine implementasi M4 dan decision records. `BLOCKED` bukan status task: kondisi workflow yang tidak dapat melanjutkan karena task predecessor dibatalkan atau tidak ada task yang bisa maju diturunkan pada level workflow.
+`FAILED` ada di skema tetapi belum punya transisi masuk. Keputusan yang diterima mengirim semua hasil yang tidak bisa dipulihkan (fatal, tidak dikenal, retry habis, timeout) ke `HOLD` untuk ditangani pemilik, dan belum ada keputusan yang menyebut kapan task menjadi `FAILED`. `BLOCKED` bukan status task: workflow yang tidak bisa maju karena predecessor dibatalkan atau ditahan diturunkan menjadi `BLOCKED` di level workflow.
 
 ## Mekanisme keselamatan
 
@@ -37,24 +45,25 @@ Catatan: diagram merangkum lifecycle yang diterima; transisi final harus mengiku
 |---|---|
 | Attempt | Membedakan setiap percobaan eksekusi |
 | Lease | Hak eksekusi sementara yang kedaluwarsa |
-| Generation / fencing token | Menolak hasil dari attempt lama setelah lease/reassignment |
-| Heartbeat | Memperbarui liveness/lease, bukan persentase progres |
+| Generation dan fencing token | Menolak hasil dari attempt lama setelah lease berakhir atau task dipindah |
+| Heartbeat | Memperbarui lease, bukan persentase progres |
 | Progress | Melaporkan fase dan persentase hanya jika dapat dipercaya |
-| Timeout | Batas waktu eksekusi sejak worker mulai, bukan sejak task masuk antrean |
+| Timeout | Batas waktu sejak worker mulai, bukan sejak task masuk antrean |
 | Retry budget | Membatasi retry untuk kegagalan yang diklasifikasikan aman |
-| HOLD | Memerlukan tindakan eksplisit manusia |
-| Reconciliation | Menemukan kembali pekerjaan eligible jika pesan queue hilang/terlambat |
+| HOLD | Menunggu tindakan eksplisit pemilik; notifikasi dikirim sekali per episode |
+| Rekonsiliasi | Menemukan kembali pekerjaan yang pesan queue-nya hilang atau terlambat |
 
 ## Syarat sukses
 
-Task tidak sukses hanya karena proses adapter keluar dengan kode nol. Output harus lengkap, tervalidasi, memiliki integritas yang diperiksa, dan dipromosikan ke storage durable. Hasil dari generation lama ditolak.
+Task tidak sukses hanya karena proses adapter keluar dengan kode nol. Output harus lengkap, tervalidasi, dan dipromosikan ke storage durable. Hasil dari generation lama ditolak.
 
 ## Status implementasi
 
-Workflow instance dan derivasi status workflow telah tersedia pada M3. Dispatch, claim, lease, heartbeat, retry, cancellation, dan recovery runtime adalah cakupan M4–M5, bukan fitur yang boleh diasumsikan sudah berjalan.
+State machine, attempt dengan lease dan fencing, penjadwal, outbox ke Dramatiq, rekonsiliasi, dan notifikasi HOLD selesai di Milestone 4 dan diuji dengan worker tiruan. Worker Gateway, dispatch agent, dan worker sungguhan datang di Milestone 5, jadi belum ada task yang dieksekusi worker nyata.
 
 ## Sumber
 
+- [Task Execution](../architecture/task-execution.md)
 - [Workflow Engine](../architecture/workflow-engine.md)
 - [Data Model](../architecture/data-model.md)
 - [MVP Worker Failure and Recovery](../decisions/mvp-worker-failure-recovery.md)

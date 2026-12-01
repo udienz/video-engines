@@ -4,19 +4,19 @@ Video Engines adalah platform operasional untuk mengelola siklus produksi video:
 
 Repositori ini **bukan renderer khusus YouTube Shorts**. Platform dirancang agar dapat menangani berbagai durasi, rasio aspek, format konten, mesin render, dan kanal distribusi. Durasi, resolusi, codec, rasio aspek, bahasa, dan tujuan distribusi ditentukan pada tingkat deliverable/job.
 
-> **Status repositori:** Milestone 0–3 selesai; M4–M8 masih dalam roadmap. Keberadaan dokumen atau folder belum berarti seluruh fitur sudah tersedia sebagai kode yang dapat dijalankan. Lihat [Implementation Roadmap](docs/implementation-roadmap.md).
+> **Status repositori:** Milestone 0 sampai 4 selesai; M5 sampai M8 masih dalam roadmap. Keberadaan dokumen atau folder belum berarti seluruh fitur sudah tersedia sebagai kode yang dapat dijalankan. Lihat [Implementation Roadmap](docs/implementation-roadmap.md).
 
 ## Mulai membaca
 
 Jika baru mengenal proyek ini, ikuti urutan berikut:
 
-1. [Getting Started](docs/getting-started.md) — tujuan platform, prasyarat, status saat ini, dan cara memahami proyek.
+1. [Getting Started](docs/getting-started.md): tujuan platform, prasyarat, status saat ini, dan cara memahami proyek.
    Untuk menjalankan kode: [Lingkungan Developer](docs/development.md).
-2. [Visualisasi sistem](docs/visualizations/README.md) — topologi, komponen, pipeline, DAG, lifecycle, dan deployment dalam diagram.
-3. [Komponen repositori](docs/components.md) — fungsi folder dan tanggung jawab setiap komponen.
-4. [Alur kerja produksi](docs/workflow.md) — perjalanan satu permintaan produksi dari intake sampai publikasi.
-5. [Input dan output](docs/inputs-and-outputs.md) — data yang diterima, hasil setiap tahap, dan batas tanggung jawab.
-6. [Arsitektur](docs/architecture.md) — Control Plane, Execution Plane, penyimpanan, antrean, dan keamanan.
+2. [Visualisasi sistem](docs/visualizations/README.md): topologi, komponen, pipeline, DAG, lifecycle, dan deployment dalam diagram.
+3. [Komponen repositori](docs/components.md): fungsi folder dan tanggung jawab setiap komponen.
+4. [Alur kerja produksi](docs/workflow.md): perjalanan satu permintaan produksi dari intake sampai publikasi.
+5. [Input dan output](docs/inputs-and-outputs.md): data yang diterima, hasil setiap tahap, dan batas tanggung jawab.
+6. [Arsitektur](docs/architecture.md): Control Plane, Execution Plane, penyimpanan, antrean, dan keamanan.
 
 ## Tanggung jawab platform
 
@@ -84,9 +84,9 @@ Jika dokumen bertentangan, ikuti hierarki sumber kebenaran di Implementation Gui
 
 ## Repositori terkait
 
-- [Video Editorial](https://github.com/udienz/video-editorial) — sumber kebenaran materi editorial.
-- [udienz/auth](https://github.com/udienz/auth) — layanan identitas authentik OIDC.
+- [Video Editorial](https://github.com/udienz/video-editorial): sumber kebenaran materi editorial.
+- [udienz/auth](https://github.com/udienz/auth): layanan identitas authentik OIDC.
 
 ## Status
 
-Milestone 0–3 selesai. Milestone 4–8 masih dalam roadmap. Status implementasi terperinci ada di [Implementation Roadmap](docs/implementation-roadmap.md). Diagram arsitektur dan folder rancangan tidak boleh dianggap sebagai fitur yang sudah berjalan.
+Milestone 0 sampai 4 selesai. Milestone 5 sampai 8 masih dalam roadmap. Status implementasi terperinci ada di [Implementation Roadmap](docs/implementation-roadmap.md). Diagram arsitektur dan folder rancangan tidak boleh dianggap sebagai fitur yang sudah berjalan.

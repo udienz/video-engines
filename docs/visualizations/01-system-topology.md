@@ -19,7 +19,7 @@ flowchart LR
     API["API"]
     ORCH["Orchestrator"]
     WF["Workflow Engine<br/>definisi & instance"]
-    NODE["Node Manager<br/><i>target M4–M5</i>"]
+    NODE["Node Manager<br/><i>target M5</i>"]
     PG[("PostgreSQL<br/>sumber kebenaran")]
     OUTBOX["Dispatch outbox<br/>relay"]
     REDIS[("Redis<br/>broker Dramatiq")]
@@ -65,9 +65,9 @@ flowchart LR
   classDef partial fill:#dbeafe,stroke:#2563eb,color:#17365d
   classDef planned fill:#fff1cc,stroke:#b78103,color:#5a4100,stroke-dasharray: 5 4
   classDef external fill:#e8edf3,stroke:#64748b,color:#263445
-  class WF,PG done
-  class API,ORCH,REDIS partial
-  class DASH,NODE,AGENT,GATE,AI,MEDIA,QC,PUB,NAS,SSD,CADDY,OUTBOX planned
+  class WF,PG,ORCH,OUTBOX,REDIS done
+  class API,GATE partial
+  class DASH,NODE,AGENT,AI,MEDIA,QC,PUB,NAS,SSD,CADDY planned
   class EDIT,AUTH,CF,DRIVE external
 ```
 
@@ -79,11 +79,11 @@ flowchart LR
 4. Dispatch Agent adalah satu-satunya konsumen Dramatiq pada setiap node. Worker adapter tidak menerima kredensial Redis atau PostgreSQL.
 5. Worker adapter melakukan claim dan melaporkan hasil melalui Worker Gateway.
 6. Artifact Storage Manager (yang akan berada di package bersama) mengabstraksikan promosi artefak ke NAS. SSD lokal hanya untuk kerja sementara.
-7. Workflow Engine, PostgreSQL, dan kontrak adalah bagian yang sudah tercatat selesai pada milestone sebelumnya. API, Orchestrator, dan Redis sudah memiliki fondasi/layanan dasar, tetapi alur dispatch dan runtime belum lengkap. Komponen kuning merupakan target arsitektur yang belum selesai.
+7. Workflow Engine, PostgreSQL, Orchestrator (penjadwal, outbox, rekonsiliasi), dan Redis sebagai broker sudah selesai sampai M4. API dan Worker Gateway baru berupa layanan dasar dengan `/healthz` dan `/readyz`. Komponen kuning adalah target yang belum dibangun.
 
 ## Status implementasi yang perlu diingat
 
-Workflow Engine dan fondasi PostgreSQL/kontrak sudah tercatat selesai pada M2–M3. Diagram menampilkan keseluruhan target agar pembaca memahami tujuan akhirnya, tetapi jalur eksekusi dari outbox sampai worker masih merupakan cakupan milestone berikutnya.
+Fondasi PostgreSQL dan kontrak selesai di M2, Workflow Engine di M3, dan Orchestrator dengan dispatch outbox di M4. Diagram menampilkan seluruh target agar tujuan akhirnya terlihat. Jalur dari Redis ke Dispatch Agent dan worker adalah cakupan M5, jadi hari ini pesan outbox terbit ke Redis tetapi belum ada konsumen sungguhan.
 
 ## Sumber
 
@@ -92,4 +92,5 @@ Workflow Engine dan fondasi PostgreSQL/kontrak sudah tercatat selesai pada M2–
 - [MVP Dispatch Agent](../decisions/mvp-dispatch-agent.md)
 - [MVP Job Queue](../decisions/mvp-job-queue.md)
 - [MVP Storage Model](../decisions/mvp-storage-model.md)
+- [Task Execution](../architecture/task-execution.md)
 - [Implementation Roadmap](../implementation-roadmap.md)

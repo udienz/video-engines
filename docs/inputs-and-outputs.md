@@ -104,7 +104,7 @@ Contoh metadata artefak secara konseptual:
 
 ## 7. Output akhir deliverable
 
-Output akhir bukan hanya file video. Sistem juga perlu menghasilkan catatan yang dapat diaudit:
+Selain file video, sistem harus menghasilkan catatan yang dapat diaudit:
 - Artifact ID untuk file final.
 - Metadata teknis file.
 - Status QC dan referensi laporan.

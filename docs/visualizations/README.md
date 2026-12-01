@@ -10,13 +10,13 @@ Diagram menggunakan Mermaid agar sumbernya dapat ditinjau melalui Git dan dirend
 
 Status di bawah mengikuti [Implementation Roadmap](../implementation-roadmap.md) dan dokumentasi teknis pada branch `main` yang menjadi dasar visualisasi ini.
 
-| Area | Status saat visualisasi dibuat | Keterangan |
+| Area | Status | Keterangan |
 |---|---|---|
 | Fondasi proyek, layanan dasar, Compose dev, CI | Selesai (M1) | Layanan dasar dapat dijalankan; bukan berarti seluruh logika domain selesai |
 | Database dan kontrak durable | Selesai (M2) | Migrasi awal dan kontrak versi 1 tersedia |
 | Workflow definition dan instance engine | Selesai (M3) | Berjalan sebagai lapisan layanan Python; belum memiliki endpoint HTTP |
-| Orchestrator, dispatch, recovery | Berikutnya (M4) | Penjadwalan dan eksekusi task belum boleh diasumsikan tersedia |
-| Worker Gateway dan runtime worker | Belum dimulai (M5) | Termasuk dispatch agent per node dan worker adapter |
+| Orchestrator, dispatch, recovery | Selesai (M4) | State machine, penjadwal, outbox, rekonsiliasi, dan notifikasi HOLD, diuji dengan worker tiruan |
+| Worker Gateway dan runtime worker | Berikutnya (M5) | Termasuk dispatch agent per node dan worker adapter |
 | Artifact Storage Manager dan adaptor media | Belum dimulai (M6) | NAS/SSD/backup merupakan keputusan arsitektur, bukan bukti adaptor runtime |
 | Dashboard, QC, approval, publishing | Belum dimulai (M7) | Komponen target |
 | Validasi end-to-end dan rilis MVP | Belum dimulai (M8) | Pipeline produksi menyeluruh belum tersedia |
@@ -32,12 +32,12 @@ Status milestone bukan status setiap fungsi. Periksa roadmap dan dokumen sumber 
 
 ## Daftar diagram
 
-1. [Topologi sistem](01-system-topology.md) — siapa berkomunikasi dengan siapa.
-2. [Arsitektur komponen](02-component-architecture.md) — tanggung jawab tiap service, worker, dan package.
-3. [Pipeline produksi](03-production-pipeline.md) — perjalanan deliverable dari editorial sampai publikasi.
-4. [Workflow DAG](04-workflow-dag.md) — dependensi task dan eksekusi paralel.
-5. [Lifecycle task](05-task-lifecycle.md) — status, retry, HOLD, cancellation, lease, dan fencing.
-6. [Topologi deployment](06-deployment-topology.md) — jalur akses, container, node, dan storage.
+1. [Topologi sistem](01-system-topology.md): siapa berkomunikasi dengan siapa.
+2. [Arsitektur komponen](02-component-architecture.md): tanggung jawab tiap service, worker, dan package.
+3. [Pipeline produksi](03-production-pipeline.md): perjalanan deliverable dari editorial sampai publikasi.
+4. [Workflow DAG](04-workflow-dag.md): dependensi task dan eksekusi paralel.
+5. [Lifecycle task](05-task-lifecycle.md): status, retry, HOLD, cancellation, lease, dan fencing.
+6. [Topologi deployment](06-deployment-topology.md): jalur akses, container, node, dan storage.
 
 ## Sumber kebenaran
 

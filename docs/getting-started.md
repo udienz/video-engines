@@ -56,13 +56,13 @@ Video Engines menerima paket editorial melalui kontrak yang disepakati, memvalid
 
 Sistem dibagi menjadi dua bidang besar.
 
-### Control Plane — mengatur pekerjaan
+### Control Plane: mengatur pekerjaan
 
 Control Plane menerima permintaan melalui API, menyimpan status di PostgreSQL, memvalidasi workflow, menentukan task mana yang siap, memilih worker yang memenuhi syarat, dan mengawasi hasilnya.
 
 Control Plane tidak seharusnya menjalankan render panjang di dalam handler permintaan API.
 
-### Execution Plane — mengerjakan task
+### Execution Plane: mengerjakan task
 
 Execution Plane terdiri dari Worker Gateway dan worker. Worker menjalankan tugas sesuai kontrak: misalnya pemrosesan AI, media, rendering, pemeriksaan kualitas, atau publikasi.
 
@@ -80,7 +80,7 @@ Rincian hubungan antarkomponen ada di [Arsitektur](architecture.md).
 
 ## 5. Status implementasi saat ini
 
-Per 1 Desember 2026, **Milestone 0 sampai Milestone 3 sudah selesai** menurut [Implementation Roadmap](implementation-roadmap.md).
+Per 1 Desember 2026, **Milestone 0 sampai Milestone 4 sudah selesai** menurut [Implementation Roadmap](implementation-roadmap.md).
 
 Yang sudah tersedia:
 - Workspace Python (uv), formatting, lint, type checking, test runner, dan perintah developer.
@@ -89,28 +89,28 @@ Yang sudah tersedia:
 - PostgreSQL dengan migrasi awal serta constraint durable.
 - Kontrak data berversi untuk workflow definition, dispatch message, dan artifact reference.
 - Workflow Engine sebagai service layer Python: draft, validasi, publish versi immutable, proyeksi node/edge, rollback, dan pembuatan workflow instance.
-- Tes otomatis dan CI untuk fondasi, persistence, contracts, dan workflow engine.
+- Eksekusi task di Orchestrator: state machine, attempt dengan lease dan fencing, penjadwal, outbox ke Dramatiq, rekonsiliasi, notifikasi HOLD, dan `/metrics`. Semuanya diuji dengan worker tiruan.
+- Tes otomatis dan CI untuk fondasi, persistence, contracts, workflow engine, dan eksekusi task. CI melewati job berat bila yang berubah hanya dokumentasi.
 
 Yang belum selesai:
-- Scheduling, dispatch relay, state machine task, lease, retry, dan recovery runtime (M4).
 - Worker Gateway runtime, dispatch agent, serta worker adapters (M5).
 - Artifact Storage Manager dan adaptor storage/media (M6).
 - Dashboard, QC, approval, dan publishing handoff (M7).
 - Validasi end-to-end dan rilis MVP (M8).
 
-Workflow Engine M3 belum menyediakan endpoint HTTP; integrasi API/OpenAPI dan autentikasi pemilik datang pada milestone berikutnya sesuai roadmap. Registry task saat ini hanya memiliki `test.echo` untuk kebutuhan tes, bukan worker produksi media.
+Workflow Engine dan Orchestrator belum menyediakan endpoint HTTP; API pemilik dan login datang di issue #62. Registry task saat ini hanya memiliki `test.echo` untuk kebutuhan tes, bukan worker produksi media.
 
 **Jangan menganggap fitur tersedia hanya karena folder atau diagram arsitektur sudah ada.** Status milestone dinaikkan hanya dengan bukti kode, tes, konfigurasi, dan dokumentasi operasional.
 
 ## 6. Visualisasi sistem
 
 Jika ingin memahami sistem secara visual, mulai dari [Visualisasi Video Engines](visualizations/README.md). Urutan yang disarankan:
-1. Topologi sistem — gambaran besar komponen dan jalur komunikasi.
-2. Arsitektur komponen — tanggung jawab setiap bagian.
-3. Pipeline produksi — perjalanan satu deliverable.
-4. Workflow DAG — dependensi task.
-5. Lifecycle task — status dan pemulihan.
-6. Topologi deployment — penempatan layanan dan jalur akses.
+1. Topologi sistem: gambaran besar komponen dan jalur komunikasi.
+2. Arsitektur komponen: tanggung jawab setiap bagian.
+3. Pipeline produksi: perjalanan satu deliverable.
+4. Workflow DAG: dependensi task.
+5. Lifecycle task: status dan pemulihan.
+6. Topologi deployment: penempatan layanan dan jalur akses.
 
 ## 7. Urutan memahami repositori
 

@@ -4,18 +4,18 @@ Dokumentasi untuk memahami, mengembangkan, dan mengoperasikan platform Video Eng
 
 ## Mulai dari sini
 
-1. [Getting Started](getting-started.md) — pengenalan untuk pembaca baru dan status implementasi.
-2. [Komponen repositori](components.md) — fungsi folder, layanan, worker, dan package.
-3. [Alur kerja produksi](workflow.md) — tahapan dari editorial intake sampai publikasi.
-4. [Input dan output](inputs-and-outputs.md) — data yang masuk, hasil proses, dan batas kontrak.
-5. [Arsitektur](architecture.md) — Control Plane, Execution Plane, antrean, database, storage, dan keamanan.
-6. [Visualisasi sistem](visualizations/README.md) — peta topology, komponen, pipeline, DAG, lifecycle, dan deployment.
+1. [Getting Started](getting-started.md): pengenalan untuk pembaca baru dan status implementasi.
+2. [Komponen repositori](components.md): fungsi folder, layanan, worker, dan package.
+3. [Alur kerja produksi](workflow.md): tahapan dari editorial intake sampai publikasi.
+4. [Input dan output](inputs-and-outputs.md): data yang masuk, hasil proses, dan batas kontrak.
+5. [Arsitektur](architecture.md): Control Plane, Execution Plane, antrean, database, storage, dan keamanan.
+6. [Visualisasi sistem](visualizations/README.md): peta topology, komponen, pipeline, DAG, lifecycle, dan deployment.
 
 ## Mengembangkan dan melacak pekerjaan
 
-- [Lingkungan Developer](development.md) — menjalankan layanan, tes, dan Compose di komputer sendiri.
-- [Implementation Roadmap](implementation-roadmap.md) — status tiap milestone beserta buktinya.
-- [GitHub milestones](https://github.com/udienz/video-engines/milestones) dan [issues](https://github.com/udienz/video-engines/issues) — roadmap dan daftar tugas yang sedang berjalan.
+- [Lingkungan Developer](development.md): menjalankan layanan, tes, dan Compose di komputer sendiri.
+- [Implementation Roadmap](implementation-roadmap.md): status tiap milestone beserta buktinya.
+- [GitHub milestones](https://github.com/udienz/video-engines/milestones) dan [issues](https://github.com/udienz/video-engines/issues): roadmap dan daftar tugas yang sedang berjalan.
 
 ## Referensi arsitektur yang lebih rinci
 

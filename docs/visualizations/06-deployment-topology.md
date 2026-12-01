@@ -2,7 +2,7 @@
 
 **Pertanyaan yang dijawab:** di mana layanan dijalankan, bagaimana pengguna masuk, dan bagaimana worker mengakses data?
 
-> Ini adalah topologi deployment target MVP berdasarkan decision records. File Compose aktual dan seluruh worker runtime belum berarti selesai hanya karena diagram ini tersedia.
+> Ini topologi deployment target MVP berdasarkan decision records. Compose dev hari ini menjalankan PostgreSQL, Redis, API, Worker Gateway, dan Orchestrator. Caddy, Cloudflare, dashboard, Dispatch Agent, worker, dan storage NAS belum ada.
 
 ## Diagram
 
@@ -59,11 +59,15 @@ flowchart TB
   WORKERS <-->|"claim / hasil"| GATE
   WORKERS <--> SSD
   WORKERS -->|"artifact promotion"| NAS
-  NAS -. "backup terjadwal"| GDRIVE
+  NAS -. "backup terjadwal" .-> GDRIVE
 
+  classDef done fill:#d9f2df,stroke:#238636,color:#163b22
+  classDef partial fill:#dbeafe,stroke:#2563eb,color:#17365d
   classDef planned fill:#fff1cc,stroke:#b78103,color:#5a4100,stroke-dasharray: 5 4
   classDef external fill:#e8edf3,stroke:#64748b,color:#263445
-  class CADDY,API,GATE,DASH,ORCH,PG,REDIS,OUTBOX,AGENT,WORKERS,SSD,NAS planned
+  class ORCH,PG,REDIS,OUTBOX done
+  class API,GATE partial
+  class CADDY,DASH,AGENT,WORKERS,SSD,NAS planned
   class LAN,REMOTE,CF,TUNNEL,GDRIVE,AUTH external
 ```
 
@@ -82,6 +86,7 @@ flowchart TB
 
 ## Sumber
 
+- [Lingkungan Developer](../development.md)
 - [MVP Identity and Access Model](../decisions/mvp-identity-access-model.md)
 - [MVP LAN Ingress](../decisions/mvp-lan-ingress.md)
 - [MVP Dispatch Agent](../decisions/mvp-dispatch-agent.md)
