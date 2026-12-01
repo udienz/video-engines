@@ -1,6 +1,6 @@
 # Implementation Roadmap
 
-**Status:** Milestone 3 sedang dikerjakan (branch `m3-workflow-engine`)  
+**Status:** Milestone 3 selesai (PR #63); Milestone 4 berikutnya  
 **Last reviewed:** 2026-12-01  
 **Branch reviewed:** `main`
 
@@ -13,7 +13,7 @@ Dokumen ini mencatat posisi implementasi berdasarkan isi repositori yang benar-b
 | 0 | Reconnaissance dan rencana implementasi | `DONE` | [M0](https://github.com/udienz/video-engines/milestone/1) |
 | 1 | Fondasi proyek dan developer experience | `DONE` | [M1](https://github.com/udienz/video-engines/milestone/2) |
 | 2 | Database dan kontrak data durable | `DONE` | [M2](https://github.com/udienz/video-engines/milestone/3) |
-| 3 | Workflow definition dan instance engine | `IN_PROGRESS` | [M3](https://github.com/udienz/video-engines/milestone/4) |
+| 3 | Workflow definition dan instance engine | `DONE` | [M3](https://github.com/udienz/video-engines/milestone/4) |
 | 4 | Orchestrator, dispatch durability, dan recovery | `NOT_STARTED` | [M4](https://github.com/udienz/video-engines/milestone/5) |
 | 5 | Worker Gateway dan runtime worker | `NOT_STARTED` | [M5](https://github.com/udienz/video-engines/milestone/6) |
 | 6 | Artifact Storage Manager dan adaptor media | `NOT_STARTED` | [M6](https://github.com/udienz/video-engines/milestone/7) |
@@ -148,6 +148,7 @@ Yang dikerjakan (issue #19 sampai #26):
 
 Bukti lokal (2026-12-01, sesi cloud):
 
+- CI hijau di PR #63: [run 46556922885](https://github.com/udienz/video-engines/actions/runs/46556922885) pada commit `9108930`. Job `lint, types, tests`: ruff bersih, mypy 40 file tanpa masalah, `docs-check` lolos, 110 tes unit dan kontrak lolos, migrasi `0001` dan `0002` dari database kosong lalu `migrate check` tanpa selisih, 49 tes integrasi lolos. Job `build images and boot dev topology` sukses.
 - `make lint`, `make typecheck` (40 file sumber tanpa masalah), `make docs-check` lolos.
 - `make test`: 110 lolos (12 tes validator, satu per kode galat; 50 tes kontrak).
 - `make test-integration` dengan `VE_REQUIRE_INTEGRATION=1`: 49 lolos terhadap PostgreSQL 16.15 dan Redis 7.0, termasuk 25 tes mesin workflow dan 5 tes konkurensi.
