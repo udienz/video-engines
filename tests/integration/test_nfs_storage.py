@@ -15,7 +15,13 @@ from ve_artifacts import FilesystemStore
 from ve_worker_gateway.app import create_app
 from ve_worker_gateway.config import WorkerGatewaySettings
 
-pytestmark = pytest.mark.integration
+pytestmark = [
+    pytest.mark.integration,
+    pytest.mark.skipif(
+        os.environ.get("VE_RUN_STORAGE_TESTS") != "1",
+        reason="requires the dedicated NFS and Restic workflow",
+    ),
+]
 
 
 @pytest.fixture
