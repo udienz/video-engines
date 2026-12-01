@@ -1,6 +1,6 @@
 # Implementation Roadmap
 
-**Status:** Milestone 1 — project foundation and developer experience (in progress)  
+**Status:** Milestone 1 selesai (menunggu merge PR #1); Milestone 2 berikutnya  
 **Last reviewed:** 2026-12-01  
 **Branch reviewed:** `main` (Milestone 0); Milestone 1 dikerjakan di branch `m1-project-foundation`
 
@@ -11,7 +11,7 @@ Dokumen ini mencatat posisi implementasi berdasarkan isi repositori yang benar-b
 | Milestone | Cakupan | Status |
 |---|---|---|
 | 0 | Reconnaissance dan rencana implementasi | `DONE` |
-| 1 | Fondasi proyek dan developer experience | `IN_PROGRESS` |
+| 1 | Fondasi proyek dan developer experience | `DONE` |
 | 2 | Database dan kontrak data durable | `NOT_STARTED` |
 | 3 | Workflow definition dan instance engine | `NOT_STARTED` |
 | 4 | Orchestrator, dispatch durability, dan recovery | `NOT_STARTED` |
@@ -84,7 +84,7 @@ Branch `m1-project-foundation`, satu PR draft. Panduan pemakaian: [Lingkungan De
 - [x] `config/.env.example` berisi placeholder saja.
 - [x] Topologi Compose dev: PostgreSQL, Redis, API, Orchestrator, Worker Gateway. Worker dev ditunda ke Milestone 5 karena kontrak worker dan dispatch agent belum ada.
 - [x] CI: lint, tipe, tes unit, tes integrasi dengan PostgreSQL dan Redis, build image, boot Compose.
-- [ ] CI hijau di GitHub untuk PR Milestone 1.
+- [x] CI hijau di GitHub untuk PR Milestone 1: [run 46549788078](https://github.com/udienz/video-engines/actions/runs/46549788078) pada commit `24edc23`. Job `lint, types, tests`: ruff bersih, mypy 18 file tanpa masalah, 23 tes unit dan 3 tes integrasi lulus. Job `build images and boot dev topology`: image dibangun dari Dockerfile asli, kelima layanan healthy, `/readyz` lolos.
 - [ ] PR Milestone 1 direview dan di-merge.
 
 Bukti lokal (2026-12-01, sesi cloud):
