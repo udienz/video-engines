@@ -80,17 +80,39 @@ Rincian hubungan antarkomponen ada di [Arsitektur](architecture.md).
 
 ## 5. Status implementasi saat ini
 
-Per 1 Desember 2026, Milestone 1 (fondasi proyek) sudah selesai dan di-merge. Yang sudah bisa dijalankan:
+Per 1 Desember 2026, **Milestone 0 sampai Milestone 3 sudah selesai** menurut [Implementation Roadmap](implementation-roadmap.md).
 
-- Workspace Python (uv) dengan tiga layanan kerangka: API, Orchestrator, dan Worker Gateway. Masing-masing hanya punya endpoint `/healthz` dan `/readyz`, logging terstruktur, dan validasi konfigurasi.
-- PostgreSQL dan Redis untuk pengembangan lewat Docker Compose.
-- Lint, pemeriksaan tipe, tes unit, tes integrasi, dan CI.
+Yang sudah tersedia:
+- Workspace Python (uv), formatting, lint, type checking, test runner, dan perintah developer.
+- Kerangka layanan API, Orchestrator, dan Worker Gateway dengan health/readiness, logging, dan validasi konfigurasi.
+- Docker Compose untuk dependensi dan layanan pengembangan.
+- PostgreSQL dengan migrasi awal serta constraint durable.
+- Kontrak data berversi untuk workflow definition, dispatch message, dan artifact reference.
+- Workflow Engine sebagai service layer Python: draft, validasi, publish versi immutable, proyeksi node/edge, rollback, dan pembuatan workflow instance.
+- Tes otomatis dan CI untuk fondasi, persistence, contracts, dan workflow engine.
 
-Belum ada logika domain: belum ada skema database, workflow, worker, penyimpanan artefak, atau dashboard. Cara menjalankan lingkungan developer ada di [Lingkungan Developer](development.md). Status per milestone ada di [Implementation Roadmap](implementation-roadmap.md).
+Yang belum selesai:
+- Scheduling, dispatch relay, state machine task, lease, retry, dan recovery runtime (M4).
+- Worker Gateway runtime, dispatch agent, serta worker adapters (M5).
+- Artifact Storage Manager dan adaptor storage/media (M6).
+- Dashboard, QC, approval, dan publishing handoff (M7).
+- Validasi end-to-end dan rilis MVP (M8).
 
-**Jangan menganggap fitur tersedia hanya karena folder atau keputusan teknisnya sudah ada.** Status milestone dinaikkan hanya dengan bukti kode, tes, dan CI.
+Workflow Engine M3 belum menyediakan endpoint HTTP; integrasi API/OpenAPI dan autentikasi pemilik datang pada milestone berikutnya sesuai roadmap. Registry task saat ini hanya memiliki `test.echo` untuk kebutuhan tes, bukan worker produksi media.
 
-## 6. Urutan memahami repositori
+**Jangan menganggap fitur tersedia hanya karena folder atau diagram arsitektur sudah ada.** Status milestone dinaikkan hanya dengan bukti kode, tes, konfigurasi, dan dokumentasi operasional.
+
+## 6. Visualisasi sistem
+
+Jika ingin memahami sistem secara visual, mulai dari [Visualisasi Video Engines](visualizations/README.md). Urutan yang disarankan:
+1. Topologi sistem — gambaran besar komponen dan jalur komunikasi.
+2. Arsitektur komponen — tanggung jawab setiap bagian.
+3. Pipeline produksi — perjalanan satu deliverable.
+4. Workflow DAG — dependensi task.
+5. Lifecycle task — status dan pemulihan.
+6. Topologi deployment — penempatan layanan dan jalur akses.
+
+## 7. Urutan memahami repositori
 
 1. Baca `README.md` untuk tujuan dan aturan utama proyek.
 2. Baca `AGENTS.md` sebelum melakukan perubahan kode.
@@ -100,7 +122,7 @@ Belum ada logika domain: belum ada skema database, workflow, worker, penyimpanan
 6. Baca [Input dan output](inputs-and-outputs.md) untuk mengetahui data yang masuk dan hasil setiap tahap.
 7. Baca decision record terkait sebelum mengubah perilaku sistem.
 
-## 7. Siklus pengembangan ketika implementasi dimulai
+## 8. Siklus pengembangan ketika implementasi dimulai
 
 Alur kerja pengembangan yang diwajibkan:
 
@@ -114,7 +136,7 @@ Alur kerja pengembangan yang diwajibkan:
 
 Fitur baru dianggap selesai jika kode, tes otomatis, konfigurasi/dokumentasi operasional, serta perilaku kegagalan dan pemulihannya tersedia. Checklist atau dokumen rancangan saja tidak cukup.
 
-## 8. Hal yang belum boleh diasumsikan
+## 9. Hal yang belum boleh diasumsikan
 
 - Tidak ada asumsi semua video berdurasi 120 detik atau selalu 9:16.
 - Tidak ada asumsi satu mesin render atau satu jenis akselerator.
@@ -124,11 +146,12 @@ Fitur baru dianggap selesai jika kode, tes otomatis, konfigurasi/dokumentasi ope
 - Tidak ada asumsi editorial AUTO_ACCEPT berarti publikasi otomatis.
 - Tidak ada asumsi task yang selesai diproses otomatis boleh diterbitkan tanpa gerbang approval produksi.
 
-## 9. Bacaan berikutnya
+## 10. Bacaan berikutnya
 
 - [Komponen repositori](components.md)
 - [Arsitektur](architecture.md)
 - [Alur kerja produksi](workflow.md)
 - [Input dan output](inputs-and-outputs.md)
+- [Visualisasi sistem](visualizations/README.md)
 - [Keputusan MVP](decisions/README.md)
 - [Panduan implementasi](../IMPLEMENTATION_GUIDE.md)

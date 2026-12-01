@@ -9,6 +9,7 @@ Dokumentasi untuk memahami, mengembangkan, dan mengoperasikan platform Video Eng
 3. [Alur kerja produksi](workflow.md) — tahapan dari editorial intake sampai publikasi.
 4. [Input dan output](inputs-and-outputs.md) — data yang masuk, hasil proses, dan batas kontrak.
 5. [Arsitektur](architecture.md) — Control Plane, Execution Plane, antrean, database, storage, dan keamanan.
+6. [Visualisasi sistem](visualizations/README.md) — peta topology, komponen, pipeline, DAG, lifecycle, dan deployment.
 
 ## Mengembangkan dan melacak pekerjaan
 
@@ -18,14 +19,14 @@ Dokumentasi untuk memahami, mengembangkan, dan mengoperasikan platform Video Eng
 
 ## Referensi arsitektur yang lebih rinci
 
-- [`architecture/`](architecture/): desain sistem dan batas domain.
-- [`decisions/`](decisions/): keputusan MVP, proposal, dan keputusan yang digantikan.
-- [`workflows/`](workflows/): alur operasional.
-- [`runbooks/`](runbooks/): prosedur deployment, pemeliharaan, insiden, backup, dan restore.
+- [Arsitektur](architecture/): desain sistem dan batas domain.
+- [Keputusan](decisions/): keputusan MVP, proposal, dan keputusan yang digantikan.
+- [Alur kerja](workflows/): alur operasional.
+- [Runbook](runbooks/): prosedur deployment, pemeliharaan, insiden, backup, dan restore.
 
 ## Arsip
 
-Dokumen usang dipindahkan ke [`archive/`](archive/). Isinya bukan panduan saat ini dan tidak boleh dipakai agen AI untuk pekerjaan baru.
+Dokumen usang dipindahkan ke [archive/](archive/). Isinya bukan panduan saat ini dan tidak boleh dipakai agen AI untuk pekerjaan baru.
 
 ## Aturan membaca
 
