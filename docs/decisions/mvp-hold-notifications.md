@@ -1,0 +1,28 @@
+# MVP HOLD Notifications
+
+- Status: Accepted
+- Decision date: 2026-12-01
+- Scope: How the owner learns that a task entered HOLD
+- Issues: decided in #54; implemented in #69
+- Applies: [MVP Worker Failure and Recovery](mvp-worker-failure-recovery.md) (HOLD needs human action)
+
+## Decision
+
+We chose **a notification table with pluggable senders, Telegram first**.
+
+- When a task transitions to HOLD, the Orchestrator writes a notification row in the same transaction. A restart or outage cannot lose it, and it is auditable. Alerts derived from metrics are not used for this: scrapes lag and alerts can clear unread.
+- A sender delivers pending rows. A generic webhook sender and a Telegram sender are the first two. The Telegram bot token is a secret file ([secret handling](mvp-secret-handling.md)); the chat ID is configuration.
+- The message carries the workflow key, task ID, reason code, and a dashboard link. It never carries media names or content.
+- One message per HOLD, and one reminder after 24 hours while the task is still held. Both are configurable and not confirmed by measurement.
+- With no channel configured, rows stay pending and nothing else is affected. Another channel is a new sender, not a redesign.
+
+## Alternatives we rejected
+
+- **Dashboard only**: HOLD would go unnoticed until someone opens it.
+- **Public ntfy topic**: a topic name is the only protection.
+- **Email**: needs an SMTP relay and is easy to miss.
+
+## Consequences
+
+- The owner creates the Telegram bot once and gives one token and one chat ID. Until then, notifications stay pending.
+- Telegram sees the message text, so the message stays free of content.

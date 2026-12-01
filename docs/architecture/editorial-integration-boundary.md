@@ -1,6 +1,6 @@
 # Editorial Integration Boundary
 
-**Status:** Proposed baseline  
+**Status:** Accepted boundary (2026-12-01). The Balanced handoff policy stays a proposal owned by `video-editorial`.  
 **Related repository:** udienz/video-editorial  
 **Canonical editorial handoff proposal:** [Editorial-to-Engine Handoff Contract](https://github.com/udienz/video-editorial/blob/main/docs/architecture/editorial-to-engine-handoff.md)  
 **Automated decision policy:** [Automated Editorial Handoff Policy](https://github.com/udienz/video-editorial/blob/main/docs/architecture/automated-editorial-handoff-policy.md)
@@ -90,7 +90,7 @@ Before implementation, Claude Code should:
 - Keep identity and authorization boundaries extensible so future multi-user support is possible, but do not implement user invitations, role management, per-channel ownership, delegation, or approval hierarchy in the MVP.
 - Add contract tests only after the design is approved.
 
-**No implementation is authorized by this document.** Do not create endpoints, database tables, migrations, workers, or runtime code based solely on this proposal.
+**Decision (2026-12-01).** We accepted the ownership split, the Deliverable Package as the unit that crosses over, idempotent import by package ID and revision, and the separation between editorial approval and publishing. Packages reach the engine automatically from a pipeline in `video-editorial` through a service credential. See [MVP Editorial Intake](../decisions/mvp-editorial-intake.md). Intake is designed and built in issue #71 (Milestone 6). The open design questions listed below belong to that issue. Do not create endpoints, tables, or migrations for intake before its design note is merged.
 
 ## Remaining design questions
 
