@@ -125,3 +125,19 @@ def test_unhandled_error_returns_500_with_request_id() -> None:
     assert response.json()["error"]["code"] == "internal.error"
     assert response.json()["request_id"] == "req-crash-001"
     assert "unexpected" not in response.text
+
+
+def test_metrics_endpoint_serves_prometheus_text_with_service_info() -> None:
+    from prometheus_client import CollectorRegistry, Counter
+
+    extra = CollectorRegistry()
+    Counter("ve_demo_total", "A demo counter", registry=extra).inc(3)
+    app = create_service_app(
+        service="demo", version="1.2.3", checks=[], dependency_timeout_seconds=1, registries=[extra]
+    )
+    response = TestClient(app).get("/metrics")
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/plain")
+    assert 've_service_info{service="demo",version="1.2.3"} 1.0' in response.text
+    assert "ve_demo_total 3.0" in response.text
+    assert "/metrics" not in TestClient(app).get("/openapi.json").text  # not part of the public API

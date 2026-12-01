@@ -4,7 +4,7 @@
 - Decisions: [MVP Workflow Lifecycle and Operations](../decisions/mvp-workflow-lifecycle-and-operations.md), [MVP Task Dependency and Workflow](../decisions/mvp-task-dependency-workflow.md)
 - Tables: [Data Model](data-model.md)
 
-The engine turns a draft into an immutable published version, keeps its node/edge projection consistent, rolls back to an earlier version, and creates workflow instances pinned to the active version. Scheduling and execution of the tasks it creates arrive in Milestone 4.
+The engine turns a draft into an immutable published version, keeps its node/edge projection consistent, rolls back to an earlier version, and creates workflow instances pinned to the active version. What happens to the tasks it creates (state machine, scheduling, dispatch, recovery) is described in [Task Execution](task-execution.md).
 
 ## No HTTP endpoints yet
 
@@ -68,7 +68,7 @@ The projection is derived from the normalized definition: one node row per task,
 
 `check_projection` reports `ok` or one of: `projection.missing`, `projection.version_mismatch`, `projection.source_mismatch`, `projection.source_checksum_mismatch`, `projection.count_mismatch`, `projection.content_mismatch`, or an upgrade error code when the payload can no longer be normalized.
 
-- A drifted definition cannot start new instances: `create_instance` fails with `definition.projection_unavailable` and the reason. The dispatch-time check is part of task eligibility in Milestone 4 (issue #28).
+- A drifted definition cannot start new instances: `create_instance` fails with `definition.projection_unavailable` and the reason. Dispatch skips tasks of a drifted version with reason `definition.projection_unavailable`, and the Orchestrator's reconciliation pass rebuilds the projection by itself (see [Task Execution](task-execution.md)).
 - `rebuild_projection` takes an exclusive lock on the version row, deletes and re-inserts the rows, and verifies the result. The task-to-node foreign key is deferred inside that transaction (migration `0002`), so existing instances keep their references. Rebuild is idempotent: a consistent projection is left alone. Because everything happens in one transaction, an interrupted rebuild leaves the previous rows.
 - If the payload cannot be normalized, rebuild fails with `projection.rebuild_failed` and the reason, logs an error, and the definition stays blocked.
 

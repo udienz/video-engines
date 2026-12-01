@@ -1,16 +1,19 @@
 """FastAPI application factory shared by all HTTP services.
 
-Gives every service the same health endpoints, request IDs, and error shape:
+Gives every service the same health endpoints, a Prometheus ``/metrics`` endpoint,
+request IDs, and error shape:
 
     {"error": {"code": "...", "message": "...", "details": {...}}, "request_id": "..."}
 """
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import re
 import uuid
 from collections.abc import Awaitable, Callable, Sequence
+from contextlib import AbstractAsyncContextManager
 from dataclasses import asdict
 from typing import Any
 
@@ -18,6 +21,7 @@ import uvicorn
 from fastapi import FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from prometheus_client import CONTENT_TYPE_LATEST, CollectorRegistry, Gauge, generate_latest
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from ve_shared.config import ServiceSettings
@@ -51,8 +55,14 @@ def create_service_app(
     version: str,
     checks: Sequence[DependencyCheck],
     dependency_timeout_seconds: float,
+    registries: Sequence[CollectorRegistry] = (),
+    lifespan: Callable[[FastAPI], AbstractAsyncContextManager[None]] | None = None,
 ) -> FastAPI:
-    app = FastAPI(title=f"Video Engines {service}", version=version)
+    app = FastAPI(title=f"Video Engines {service}", version=version, lifespan=lifespan)
+    info = CollectorRegistry()
+    Gauge(
+        "ve_service_info", "Service build information", ["service", "version"], registry=info
+    ).labels(service, version).set(1)
 
     @app.middleware("http")
     async def request_id_middleware(
@@ -107,6 +117,14 @@ def create_service_app(
                 "checks": [asdict(r) for r in results],
             },
         )
+
+    @app.get("/metrics", include_in_schema=False)
+    async def metrics() -> Response:
+        # Collectors may query PostgreSQL, so render off the event loop.
+        body = await asyncio.to_thread(
+            lambda: b"".join(generate_latest(r) for r in (info, *registries))
+        )
+        return Response(body, media_type=CONTENT_TYPE_LATEST)
 
     return app
 

@@ -29,3 +29,17 @@ We accepted these values as starting defaults. Every one is configuration, none 
 
 - Milestone 4 starts without waiting for measurements.
 - The roadmap lists these in its table of values not yet confirmed.
+
+## Added in Milestone 4
+
+Implementing the scheduler needed a few more values the table above does not cover. They are defaults, not confirmed, and also configuration.
+
+| Setting | Default | Notes |
+|---|---|---|
+| Scheduler pass interval | 5 s | `VE_EXEC_TICK_INTERVAL_SECONDS` |
+| Tasks dispatched per pass | 50 | `VE_EXEC_DISPATCH_BATCH` |
+| Notification delivery | up to 10 attempts, backoff 30 s doubling, capped at 10 min | `VE_NOTIFY_*`; after the last attempt a row stays visible as pending |
+| Unknown failures | Go to HOLD, no retry | No worker can mark an unknown failure safe to retry yet |
+| Timed-out tasks | Go to HOLD, no retry | The decision allows a retry only for task classes known to be safe; none is declared |
+| Tasks start at | priority 50 (NORMAL) | `create_instance(priority=...)` |
+
