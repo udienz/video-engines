@@ -6,6 +6,17 @@ The owner's operational views (React, Vite, TypeScript) over the [Owner API](../
 
 The design follows an approved reference mockup (2026-12-02). Do not redesign it: new pages reuse its sidebar, header, palette, cards, tables, badges, and buttons. The mockup image is not stored in this repository; the values taken from it are the tokens at the top of [`src/style.css`](src/style.css). Target size is 1536 x 960; narrower screens stack the same panels.
 
+## Navigation
+
+The styles are plain CSS in `src/style.css`, without a CSS framework, so a layout problem can be traced in one file.
+
+| Screen width | Navigation |
+|---|---|
+| 1024 px and wider | The sidebar. A button folds it to icons; the choice is kept in this browser (`localStorage` key `ve.sidebar`) and never sent to the API. A folded item shows its name on hover and on keyboard focus |
+| Under 1024 px | A top bar with a menu button. The menu is closed at first, opens as one column, and closes with the button, Escape, or a page change |
+
+The header shows the owner's name from authentik, with initials in the avatar. Until the owner signs in again after the update, it shows `VE_OWNER_DISPLAY_NAME`.
+
 | Meaning | Color |
 |---|---|
 | Selected navigation, links, primary action | teal |

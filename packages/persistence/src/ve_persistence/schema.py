@@ -730,10 +730,15 @@ owner_session = Table(
     Column("token_sha256", Text, primary_key=True),
     Column("csrf_sha256", Text, nullable=False),
     Column("subject", Text, nullable=False),
+    Column("display_name", Text, comment="The name authentik gave at sign-in, if any"),
     Column("expires_at", DateTime(timezone=True), nullable=False),
     Column("created_at", DateTime(timezone=True), nullable=False, server_default=text("now()")),
     CheckConstraint("token_sha256 ~ '^[0-9a-f]{64}$'", name="token_sha256_format"),
     CheckConstraint("csrf_sha256 ~ '^[0-9a-f]{64}$'", name="csrf_sha256_format"),
+    CheckConstraint(
+        "display_name IS NULL OR length(display_name) BETWEEN 1 AND 64",
+        name="display_name_length",
+    ),
     Index(None, "expires_at"),
 )
 

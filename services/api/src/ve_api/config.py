@@ -13,7 +13,7 @@ class ApiSettings(ServiceSettings, DatabaseSettings):
     intake_workflow_key: str | None = None
     intake_max_body_bytes: int = Field(default=1024**2, gt=0)
     owner_subject: str | None = None
-    # What the dashboard calls the signed-in owner. The OIDC scope carries no name.
+    # What the dashboard calls the owner when authentik gave no name at sign-in.
     owner_display_name: str = Field(default="Pemilik", min_length=1, max_length=64)
     oidc_issuer: str | None = None
     oidc_client_id: str | None = None

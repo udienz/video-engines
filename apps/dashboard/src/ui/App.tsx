@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError, openSession, SIGNED_OUT, unwrap, type Schemas } from "../api/client";
+import { initials } from "./format";
 import { useResource, useRoute, type Resource } from "./hooks";
 import { Icon } from "./icons";
 import { Failure } from "./parts";
@@ -95,6 +96,28 @@ function Status({ ok, children }: { ok: boolean; children: string }) {
   );
 }
 
+const SIDEBAR_KEY = "ve.sidebar";
+
+/** Whether the owner folded the sidebar. The choice stays in this browser and nowhere else. */
+function useFoldedSidebar(): [boolean, () => void] {
+  const [folded, setFolded] = useState(() => {
+    try {
+      return window.localStorage.getItem(SIDEBAR_KEY) === "folded";
+    } catch {
+      return false;
+    }
+  });
+  const toggle = () => {
+    setFolded(!folded);
+    try {
+      window.localStorage.setItem(SIDEBAR_KEY, folded ? "open" : "folded");
+    } catch {
+      // Storage is blocked: the choice lasts until the page reloads.
+    }
+  };
+  return [folded, toggle];
+}
+
 function Shell({ owner, signOut }: { owner: string; signOut: () => void }) {
   const route = useRoute();
   const path = route.join("/");
@@ -105,6 +128,12 @@ function Shell({ owner, signOut }: { owner: string; signOut: () => void }) {
   const [title, subtitle] = HEADINGS[section] ?? ["Video Engines", ""];
   const summary = useResource(useCallback(() => unwrap(api.GET("/v1/owner/summary")), []));
   const [healthText, healthTone] = health(summary);
+  const [folded, toggleSidebar] = useFoldedSidebar();
+  // Only a screen too narrow for the sidebar shows the menu button; wider screens ignore this.
+  // The menu is open for the page it was opened on, so going to another page closes it.
+  const [openAt, setOpenAt] = useState<string>();
+  const menuOpen = openAt === path;
+  const menuButton = useRef<HTMLButtonElement>(null);
 
   // After navigation, continue from the new content, not from the link that was pressed.
   useEffect(() => {
@@ -113,25 +142,54 @@ function Shell({ owner, signOut }: { owner: string; signOut: () => void }) {
   }, [path]);
 
   return (
-    <div className="app">
+    <div className={`app${folded ? " folded" : ""}${menuOpen ? " menu-open" : ""}`}>
       <button type="button" className="skip" onClick={() => main.current?.focus()}>
         Lewati ke konten
       </button>
-      <aside className="sidebar">
-        <p className="brand">
-          <span className="brand-mark">
-            <Icon name="play" size={30} />
-          </span>
-          <span>
-            <strong>Video Engines</strong>
-            <small>Production Pipeline</small>
-          </span>
-        </p>
-        <nav aria-label="Menu utama">
+      <aside
+        className="sidebar"
+        onKeyDown={(e) => {
+          if (e.key === "Escape" && menuOpen) {
+            setOpenAt(undefined);
+            menuButton.current?.focus();
+          }
+        }}
+      >
+        <div className="brand-row">
+          <p className="brand">
+            <span className="brand-mark">
+              <Icon name="play" size={30} />
+            </span>
+            <span className="brand-text">
+              <strong>Video Engines</strong>
+              <small>Production Pipeline</small>
+            </span>
+          </p>
+          <button
+            type="button"
+            className="icon-button fold-toggle"
+            aria-label={folded ? "Buka sidebar" : "Ciutkan sidebar"}
+            onClick={toggleSidebar}
+          >
+            <Icon name={folded ? "expand" : "collapse"} size={20} />
+          </button>
+          <button
+            type="button"
+            ref={menuButton}
+            className="icon-button menu-toggle"
+            aria-label="Menu"
+            aria-expanded={menuOpen}
+            aria-controls="menu-utama"
+            onClick={() => setOpenAt(menuOpen ? undefined : path)}
+          >
+            <Icon name={menuOpen ? "close" : "menu"} size={24} />
+          </button>
+        </div>
+        <nav id="menu-utama" aria-label="Menu utama" onClick={() => setOpenAt(undefined)}>
           {SECTIONS.map(([id, label, icon]) => (
             <a key={id} href={`#/${id}`} aria-current={selected === id ? "page" : undefined}>
               <Icon name={icon} size={22} />
-              {label}
+              <span className="nav-label">{label}</span>
             </a>
           ))}
         </nav>
@@ -169,11 +227,15 @@ function Shell({ owner, signOut }: { owner: string; signOut: () => void }) {
           >
             <summary>
               <span className="avatar">
-                <Icon name="user" size={24} />
+                {initials(owner) ? (
+                  <span aria-hidden="true">{initials(owner)}</span>
+                ) : (
+                  <Icon name="user" size={24} />
+                )}
               </span>
               <span>
                 <strong>{owner}</strong>
-                <small>Pemilik · Admin</small>
+                <small>Pemilik</small>
               </span>
               <Icon name="chevron" size={16} />
             </summary>

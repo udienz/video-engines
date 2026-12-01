@@ -153,6 +153,15 @@ async def _oidc(settings: ApiSettings) -> tuple[dict[str, Any], dict[str, Any]]:
         ) from None
 
 
+def display_name_from(claims: dict[str, Any]) -> str | None:
+    """The name authentik put in the ID token, or None when it is absent or unusable."""
+    name = claims.get("name")
+    if not isinstance(name, str):
+        return None
+    name = " ".join(name.split())
+    return name if 1 <= len(name) <= 64 and name.isprintable() else None
+
+
 def verify_id_token(
     token: str, jwks: dict[str, Any], settings: ApiSettings, nonce: str
 ) -> dict[str, Any]:
@@ -230,7 +239,7 @@ async def login(request: Request) -> RedirectResponse:
         "client_id": settings.oidc_client_id,
         "redirect_uri": redirect_uri,
         "response_type": "code",
-        "scope": "openid",
+        "scope": "openid profile",
         "state": state,
         "nonce": nonce,
         "code_challenge": challenge,
@@ -310,6 +319,7 @@ async def callback(request: Request, code: str, state: str) -> RedirectResponse:
                 token_sha256=_sha(token_cookie),
                 csrf_sha256=_sha(csrf),
                 subject=claims["sub"],
+                display_name=display_name_from(claims),
                 expires_at=expires,
             )
         )
@@ -340,6 +350,7 @@ async def callback(request: Request, code: str, state: str) -> RedirectResponse:
 @dataclass(frozen=True)
 class Owner:
     subject: str
+    display_name: str | None = None
 
     @property
     def actor(self) -> audit.Actor:
@@ -375,7 +386,7 @@ def current_owner(
             or _sha(x_csrf_token) != session.csrf_sha256
         ):
             raise OwnerAuthError("Origin or CSRF token is invalid")
-    return Owner(session.subject)
+    return Owner(session.subject, session.display_name)
 
 
 CurrentOwner = Annotated[Owner, Depends(current_owner)]

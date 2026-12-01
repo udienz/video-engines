@@ -66,3 +66,12 @@ export function duration(seconds: number | null | undefined): string | null {
 }
 
 export const short = (id: string) => id.slice(0, 8);
+
+const letter = (word: string) => Array.from(word)[0]?.toLocaleUpperCase(LOCALE) ?? "";
+
+/** The first letters of the first and last word of a name, for the avatar. */
+export function initials(name: string): string {
+  const words = name.split(/\s+/).filter(Boolean);
+  if (words.length === 0) return "";
+  return letter(words[0]) + (words.length > 1 ? letter(words[words.length - 1]) : "");
+}

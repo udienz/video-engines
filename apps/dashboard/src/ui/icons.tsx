@@ -22,6 +22,10 @@ const PATHS: Record<string, string> = {
   arrow: "M4 12h16m-6-6 6 6-6 6",
   dots: "M12 5h.01M12 12h.01M12 19h.01",
   chevron: "m6 9 6 6 6-6",
+  menu: "M4 6h16M4 12h16M4 18h16",
+  close: "M6 6l12 12M18 6 6 18",
+  collapse: "m15 6-6 6 6 6",
+  expand: "m9 6 6 6-6 6",
 };
 
 /** Decorative: whatever an icon says is also written next to it or in a label. */

@@ -294,6 +294,7 @@ def test_owner_login_flow_binds_state_to_browser_and_redirects_to_api_session(
                 "iss": metadata["issuer"],
                 "aud": "video-engines",
                 "sub": "owner-sub",
+                "name": "  Ada   Owner ",
                 "nonce": flow.nonce,
                 "iat": datetime.now(UTC),
                 "exp": datetime.now(UTC) + timedelta(minutes=5),
@@ -320,6 +321,7 @@ def test_owner_login_flow_binds_state_to_browser_and_redirects_to_api_session(
     authorization = parse_qs(urlsplit(started.headers["location"]).query)
     state = authorization["state"][0]
     assert authorization["redirect_uri"] == [settings.oidc_redirect_uri]
+    assert authorization["scope"] == ["openid profile"]
     assert started.cookies["ve_owner_login_state"] == state
     assert "ve_owner_login_state=" in started.headers["set-cookie"]
     assert "httponly" in started.headers["set-cookie"].lower()
@@ -359,6 +361,11 @@ def test_owner_login_flow_binds_state_to_browser_and_redirects_to_api_session(
     assert callback.status_code == 303
     assert callback.headers["location"] == "/"
     assert "ve_owner_session=" in callback.headers["set-cookie"]
+    with engine.connect() as conn:
+        assert conn.execute(select(owner_session.c.display_name)).scalar_one() == "Ada Owner"
+    signed_in = client.get("/v1/owner/session", headers=remote_headers)
+    assert signed_in.status_code == 200, signed_in.text
+    assert signed_in.json()["display_name"] == "Ada Owner"
     assert any(
         value.startswith("ve_owner_login_state=") and "max-age=0" in value.lower()
         for value in callback.headers.get_list("set-cookie")

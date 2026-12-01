@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Schemas } from "../api/client";
 import { App } from "./App";
-import { aspect, recent } from "./format";
+import { aspect, initials, recent } from "./format";
 
 const NOW = "2026-12-02T10:00:00Z";
 const JOB = "22222222-2222-2222-2222-222222222222";
@@ -128,7 +128,9 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
+  window.localStorage.clear();
   window.location.hash = "";
 });
 
@@ -311,7 +313,82 @@ describe("dashboard", () => {
   });
 });
 
+describe("navigation and the owner", () => {
+  const shell = (container: HTMLElement) => container.querySelector(".app") as HTMLElement;
+
+  it("names the owner as authentik did, with initials and no invented role", async () => {
+    replies["GET /api/v1/owner/session"] = {
+      subject: "sub",
+      display_name: "Ada Owner",
+      csrf_token: "t-1",
+    };
+    render(<App />);
+
+    expect(await screen.findByText("Ada Owner")).toBeTruthy();
+    expect(screen.getByText("AO")).toBeTruthy();
+    expect(screen.queryByText(/Admin/)).toBeNull();
+  });
+
+  it("opens and closes the menu with its button, Escape, and a navigation", async () => {
+    const { container } = render(<App />);
+    const toggle = await screen.findByRole("button", { name: "Menu" });
+
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(shell(container).classList.contains("menu-open")).toBe(false);
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(shell(container).classList.contains("menu-open")).toBe(true);
+
+    fireEvent.keyDown(toggle, { key: "Escape" });
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(document.activeElement).toBe(toggle);
+
+    fireEvent.click(toggle);
+    window.location.hash = "#/jobs";
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+    await waitFor(() => expect(toggle.getAttribute("aria-expanded")).toBe("false"));
+  });
+
+  it("folds the sidebar, remembers it in this browser, and survives blocked storage", async () => {
+    const first = render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Ciutkan sidebar" }));
+
+    expect(shell(first.container).classList.contains("folded")).toBe(true);
+    expect(window.localStorage.getItem("ve.sidebar")).toBe("folded");
+    expect(screen.getByRole("button", { name: "Buka sidebar" })).toBeTruthy();
+    // A folded link keeps its name for screen readers.
+    const menu = screen.getByRole("navigation", { name: "Menu utama" });
+    expect(within(menu).getByRole("link", { name: "Task Graph" })).toBeTruthy();
+    first.unmount();
+
+    const again = render(<App />);
+    await screen.findByRole("button", { name: "Buka sidebar" });
+    expect(shell(again.container).classList.contains("folded")).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Buka sidebar" }));
+    expect(window.localStorage.getItem("ve.sidebar")).toBe("open");
+    again.unmount();
+
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+      throw new Error("blocked");
+    });
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("blocked");
+    });
+    const blocked = render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Ciutkan sidebar" }));
+    expect(shell(blocked.container).classList.contains("folded")).toBe(true);
+  });
+});
+
 describe("formatting", () => {
+  it("takes the first letters of the first and last word of a name", () => {
+    expect(initials("Ada Owner")).toBe("AO");
+    expect(initials("  ada   king  owner ")).toBe("AO");
+    expect(initials("Pemilik")).toBe("P");
+    expect(initials("élodie")).toBe("É");
+    expect(initials("   ")).toBe("");
+  });
+
   it("reduces a size to its aspect ratio", () => {
     expect(aspect(1080, 1920)).toBe("9:16");
     expect(aspect(1920, 1080)).toBe("16:9");
