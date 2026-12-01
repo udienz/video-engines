@@ -62,7 +62,7 @@ services:
   redis:
     # Broker for Dramatiq dispatch signals. One account for the Orchestrator and one per node,
     # each limited to its own queue (docs/decisions/mvp-worker-transport-and-credentials.md).
-    image: redis:7.4.12-bookworm
+    image: redis:8.4.0-bookworm
     restart: unless-stopped
     command: [redis-server, --aclfile, /run/secrets/redis_acl]
     secrets:
