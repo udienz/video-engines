@@ -1,0 +1,39 @@
+# Configure owner access
+
+This runbook configures the two separate authentik clients required by [MVP Identity and Access Model](../decisions/mvp-identity-access-model.md). Do not use either client's credentials for the other integration.
+
+## Authentik applications
+
+Create two **confidential OIDC clients** at the existing `auth.udienz.web.id` authentik instance and use the existing Google source as the upstream sign-in method.
+
+1. **Video Engines API**: enable Authorization Code, require PKCE with `S256`, and register both exact callback URIs: `VE_OIDC_REDIRECT_URI` for the public dashboard host and `VE_OIDC_LAN_REDIRECT_URI` for the internal LAN host. Both end in `/v1/owner/callback`. Use only the `openid` scope. Authenticate the token exchange with HTTP Basic. Store the client ID and secret in the API's secret store.
+2. **Cloudflare Access**: configure Cloudflare Zero Trust to use the same authentik issuer as a separate OIDC identity provider. Register the exact callback URI shown by the Cloudflare dashboard. Store this second client secret only in Cloudflare.
+
+The API owner allowlist is the authentik user's stable `sub`, never the email address. Obtain it from a verified ID token or the authentik user record, confirm the value belongs to the intended operator, then set `VE_OWNER_SUBJECT`. No real subject or credential belongs in this repository.
+
+## API configuration
+
+Set all of these server-side values together or leave all unset:
+
+| Variable | Value |
+|---|---|
+| `VE_OWNER_SUBJECT` | Exact configured owner's OIDC `sub` |
+| `VE_OIDC_ISSUER` | Exact authentik issuer URL |
+| `VE_OIDC_CLIENT_ID` | Video Engines client ID |
+| `VE_OIDC_CLIENT_SECRET` | Video Engines client secret |
+| `VE_OIDC_REDIRECT_URI` | Exact callback URL registered in authentik |
+| `VE_OIDC_LAN_REDIRECT_URI` | Exact internal LAN callback URL registered in authentik |
+| `VE_OWNER_PUBLIC_ORIGIN` | Browser-visible origin, including scheme and port if non-default |
+| `VE_CLOUDFLARE_ACCESS_ISSUER` | `https://<team-name>.cloudflareaccess.com` |
+| `VE_CLOUDFLARE_ACCESS_AUDIENCE` | Access application's audience tag |
+
+An incomplete OIDC or Access configuration prevents startup. `VE_OWNER_SESSION_SECONDS` defaults to 28,800 seconds (8 hours), and is capped at 86,400. Apply migration `0006` before starting the API. Keep the dashboard origin behind the trusted LAN firewall and Cloudflare Tunnel; do not expose the origin directly to the Internet. Remote ingress must validate/inject `Cf-Access-Jwt-Assertion`; direct LAN requests do not carry this assertion but still require the API session.
+
+## Verify both paths on the host
+
+1. Confirm that both clients have distinct IDs and secrets and the exact callback URI is registered. Confirm the expected owner `sub` independently.
+2. Start the API with all environment values above and the current schema. Confirm incomplete configuration causes startup failure.
+3. From a trusted LAN browser, open `/v1/owner/login`, complete authentik sign-in, and confirm the dashboard session works. Repeat from outside the LAN through Cloudflare Access and confirm Access and application login both succeed.
+4. Confirm an unauthenticated request to `/v1/owner/workflows` is rejected, a wrong-sub account cannot create a session, and a request to the origin from the public Internet cannot bypass Access.
+
+The LAN and remote sign-ins, both Authentik client registrations, the production owner `sub`, firewall/Tunnel routing, and public-origin bypass check are host-only evidence. They are not proven by CI and do not close issue #44 until recorded after deployment.

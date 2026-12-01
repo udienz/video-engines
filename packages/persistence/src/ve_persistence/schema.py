@@ -632,3 +632,38 @@ audit_event = Table(
     Index(None, "occurred_at"),
     comment="Append-only: UPDATE, DELETE, and TRUNCATE are rejected by triggers",
 )
+
+# --- Owner authentication -----------------------------------------------------
+
+owner_login_flow = Table(
+    "owner_login_flow",
+    metadata,
+    Column("state_sha256", Text, primary_key=True),
+    Column("nonce", Text, nullable=False),
+    Column("code_verifier", Text, nullable=False),
+    Column("redirect_uri", Text, nullable=False),
+    Column("created_at", DateTime(timezone=True), nullable=False, server_default=text("now()")),
+    CheckConstraint("state_sha256 ~ '^[0-9a-f]{64}$'", name="state_sha256_format"),
+)
+
+owner_session = Table(
+    "owner_session",
+    metadata,
+    Column("token_sha256", Text, primary_key=True),
+    Column("csrf_sha256", Text, nullable=False),
+    Column("subject", Text, nullable=False),
+    Column("expires_at", DateTime(timezone=True), nullable=False),
+    Column("created_at", DateTime(timezone=True), nullable=False, server_default=text("now()")),
+    CheckConstraint("token_sha256 ~ '^[0-9a-f]{64}$'", name="token_sha256_format"),
+    CheckConstraint("csrf_sha256 ~ '^[0-9a-f]{64}$'", name="csrf_sha256_format"),
+    Index(None, "expires_at"),
+)
+
+owner_auth_rate = Table(
+    "owner_auth_rate",
+    metadata,
+    Column("bucket", Text, primary_key=True),
+    Column("window_start", DateTime(timezone=True), primary_key=True),
+    Column("attempts", Integer, nullable=False),
+    CheckConstraint("attempts > 0", name="attempts_positive"),
+)
