@@ -233,7 +233,9 @@ def test_owner_login_rate_limit_uses_forwarded_client_ip(
         return ({"authorization_endpoint": "https://auth.example/authorize"}, {"keys": []})
 
     monkeypatch.setattr(owner_auth, "_oidc", fake_oidc)
-    client = TestClient(create_app(settings, StorageSettings(dir=tmp_path / "store")))
+    client = TestClient(
+        create_app(settings, StorageSettings(dir=tmp_path / "store")), follow_redirects=False
+    )
     for _ in range(10):
         response = client.get("/v1/owner/login", headers={"X-VE-Client-IP": "192.0.2.10"})
         assert response.status_code == 302
@@ -307,6 +309,7 @@ def test_owner_login_flow_binds_state_to_browser_and_redirects_to_api_session(
     client = TestClient(
         create_app(settings, StorageSettings(dir=tmp_path / "store")),
         base_url="https://ingress:8444",
+        follow_redirects=False,
     )
     remote_headers = {
         "X-VE-Remote-Access": "required",

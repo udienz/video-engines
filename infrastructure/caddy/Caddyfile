@@ -27,7 +27,6 @@ https://{$VE_INGRESS_ADDRESS:127.0.0.1} {
 	handle_path /api/* {
 		reverse_proxy api:8000 {
 			header_up -X-VE-Remote-Access
-			header_up -X-VE-Client-IP
 			header_up X-VE-Client-IP {remote_host}
 		}
 	}
@@ -53,9 +52,9 @@ https://:8444 {
 
 	handle_path /api/* {
 		reverse_proxy api:8000 {
-			header_up -X-VE-Remote-Access
+			# Setting a header replaces any client value. Do not add a delete of the same name:
+			# Caddy applies deletes after sets, so the header would not reach the API.
 			header_up X-VE-Remote-Access required
-			header_up -X-VE-Client-IP
 			header_up X-VE-Client-IP {http.request.header.CF-Connecting-IP}
 		}
 	}
