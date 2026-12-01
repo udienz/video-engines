@@ -197,21 +197,24 @@ Sesuai keputusan D8 di [MVP Implementation Stack](decisions/mvp-implementation-s
 | Batas waktu tiap pemeriksaan readiness (`VE_DEPENDENCY_TIMEOUT_SECONDS`) | 2 detik | Milestone 1 |
 | Port layanan | API 8000, Worker Gateway 8100, Orchestrator 8200 | Milestone 1 |
 | Draft setelah publish | Dihapus; perubahan berikutnya memulai draft baru | Milestone 3 |
+| Angka eksekusi (heartbeat, lease, retry, aging, timeout, bobot) | Lihat [MVP Execution Defaults](decisions/mvp-execution-defaults.md); diterima sebagai nilai awal | Milestone 4 |
 
-## Keputusan yang masih terbuka
+## Keputusan yang sudah dijawab
 
-Dilacak sebagai issue berlabel `decision-needed`. Jawaban dicatat sebagai decision record di `decisions/`.
+Semua keputusan `decision-needed` dari Milestone 0 sampai 3 dijawab pada 2026-12-01 dengan prinsip automation-first: pilihan yang paling sedikit meminta pemilik menyalin atau mengisi sesuatu secara manual.
 
-| Issue | Topik | Dibutuhkan sebelum |
+| Issue | Keputusan | Implementasi |
 |---|---|---|
-| [#51](https://github.com/udienz/video-engines/issues/51) | D9a: manajemen secret di deployment | Milestone 5 |
-| [#52](https://github.com/udienz/video-engines/issues/52) | D9b: ingress LAN dan TLS internal | Milestone 5 |
-| [#53](https://github.com/udienz/video-engines/issues/53) | D9c: tumpukan observabilitas | Milestone 4 |
-| [#54](https://github.com/udienz/video-engines/issues/54) | D9d: saluran notifikasi HOLD | Milestone 4 |
-| [#55](https://github.com/udienz/video-engines/issues/55) | D10: inventaris hardware | Milestone 5 |
-| [#56](https://github.com/udienz/video-engines/issues/56) | Menerima batas editorial ([Editorial Integration Boundary](architecture/editorial-integration-boundary.md) masih Proposed) | Milestone 3 |
-| [#57](https://github.com/udienz/video-engines/issues/57) | Nilai parameter eksekusi yang ditunda | Milestone 4 |
-| [#58](https://github.com/udienz/video-engines/issues/58) | Batas pull Docker Hub di CI | bila CI mulai gagal karena 429 |
+| #51 | [Secret berbasis file, dibuat otomatis](decisions/mvp-secret-handling.md) | #66 |
+| #52 | [Caddy dengan CA internal untuk HTTPS di LAN](decisions/mvp-lan-ingress.md) | #67 |
+| #53 | [`/metrics` Prometheus sekarang, stack ditunda setelah M4](decisions/mvp-observability.md) | #70 |
+| #54 | [Tabel notifikasi, pengirim pluggable, Telegram dulu](decisions/mvp-hold-notifications.md) | #69 |
+| #55 | [Worker memprofil diri dan menguji akselerasi sendiri](decisions/mvp-hardware-discovery.md) | #68 |
+| #56 | [Batas editorial diterima, intake otomatis dari video-editorial](decisions/mvp-editorial-intake.md) | #71 |
+| #57 | [Default angka eksekusi diterima sebagai nilai awal](decisions/mvp-execution-defaults.md) | #32 |
+| #58 | Batas pull Docker Hub: tunggu sampai CI benar-benar gagal, lalu tambahkan login di CI | tidak ada |
+
+Keputusan yang masih terbuka dilacak sebagai [issue berlabel `decision-needed`](https://github.com/udienz/video-engines/issues?q=is%3Aissue+is%3Aopen+label%3Adecision-needed). Saat ini tidak ada.
 
 ## Aturan perubahan status
 
