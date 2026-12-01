@@ -161,6 +161,12 @@ Tiap pull request dan push ke `main` menjalankan job `what changed` yang memband
 
 Job dilewati lewat kondisi `if` pada job, bukan filter path pada workflow. Job yang dilewati dilaporkan sebagai lolos, jadi pengecekan wajib di branch protection kelak tidak menunggu tanpa akhir.
 
+### Dependabot
+
+[`.github/dependabot.yml`](../.github/dependabot.yml) memeriksa paket Python (uv), npm, GitHub Actions, image Docker, dan image Compose setiap Senin (Asia/Jakarta). Pembaruan minor dan patch digabung satu pull request per ekosistem; pembaruan major datang sendiri-sendiri.
+
+Pesan commit Dependabot diawali `[skip ci]`, jadi **CI tidak berjalan** pada pull request-nya, dan juga tidak pada push ke `main` setelah di-merge (judul pull request ikut ke pesan merge commit). Sebelum merge, jalankan `make check` dan `make dashboard-check` pada branch itu. Untuk perubahan Dockerfile atau Compose, jalankan juga `make up` dan `make smoke` di mesin pengembangan. Kenaikan major PostgreSQL butuh migrasi data, jadi jangan di-merge begitu saja.
+
 ## Pemeriksaan dokumentasi
 
 ```bash
