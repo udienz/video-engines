@@ -25,4 +25,8 @@ We chose **a notification table with pluggable senders, Telegram first**.
 ## Consequences
 
 - The owner creates the Telegram bot once and gives one token and one chat ID. Until then, notifications stay pending.
+
+## Status
+
+- 2026-12-01: the Telegram bot exists. Notifications still stay pending until its token and the chat ID are entered: the token as the secret file `ve_notify_telegram_bot_token` (`make secrets SECRETS_ARGS=--external` prompts for it) and the chat ID as `VE_NOTIFY_TELEGRAM_CHAT_ID`. The Compose topology does not mount that secret into the Orchestrator yet, so the first delivery also needs that wiring.
 - Telegram sees the message text, so the message stays free of content.
