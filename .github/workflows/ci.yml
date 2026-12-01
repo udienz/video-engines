@@ -209,6 +209,18 @@ jobs:
             echo "the ingress answered a client that does not trust its root"
             exit 1
           fi
+      - name: The ingress image serves the dashboard, and the proxy listener only the owner API
+        run: |
+          curl --fail --silent --show-error --cacert secrets/video-engines-root.crt \
+            https://127.0.0.1:8443/ | grep -q '<title>Video Engines</title>'
+          page=$(curl --fail --silent --show-error http://127.0.0.1:8080/)
+          asset=$(printf '%s' "$page" | grep -o '/assets/[^"]*\.js')
+          curl --fail --silent --show-error --output /dev/null "http://127.0.0.1:8080$asset"
+          for path in /api/v1/intake /api/healthz /gateway/readyz /metrics; do
+            code=$(curl --silent --output /dev/null --write-out '%{http_code}' "http://127.0.0.1:8080$path")
+            echo "$path -> $code"
+            test "$code" = 404
+          done
       - name: The ingress never routes /metrics
         run: |
           for path in /metrics /api/metrics /gateway/metrics /api/Metrics/ "/api/%6Detrics"; do

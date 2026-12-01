@@ -259,7 +259,9 @@ Bukti lokal (2026-12-02, VM pengembangan): tes gerbang approval, API pemilik, da
 
 Bukti CI PR #114 pada commit `4c6966c`, semua job sukses. [Run 46705181176](https://github.com/udienz/video-engines/actions/runs/46705181176): ruff, mypy 105 file tanpa masalah, `docs-check`, migrasi `0001` sampai `0008` dari database kosong lalu `migrate check`, 458 tes unit dan kontrak serta 291 tes integrasi lolos (2 dilewati karena milik workflow NFS), dashboard 11 tes dan build, dan topologi Compose sehat. [Run NFS 46705181655](https://github.com/udienz/video-engines/actions/runs/46705181655): gangguan mount NFS dan restore Restic, 2 tes lolos.
 
-Belum terpenuhi: login di jalur LAN dan Cloudflare Access belum diuji di host (#44), dashboard belum disajikan lewat ingress, dan belum ada adaptor publikasi. Karena itu exit criteria "pemilik dapat mengoperasikan workflow" belum dibuktikan di host.
+Dashboard disajikan Caddy pada origin yang sama dengan API (#115): listener LAN dan tunnel, serta listener HTTP loopback untuk reverse proxy di host yang hanya meneruskan dashboard dan `/api/v1/owner/`. Callback login berakhir di dashboard.
+
+Belum terpenuhi: login di jalur LAN dan Cloudflare Access belum diuji di host (#44), dan belum ada adaptor publikasi. Karena itu exit criteria "pemilik dapat mengoperasikan workflow" belum dibuktikan di host.
 
 ### Milestone 8: End-to-end validation and MVP release
 

@@ -313,7 +313,8 @@ async def callback(request: Request, code: str, state: str) -> RedirectResponse:
                 expires_at=expires,
             )
         )
-    response = RedirectResponse("/api/v1/owner/session", status_code=303)
+    # The dashboard, served on the same origin as the API.
+    response = RedirectResponse("/", status_code=303)
     response.set_cookie(
         "ve_owner_session",
         token_cookie,

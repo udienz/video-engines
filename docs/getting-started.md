@@ -98,7 +98,7 @@ Yang sudah tersedia:
 Yang belum selesai:
 - NAS belum dipilih atau diuji, dan backup ke tujuan off-site belum diuji di host (sisa M6).
 - Adaptor TTS dan Remotion, serta adaptor publikasi.
-- Dashboard belum disajikan lewat ingress; login LAN dan Cloudflare Access belum diuji di host (sisa M7).
+- Login di jalur LAN dan Cloudflare Access belum diuji di host (sisa M7).
 - Validasi di hardware pemilik, benchmark, dan rilis MVP (M8). Lihat [release checklist](runbooks/release-checklist.md).
 
 Tipe task yang ada: `media.transcode`, `media.qc`, dan `test.echo` (khusus tes).

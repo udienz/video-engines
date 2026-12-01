@@ -7,6 +7,7 @@ upstream, however the path is written.
 
 from __future__ import annotations
 
+import http.client
 import shutil
 import socket
 import ssl
@@ -17,6 +18,7 @@ import urllib.request
 import uuid
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -31,7 +33,7 @@ UPSTREAM = (
     "    def do_GET(s):\n"
     "        s.send_response(200); s.end_headers(); "
     "s.wfile.write((('remote='+s.headers.get('X-VE-Remote-Access', '')+';client='+"
-    "s.headers.get('X-VE-Client-IP', '')) if s.path == '/headers' else 'UPSTREAM '+s.path).encode())\n"
+    "s.headers.get('X-VE-Client-IP', '')) if s.path.endswith('/headers') else 'UPSTREAM '+s.path).encode())\n"
     "    log_message = lambda *a: print('REQUEST', a[2], flush=True)\n"
     "h.ThreadingHTTPServer(('0.0.0.0', int(sys.argv[1])), H).serve_forever()\n"
 )
@@ -45,13 +47,26 @@ def docker(*args: str, check: bool = True) -> subprocess.CompletedProcess[str]:
 
 
 class Ingress:
-    def __init__(self, port: int, remote_port: int, root: Path, containers: dict[str, str]) -> None:
-        self.port, self.remote_port, self.root, self.containers = (
-            port,
-            remote_port,
-            root,
-            containers,
-        )
+    def __init__(
+        self,
+        port: int,
+        remote_port: int,
+        proxy_port: int,
+        root: Path,
+        containers: dict[str, str],
+    ) -> None:
+        self.port, self.remote_port, self.proxy_port = port, remote_port, proxy_port
+        self.root, self.containers = root, containers
+
+    def raw(self, path: str, headers: dict[str, str] | None = None) -> tuple[int, str, Any]:
+        """The plain listener, with the path sent exactly as written."""
+        connection = http.client.HTTPConnection("127.0.0.1", self.proxy_port, timeout=10)
+        try:
+            connection.request("GET", path, headers=headers or {})
+            response = connection.getresponse()
+            return response.status, response.read().decode(), response.headers
+        finally:
+            connection.close()
 
     def get(
         self,
@@ -95,11 +110,19 @@ def ingress(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Ingress]:
                 "run", "-d", "--rm", "--network", network, "--network-alias", alias,
                 PYTHON_IMAGE, "python", "-c", UPSTREAM, port,
             ).stdout.strip()  # fmt: skip
+        # A stand-in for the built dashboard that the ingress image carries.
+        dashboard = tmp_path_factory.mktemp("dashboard")
+        (dashboard / "assets").mkdir()
+        (dashboard / "index.html").write_text("<title>Video Engines</title>")
+        (dashboard / "assets" / "app-abc123.js").write_text("export {};")
+        for path in (dashboard, dashboard / "assets"):
+            path.chmod(0o755)
         containers["caddy"] = docker(
             "run", "-d", "--rm", "--network", network,
-            "-p", "127.0.0.1::443", "-p", "127.0.0.1::8444",
+            "-p", "127.0.0.1::443", "-p", "127.0.0.1::8444", "-p", "127.0.0.1::8080",
             "-e", "VE_INGRESS_ADDRESS=127.0.0.1",
             "-v", f"{ROOT / 'infrastructure/caddy/Caddyfile'}:/etc/caddy/Caddyfile:ro",
+            "-v", f"{dashboard}:/srv/dashboard:ro",
             CADDY_IMAGE,
         ).stdout.strip()  # fmt: skip
         mapping = ""
@@ -115,6 +138,8 @@ def ingress(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Ingress]:
         port = int(mapping.splitlines()[0].rsplit(":", 1)[1])
         remote_mapping = docker("port", containers["caddy"], "8444").stdout.strip()
         remote_port = int(remote_mapping.splitlines()[0].rsplit(":", 1)[1])
+        proxy_mapping = docker("port", containers["caddy"], "8080").stdout.strip()
+        proxy_port = int(proxy_mapping.splitlines()[0].rsplit(":", 1)[1])
         root = tmp_path_factory.mktemp("ca") / "root.crt"
         for _ in range(40):  # the root exists once Caddy has issued its first certificate
             exported = subprocess.run(
@@ -126,7 +151,7 @@ def ingress(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Ingress]:
                 break
             time.sleep(0.5)
         assert exported.returncode == 0, exported.stderr
-        yield Ingress(port, remote_port, root, containers)
+        yield Ingress(port, remote_port, proxy_port, root, containers)
     finally:
         for container in containers.values():
             docker("rm", "-f", container, check=False)
@@ -232,3 +257,60 @@ def test_the_exported_fingerprint_matches_the_certificate(ingress: Ingress) -> N
     ).stdout  # fmt: skip
     assert f"SHA-256 fingerprint: {expected}" in shown
     assert "update-ca-certificates" in shown and "certutil" in shown
+
+
+# --- the dashboard and the plain listener for a local reverse proxy ---------------------------
+
+
+def test_every_listener_serves_the_dashboard_with_its_headers(ingress: Ingress) -> None:
+    for remote in (False, True):
+        status, body = ingress.get("/", trust=True, remote=remote)
+        assert (status, body) == (200, "<title>Video Engines</title>")
+    status, body, headers = ingress.raw("/")
+    assert (status, body) == (200, "<title>Video Engines</title>")
+    assert "default-src 'self'" in headers["content-security-policy"]
+    assert "frame-ancestors 'none'" in headers["content-security-policy"]
+    assert headers["x-content-type-options"] == "nosniff"
+    assert headers["cache-control"] == "no-cache"
+    status, _, headers = ingress.raw("/assets/app-abc123.js")
+    assert status == 200 and "immutable" in headers["cache-control"]
+    status, _, headers = ingress.raw("/assets/gone.js")
+    assert status == 404 and "immutable" not in headers.get("cache-control", "")
+    for path in ("/../etc/passwd", "/%2e%2e/etc/passwd", "/assets/../../etc/passwd"):
+        status, body, _ = ingress.raw(path)
+        assert status == 404 and "root:" not in body, path
+
+
+def test_the_plain_listener_forwards_only_the_owner_api(ingress: Ingress) -> None:
+    status, body, _ = ingress.raw("/api/v1/owner/summary")
+    assert (status, body) == (200, "UPSTREAM /v1/owner/summary")
+    for path in (
+        "/api/v1/intake-hidden",
+        "/api/v1/assets/hidden",
+        "/api/healthz-hidden",
+        "/api/v1/owner/../intake-dots",
+        "/api/v1/owner/%2e%2e/intake-encoded",
+        "/api//v1/intake-slash",
+        "/api/v1/ownerless-hidden",
+        "/gateway/ready-hidden",
+        "/api/v1/owner/metrics",
+        "/metrics",
+    ):
+        status, body, _ = ingress.raw(path)
+        assert status == 404 and "UPSTREAM" not in body, path
+    seen = ingress.upstream_requests("api") + ingress.upstream_requests("worker-gateway")
+    assert "hidden" not in seen
+    # Whatever reaches the API stays below the owner prefix as the API reads it.
+    for line in ingress.upstream_requests("api").splitlines():
+        assert "intake-" not in line or line.split()[-3].startswith("/v1/owner/"), line
+
+
+def test_the_plain_listener_trusts_the_proxy_for_the_client_address_only(
+    ingress: Ingress,
+) -> None:
+    # The upstream stand-in echoes the two headers the API trusts on this exact path.
+    status, body, _ = ingress.raw(
+        "/api/v1/owner/headers",
+        {"X-VE-Remote-Access": "spoofed", "X-VE-Client-IP": "203.0.113.7"},
+    )
+    assert (status, body) == (200, "remote=;client=203.0.113.7")

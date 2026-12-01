@@ -36,7 +36,7 @@ In Compose, keep the client secret in the external file `oidc_client_secret` und
 
 1. Confirm that both clients have distinct IDs and secrets and the exact callback URI is registered. Confirm the expected owner `sub` independently.
 2. Start the API with all environment values above and the current schema. Confirm incomplete configuration causes startup failure.
-3. From a trusted LAN browser, open `https://<lan-host>:8443/api/v1/owner/login`, complete authentik sign-in, and confirm the callback redirects to `/api/v1/owner/session`. Repeat from outside the LAN through Cloudflare Access at `https://<public-host>/api/v1/owner/login` and confirm Access and application login both succeed. Do not use `/`: Caddy does not route the root path.
+3. From a trusted LAN browser, open `https://<lan-host>:8443/api/v1/owner/login`, complete authentik sign-in, and confirm the callback ends on the dashboard at `/`, where `/api/v1/owner/session` now answers 200. Repeat from outside the LAN through Cloudflare Access at `https://<public-host>/api/v1/owner/login` and confirm Access and application login both succeed.
 4. Confirm an unauthenticated `POST /api/v1/owner/workflows` with a valid JSON body is rejected with 401. The collection has no GET endpoint, so `GET /api/v1/owner/workflows` returns 405 before authentication is checked. Also confirm a wrong-sub account cannot create a session and a request to the origin from the public Internet cannot bypass Access.
 
 The LAN and remote sign-ins, both Authentik client registrations, the production owner `sub`, firewall/Tunnel routing, and public-origin bypass check are host-only evidence. They are not proven by CI and do not close issue #44 until recorded after deployment.
