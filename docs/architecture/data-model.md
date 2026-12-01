@@ -1,10 +1,10 @@
 # Data Model
 
-- Status: Implemented in migrations `0001` (Milestone 2) and `0002` (Milestone 3)
+- Status: Implemented in migrations `0001` (Milestone 2), `0002` (Milestone 3), and `0003` (Milestone 4)
 - Source of truth: [`packages/persistence/src/ve_persistence/schema.py`](../../packages/persistence/src/ve_persistence/schema.py) and its migrations
 - Decisions: [MVP Workflow Lifecycle and Operations](../decisions/mvp-workflow-lifecycle-and-operations.md) (section 11 lists the logical records), [MVP Task Dependency and Workflow](../decisions/mvp-task-dependency-workflow.md), [MVP Worker Failure and Recovery](../decisions/mvp-worker-failure-recovery.md), [MVP Storage Model](../decisions/mvp-storage-model.md)
 
-PostgreSQL is the operational source of truth. This page describes what each table holds and which rules the database enforces on its own. Behavior that needs application logic is described in [Workflow Engine](workflow-engine.md) (publishing, rollback, projections, instances) and, from Milestone 4, in the scheduling documents.
+PostgreSQL is the operational source of truth. This page describes what each table holds and which rules the database enforces on its own. Behavior that needs application logic is described in [Workflow Engine](workflow-engine.md) (publishing, rollback, projections, instances) and [Task Execution](task-execution.md) (state machine, attempts, dispatch, recovery).
 
 ## Conventions
 
@@ -38,7 +38,7 @@ The decision record names the audit table `workflow_audit_event`. We use one `au
 
 Workflow states: `PENDING`, `RUNNING`, `BLOCKED`, `CANCEL_REQUESTED`, `SUCCEEDED`, `FAILED`, `CANCELLED`.
 Task states: `PENDING`, `READY`, `DISPATCHED`, `CLAIMED`, `RUNNING`, `RETRY_WAIT`, `CANCEL_REQUESTED`, `SUCCEEDED`, `FAILED`, `CANCELLED`, `HOLD`.
-The allowed transitions between them are defined by the task state machine (issue #27, Milestone 4); the database only limits the values.
+The allowed transitions between them are defined by the task state machine in [Task Execution](task-execution.md); the database only limits the values.
 
 ## Execution
 
@@ -58,6 +58,12 @@ The dispatch message itself is the [`dispatch-message` contract](../../packages/
 |---|---|---|
 | `artifact` | Provider-neutral artifact identity: type, media type, state, storage provider and object key, size, SHA-256, producing attempt, provenance, rights | Unique `(storage_provider, object_key)`; **object key may not be an absolute path, contain `..` segments, or start with a drive letter**; `VALIDATED` and `PROMOTED` require SHA-256 and size; `PROMOTED` requires `promoted_at` |
 | `task_artifact` | Which artifacts a task used or produced, by role (`input`, `output`, `checkpoint`) and slot name | Primary key `(task_id, role, name)` |
+
+## Notifications
+
+| Table | Holds | Database rules |
+|---|---|---|
+| `notification` | A message for the owner (a task entered HOLD, or is still held), its payload, delivery attempts, last error code, and when it was sent | Unique `dedupe_key`, so one episode notifies once; partial index on unsent rows. Written in the same transaction as the event; senders deliver later |
 
 ## Audit
 

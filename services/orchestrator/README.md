@@ -98,6 +98,10 @@ MVP supports static validated DAGs; conditional branches, loops, dynamic graph m
 
 See [MVP Task Dependency and Workflow](../../docs/decisions/mvp-task-dependency-workflow.md).
 
+## Task execution
+
+The task state machine, attempts with leases and fencing, scheduling, the dispatch outbox, recovery, notifications, and metrics live in `ve_orchestrator.execution`, `ve_orchestrator.notifications`, and `ve_orchestrator.metrics`. See [Task Execution](../../docs/architecture/task-execution.md).
+
 ## Workflow engine
 
 Drafts, strict validation, publish, rollback, projections, and instance creation live in `ve_orchestrator.definitions` and `ve_orchestrator.instances`. See [Workflow Engine](../../docs/architecture/workflow-engine.md).

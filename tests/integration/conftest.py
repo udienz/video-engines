@@ -13,6 +13,11 @@ from urllib.parse import urlsplit, urlunsplit
 
 import psycopg
 import pytest
+from alembic import command
+from sqlalchemy import Engine
+
+from ve_persistence.db import make_engine
+from ve_persistence.migrate import alembic_config
 
 
 def require_env(name: str) -> str:
@@ -46,3 +51,12 @@ def fresh_database_url(database_url: str) -> Iterator[str]:
     finally:
         with psycopg.connect(database_url, autocommit=True) as admin:
             admin.execute(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
+
+
+@pytest.fixture
+def engine(fresh_database_url: str) -> Iterator[Engine]:
+    """A migrated, empty database for one test."""
+    command.upgrade(alembic_config(fresh_database_url), "head")
+    eng = make_engine(fresh_database_url)
+    yield eng
+    eng.dispose()

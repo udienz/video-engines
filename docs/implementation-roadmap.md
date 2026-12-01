@@ -1,6 +1,6 @@
 # Implementation Roadmap
 
-**Status:** Milestone 3 selesai (PR #63); Milestone 4 berikutnya  
+**Status:** Milestone 4 selesai (PR #74); Milestone 5 berikutnya  
 **Last reviewed:** 2026-12-01  
 **Branch reviewed:** `main`
 
@@ -14,7 +14,7 @@ Dokumen ini mencatat posisi implementasi berdasarkan isi repositori yang benar-b
 | 1 | Fondasi proyek dan developer experience | `DONE` | [M1](https://github.com/udienz/video-engines/milestone/2) |
 | 2 | Database dan kontrak data durable | `DONE` | [M2](https://github.com/udienz/video-engines/milestone/3) |
 | 3 | Workflow definition dan instance engine | `DONE` | [M3](https://github.com/udienz/video-engines/milestone/4) |
-| 4 | Orchestrator, dispatch durability, dan recovery | `NOT_STARTED` | [M4](https://github.com/udienz/video-engines/milestone/5) |
+| 4 | Orchestrator, dispatch durability, dan recovery | `DONE` | [M4](https://github.com/udienz/video-engines/milestone/5) |
 | 5 | Worker Gateway dan runtime worker | `NOT_STARTED` | [M5](https://github.com/udienz/video-engines/milestone/6) |
 | 6 | Artifact Storage Manager dan adaptor media | `NOT_STARTED` | [M6](https://github.com/udienz/video-engines/milestone/7) |
 | 7 | Dashboard, QC, approval, dan publishing handoff | `NOT_STARTED` | [M7](https://github.com/udienz/video-engines/milestone/8) |
@@ -160,7 +160,33 @@ Bukti lokal (2026-12-01, sesi cloud):
 
 ### Milestone 4 — Orchestrator, dispatch durability, and recovery
 
-Tugas dan kategorinya: [M4 di GitHub](https://github.com/udienz/video-engines/milestone/5).
+Tugas dan kategorinya: [M4 di GitHub](https://github.com/udienz/video-engines/milestone/5). Cara kerjanya: [Task Execution](architecture/task-execution.md).
+
+Yang dikerjakan (issue #27 sampai #32, #69, #70):
+
+- State machine task tunggal (`transition_task`) dengan tabel transisi, audit di setiap transisi, evaluasi dependensi saat task sukses, dan status workflow turunan.
+- Operasi worker dengan fencing: claim, start, heartbeat, progres, hasil dengan artefak yang harus `PROMOTED`, gagal, dan konfirmasi batal. Generasi basi ditolak.
+- Kebijakan kegagalan: retry transien dengan backoff terbatas, lainnya ke HOLD. Timeout memakai protokol batal dan berakhir di HOLD. Pembatalan task dan workflow, termasuk balapan selesai versus batal.
+- Penjadwal: prioritas dengan aging terbatas, syarat keras per worker, peringkat hanya di antara yang lolos, alasan penempatan tersimpan di attempt.
+- Outbox dalam transaksi yang sama dengan dispatch, relay ke Dramatiq (Redis), rekonsiliasi dari PostgreSQL, dan perbaikan otomatis drift proyeksi.
+- Notifikasi HOLD (tabel, webhook, Telegram) dan `/metrics` di setiap layanan. Orchestrator menjalankan penjadwal di dalam prosesnya.
+- Migrasi `0003` (tabel `notification`).
+
+Kekurangan M3 yang ditutup di sini: evaluasi dependensi (membuka task berikutnya setelah predecessor sukses) dan pembatalan workflow ke semua task.
+
+Bukti CI: [run 46572242632](https://github.com/udienz/video-engines/actions/runs/46572242632) pada commit `0a48452`, kedua job sukses. `lint, types, tests`: ruff bersih, mypy 53 file tanpa masalah, `docs-check` lolos, 280 tes unit dan kontrak lolos, migrasi `0001` sampai `0003` dari database kosong lalu `migrate check` tanpa selisih, 99 tes integrasi lolos. `build images and boot dev topology`: image dari Dockerfile asli, kelima layanan sehat.
+
+Bukti lokal (2026-12-01, sesi cloud):
+
+- `make lint`, `make typecheck` (53 file sumber tanpa masalah), `make docs-check` lolos.
+- Tes: unit dan kontrak 280 lolos, integrasi 99 lolos terhadap PostgreSQL 16.15 dan Redis 7.0. Termasuk 26 tes alur eksekusi, 10 tes ketahanan, 8 tes notifikasi, dan tabel 150 pasangan state dan event.
+- Injeksi kegagalan: broker mati, pesan hilang bersama data broker (dispatch ulang dari PostgreSQL), Orchestrator berhenti di antara langkah, pesan ganda, terlambat, dan terbalik urutan. Redis diuji lewat Dramatiq sungguhan: pesan terbaca kembali sebagai kontrak `dispatch-message`.
+- Uji mutasi: tanpa pemeriksaan token generasi, tes lama tetap hijau, jadi saya menambah tes token salah pada attempt yang hidup; dengan mutasi yang sama tes itu gagal. Menulis status task di luar `transitions.py` membuat tes pemindai gagal.
+- Compose: migrasi `0001` sampai `0003` berjalan; di dalam container Orchestrator, task yang baru dibuat didispatch penjadwal dalam 1,5 detik, pesannya ada di antrean Redis, `/metrics` benar, tanpa galat.
+
+Default yang ditambahkan M4 dan belum dikonfirmasi: lihat [MVP Execution Defaults](decisions/mvp-execution-defaults.md#added-in-milestone-4).
+
+Belum termasuk (Milestone 5): Worker Gateway (HTTP, autentikasi worker, registrasi dan telemetri worker), dispatch agent, pemetaan `allow_cpu_fallback` ke kapabilitas CPU, dan skema telemetri yang diformalkan sebagai kontrak.
 
 **Exit criteria:** tes race, duplicate delivery, broker outage, worker loss, stale result, cancellation, dan recovery lulus.
 
@@ -213,6 +239,7 @@ Semua keputusan `decision-needed` dari Milestone 0 sampai 3 dijawab pada 2026-12
 | #56 | [Batas editorial diterima, intake otomatis dari video-editorial](decisions/mvp-editorial-intake.md) | #71 |
 | #57 | [Default angka eksekusi diterima sebagai nilai awal](decisions/mvp-execution-defaults.md) | #32 |
 | #58 | Batas pull Docker Hub: tunggu sampai CI benar-benar gagal, lalu tambahkan login di CI | tidak ada |
+| #75 | [Belum ada stack pengumpul metrik, hanya `/metrics`](decisions/mvp-observability.md#update-after-milestone-4-2026-12-01) | tidak ada |
 
 Keputusan yang masih terbuka dilacak sebagai [issue berlabel `decision-needed`](https://github.com/udienz/video-engines/issues?q=is%3Aissue+is%3Aopen+label%3Adecision-needed). Saat ini tidak ada.
 

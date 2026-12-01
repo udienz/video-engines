@@ -5,6 +5,7 @@ description = "Cross-service foundation for Video Engines: configuration, loggin
 requires-python = ">=3.13,<3.14"
 dependencies = [
     "fastapi>=0.115",
+    "prometheus-client>=0.21",
     "psycopg[binary]>=3.2",
     "pydantic>=2.10",
     "pydantic-settings>=2.7",
