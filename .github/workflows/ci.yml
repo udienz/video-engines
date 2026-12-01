@@ -152,7 +152,7 @@ jobs:
           make compose-config
           docker compose --env-file .env -f infrastructure/compose/compose.dev.yaml \
             -f infrastructure/compose/compose.oidc.yaml config --format json \
-            | jq -e '.services.api.secrets[] | select(.source == "oidc_client_secret" and (.target | endswith("/ve_oidc_client_secret")))'
+            | jq -e '.services.api.secrets[] | select(.source == "oidc_client_secret" and .target == "ve_oidc_client_secret")'
       - name: Build and start, wait for health checks
         run: make up
       - name: Readiness through published ports
