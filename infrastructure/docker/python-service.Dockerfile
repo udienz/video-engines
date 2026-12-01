@@ -10,7 +10,7 @@
 ARG PYTHON_IMAGE=python:3.13.18-slim-bookworm
 
 FROM ${PYTHON_IMAGE} AS build
-ARG UV_VERSION=0.11.32
+ARG UV_VERSION=0.13.10
 RUN pip install --no-cache-dir "uv==${UV_VERSION}"
 ENV UV_COMPILE_BYTECODE=1 \
     UV_LINK_MODE=copy \

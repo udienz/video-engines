@@ -17,5 +17,5 @@ ve-migrate = "ve_persistence.migrate:main"
 ve-shared = { workspace = true }
 
 [build-system]
-requires = ["uv_build>=0.11,<0.12"]
+requires = ["uv_build>=0.13.10,<0.14"]
 build-backend = "uv_build"

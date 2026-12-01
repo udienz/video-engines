@@ -12,7 +12,7 @@ Panduan menjalankan fondasi Milestone 1 di komputer sendiri. Semua perintah di s
 - Dispatch agent per node ([Dispatch Agent](architecture/dispatch-agent.md)), SDK worker, worker echo, dan suite konformansi ([Worker Conformance](architecture/worker-conformance.md)).
 - Artifact Storage di sebuah direktori ([Artifact Storage](architecture/artifact-storage.md)) dan intake editorial di API ([Editorial Intake](architecture/editorial-intake.md)).
 - Setiap layanan punya `/healthz` dan `/readyz`, logging JSON dengan correlation ID, format galat yang stabil, dan validasi konfigurasi saat start.
-- PostgreSQL 16 dan Redis 7.4 lewat Docker Compose.
+- PostgreSQL 19 dan Redis 8.4 lewat Docker Compose.
 
 Belum ada: API HTTP pemilik (issue #62, bersama login), NAS dan backup (sisa Milestone 6), worker AI, QC, dan publishing. Dashboard Milestone 7 masih berupa scaffold tanpa data produksi.
 
@@ -20,7 +20,7 @@ Belum ada: API HTTP pemilik (issue #62, bersama login), NAS dan backup (sisa Mil
 
 | Alat | Versi yang dipakai | Untuk |
 |---|---|---|
-| uv | 0.11.x | Python, dependensi, menjalankan alat |
+| uv | 0.13.x | Python, dependensi, menjalankan alat |
 | Python | 3.13 (uv bisa mengunduhnya) | layanan |
 | Docker Engine dengan Compose v2 | Compose 2.17 atau lebih baru (butuh `--wait`) | PostgreSQL, Redis, image layanan |
 | GNU make | apa saja | perintah developer |
@@ -165,7 +165,14 @@ Job dilewati lewat kondisi `if` pada job, bukan filter path pada workflow. Job y
 
 [`.github/dependabot.yml`](../.github/dependabot.yml) memeriksa paket Python (uv), npm, GitHub Actions, image Docker, dan image Compose setiap Senin (Asia/Jakarta). Pembaruan minor dan patch digabung satu pull request per ekosistem; pembaruan major datang sendiri-sendiri.
 
-Pesan commit Dependabot diawali `[skip ci]`, jadi **CI tidak berjalan** pada pull request-nya, dan juga tidak pada push ke `main` setelah di-merge (judul pull request ikut ke pesan merge commit). Sebelum merge, jalankan `make check` dan `make dashboard-check` pada branch itu. Untuk perubahan Dockerfile atau Compose, jalankan juga `make up` dan `make smoke` di mesin pengembangan. Kenaikan major PostgreSQL butuh migrasi data, jadi jangan di-merge begitu saja.
+Pesan commit Dependabot diawali `[skip ci]`, jadi **CI tidak berjalan** pada pull request-nya, dan juga tidak pada push ke `main` setelah di-merge (judul pull request ikut ke pesan merge commit). Sebelum merge, jalankan CI secara manual pada branch itu, dari tab Actions ("Run workflow") atau:
+
+```bash
+gh workflow run ci --ref <branch-dependabot>
+gh workflow run "NFS storage outage" --ref <branch-dependabot>   # kalau menyentuh storage atau dependensi Python
+```
+
+Tombol ini hanya ada di branch yang workflow-nya sudah memuat `workflow_dispatch`; branch lama perlu di-rebase dulu (komentar `@dependabot rebase`). Image tunnel (`tunnel.Dockerfile`) tidak dibangun CI. Kenaikan major PostgreSQL butuh migrasi data (lihat [runbook VPS](runbooks/temporary-vps.md#upgrade-postgresql-16-to-19)), jadi jangan di-merge begitu saja.
 
 ## Pemeriksaan dokumentasi
 

@@ -23,7 +23,7 @@ import pytest
 pytestmark = pytest.mark.integration
 
 ROOT = Path(__file__).resolve().parents[2]
-CADDY_IMAGE = "caddy:2.10.0-alpine"
+CADDY_IMAGE = "caddy:2.11.9-alpine"
 PYTHON_IMAGE = "python:3.13.18-slim-bookworm"
 UPSTREAM = (
     "import http.server as h, sys\n"
