@@ -37,13 +37,13 @@ def closure(package: str, seen: set[str] | None = None) -> set[str]:
 
 
 def test_the_worker_packages_do_not_depend_on_a_database_or_broker_client() -> None:
-    for package in ("ve-worker-sdk", "ve-worker-dev"):
+    for package in ("ve-worker-sdk", "ve-worker-dev", "ve-worker-media"):
         assert closure(package) & FORBIDDEN == set(), package
 
 
 def test_importing_a_worker_loads_no_database_or_broker_code() -> None:
     code = (
-        "import sys, ve_worker, ve_worker_dev.echo; "
+        "import sys, ve_worker, ve_worker_dev.echo, ve_worker_media.transcode; "
         "bad = sorted(m for m in sys.modules if m.split('.')[0] in "
         "{'psycopg', 'sqlalchemy', 'redis', 'dramatiq', 've_persistence', 've_orchestrator', 've_shared'}); "
         "print(bad)"

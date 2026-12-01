@@ -1,0 +1,11 @@
+# Gives the Orchestrator the Telegram bot token, for HOLD notifications. The Makefile adds this
+# file when secrets/ve_notify_telegram_bot_token exists (make secrets SECRETS_ARGS=--external).
+# Messages are sent once VE_NOTIFY_TELEGRAM_CHAT_ID is also set in .env.
+services:
+  orchestrator:
+    secrets:
+      - ve_notify_telegram_bot_token
+
+secrets:
+  ve_notify_telegram_bot_token:
+    file: ${VE_DEV_SECRETS_DIR:-../../secrets}/ve_notify_telegram_bot_token

@@ -7,6 +7,9 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
+import pytest
+
+from ve_artifacts import FilesystemStore
 from ve_worker import profile
 from ve_worker.profile import Profiler, Roots
 
@@ -201,6 +204,7 @@ def test_a_worker_that_is_not_a_media_worker_probes_nothing(tmp_path: Path) -> N
 
 
 def test_telemetry_has_the_keys_the_scheduler_reads(tmp_path: Path) -> None:
+    FilesystemStore(tmp_path).initialize()
     telemetry = Profiler(
         tmp_path, roots=machine(tmp_path / "m", device=True), media=False
     ).telemetry()
@@ -208,6 +212,14 @@ def test_telemetry_has_the_keys_the_scheduler_reads(tmp_path: Path) -> None:
     for key in ("cpu_cores_free", "memory_mb_free", "scratch_mb_free", "devices_free"):
         assert key in telemetry
     assert telemetry["devices_free"] == [str(tmp_path / "m" / "dri" / "renderD128")]
+
+
+def test_a_missing_store_marker_makes_storage_not_ready(tmp_path: Path) -> None:
+    """A share that is not mounted leaves a writable directory without the markers."""
+    (tmp_path / "staging").mkdir()
+    (tmp_path / "objects").mkdir()
+    profiler = Profiler(tmp_path, roots=machine(tmp_path / "m", device=False), media=False)
+    assert profiler.telemetry()["storage_ready"] is False
 
 
 # --- reporting through the run loop ---------------------------------------------------------------
@@ -263,3 +275,44 @@ def test_every_worker_heartbeat_carries_the_current_capability_report(tmp_path: 
     assert names(gateway.heartbeats[0])["ffmpeg.vaapi"] == "validated"
     assert names(gateway.heartbeats[-1])["ffmpeg.vaapi"] == "failed"
     assert names(gateway.heartbeats[-1])["test.echo"] == "validated"
+
+
+@pytest.mark.parametrize(("status", "raised"), [(503, False), (422, True)])
+def test_only_a_refused_progress_report_stops_the_task(
+    tmp_path: Path, status: int, raised: bool
+) -> None:
+    from ve_worker import OutputObject, TaskContext, Worker, WorkerSettings
+    from ve_worker.client import GatewayError
+
+    failures: list[str] = []
+
+    class Gateway:
+        def claim(self, _: str) -> dict[str, Any]:
+            return {"generation": 1, "task_id": "t", "spec": {}, "inputs": [],
+                    "heartbeat_interval_seconds": 60}  # fmt: skip
+
+        def start(self, *_: Any) -> None: ...
+
+        def progress(self, *_: Any) -> None:
+            raise GatewayError(status, "x.refused", "no")
+
+        def complete(self, *_: Any) -> str:
+            return "SUCCEEDED"
+
+        def fail(self, _a: str, _g: int, failure_class: str, reason: str, detail: Any) -> str:
+            failures.append(reason)
+            return "HOLD"
+
+    class Adapter:
+        def execute(self, ctx: TaskContext) -> dict[str, OutputObject]:
+            ctx.progress("work")
+            return {}
+
+    settings = WorkerSettings(
+        gateway_url="http://g", agent_url="http://a", worker_token="t", node_token="n",  # type: ignore[arg-type]
+        scratch_dir=tmp_path,
+    )  # fmt: skip
+    worker = Worker(settings, Adapter(), gateway=Gateway(), agent=object())  # type: ignore[arg-type]
+    outcome = worker.handle({"attempt_id": "a"})
+    assert outcome == ("failed" if raised else "completed")
+    assert failures == (["x.refused"] if raised else [])

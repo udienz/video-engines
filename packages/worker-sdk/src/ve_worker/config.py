@@ -27,8 +27,11 @@ class WorkerSettings(BaseSettings):
     max_concurrency: int = Field(default=1, ge=1, le=64)
     wake_wait_seconds: float = Field(default=20, gt=0)
     request_timeout_seconds: float = Field(default=15, gt=0)
+    # The shared artifact store (staging and objects), and this worker's own local scratch.
     storage_dir: Path = Path("/var/lib/video-engines/artifacts")
-    storage_provider: str = "dev-local"
+    scratch_dir: Path = Path("/var/lib/video-engines/scratch")
+    # A handoff waits while the Gateway copies and verifies the whole output.
+    handoff_timeout_seconds: float = Field(default=900, gt=0)
     log_level: str = "INFO"
     probe_interval_seconds: float = Field(default=3600, gt=0)
     health_file: Path | None = None  # touched while the worker is alive, for a container check

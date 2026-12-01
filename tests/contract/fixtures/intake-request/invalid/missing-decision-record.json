@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "package": {
+    "id": "PH-DEMO-001",
+    "revision": "1",
+    "status": "APPROVED_FOR_HANDOFF",
+    "title": "Demo handoff",
+    "package_revision": "1.0",
+    "deliverable_id": "DEL-DEMO-001",
+    "assets": [
+      {
+        "asset_id": "AST-1",
+        "required": true,
+        "artifact_ref": "artifact:00000000-0000-4000-8000-000000000001@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    ],
+    "decision": {
+      "outcome": "AUTO_ACCEPT",
+      "decision_id": "DEC-1",
+      "policy_version": "balanced-0.1"
+    }
+  }
+}

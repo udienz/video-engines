@@ -33,18 +33,26 @@ def _raise_for(response: httpx.Response) -> None:
 
 
 class Gateway:
-    def __init__(self, base_url: str, token: str, timeout: float) -> None:
+    def __init__(
+        self, base_url: str, token: str, timeout: float, handoff_timeout: float | None = None
+    ) -> None:
         self._http = httpx.Client(
             base_url=base_url.rstrip("/") + "/v1",
             headers={"Authorization": f"Bearer {token}"},
             timeout=timeout,
         )
+        self._handoff_timeout = handoff_timeout or timeout
 
     def close(self) -> None:
         self._http.close()
 
-    def _post(self, path: str, body: dict[str, Any] | None = None) -> Any:
-        response = self._http.post(path, json=body or {})
+    def _post(
+        self, path: str, body: dict[str, Any] | None = None, timeout: float | None = None
+    ) -> Any:
+        if timeout is None:
+            response = self._http.post(path, json=body or {})
+        else:
+            response = self._http.post(path, json=body or {}, timeout=timeout)
         _raise_for(response)
         return response.json() if response.content else None
 
@@ -86,7 +94,9 @@ class Gateway:
 
     def hand_off(self, attempt_id: str, generation: int, artifact: dict[str, Any]) -> str:
         result = self._post(
-            f"/attempts/{attempt_id}/artifacts", {"generation": generation, **artifact}
+            f"/attempts/{attempt_id}/artifacts",
+            {"generation": generation, **artifact},
+            timeout=self._handoff_timeout,
         )
         return str(result["artifact_id"])
 

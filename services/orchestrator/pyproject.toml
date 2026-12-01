@@ -1,12 +1,13 @@
 [project]
 name = "ve-orchestrator"
 version = "0.1.0"
-description = "Video Engines Orchestrator (control plane). Milestone 1: health surface only."
+description = "Video Engines Orchestrator (control plane)."
 requires-python = ">=3.13,<3.14"
 dependencies = [
     "dramatiq[redis]>=1.17",
     "httpx>=0.28",
     "prometheus-client>=0.21",
+    "ve-artifact-storage",
     "ve-contracts",
     "ve-persistence",
     "ve-shared",
@@ -16,6 +17,7 @@ dependencies = [
 ve-orchestrator = "ve_orchestrator.__main__:main"
 
 [tool.uv.sources]
+ve-artifact-storage = { workspace = true }
 ve-contracts = { workspace = true }
 ve-persistence = { workspace = true }
 ve-shared = { workspace = true }

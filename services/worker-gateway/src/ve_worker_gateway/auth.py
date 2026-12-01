@@ -1,13 +1,7 @@
-"""Worker credentials: random bearer tokens, stored only as SHA-256.
-
-A token is 32 random bytes, so a fast hash is enough: there is nothing to guess
-or to brute-force from the stored value. The database never holds a usable token.
-"""
+"""Worker credentials: random bearer tokens, stored only as SHA-256 (``ve_shared.tokens``)."""
 
 from __future__ import annotations
 
-import hashlib
-import secrets
 from dataclasses import dataclass
 from typing import Annotated
 from uuid import UUID
@@ -16,6 +10,7 @@ from fastapi import Depends, Header, Request
 from sqlalchemy import Engine, text
 
 from ve_shared.errors import VideoEnginesError
+from ve_shared.tokens import hash_token
 
 TOKEN_PREFIX = "vew_"  # noqa: S105  a label for humans, not a secret
 
@@ -37,14 +32,6 @@ class WorkerIdentity:
     node_id: UUID
     node_name: str
     state: str
-
-
-def new_token() -> str:
-    return TOKEN_PREFIX + secrets.token_urlsafe(32)
-
-
-def hash_token(token: str) -> str:
-    return hashlib.sha256(token.encode()).hexdigest()
 
 
 def authenticate(engine: Engine, token: str) -> WorkerIdentity:

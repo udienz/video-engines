@@ -1,0 +1,431 @@
+"""Editorial intake: accept one approved package revision and start its production.
+
+Design: docs/architecture/editorial-intake.md. The engine does not trust the submitter's
+claims about the decision or the assets: it checks that the decision record is bound to this
+exact package revision, and that every required asset is registered in Artifact Storage and
+its bytes still match. Acceptance creates engine records only. It never publishes.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import uuid
+from collections.abc import Sequence
+from dataclasses import dataclass
+from typing import Any
+from uuid import UUID
+
+from pydantic import ValidationError
+from sqlalchemy import Connection, Engine, insert, select, text
+
+from ve_artifacts import ArtifactStore, Measured, StorageError, StorageUnavailableError
+from ve_contracts.canonical import sha256_hex
+from ve_contracts.models import (
+    EditorialAsset,
+    IntakeIssue,
+    IntakeRequestV1,
+    IntakeResultV1,
+)
+from ve_orchestrator import artifacts
+from ve_orchestrator.errors import NotFoundError, UnavailableError
+from ve_orchestrator.instances import create_instance
+from ve_persistence import audit
+from ve_persistence.schema import artifact, intake_record
+from ve_shared.logging import bind_correlation
+
+APPROVED = "APPROVED_FOR_HANDOFF"
+ELIGIBLE_OUTCOMES = ("AUTO_ACCEPT", "AUTHORIZED_OVERRIDE")
+ASSET_REF = re.compile(
+    r"artifact:(?P<id>[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})"
+    r"@sha256:(?P<sha256>[0-9a-f]{64})"
+)
+
+
+@dataclass(frozen=True)
+class Outcome:
+    http_status: int
+    result: IntakeResultV1
+
+
+@dataclass(frozen=True)
+class Intake:
+    engine: Engine
+    store: ArtifactStore
+    provider: str
+    workflow_key: str | None
+
+
+def _issue(code: str, path: str, message: str) -> IntakeIssue:
+    return IntakeIssue(code=code, path=path, message=message)
+
+
+def _rejection(
+    conn: Connection,
+    actor: audit.Actor,
+    errors: Sequence[IntakeIssue],
+    *,
+    http_status: int = 422,
+    warnings: Sequence[IntakeIssue] = (),
+    package_id: str | None = None,
+    package_revision: str | None = None,
+    correlation_id: str | None = None,
+) -> Outcome:
+    """Record who was refused and why; a rejection creates nothing else."""
+    named = f"{package_id}@{package_revision}" if package_id else "unidentified"
+    audit.record(
+        conn,
+        actor=actor,
+        action="intake.rejected",
+        entity_type="deliverable_package",
+        entity_id=named,
+        after={"codes": sorted({e.code for e in errors})},
+        reason_code=errors[0].code,
+    )
+    result = IntakeResultV1(
+        schema_version=1,
+        status="REJECTED",
+        replayed=False,
+        errors=list(errors),
+        warnings=list(warnings),
+        **_present(
+            package_id=package_id,
+            package_revision=package_revision,
+            correlation_id=correlation_id,
+        ),
+    )
+    return Outcome(http_status, result)
+
+
+def _present(**values: Any) -> dict[str, Any]:
+    """The contracts never carry null: an unknown value is left out."""
+    return {k: v for k, v in values.items() if v is not None}
+
+
+# --- request ---------------------------------------------------------------------------------
+
+
+def _refuse_constant(name: str) -> None:
+    raise ValueError(f"{name} is not JSON")
+
+
+def _holds_nul(value: Any) -> bool:
+    if isinstance(value, str):
+        return "\x00" in value
+    if isinstance(value, dict):
+        return any(_holds_nul(k) or _holds_nul(v) for k, v in value.items())
+    return isinstance(value, list) and any(_holds_nul(v) for v in value)
+
+
+def parse(body: bytes) -> tuple[IntakeRequestV1, str] | list[IntakeIssue]:
+    """The validated request and the hash of its content, or every contract problem."""
+    try:
+        document = json.loads(body, parse_constant=_refuse_constant)
+        if _holds_nul(document):
+            raise ValueError("NUL characters are not accepted")
+        request = IntakeRequestV1.model_validate(document)
+        content = {k: document[k] for k in ("package", "decision_record")}
+        return request, sha256_hex(content)
+    except ValidationError as exc:
+        return [
+            _issue(
+                "intake.contract_invalid", ".".join(str(p) for p in err["loc"]) or "$", err["msg"]
+            )
+            for err in exc.errors(include_input=False, include_url=False)[:50]
+        ]
+    except (ValueError, RecursionError):
+        return [_issue("intake.contract_invalid", "$", "The body is not acceptable JSON")]
+
+
+# --- checks ----------------------------------------------------------------------------------
+
+
+def check_binding(request: IntakeRequestV1) -> list[IntakeIssue]:
+    """The decision must approve exactly this revision of this package."""
+    package, record = request.package, request.decision_record
+    issues: list[IntakeIssue] = []
+    if package.status != APPROVED:
+        issues.append(
+            _issue(
+                "intake.status_not_approved",
+                "package.status",
+                f"Only a package with status {APPROVED} is accepted",
+            )
+        )
+    if record.outcome not in ELIGIBLE_OUTCOMES:
+        issues.append(
+            _issue(
+                "intake.decision_not_eligible",
+                "decision_record.outcome",
+                f"A {record.outcome} decision never enters production",
+            )
+        )
+    if record.outcome == "AUTHORIZED_OVERRIDE" and record.rationale is None:
+        issues.append(
+            _issue(
+                "intake.override_incomplete",
+                "decision_record.rationale",
+                "An override states its rationale",
+            )
+        )
+    for path, bound, stated in (
+        ("decision_record.package_id", record.package_id, package.id),
+        ("decision_record.package_revision", record.package_revision, package.package_revision),
+        ("decision_record.outcome", record.outcome, package.decision.outcome),
+        ("decision_record.decision_id", record.decision_id, package.decision.decision_id),
+        ("decision_record.policy_version", record.policy_version, package.decision.policy_version),
+    ):
+        if bound != stated:
+            issues.append(
+                _issue(
+                    "intake.decision_binding_mismatch",
+                    path,
+                    "The decision record and the package do not state the same value",
+                )
+            )
+    return issues
+
+
+def _asset_problem(intake: Intake, asset: EditorialAsset) -> tuple[str, str] | UUID:
+    """The verified artifact ID, or the code and message of why the reference is unusable."""
+    if asset.artifact_ref is None:
+        return "intake.asset_missing", "No artifact reference"
+    ref = ASSET_REF.fullmatch(asset.artifact_ref)
+    if ref is None:
+        return "intake.asset_ref_invalid", "Expected artifact:<uuid>@sha256:<hex>"
+    artifact_id = UUID(ref["id"])
+    with intake.engine.connect() as conn:
+        row = conn.execute(select(artifact).where(artifact.c.id == artifact_id)).one_or_none()
+    if row is None or row.state != "PROMOTED" or row.storage_provider != intake.provider:
+        return "intake.asset_unregistered", "No promoted artifact with this ID"
+    if row.sha256 != ref["sha256"]:
+        return "intake.asset_identity_mismatch", "The artifact has another SHA-256"
+    try:
+        intake.store.verify(row.object_key, Measured(row.size_bytes, row.sha256))
+    except StorageUnavailableError as exc:
+        raise artifacts.api_error(exc) from None  # retry later; nothing is decided
+    except StorageError:
+        return "intake.asset_integrity_failed", "The stored bytes are missing or do not match"
+    return artifact_id
+
+
+def verify_assets(
+    intake: Intake, assets: Sequence[EditorialAsset]
+) -> tuple[list[dict[str, Any]], list[IntakeIssue], list[IntakeIssue]]:
+    verified: list[dict[str, Any]] = []
+    errors: list[IntakeIssue] = []
+    warnings: list[IntakeIssue] = []
+    seen: set[str] = set()
+    for index, asset in enumerate(assets):
+        path = f"package.assets[{index}]"
+        if asset.asset_id in seen:
+            errors.append(
+                _issue("intake.asset_duplicate", f"{path}.asset_id", "The asset ID is used twice")
+            )
+        seen.add(asset.asset_id)
+        if asset.artifact_ref is None and not asset.required:
+            continue
+        found = _asset_problem(intake, asset)
+        if isinstance(found, UUID):
+            sha256 = str(asset.artifact_ref).rpartition(":")[2]
+            verified.append(
+                {
+                    "asset_id": asset.asset_id,
+                    "artifact_id": str(found),
+                    "sha256": sha256,
+                    "required": asset.required,
+                }
+            )
+        elif asset.required:
+            errors.append(_issue(found[0], f"{path}.artifact_ref", found[1]))
+        else:
+            warnings.append(
+                _issue(
+                    "intake.optional_asset_omitted",
+                    f"{path}.artifact_ref",
+                    f"Left out ({found[0]}): {found[1]}",
+                )
+            )
+    return verified, errors, warnings
+
+
+# --- submission ------------------------------------------------------------------------------
+
+
+def _existing(conn: Connection, package_id: str, revision: str) -> Any:
+    return conn.execute(
+        select(intake_record).where(
+            intake_record.c.package_id == package_id,
+            intake_record.c.package_revision == revision,
+        )
+    ).one_or_none()
+
+
+def _repeat(conn: Connection, actor: audit.Actor, found: Any, content_sha256: str) -> Outcome:
+    """The same revision again: the first answer if nothing changed, otherwise a conflict."""
+    if found.content_sha256 != content_sha256:
+        return _rejection(
+            conn,
+            actor,
+            [
+                _issue(
+                    "intake.revision_conflict",
+                    "package.package_revision",
+                    "This revision was accepted with other content; a change needs a new revision",
+                )
+            ],
+            http_status=409,
+            package_id=found.package_id,
+            package_revision=found.package_revision,
+        )
+    audit.record(
+        conn,
+        actor=actor,
+        action="intake.replayed",
+        entity_type="intake_record",
+        entity_id=found.id,
+    )
+    return Outcome(200, _accepted(found, replayed=True))
+
+
+def _accepted(record: Any, *, replayed: bool) -> IntakeResultV1:
+    return IntakeResultV1(
+        schema_version=1,
+        status="ACCEPTED",
+        replayed=replayed,
+        package_id=record.package_id,
+        package_revision=record.package_revision,
+        decision_id=record.decision_id,
+        intake_id=str(record.id),
+        workflow_instance_id=str(record.workflow_instance_id),
+        errors=[],
+        warnings=[IntakeIssue.model_validate(w) for w in record.warnings],
+        **_present(correlation_id=record.correlation_id),
+    )
+
+
+def _lock(conn: Connection, key: str) -> None:
+    conn.execute(text("SELECT pg_advisory_xact_lock(hashtextextended(:k, 0))"), {"k": key})
+
+
+def submit(intake: Intake, body: bytes, *, actor: audit.Actor, credential_id: UUID) -> Outcome:
+    """Synchronous and safe to repeat: the caller retries until it has an answer."""
+    parsed = parse(body)
+    if isinstance(parsed, list):
+        with intake.engine.begin() as conn:
+            return _rejection(conn, actor, parsed)
+    request, content_sha256 = parsed
+    with bind_correlation(correlation_id=request.correlation_id):
+        return _submit(intake, request, content_sha256, actor, credential_id)
+
+
+def _submit(
+    intake: Intake,
+    request: IntakeRequestV1,
+    content_sha256: str,
+    actor: audit.Actor,
+    credential_id: UUID,
+) -> Outcome:
+    package, decision = request.package, request.decision_record
+    named: dict[str, Any] = {
+        "package_id": package.id,
+        "package_revision": package.package_revision,
+        "correlation_id": request.correlation_id,
+    }
+    with intake.engine.begin() as conn:
+        found = _existing(conn, package.id, package.package_revision)
+        if found is not None:
+            return _repeat(conn, actor, found, content_sha256)
+        if issues := check_binding(request):
+            return _rejection(conn, actor, issues, **named)
+
+    # Outside any transaction: hashing large assets must not hold locks.
+    verified, errors, warnings = verify_assets(intake, package.assets)
+
+    with intake.engine.begin() as conn:
+        _lock(conn, f"intake:package:{package.id}")
+        found = _existing(conn, package.id, package.package_revision)
+        if found is not None:  # a concurrent submission of this revision won
+            return _repeat(conn, actor, found, content_sha256)
+        if errors:
+            return _rejection(conn, actor, errors, warnings=warnings, **named)
+        _lock(conn, f"intake:decision:{decision.decision_id}")
+        used = conn.execute(
+            select(intake_record.c.id).where(intake_record.c.decision_id == decision.decision_id)
+        ).first()
+        if used is not None:
+            reused = _issue(
+                "intake.decision_reused",
+                "decision_record.decision_id",
+                "This decision already approved another package revision",
+            )
+            return _rejection(conn, actor, [reused], **named)
+        if intake.workflow_key is None:
+            raise UnavailableError(
+                "No production workflow is configured for intake", code="intake.not_configured"
+            )
+        earlier = conn.execute(
+            select(intake_record.c.package_revision)
+            .where(intake_record.c.package_id == package.id)
+            .order_by(intake_record.c.created_at)
+        ).scalars()
+        if revisions := list(earlier):
+            warnings.append(
+                _issue(
+                    "intake.earlier_revision_exists",
+                    "package.package_revision",
+                    f"Productions of revision {', '.join(revisions)} are left as they are",
+                )
+            )
+        intake_id = uuid.uuid4()
+        source = {
+            "source": "editorial-intake",
+            "intake_id": str(intake_id),
+            "package_id": package.id,
+            "package_revision": package.package_revision,
+            "decision_id": decision.decision_id,
+            "assets": verified,
+        }
+        try:
+            instance_id = create_instance(conn, intake.workflow_key, actor=actor, request=source)
+        except (NotFoundError, UnavailableError) as exc:
+            raise UnavailableError(
+                "The configured production workflow cannot start",
+                code="intake.not_configured",
+                details={"reason_code": exc.code},
+            ) from None
+        # The document as validated, including fields the engine does not read.
+        stored = request.model_dump(mode="json", exclude_unset=True)
+        conn.execute(
+            insert(intake_record).values(
+                id=intake_id,
+                package_id=package.id,
+                package_revision=package.package_revision,
+                content_sha256=content_sha256,
+                package=stored["package"],
+                decision_record=stored["decision_record"],
+                decision_id=decision.decision_id,
+                assets=verified,
+                warnings=[w.model_dump() for w in warnings],
+                submitter_credential_id=credential_id,
+                correlation_id=request.correlation_id,
+                workflow_instance_id=instance_id,
+            )
+        )
+        audit.record(
+            conn,
+            actor=actor,
+            action="intake.accepted",
+            entity_type="intake_record",
+            entity_id=intake_id,
+            after={
+                "package_id": package.id,
+                "package_revision": package.package_revision,
+                "decision_id": decision.decision_id,
+                "policy_version": decision.policy_version,
+                "content_sha256": content_sha256,
+                "workflow_instance_id": str(instance_id),
+            },
+        )
+        record = _existing(conn, package.id, package.package_revision)
+        return Outcome(201, _accepted(record, replayed=False))

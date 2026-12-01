@@ -1,0 +1,108 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/udienz/video-editorial/blob/main/schemas/production-handoff.schema.json",
+  "title": "Serah Terima Produksi",
+  "type": "object",
+  "required": [
+    "id",
+    "revision",
+    "status",
+    "title",
+    "deliverable_id",
+    "package_revision",
+    "assets",
+    "decision"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^PH-[A-Z0-9]+(-[A-Z0-9]+)*-[0-9]{3,}$"
+    },
+    "revision": {
+      "type": "string"
+    },
+    "status": {
+      "type": "string"
+    },
+    "title": {
+      "type": "string"
+    },
+    "package_revision": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+(\\.[0-9]+)?$"
+    },
+    "deliverable_id": {
+      "type": "string",
+      "pattern": "^DEL-"
+    },
+    "topic_id": {
+      "type": "string",
+      "pattern": "^TOP-"
+    },
+    "concept_id": {
+      "type": "string",
+      "pattern": "^CON-"
+    },
+    "treatment_id": {
+      "type": "string",
+      "pattern": "^TRT-"
+    },
+    "assets": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "asset_id",
+          "required"
+        ],
+        "properties": {
+          "asset_id": {
+            "type": "string"
+          },
+          "artifact_ref": {
+            "type": "string"
+          },
+          "provenance": {
+            "type": "string"
+          },
+          "rights": {
+            "type": "string"
+          },
+          "required": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "decision": {
+      "type": "object",
+      "required": [
+        "outcome"
+      ],
+      "properties": {
+        "outcome": {
+          "enum": [
+            "AUTO_ACCEPT",
+            "HOLD",
+            "REJECT",
+            "AUTHORIZED_OVERRIDE"
+          ]
+        },
+        "policy_version": {
+          "type": "string"
+        },
+        "decision_id": {
+          "type": "string"
+        },
+        "approver": {
+          "type": "string"
+        },
+        "rationale": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  "additionalProperties": true,
+  "description": "Struktur data paket handoff editorial beserta aset dan keputusan handoff."
+}

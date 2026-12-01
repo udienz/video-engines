@@ -1,9 +1,0 @@
-{
-  "schema_version": 1,
-  "workflow_key": "echo-demo",
-  "parameters": {
-    "message": "halo",
-    "repeat": 2,
-    "note": null
-  }
-}

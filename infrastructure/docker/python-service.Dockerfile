@@ -26,8 +26,11 @@ RUN test -n "${SERVICE_PACKAGE}" \
     && uv sync --locked --no-dev --no-editable --package "${SERVICE_PACKAGE}"
 
 FROM ${PYTHON_IMAGE}
+# Mount points of the artifact store and local scratch. A new named volume copies their owner.
 RUN useradd --system --uid 10001 --no-create-home --shell /usr/sbin/nologin ve \
-    && install -d -o ve /var/lib/video-engines/artifacts
+    && install -d -o ve /var/lib/video-engines/artifacts \
+        /var/lib/video-engines/artifacts/staging /var/lib/video-engines/artifacts/objects \
+        /var/lib/video-engines/scratch
 COPY --from=build /opt/venv /opt/venv
 ARG SERVICE_MODULE
 ENV PATH=/opt/venv/bin:${PATH} \

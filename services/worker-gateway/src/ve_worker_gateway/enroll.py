@@ -14,9 +14,7 @@ from __future__ import annotations
 
 import argparse
 import logging
-import os
 import sys
-import tempfile
 from pathlib import Path
 from uuid import UUID
 
@@ -28,8 +26,9 @@ from ve_persistence.db import make_engine
 from ve_shared.config import DatabaseSettings, load_settings
 from ve_shared.errors import ConfigurationError
 from ve_shared.logging import configure_logging
+from ve_shared.tokens import hash_token, new_token, write_secret
 from ve_worker_gateway import SERVICE_NAME
-from ve_worker_gateway.auth import hash_token, new_token
+from ve_worker_gateway.auth import TOKEN_PREFIX
 
 log = logging.getLogger(SERVICE_NAME)
 SYSTEM = audit.Actor("system", "worker-gateway-enroll")
@@ -84,7 +83,7 @@ def enroll_worker(
         ),
         {"w": worker_id, "now": now},
     )
-    token = new_token()
+    token = new_token(TOKEN_PREFIX)
     conn.execute(
         text("INSERT INTO worker_credential (worker_id, token_sha256) VALUES (:w, :h)"),
         {"w": worker_id, "h": hash_token(token)},
@@ -122,22 +121,6 @@ def revoke_worker(conn: Connection, node_name: str, worker_name: str) -> int:
             after={"revoked": revoked},
         )
     return revoked
-
-
-def write_secret(path: Path, token: str, owner_uid: int | None = None) -> None:
-    """Write atomically with mode 0400, so a reader never sees a partial token."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".token-")
-    try:
-        with os.fdopen(fd, "w") as handle:
-            handle.write(token + "\n")
-        os.chmod(tmp, 0o400)
-        if owner_uid is not None:
-            os.chown(tmp, owner_uid, -1)
-        os.replace(tmp, path)
-    except BaseException:
-        Path(tmp).unlink(missing_ok=True)
-        raise
 
 
 def _parser() -> argparse.ArgumentParser:

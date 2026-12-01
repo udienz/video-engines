@@ -11,8 +11,20 @@ CONTRACTS = {
     "workflow-definition": (1,),
     "dispatch-message": (1,),
     "artifact-ref": (1,),
-    "production-request": (1,),
+    "intake-request": (1,),
+    "intake-result": (1,),
 }
+
+# The editorial schema intake accepts: an exact copy from udienz/video-editorial. Accepting a
+# newer one means copying it again and changing the pin here; a contract test compares both.
+EDITORIAL_HANDOFF_PATH = (
+    "schemas",
+    "external",
+    "video-editorial",
+    "production-handoff.schema.json",
+)
+EDITORIAL_HANDOFF_COMMIT = "e2fe97207aa6eb3bffc9cd7db86924754c74f4d1"
+EDITORIAL_HANDOFF_SHA256 = "f87255911eaf68f3bbc670dcfb2dc907175b9cd04b87f0ddcf4698c9046a0cb7"
 
 
 @cache
@@ -21,4 +33,12 @@ def load_schema(name: str, version: int) -> dict[str, Any]:
         raise KeyError(f"unknown contract {name} v{version}")
     text = files("ve_contracts").joinpath("schemas", f"{name}.v{version}.schema.json").read_text()
     schema: dict[str, Any] = json.loads(text)
+    return schema
+
+
+@cache
+def load_editorial_handoff_schema() -> dict[str, Any]:
+    schema: dict[str, Any] = json.loads(
+        files("ve_contracts").joinpath(*EDITORIAL_HANDOFF_PATH).read_text()
+    )
     return schema

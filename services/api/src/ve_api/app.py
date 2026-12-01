@@ -6,19 +6,32 @@ from fastapi import FastAPI
 
 from ve_api import SERVICE_NAME
 from ve_api.config import ApiSettings
+from ve_api.routes import router
+from ve_orchestrator.artifacts import StorageSettings, storage_check
+from ve_persistence.db import make_engine
 from ve_persistence.readiness import schema_check
+from ve_shared.config import load_settings
 from ve_shared.health import postgres_check
 from ve_shared.service import create_service_app
 
 
-def create_app(settings: ApiSettings) -> FastAPI:
+def create_app(settings: ApiSettings, storage: StorageSettings | None = None) -> FastAPI:
     timeout = settings.dependency_timeout_seconds
-    return create_service_app(
+    storage = storage or load_settings(StorageSettings)
+    store = storage.store()
+    app = create_service_app(
         service=SERVICE_NAME,
         version=version("ve-api"),
         checks=[
             postgres_check(settings.database_url.get_secret_value(), timeout),
             schema_check(settings.database_url.get_secret_value(), timeout),
+            storage_check(store),
         ],
         dependency_timeout_seconds=timeout,
     )
+    app.state.settings = settings
+    app.state.engine = make_engine(settings.database_url.get_secret_value())
+    app.state.store = store
+    app.state.storage = storage
+    app.include_router(router)
+    return app

@@ -11,7 +11,6 @@ import pytest
 from alembic import command
 from sqlalchemy import Engine, func, select, text
 
-from ve_contracts.models import ProductionRequestV1
 from ve_orchestrator.definitions import authoring, projection
 from ve_orchestrator.errors import (
     ConflictError,
@@ -108,9 +107,7 @@ def publish(
 
 def start(engine: Engine, key: str = "demo") -> UUID:
     with engine.begin() as conn:
-        return create_instance(
-            conn, ProductionRequestV1(schema_version=1, workflow_key=key), actor=OWNER
-        )
+        return create_instance(conn, key, actor=OWNER)
 
 
 def count(engine: Engine, table: Any, *where: Any) -> int:

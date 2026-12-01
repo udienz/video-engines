@@ -7,6 +7,7 @@ required-version = ">=0.11,<0.12"
 
 [tool.uv.workspace]
 members = [
+    "packages/artifact-storage",
     "packages/contracts",
     "packages/persistence",
     "packages/shared",
@@ -16,6 +17,7 @@ members = [
     "services/orchestrator",
     "services/worker-gateway",
     "workers/dev",
+    "workers/media",
 ]
 
 [dependency-groups]
@@ -42,12 +44,13 @@ select = ["E", "F", "W", "I", "B", "UP", "S", "ASYNC", "RUF", "N", "SIM"]
 "**/migrations/versions/*.py" = ["E501"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["ve_contracts", "ve_persistence", "ve_shared", "ve_api", "ve_dispatch_agent", "ve_orchestrator", "ve_worker_gateway", "ve_worker", "ve_worker_dev"]
+known-first-party = ["ve_artifacts", "ve_contracts", "ve_persistence", "ve_shared", "ve_api", "ve_dispatch_agent", "ve_orchestrator", "ve_worker_gateway", "ve_worker", "ve_worker_dev", "ve_worker_media"]
 
 [tool.mypy]
 python_version = "3.13"
 strict = true
 files = [
+    "packages/artifact-storage/src",
     "packages/contracts/src",
     "packages/persistence/src",
     "packages/shared/src",
@@ -57,6 +60,7 @@ files = [
     "services/orchestrator/src",
     "services/worker-gateway/src",
     "workers/dev/src",
+    "workers/media/src",
     "scripts",
 ]
 plugins = ["pydantic.mypy"]

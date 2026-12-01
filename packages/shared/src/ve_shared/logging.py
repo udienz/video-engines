@@ -25,6 +25,7 @@ CORRELATION_KEYS = (
     "attempt_id",
     "worker_id",
     "artifact_id",
+    "correlation_id",  # a submitter's own ID for a run of its pipeline
 )
 
 REDACTED = "[REDACTED]"

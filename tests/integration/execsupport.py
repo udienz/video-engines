@@ -15,7 +15,6 @@ from uuid import UUID
 
 from sqlalchemy import Engine, insert, select, text
 
-from ve_contracts.models import ProductionRequestV1
 from ve_orchestrator.definitions import authoring
 from ve_orchestrator.execution import attempts
 from ve_orchestrator.execution.settings import ExecutionSettings
@@ -97,12 +96,7 @@ def publish(engine: Engine, key: str, definition: dict[str, Any]) -> UUID:
 
 def start_instance(engine: Engine, key: str, priority: int = 50) -> UUID:
     with engine.begin() as conn:
-        return create_instance(
-            conn,
-            ProductionRequestV1(schema_version=1, workflow_key=key),
-            actor=OWNER,
-            priority=priority,
-        )
+        return create_instance(conn, key, actor=OWNER, priority=priority)
 
 
 def task_ids(engine: Engine, instance_id: UUID) -> dict[str, UUID]:
