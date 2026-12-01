@@ -24,7 +24,7 @@ Belum ada: API HTTP pemilik (issue #62, bersama login), worker sungguhan (media,
 | Docker Engine dengan Compose v2 | Compose 2.17 atau lebih baru (butuh `--wait`) | PostgreSQL, Redis, image layanan |
 | GNU make | apa saja | perintah developer |
 
-Tidak ada secret sungguhan yang dibutuhkan. Semua nilai di `config/.env.example` adalah placeholder.
+Tidak ada secret yang perlu Anda ketik. `config/.env.example` hanya berisi port dan placeholder. Password dan token adalah berkas yang dibangkitkan `make secrets` (lihat [Secret](#secret)).
 
 ## Langkah pertama
 
@@ -32,6 +32,7 @@ Tidak ada secret sungguhan yang dibutuhkan. Semua nilai di `config/.env.example`
 make setup     # uv sync --locked --all-packages
 make check     # ruff, mypy strict, tes unit, pemeriksaan dokumentasi
 make env       # salin config/.env.example ke .env (sekali saja)
+make secrets   # bangkitkan password dan token sebagai berkas di ./secrets (make up juga memanggilnya)
 make up        # build image, jalankan semua layanan, tunggu sampai healthy
 ```
 
@@ -52,7 +53,7 @@ make down      # berhenti, volume database tetap ada
 `make up` menjalankan layanan sekali-jalan `migrate` yang menerapkan semua migrasi sebelum layanan lain dinyalakan. Di luar Compose:
 
 ```bash
-set -a; . ./.env; set +a
+set -a; . ./.env; . ./secrets/local.env; set +a
 make db-upgrade      # terapkan migrasi
 make db-check        # gagal bila schema.py berubah tanpa migrasi
 make db-revision MSG="tambah kolom x"   # bangkitkan migrasi baru, lalu review
@@ -65,7 +66,7 @@ Migrasi hanya maju (tanpa downgrade). Aturan menambah migrasi ada di [README pak
 Worker Gateway menerima worker yang membawa token bearer sendiri ([Worker Gateway](architecture/worker-gateway.md)). Daftarkan worker dan tulis tokennya ke berkas (mode 0400):
 
 ```bash
-set -a; . ./.env; set +a
+set -a; . ./.env; . ./secrets/local.env; set +a
 uv run python -m ve_worker_gateway.enroll enroll --node n1 --name w1 --token-file ./secrets/worker-w1.token
 uv run python -m ve_worker_gateway.enroll enroll ... --rotate    # token baru, yang lama dicabut
 uv run python -m ve_worker_gateway.enroll revoke --node n1 --name w1
@@ -73,9 +74,27 @@ uv run python -m ve_worker_gateway.enroll revoke --node n1 --name w1
 
 Perintah `enroll` aman diulang: kalau berkas sudah berisi token yang masih berlaku, tidak ada yang berubah. Hanya nama yang dicetak, tidak pernah tokennya. Database hanya menyimpan SHA-256 token.
 
+## Secret
+
+Setiap secret adalah satu berkas, bukan variabel lingkungan (keputusan di [MVP Secret Handling](decisions/mvp-secret-handling.md)). Compose memasang tiap berkas di `/run/secrets` hanya pada layanan yang memerlukannya: worker tidak menerima secret database atau Redis. Nilai tidak muncul di `docker inspect`.
+
+```bash
+make secrets                                   # development: ./secrets, berkas bisa dibaca semua user
+sudo make secrets SECRETS_DIR=/etc/video-engines/secrets SECRETS_MODE=   # host sungguhan
+make secrets SECRETS_ARGS="--nodes node-a,node-b"   # satu akun Redis per node
+make secrets SECRETS_ARGS="--rotate ve_node_token_dev-node"   # ganti satu secret
+make secrets SECRETS_ARGS="--external"         # sekali isi: OIDC, bot Telegram, token Cloudflare
+```
+
+Perintah ini idempoten: berkas yang sudah ada tidak pernah ditimpa kecuali disebut di `--rotate`. Yang tercetak hanya nama. Mode strict (tanpa `--dev`, butuh root) memberikan tiap berkas ke uid yang membacanya (10001 untuk layanan, 999 untuk berkas ACL Redis) dengan mode 0400; tes di `tests/integration/test_secrets_docker.py` membuktikan uid 10001 bisa membacanya dan uid lain tidak. Mengganti password database lewat `--rotate postgres_password` juga memerlukan `ALTER ROLE` di PostgreSQL.
+
+Yang dibangkitkan: `postgres_password`, `ve_database_url`, `redis_admin_password` (akun darurat, tidak dipasang di layanan mana pun), `ve_redis_url_orchestrator`, `ve_redis_url_<node>`, `ve_node_token_<node>`, dan `redis_acl` (hanya hash, tanpa password terang). Orchestrator boleh menerbitkan ke semua antrean; agent satu node hanya boleh menyentuh antrean node itu. Token worker diterbitkan oleh `enroll` (lihat [Workers](#workers)). Di development, `secrets/local.env` berisi URL untuk menjalankan layanan dan tes di luar Compose.
+
+Layanan membaca secret dari `VE_SECRETS_DIR` (satu atau beberapa direktori, dipisah `:`): berkas bernama sama dengan variabelnya dalam huruf kecil, misalnya `ve_database_url`. Variabel lingkungan tetap menang, jadi `.env` biasa tetap bisa dipakai.
+
 ## Worker dev dan smoke test
 
-`make up` menjalankan satu node (`dev-node`) dengan dispatch agent dan worker echo. Worker berada di jaringan `workers` dan `node` saja: ia tidak bisa menjangkau PostgreSQL atau Redis, dan tidak memegang kredensial keduanya. Tokennya dibuat otomatis oleh layanan `enroll-worker` dan disimpan di volume `dev-secrets`. Token node dev ada di `.env` (`VE_DEV_NODE_TOKEN`).
+`make up` menjalankan satu node (`dev-node`) dengan dispatch agent dan worker echo. Worker berada di jaringan `workers` dan `node` saja: ia tidak bisa menjangkau PostgreSQL atau Redis, dan tidak memegang kredensial keduanya. Tokennya dibuat otomatis oleh layanan `enroll-worker` dan disimpan di volume `dev-secrets`. Token node dev adalah berkas secret yang hanya dipasang di agent dan worker node itu.
 
 ```bash
 make up
@@ -112,7 +131,7 @@ Tes integrasi butuh PostgreSQL dan Redis sungguhan. Paling mudah memakai Compose
 
 ```bash
 make up
-set -a; . ./.env; set +a
+set -a; . ./.env; . ./secrets/local.env; set +a
 make test-integration
 ```
 
@@ -121,7 +140,7 @@ Tes database membuat dan menghapus database sendiri, jadi role di `VE_TEST_DATAB
 ## Menjalankan satu layanan tanpa Docker
 
 ```bash
-set -a; . ./.env; set +a
+set -a; . ./.env; . ./secrets/local.env; set +a
 uv run python -m ve_api            # atau ve_orchestrator, ve_worker_gateway
 ```
 

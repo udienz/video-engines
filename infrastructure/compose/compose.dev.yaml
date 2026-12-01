@@ -1,6 +1,9 @@
-# Development topology (Milestone 1). Run from the repository root:
-#   make env   # creates .env from config/.env.example
+# Development topology. Run from the repository root:
+#   make env       # creates .env from config/.env.example
+#   make secrets   # generates the secret files (make up does this for you)
 #   make up
+# Secrets are files mounted at /run/secrets, each only in the services that need it
+# (docs/decisions/mvp-secret-handling.md). No password is set through the environment.
 # Ports are bound to 127.0.0.1 only. Nothing here is a production deployment.
 # The one-shot `migrate` service applies database migrations before the
 # services start; they report not ready while the schema is behind.
@@ -29,7 +32,7 @@ x-service-env: &service-env
   VE_ENVIRONMENT: dev
   VE_LOG_LEVEL: ${VE_LOG_LEVEL:-INFO}
   VE_LOG_FORMAT: json
-  VE_DATABASE_URL: postgresql://video_engines:${VE_DEV_POSTGRES_PASSWORD:?run make env first}@postgres:5432/video_engines
+  VE_SECRETS_DIR: /run/secrets
 
 services:
   postgres:
@@ -38,11 +41,13 @@ services:
     environment:
       POSTGRES_DB: video_engines
       POSTGRES_USER: video_engines
-      POSTGRES_PASSWORD: ${VE_DEV_POSTGRES_PASSWORD:?run make env first}
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
     ports:
       - "127.0.0.1:${VE_DEV_POSTGRES_PORT:-55432}:5432"
     volumes:
       - postgres-data:/var/lib/postgresql/data
+    secrets:
+      - postgres_password
     networks: [control]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U video_engines -d video_engines"]
@@ -51,15 +56,21 @@ services:
       retries: 20
 
   redis:
-    # Broker for Dramatiq dispatch signals. Internal only; persistence and ACLs
-    # are deferred (docs/decisions/mvp-job-queue.md).
+    # Broker for Dramatiq dispatch signals. One account for the Orchestrator and one per node,
+    # each limited to its own queue (docs/decisions/mvp-worker-transport-and-credentials.md).
     image: redis:7.4.12-bookworm
     restart: unless-stopped
+    command: [redis-server, --aclfile, /run/secrets/redis_acl]
+    secrets:
+      - redis_acl
+      - redis_admin_password
     ports:
       - "127.0.0.1:${VE_DEV_REDIS_PORT:-56379}:6379"
     networks: [control]
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test:
+        - CMD-SHELL
+        - redis-cli --user admin --pass "$$(cat /run/secrets/redis_admin_password)" --no-auth-warning ping | grep -q PONG
       interval: 5s
       timeout: 3s
       retries: 20
@@ -76,6 +87,8 @@ services:
     restart: "no"
     environment:
       <<: *service-env
+    secrets:
+      - ve_database_url
     networks: [control]
     depends_on:
       postgres:
@@ -93,6 +106,8 @@ services:
     environment:
       <<: *service-env
       VE_HTTP_PORT: "8000"
+    secrets:
+      - ve_database_url
     ports:
       - "127.0.0.1:${VE_DEV_API_PORT:-8000}:8000"
     depends_on:
@@ -111,7 +126,10 @@ services:
     environment:
       <<: *service-env
       VE_HTTP_PORT: "8200"
-      VE_REDIS_URL: redis://redis:6379/0
+    secrets:
+      - ve_database_url
+      - source: ve_redis_url_orchestrator
+        target: ve_redis_url
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -131,6 +149,8 @@ services:
     environment:
       <<: *service-env
       VE_HTTP_PORT: "8100"
+    secrets:
+      - ve_database_url
     ports:
       - "127.0.0.1:${VE_DEV_GATEWAY_PORT:-8100}:8100"
     depends_on:
@@ -158,14 +178,16 @@ services:
       - --name
       - dev-worker
       - --token-file
-      - /secrets/worker-dev.token
+      - /worker-token/ve_worker_token
       - --owner-uid
       - "10001"
     restart: "no"
     environment:
       <<: *service-env
+    secrets:
+      - ve_database_url
     volumes:
-      - dev-secrets:/secrets
+      - dev-worker-token:/worker-token
     networks: [control]
     depends_on:
       migrate:
@@ -186,10 +208,14 @@ services:
       VE_ENVIRONMENT: dev
       VE_LOG_LEVEL: ${VE_LOG_LEVEL:-INFO}
       VE_LOG_FORMAT: json
+      VE_SECRETS_DIR: /run/secrets
       VE_HTTP_PORT: "8300"
-      VE_REDIS_URL: redis://redis:6379/0
       VE_QUEUE: ve.dispatch.dev-node
-      VE_NODE_TOKEN: ${VE_DEV_NODE_TOKEN:?run make env first}
+    secrets:
+      - source: ve_redis_url_dev-node
+        target: ve_redis_url
+      - source: ve_node_token_dev-node
+        target: ve_node_token
     depends_on:
       redis:
         condition: service_healthy
@@ -204,18 +230,17 @@ services:
         SERVICE_MODULE: ve_worker_dev
     image: video-engines/worker-dev:dev
     restart: unless-stopped
-    command:
-      - sh
-      - -c
-      - 'VE_WORKER_TOKEN="$$(cat /secrets/worker-dev.token)" exec python -m ve_worker_dev'
     environment:
       VE_LOG_LEVEL: ${VE_LOG_LEVEL:-INFO}
+      VE_SECRETS_DIR: /run/secrets:/run/worker-token
       VE_GATEWAY_URL: http://worker-gateway:8100
       VE_AGENT_URL: http://dispatch-agent:8300
-      VE_NODE_TOKEN: ${VE_DEV_NODE_TOKEN:?run make env first}
       VE_HEALTH_FILE: /tmp/worker-alive
+    secrets:
+      - source: ve_node_token_dev-node
+        target: ve_node_token
     volumes:
-      - dev-secrets:/secrets:ro
+      - dev-worker-token:/run/worker-token:ro
       - dev-artifacts:/var/lib/video-engines/artifacts
     networks: [workers, node]
     healthcheck:
@@ -247,5 +272,22 @@ networks:
 
 volumes:
   postgres-data: {}
-  dev-secrets: {}
+  # The dev worker's own token, written by enroll-worker. Only that worker reads it.
+  dev-worker-token: {}
   dev-artifacts: {}
+
+secrets:
+  postgres_password:
+    file: ${VE_DEV_SECRETS_DIR:-../../secrets}/postgres_password
+  ve_database_url:
+    file: ${VE_DEV_SECRETS_DIR:-../../secrets}/ve_database_url
+  redis_acl:
+    file: ${VE_DEV_SECRETS_DIR:-../../secrets}/redis_acl
+  redis_admin_password:
+    file: ${VE_DEV_SECRETS_DIR:-../../secrets}/redis_admin_password
+  ve_redis_url_orchestrator:
+    file: ${VE_DEV_SECRETS_DIR:-../../secrets}/ve_redis_url_orchestrator
+  ve_redis_url_dev-node:
+    file: ${VE_DEV_SECRETS_DIR:-../../secrets}/ve_redis_url_dev-node
+  ve_node_token_dev-node:
+    file: ${VE_DEV_SECRETS_DIR:-../../secrets}/ve_node_token_dev-node

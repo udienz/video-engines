@@ -2,10 +2,14 @@
 
 UV ?= uv
 SMOKE_TIMEOUT ?= 90
+SECRETS_DIR ?= secrets
+# --dev makes the files readable without root. For a real host: sudo make secrets SECRETS_MODE=
+SECRETS_MODE ?= --dev
+export VE_DEV_SECRETS_DIR := $(abspath $(SECRETS_DIR))
 COMPOSE := docker compose --env-file .env -f infrastructure/compose/compose.dev.yaml
 
 .DEFAULT_GOAL := help
-.PHONY: help setup lint format typecheck test test-integration docs-check check db-upgrade db-check db-current db-revision env compose-config up smoke down logs ps
+.PHONY: help setup lint format typecheck test test-integration docs-check check db-upgrade db-check db-current db-revision env compose-config secrets up smoke down logs ps
 
 help: ## List commands
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-18s %s\n", $$1, $$2}'
@@ -51,13 +55,16 @@ db-revision: ## Autogenerate a migration: make db-revision MSG="add x"
 env: ## Create .env from config/.env.example if missing
 	@test -f .env || (cp config/.env.example .env && echo "Created .env from config/.env.example")
 
-compose-config: env ## Validate the Compose file
+secrets: ## Generate the internal secret files (idempotent; never overwrites)
+	python3 scripts/make_secrets.py --dir $(SECRETS_DIR) $(SECRETS_MODE) $(SECRETS_ARGS)
+
+compose-config: env secrets ## Validate the Compose file
 	$(COMPOSE) config --quiet
 
 smoke: ## Run one echo task through the running dev topology (make up first)
 	$(COMPOSE) exec -T orchestrator python -m ve_orchestrator.smoke --timeout $(SMOKE_TIMEOUT)
 
-up: env ## Build and start the dev topology, wait until healthy
+up: env secrets ## Build and start the dev topology, wait until healthy
 	$(COMPOSE) up --detach --build --wait
 
 down: ## Stop the dev topology (keeps the database volume)

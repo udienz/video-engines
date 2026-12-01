@@ -24,3 +24,6 @@ node_modules/
 
 # Local Redis dump
 dump.rdb
+
+# Generated secrets (make secrets)
+/secrets/

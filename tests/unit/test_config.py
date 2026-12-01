@@ -1,10 +1,13 @@
 from __future__ import annotations
 
+import os
+from pathlib import Path
+
 import pytest
 
 from ve_api.config import ApiSettings
 from ve_orchestrator.config import OrchestratorSettings
-from ve_shared.config import load_settings
+from ve_shared.config import DatabaseSettings, load_settings
 from ve_shared.errors import ConfigurationError
 
 DB_URL = "postgresql://ve:s3cret-value@localhost:5432/ve"
@@ -13,8 +16,6 @@ REDIS_URL = "redis://localhost:6379/0"
 
 @pytest.fixture(autouse=True)
 def clean_env(monkeypatch: pytest.MonkeyPatch) -> None:
-    import os
-
     for key in list(os.environ):
         if key.startswith("VE_"):
             monkeypatch.delenv(key)
@@ -72,3 +73,47 @@ def test_placeholder_secret_rejected_in_prod(monkeypatch: pytest.MonkeyPatch) ->
 def test_placeholder_secret_allowed_in_dev(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("VE_DATABASE_URL", "postgresql://ve:change-me-dev-only@db/ve")
     assert load_settings(ApiSettings).environment == "dev"
+
+
+# --- secrets from files -------------------------------------------------------------------------
+
+
+def test_a_secret_is_read_from_a_file_in_the_secrets_directory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "ve_database_url").write_text("postgresql://u:from-file@db/x\n")
+    monkeypatch.setenv("VE_SECRETS_DIR", str(tmp_path))
+    monkeypatch.delenv("VE_DATABASE_URL", raising=False)
+    settings = load_settings(DatabaseSettings)
+    assert settings.database_url.get_secret_value() == "postgresql://u:from-file@db/x"
+
+
+def test_an_environment_variable_wins_over_a_secret_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "ve_database_url").write_text("postgresql://u:from-file@db/x")
+    monkeypatch.setenv("VE_SECRETS_DIR", str(tmp_path))
+    monkeypatch.setenv("VE_DATABASE_URL", "postgresql://u:from-env@db/x")
+    assert "from-env" in load_settings(DatabaseSettings).database_url.get_secret_value()
+
+
+def test_several_secret_directories_are_searched(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    first, second = tmp_path / "a", tmp_path / "b"
+    first.mkdir()
+    second.mkdir()
+    (second / "ve_database_url").write_text("postgresql://u:second@db/x")
+    monkeypatch.setenv("VE_SECRETS_DIR", f"{first}{os.pathsep}{second}")
+    monkeypatch.delenv("VE_DATABASE_URL", raising=False)
+    assert "second" in load_settings(DatabaseSettings).database_url.get_secret_value()
+
+
+def test_a_missing_secret_still_names_the_variable_not_the_value(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("VE_SECRETS_DIR", str(tmp_path))
+    monkeypatch.delenv("VE_DATABASE_URL", raising=False)
+    with pytest.raises(ConfigurationError) as caught:
+        load_settings(DatabaseSettings)
+    assert "VE_DATABASE_URL" in str(caught.value.details)

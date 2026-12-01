@@ -1,9 +1,15 @@
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 from pydantic import Field, SecretStr
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import (
+    BaseSettings,
+    PydanticBaseSettingsSource,
+    SecretsSettingsSource,
+    SettingsConfigDict,
+)
 
 
 class WorkerSettings(BaseSettings):
@@ -25,3 +31,19 @@ class WorkerSettings(BaseSettings):
     storage_provider: str = "dev-local"
     log_level: str = "INFO"
     health_file: Path | None = None  # touched while the worker is alive, for a container check
+
+    @classmethod
+    def settings_customise_sources(
+        cls,
+        settings_cls: type[BaseSettings],
+        init_settings: PydanticBaseSettingsSource,
+        env_settings: PydanticBaseSettingsSource,
+        dotenv_settings: PydanticBaseSettingsSource,
+        file_secret_settings: PydanticBaseSettingsSource,
+    ) -> tuple[PydanticBaseSettingsSource, ...]:
+        """Tokens come from files in VE_SECRETS_DIR (``ve_worker_token``, ``ve_node_token``)."""
+        sources = (init_settings, env_settings)
+        directories = [d for d in os.environ.get("VE_SECRETS_DIR", "").split(os.pathsep) if d]
+        if not directories:
+            return sources
+        return (*sources, SecretsSettingsSource(settings_cls, secrets_dir=directories))
