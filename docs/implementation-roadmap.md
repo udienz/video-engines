@@ -207,6 +207,10 @@ Yang dikerjakan (issue #33 sampai #38, #66 sampai #68):
 
 Temuan selama pengerjaan: tanpa `default_sni`, handshake ke alamat IP polos gagal karena klien tidak mengirim nama server dan pemetaan port Docker menyembunyikan alamat tujuan; dan `respond` di Caddy berjalan setelah `handle_path`, jadi `/api/metrics` lolos sampai urutan blok `handle` diperbaiki. Keduanya tertangkap oleh pengujian dan sekarang punya tes.
 
+Bukti CI: [run 46579500538](https://github.com/udienz/video-engines/actions/runs/46579500538) pada commit `6cb49da`, semua job sukses. Job `build images and boot dev topology` gagal sekali dengan galat buildkit sesaat (`error reading from server: EOF`, sebelum langkah pertama kami berjalan) dan lolos pada rerun tanpa perubahan. `lint, types, tests`: ruff, mypy, `docs-check`, migrasi `0001` sampai `0004` dari database kosong, dan tes integrasi, termasuk tes Docker untuk secret mode strict dan ingress Caddy. `build images and boot dev topology`: kedelapan layanan sehat, `make smoke` menghasilkan `SUCCEEDED`, worker tanpa secret database atau Redis, image media melaporkan `probe.no_device` dan `ffmpeg.software`, ingress menjawab dengan sertifikat root dan menolak tanpanya, dan `/metrics` ditolak di lima penulisan path.
+
+Bukti lokal (2026-12-01, sesi cloud, Docker): 511 tes lolos terhadap PostgreSQL 16 dan Redis 7, uji mutasi pada pemeriksaan keamanan Gateway, agent, SDK, dan Caddyfile, dan Compose dari volume kosong dengan semua layanan sehat.
+
 Belum termasuk: menjalankan probe iGPU di hardware pemilik (`make probe-igpu`); issue #36 tetap terbuka sampai hasilnya tercatat. Probe diuji dengan perangkat palsu dan probe yang gagal, dan jalur CPU dijalankan di dalam image. Jalur tunnel Cloudflare belum dijalankan karena butuh token; konfigurasinya valid dan image-nya terbangun.
 
 **Exit criteria:** worker dapat menjalankan task melalui gateway tanpa akses langsung ke PostgreSQL/Redis; duplicate dan stale execution aman.
