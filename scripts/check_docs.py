@@ -1,0 +1,182 @@
+"""Check repository Markdown for broken links, orphans, and archive leaks.
+
+Rules (see CLAUDE.md, "Documentation rules"):
+
+1. Every relative link in an active document resolves to an existing file or
+   directory, and every ``#anchor`` matches a heading in the target.
+2. No orphans: every active Markdown file is reachable by following links
+   from the entry points (README.md, CLAUDE.md, AGENTS.md). A link to a
+   directory counts as a link to its README.md.
+3. Archived documents live in docs/archive/. Active documents may link only to
+   docs/archive/README.md, never to an archived file, so agents do not follow
+   stale guidance. Every archived file is listed in docs/archive/README.md.
+
+Usage: python scripts/check_docs.py [repo_root]
+Exit code 1 when any rule is broken.
+"""
+
+from __future__ import annotations
+
+import re
+import sys
+from collections import Counter
+from dataclasses import dataclass, field
+from pathlib import Path
+
+ENTRY_POINTS = frozenset({"README.md", "CLAUDE.md", "AGENTS.md"})
+ARCHIVE_DIR = Path("docs/archive")
+ARCHIVE_INDEX = ARCHIVE_DIR / "README.md"
+SKIP_DIRS = frozenset(
+    {".git", ".venv", "node_modules", ".mypy_cache", ".pytest_cache", ".ruff_cache"}
+)
+
+_FENCE = re.compile(r"^\s*(```|~~~)")
+_INLINE_CODE = re.compile(r"`[^`]*`")
+_LINK = re.compile(r"(?<!!)\[[^\]]*\]\(\s*<?([^)\s>]+)>?(?:\s+\"[^\"]*\")?\s*\)")
+_HEADING = re.compile(r"^(#{1,6})\s+(.*?)\s*#*\s*$")
+_SCHEME = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.-]*:")
+
+
+@dataclass
+class Report:
+    errors: list[str] = field(default_factory=list)
+
+    def add(self, message: str) -> None:
+        self.errors.append(message)
+
+
+def github_slug(text: str) -> str:
+    """Approximate GitHub's heading anchor algorithm."""
+    text = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", text)
+    text = text.replace("`", "").replace("*", "").strip().lower()
+    text = "".join(ch for ch in text if ch.isalnum() or ch in " -_")
+    return text.replace(" ", "-")
+
+
+def heading_anchors(path: Path) -> set[str]:
+    anchors: set[str] = set()
+    seen: Counter[str] = Counter()
+    in_fence = False
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if _FENCE.match(line):
+            in_fence = not in_fence
+            continue
+        if in_fence:
+            continue
+        match = _HEADING.match(line)
+        if not match:
+            continue
+        slug = github_slug(match.group(2))
+        anchors.add(slug if seen[slug] == 0 else f"{slug}-{seen[slug]}")
+        seen[slug] += 1
+    return anchors
+
+
+def iter_links(path: Path) -> list[tuple[int, str]]:
+    links: list[tuple[int, str]] = []
+    in_fence = False
+    for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
+        if _FENCE.match(line):
+            in_fence = not in_fence
+            continue
+        if in_fence:
+            continue
+        for match in _LINK.finditer(_INLINE_CODE.sub("", line)):
+            links.append((number, match.group(1)))
+    return links
+
+
+def markdown_files(root: Path) -> list[Path]:
+    found: list[Path] = []
+    for path in sorted(root.rglob("*.md")):
+        relative = path.relative_to(root)
+        if any(part in SKIP_DIRS for part in relative.parts):
+            continue
+        found.append(relative)
+    return found
+
+
+def is_archived(relative: Path) -> bool:
+    return relative.is_relative_to(ARCHIVE_DIR) and relative != ARCHIVE_INDEX
+
+
+def reachable_from_entry_points(edges: dict[Path, set[Path]]) -> set[Path]:
+    queue = [Path(name) for name in sorted(ENTRY_POINTS) if Path(name) in edges]
+    seen = set(queue)
+    while queue:
+        for target in edges.get(queue.pop(), set()):
+            if target not in seen:
+                seen.add(target)
+                queue.append(target)
+    return seen
+
+
+def check(root: Path) -> Report:
+    report = Report()
+    files = markdown_files(root)
+    active = [f for f in files if not is_archived(f)]
+    archived = [f for f in files if is_archived(f)]
+    edges: dict[Path, set[Path]] = {f: set() for f in active}
+    anchor_cache: dict[Path, set[str]] = {}
+
+    for source in active:
+        for line, target in iter_links(root / source):
+            if _SCHEME.match(target):
+                continue
+            path_part, _, anchor = target.partition("#")
+            if path_part:
+                resolved = (root / source.parent / path_part).resolve()
+            else:
+                resolved = (root / source).resolve()
+            try:
+                relative = resolved.relative_to(root.resolve())
+            except ValueError:
+                report.add(f"{source}:{line}: link leaves the repository: {target}")
+                continue
+            if not resolved.exists():
+                report.add(f"{source}:{line}: broken link: {target}")
+                continue
+            if resolved.is_dir():
+                relative = relative / "README.md"
+                resolved = resolved / "README.md"
+            if is_archived(relative) and source != ARCHIVE_INDEX:
+                report.add(
+                    f"{source}:{line}: active document links to archived file {relative};"
+                    f" link {ARCHIVE_INDEX} instead"
+                )
+            if relative != source and relative.suffix == ".md":
+                edges[source].add(relative)
+            if anchor and resolved.suffix == ".md" and resolved.exists():
+                anchors = anchor_cache.setdefault(relative, heading_anchors(resolved))
+                if anchor.lower() not in anchors:
+                    report.add(f"{source}:{line}: missing anchor #{anchor} in {relative}")
+
+    reachable = reachable_from_entry_points(edges)
+    for doc in active:
+        if doc not in reachable:
+            report.add(
+                f"{doc}: orphan document (not reachable from {', '.join(sorted(ENTRY_POINTS))})"
+            )
+
+    archive_listed = edges.get(ARCHIVE_INDEX, set())
+    for doc in archived:
+        if doc not in archive_listed:
+            report.add(f"{doc}: archived document missing from {ARCHIVE_INDEX}")
+
+    return report
+
+
+def main(argv: list[str]) -> int:
+    root = Path(argv[1]) if len(argv) > 1 else Path(__file__).resolve().parent.parent
+    report = check(root)
+    for error in report.errors:
+        print(error)
+    if report.errors:
+        print(f"\n{len(report.errors)} documentation problem(s) found.")
+        return 1
+    print("Documentation check passed.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

@@ -4,7 +4,7 @@ Video Engines adalah platform operasional untuk mengelola siklus produksi video:
 
 Repositori ini **bukan renderer khusus YouTube Shorts**. Platform dirancang agar dapat menangani berbagai durasi, rasio aspek, format konten, mesin render, dan kanal distribusi. Durasi, resolusi, codec, rasio aspek, bahasa, dan tujuan distribusi ditentukan pada tingkat deliverable/job.
 
-> **Status repositori:** fondasi arsitektur dan rancangan implementasi sedang dibangun. Keberadaan dokumen atau folder belum berarti fitur tersebut sudah tersedia sebagai kode yang dapat dijalankan. Lihat [Status implementasi](docs/getting-started.md#status-implementasi-saat-ini).
+> **Status repositori:** fondasi arsitektur dan rancangan implementasi sedang dibangun. Keberadaan dokumen atau folder belum berarti fitur tersebut sudah tersedia sebagai kode yang dapat dijalankan. Lihat [Status implementasi](docs/getting-started.md#5-status-implementasi-saat-ini).
 
 ## Mulai membaca
 
@@ -35,15 +35,15 @@ Materi editorial tetap dimiliki repositori [udienz/video-editorial](https://gith
 
 | Folder | Tanggung jawab |
 |---|---|
-| `apps/` | Aplikasi yang digunakan manusia, terutama dashboard |
-| `services/` | API dan layanan Control Plane |
-| `workers/` | Komponen eksekusi yang dapat diganti atau ditambah |
-| `packages/` | Kontrak, skema, adaptor, dan pustaka bersama |
-| `infrastructure/` | Deployment, jaringan, monitoring, dan backup |
-| `config/` | Contoh konfigurasi aman dan skema; bukan tempat menyimpan rahasia |
-| `docs/` | Arsitektur, keputusan, workflow, panduan, dan runbook |
-| `tests/` | Pengujian unit, integrasi, kontrak, pemulihan, dan end-to-end |
-| `scripts/` | Utilitas pengembangan, validasi, migrasi, dan pemeliharaan |
+| [`apps/`](apps/) | Aplikasi yang digunakan manusia, terutama dashboard |
+| [`services/`](services/) | API dan layanan Control Plane |
+| [`workers/`](workers/) | Komponen eksekusi yang dapat diganti atau ditambah |
+| [`packages/`](packages/) | Kontrak, skema, adaptor, dan pustaka bersama |
+| [`infrastructure/`](infrastructure/) | Deployment, jaringan, monitoring, dan backup |
+| [`config/`](config/) | Contoh konfigurasi aman dan skema; bukan tempat menyimpan rahasia |
+| [`docs/`](docs/) | Arsitektur, keputusan, workflow, panduan, dan runbook |
+| [`tests/`](tests/) | Pengujian unit, integrasi, kontrak, pemulihan, dan end-to-end |
+| [`scripts/`](scripts/) | Utilitas pengembangan, validasi, migrasi, dan pemeliharaan |
 
 ## Prinsip arsitektur
 
@@ -77,7 +77,7 @@ Lihat [Implementation Roadmap](docs/implementation-roadmap.md) untuk status mile
 - [Decision records](docs/decisions/README.md) adalah sumber keputusan arsitektur MVP.
 - [Implementation Guide](IMPLEMENTATION_GUIDE.md) mengatur urutan dan disiplin implementasi.
 - [AGENTS.md](AGENTS.md) berisi aturan kerja agen coding.
-- [TODO.md](TODO.md) adalah daftar pekerjaan, bukan bukti bahwa fitur telah selesai.
+- [GitHub milestones](https://github.com/udienz/video-engines/milestones) dan [issues](https://github.com/udienz/video-engines/issues) adalah roadmap dan daftar pekerjaan. Issue yang tertutup bukan bukti; buktinya ada di [Implementation Roadmap](docs/implementation-roadmap.md).
 
 Jika dokumen bertentangan, ikuti hierarki sumber kebenaran di Implementation Guide dan laporkan konflik yang belum terselesaikan. Jangan mengubah keputusan yang sudah diterima secara diam-diam.
 

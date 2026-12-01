@@ -80,7 +80,7 @@ Rincian hubungan antarkomponen ada di [Arsitektur](architecture.md).
 
 ## 5. Status implementasi saat ini
 
-Per 1 Desember 2026, Milestone 1 (fondasi proyek) sedang dikerjakan. Yang sudah bisa dijalankan:
+Per 1 Desember 2026, Milestone 1 (fondasi proyek) sudah selesai dan di-merge. Yang sudah bisa dijalankan:
 
 - Workspace Python (uv) dengan tiga layanan kerangka: API, Orchestrator, dan Worker Gateway. Masing-masing hanya punya endpoint `/healthz` dan `/readyz`, logging terstruktur, dan validasi konfigurasi.
 - PostgreSQL dan Redis untuk pengembangan lewat Docker Compose.

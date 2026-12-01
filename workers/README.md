@@ -119,3 +119,10 @@ See [MVP Task Progress Reporting](../docs/decisions/mvp-task-progress-reporting.
 - Report terminal success/failure accurately so the Orchestrator can evaluate dependent tasks. A cancellation is not a successful predecessor outcome.
 
 See [MVP Task Dependency and Workflow](../docs/decisions/mvp-task-dependency-workflow.md).
+
+## Worker groups
+
+- [`ai/`](ai/)
+- [`media/`](media/)
+- [`quality/`](quality/)
+- [`publishing/`](publishing/)

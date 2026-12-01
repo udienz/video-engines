@@ -44,6 +44,7 @@ files = [
     "services/api/src",
     "services/orchestrator/src",
     "services/worker-gateway/src",
+    "scripts",
 ]
 plugins = ["pydantic.mypy"]
 

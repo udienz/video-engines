@@ -2,6 +2,12 @@
 
 Deployment and operations assets. Keep secrets external and document network exposure, backup, restore, and maintenance procedures.
 
+- [`compose/`](compose/): Docker Compose definitions.
+- [`backup/`](backup/): backup and restore approach.
+- [`monitoring/`](monitoring/): observability.
+- [`networking/`](networking/): ingress and network exposure.
+- `docker/`: image recipes for the Python services.
+
 ## Dashboard network exposure
 
 - Trusted LAN clients use the dashboard's internal address directly; restrict this route to an explicitly defined trusted subnet/VLAN using firewall rules.

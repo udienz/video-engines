@@ -1,3 +1,5 @@
+> **Diarsipkan 2026-12-01.** Semua butir di sini sudah diputuskan dan tercatat di `docs/decisions/mvp-workflow-lifecycle-and-operations.md` dan `docs/decisions/mvp-task-dependency-workflow.md`. Pelacakan tugas pindah ke GitHub milestones dan issues. Jangan dipakai sebagai panduan saat ini. Tautan di bawah tidak dipelihara.
+
 # TODO — Video Engines
 
 All workflow architecture and policy decisions tracked in this initial TODO have been decided and documented. Checked items are accepted decisions or completed specification work; implementation tasks remain governed by the repository roadmap and are not implied to be complete.

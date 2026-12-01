@@ -10,12 +10,22 @@ Dokumentasi untuk memahami, mengembangkan, dan mengoperasikan platform Video Eng
 4. [Input dan output](inputs-and-outputs.md) — data yang masuk, hasil proses, dan batas kontrak.
 5. [Arsitektur](architecture.md) — Control Plane, Execution Plane, antrean, database, storage, dan keamanan.
 
+## Mengembangkan dan melacak pekerjaan
+
+- [Lingkungan Developer](development.md) — menjalankan layanan, tes, dan Compose di komputer sendiri.
+- [Implementation Roadmap](implementation-roadmap.md) — status tiap milestone beserta buktinya.
+- [GitHub milestones](https://github.com/udienz/video-engines/milestones) dan [issues](https://github.com/udienz/video-engines/issues) — roadmap dan daftar tugas yang sedang berjalan.
+
 ## Referensi arsitektur yang lebih rinci
 
-- `architecture/`: desain sistem dan batas domain.
-- `decisions/`: keputusan MVP, proposal, dan keputusan yang digantikan.
-- `workflows/`: alur operasional.
-- `runbooks/`: prosedur deployment, pemeliharaan, insiden, backup, dan restore.
+- [`architecture/`](architecture/): desain sistem dan batas domain.
+- [`decisions/`](decisions/): keputusan MVP, proposal, dan keputusan yang digantikan.
+- [`workflows/`](workflows/): alur operasional.
+- [`runbooks/`](runbooks/): prosedur deployment, pemeliharaan, insiden, backup, dan restore.
+
+## Arsip
+
+Dokumen usang dipindahkan ke [`archive/`](archive/). Isinya bukan panduan saat ini dan tidak boleh dipakai agen AI untuk pekerjaan baru.
 
 ## Aturan membaca
 

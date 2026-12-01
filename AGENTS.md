@@ -57,5 +57,8 @@ Editorial source material belongs in `udienz/video-editorial`.
 - Do not mark a task, backup, restore, deployment, or test successful unless verified.
 - Keep proposals distinct from accepted decisions.
 
+## Principles, documentation, and tracking
+The core principles (clustered, scalable, auditable), the documentation rules (docs ship with the feature, no orphan documents, outdated documents go to `docs/archive/`, `make docs-check` must pass), and the work-tracking rules (GitHub milestones and issues) in [CLAUDE.md](CLAUDE.md) apply to every agent. Do not use `docs/archive/` as current guidance.
+
 ## Language
 Use the user's language, usually Indonesian, for explanations. Keep source identifiers, API fields, schema keys, and filenames stable and machine-readable.
