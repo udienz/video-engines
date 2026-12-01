@@ -2,6 +2,8 @@
 #   make env   # creates .env from config/.env.example
 #   make up
 # Ports are bound to 127.0.0.1 only. Nothing here is a production deployment.
+# The one-shot `migrate` service applies database migrations before the
+# services start; they report not ready while the schema is behind.
 # No dev worker yet: worker contracts and the dispatch agent arrive in Milestone 5
 # (docs/decisions/mvp-dispatch-agent.md).
 
@@ -61,6 +63,23 @@ services:
       timeout: 3s
       retries: 20
 
+  migrate:
+    build:
+      context: ../..
+      dockerfile: infrastructure/docker/python-service.Dockerfile
+      args:
+        SERVICE_PACKAGE: ve-api
+        SERVICE_MODULE: ve_api
+    image: video-engines/api:dev
+    command: ["python", "-m", "ve_persistence.migrate", "upgrade"]
+    restart: "no"
+    environment:
+      <<: *service-env
+    networks: [control]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
   api:
     <<: *python-service
     build:
@@ -76,8 +95,8 @@ services:
     ports:
       - "127.0.0.1:${VE_DEV_API_PORT:-8000}:8000"
     depends_on:
-      postgres:
-        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
 
   orchestrator:
     <<: *python-service
@@ -93,8 +112,8 @@ services:
       VE_HTTP_PORT: "8200"
       VE_REDIS_URL: redis://redis:6379/0
     depends_on:
-      postgres:
-        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
       redis:
         condition: service_healthy
 
@@ -113,8 +132,8 @@ services:
     ports:
       - "127.0.0.1:${VE_DEV_GATEWAY_PORT:-8100}:8100"
     depends_on:
-      postgres:
-        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
 
 networks:
   control: {}

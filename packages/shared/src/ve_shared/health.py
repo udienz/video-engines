@@ -18,6 +18,14 @@ import redis.asyncio as redis_asyncio
 CheckFn = Callable[[], Awaitable[None]]
 
 
+class DependencyCheckError(Exception):
+    """Raised by a check to report a specific, stable reason code."""
+
+    def __init__(self, reason_code: str) -> None:
+        super().__init__(reason_code)
+        self.reason_code = reason_code
+
+
 @dataclass(frozen=True)
 class DependencyCheck:
     name: str
@@ -42,6 +50,8 @@ async def _run_one(check: DependencyCheck, limit_seconds: float) -> CheckResult:
             await check.run()
     except TimeoutError:
         reason = "dependency.timeout"
+    except DependencyCheckError as exc:
+        reason = exc.reason_code
     except Exception as exc:  # any failure means "not ready"; details stay out of the response
         reason = "dependency.unavailable"
         error_type = type(exc).__name__

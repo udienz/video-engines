@@ -122,7 +122,11 @@ Kelompok worker integrasi distribusi/publikasi. Eksekusi publikasi hanya boleh d
 
 ### `packages/contracts/`
 
-Rumah bagi kontrak teknis berversi: API, event, task, artifact, dan intake. Kontrak menentukan bentuk data yang boleh dikirim antarkomponen dan membantu menjaga kompatibilitas.
+Rumah bagi kontrak teknis berversi: API, event, task, artifact, dan intake. Kontrak menentukan bentuk data yang boleh dikirim antarkomponen dan membantu menjaga kompatibilitas. Saat ini berisi definisi workflow, pesan dispatch, dan referensi artefak versi 1 (JSON Schema 2020-12 dan model Pydantic).
+
+### `packages/persistence/`
+
+Skema PostgreSQL, migrasi Alembic, dan pemeriksaan readiness skema. Dipakai API, Orchestrator, dan Worker Gateway; worker tidak memakainya. Rincian tabel ada di [Data Model](architecture/data-model.md).
 
 ### `packages/artifact-storage/`
 

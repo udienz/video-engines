@@ -24,16 +24,14 @@ LogFormat = Literal["json", "console"]
 Port = Annotated[int, Field(ge=1, le=65535)]
 
 
-class ServiceSettings(BaseSettings):
-    """Settings shared by every Video Engines service."""
+class CommonSettings(BaseSettings):
+    """Settings shared by every Video Engines process (services and CLI tools)."""
 
     model_config = SettingsConfigDict(env_prefix=ENV_PREFIX, extra="ignore", frozen=True)
 
     environment: Environment = "dev"
     log_level: LogLevel = "INFO"
     log_format: LogFormat = "json"
-    http_host: str = "127.0.0.1"
-    http_port: Port
     dependency_timeout_seconds: float = Field(default=2.0, gt=0, le=30)
 
     @model_validator(mode="after")
@@ -44,6 +42,13 @@ class ServiceSettings(BaseSettings):
             if isinstance(value, SecretStr) and PLACEHOLDER_MARKER in value.get_secret_value():
                 raise ValueError(f"{env_name(name)} still holds a placeholder value")
         return self
+
+
+class ServiceSettings(CommonSettings):
+    """Adds the HTTP listener for long-running services."""
+
+    http_host: str = "127.0.0.1"
+    http_port: Port
 
 
 def env_name(field_name: str) -> str:
@@ -58,7 +63,7 @@ def require_scheme(value: SecretStr, schemes: tuple[str, ...], field_name: str) 
     return value
 
 
-class DatabaseSettings(ServiceSettings):
+class DatabaseSettings(CommonSettings):
     """Adds the PostgreSQL connection (control-plane services only)."""
 
     database_url: SecretStr
@@ -69,7 +74,7 @@ class DatabaseSettings(ServiceSettings):
         return require_scheme(value, ("postgresql", "postgres"), "database_url")
 
 
-class RedisSettings(ServiceSettings):
+class RedisSettings(CommonSettings):
     """Adds the Redis broker connection (dispatching services only)."""
 
     redis_url: SecretStr
@@ -80,7 +85,7 @@ class RedisSettings(ServiceSettings):
         return require_scheme(value, ("redis", "rediss"), "redis_url")
 
 
-def load_settings[T: ServiceSettings](settings_cls: type[T], **overrides: Any) -> T:
+def load_settings[T: CommonSettings](settings_cls: type[T], **overrides: Any) -> T:
     """Build settings from the environment or raise ConfigurationError."""
     try:
         return settings_cls(**overrides)

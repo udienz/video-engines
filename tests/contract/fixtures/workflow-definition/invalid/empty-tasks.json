@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "name": "explainer-video",
+  "description": "Narration rendered over slides.",
+  "tasks": [],
+  "edges": [
+    {
+      "id": "tts-to-render",
+      "from": "tts",
+      "to": "render",
+      "artifacts": [
+        {
+          "name": "narration",
+          "artifact_type": "audio.narration",
+          "contract_version": 1
+        }
+      ]
+    }
+  ]
+}

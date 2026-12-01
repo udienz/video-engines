@@ -4,7 +4,7 @@ UV ?= uv
 COMPOSE := docker compose --env-file .env -f infrastructure/compose/compose.dev.yaml
 
 .DEFAULT_GOAL := help
-.PHONY: help setup lint format typecheck test test-integration docs-check check env compose-config up down logs ps
+.PHONY: help setup lint format typecheck test test-integration docs-check check db-upgrade db-check db-current db-revision env compose-config up down logs ps
 
 help: ## List commands
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-18s %s\n", $$1, $$2}'
@@ -33,6 +33,19 @@ docs-check: ## Broken links, missing anchors, orphan documents, links into docs/
 	$(UV) run --locked python scripts/check_docs.py
 
 check: lint typecheck test docs-check ## lint + typecheck + unit tests + docs check
+
+db-upgrade: ## Apply all database migrations (needs VE_DATABASE_URL)
+	$(UV) run --locked python -m ve_persistence.migrate upgrade
+
+db-check: ## Fail if schema.py has changes without a migration (needs VE_DATABASE_URL)
+	$(UV) run --locked python -m ve_persistence.migrate check
+
+db-current: ## Show the migration revision applied to the database
+	$(UV) run --locked python -m ve_persistence.migrate current
+
+db-revision: ## Autogenerate a migration: make db-revision MSG="add x"
+	@test -n "$(MSG)" || (echo 'usage: make db-revision MSG="describe the change"' && exit 2)
+	$(UV) run --locked python -m ve_persistence.migrate revision -m "$(MSG)"
 
 env: ## Create .env from config/.env.example if missing
 	@test -f .env || (cp config/.env.example .env && echo "Created .env from config/.env.example")

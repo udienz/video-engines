@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "name": "echo-demo",
+  "tasks": [
+    {
+      "id": "echo",
+      "task_type": "test.echo",
+      "task_class": "echo",
+      "requires": {
+        "capabilities": [
+          "test.echo"
+        ]
+      }
+    }
+  ]
+}

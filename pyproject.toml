@@ -7,6 +7,8 @@ required-version = ">=0.11,<0.12"
 
 [tool.uv.workspace]
 members = [
+    "packages/contracts",
+    "packages/persistence",
     "packages/shared",
     "services/api",
     "services/orchestrator",
@@ -16,6 +18,7 @@ members = [
 [dependency-groups]
 dev = [
     "httpx>=0.28",
+    "jsonschema>=4.23",
     "mypy>=1.15",
     "pytest>=8.3",
     "pytest-asyncio>=0.25",
@@ -31,15 +34,19 @@ extend-exclude = [".venv"]
 select = ["E", "F", "W", "I", "B", "UP", "S", "ASYNC", "RUF", "N", "SIM"]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["S101", "S105", "S106"]
+"tests/**" = ["S101", "S105", "S106", "S608", "E501"]
+# Alembic autogenerate output and SQL trigger bodies.
+"**/migrations/versions/*.py" = ["E501"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["ve_shared", "ve_api", "ve_orchestrator", "ve_worker_gateway"]
+known-first-party = ["ve_contracts", "ve_persistence", "ve_shared", "ve_api", "ve_orchestrator", "ve_worker_gateway"]
 
 [tool.mypy]
 python_version = "3.13"
 strict = true
 files = [
+    "packages/contracts/src",
+    "packages/persistence/src",
     "packages/shared/src",
     "services/api/src",
     "services/orchestrator/src",

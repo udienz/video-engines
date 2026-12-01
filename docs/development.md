@@ -5,10 +5,11 @@ Panduan menjalankan fondasi Milestone 1 di komputer sendiri. Semua perintah di s
 ## Yang sudah ada
 
 - Tiga layanan Python: API (port 8000), Worker Gateway (8100), dan Orchestrator (8200, tidak dipublikasikan ke host).
+- Skema PostgreSQL dengan migrasi Alembic (`packages/persistence`) dan kontrak berversi (`packages/contracts`).
 - Setiap layanan baru punya `/healthz` dan `/readyz`, logging JSON dengan correlation ID, format galat yang stabil, dan validasi konfigurasi saat start. Belum ada logika domain.
 - PostgreSQL 16 dan Redis 7.4 lewat Docker Compose.
 
-Belum ada: skema database (Milestone 2), worker dan dispatch agent (Milestone 5), dashboard (Milestone 7).
+Belum ada: logika workflow (Milestone 3), state machine dan dispatch (Milestone 4), worker dan dispatch agent (Milestone 5), dashboard (Milestone 7).
 
 ## Prasyarat
 
@@ -40,7 +41,20 @@ make logs
 make down      # berhenti, volume database tetap ada
 ```
 
-`/healthz` hanya menjawab bahwa proses hidup. `/readyz` memeriksa dependensi (PostgreSQL untuk API dan Gateway, PostgreSQL dan Redis untuk Orchestrator) dengan batas waktu `VE_DEPENDENCY_TIMEOUT_SECONDS`, lalu mengembalikan 503 bila ada yang gagal. Isi respons hanya memuat kode alasan dan nama kelas galat, bukan pesan galat mentah.
+`/healthz` hanya menjawab bahwa proses hidup. `/readyz` memeriksa dependensi (PostgreSQL dan versi skema untuk ketiga layanan, ditambah Redis untuk Orchestrator) dengan batas waktu `VE_DEPENDENCY_TIMEOUT_SECONDS`, lalu mengembalikan 503 bila ada yang gagal. Isi respons hanya memuat kode alasan dan nama kelas galat, bukan pesan galat mentah.
+
+## Database dan migrasi
+
+`make up` menjalankan layanan sekali-jalan `migrate` yang menerapkan semua migrasi sebelum layanan lain dinyalakan. Di luar Compose:
+
+```bash
+set -a; . ./.env; set +a
+make db-upgrade      # terapkan migrasi
+make db-check        # gagal bila schema.py berubah tanpa migrasi
+make db-revision MSG="tambah kolom x"   # bangkitkan migrasi baru, lalu review
+```
+
+Migrasi hanya maju (tanpa downgrade). Aturan menambah migrasi ada di [README paket persistence](../packages/persistence/README.md), dan desain tabel di [Data Model](architecture/data-model.md).
 
 ## Pemeriksaan dokumentasi
 
@@ -60,7 +74,7 @@ set -a; . ./.env; set +a
 make test-integration
 ```
 
-Tanpa `VE_TEST_DATABASE_URL` dan `VE_TEST_REDIS_URL`, tes integrasi dilewati. CI memasang `VE_REQUIRE_INTEGRATION=1` sehingga variabel yang hilang membuat tes gagal, bukan dilewati diam-diam.
+Tes database membuat dan menghapus database sendiri, jadi role di `VE_TEST_DATABASE_URL` harus boleh `CREATE DATABASE`. Tanpa `VE_TEST_DATABASE_URL` dan `VE_TEST_REDIS_URL`, tes integrasi dilewati. CI memasang `VE_REQUIRE_INTEGRATION=1` sehingga variabel yang hilang membuat tes gagal, bukan dilewati diam-diam.
 
 ## Menjalankan satu layanan tanpa Docker
 
@@ -90,10 +104,13 @@ Layanan membaca variabel berawalan `VE_`. Tanpa konfigurasi wajib, proses berhen
 pyproject.toml              root workspace uv, konfigurasi ruff, mypy, pytest
 uv.lock                     lockfile, selalu di-commit
 packages/shared/            ve_shared: config, logging, errors, health, service (app factory)
+packages/contracts/         ve_contracts: JSON Schema, model Pydantic, JSON kanonis dan SHA-256
+packages/persistence/       ve_persistence: skema tabel, migrasi, readiness skema
 services/api/               ve_api
 services/orchestrator/      ve_orchestrator
 services/worker-gateway/    ve_worker_gateway
 tests/unit/                 tes tanpa layanan luar
+tests/contract/             fixture kontrak: JSON Schema dan Pydantic harus sepakat
 tests/integration/          tes dengan PostgreSQL dan Redis sungguhan (marker integration)
 infrastructure/docker/      satu Dockerfile untuk semua layanan Python
 infrastructure/compose/     compose.dev.yaml
