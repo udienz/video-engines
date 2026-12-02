@@ -159,6 +159,9 @@ services:
       - ve_credential_key
       - source: ve_redis_url_orchestrator
         target: ve_redis_url
+    volumes:
+      # The publisher reads the approved video to upload it; it never writes the store.
+      - dev-artifacts-objects:/var/lib/video-engines/artifacts/objects:ro
     depends_on:
       migrate:
         condition: service_completed_successfully

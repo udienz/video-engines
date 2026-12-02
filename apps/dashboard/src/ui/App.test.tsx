@@ -366,6 +366,104 @@ describe("destinations in a review", () => {
   });
 });
 
+describe("uploads", () => {
+  const publication = {
+    id: "6".repeat(36),
+    destination: "youtube-science",
+    approval_id: 1,
+    created_by: "owner",
+    created_at: NOW,
+  };
+
+  it("shows how far an upload got, and retries a failed one with a reason", async () => {
+    replies["GET /api/v1/owner/reviews"] = {
+      items: [
+        {
+          ...review,
+          publications: [
+            { ...publication, upload_state: "FAILED", error_code: "publish.upload_interrupted" },
+          ],
+        },
+      ],
+      next: null,
+    };
+    replies[`POST /api/v1/owner/publications/${publication.id}/retry`] = new Response(null, {
+      status: 204,
+    });
+    window.location.hash = "#/qc";
+    render(<App />);
+
+    expect(await screen.findByText(/Upload terputus; periksa kanal/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Ulangi upload youtube-science" }));
+    fireEvent.change(screen.getByLabelText("Alasan untuk ulangi upload youtube-science"), {
+      target: { value: "channel checked, no copy" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Konfirmasi ulangi upload" }));
+
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    expect(writes()[0]).toMatchObject({
+      method: "POST",
+      path: `/api/v1/owner/publications/${publication.id}/retry`,
+      body: { reason: "channel checked, no copy" },
+      csrf: "t-1",
+    });
+  });
+
+  it("links the uploaded video and says when no adapter picked the handoff up", async () => {
+    replies["GET /api/v1/owner/reviews"] = {
+      items: [
+        {
+          ...review,
+          publications: [
+            {
+              ...publication,
+              upload_state: "PUBLISHED",
+              remote_url: "https://www.youtube.com/watch?v=abc",
+            },
+            { ...publication, id: "7".repeat(36), destination: "tiktok-science" },
+          ],
+        },
+      ],
+      next: null,
+    };
+    window.location.hash = "#/qc";
+    render(<App />);
+
+    const link = await screen.findByRole("link", { name: /Buka video/ });
+    expect(link.getAttribute("href")).toBe("https://www.youtube.com/watch?v=abc");
+    expect(screen.getByText("Belum ada adapter yang mengunggahnya.")).toBeTruthy();
+  });
+
+  it("starts the Google login for a YouTube destination and reports the outcome", async () => {
+    replies["GET /api/v1/owner/destinations"] = [knownDestination("youtube-science", "science", "credential_missing")];
+    replies["GET /api/v1/owner/settings"] = {
+      intake_workflow_key: null,
+      storage_provider: "filesystem",
+      max_artifact_bytes: 1000,
+      session_seconds: 28800,
+      heartbeat_interval_seconds: 10,
+      lease_seconds: 60,
+      max_executions: 3,
+      timeouts_seconds: {},
+    };
+    replies["POST /api/v1/owner/destinations/youtube-science/connect"] = {
+      authorization_url: "about:blank#login",
+    };
+    window.location.hash = "#/pengaturan/oauth-berhasil";
+    render(<App />);
+
+    expect(await screen.findByText(/Akun Google tersambung/)).toBeTruthy();
+    fireEvent.click(await screen.findByRole("button", { name: "Sambungkan youtube-science ke Google" }));
+
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    expect(writes()[0]).toMatchObject({
+      method: "POST",
+      path: "/api/v1/owner/destinations/youtube-science/connect",
+      csrf: "t-1",
+    });
+  });
+});
+
 describe("navigation and the owner", () => {
   const shell = (container: HTMLElement) => container.querySelector(".app") as HTMLElement;
 

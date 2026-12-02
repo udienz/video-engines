@@ -10,10 +10,11 @@ from fastapi import FastAPI
 from prometheus_client import CollectorRegistry
 
 from ve_orchestrator import SERVICE_NAME, app_settings
+from ve_orchestrator.artifacts import StorageSettings
 from ve_orchestrator.config import OrchestratorSettings
 from ve_orchestrator.execution.dispatch import DramatiqPublisher
 from ve_orchestrator.execution.settings import ExecutionSettings
-from ve_orchestrator.loop import run_scheduler
+from ve_orchestrator.loop import run_publisher, run_scheduler
 from ve_orchestrator.metrics import REGISTRY, StateCollector
 from ve_orchestrator.notifications import (
     NotificationSettings,
@@ -21,6 +22,7 @@ from ve_orchestrator.notifications import (
     resolved_settings,
     senders_from_settings,
 )
+from ve_orchestrator.publishing import Adapter, YouTubeAdapter
 from ve_orchestrator.vault import Vault
 from ve_persistence.db import make_engine
 from ve_persistence.readiness import schema_check
@@ -45,6 +47,8 @@ def create_app(settings: OrchestratorSettings) -> FastAPI:
             running = app_settings.execution(conn, execution)
         return senders_from_settings(current, http), current, running
 
+    adapters: dict[str, Adapter] = {"youtube": YouTubeAdapter(http)}
+    store = load_settings(StorageSettings).store()
     state = CollectorRegistry()
     state.register(StateCollector(engine))
 
@@ -58,10 +62,12 @@ def create_app(settings: OrchestratorSettings) -> FastAPI:
             if settings.scheduler_enabled
             else None
         )
+        uploads = asyncio.create_task(run_publisher(engine, vault, adapters, store, stop))
         try:
             yield
         finally:
             stop.set()
+            await uploads
             if scheduler is not None:
                 await scheduler
             for close in (http.close, publisher.close, engine.dispose):

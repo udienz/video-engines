@@ -64,7 +64,7 @@ Built in #127 (2026-12-02): the `publishing_destination` table, selection by pla
 
 A package that carries `target_platforms` (video-editorial `33d5803`) and `brand_id` is checked when its first task is about to be dispatched: if the destination for a platform and brand is missing, disabled, or has no credential, the task goes to HOLD with `destination.unresolved`, `destination.disabled`, `destination.credential_missing`, or `destination.brand_unknown`, a notification is written, and the owner retries it after fixing the destination. A package without `target_platforms`, or a production started by hand, is not held: the owner chooses the destination at approval.
 
-Not built: any platform adapter ([design and requirements](../architecture/publishing-adapters.md)) and the initial six destinations (we chose to add them by hand in the dashboard).
+The YouTube adapter is built and has been tested only against a fake transport ([details](../architecture/publishing-adapters.md)). Not built: the Instagram and TikTok adapters and the initial six destinations (we chose to add them by hand in the dashboard).
 
 ## Consequences
 

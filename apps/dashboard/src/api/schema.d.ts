@@ -253,6 +253,26 @@ export interface paths {
         patch: operations["change_destination_v1_owner_destinations__destination_id__patch"];
         trace?: never;
     };
+    "/v1/owner/destinations/{destination_id}/connect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Connect
+         * @description Start the platform login for one destination. The browser then follows the address.
+         */
+        post: operations["connect_v1_owner_destinations__destination_id__connect_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/owner/destinations/{destination_id}/credential": {
         parameters: {
             query?: never;
@@ -404,6 +424,26 @@ export interface paths {
         put?: never;
         /** Create Publication */
         post: operations["create_publication_v1_owner_publications_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/publications/{publication_id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Retry Upload
+         * @description Try a failed upload again. Check the channel first: it may hold a half-done video.
+         */
+        post: operations["retry_upload_v1_owner_publications__publication_id__retry_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -829,6 +869,11 @@ export interface components {
             /** Status */
             status: string;
         };
+        /** ConnectReply */
+        ConnectReply: {
+            /** Authorization Url */
+            authorization_url: string;
+        };
         /** CredentialIn */
         CredentialIn: {
             /**
@@ -935,7 +980,7 @@ export interface components {
              * Readiness
              * @enum {string}
              */
-            readiness: "ready" | "disabled" | "credential_missing";
+            readiness: "ready" | "disabled" | "credential_missing" | "credential_rejected";
         };
         /** Draft */
         Draft: {
@@ -1126,11 +1171,17 @@ export interface components {
             created_by: string;
             /** Destination */
             destination: string;
+            /** Error Code */
+            error_code?: string | null;
             /**
              * Id
              * Format: uuid
              */
             id: string;
+            /** Remote Url */
+            remote_url?: string | null;
+            /** Upload State */
+            upload_state?: ("UPLOADING" | "RETRY_WAIT" | "PUBLISHED" | "FAILED") | null;
         };
         /** PublicationReply */
         PublicationReply: {
@@ -2004,6 +2055,41 @@ export interface operations {
             };
         };
     };
+    connect_v1_owner_destinations__destination_id__connect_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                destination_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectReply"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     set_destination_credential_v1_owner_destinations__destination_id__credential_put: {
         parameters: {
             query?: never;
@@ -2334,6 +2420,43 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["PublicationReply"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    retry_upload_v1_owner_publications__publication_id__retry_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                publication_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReasonRequired"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

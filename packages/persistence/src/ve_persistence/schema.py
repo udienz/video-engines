@@ -627,6 +627,7 @@ service_heartbeat = Table(
 QC_VERDICTS = ("PASS", "FAIL")
 APPROVAL_DECISIONS = ("APPROVED", "REJECTED")
 PUBLISHING_PLATFORMS = ("youtube", "instagram", "tiktok")
+PUBLICATION_ATTEMPT_STATES = ("UPLOADING", "RETRY_WAIT", "PUBLISHED", "FAILED")
 
 qc_result = Table(
     "qc_result",
@@ -730,9 +731,55 @@ credential = Table(
         DateTime(timezone=True),
         comment="When the owner last confirmed a copy outside the server",
     ),
+    Column(
+        "rejected_at",
+        DateTime(timezone=True),
+        comment="When the platform last refused this credential; a newer value clears it",
+    ),
     CheckConstraint("name ~ '^[a-z][a-z0-9_.:-]{0,126}$'", name="name_format"),
     CheckConstraint("length(ciphertext) BETWEEN 29 AND 16384", name="ciphertext_size"),
     comment="Encrypted service credentials, entered in the dashboard",
+)
+
+publication_attempt = Table(
+    "publication_attempt",
+    metadata,
+    _uuid_pk(),
+    Column("publication_id", UUID(as_uuid=True), ForeignKey("publication.id"), nullable=False),
+    Column("state", Text, nullable=False),
+    Column("attempts", Integer, nullable=False, server_default=text("1")),
+    Column("remote_id", Text, comment="The platform's ID of the uploaded video"),
+    Column("remote_url", Text),
+    Column("error_code", Text, comment="Stable code of the last failure"),
+    Column("next_attempt_at", DateTime(timezone=True)),
+    _created_at(),
+    Column("updated_at", DateTime(timezone=True), nullable=False, server_default=text("now()")),
+    UniqueConstraint("publication_id"),
+    CheckConstraint(_in("state", PUBLICATION_ATTEMPT_STATES), name="state_valid"),
+    CheckConstraint("attempts >= 1", name="attempts_positive"),
+    CheckConstraint(
+        "(state = 'PUBLISHED') = (remote_id IS NOT NULL)", name="remote_id_iff_published"
+    ),
+    comment="How far the upload of one handoff got. One row per handoff; the handoff is immutable",
+)
+
+oauth_flow = Table(
+    "oauth_flow",
+    metadata,
+    Column("state_sha256", Text, primary_key=True),
+    Column(
+        "destination_id",
+        Text,
+        ForeignKey("publishing_destination.id", ondelete="CASCADE"),
+        nullable=False,
+    ),
+    Column("owner_subject", Text, nullable=False),
+    Column("code_verifier", Text, nullable=False),
+    Column("redirect_uri", Text, nullable=False),
+    _created_at(),
+    CheckConstraint("state_sha256 ~ '^[0-9a-f]{64}$'", name="state_sha256_format"),
+    Index(None, "created_at"),
+    comment="A platform login the owner started from the dashboard; single use",
 )
 
 app_setting = Table(

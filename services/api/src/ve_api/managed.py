@@ -25,13 +25,15 @@ router = APIRouter(prefix="/v1/owner", tags=["owner-configuration"])
 Identifier = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_-]{0,62}$")]
 Platform = Literal[PUBLISHING_PLATFORMS]  # type: ignore[valid-type]
 Label = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
-Readiness = Literal["ready", "disabled", "credential_missing"]
+Readiness = Literal["ready", "disabled", "credential_missing", "credential_rejected"]
 
 # Credentials that are not tied to a destination: name to the label the dashboard shows.
 SERVICE_CREDENTIALS = {
     "notify.telegram_bot_token": "Telegram bot token (HOLD notifications)",
     "notify.webhook_url": "Notification webhook URL",
     "backup.restic_password": "Restic repository password (backup)",
+    "youtube.client_id": "Google OAuth client ID (YouTube)",
+    "youtube.client_secret": "Google OAuth client secret (YouTube)",
 }
 # Credentials that also live as a file on the host and as a copy outside the server, because
 # restoring from a backup must not depend on the database. See

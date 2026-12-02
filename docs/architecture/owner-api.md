@@ -13,10 +13,12 @@ Paths are as the API serves them; the ingress adds the `/api` prefix. Every rout
 | `POST .../publish`, `GET .../versions`, `POST .../rollback`, `POST .../instances` | [Workflow engine](workflow-engine.md) operations |
 | `GET /v1/owner/summary` | Counts of active, waiting, and held work and online workers; storage readiness; the last scheduler pass |
 | `GET /v1/owner/settings` | The effective settings, read only |
-| `GET`/`POST /v1/owner/destinations`, `PATCH /v1/owner/destinations/{id}` | Publishing destinations with their readiness (`ready`, `disabled`, `credential_missing`); add one, rename it, enable or disable it |
+| `GET`/`POST /v1/owner/destinations`, `PATCH /v1/owner/destinations/{id}` | Publishing destinations with their readiness (`ready`, `disabled`, `credential_missing`, `credential_rejected`); add one, rename it, enable or disable it |
 | `PUT`/`DELETE /v1/owner/destinations/{id}/credential` | Set or clear the credential of a destination. Write only: no route returns it |
-| `GET /v1/owner/credentials`, `PUT`/`DELETE /v1/owner/credentials/{name}` | The service credentials the owner can set (Telegram bot token, notification webhook URL, restic password) and whether each is present; for the restic password, whether its file copy and its outside copy are as new as the value |
+| `GET /v1/owner/credentials`, `PUT`/`DELETE /v1/owner/credentials/{name}` | The service credentials the owner can set (Telegram bot token, notification webhook URL, restic password, Google OAuth client ID and secret) and whether each is present; for the restic password, whether its file copy and its outside copy are as new as the value |
 | `POST /v1/owner/credentials/{name}/confirm` | The owner says a copy of the restic password exists outside the server. Only for credentials that need copies |
+| `POST /v1/owner/destinations/{id}/connect`, `GET /v1/owner/oauth/callback` | Start the Google login for a YouTube destination (answers the address to follow) and receive the browser coming back. Only from the public address. The callback always ends on the settings page |
+| `POST /v1/owner/publications/{id}/retry` | Try a failed upload again. Needs a reason |
 | `GET /v1/owner/vault` | Whether the encryption key is installed. Without it, credentials are refused (`credential.vault_unavailable`) |
 | `GET /v1/owner/managed-settings`, `PUT /v1/owner/managed-settings/{key}` | Settings edited in the dashboard (intake, notifications, the `VE_EXEC_*` values, and the time limit of each task class), in groups, with their stored, environment, and effective values. A `null` value clears the stored one. The execution model's own bounds apply (`setting.invalid`) |
 | `GET /v1/owner/instances`, `GET /v1/owner/instances/{id}` | Productions with title, output size, and current task (`active=true` keeps what is unfinished or awaits a decision); their task graph |

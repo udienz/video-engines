@@ -55,7 +55,9 @@ Built in #127 and #131 (2026-12-02): the `credential` and `app_setting` tables, 
 
 Also built: key rotation (`credential_tool rekey`, one transaction), and the restic password as a credential with a file copy written by a one-shot container (`make restic-password`), the freshness of that copy and of the owner's outside copy shown in the dashboard, and a runbook for re-keying the repository ([backup](../../infrastructure/backup/README.md)).
 
-Not built: an expired or rejected readiness state (it needs the platform adapters, see [Publishing Adapters](../architecture/publishing-adapters.md)), `priority_levels` and `dispatch_queue` from the dashboard (kept in the environment), and a check that the file copy still exists on the host.
+Also built: the rejected readiness state, set when YouTube refuses a credential ([Publishing Adapters](../architecture/publishing-adapters.md)).
+
+Not built: `priority_levels` and `dispatch_queue` from the dashboard (kept in the environment), and a check that the file copy still exists on the host.
 
 ## Consequences
 

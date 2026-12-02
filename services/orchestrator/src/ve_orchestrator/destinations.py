@@ -14,13 +14,13 @@ from uuid import UUID
 from sqlalchemy import Connection, func, insert, select, update
 from sqlalchemy.exc import IntegrityError
 
-from ve_orchestrator.credentials import destination_credential_name, present
+from ve_orchestrator.credentials import destination_credential_name, present, rejected
 from ve_orchestrator.errors import ConflictError, NotFoundError
 from ve_persistence import audit
 from ve_persistence.schema import intake_record
 from ve_persistence.schema import publishing_destination as table
 
-Readiness = Literal["ready", "disabled", "credential_missing"]
+Readiness = Literal["ready", "disabled", "credential_missing", "credential_rejected"]
 
 
 @dataclass(frozen=True)
@@ -34,21 +34,24 @@ class Destination:
     credential_updated_at: str | None
 
 
-def _readiness(enabled: bool, has_credential: bool) -> Readiness:
+def _readiness(enabled: bool, has_credential: bool, refused: bool) -> Readiness:
     if not enabled:
         return "disabled"
-    return "ready" if has_credential else "credential_missing"
+    if not has_credential:
+        return "credential_missing"
+    return "credential_rejected" if refused else "ready"
 
 
-def _view(row: Any, credentials: dict[str, str]) -> Destination:
-    stored = credentials.get(destination_credential_name(row.id))
+def _view(row: Any, credentials: dict[str, str], refused: set[str]) -> Destination:
+    name = destination_credential_name(row.id)
+    stored = credentials.get(name)
     return Destination(
         id=row.id,
         platform=row.platform,
         brand_id=row.brand_id,
         label=row.label,
         enabled=row.enabled,
-        readiness=_readiness(row.enabled, stored is not None),
+        readiness=_readiness(row.enabled, stored is not None, name in refused),
         credential_updated_at=stored,
     )
 
@@ -64,15 +67,15 @@ def _snapshot(row: Any) -> dict[str, Any]:
 
 def list_all(conn: Connection) -> list[Destination]:
     rows = conn.execute(select(table).order_by(table.c.platform, table.c.brand_id)).all()
-    credentials = present(conn)
-    return [_view(r, credentials) for r in rows]
+    credentials, refused = present(conn), rejected(conn)
+    return [_view(r, credentials, refused) for r in rows]
 
 
 def get(conn: Connection, destination_id: str) -> Destination:
     row = conn.execute(select(table).where(table.c.id == destination_id)).one_or_none()
     if row is None:
         raise NotFoundError("No destination with this ID", code="destination.not_found")
-    return _view(row, present(conn))
+    return _view(row, present(conn), rejected(conn))
 
 
 def create(
@@ -157,7 +160,7 @@ def resolve(conn: Connection, platform: str, brand_id: str) -> Destination:
             code="destination.unresolved",
             details={"platform": platform, "brand_id": brand_id},
         )
-    return _view(row, present(conn))
+    return _view(row, present(conn), rejected(conn))
 
 
 @dataclass(frozen=True)

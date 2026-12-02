@@ -37,6 +37,32 @@ def present(conn: Connection) -> dict[str, str]:
     return {r.name: r.updated_at.isoformat() for r in rows}
 
 
+def rejected(conn: Connection) -> set[str]:
+    """Names the platform refused after their value was last set. Nothing is decrypted."""
+    rows = conn.execute(
+        select(credential.c.name).where(
+            credential.c.rejected_at.is_not(None),
+            credential.c.rejected_at >= credential.c.updated_at,
+        )
+    ).all()
+    return {r.name for r in rows}
+
+
+def mark_rejected(conn: Connection, name: str, *, actor: audit.Actor) -> None:
+    """The platform refused this credential (for example a revoked refresh token)."""
+    done = conn.execute(
+        update(credential).where(credential.c.name == name).values(rejected_at=func.now())
+    ).rowcount
+    if done:
+        audit.record(
+            conn,
+            actor=actor,
+            action="credential.rejected",
+            entity_type="credential",
+            entity_id=name,
+        )
+
+
 Freshness = Literal["current", "stale", "never"]
 
 

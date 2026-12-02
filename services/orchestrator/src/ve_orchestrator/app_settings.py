@@ -46,6 +46,14 @@ def _web_url(value: str) -> bool:
     return len(value) <= 200 and parts.scheme in ("http", "https") and bool(parts.hostname)
 
 
+def _privacy(value: Any) -> bool:
+    return value in ("private", "unlisted", "public")
+
+
+def _category(value: Any) -> bool:
+    return isinstance(value, str) and value.isdigit() and len(value) <= 3
+
+
 def _always(_: Any) -> bool:
     return True
 
@@ -89,6 +97,8 @@ _EXEC_NUMBERS: dict[str, tuple[Kind, str]] = {
     "dispatch_batch": ("integer", "Tasks placed per pass"),
     "hold_reminder_seconds": ("number", "Time before a reminder for a held task (seconds)"),
 }
+PRIVACY_DEFAULT = "private"
+CATEGORY_DEFAULT = "27"  # Education on YouTube
 EXEC_PREFIX = "exec."
 TIMEOUT_PREFIX = "exec.timeout."
 
@@ -120,6 +130,22 @@ def _definitions() -> dict[str, Definition]:
             _web_url,
             "an http or https address",
             "Notifikasi",
+        ),
+    ]
+    found += [
+        Definition(
+            "publish.youtube.privacy",
+            "Who can see a video right after it is uploaded to YouTube",
+            _privacy,
+            "private, unlisted, or public",
+            "Publikasi",
+        ),
+        Definition(
+            "publish.youtube.category_id",
+            "YouTube category ID of an uploaded video",
+            _category,
+            "a number, such as 27 (Education) or 22 (People and Blogs)",
+            "Publikasi",
         ),
     ]
     for name, (kind, description) in _EXEC_NUMBERS.items():
