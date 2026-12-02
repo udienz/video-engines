@@ -1,6 +1,6 @@
 import { useCallback, useId, useState, type FormEvent } from "react";
 import { api, unwrap, type Schemas } from "../../api/client";
-import { useResource } from "../hooks";
+import { useResource, useRoute } from "../hooks";
 import { Badge, Failure, Loaded, Panel, Table } from "../parts";
 
 type Destination = Schemas["DestinationOut"];
@@ -154,6 +154,33 @@ function NewDestination({ done }: { done: () => void }) {
   );
 }
 
+function ConnectButton({ item }: { item: Destination }) {
+  const { run, busy, error } = useAction(() => undefined);
+  if (item.platform !== "youtube") return null;
+  return (
+    <>
+      <button
+        type="button"
+        aria-label={`Sambungkan ${item.id} ke Google`}
+        disabled={busy}
+        onClick={() =>
+          void run(async () => {
+            const reply = await unwrap(
+              api.POST("/v1/owner/destinations/{destination_id}/connect", {
+                params: { path: { destination_id: item.id } },
+              }),
+            );
+            window.location.assign(reply.authorization_url);
+          })
+        }
+      >
+        Sambungkan
+      </button>
+      {error && <Failure error={error} />}
+    </>
+  );
+}
+
 function DestinationRow({ item, reload }: { item: Destination; reload: () => void }) {
   const { run, busy, error } = useAction(reload);
   return [
@@ -180,6 +207,7 @@ function DestinationRow({ item, reload }: { item: Destination; reload: () => voi
       >
         {item.enabled ? "Nonaktifkan" : "Aktifkan"}
       </button>
+      <ConnectButton item={item} />
       <SecretForm
         label={`kredensial ${item.id}`}
         present={item.credential_updated_at != null}
@@ -204,7 +232,14 @@ function DestinationRow({ item, reload }: { item: Destination; reload: () => voi
   ];
 }
 
+const CONNECT_RESULT: Record<string, [string, "good" | "bad"]> = {
+  "oauth-berhasil": ["Akun Google tersambung. Kredensial tujuan sudah tersimpan.", "good"],
+  "oauth-gagal": ["Penyambungan gagal atau kedaluwarsa. Coba lagi dari awal.", "bad"],
+  "oauth-ditolak": ["Izin di Google tidak diberikan, jadi tidak ada yang disimpan.", "bad"],
+};
+
 export function Destinations() {
+  const outcome = CONNECT_RESULT[useRoute()[1] ?? ""];
   const list = useResource(useCallback(() => unwrap(api.GET("/v1/owner/destinations")), []), false);
   const vault = useResource(useCallback(() => unwrap(api.GET("/v1/owner/vault")), []), false);
   return (
@@ -213,6 +248,11 @@ export function Destinations() {
       title="Tujuan publikasi"
       note="Satu destination per platform dan brand. Persetujuan butuh destination yang aktif dan punya kredensial."
     >
+      {outcome && (
+        <p className={outcome[1] === "good" ? "muted" : "failure"} role="status">
+          {outcome[0]}
+        </p>
+      )}
       {vault.data && !vault.data.available && (
         <p className="failure" role="alert">
           Kunci enkripsi belum dipasang di server (<code>ve_credential_key</code>), jadi kredensial

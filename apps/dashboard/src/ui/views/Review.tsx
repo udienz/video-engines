@@ -2,8 +2,8 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { api, contentUrl, unwrap, type Schemas } from "../../api/client";
 import { size, when } from "../format";
 import { useResource } from "../hooks";
-import { jobRef } from "../labels";
-import { Badge, Failure, Loaded, Pager, Panel, Table } from "../parts";
+import { jobRef, reasonLabel } from "../labels";
+import { Badge, Failure, Loaded, Pager, Panel, ReasonAction, Table } from "../parts";
 
 type Item = Schemas["Review"];
 type Destination = Schemas["DestinationOut"];
@@ -136,9 +136,42 @@ function Output({
           }))}
         />
         {item.publications.map((p) => (
-          <p key={p.id}>
-            Diserahkan ke <strong>{p.destination}</strong> pada {when(p.created_at)}.
-          </p>
+          <div key={p.id}>
+            <p>
+              Diserahkan ke <strong>{p.destination}</strong> pada {when(p.created_at)}.{" "}
+              {p.upload_state ? (
+                <Badge value={p.upload_state} />
+              ) : (
+                <span className="muted">Belum ada adapter yang mengunggahnya.</span>
+              )}{" "}
+              {p.remote_url && (
+                <a href={p.remote_url}>
+                  Buka video <span className="visually-hidden">di {p.destination}</span>
+                </a>
+              )}
+            </p>
+            {p.error_code && (
+              <p className="failure" role="status">
+                {reasonLabel(p.error_code)} <code>{p.error_code}</code>
+              </p>
+            )}
+            {p.upload_state === "FAILED" && (
+              <ReasonAction
+                label="Ulangi upload"
+                subject={p.destination}
+                required
+                run={(reason) =>
+                  unwrap(
+                    api.POST("/v1/owner/publications/{publication_id}/retry", {
+                      params: { path: { publication_id: p.id } },
+                      body: { reason },
+                    }),
+                  )
+                }
+                done={done}
+              />
+            )}
+          </div>
         ))}
         <form className="decision" onSubmit={(e) => e.preventDefault()}>
           <label htmlFor={`${ids}-destination`}>Tujuan publikasi</label>

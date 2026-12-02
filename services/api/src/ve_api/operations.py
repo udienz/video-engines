@@ -19,7 +19,7 @@ from sqlalchemy import Connection, text
 
 from ve_api.owner_auth import CurrentOwner
 from ve_artifacts import StorageError
-from ve_orchestrator import app_settings, artifacts, publication
+from ve_orchestrator import app_settings, artifacts, publication, publishing
 from ve_orchestrator.errors import NotFoundError
 from ve_orchestrator.execution import control
 from ve_orchestrator.execution.states import TERMINAL, State
@@ -241,6 +241,10 @@ class Publication(BaseModel):
     approval_id: int
     created_by: str
     created_at: datetime
+    # How far the upload got: None while no adapter has picked the handoff up.
+    upload_state: Literal["UPLOADING", "RETRY_WAIT", "PUBLISHED", "FAILED"] | None = None
+    remote_url: str | None = None
+    error_code: str | None = None
 
 
 class Review(BaseModel):
@@ -884,8 +888,10 @@ def list_reviews(
         )
         publications = _rows(
             conn,
-            "SELECT artifact_id, id, destination, approval_id, created_by, created_at "
-            "FROM publication WHERE artifact_id = ANY(:ids) ORDER BY created_at DESC",
+            "SELECT p.artifact_id, p.id, p.destination, p.approval_id, p.created_by, p.created_at, "
+            "t.state AS upload_state, t.remote_url, t.error_code "
+            "FROM publication p LEFT JOIN publication_attempt t ON t.publication_id = p.id "
+            "WHERE p.artifact_id = ANY(:ids) ORDER BY p.created_at DESC",
             ids=ids,
         )
     reviews = []
@@ -991,3 +997,16 @@ def create_publication(
         approval_id=done.approval_id,
         created=done.created,
     )
+
+
+@router.post("/publications/{publication_id}/retry", status_code=204)
+def retry_upload(
+    request: Request, publication_id: UUID, body: ReasonRequired, who: CurrentOwner
+) -> None:
+    """Try a failed upload again. Check the channel first: it may hold a half-done video."""
+    with request.app.state.engine.begin() as conn:
+        found = _rows(conn, "SELECT artifact_id FROM publication WHERE id = :id", id=publication_id)
+        if not found:
+            raise NotFoundError("No handoff with this ID", code="publication.not_found")
+        _owned_artifact(conn, found[0]["artifact_id"], who.subject)
+        publishing.retry(conn, publication_id, actor=who.actor, reason=body.reason)

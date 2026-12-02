@@ -3,11 +3,13 @@ from __future__ import annotations
 import threading
 from importlib.metadata import version
 
+import httpx
 from fastapi import FastAPI
 
 from ve_api import SERVICE_NAME
 from ve_api.config import ApiSettings
 from ve_api.managed import router as managed_router
+from ve_api.oauth import router as oauth_router
 from ve_api.operations import router as operations_router
 from ve_api.routes import router
 from ve_orchestrator.app_settings import ExecutionView
@@ -44,9 +46,11 @@ def create_app(settings: ApiSettings, storage: StorageSettings | None = None) ->
     app.state.storage = storage
     app.state.notify_environment = NotificationSettings()
     app.state.vault = Vault(settings.credential_key) if settings.credential_key else None
+    app.state.http_factory = lambda: httpx.Client(timeout=10)
     app.state.owner_access_jwks_cache = {}
     app.state.owner_access_jwks_lock = threading.Lock()
     app.include_router(router)
     app.include_router(operations_router)
     app.include_router(managed_router)
+    app.include_router(oauth_router)
     return app

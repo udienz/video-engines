@@ -32,6 +32,7 @@ log = logging.getLogger(__name__)
 
 KIND_HOLD = "task.hold"
 KIND_REMINDER = "task.hold_reminder"
+KIND_PUBLICATION_FAILED = "publication.failed"
 SEND_TIMEOUT_SECONDS = 10.0
 
 
@@ -88,7 +89,25 @@ def enqueue_reminder(conn: Connection, task: Any, *, now: datetime) -> bool:
     return _insert(conn, KIND_REMINDER, key, _context(conn, task), now)
 
 
+def enqueue_publication_failed(
+    conn: Connection, publication_id: Any, payload: dict[str, Any], *, now: datetime
+) -> bool:
+    """One notification per failure of an upload; a retry that fails again is a new episode."""
+    key = f"publication-failed:{publication_id}:{payload['attempts']}"
+    return _insert(conn, KIND_PUBLICATION_FAILED, key, payload, now)
+
+
 def format_message(kind: str, payload: dict[str, Any], dashboard_base_url: str | None) -> str:
+    if kind == KIND_PUBLICATION_FAILED:
+        lines = [
+            "Upload failed",
+            f"Video: {payload['title']}",
+            f"Destination: {payload['destination']}",
+            f"Reason: {payload['error_code']}",
+        ]
+        if dashboard_base_url:
+            lines.append(f"{dashboard_base_url.rstrip('/')}/qc")
+        return "\n".join(lines)
     head = "Task still on HOLD" if kind == KIND_REMINDER else "Task on HOLD"
     lines = [
         head,

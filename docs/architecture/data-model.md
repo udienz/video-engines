@@ -99,6 +99,11 @@ Proposed by [MVP Publishing Destinations](../decisions/mvp-publishing-destinatio
 | `credential` | An encrypted service credential by name (`destination:<id>`, `notify.telegram_bot_token`, `notify.webhook_url`, `backup.restic_password`), the ID of the key that sealed it, who set it and when, when its value was last written to a file on the host (`exported_at`), and when the owner last confirmed a copy outside the server (`confirmed_at`) | Name format; ciphertext size. The plain value is never stored, returned, or audited |
 | `app_setting` | A non-secret setting edited in the dashboard (`intake.workflow_key`, `notify.telegram_chat_id`, `notify.dashboard_base_url`, `exec.<field>`, `exec.timeout.<class>`) | Key format. The service accepts only the keys it defines |
 
+| `publication_attempt` | How far the upload of a handoff got: `UPLOADING`, `RETRY_WAIT`, `PUBLISHED`, or `FAILED`, the platform's video ID and link, the last error code, and the next try. One row per handoff | `PUBLISHED` if and only if there is a video ID; one row per handoff |
+| `oauth_flow` | A platform login the owner started: a hash of the state value, the destination, the owner, the PKCE verifier, the return address. Single use, deleted when the browser returns | State hash format |
+
+`credential.rejected_at` records when the platform last refused a credential; a newer value of the credential clears it.
+
 `approval.destination` stays free text in the table, but the service refuses an approval whose destination is unknown, disabled, or has no credential (`destination.unknown`, `destination.disabled`, `destination.credential_missing`).
 
 ## Liveness
