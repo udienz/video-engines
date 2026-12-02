@@ -21,6 +21,7 @@ The accepted MVP decisions fix the architecture (PostgreSQL as the ledger, Drama
 
 - React, Vite, and TypeScript, managed with pnpm.
 - The dashboard is scaffolded in Milestone 7, not earlier. Its API client is generated from the OpenAPI document; the dashboard keeps no authoritative state.
+- Added 2026-12-02: we style the dashboard with Tailwind CSS, take components from shadcn/ui (on Radix), and icons from Lucide ([dashboard README](../../apps/dashboard/README.md#styling-and-components)).
 
 ### Repository layout and tooling (D3)
 

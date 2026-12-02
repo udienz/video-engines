@@ -127,6 +127,7 @@ beforeEach(() => {
     "GET /api/v1/owner/vault": { available: true },
     "GET /api/v1/owner/credentials": [],
     "GET /api/v1/owner/managed-settings": [],
+    "GET /api/v1/owner/workflows": [],
   };
   detail([]);
   vi.stubGlobal("fetch", async (request: Request) => {
@@ -390,10 +391,10 @@ describe("destination defaults and the handoff form", () => {
       "youtube-science",
       "science",
     );
-    window.location.hash = "#/pengaturan";
+    window.location.hash = "#/pengaturan/publikasi";
     render(<App />);
 
-    fireEvent.click(await screen.findByText("Default"));
+    fireEvent.click(await screen.findByRole("button", { name: "Kelola youtube-science" }));
     fireEvent.change(screen.getByLabelText("Boleh di-embed"), { target: { value: "ya" } });
     fireEvent.change(screen.getByLabelText("Dibuat untuk anak"), { target: { value: "tidak" } });
     fireEvent.click(screen.getByRole("button", { name: "Simpan default youtube-science" }));
@@ -598,7 +599,8 @@ describe("uploads", () => {
     render(<App />);
 
     expect(await screen.findByText(/Akun Google tersambung/)).toBeTruthy();
-    fireEvent.click(await screen.findByRole("button", { name: "Sambungkan youtube-science ke Google" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Kelola youtube-science" }));
+    fireEvent.click(button("Sambungkan youtube-science ke Google"));
 
     await waitFor(() => expect(writes()).toHaveLength(1));
     expect(writes()[0]).toMatchObject({
@@ -625,24 +627,57 @@ describe("navigation and the owner", () => {
     expect(screen.queryByText(/Admin/)).toBeNull();
   });
 
-  it("opens and closes the menu with its button, Escape, and a navigation", async () => {
+  it("opens and closes the drawer on a phone with its button, Escape, and a navigation", async () => {
+    stubWidth(390);
     const { container } = render(<App />);
     const toggle = await screen.findByRole("button", { name: "Menu" });
 
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
-    expect(shell(container).classList.contains("menu-open")).toBe(false);
+    expect(screen.queryByRole("navigation", { name: "Menu utama" })).toBeNull();
     fireEvent.click(toggle);
     expect(toggle.getAttribute("aria-expanded")).toBe("true");
     expect(shell(container).classList.contains("menu-open")).toBe(true);
 
-    fireEvent.keyDown(toggle, { key: "Escape" });
-    expect(toggle.getAttribute("aria-expanded")).toBe("false");
-    expect(document.activeElement).toBe(toggle);
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    await waitFor(() => expect(toggle.getAttribute("aria-expanded")).toBe("false"));
+    await waitFor(() => expect(document.activeElement).toBe(toggle));
 
     fireEvent.click(toggle);
     window.location.hash = "#/jobs";
     window.dispatchEvent(new HashChangeEvent("hashchange"));
     await waitFor(() => expect(toggle.getAttribute("aria-expanded")).toBe("false"));
+  });
+
+  it("starts folded on a tablet and open on a desktop until the owner chooses", async () => {
+    stubWidth(1050);
+    const tablet = render(<App />);
+    await screen.findByRole("button", { name: "Tampilkan menu" });
+    expect(shell(tablet.container).classList.contains("folded")).toBe(true);
+    fireEvent.click(button("Tampilkan menu"));
+    expect(window.localStorage.getItem("ve.sidebar")).toBe("open");
+    expect(shell(tablet.container).classList.contains("folded")).toBe(false);
+    tablet.unmount();
+    window.localStorage.clear();
+
+    stubWidth(1440);
+    const desktop = render(<App />);
+    await screen.findByRole("button", { name: "Ciutkan sidebar" });
+    expect(shell(desktop.container).classList.contains("folded")).toBe(false);
+  });
+
+  it("links the logo home and the integrations to their settings tabs", async () => {
+    window.location.hash = "#/jobs";
+    render(<App />);
+
+    const home = await screen.findByRole("link", { name: "Video Engines, ke Ringkasan" });
+    expect(home.getAttribute("href")).toBe("#/ringkasan");
+    const shortcuts = screen.getByRole("navigation", { name: "Pintasan integrasi" });
+    expect(within(shortcuts).getByRole("link", { name: "YouTube" }).getAttribute("href")).toBe(
+      "#/pengaturan/publikasi",
+    );
+    expect(within(shortcuts).getByRole("link", { name: "Telegram" }).getAttribute("href")).toBe(
+      "#/pengaturan/notifikasi",
+    );
   });
 
   it("folds the sidebar, remembers it in this browser, and survives blocked storage", async () => {
@@ -651,16 +686,16 @@ describe("navigation and the owner", () => {
 
     expect(shell(first.container).classList.contains("folded")).toBe(true);
     expect(window.localStorage.getItem("ve.sidebar")).toBe("folded");
-    expect(screen.getByRole("button", { name: "Buka sidebar" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Tampilkan menu" })).toBeTruthy();
     // A folded link keeps its name for screen readers.
     const menu = screen.getByRole("navigation", { name: "Menu utama" });
     expect(within(menu).getByRole("link", { name: "Task Graph" })).toBeTruthy();
     first.unmount();
 
     const again = render(<App />);
-    await screen.findByRole("button", { name: "Buka sidebar" });
+    await screen.findByRole("button", { name: "Tampilkan menu" });
     expect(shell(again.container).classList.contains("folded")).toBe(true);
-    fireEvent.click(screen.getByRole("button", { name: "Buka sidebar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Tampilkan menu" }));
     expect(window.localStorage.getItem("ve.sidebar")).toBe("open");
     again.unmount();
 
@@ -676,6 +711,78 @@ describe("navigation and the owner", () => {
   });
 });
 
+describe("settings tabs", () => {
+  const setting = (key: string, group: string, stored: string | null = null) => ({
+    key,
+    group,
+    description: key,
+    hint: "a value",
+    stored,
+    environment: "env-value",
+    effective: stored ?? "env-value",
+  });
+
+  it("keeps edits across tabs and sends them only from the save bar", async () => {
+    replies["GET /api/v1/owner/managed-settings"] = [
+      setting("notify.telegram_chat_id", "Notifikasi", "100000"),
+      setting("publish.youtube.category_id", "Publikasi"),
+    ];
+    replies["PUT /api/v1/owner/managed-settings/notify.telegram_chat_id"] = new Response(null, {
+      status: 204,
+    });
+    window.location.hash = "#/pengaturan/notifikasi";
+    render(<App />);
+    const field = () =>
+      screen.getByRole("textbox", { name: /Chat Telegram penerima/ }) as HTMLInputElement;
+
+    await screen.findByText("Belum ada perubahan");
+    expect(button("Simpan perubahan")).toHaveProperty("disabled", true);
+    fireEvent.change(field(), { target: { value: "200000" } });
+    expect(screen.getByText("1 perubahan belum disimpan")).toBeTruthy();
+    expect(writes()).toEqual([]);
+
+    window.location.hash = "#/pengaturan/publikasi";
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+    await screen.findByRole("textbox", { name: /ID kategori YouTube/ });
+    window.location.hash = "#/pengaturan/notifikasi";
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+    await waitFor(() => expect(field().value).toBe("200000"));
+
+    fireEvent.click(button("Simpan perubahan"));
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    expect(writes()[0]).toMatchObject({ body: { value: "200000" }, csrf: "t-1" });
+    expect(await screen.findByText("Tersimpan.")).toBeTruthy();
+  });
+
+  it("deletes a credential only after the owner confirms", async () => {
+    replies["GET /api/v1/owner/credentials"] = [
+      { name: "youtube.client_secret", label: "Client secret", present: true, updated_at: NOW },
+    ];
+    replies["DELETE /api/v1/owner/credentials/youtube.client_secret"] = new Response(null, {
+      status: 204,
+    });
+    window.location.hash = "#/pengaturan/publikasi";
+    render(<App />);
+
+    fireEvent.click(await screen.findByRole("button", { name: /^Hapus Client secret/ }));
+    const dialog = screen.getByRole("alertdialog");
+    expect(dialog.textContent).toContain("tidak bisa dikembalikan");
+    expect(writes()).toEqual([]);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Hapus" }));
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    expect(writes()[0]).toMatchObject({ method: "DELETE" });
+  });
+});
+
+/** A screen of this width, for the media queries the shell asks. */
+function stubWidth(width: number) {
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: query.startsWith("(max-width") && width <= parseFloat(query.replace(/[^0-9.]/g, "")),
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }));
+}
+
 /** A device that is dark or light now and can change while the page is open. */
 function stubDevice(dark: boolean) {
   const listeners = new Set<() => void>();
@@ -684,7 +791,9 @@ function stubDevice(dark: boolean) {
     addEventListener: (_: string, listener: () => void) => listeners.add(listener),
     removeEventListener: (_: string, listener: () => void) => listeners.delete(listener),
   };
-  vi.stubGlobal("matchMedia", () => media);
+  vi.stubGlobal("matchMedia", (query: string) =>
+    query.includes("width") ? { ...media, matches: false } : media,
+  );
   return (nowDark: boolean) =>
     act(() => {
       media.matches = nowDark;
@@ -732,7 +841,7 @@ describe("theme", () => {
       max_executions: 3,
       timeouts_seconds: {},
     };
-    window.location.hash = "#/pengaturan";
+    window.location.hash = "#/pengaturan/lanjutan";
     render(<App />);
     const group = await screen.findByRole("group", { name: "Tema" });
     const choice = (name: string) => within(group).getByRole("button", { name });
@@ -782,11 +891,12 @@ describe("theme", () => {
       credential_updated_at: NOW,
         defaults: {},
     };
-    window.location.hash = "#/pengaturan";
+    window.location.hash = "#/pengaturan/publikasi";
     render(<App />);
 
     expect(await screen.findByText("Kredensial belum ada")).toBeTruthy();
     expect(screen.getByText(/Kunci enkripsi belum dipasang/)).toBeTruthy();
+    fireEvent.click(button("Kelola youtube-science"));
     fireEvent.click(screen.getByRole("button", { name: "Isi kredensial youtube-science" }));
     const field = screen.getByLabelText("kredensial youtube-science") as HTMLInputElement;
     expect(field.type).toBe("password");
@@ -827,24 +937,12 @@ describe("theme", () => {
     replies["POST /api/v1/owner/credentials/backup.restic_password/confirm"] = new Response(null, {
       status: 204,
     });
-    replies["GET /api/v1/owner/managed-settings"] = [
-      {
-        key: "exec.lease_seconds",
-        group: "Eksekusi",
-        description: "Lease of a running task (seconds)",
-        hint: "a number",
-        stored: null,
-        environment: "60.0",
-        effective: "60.0",
-      },
-    ];
-    window.location.hash = "#/pengaturan";
+    window.location.hash = "#/pengaturan/cadangan";
     render(<App />);
 
     expect(await screen.findByText("Kedaluwarsa: nilai berubah sesudahnya")).toBeTruthy();
     expect(screen.getByText("Belum")).toBeTruthy();
-    expect(screen.getByText(/make restic-password/)).toBeTruthy();
-    expect(await screen.findByText("Pengaturan: Eksekusi")).toBeTruthy();
+    expect(screen.getAllByText(/make restic-password/).length).toBeGreaterThan(0);
     fireEvent.click(
       screen.getByRole("button", { name: "Saya sudah menyimpan salinan di luar server" }),
     );

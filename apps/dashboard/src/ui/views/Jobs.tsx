@@ -1,3 +1,4 @@
+import { NativeSelect } from "@/components/ui/native-select";
 import { useCallback, useId, useState } from "react";
 import { api, unwrap } from "../../api/client";
 import { useResource } from "../hooks";
@@ -36,7 +37,7 @@ export function Jobs() {
     <Panel icon="layers" title="Semua job" note="Terbaru di atas.">
       <p className="filter">
         <label htmlFor={filter}>Status job</label>
-        <select
+        <NativeSelect
           id={filter}
           value={state}
           onChange={(e) => {
@@ -50,7 +51,7 @@ export function Jobs() {
               {stateLabel(value)}
             </option>
           ))}
-        </select>
+        </NativeSelect>
       </p>
       <Loaded resource={list} what="job">
         {(page) => (

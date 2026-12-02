@@ -4,22 +4,35 @@ The owner's operational views (React, Vite, TypeScript) over the [Owner API](../
 
 ## Visual reference
 
-The design follows an approved reference mockup (2026-12-02). Do not redesign it: new pages reuse its sidebar, header, palette, cards, tables, badges, and buttons. The mockup image is not stored in this repository; the values taken from it are the tokens at the top of [`src/style.css`](src/style.css). Target size is 1536 x 960; narrower screens stack the same panels.
+The design follows the reference images and mockup we approved on 2026-12-02: a navy sidebar, a blue accent, white cards, and the Plus Jakarta Sans font. Do not redesign it: new pages reuse these. The images are not stored in this repository; the values taken from them are the variables at the top of [`src/style.css`](src/style.css).
+
+## Styling and components
+
+Tailwind CSS (with Preflight), components from shadcn/ui in [`src/components/ui`](src/components/ui), and Lucide icons through [`src/ui/icons.tsx`](src/ui/icons.tsx); the YouTube and Telegram marks are drawn there because Lucide has no brand icons. Colours are used as utilities (`bg-card`, `text-muted-foreground`, `border-border`, `bg-primary`), which `@theme inline` maps to the variables. The visuals only this dashboard has (task graph, pipeline, phase boxes, counts) stay as classes in the `components` layer of `src/style.css`.
+
+The components are copied sources, adjusted here: 44 px targets, 16 px field text, and a `danger` button. Their `cn` import points at `src/lib/utils.ts`.
+
+The content security policy allows files from this origin only. So fonts are bundled, the build never inlines an asset as a `data:` URL, and selects are native. Opening a dialog or the drawer logs one refused inline style from the scroll-lock library; `src/style.css` locks the scroll itself.
 
 ## Navigation
 
-The styles are plain CSS in `src/style.css`, without a CSS framework, so a layout problem can be traced in one file.
-
 | Screen width | Navigation |
 |---|---|
-| 1024 px and wider | The sidebar. A button folds it to icons; the choice is kept in this browser (`localStorage` key `ve.sidebar`) and never sent to the API. A folded item shows its name on hover and on keyboard focus |
-| Under 1024 px | A top bar with a menu button. The menu is closed at first, opens as one column, and closes with the button, Escape, or a page change |
+| 1280 px and wider | The sidebar, open until the owner folds it to icons |
+| 768 to 1279 px | The sidebar, folded until the owner opens it. A folded item shows its name on hover and on keyboard focus |
+| Under 768 px | A top bar with a menu button that opens the sidebar as a drawer; it closes with its button, Escape, or a page change |
+
+The choice is kept in this browser (`localStorage` key `ve.sidebar`) and never sent to the API. The logo links to Ringkasan, and "Integrasi" links to the settings tabs of YouTube and Telegram.
+
+## Settings
+
+Pengaturan has one URL per tab (`#/pengaturan/intake`, `notifikasi`, `publikasi`, `cadangan`, `lanjutan`). Managed settings are edited in place, kept while moving between tabs, and sent from the save bar; leaving Pengaturan drops unsaved edits, and closing or reloading the page asks first. Credentials are saved on their own, and deleting one asks for confirmation.
 
 ## Theme
 
-Three choices: Otomatis (the default, follows the device, also while the page is open), Siang, and Malam. The button left of the account menu switches between light and dark; Otomatis is chosen on the Pengaturan page, as on QuranWeb. The choice is kept in this browser (`localStorage` key `ve.theme`) and never sent to the API.
+Three choices: Otomatis (the default, follows the device, also while the page is open), Siang, and Malam. The button in the header switches between light and dark; Otomatis is chosen on Pengaturan, tab Lanjutan. The choice is kept in this browser (`localStorage` key `ve.theme`) and never sent to the API.
 
-- The dark theme is the base in `src/style.css`; the light theme is the class `light` on `<html>`, which overrides only the colour tokens at the top of that file. Write a colour as a token, never as a value, so both themes stay in step. Every text colour holds 4.5:1 on its surface and every icon or control edge 3:1, in both.
+- The dark theme is the base in `src/style.css`; the light theme is the class `light` on `<html>`, which overrides only the colour variables. Write a colour as a variable, never as a value, so both themes stay in step. Every text colour holds 4.5:1 on its surface and every control edge 3:1, in both.
 - `public/theme.js` sets the class before the first paint, so the page does not flash. It is a separate file because the content security policy refuses inline scripts. A test runs it and `isLight` in `src/ui/theme.ts` on the same cases, so the two cannot drift.
 - The browser bar follows the device (`theme-color` has one value per scheme), not the choice made here.
 
@@ -27,10 +40,10 @@ The header shows the owner's name from authentik, with initials in the avatar. U
 
 | Meaning | Color |
 |---|---|
-| Selected navigation, links, primary action | teal |
+| Selected navigation, links, primary action | blue |
 | HOLD and publication lock | amber |
 | Healthy and completed | green |
-| QC and processing | blue |
+| QC and processing | light blue |
 
 A color always repeats a word or an icon with a text label.
 
@@ -45,7 +58,7 @@ A color always repeats a word or an icon with a text label.
 | Artifacts | Artifact records and files | none |
 | QC & Approval | The output, QC findings, decisions | Approve or reject per destination, hand off |
 | Audit Log | History | none |
-| Pengaturan | The theme choice, and the effective settings (read only) | Choose the theme |
+| Pengaturan | Intake, notifications, publishing destinations, backup password, execution values, theme | Edit settings and credentials, connect destinations |
 
 ## What the data means
 

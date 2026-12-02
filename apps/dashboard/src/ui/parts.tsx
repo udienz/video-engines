@@ -1,3 +1,6 @@
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useId, useState, type FormEvent, type ReactNode } from "react";
 import { ApiError } from "../api/client";
 import type { Resource } from "./hooks";
@@ -33,9 +36,9 @@ export function Loaded<T>({
       {resource.error && (
         <>
           <Failure error={resource.error} />
-          <button type="button" onClick={resource.reload}>
+          <Button variant="outline" type="button" onClick={resource.reload}>
             Coba lagi
-          </button>
+          </Button>
         </>
       )}
       {resource.data !== undefined && children(resource.data)}
@@ -101,26 +104,26 @@ export function Table({
   return (
     // Focusable so a keyboard user can scroll a wide table.
     <div className="scroll" role="region" aria-label={caption} tabIndex={0}>
-      <table>
+      <table className="w-full text-sm">
         <caption className="visually-hidden">{caption}</caption>
-        <thead>
-          <tr>
+        <TableHeader>
+          <TableRow>
             {columns.map((column) => (
-              <th key={column} scope="col">
+              <TableHead key={column} scope="col">
                 {column}
-              </th>
+              </TableHead>
             ))}
-          </tr>
-        </thead>
-        <tbody>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
           {rows.map((row) => (
-            <tr key={row.key}>
+            <TableRow key={row.key}>
               {row.cells.map((cell, index) => (
-                <td key={columns[index]}>{cell}</td>
+                <TableCell key={columns[index]}>{cell}</TableCell>
               ))}
-            </tr>
+            </TableRow>
           ))}
-        </tbody>
+        </TableBody>
       </table>
     </div>
   );
@@ -138,12 +141,12 @@ export function Pager<Cursor>({
   if (cursor === undefined && !next) return null;
   return (
     <div className="actions">
-      <button type="button" disabled={cursor === undefined} onClick={() => onChange(undefined)}>
+      <Button variant="outline" type="button" disabled={cursor === undefined} onClick={() => onChange(undefined)}>
         Terbaru
-      </button>
-      <button type="button" disabled={!next} onClick={() => onChange(next ?? undefined)}>
+      </Button>
+      <Button variant="outline" type="button" disabled={!next} onClick={() => onChange(next ?? undefined)}>
         Lebih lama
-      </button>
+      </Button>
     </div>
   );
 }
@@ -186,9 +189,9 @@ export function ReasonAction({
 
   if (!open) {
     return (
-      <button type="button" aria-label={`${label} ${subject}`} onClick={() => setOpen(true)}>
+      <Button variant="outline" type="button" aria-label={`${label} ${subject}`} onClick={() => setOpen(true)}>
         {label}
-      </button>
+      </Button>
     );
   }
   return (
@@ -201,7 +204,7 @@ export function ReasonAction({
         Alasan untuk {label.toLowerCase()} {subject}
         {required ? "" : " (opsional)"}
       </label>
-      <input
+      <Input
         id={field}
         autoFocus
         maxLength={2000}
@@ -209,12 +212,12 @@ export function ReasonAction({
         value={reason}
         onChange={(e) => setReason(e.target.value)}
       />
-      <button type="submit" className="primary" disabled={busy}>
+      <Button type="submit" disabled={busy}>
         {busy ? "Mengirim…" : `Konfirmasi ${label.toLowerCase()}`}
-      </button>
-      <button type="button" onClick={() => setOpen(false)}>
+      </Button>
+      <Button variant="outline" type="button" onClick={() => setOpen(false)}>
         Tidak jadi
-      </button>
+      </Button>
       {error && <Failure error={error} />}
     </form>
   );

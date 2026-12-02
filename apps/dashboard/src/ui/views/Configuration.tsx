@@ -1,8 +1,24 @@
-import { useCallback, useId, useState, type FormEvent } from "react";
+import { useCallback, useId, useState, type FormEvent, type ReactNode } from "react";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { NativeSelect } from "@/components/ui/native-select";
 import { api, unwrap, type Schemas } from "../../api/client";
-import { useResource, useRoute } from "../hooks";
+import { useResource, useRoute, type Resource } from "../hooks";
+import { Icon, TelegramMark, YouTubeMark } from "../icons";
 import { credentialText, settingText } from "../labels";
-import { Badge, Failure, Loaded, Panel } from "../parts";
+import { Badge, Failure, Loaded } from "../parts";
+import { SectionCard } from "./SectionCard";
 
 type Destination = Schemas["DestinationOut"];
 
@@ -33,11 +49,13 @@ function useAction(done: () => void) {
 function SecretForm({
   label,
   present,
+  consequence,
   save,
   clear,
 }: {
   label: string;
   present: boolean;
+  consequence: string;
   save: (value: string) => Promise<unknown>;
   clear: () => Promise<unknown>;
 }) {
@@ -54,43 +72,97 @@ function SecretForm({
   if (!open) {
     return (
       <>
-        <button type="button" aria-label={`${present ? "Ganti" : "Isi"} ${label}`} onClick={() => setOpen(true)}>
-          {present ? "Ganti" : "Isi"}
-        </button>
+        <Button
+          variant="outline"
+          aria-label={`${present ? "Ganti" : "Isi"} ${label}`}
+          onClick={() => setOpen(true)}
+        >
+          <Icon name="pencil" size={16} /> {present ? "Ganti" : "Isi"}
+        </Button>
         {present && (
-          <button
-            type="button"
-            aria-label={`Hapus ${label}`}
-            disabled={busy}
-            onClick={() => void run(clear)}
-          >
-            Hapus
-          </button>
+          <AlertDialog>
+            <AlertDialogTrigger asChild>
+              <Button variant="danger" aria-label={`Hapus ${label}`} disabled={busy}>
+                <Icon name="trash" size={16} /> Hapus…
+              </Button>
+            </AlertDialogTrigger>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Hapus {label}?</AlertDialogTitle>
+                <AlertDialogDescription>
+                  {consequence} Nilai yang dihapus tidak bisa dikembalikan.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel className="min-h-11">Batal</AlertDialogCancel>
+                <AlertDialogAction variant="destructive" onClick={() => void run(clear)}>
+                  <Icon name="trash" size={16} /> Hapus
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
         )}
         {error && <Failure error={error} />}
       </>
     );
   }
   return (
-    <form className="reason" onSubmit={submit} onKeyDown={(e) => e.key === "Escape" && setOpen(false)}>
+    <form
+      className="reason w-full"
+      onSubmit={submit}
+      onKeyDown={(e) => e.key === "Escape" && setOpen(false)}
+    >
       <label htmlFor={field}>{label}</label>
-      <input
+      <Input
         id={field}
         type="password"
         autoComplete="off"
+        spellCheck={false}
+        autoFocus
         required
         value={value}
         onChange={(e) => setValue(e.target.value)}
       />
-      <button type="submit" disabled={busy || value.trim() === ""}>
-        Simpan
-      </button>
-      <button type="button" onClick={() => setOpen(false)}>
+      <Button type="submit" disabled={busy}>
+        {busy ? "Menyimpan…" : "Simpan"}
+      </Button>
+      <Button variant="outline" onClick={() => setOpen(false)}>
         Batal
-      </button>
-      <p className="muted">Nilai ini tidak akan ditampilkan lagi setelah disimpan.</p>
+      </Button>
+      <p className="muted basis-full">Nilai ini tidak akan ditampilkan lagi setelah disimpan.</p>
       {error && <Failure error={error} />}
     </form>
+  );
+}
+
+/** A row with a mark, a name, its state, and what can be done with it. */
+function ItemRow({
+  mark,
+  title,
+  badge,
+  note,
+  actions,
+}: {
+  mark: ReactNode;
+  title: ReactNode;
+  badge: ReactNode;
+  note: ReactNode;
+  actions: ReactNode;
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-4">
+      <span className="grid size-12 flex-none place-items-center rounded-xl bg-accent text-link">
+        {mark}
+      </span>
+      <div className="min-w-0 flex-1 basis-56">
+        <p className="m-0 flex flex-wrap items-center gap-2.5">
+          <strong className="text-lg">{title}</strong>
+          {badge}
+        </p>
+        <p className="muted m-0 break-words">{note}</p>
+      </div>
+      <div className="flex flex-wrap gap-2.5 max-sm:w-full">{actions}</div>
+    </div>
   );
 }
 
@@ -108,13 +180,15 @@ function NewDestination({ done }: { done: () => void }) {
   }
 
   return (
-    <details>
-      <summary>Tambah tujuan</summary>
+    <details className="mt-3">
+      <summary className="font-bold">
+        <Icon name="plus" size={18} /> Tambah tujuan
+      </summary>
       <form onSubmit={submit} aria-label="Tambah tujuan">
         <div className="fields">
           <div className="field">
             <label htmlFor={ids.id}>ID</label>
-            <input
+            <Input
               id={ids.id}
               required
               pattern="[a-z][a-z0-9_\-]{0,62}"
@@ -126,7 +200,7 @@ function NewDestination({ done }: { done: () => void }) {
           </div>
           <div className="field">
             <label htmlFor={ids.platform}>Platform</label>
-            <select
+            <NativeSelect
               id={ids.platform}
               value={form.platform}
               onChange={(e) => setForm({ ...form, platform: e.target.value })}
@@ -136,11 +210,11 @@ function NewDestination({ done }: { done: () => void }) {
                   {name}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </div>
           <div className="field">
             <label htmlFor={ids.brand}>Brand</label>
-            <input
+            <Input
               id={ids.brand}
               required
               pattern="[a-z][a-z0-9_\-]{0,62}"
@@ -152,7 +226,7 @@ function NewDestination({ done }: { done: () => void }) {
           </div>
           <div className="field">
             <label htmlFor={ids.label}>Nama tampilan</label>
-            <input
+            <Input
               id={ids.label}
               required
               maxLength={80}
@@ -161,9 +235,9 @@ function NewDestination({ done }: { done: () => void }) {
             />
           </div>
         </div>
-        <button type="submit" disabled={busy}>
+        <Button type="submit" disabled={busy}>
           Tambah
-        </button>
+        </Button>
         {error && <Failure error={error} />}
       </form>
     </details>
@@ -196,8 +270,8 @@ function DefaultsForm({ item, reload }: { item: Destination; reload: () => void 
     ]),
   );
   return (
-    <details>
-      <summary aria-label={`Default ${item.id}`}>Default</summary>
+    <div className="border-t pt-3">
+      <h3 className="mt-0">Default upload</h3>
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -218,7 +292,7 @@ function DefaultsForm({ item, reload }: { item: Destination; reload: () => void 
         <div className="fields">
           <div className="field">
             <label htmlFor={`${prefix}-license`}>Lisensi</label>
-            <select
+            <NativeSelect
               id={`${prefix}-license`}
               value={values.license}
               onChange={(e) => setValues({ ...values, license: e.target.value })}
@@ -226,12 +300,12 @@ function DefaultsForm({ item, reload }: { item: Destination; reload: () => void 
               <option value="">Tidak dikirim</option>
               <option value="standard">Standar platform</option>
               <option value="creative_commons">Creative Commons</option>
-            </select>
+            </NativeSelect>
           </div>
           {DEFAULT_FLAGS.map(([key, label]) => (
             <div className="field" key={key}>
               <label htmlFor={`${prefix}-${key}`}>{label}</label>
-              <select
+              <NativeSelect
                 id={`${prefix}-${key}`}
                 value={values[key]}
                 onChange={(e) => setValues({ ...values, [key]: e.target.value })}
@@ -239,16 +313,16 @@ function DefaultsForm({ item, reload }: { item: Destination; reload: () => void 
                 <option value="">Tidak dikirim</option>
                 <option value="ya">Ya</option>
                 <option value="tidak">Tidak</option>
-              </select>
+              </NativeSelect>
             </div>
           ))}
         </div>
-        <button type="submit" disabled={busy}>
+        <Button type="submit" variant="outline" disabled={busy}>
           Simpan default {item.id}
-        </button>
+        </Button>
         {error && <Failure error={error} />}
       </form>
-    </details>
+    </div>
   );
 }
 
@@ -257,8 +331,8 @@ function ConnectButton({ item }: { item: Destination }) {
   if (item.platform !== "youtube") return null;
   return (
     <>
-      <button
-        type="button"
+      <Button
+        variant="outline"
         aria-label={`Sambungkan ${item.id} ke Google`}
         disabled={busy}
         onClick={() =>
@@ -272,8 +346,8 @@ function ConnectButton({ item }: { item: Destination }) {
           })
         }
       >
-        Sambungkan
-      </button>
+        <Icon name="link" size={16} /> Sambungkan
+      </Button>
       {error && <Failure error={error} />}
     </>
   );
@@ -281,57 +355,79 @@ function ConnectButton({ item }: { item: Destination }) {
 
 function DestinationCard({ item, reload }: { item: Destination; reload: () => void }) {
   const { run, busy, error } = useAction(reload);
+  const [open, setOpen] = useState(false);
+  const panel = useId();
   return (
-    <article className="dest" aria-label={`Tujuan ${item.id}`}>
-      <div className="dest-head">
-        <strong>{item.label}</strong>
-        <code>{item.id}</code>
-        <span>
-          {PLATFORMS[item.platform] ?? item.platform}, brand <code>{item.brand_id}</code>
-        </span>
-        <Badge value={item.readiness} />
-      </div>
-      <div className="actions">
-        <button
-          type="button"
-          aria-label={`${item.enabled ? "Nonaktifkan" : "Aktifkan"} ${item.id}`}
-          disabled={busy}
-          onClick={() =>
-            void run(() =>
-              unwrap(
-                api.PATCH("/v1/owner/destinations/{destination_id}", {
-                  params: { path: { destination_id: item.id } },
-                  body: { enabled: !item.enabled },
-                }),
-              ),
-            )
-          }
-        >
-          {item.enabled ? "Nonaktifkan" : "Aktifkan"}
-        </button>
-        <ConnectButton item={item} />
-        <SecretForm
-          label={`kredensial ${item.id}`}
-          present={item.credential_updated_at != null}
-          save={(value) =>
-            unwrap(
-              api.PUT("/v1/owner/destinations/{destination_id}/credential", {
-                params: { path: { destination_id: item.id } },
-                body: { value },
-              }),
-            ).then(reload)
-          }
-          clear={() =>
-            unwrap(
-              api.DELETE("/v1/owner/destinations/{destination_id}/credential", {
-                params: { path: { destination_id: item.id } },
-              }),
-            ).then(reload)
-          }
-        />
-      </div>
-      {error && <Failure error={error} />}
-      <DefaultsForm item={item} reload={reload} />
+    <article className="rounded-xl bg-muted p-3.5" aria-label={`Tujuan ${item.id}`}>
+      <ItemRow
+        mark={item.platform === "youtube" ? <YouTubeMark /> : <Icon name="publish" />}
+        title={item.label}
+        badge={<Badge value={item.readiness} />}
+        note={
+          <>
+            {PLATFORMS[item.platform] ?? item.platform}, brand <code>{item.brand_id}</code>, ID{" "}
+            <code>{item.id}</code>
+          </>
+        }
+        actions={
+          <Button
+            variant="outline"
+            className="max-sm:flex-1"
+            aria-label={`${open ? "Tutup" : "Kelola"} ${item.id}`}
+            aria-expanded={open}
+            aria-controls={panel}
+            onClick={() => setOpen(!open)}
+          >
+            {open ? "Tutup" : "Kelola"}
+          </Button>
+        }
+      />
+      {open && (
+        <div id={panel} className="mt-3 rounded-lg bg-card p-3.5">
+          <div className="actions mt-0 mb-3">
+            <ConnectButton item={item} />
+            <Button
+              variant="outline"
+              aria-label={`${item.enabled ? "Nonaktifkan" : "Aktifkan"} ${item.id}`}
+              disabled={busy}
+              onClick={() =>
+                void run(() =>
+                  unwrap(
+                    api.PATCH("/v1/owner/destinations/{destination_id}", {
+                      params: { path: { destination_id: item.id } },
+                      body: { enabled: !item.enabled },
+                    }),
+                  ),
+                )
+              }
+            >
+              {item.enabled ? "Nonaktifkan" : "Aktifkan"}
+            </Button>
+            <SecretForm
+              label={`kredensial ${item.id}`}
+              present={item.credential_updated_at != null}
+              consequence={`Upload ke ${item.label} akan gagal sampai tujuan ini disambungkan lagi.`}
+              save={(value) =>
+                unwrap(
+                  api.PUT("/v1/owner/destinations/{destination_id}/credential", {
+                    params: { path: { destination_id: item.id } },
+                    body: { value },
+                  }),
+                ).then(reload)
+              }
+              clear={() =>
+                unwrap(
+                  api.DELETE("/v1/owner/destinations/{destination_id}/credential", {
+                    params: { path: { destination_id: item.id } },
+                  }),
+                ).then(reload)
+              }
+            />
+          </div>
+          {error && <Failure error={error} />}
+          <DefaultsForm item={item} reload={reload} />
+        </div>
+      )}
     </article>
   );
 }
@@ -347,13 +443,13 @@ export function Destinations() {
   const list = useResource(useCallback(() => unwrap(api.GET("/v1/owner/destinations")), []), false);
   const vault = useResource(useCallback(() => unwrap(api.GET("/v1/owner/vault")), []), false);
   return (
-    <Panel
-      icon="gear"
+    <SectionCard
+      icon="link"
       title="Tujuan publikasi"
       note="Satu tujuan per platform dan brand. Persetujuan butuh tujuan yang aktif dan punya kredensial."
     >
       {outcome && (
-        <p className={outcome[1] === "good" ? "muted" : "failure"} role="status">
+        <p className={outcome[1] === "good" ? "text-good font-bold" : "failure"} role="status">
           {outcome[0]}
         </p>
       )}
@@ -369,7 +465,7 @@ export function Destinations() {
             {items.length === 0 ? (
               <p className="empty">Belum ada tujuan. Tambahkan satu di bawah.</p>
             ) : (
-              <div className="dest-list">
+              <div className="grid gap-2.5">
                 {items.map((item) => (
                   <DestinationCard key={item.id} item={item} reload={list.reload} />
                 ))}
@@ -379,7 +475,7 @@ export function Destinations() {
           </>
         )}
       </Loaded>
-    </Panel>
+    </SectionCard>
   );
 }
 
@@ -395,7 +491,7 @@ function Copies({ item, reload }: { item: Schemas["CredentialState"]; reload: ()
   const [fileText, fileTone] = FRESHNESS[item.file_copy] ?? ["", "plain"];
   const [outsideText, outsideTone] = FRESHNESS[item.outside_copy] ?? ["", "plain"];
   return (
-    <div>
+    <div className="mt-4 border-t pt-3">
       <p>
         Salinan file di server: <span className={`badge ${fileTone}`}>{fileText}</span>. Tulis dengan{" "}
         <code>make restic-password</code>.
@@ -403,8 +499,9 @@ function Copies({ item, reload }: { item: Schemas["CredentialState"]; reload: ()
       <p>
         Salinan di luar server: <span className={`badge ${outsideTone}`}>{outsideText}</span>
       </p>
-      <button
-        type="button"
+      <Button
+        variant="outline"
+        className="h-auto whitespace-normal"
         disabled={busy}
         onClick={() =>
           void run(() =>
@@ -417,151 +514,160 @@ function Copies({ item, reload }: { item: Schemas["CredentialState"]; reload: ()
         }
       >
         Saya sudah menyimpan salinan di luar server
-      </button>
+      </Button>
       {error && <Failure error={error} />}
     </div>
   );
 }
 
-export function ServiceCredentials() {
-  const list = useResource(useCallback(() => unwrap(api.GET("/v1/owner/credentials")), []), false);
+/** What each credential is for, and what stops working without it. */
+const CREDENTIALS: Record<string, [ReactNode, string, string]> = {
+  "notify.telegram_bot_token": [
+    <TelegramMark />,
+    "Bot yang mengirim pesan saat task tertahan atau upload gagal.",
+    "Pesan Telegram berhenti terkirim.",
+  ],
+  "notify.webhook_url": [
+    <Icon name="link" />,
+    "Alamat lain yang menerima notifikasi yang sama.",
+    "Notifikasi webhook berhenti terkirim.",
+  ],
+  "youtube.client_id": [
+    <YouTubeMark />,
+    "Pengenal aplikasi untuk login Google.",
+    "Tujuan YouTube tidak bisa disambungkan atau mengunggah sampai diisi lagi.",
+  ],
+  "youtube.client_secret": [
+    <YouTubeMark />,
+    "Kredensial OAuth untuk mengunggah video ke YouTube.",
+    "Upload ke YouTube akan gagal sampai diisi lagi.",
+  ],
+  "backup.restic_password": [
+    <Icon name="key" />,
+    "Password untuk membuka repository backup.",
+    "Password hilang dari database; berkas di server tidak ikut terhapus.",
+  ],
+};
+
+export function CredentialCard({
+  item,
+  reload,
+}: {
+  item: Schemas["CredentialState"];
+  reload: () => void;
+}) {
+  const label = credentialText(item.name, item.label);
+  const [mark, note, consequence] = CREDENTIALS[item.name] ?? [
+    <Icon name="key" />,
+    "Hanya ditulis. Setelah disimpan, nilainya tidak bisa dilihat lagi.",
+    "Fitur yang memakainya berhenti sampai diisi lagi.",
+  ];
+  const path = { params: { path: { name: item.name } } };
   return (
-    <Panel
-      icon="gear"
-      title="Kredensial layanan"
-      note="Hanya ditulis. Setelah disimpan, nilainya tidak bisa dilihat lagi."
-    >
-      <Loaded resource={list} what="kredensial">
-        {(items) =>
-          items.length === 0 ? (
-            <p className="empty">Tidak ada kredensial yang bisa diatur.</p>
-          ) : (
-            <div className="dest-list">
-              {items.map((item) => (
-                <article
-                  className="dest"
-                  key={item.name}
-                  aria-label={credentialText(item.name, item.label)}
-                >
-                  <div className="dest-head">
-                    <strong>{credentialText(item.name, item.label)}</strong>
-                    <Badge value={item.present ? "ready" : "credential_missing"} />
-                  </div>
-                  <div className="actions">
-                    <SecretForm
-                      label={credentialText(item.name, item.label)}
-                      present={item.present}
-                      save={(value) =>
-                        unwrap(
-                          api.PUT("/v1/owner/credentials/{name}", {
-                            params: { path: { name: item.name } },
-                            body: { value },
-                          }),
-                        ).then(list.reload)
-                      }
-                      clear={() =>
-                        unwrap(
-                          api.DELETE("/v1/owner/credentials/{name}", {
-                            params: { path: { name: item.name } },
-                          }),
-                        ).then(list.reload)
-                      }
-                    />
-                  </div>
-                  <Copies item={item} reload={list.reload} />
-                </article>
-              ))}
-            </div>
-          )
+    <article className="panel" aria-label={label}>
+      <ItemRow
+        mark={mark}
+        title={label}
+        badge={<Badge value={item.present ? "ready" : "credential_missing"} />}
+        note={note}
+        actions={
+          <SecretForm
+            label={label}
+            present={item.present}
+            consequence={consequence}
+            save={(value) =>
+              unwrap(api.PUT("/v1/owner/credentials/{name}", { ...path, body: { value } })).then(
+                reload,
+              )
+            }
+            clear={() => unwrap(api.DELETE("/v1/owner/credentials/{name}", path)).then(reload)}
+          />
         }
-      </Loaded>
-    </Panel>
+      />
+      <Copies item={item} reload={reload} />
+    </article>
   );
 }
 
-function SettingRow({ item, reload }: { item: Schemas["ManagedSetting"]; reload: () => void }) {
-  const [value, setValue] = useState(item.stored ?? "");
+const PRIVACY: Record<string, string> = { private: "Private", unlisted: "Unlisted", public: "Public" };
+
+/** One managed setting. The value is held by the page until its save bar sends it. */
+export function SettingField({
+  item,
+  value,
+  onChange,
+  useServerValue,
+  choices,
+  busy,
+  error,
+}: {
+  item: Schemas["ManagedSetting"];
+  value: string;
+  onChange: (value: string) => void;
+  useServerValue: () => void;
+  choices?: Resource<string[]>;
+  busy: boolean;
+  error?: Error;
+}) {
   const field = useId();
   const [label, hint] = settingText(item.key, item.description, item.hint);
-  const { run, busy, error } = useAction(reload);
-  const send = (next: string | null) =>
-    run(() =>
-      unwrap(
-        api.PUT("/v1/owner/managed-settings/{key}", {
-          params: { path: { key: item.key } },
-          body: { value: next },
-        }),
-      ),
-    );
+  const changed = value.trim() !== (item.stored ?? "");
+  const options =
+    item.key === "publish.youtube.privacy"
+      ? Object.keys(PRIVACY)
+      : choices?.data && [...new Set([...choices.data, ...(item.stored ? [item.stored] : [])])];
+  const look = changed ? "border-warn-border bg-warn-surface border-2" : undefined;
   return (
-    <form
-      className="reason"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void send(value.trim() || null);
-      }}
-    >
-      <label htmlFor={field}>{label}</label>
-      <input
-        id={field}
-        value={value}
-        placeholder={item.environment ?? ""}
-        title={hint}
-        onChange={(e) => setValue(e.target.value)}
-      />
-      <button type="submit" disabled={busy}>
-        Simpan
-      </button>
+    <div className="mb-4 min-w-0 last:mb-0">
+      <label htmlFor={field} className="mb-1.5 flex flex-wrap items-center gap-2 font-bold">
+        {label}
+        {changed && <span className="badge warn">Diubah</span>}
+      </label>
+      {options ? (
+        <NativeSelect
+          id={field}
+          className={look}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+        >
+          <option value="">Nilai server: {item.environment ?? "(kosong)"}</option>
+          {options.map((option) => (
+            <option key={option} value={option}>
+              {PRIVACY[option] ?? option}
+            </option>
+          ))}
+        </NativeSelect>
+      ) : (
+        <Input
+          id={field}
+          className={look}
+          value={value}
+          autoComplete="off"
+          spellCheck={false}
+          inputMode={item.key.startsWith("exec.") ? "decimal" : undefined}
+          placeholder={item.environment ?? ""}
+          onChange={(e) => onChange(e.target.value)}
+        />
+      )}
+      <p className="muted mt-1.5 mb-0 flex gap-2 text-sm">
+        <Icon name="info" size={16} />
+        <span className="min-w-0">
+          Berlaku: <code>{item.effective ?? "(kosong)"}</code>
+          {item.stored == null ? " (dari konfigurasi server)" : " (dari dashboard)"}. Isi: {hint}.
+        </span>
+      </p>
       {item.stored != null && (
-        <button
-          type="button"
+        <Button
+          variant="link"
+          className="px-0 text-link"
+          aria-label={`Pakai nilai server untuk ${label}`}
           disabled={busy}
-          onClick={() => {
-            setValue("");
-            void send(null);
-          }}
+          onClick={useServerValue}
         >
           Pakai nilai server
-        </button>
+        </Button>
       )}
-      <p className="muted">
-        Berlaku: <code>{item.effective ?? "(kosong)"}</code>
-        {item.stored == null ? " (dari konfigurasi server)" : " (dari dashboard)"}. Isi: {hint}.
-      </p>
       {error && <Failure error={error} />}
-    </form>
-  );
-}
-
-export function ManagedSettings() {
-  const list = useResource(useCallback(() => unwrap(api.GET("/v1/owner/managed-settings")), []), false);
-  return (
-    <Loaded resource={list} what="pengaturan">
-      {(items) => {
-        const groups = [...new Set(items.map((item) => item.group))];
-        return (
-          <>
-            {groups.map((group) => (
-              <Panel
-                key={group}
-                icon="gear"
-                title={`Pengaturan: ${group}`}
-                note="Nilai dari dashboard mengalahkan konfigurasi server. Kosongkan untuk kembali ke nilai server."
-              >
-                {items
-                  .filter((item) => item.group === group)
-                  .map((item) => (
-                    <SettingRow
-                      key={`${item.key}:${item.stored ?? ""}`}
-                      item={item}
-                      reload={list.reload}
-                    />
-                  ))}
-              </Panel>
-            ))}
-          </>
-        );
-      }}
-    </Loaded>
+    </div>
   );
 }

@@ -253,7 +253,7 @@ Yang dikerjakan:
 
 - Login pemilik lewat authentik dengan sesi BFF dan API workflow pemilik (#44, #62; PR #91 dan #93).
 - QC: kontrak `qc-report` v1, task `media.qc`, tabel `qc_result`, gerbang approval per artefak dan tujuan, dan publishing handoff. Trigger database menolak handoff tanpa approval yang berlaku (migrasi `0007`).
-- Endpoint operasional pemilik (ringkasan, job, task, worker, artefak, audit, review, pengaturan), heartbeat scheduler (migrasi `0008`), dan dashboard berbahasa Indonesia mengikuti desain referensi. Navigasinya mengikuti lebar layar (sidebar yang bisa diciutkan di 1024 px ke atas, tombol menu di bawahnya), dan nama pemilik diambil dari authentik (migrasi `0009`). Tema otomatis, siang, dan malam dipilih lewat tombol di samping menu akun dan halaman Pengaturan.
+- Endpoint operasional pemilik (ringkasan, job, task, worker, artefak, audit, review, pengaturan), heartbeat scheduler (migrasi `0008`), dan dashboard berbahasa Indonesia mengikuti desain referensi. Navigasinya mengikuti lebar layar, dan nama pemilik diambil dari authentik (migrasi `0009`). Tema otomatis, siang, dan malam dipilih lewat tombol di header dan halaman Pengaturan.
 
 Bukti lokal (2026-12-02, VM pengembangan): tes gerbang approval, API pemilik, dan adaptor QC lolos terhadap PostgreSQL 19, Redis 8.4, dan FFmpeg 7.1; `make dashboard-check` lolos dengan 11 tes. Tampilan diperiksa dengan Chromium headless pada 1536x960 dan 390 px memakai API tiruan.
 
@@ -275,6 +275,8 @@ Bukti CI (semua job sukses, "lint, types, tests"): PR #126 [run 46857022072](htt
 Bukti lokal (2026-12-02, mesin pengembangan, PostgreSQL 19 dan Redis 8.4 sekali pakai): `ruff`, `mypy` (119 file sumber), dan `docs-check` lolos; migrasi `0001` sampai `0013` lalu `migrate check` tanpa selisih; 558 tes unit dan kontrak serta 385 tes integrasi lolos (2 dilewati karena milik workflow NFS dan Restic); dashboard 37 tes dan build. Adaptor YouTube diuji hanya dengan transport HTTP palsu (32 tes unit untuk permintaan, kode galat, field, jadwal, dan thumbnail; 53 tes integrasi untuk pass publisher, OAuth, jadwal, thumbnail, dan API pemilik).
 
 Bukti host (2026-12-02 UTC, VPS sementara, commit `a3841f9`): stack dibuat ulang dari database kosong dengan migration tunggal `0001` (volume `postgres-data` dan artifact dihapus, `caddy-data` dipertahankan), image api, orchestrator, dan ingress dibangun ulang, `migrate` keluar dengan kode 0, revisi database `0001` dengan 36 tabel dan kedua constraint CHECK yang sebelumnya hilang, `/readyz` api dan orchestrator 200, dan tabel verifikasi [runbook VPS](runbooks/temporary-vps.md#verify) cocok (`/` 200, sesi tanpa cookie 401, login 302, intake, healthz, gateway, dan metrics 404). Kunci `ve_credential_key` terbaca layanan (hanya `key_id` yang dilihat), dan orchestrator tidak bisa menulis ke volume `objects`. Login pemilik di browser setelah redeploy belum dicoba; sesi login lama hilang bersama database.
+
+- **Rancang ulang dashboard** (#150, #152, #153, sebagian #151). Tailwind, komponen shadcn/ui, ikon Lucide, sidebar yang terbuka di desktop, ciut di tablet, dan laci di ponsel, serta halaman Pengaturan bertab. Bukti lokal (2026-12-02): lint, type check, 41 tes dashboard, dan build lolos; Chromium headless dengan API tiruan dan content security policy produksi pada 1536x960, 1050x1250, dan 390x844 di tema siang dan malam: tidak ada luapan ke samping dan tidak ada kontrol di bawah 44 px di layar sentuh. Yang tersisa: dialog dan laci mencatat satu penolakan style inline oleh policy. Belum dipasang di host.
 
 Belum terpenuhi:
 

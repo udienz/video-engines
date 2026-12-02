@@ -1,3 +1,6 @@
+import { Input } from "@/components/ui/input";
+import { NativeSelect } from "@/components/ui/native-select";
+import { Textarea } from "@/components/ui/textarea";
 import { useId, useState, type ReactNode } from "react";
 import type { Edits } from "./publishPlan";
 
@@ -51,7 +54,7 @@ function Flag({
   const id = useId();
   return (
     <Field id={id} label={label} from={metadata[field]}>
-      <select
+      <NativeSelect
         id={id}
         value={flagText(edits[field])}
         onChange={(e) => setEdits({ ...edits, [field]: YES_NO[e.target.value] })}
@@ -59,7 +62,7 @@ function Flag({
         <option value="">Ikuti editorial atau default tujuan</option>
         <option value="ya">Ya</option>
         <option value="tidak">Tidak</option>
-      </select>
+      </NativeSelect>
     </Field>
   );
 }
@@ -97,7 +100,7 @@ export function PublishFields({
       </p>
       <div className="fields">
         <Field id={ids.description} label="Deskripsi" from={metadata.description} wide>
-          <textarea
+          <Textarea
             id={ids.description}
             rows={4}
             maxLength={5000}
@@ -108,7 +111,7 @@ export function PublishFields({
           />
         </Field>
         <Field id={ids.tags} label="Tag (pisahkan dengan koma)" from={metadata.tags} wide>
-          <input
+          <Input
             id={ids.tags}
             value={tagText}
             onChange={(e) => {
@@ -122,14 +125,14 @@ export function PublishFields({
           />
         </Field>
         <Field id={ids.language} label="Bahasa judul dan deskripsi" from={metadata.language}>
-          <input
+          <Input
             id={ids.language}
             value={edits.language ?? ""}
             onChange={(e) => setEdits({ ...edits, language: e.target.value.trim() || undefined })}
           />
         </Field>
         <Field id={ids.audio} label="Bahasa audio" from={metadata.audio_language}>
-          <input
+          <Input
             id={ids.audio}
             value={edits.audio_language ?? ""}
             onChange={(e) =>
@@ -138,7 +141,7 @@ export function PublishFields({
           />
         </Field>
         <Field id={license} label="Lisensi" from={metadata.license}>
-          <select
+          <NativeSelect
             id={license}
             value={edits.license ?? ""}
             onChange={(e) =>
@@ -148,7 +151,7 @@ export function PublishFields({
             <option value="">Ikuti editorial atau default tujuan</option>
             <option value="standard">Standar platform</option>
             <option value="creative_commons">Creative Commons</option>
-          </select>
+          </NativeSelect>
         </Field>
         <Flag label="Boleh di-embed" field="embeddable" {...{ edits, setEdits, metadata }} />
         <Flag
@@ -163,7 +166,7 @@ export function PublishFields({
         />
         <div className="field">
           <label htmlFor={schedule}>Jadwal tayang (zona waktu browser ini)</label>
-          <input
+          <Input
             id={schedule}
             type="datetime-local"
             value={publishAt}

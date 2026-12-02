@@ -1,3 +1,6 @@
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { NativeSelect } from "@/components/ui/native-select";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { api, contentUrl, unwrap, type Schemas } from "../../api/client";
 import { size, when } from "../format";
@@ -186,7 +189,7 @@ function Output({
         ))}
         <form className="decision" onSubmit={(e) => e.preventDefault()}>
           <label htmlFor={`${ids}-destination`}>Tujuan publikasi</label>
-          <select
+          <NativeSelect
             id={`${ids}-destination`}
             value={destination}
             aria-describedby={`${ids}-help`}
@@ -198,7 +201,7 @@ function Output({
                 {d.label} ({PLATFORMS[d.platform] ?? d.platform})
               </option>
             ))}
-          </select>
+          </NativeSelect>
           <p id={`${ids}-help`} className="muted">
             {item.brand_id != null && `Brand paket: ${item.brand_id}. `}
             {item.brand_id == null && item.package_id != null && (
@@ -208,7 +211,7 @@ function Output({
             {options.length === 0 && item.package_id == null && " Tambahkan tujuan di Pengaturan."}
           </p>
           <label htmlFor={`${ids}-reason`}>Alasan (opsional)</label>
-          <input
+          <Input
             id={`${ids}-reason`}
             value={reason}
             maxLength={2000}
@@ -221,22 +224,21 @@ function Output({
           />
           {!item.qc_passed && <p>Persetujuan ditutup karena pemeriksaan kualitas gagal.</p>}
           <div className="actions">
-            <button
+            <Button
               type="button"
-              className="primary"
               disabled={busy || !valid || published || !item.qc_passed}
               onClick={() => decide("APPROVED")}
             >
               Setujui
-            </button>
-            <button
+            </Button>
+            <Button variant="outline"
               type="button"
               disabled={busy || !valid || published}
               onClick={() => decide("REJECTED")}
             >
               Tolak
-            </button>
-            <button
+            </Button>
+            <Button variant="outline"
               type="button"
               disabled={busy || !valid || published || governing?.decision !== "APPROVED"}
               onClick={() =>
@@ -250,7 +252,7 @@ function Output({
               }
             >
               Serahkan ke publikasi
-            </button>
+            </Button>
           </div>
           {busy && <p role="status">Mengirim…</p>}
           {published && <p>Sudah diserahkan ke tujuan ini; keputusannya final.</p>}
@@ -280,9 +282,9 @@ export function Review({ chosen }: { chosen?: string }) {
   return (
     <>
       <p>
-        <button type="button" onClick={list.reload}>
+        <Button variant="outline" type="button" onClick={list.reload}>
           Muat ulang
-        </button>
+        </Button>
       </p>
       <Loaded resource={list} what="antrean review">
         {(page) => (
