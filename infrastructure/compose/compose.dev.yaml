@@ -160,7 +160,9 @@ services:
       - source: ve_redis_url_orchestrator
         target: ve_redis_url
     volumes:
-      # The publisher reads the approved video to upload it; it never writes the store.
+      # The publisher reads the approved video to upload it; it never writes the store. Both
+      # areas are mounted because the store refuses to work unless it sees both of its markers.
+      - dev-artifacts-staging:/var/lib/video-engines/artifacts/staging:ro
       - dev-artifacts-objects:/var/lib/video-engines/artifacts/objects:ro
     depends_on:
       migrate:

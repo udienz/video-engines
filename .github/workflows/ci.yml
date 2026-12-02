@@ -184,6 +184,14 @@ jobs:
               --profile media exec -T "$worker" sh -c \
               '! touch /var/lib/video-engines/artifacts/objects/probe 2>/dev/null'
           done
+      - name: The Orchestrator reads the artifact store and cannot write it
+        run: |
+          compose="docker compose --env-file .env -f infrastructure/compose/compose.dev.yaml"
+          $compose exec -T orchestrator python -c \
+            "from ve_orchestrator.artifacts import StorageSettings; StorageSettings().store().check()"
+          $compose exec -T orchestrator sh -c \
+            '! touch /var/lib/video-engines/artifacts/objects/probe 2>/dev/null &&
+             ! touch /var/lib/video-engines/artifacts/staging/probe 2>/dev/null'
       - name: A submitter registers an asset through the API
         run: |
           make submitter

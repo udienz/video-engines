@@ -128,6 +128,10 @@ def configure_logging(service: str, level: LogLevel = "INFO", fmt: LogFormat = "
     root = logging.getLogger()
     root.handlers[:] = [handler]
     root.setLevel(level)
+    # The HTTP client logs every request URL at INFO, and some URLs carry a secret: a Telegram
+    # bot token, a webhook address, an upload session. Only its warnings are logged.
+    for name in ("httpx", "httpcore"):
+        logging.getLogger(name).setLevel(logging.WARNING)
     for name in ("uvicorn", "uvicorn.error", "uvicorn.access"):
         uv_logger = logging.getLogger(name)
         uv_logger.handlers.clear()

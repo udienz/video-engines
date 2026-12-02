@@ -9,6 +9,7 @@ from ve_shared.logging import (
     REDACTED,
     JsonFormatter,
     bind_correlation,
+    configure_logging,
     current_correlation,
     redact,
 )
@@ -61,3 +62,24 @@ def test_secret_like_fields_are_redacted() -> None:
 
 def test_redact_leaves_plain_values() -> None:
     assert redact({"phase": "render"}) == {"phase": "render"}
+
+
+def test_a_secret_in_a_request_url_never_reaches_the_log(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """The HTTP client logs URLs at INFO; a Telegram bot token is part of the URL."""
+    import httpx
+
+    root = logging.getLogger()
+    handlers, level = root.handlers[:], root.level
+    try:
+        configure_logging("orchestrator", "DEBUG", "json")
+        client = httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(200)))
+        client.post("https://api.telegram.org/bot123456:TOP-SECRET-token/sendMessage")
+        logging.getLogger("ve_orchestrator").info("sent")
+    finally:
+        root.handlers[:] = handlers
+        root.setLevel(level)
+    written = capsys.readouterr().out
+    assert '"sent"' in written  # logging works
+    assert "TOP-SECRET-token" not in written
