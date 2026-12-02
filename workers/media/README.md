@@ -49,4 +49,4 @@ The source is opened with the `file` protocol only and a fixed list of demuxers 
 
 ## Tests
 
-`tests/integration/test_media_transcode.py` and `test_media_qc.py` run the adapters against the installed FFmpeg, `tests/integration/conformance/test_end_to_end.py` goes from intake to publishing handoff, and `tests/integration/conformance/test_media_pipeline.py` runs it in a live cluster. Both generate their fixture from FFmpeg's test sources, so no media file is stored in Git.
+`tests/integration/test_media_transcode.py` and `test_media_qc.py` run the adapters against the installed FFmpeg, `tests/integration/conformance/test_end_to_end.py` goes from intake to publishing handoff, and `tests/integration/conformance/test_media_pipeline.py` runs it in a live cluster. Both generate their fixture from FFmpeg's test sources, so no media file is stored in Git. These tests carry the `ffmpeg` marker: CI does not install FFmpeg and skips them, so run `make test-integration` locally before a pull request (see [Development](../../docs/development.md#tes-integrasi)).

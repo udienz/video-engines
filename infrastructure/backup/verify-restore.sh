@@ -7,6 +7,8 @@ set -a
 # shellcheck disable=SC1090
 source "$VE_BACKUP_ENV_FILE"
 set +a
+# shellcheck disable=SC1091
+source "$(dirname "$0")/pg.sh"
 : "${RESTIC_REPOSITORY:?Set RESTIC_REPOSITORY}"
 : "${RESTIC_PASSWORD_FILE:?Set RESTIC_PASSWORD_FILE}"
 : "${PGDATABASE:?Set PGDATABASE}"
@@ -14,17 +16,14 @@ set +a
 
 command -v restic >/dev/null
 command -v rclone >/dev/null
-command -v pg_restore >/dev/null
-command -v createdb >/dev/null
-command -v dropdb >/dev/null
-command -v psql >/dev/null
+pg_require pg_restore createdb dropdb psql
 command -v sha256sum >/dev/null
 export RESTIC_REPOSITORY RESTIC_PASSWORD_FILE
 
 target=$(mktemp -d "${TMPDIR:-/tmp}/ve-restore.XXXXXX")
 restore_db="${PGDATABASE}_restore_${RANDOM}_$$"
 cleanup() {
-  dropdb --if-exists "$restore_db" >/dev/null 2>&1 || true
+  pg dropdb --if-exists "$restore_db" >/dev/null 2>&1 || true
   rm -rf "$target"
 }
 trap cleanup EXIT
@@ -33,12 +32,12 @@ restic restore latest --target "$target"
 dump=$(find "$target" -type f -name postgres.dump -print -quit)
 objects=$(dirname "$dump")/objects
 test -n "$dump" && test -d "$objects"
-createdb "$restore_db"
-pg_restore --exit-on-error --no-owner --dbname="$restore_db" "$dump"
+pg createdb "$restore_db"
+pg pg_restore --exit-on-error --no-owner --dbname="$restore_db" < "$dump"
 
 count=0
 metadata="$target/promoted-artifacts.tsv"
-psql --no-psqlrc --tuples-only --no-align --field-separator=$'\t' --dbname="$restore_db" \
+pg psql --no-psqlrc --tuples-only --no-align --field-separator=$'\t' --dbname="$restore_db" \
   --command="SELECT object_key, sha256 FROM artifact WHERE state = 'PROMOTED' ORDER BY object_key" \
   > "$metadata"
 while IFS=$'\t' read -r key expected; do

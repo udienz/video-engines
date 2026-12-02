@@ -19,7 +19,7 @@ from ve_worker import OutputObject, TaskContext, Worker
 from ve_worker_gateway import enroll
 from ve_worker_media.transcode import TranscodeAdapter
 
-pytestmark = pytest.mark.integration
+pytestmark = [pytest.mark.integration, pytest.mark.ffmpeg]
 
 SLOT = {"artifact_type": "media.video", "contract_version": 1}
 
