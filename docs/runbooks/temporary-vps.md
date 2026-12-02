@@ -29,6 +29,15 @@ compose up --detach --no-build --wait --no-deps ingress
 
 Take a backup first: migrations are forward-only. Then pull, build, and start as above.
 
+If the release added a secret file, create it before starting: Compose refuses to start without it. `make secrets` only creates what is missing and prints `kept` for the rest. The release that added the credential store needs `ve_credential_key`:
+
+```bash
+sudo make secrets SECRETS_DIR=/etc/video-engines/secrets SECRETS_MODE=
+sudo ls -l /etc/video-engines/secrets/ve_credential_key   # mode 0400, owner 10001
+```
+
+Back this key up apart from the database backup: without it, every credential entered in the dashboard must be entered again.
+
 ```bash
 (umask 077; compose exec -T postgres pg_dump -U video_engines -d video_engines --format=custom > ~/ve-before-update.dump)
 compose exec -T postgres pg_restore --list < ~/ve-before-update.dump > /dev/null && ls -l ~/ve-before-update.dump
