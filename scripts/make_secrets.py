@@ -19,6 +19,7 @@ never use it where other users share the machine.
 from __future__ import annotations
 
 import argparse
+import base64
 import getpass
 import hashlib
 import os
@@ -48,6 +49,11 @@ EXTERNAL = {
 
 def token() -> str:
     return secrets.token_urlsafe(32)
+
+
+def credential_key() -> str:
+    """The key that seals stored credentials: 32 random bytes, base64url."""
+    return base64.urlsafe_b64encode(secrets.token_bytes(32)).decode()
 
 
 def acl_hash(password: str) -> str:
@@ -147,6 +153,10 @@ def generate(store: Store, nodes: list[str], *, ports: tuple[int, int]) -> None:
             f"postgresql://{DATABASE_USER}:{quote(db_password, safe='')}@postgres:5432/{DATABASE}"
         ),
     )
+    # Seals the credentials entered in the dashboard. Losing it means entering them again, so it
+    # belongs in every backup, apart from the database backup. Rotating it makes the stored ones
+    # unreadable: re-enter them afterwards.
+    store.ensure("ve_credential_key", credential_key)
     admin_password = store.ensure("redis_admin_password", token, uid=0)
     orchestrator_url = store.ensure(
         "ve_redis_url_orchestrator",

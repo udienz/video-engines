@@ -56,6 +56,12 @@ We decided that Instagram and TikTok follow the same two-brand split, with one a
 - Storing tokens in the database changes [MVP Secret Handling](mvp-secret-handling.md), which allows secrets only as files. Accepting this record amends that one: add a note there that platform tokens are the exception, and decide how the encryption key is rotated.
 - A seed file under `config/` may load the first destinations into the table; whether it does is decided when the table is built.
 
+## Implementation status
+
+Built in #127 (2026-12-02), not yet accepted: the `publishing_destination` table, selection by platform and brand (`destinations.resolve`), owner routes, and a dashboard panel. An approval is refused with `destination.unknown`, `destination.disabled`, or `destination.credential_missing` unless the destination is enabled and has a credential (see [MVP Managed Configuration](mvp-managed-configuration.md) for the credential store).
+
+Not built: the HOLD of a job before the approval step. It needs `brand_id` in the production handoff ([video-editorial#8](https://github.com/udienz/video-editorial/issues/8)), so `resolve` has no caller yet. Also not built: any platform adapter, and the initial six destinations (we chose to add them by hand in the dashboard).
+
 ## Consequences
 
 - Nothing is built by this record. No table, endpoint, adapter, or secret is added, and no video is produced.

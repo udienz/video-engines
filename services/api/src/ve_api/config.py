@@ -4,10 +4,10 @@ from urllib.parse import urlsplit
 
 from pydantic import Field, SecretStr, field_validator, model_validator
 
-from ve_shared.config import DatabaseSettings, Port, ServiceSettings
+from ve_shared.config import CredentialSettings, DatabaseSettings, Port, ServiceSettings
 
 
-class ApiSettings(ServiceSettings, DatabaseSettings):
+class ApiSettings(ServiceSettings, DatabaseSettings, CredentialSettings):
     http_port: Port = 8000
     # The published workflow an accepted package starts. Intake answers 503 while unset.
     intake_workflow_key: str | None = None

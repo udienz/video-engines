@@ -15,7 +15,13 @@ from ve_orchestrator.execution.dispatch import DramatiqPublisher
 from ve_orchestrator.execution.settings import ExecutionSettings
 from ve_orchestrator.loop import run_scheduler
 from ve_orchestrator.metrics import REGISTRY, StateCollector
-from ve_orchestrator.notifications import NotificationSettings, senders_from_settings
+from ve_orchestrator.notifications import (
+    NotificationSettings,
+    Sender,
+    resolved_settings,
+    senders_from_settings,
+)
+from ve_orchestrator.vault import Vault
 from ve_persistence.db import make_engine
 from ve_persistence.readiness import schema_check
 from ve_shared.config import load_settings
@@ -31,6 +37,13 @@ def create_app(settings: OrchestratorSettings) -> FastAPI:
     publisher = DramatiqPublisher(settings.redis_url.get_secret_value())
     http = httpx.Client()
     senders = senders_from_settings(notify, http)
+    vault = Vault(settings.credential_key) if settings.credential_key else None
+
+    def resolve_notifications() -> tuple[list[Sender], NotificationSettings]:
+        with engine.connect() as conn:
+            current = resolved_settings(conn, notify, vault)
+        return senders_from_settings(current, http), current
+
     state = CollectorRegistry()
     state.register(StateCollector(engine))
 
@@ -38,7 +51,11 @@ def create_app(settings: OrchestratorSettings) -> FastAPI:
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         stop = asyncio.Event()
         scheduler = (
-            asyncio.create_task(run_scheduler(engine, publisher, senders, notify, execution, stop))
+            asyncio.create_task(
+                run_scheduler(
+                    engine, publisher, senders, notify, execution, stop, resolve_notifications
+                )
+            )
             if settings.scheduler_enabled
             else None
         )

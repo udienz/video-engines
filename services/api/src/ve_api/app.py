@@ -7,10 +7,13 @@ from fastapi import FastAPI
 
 from ve_api import SERVICE_NAME
 from ve_api.config import ApiSettings
+from ve_api.managed import router as managed_router
 from ve_api.operations import router as operations_router
 from ve_api.routes import router
 from ve_orchestrator.artifacts import StorageSettings, storage_check
 from ve_orchestrator.execution.settings import ExecutionSettings
+from ve_orchestrator.notifications import NotificationSettings
+from ve_orchestrator.vault import Vault
 from ve_persistence.db import make_engine
 from ve_persistence.readiness import schema_check
 from ve_shared.config import load_settings
@@ -37,8 +40,11 @@ def create_app(settings: ApiSettings, storage: StorageSettings | None = None) ->
     app.state.engine = make_engine(settings.database_url.get_secret_value())
     app.state.store = store
     app.state.storage = storage
+    app.state.notify_environment = NotificationSettings()
+    app.state.vault = Vault(settings.credential_key) if settings.credential_key else None
     app.state.owner_access_jwks_cache = {}
     app.state.owner_access_jwks_lock = threading.Lock()
     app.include_router(router)
     app.include_router(operations_router)
+    app.include_router(managed_router)
     return app

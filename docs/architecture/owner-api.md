@@ -13,6 +13,11 @@ Paths are as the API serves them; the ingress adds the `/api` prefix. Every rout
 | `POST .../publish`, `GET .../versions`, `POST .../rollback`, `POST .../instances` | [Workflow engine](workflow-engine.md) operations |
 | `GET /v1/owner/summary` | Counts of active, waiting, and held work and online workers; storage readiness; the last scheduler pass |
 | `GET /v1/owner/settings` | The effective settings, read only |
+| `GET`/`POST /v1/owner/destinations`, `PATCH /v1/owner/destinations/{id}` | Publishing destinations with their readiness (`ready`, `disabled`, `credential_missing`); add one, rename it, enable or disable it |
+| `PUT`/`DELETE /v1/owner/destinations/{id}/credential` | Set or clear the credential of a destination. Write only: no route returns it |
+| `GET /v1/owner/credentials`, `PUT`/`DELETE /v1/owner/credentials/{name}` | The service credentials the owner can set (Telegram bot token, notification webhook URL) and whether each is present |
+| `GET /v1/owner/vault` | Whether the encryption key is installed. Without it, credentials are refused (`credential.vault_unavailable`) |
+| `GET /v1/owner/managed-settings`, `PUT /v1/owner/managed-settings/{key}` | Settings edited in the dashboard with their stored, environment, and effective values. A `null` value clears the stored one |
 | `GET /v1/owner/instances`, `GET /v1/owner/instances/{id}` | Productions with title, output size, and current task (`active=true` keeps what is unfinished or awaits a decision); their task graph |
 | `GET /v1/owner/tasks`, `GET /v1/owner/tasks/{id}` | Tasks (for example `state=HOLD`), attempts, inputs, outputs |
 | `POST /v1/owner/tasks/{id}/retry`, `.../cancel`, `POST /v1/owner/instances/{id}/cancel` | [Task execution](task-execution.md) controls. A retry needs a reason |

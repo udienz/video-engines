@@ -17,6 +17,7 @@ from execsupport import (
     echo_task,
     promoted_artifact,
     publish,
+    ready_destination,
     settings,
     start_instance,
     task,
@@ -90,6 +91,7 @@ class Production:
     def decide(
         self, decision: str = "APPROVED", destination: str = "youtube", actor: Actor = OWNER
     ) -> int:
+        ready_destination(self.engine, destination)
         with self.engine.begin() as conn:
             return publication.decide(
                 conn,

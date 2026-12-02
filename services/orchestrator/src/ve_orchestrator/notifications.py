@@ -22,7 +22,9 @@ from pydantic_settings import SettingsConfigDict
 from sqlalchemy import Connection, select, text, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
+from ve_orchestrator import app_settings, credentials
 from ve_orchestrator.metrics import NOTIFICATION_FAILURES
+from ve_orchestrator.vault import Vault, VaultOpenError
 from ve_persistence.schema import notification
 from ve_shared.config import CommonSettings
 
@@ -130,6 +132,35 @@ class TelegramSender:
             json={"chat_id": self.chat_id, "text": text},
             timeout=SEND_TIMEOUT_SECONDS,
         ).raise_for_status()
+
+
+def resolved_settings(
+    conn: Connection, environment: NotificationSettings, vault: Vault | None
+) -> NotificationSettings:
+    """The environment values with the ones managed in the dashboard laid over them.
+
+    The database wins (docs/decisions/mvp-managed-configuration.md). A stored credential that
+    cannot be opened is skipped and logged, so one bad value cannot stop the other senders.
+    """
+    stored = app_settings.stored(conn)
+    update: dict[str, Any] = {}
+    if "notify.telegram_chat_id" in stored:
+        update["telegram_chat_id"] = stored["notify.telegram_chat_id"]
+    if "notify.dashboard_base_url" in stored:
+        update["dashboard_base_url"] = stored["notify.dashboard_base_url"]
+    if vault is not None:
+        for name, field in (
+            ("notify.telegram_bot_token", "telegram_bot_token"),
+            ("notify.webhook_url", "webhook_url"),
+        ):
+            try:
+                value = credentials.read(conn, vault, name)
+            except VaultOpenError:
+                log.warning("stored credential does not open", extra={"fields": {"name": name}})
+                continue
+            if value is not None:
+                update[field] = SecretStr(value)
+    return environment.model_copy(update=update)
 
 
 def senders_from_settings(settings: NotificationSettings, client: httpx.Client) -> list[Sender]:

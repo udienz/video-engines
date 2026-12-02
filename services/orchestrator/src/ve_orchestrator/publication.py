@@ -13,6 +13,7 @@ from uuid import UUID
 
 from sqlalchemy import Connection, insert, select, text
 
+from ve_orchestrator import destinations
 from ve_orchestrator.errors import ConflictError, NotFoundError
 from ve_persistence import audit
 from ve_persistence.schema import (
@@ -125,7 +126,7 @@ def decide(
     actor: audit.Actor,
     reason: str | None = None,
 ) -> int:
-    """Record the owner's decision. An approval needs passing QC; a rejection does not."""
+    """Record the owner's decision. An approval needs passing QC and a ready destination."""
     _require_person(actor)
     _lock(conn, artifact_id, destination)
     target = reviewable(conn, artifact_id)
@@ -134,6 +135,9 @@ def decide(
             "The artifact was already handed off to this destination",
             code="approval.already_handed_off",
         )
+    if decision == "APPROVED":
+        # Before the owner approves, the destination must exist, be enabled, and hold a credential.
+        destinations.require_ready(conn, destination)
     evidence = passing_qc(conn, artifact_id, target.instance_id) if decision == "APPROVED" else []
     previous = _governing(conn, artifact_id, destination)
     approval_id: int = conn.execute(

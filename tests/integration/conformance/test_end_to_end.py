@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from execsupport import publish
+from execsupport import publish, ready_destination
 from fastapi.testclient import TestClient
 from harness import Cluster, RunningWorker
 from pydantic import SecretStr
@@ -77,6 +77,7 @@ def test_a_package_becomes_an_approved_publishing_handoff(
     cluster: Cluster, fresh_database_url: str, tmp_path: Path, expected_width: int, passes: bool
 ) -> None:
     publish(cluster.engine, "production", definition(expected_width))
+    ready_destination(cluster.engine, "youtube")
     session, csrf = "e2e-session", "e2e-csrf"
     with cluster.engine.begin() as conn:
         submitter = submitters.enroll_submitter(conn, "video-editorial")

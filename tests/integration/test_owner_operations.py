@@ -11,7 +11,15 @@ from typing import Any
 from uuid import uuid4
 
 import pytest
-from execsupport import FakeWorker, at, chain_definition, publish, start_instance, task_ids
+from execsupport import (
+    FakeWorker,
+    at,
+    chain_definition,
+    publish,
+    ready_destination,
+    start_instance,
+    task_ids,
+)
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine, text
 from test_owner_api import _settings
@@ -52,6 +60,7 @@ class Owner:
 def owner(fresh_database_url: str, engine: Engine, tmp_path: Path) -> Iterator[Owner]:
     store = FilesystemStore(tmp_path / "store")
     store.initialize()
+    ready_destination(engine, "youtube")
     with engine.begin() as conn:
         conn.execute(
             owner_session.insert().values(

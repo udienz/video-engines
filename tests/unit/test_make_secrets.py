@@ -41,6 +41,7 @@ def test_it_creates_one_file_per_internal_secret(tmp_path: Path) -> None:
     assert names == {
         "postgres_password",
         "ve_database_url",
+        "ve_credential_key",
         "redis_admin_password",
         "ve_redis_url_orchestrator",
         "ve_redis_url_n1",

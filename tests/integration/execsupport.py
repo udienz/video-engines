@@ -134,6 +134,29 @@ def workflow_state(engine: Engine, instance_id: UUID) -> str:
         )
 
 
+def ready_destination(engine: Engine, destination: str = "youtube") -> None:
+    """An enabled destination with a credential on file, written directly.
+
+    Approval needs one (docs/decisions/mvp-publishing-destinations.md). The credential here is
+    a placeholder: nothing opens it, because readiness only checks that one exists.
+    """
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO publishing_destination (id, platform, brand_id, label, enabled) "
+                "VALUES (:d, 'youtube', :d, :d, true) ON CONFLICT DO NOTHING"
+            ),
+            {"d": destination},
+        )
+        conn.execute(
+            text(
+                "INSERT INTO credential (name, ciphertext, key_id, updated_by) "
+                "VALUES (:n, :c, 'test', 'test') ON CONFLICT DO NOTHING"
+            ),
+            {"n": f"destination:{destination}", "c": b"x" * 40},
+        )
+
+
 def promoted_artifact(engine: Engine, artifact_type: str = "test.echo") -> UUID:
     with engine.begin() as conn:
         return conn.execute(

@@ -4,6 +4,7 @@ import { size } from "../format";
 import { useResource } from "../hooks";
 import { Loaded, Panel, Table } from "../parts";
 import { applyTheme, THEMES, useTheme, type Theme } from "../theme";
+import { Destinations, ManagedSettings, ServiceCredentials } from "./Configuration";
 
 const THEME_LABELS: Record<Theme, string> = { auto: "Otomatis", light: "Siang", dark: "Malam" };
 
@@ -27,13 +28,16 @@ export function Settings() {
         </div>
         <p className="muted">Otomatis mengikuti pengaturan siang atau malam di perangkat.</p>
       </Panel>
+      <Destinations />
+      <ServiceCredentials />
+      <ManagedSettings />
       <Loaded resource={settings} what="pengaturan">
         {(value) => (
           <>
             <Panel
               icon="gear"
               title="Pengaturan berlaku"
-              note="Hanya dibaca. Perubahan dilakukan di konfigurasi server."
+              note="Hanya dibaca. Yang bisa diubah dari dashboard ada di panel di atas; sisanya di konfigurasi server."
             >
               <dl className="facts">
                 <dt>Workflow intake</dt>
