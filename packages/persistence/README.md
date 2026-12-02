@@ -30,8 +30,8 @@ In the Compose dev topology the one-shot `migrate` service runs `upgrade` before
 ## Adding a migration
 
 1. Change `schema.py`.
-2. Run `make db-revision MSG="..."` against a database at the current head, then review the generated file. Autogenerate does not see triggers, functions, or data changes: write those by hand with `op.execute`.
-3. Never edit a migration that has been merged to `main`. Add a new one.
+2. Run `make db-revision MSG="..."` against a database at the current head, then review the generated file. Autogenerate does not see triggers, functions, or data changes: write those by hand with `op.execute`. It does not see a CHECK constraint added to a table that already exists either, and `migrate check` will not report it: add it with `op.create_check_constraint` and read the table back with `\d`. (Two CHECK constraints of `0013` were missing from the database for this reason until the squash.)
+3. Never edit a migration that has been merged to `main`. Add a new one. One exception was made, once: before the first release, with the owner's agreement, the thirteen migrations written until then were squashed into `0001_initial_schema` (2026-12-02). Their numbers (`0001` to `0013`) appear in older issues, pull requests, and roadmap evidence. A database that was at one of those revisions is not upgraded by this code and must be created again. From the first release on, this exception does not apply.
 4. Migrations are forward-only: `downgrade()` raises. A release rollback must not need a destructive downgrade.
 5. Update [docs/architecture/data-model.md](../../docs/architecture/data-model.md) in the same pull request.
 6. Run `make db-upgrade db-check` and the integration tests (`make test-integration`).

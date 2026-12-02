@@ -298,6 +298,10 @@ Belum terpenuhi: run di hardware pemilik (#47), NAS (#89), benchmark (#49), toke
 
 **Exit criteria:** acceptance test wajib lulus, prosedur operasi teruji, dan bukti kesiapan rilis disetujui pemilik.
 
+## Penyatuan migration (2026-12-02)
+
+Sebelum rilis pertama dan atas persetujuan pemilik, ketiga belas migration (`0001` sampai `0013`) disatukan menjadi satu `0001_initial_schema` (#140). Nomor lama tetap muncul di bukti milestone di atas dan di issue serta PR lama, sebagai riwayat. Buktinya: dua database kosong, satu lewat ketiga belas migration lama dan satu lewat migration baru, dibandingkan lewat katalog PostgreSQL (kolom, constraint, indeks, trigger, fungsi, komentar, urutan). Hasilnya sama, kecuali dua constraint `CHECK` (`thumbnail_state_valid` dan `defaults_object`) yang ada di `schema.py` tetapi tidak pernah masuk database lewat `0013` lama, karena Alembic tidak melihat constraint CHECK pada tabel yang sudah ada; migration baru memilikinya. Database yang berada di revisi lama tidak bisa naik ke migration baru dan harus dibuat ulang (dev stack, VM pengembangan, VPS sementara). Setelah rilis pertama, migration kembali maju saja dan tidak ada yang diubah setelah di-merge.
+
 ## Nilai default yang belum dikonfirmasi
 
 Sesuai keputusan D8 di [MVP Implementation Stack](decisions/mvp-implementation-stack.md). Semua nilai lewat konfigurasi.
