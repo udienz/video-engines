@@ -19,6 +19,7 @@ from dramatiq.brokers.redis import RedisBroker
 from sqlalchemy import Connection, func, insert, select, text, update
 
 from ve_contracts.models import DispatchMessageV1
+from ve_orchestrator import destinations
 from ve_orchestrator.definitions.projection import check_projection
 from ve_orchestrator.execution.inputs import task_inputs
 from ve_orchestrator.execution.scheduling import (
@@ -75,7 +76,7 @@ def _ready_tasks(conn: Connection, now: datetime, settings: ExecutionSettings) -
             text(
                 """
                 SELECT t.id, t.task_class, t.generation, t.state_reason_code,
-                       t.definition_version_id, n.spec
+                       t.workflow_instance_id, t.definition_version_id, n.spec
                 FROM task_instance t
                 JOIN workflow_version_node n
                   ON n.definition_version_id = t.definition_version_id AND n.node_id = t.node_id
@@ -115,6 +116,7 @@ def dispatch_ready(
     workers = load_workers(conn)
     dispatched = 0
     usable: dict[UUID, bool] = {}  # one projection check per definition version per pass
+    blockers: dict[UUID, destinations.Blocker | None] = {}  # one destination check per instance
     for task in tasks:
         if task.definition_version_id not in usable:
             usable[task.definition_version_id] = check_projection(
@@ -133,6 +135,23 @@ def dispatch_ready(
         if timeout is None:
             transition_task(
                 conn, task.id, Event.HOLD, actor=SYSTEM, now=now, reason_code=REASON_NO_TIMEOUT
+            )
+            continue
+        if task.workflow_instance_id not in blockers:
+            blockers[task.workflow_instance_id] = destinations.blocker(
+                conn, task.workflow_instance_id
+            )
+        blocker = blockers[task.workflow_instance_id]
+        if blocker is not None:
+            # Hold early, not after the render; the owner fixes the destination, then retries.
+            transition_task(
+                conn,
+                task.id,
+                Event.HOLD,
+                actor=SYSTEM,
+                now=now,
+                reason_code=blocker.code,
+                detail=blocker.detail,
             )
             continue
         inputs = task_inputs(conn, task.id)

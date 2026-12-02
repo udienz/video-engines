@@ -10,6 +10,7 @@ from ve_api.config import ApiSettings
 from ve_api.managed import router as managed_router
 from ve_api.operations import router as operations_router
 from ve_api.routes import router
+from ve_orchestrator.app_settings import ExecutionView
 from ve_orchestrator.artifacts import StorageSettings, storage_check
 from ve_orchestrator.execution.settings import ExecutionSettings
 from ve_orchestrator.notifications import NotificationSettings
@@ -37,6 +38,7 @@ def create_app(settings: ApiSettings, storage: StorageSettings | None = None) ->
     )
     app.state.settings = settings
     app.state.execution = load_settings(ExecutionSettings)
+    app.state.execution_view = ExecutionView(app.state.execution)
     app.state.engine = make_engine(settings.database_url.get_secret_value())
     app.state.store = store
     app.state.storage = storage

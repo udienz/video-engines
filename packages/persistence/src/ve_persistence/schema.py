@@ -720,6 +720,16 @@ credential = Table(
     Column("key_id", Text, nullable=False, comment="Which encryption key sealed it"),
     Column("updated_at", DateTime(timezone=True), nullable=False, server_default=text("now()")),
     Column("updated_by", Text, nullable=False),
+    Column(
+        "exported_at",
+        DateTime(timezone=True),
+        comment="When the plain value was last written to a file on the host, if it needs one",
+    ),
+    Column(
+        "confirmed_at",
+        DateTime(timezone=True),
+        comment="When the owner last confirmed a copy outside the server",
+    ),
     CheckConstraint("name ~ '^[a-z][a-z0-9_.:-]{0,126}$'", name="name_format"),
     CheckConstraint("length(ciphertext) BETWEEN 29 AND 16384", name="ciphertext_size"),
     comment="Encrypted service credentials, entered in the dashboard",

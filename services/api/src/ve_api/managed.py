@@ -31,7 +31,12 @@ Readiness = Literal["ready", "disabled", "credential_missing"]
 SERVICE_CREDENTIALS = {
     "notify.telegram_bot_token": "Telegram bot token (HOLD notifications)",
     "notify.webhook_url": "Notification webhook URL",
+    "backup.restic_password": "Restic repository password (backup)",
 }
+# Credentials that also live as a file on the host and as a copy outside the server, because
+# restoring from a backup must not depend on the database. See
+# docs/decisions/mvp-managed-configuration.md.
+NEEDS_COPIES = frozenset({"backup.restic_password"})
 
 
 class DestinationOut(BaseModel):
@@ -60,15 +65,23 @@ class CredentialIn(BaseModel):
     value: SecretStr = Field(min_length=1, max_length=credentials.MAX_VALUE_CHARS)
 
 
+Freshness = Literal["current", "stale", "never"]
+
+
 class CredentialState(BaseModel):
     name: str
     label: str
     present: bool
     updated_at: datetime | None
+    # Only for a credential that needs copies: is the file on the host, and the owner's
+    # confirmation of a copy outside the server, as new as the value?
+    file_copy: Freshness | None = None
+    outside_copy: Freshness | None = None
 
 
 class ManagedSetting(BaseModel):
     key: str
+    group: str
     description: str
     hint: str
     stored: str | None
@@ -165,12 +178,15 @@ def clear_destination_credential(
 def list_credentials(request: Request, who: CurrentOwner) -> list[CredentialState]:
     with request.app.state.engine.connect() as conn:
         stored = credentials.present(conn)
+        kept = credentials.copies(conn)
     return [
         CredentialState(
             name=name,
             label=label,
             present=name in stored,
             updated_at=datetime.fromisoformat(stored[name]) if name in stored else None,
+            file_copy=kept[name].file if name in NEEDS_COPIES and name in kept else None,
+            outside_copy=kept[name].confirmation if name in NEEDS_COPIES and name in kept else None,
         )
         for name, label in SERVICE_CREDENTIALS.items()
     ]
@@ -200,6 +216,15 @@ def clear_credential(request: Request, name: str, who: CurrentOwner) -> None:
         credentials.clear(conn, _known(name), actor=who.actor)
 
 
+@router.post("/credentials/{name}/confirm", status_code=204)
+def confirm_credential(request: Request, name: str, who: CurrentOwner) -> None:
+    """The owner says a copy exists outside the server (a password manager)."""
+    if _known(name) not in NEEDS_COPIES:
+        raise NotFoundError("This credential has no outside copy", code="credential.not_found")
+    with request.app.state.engine.begin() as conn:
+        credentials.confirm(conn, name, actor=who.actor)
+
+
 @router.get("/vault")
 def vault_state(request: Request, who: CurrentOwner) -> VaultState:
     return VaultState(available=request.app.state.vault is not None)
@@ -207,11 +232,19 @@ def vault_state(request: Request, who: CurrentOwner) -> VaultState:
 
 def environment_values(request: Request) -> dict[str, str | None]:
     settings = request.app.state.settings
-    return {
+    values: dict[str, str | None] = {
         "intake.workflow_key": settings.intake_workflow_key,
         "notify.telegram_chat_id": request.app.state.notify_environment.telegram_chat_id,
         "notify.dashboard_base_url": request.app.state.notify_environment.dashboard_base_url,
     }
+    execution = request.app.state.execution
+    for key in DEFINITIONS:
+        if key.startswith(app_settings.TIMEOUT_PREFIX):
+            name = key.removeprefix(app_settings.TIMEOUT_PREFIX)
+            values[key] = app_settings.text_of(execution.timeouts_seconds.get(name))
+        elif key.startswith(app_settings.EXEC_PREFIX):
+            values[key] = app_settings.text_of(getattr(execution, key.removeprefix("exec.")))
+    return values
 
 
 @router.get("/managed-settings")
@@ -222,11 +255,12 @@ def list_managed_settings(request: Request, who: CurrentOwner) -> list[ManagedSe
     return [
         ManagedSetting(
             key=key,
+            group=d.group,
             description=d.description,
             hint=d.hint,
-            stored=stored.get(key),
+            stored=app_settings.text_of(stored.get(key)),
             environment=env.get(key),
-            effective=stored.get(key, env.get(key)),
+            effective=app_settings.text_of(stored.get(key, env.get(key))),
         )
         for key, d in DEFINITIONS.items()
     ]

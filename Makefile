@@ -4,6 +4,8 @@ UV ?= uv
 PNPM ?= corepack pnpm
 PNPM_STORE_DIR ?= .pnpm-store
 SMOKE_TIMEOUT ?= 90
+# Where `make restic-password` writes the file the backup scripts read (RESTIC_PASSWORD_FILE).
+RESTIC_PASSWORD_DIR ?= $(VE_DEV_SECRETS_DIR)
 SECRETS_DIR ?= secrets
 # --dev makes the files readable without root. For a real host: sudo make secrets SECRETS_MODE=
 SECRETS_MODE ?= --dev
@@ -14,7 +16,7 @@ OIDC = $(if $(wildcard $(VE_DEV_SECRETS_DIR)/oidc_client_secret),-f infrastructu
 COMPOSE = docker compose --env-file .env -f infrastructure/compose/compose.dev.yaml $(TELEGRAM) $(OIDC)
 
 .DEFAULT_GOAL := help
-.PHONY: help setup lint format typecheck test test-integration test-integration-ci docs-check check dashboard-setup dashboard-generate-api dashboard-lint dashboard-typecheck dashboard-test dashboard-build dashboard-check db-upgrade db-check db-current db-revision env compose-config secrets up up-media submitter smoke probe probe-igpu ingress-ca down logs ps
+.PHONY: help setup lint format typecheck test test-integration test-integration-ci docs-check check dashboard-setup dashboard-generate-api dashboard-lint dashboard-typecheck dashboard-test dashboard-build dashboard-check db-upgrade db-check db-current db-revision env compose-config secrets up up-media submitter restic-password smoke probe probe-igpu ingress-ca down logs ps
 
 help: ## List commands
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-18s %s\n", $$1, $$2}'
@@ -97,6 +99,11 @@ submitter: ## Write the intake service token for video-editorial to the secrets 
 	$(COMPOSE) run --rm --no-deps --user 0:0 -v "$(VE_DEV_SECRETS_DIR):/out" api \
 		python -m ve_api.submitters enroll --name video-editorial \
 		--token-file /out/ve_submitter_token --owner-uid $$(id -u)
+
+restic-password: ## Write the restic password entered in the dashboard to the file the backup scripts read (after make up)
+	$(COMPOSE) run --rm --no-deps --user 0:0 -v "$(RESTIC_PASSWORD_DIR):/out" api \
+		python -m ve_orchestrator.credential_tool export backup.restic_password \
+		--file /out/restic-password --owner-uid $$(id -u)
 
 smoke: ## Run one echo task through the running dev topology (make up first)
 	$(COMPOSE) exec -T orchestrator python -m ve_orchestrator.smoke --timeout $(SMOKE_TIMEOUT)

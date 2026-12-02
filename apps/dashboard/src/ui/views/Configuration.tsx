@@ -239,6 +239,46 @@ export function Destinations() {
   );
 }
 
+const FRESHNESS: Record<string, [string, string]> = {
+  current: ["Terbaru", "good"],
+  stale: ["Kedaluwarsa: nilai berubah sesudahnya", "warn"],
+  never: ["Belum", "warn"],
+};
+
+function Copies({ item, reload }: { item: Schemas["CredentialState"]; reload: () => void }) {
+  const { run, busy, error } = useAction(reload);
+  if (!item.present || item.file_copy == null || item.outside_copy == null) return null;
+  const [fileText, fileTone] = FRESHNESS[item.file_copy] ?? ["", "plain"];
+  const [outsideText, outsideTone] = FRESHNESS[item.outside_copy] ?? ["", "plain"];
+  return (
+    <div>
+      <p>
+        Salinan file di server: <span className={`badge ${fileTone}`}>{fileText}</span>. Tulis dengan{" "}
+        <code>make restic-password</code>.
+      </p>
+      <p>
+        Salinan di luar server: <span className={`badge ${outsideTone}`}>{outsideText}</span>
+      </p>
+      <button
+        type="button"
+        disabled={busy}
+        onClick={() =>
+          void run(() =>
+            unwrap(
+              api.POST("/v1/owner/credentials/{name}/confirm", {
+                params: { path: { name: item.name } },
+              }),
+            ),
+          )
+        }
+      >
+        Saya sudah menyimpan salinan di luar server
+      </button>
+      {error && <Failure error={error} />}
+    </div>
+  );
+}
+
 export function ServiceCredentials() {
   const list = useResource(useCallback(() => unwrap(api.GET("/v1/owner/credentials")), []), false);
   return (
@@ -258,8 +298,8 @@ export function ServiceCredentials() {
               cells: [
                 item.label,
                 <Badge key="s" value={item.present ? "ready" : "credential_missing"} />,
+                <span key="a">
                 <SecretForm
-                  key="a"
                   label={item.label}
                   present={item.present}
                   save={(value) =>
@@ -277,7 +317,9 @@ export function ServiceCredentials() {
                       }),
                     ).then(list.reload)
                   }
-                />,
+                />
+                <Copies item={item} reload={list.reload} />
+                </span>,
               ],
             }))}
           />
@@ -343,20 +385,32 @@ function SettingRow({ item, reload }: { item: Schemas["ManagedSetting"]; reload:
 export function ManagedSettings() {
   const list = useResource(useCallback(() => unwrap(api.GET("/v1/owner/managed-settings")), []), false);
   return (
-    <Panel
-      icon="gear"
-      title="Pengaturan yang bisa diubah"
-      note="Nilai dari dashboard mengalahkan konfigurasi server. Kosongkan untuk kembali ke nilai server."
-    >
-      <Loaded resource={list} what="pengaturan">
-        {(items) => (
+    <Loaded resource={list} what="pengaturan">
+      {(items) => {
+        const groups = [...new Set(items.map((item) => item.group))];
+        return (
           <>
-            {items.map((item) => (
-              <SettingRow key={`${item.key}:${item.stored ?? ""}`} item={item} reload={list.reload} />
+            {groups.map((group) => (
+              <Panel
+                key={group}
+                icon="gear"
+                title={`Pengaturan: ${group}`}
+                note="Nilai dari dashboard mengalahkan konfigurasi server. Kosongkan untuk kembali ke nilai server."
+              >
+                {items
+                  .filter((item) => item.group === group)
+                  .map((item) => (
+                    <SettingRow
+                      key={`${item.key}:${item.stored ?? ""}`}
+                      item={item}
+                      reload={list.reload}
+                    />
+                  ))}
+              </Panel>
             ))}
           </>
-        )}
-      </Loaded>
-    </Panel>
+        );
+      }}
+    </Loaded>
   );
 }

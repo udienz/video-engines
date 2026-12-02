@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import Annotated, Any, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
 
 Identifier = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_-]{0,62}$")]
 DottedName = Annotated[
@@ -172,6 +172,15 @@ class EditorialDecision(EditorialDocument):
     rationale: str | None = None
 
 
+TargetPlatform = Literal["youtube", "instagram", "tiktok"]
+
+
+def _unique(values: list[TargetPlatform]) -> list[TargetPlatform]:
+    if len(set(values)) != len(values):
+        raise ValueError("target_platforms must not repeat a platform")
+    return values
+
+
 class EditorialHandoff(EditorialDocument):
     """The package, with the bounds the intake contract adds to the editorial schema."""
 
@@ -185,6 +194,7 @@ class EditorialHandoff(EditorialDocument):
     concept_id: Annotated[str, Field(pattern=r"^CON-")] | None = None
     treatment_id: Annotated[str, Field(pattern=r"^TRT-")] | None = None
     brand_id: Annotated[str, Field(pattern=r"^[a-z][a-z0-9_-]{0,62}$")] | None = None
+    target_platforms: Annotated[list[TargetPlatform], AfterValidator(_unique)] | None = None
     assets: Annotated[list[EditorialAsset], Field(max_length=200)]
     decision: EditorialDecision
 

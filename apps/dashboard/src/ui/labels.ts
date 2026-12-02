@@ -46,6 +46,10 @@ const REASONS: Record<string, string> = {
   "lease.expired": "Worker berhenti melapor",
   "scheduling.no_eligible_worker": "Tidak ada worker yang memenuhi syarat",
   "definition.projection_unavailable": "Definisi workflow sedang dibangun ulang",
+  "destination.unresolved": "Belum ada tujuan publikasi untuk platform dan brand paket ini",
+  "destination.disabled": "Tujuan publikasi nonaktif",
+  "destination.credential_missing": "Tujuan publikasi belum punya kredensial",
+  "destination.brand_unknown": "Paket tidak menyebut brand, jadi tujuan publikasi tidak bisa dipilih",
 };
 
 /** The words for a reason code, or the code itself when there are none. */

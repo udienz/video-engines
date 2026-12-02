@@ -62,7 +62,9 @@ Built in #127 (2026-12-02): the `publishing_destination` table, selection by pla
 
 `brand_id` now travels in the production handoff ([video-editorial#8](https://github.com/udienz/video-editorial/issues/8)), and the engine stores the package as received. At approval, an intake package must name a brand and the destination must serve it (`destination.brand_unknown`, `destination.brand_mismatch`). The review screen offers only ready destinations of the package brand. A production without a package, such as one started by hand, skips the brand check.
 
-Not built: the HOLD of a job before the approval step (today the approval is refused instead, and `destinations.resolve` has no caller), any platform adapter, and the initial six destinations (we chose to add them by hand in the dashboard). The deliverable's platform is not in the handoff either, so the owner picks the destination.
+A package that carries `target_platforms` (video-editorial `33d5803`) and `brand_id` is checked when its first task is about to be dispatched: if the destination for a platform and brand is missing, disabled, or has no credential, the task goes to HOLD with `destination.unresolved`, `destination.disabled`, `destination.credential_missing`, or `destination.brand_unknown`, a notification is written, and the owner retries it after fixing the destination. A package without `target_platforms`, or a production started by hand, is not held: the owner chooses the destination at approval.
+
+Not built: any platform adapter ([design and requirements](../architecture/publishing-adapters.md)) and the initial six destinations (we chose to add them by hand in the dashboard).
 
 ## Consequences
 

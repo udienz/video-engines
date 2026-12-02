@@ -52,6 +52,18 @@
       "type": "string",
       "pattern": "^TRT-"
     },
+    "target_platforms": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "youtube",
+          "instagram",
+          "tiktok"
+        ]
+      },
+      "uniqueItems": true,
+      "description": "Platform tujuan publikasi paket, dinormalkan dari platform_targets pada Deliverable (YouTube Shorts menjadi youtube). Opsional; tanpa field ini Video Engines tidak memeriksa tujuan sebelum produksi dan pemilik memilih tujuan saat approval. Video Engines memetakan brand_id dan platform ke satu tujuan publikasi di konfigurasinya sendiri."
+    },
     "assets": {
       "type": "array",
       "items": {

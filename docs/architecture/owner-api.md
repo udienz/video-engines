@@ -15,9 +15,10 @@ Paths are as the API serves them; the ingress adds the `/api` prefix. Every rout
 | `GET /v1/owner/settings` | The effective settings, read only |
 | `GET`/`POST /v1/owner/destinations`, `PATCH /v1/owner/destinations/{id}` | Publishing destinations with their readiness (`ready`, `disabled`, `credential_missing`); add one, rename it, enable or disable it |
 | `PUT`/`DELETE /v1/owner/destinations/{id}/credential` | Set or clear the credential of a destination. Write only: no route returns it |
-| `GET /v1/owner/credentials`, `PUT`/`DELETE /v1/owner/credentials/{name}` | The service credentials the owner can set (Telegram bot token, notification webhook URL) and whether each is present |
+| `GET /v1/owner/credentials`, `PUT`/`DELETE /v1/owner/credentials/{name}` | The service credentials the owner can set (Telegram bot token, notification webhook URL, restic password) and whether each is present; for the restic password, whether its file copy and its outside copy are as new as the value |
+| `POST /v1/owner/credentials/{name}/confirm` | The owner says a copy of the restic password exists outside the server. Only for credentials that need copies |
 | `GET /v1/owner/vault` | Whether the encryption key is installed. Without it, credentials are refused (`credential.vault_unavailable`) |
-| `GET /v1/owner/managed-settings`, `PUT /v1/owner/managed-settings/{key}` | Settings edited in the dashboard with their stored, environment, and effective values. A `null` value clears the stored one |
+| `GET /v1/owner/managed-settings`, `PUT /v1/owner/managed-settings/{key}` | Settings edited in the dashboard (intake, notifications, the `VE_EXEC_*` values, and the time limit of each task class), in groups, with their stored, environment, and effective values. A `null` value clears the stored one. The execution model's own bounds apply (`setting.invalid`) |
 | `GET /v1/owner/instances`, `GET /v1/owner/instances/{id}` | Productions with title, output size, and current task (`active=true` keeps what is unfinished or awaits a decision); their task graph |
 | `GET /v1/owner/tasks`, `GET /v1/owner/tasks/{id}` | Tasks (for example `state=HOLD`), attempts, inputs, outputs |
 | `POST /v1/owner/tasks/{id}/retry`, `.../cancel`, `POST /v1/owner/instances/{id}/cancel` | [Task execution](task-execution.md) controls. A retry needs a reason |

@@ -558,6 +558,60 @@ describe("theme", () => {
     expect(document.body.textContent).not.toContain("secret-token");
   });
 
+  it("shows the copies of the restic password and records the owner's confirmation", async () => {
+    replies["GET /api/v1/owner/settings"] = {
+      intake_workflow_key: null,
+      storage_provider: "filesystem",
+      max_artifact_bytes: 1000,
+      session_seconds: 28800,
+      heartbeat_interval_seconds: 10,
+      lease_seconds: 60,
+      max_executions: 3,
+      timeouts_seconds: {},
+    };
+    replies["GET /api/v1/owner/credentials"] = [
+      {
+        name: "backup.restic_password",
+        label: "Restic repository password (backup)",
+        present: true,
+        updated_at: NOW,
+        file_copy: "stale",
+        outside_copy: "never",
+      },
+    ];
+    replies["POST /api/v1/owner/credentials/backup.restic_password/confirm"] = new Response(null, {
+      status: 204,
+    });
+    replies["GET /api/v1/owner/managed-settings"] = [
+      {
+        key: "exec.lease_seconds",
+        group: "Eksekusi",
+        description: "Lease of a running task (seconds)",
+        hint: "a number",
+        stored: null,
+        environment: "60.0",
+        effective: "60.0",
+      },
+    ];
+    window.location.hash = "#/pengaturan";
+    render(<App />);
+
+    expect(await screen.findByText("Kedaluwarsa: nilai berubah sesudahnya")).toBeTruthy();
+    expect(screen.getByText("Belum")).toBeTruthy();
+    expect(screen.getByText(/make restic-password/)).toBeTruthy();
+    expect(await screen.findByText("Pengaturan: Eksekusi")).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Saya sudah menyimpan salinan di luar server" }),
+    );
+
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    expect(writes()[0]).toMatchObject({
+      method: "POST",
+      path: "/api/v1/owner/credentials/backup.restic_password/confirm",
+      csrf: "t-1",
+    });
+  });
+
   it("works when storage is blocked", async () => {
     stubDevice(true);
     vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {

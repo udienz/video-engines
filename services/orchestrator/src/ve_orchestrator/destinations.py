@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from typing import Any, Literal
+from uuid import UUID
 
 from sqlalchemy import Connection, func, insert, select, update
 from sqlalchemy.exc import IntegrityError
@@ -16,6 +17,7 @@ from sqlalchemy.exc import IntegrityError
 from ve_orchestrator.credentials import destination_credential_name, present
 from ve_orchestrator.errors import ConflictError, NotFoundError
 from ve_persistence import audit
+from ve_persistence.schema import intake_record
 from ve_persistence.schema import publishing_destination as table
 
 Readiness = Literal["ready", "disabled", "credential_missing"]
@@ -156,6 +158,42 @@ def resolve(conn: Connection, platform: str, brand_id: str) -> Destination:
             details={"platform": platform, "brand_id": brand_id},
         )
     return _view(row, present(conn))
+
+
+@dataclass(frozen=True)
+class Blocker:
+    code: str
+    detail: dict[str, Any]
+
+
+def blocker(conn: Connection, instance_id: UUID) -> Blocker | None:
+    """Why a production cannot reach a publishing destination, or ``None`` when it can.
+
+    Only a production that came from an intake with ``target_platforms`` is checked: without
+    them the engine does not know where the video should go, and the owner chooses at approval.
+    """
+    package = conn.execute(
+        select(intake_record.c.package).where(intake_record.c.workflow_instance_id == instance_id)
+    ).scalar_one_or_none()
+    if package is None:
+        return None
+    platforms = package.get("target_platforms") or []
+    if not platforms:
+        return None
+    brand = package.get("brand_id")
+    if brand is None:
+        return Blocker("destination.brand_unknown", {"target_platforms": platforms})
+    for platform in platforms:
+        try:
+            found = resolve(conn, platform, brand)
+        except ConflictError as exc:
+            return Blocker(exc.code, exc.details)
+        if found.readiness != "ready":
+            return Blocker(
+                f"destination.{found.readiness}",
+                {"destination": found.id, "platform": platform, "brand_id": brand},
+            )
+    return None
 
 
 def require_ready(conn: Connection, destination_id: str) -> Destination:
