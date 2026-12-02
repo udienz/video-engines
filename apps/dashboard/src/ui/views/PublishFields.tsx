@@ -1,5 +1,4 @@
-import { useId, useState } from "react";
-
+import { useId, useState, type ReactNode } from "react";
 import type { Edits } from "./publishPlan";
 
 type Metadata = Record<string, unknown>;
@@ -7,16 +6,34 @@ type Metadata = Record<string, unknown>;
 const YES_NO: Record<string, boolean | undefined> = { "": undefined, ya: true, tidak: false };
 const flagText = (value: boolean | undefined) =>
   value === undefined ? "" : value ? "ya" : "tidak";
-const said = (value: unknown) =>
-  value === undefined || value === null
-    ? "tidak disebut"
-    : typeof value === "boolean"
-      ? value
-        ? "ya"
-        : "tidak"
-      : Array.isArray(value)
-        ? value.join(", ")
-        : String(value);
+const said = (value: unknown) => {
+  if (value === undefined || value === null) return "tidak disebut";
+  if (typeof value === "boolean") return value ? "ya" : "tidak";
+  const text = Array.isArray(value) ? value.join(", ") : String(value);
+  return text.length > 140 ? `${text.slice(0, 140)}…` : text;
+};
+
+function Field({
+  id,
+  label,
+  from,
+  wide = false,
+  children,
+}: {
+  id: string;
+  label: string;
+  from: unknown;
+  wide?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <div className={wide ? "field wide" : "field"}>
+      <label htmlFor={id}>{label}</label>
+      {children}
+      <span className="muted">Dari editorial: {said(from)}</span>
+    </div>
+  );
+}
 
 function Flag({
   label,
@@ -33,8 +50,7 @@ function Flag({
 }) {
   const id = useId();
   return (
-    <>
-      <label htmlFor={id}>{label}</label>
+    <Field id={id} label={label} from={metadata[field]}>
       <select
         id={id}
         value={flagText(edits[field])}
@@ -44,8 +60,7 @@ function Flag({
         <option value="ya">Ya</option>
         <option value="tidak">Tidak</option>
       </select>
-      <span className="muted">Editorial: {said(metadata[field])}</span>
-    </>
+    </Field>
   );
 }
 
@@ -80,80 +95,86 @@ export function PublishFields({
         tidak diubah tetap seperti sumbernya. Thumbnail:{" "}
         {hasThumbnail ? "ada di handoff." : "tidak ada di handoff, jadi tidak dikirim."}
       </p>
-      <label htmlFor={ids.description}>Deskripsi</label>
-      <textarea
-        id={ids.description}
-        rows={4}
-        maxLength={5000}
-        placeholder={said(metadata.description)}
-        value={edits.description ?? ""}
-        onChange={(e) =>
-          setEdits({ ...edits, description: e.target.value === "" ? undefined : e.target.value })
-        }
-      />
-      <label htmlFor={ids.tags}>Tag (pisahkan dengan koma)</label>
-      <input
-        id={ids.tags}
-        placeholder={said(metadata.tags)}
-        value={tagText}
-        onChange={(e) => {
-          setTagText(e.target.value);
-          const tags = e.target.value
-            .split(",")
-            .map((tag) => tag.trim())
-            .filter(Boolean);
-          setEdits({ ...edits, tags: tags.length > 0 ? [...new Set(tags)] : undefined });
-        }}
-      />
-      <label htmlFor={ids.language}>Bahasa judul dan deskripsi</label>
-      <input
-        id={ids.language}
-        placeholder={said(metadata.language)}
-        value={edits.language ?? ""}
-        onChange={(e) => setEdits({ ...edits, language: e.target.value.trim() || undefined })}
-      />
-      <label htmlFor={ids.audio}>Bahasa audio</label>
-      <input
-        id={ids.audio}
-        placeholder={said(metadata.audio_language)}
-        value={edits.audio_language ?? ""}
-        onChange={(e) => setEdits({ ...edits, audio_language: e.target.value.trim() || undefined })}
-      />
-      <label htmlFor={license}>Lisensi</label>
-      <select
-        id={license}
-        value={edits.license ?? ""}
-        onChange={(e) =>
-          setEdits({ ...edits, license: (e.target.value || undefined) as Edits["license"] })
-        }
-      >
-        <option value="">Ikuti editorial atau default tujuan</option>
-        <option value="standard">Standar platform</option>
-        <option value="creative_commons">Creative Commons</option>
-      </select>
-      <span className="muted">Editorial: {said(metadata.license)}</span>
-      <Flag label="Boleh di-embed" field="embeddable" {...{ edits, setEdits, metadata }} />
-      <Flag
-        label="Statistik publik terlihat"
-        field="public_stats_viewable"
-        {...{ edits, setEdits, metadata }}
-      />
-      <Flag
-        label="Memuat media sintetis (AI)"
-        field="contains_synthetic_media"
-        {...{ edits, setEdits, metadata }}
-      />
-      <label htmlFor={schedule}>Jadwal tayang (zona waktu browser ini)</label>
-      <input
-        id={schedule}
-        type="datetime-local"
-        value={publishAt}
-        onChange={(e) => setPublishAt(e.target.value)}
-      />
-      <p className="muted">
-        Kosong: video tayang segera setelah diunggah. Diisi: video diunggah sebagai privat dan
-        YouTube menayangkannya pada waktu itu. Paling cepat 15 menit dari sekarang.
-      </p>
+      <div className="fields">
+        <Field id={ids.description} label="Deskripsi" from={metadata.description} wide>
+          <textarea
+            id={ids.description}
+            rows={4}
+            maxLength={5000}
+            value={edits.description ?? ""}
+            onChange={(e) =>
+              setEdits({ ...edits, description: e.target.value === "" ? undefined : e.target.value })
+            }
+          />
+        </Field>
+        <Field id={ids.tags} label="Tag (pisahkan dengan koma)" from={metadata.tags} wide>
+          <input
+            id={ids.tags}
+            value={tagText}
+            onChange={(e) => {
+              setTagText(e.target.value);
+              const tags = e.target.value
+                .split(",")
+                .map((tag) => tag.trim())
+                .filter(Boolean);
+              setEdits({ ...edits, tags: tags.length > 0 ? [...new Set(tags)] : undefined });
+            }}
+          />
+        </Field>
+        <Field id={ids.language} label="Bahasa judul dan deskripsi" from={metadata.language}>
+          <input
+            id={ids.language}
+            value={edits.language ?? ""}
+            onChange={(e) => setEdits({ ...edits, language: e.target.value.trim() || undefined })}
+          />
+        </Field>
+        <Field id={ids.audio} label="Bahasa audio" from={metadata.audio_language}>
+          <input
+            id={ids.audio}
+            value={edits.audio_language ?? ""}
+            onChange={(e) =>
+              setEdits({ ...edits, audio_language: e.target.value.trim() || undefined })
+            }
+          />
+        </Field>
+        <Field id={license} label="Lisensi" from={metadata.license}>
+          <select
+            id={license}
+            value={edits.license ?? ""}
+            onChange={(e) =>
+              setEdits({ ...edits, license: (e.target.value || undefined) as Edits["license"] })
+            }
+          >
+            <option value="">Ikuti editorial atau default tujuan</option>
+            <option value="standard">Standar platform</option>
+            <option value="creative_commons">Creative Commons</option>
+          </select>
+        </Field>
+        <Flag label="Boleh di-embed" field="embeddable" {...{ edits, setEdits, metadata }} />
+        <Flag
+          label="Statistik publik terlihat"
+          field="public_stats_viewable"
+          {...{ edits, setEdits, metadata }}
+        />
+        <Flag
+          label="Memuat media sintetis (AI)"
+          field="contains_synthetic_media"
+          {...{ edits, setEdits, metadata }}
+        />
+        <div className="field">
+          <label htmlFor={schedule}>Jadwal tayang (zona waktu browser ini)</label>
+          <input
+            id={schedule}
+            type="datetime-local"
+            value={publishAt}
+            onChange={(e) => setPublishAt(e.target.value)}
+          />
+          <span className="muted">
+            Kosong: tayang segera setelah diunggah. Diisi: diunggah sebagai privat, lalu YouTube
+            menayangkannya pada waktu itu, paling cepat 15 menit dari sekarang.
+          </span>
+        </div>
+      </div>
     </details>
   );
 }

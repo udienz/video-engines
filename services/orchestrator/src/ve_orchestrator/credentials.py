@@ -18,7 +18,7 @@ from ve_orchestrator.vault import Vault, VaultUnavailableError
 from ve_persistence import audit
 from ve_persistence.schema import credential
 
-MAX_VALUE_CHARS = 8000
+MAX_VALUE_BYTES = 8000
 
 
 def destination_credential_name(destination_id: str) -> str:
@@ -136,7 +136,8 @@ def rekey(conn: Connection, old: Vault, new: Vault, *, actor: audit.Actor) -> li
     Names are returned, never values. One credential that does not open stops the whole change,
     so no credential is left under a key nobody will have.
     """
-    rows = conn.execute(select(credential.c.name, credential.c.ciphertext)).all()
+    # Locked, so a credential saved at the same moment is not overwritten with its old value.
+    rows = conn.execute(select(credential.c.name, credential.c.ciphertext).with_for_update()).all()
     names: list[str] = []
     for row in rows:
         value = old.open(row.name, bytes(row.ciphertext))

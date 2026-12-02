@@ -263,7 +263,23 @@ Dashboard disajikan Caddy pada origin yang sama dengan API (#115): listener LAN 
 
 Bukti host (2026-12-01 UTC, VPS sementara tanpa Cloudflare Access, commit `fa0f519`): dua login pemilik berakhir di callback 303, pembacaan dashboard sesudahnya 200, logout 204, dan sesi tanpa cookie ditolak 401. Rinciannya di [komentar #44](https://github.com/udienz/video-engines/issues/44#issuecomment-7320691764). Tampilan operasional (#45) diterima berdasarkan tes dashboard dan tes API pemilik. Tidak ada worker di host itu, dan aksi retry serta cancel belum dijalankan di sana.
 
-Belum terpenuhi: login di jalur LAN dan Cloudflare Access belum diuji di host (#44), dan belum ada adaptor publikasi. Karena itu exit criteria "pemilik dapat mengoperasikan workflow" belum dibuktikan di host.
+Yang dikerjakan sejak PR #114 (2026-12-02):
+
+- **Tujuan publikasi dan konfigurasi dari dashboard.** Tabel `publishing_destination` (satu tujuan per platform dan brand), kredensial terenkripsi AES-GCM dengan kunci `ve_credential_key`, setelan yang diubah dari dashboard dengan database mengalahkan lingkungan (termasuk nilai `VE_EXEC_*` dan batas waktu tiap kelas task), rotasi kunci, dan password restic dengan salinan file (`make restic-password`). Approval ditolak bila tujuan tidak aktif, tanpa kredensial, atau brand-nya tidak cocok dengan paket (#124, #125, #127, #129, #131; PR #126, #128, #130, #132; migrasi `0010` sampai `0011`). Keputusannya: [Publishing Destinations](decisions/mvp-publishing-destinations.md) dan [Managed Configuration](decisions/mvp-managed-configuration.md).
+- **Kontrak dengan editorial.** `brand_id`, `target_platforms`, metadata publikasi, dan aset `thumbnail` di handoff (video-editorial #8, PR #9, #11, #12). Produksi yang tujuannya belum siap ditahan lebih awal (HOLD `destination.*`), bukan di akhir.
+- **Adaptor YouTube.** Unggah resumable, login Google dari dashboard, status upload dan retry, thumbnail, dan jadwal tayang (#133, #136; PR #134, #137; migrasi `0012` dan `0013`). Field yang dikirim disepakati dengan pemilik pada 2026-12-02 ([tabel](architecture/publishing-adapters.md#fields-agreed-with-the-owner-not-chosen-by-us)), dan aturan itu sekarang ada di `CLAUDE.md` (#135).
+- **Tinjauan kode dan UI** (#138). Tinjauan kode atas vault, OAuth, dan publisher menemukan sepuluh masalah, enam penting, semuanya diperbaiki dengan tes yang gagal tanpa perbaikannya. Dua yang paling serius: aset thumbnail yang rusak bisa membatalkan penulisan `PUBLISHED` setelah video terunggah (retry lalu menerbitkannya dua kali), dan satu thumbnail yang gagal memblokir semua thumbnail lain. Layar baru diperiksa dengan Chromium headless pada 1536x960 dan 390 px memakai API tiruan: halaman Pengaturan meluap 337 px ke samping di 390 px, label dan isian form menyatu, dan sebagian teks masih berbahasa Inggris. Semuanya diperbaiki (kartu per tujuan, grid isian, teks Indonesia); setelahnya luapan 0 dan tidak ada sasaran sentuh di bawah 44 px di layar sempit kecuali satu tautan teks lama.
+
+Bukti CI (semua job sukses, "lint, types, tests"): PR #126 [run 46857022072](https://github.com/udienz/video-engines/actions/runs/46857022072), PR #130 [run 46860612421](https://github.com/udienz/video-engines/actions/runs/46860612421), PR #132 [run 46864484035](https://github.com/udienz/video-engines/actions/runs/46864484035), PR #134 [run 46868959561](https://github.com/udienz/video-engines/actions/runs/46868959561), PR #137 [run 46883854516](https://github.com/udienz/video-engines/actions/runs/46883854516).
+
+Bukti lokal (2026-12-02, mesin pengembangan, PostgreSQL 19 dan Redis 8.4 sekali pakai): `ruff`, `mypy` (119 file sumber), dan `docs-check` lolos; migrasi `0001` sampai `0013` lalu `migrate check` tanpa selisih; 558 tes unit dan kontrak serta 385 tes integrasi lolos (2 dilewati karena milik workflow NFS dan Restic); dashboard 37 tes dan build. Adaptor YouTube diuji hanya dengan transport HTTP palsu (32 tes unit untuk permintaan, kode galat, field, jadwal, dan thumbnail; 53 tes integrasi untuk pass publisher, OAuth, jadwal, thumbnail, dan API pemilik).
+
+Belum terpenuhi:
+
+- Login di jalur LAN dan Cloudflare Access belum diuji di host (#44). Tombol "Sambungkan" Google hanya jalan dari alamat publik di balik Access, jadi jalur itu juga belum terbukti di dunia nyata.
+- Adaptor YouTube belum pernah dijalankan ke YouTube asli. Yang belum diverifikasi: kode bahasa `id` dan `id-ID`, perilaku `publishAt` untuk Shorts, dan aturan thumbnail. Syaratnya project Google Cloud dan satu upload uji privat dengan akun uji.
+- Adaptor Instagram dan TikTok belum ada, dan daftar field mereka belum disepakati dengan pemilik.
+- Exit criteria "pemilik dapat mengoperasikan workflow" karena itu belum dibuktikan di host.
 
 ### Milestone 8: End-to-end validation and MVP release
 
@@ -295,6 +311,11 @@ Sesuai keputusan D8 di [MVP Implementation Stack](decisions/mvp-implementation-s
 | Pilihan gerbang approval (tanpa override QC, satu keputusan per artefak dan tujuan) | Lihat [QC and approval](architecture/qc-and-approval.md#choices-not-confirmed-yet) | Milestone 7 |
 | `role` aset paket sebagai ekstensi opsional engine | Lihat [Workflow Instance Asset Inputs](architecture/workflow-instance-assets.md#choices-not-confirmed-yet) | Milestone 8 |
 | Nama pemilik di dashboard (`VE_OWNER_DISPLAY_NAME`) | `Pemilik` | Milestone 7 |
+| Jadwal tayang paling cepat dari sekarang | 15 menit; belum dikonfirmasi ke YouTube | Milestone 7 |
+| Percobaan ulang upload (menunggu 1 menit, berlipat sampai 1 jam, 5 kali) dan upload yang tidak melapor 6 jam dianggap hilang | Lihat [Publishing Adapters](architecture/publishing-adapters.md#what-is-built-for-youtube) | Milestone 7 |
+| Percobaan ulang thumbnail (2 menit, berlipat, 5 kali) | Lihat [Publishing Adapters](architecture/publishing-adapters.md#what-is-built-for-youtube) | Milestone 7 |
+| Privasi video YouTube setelah diunggah dan kategorinya | `private` dan 27 (Education); diubah dari dashboard | Milestone 7 |
+| Interval publisher | 10 detik | Milestone 7 |
 
 ## Keputusan yang sudah dijawab
 

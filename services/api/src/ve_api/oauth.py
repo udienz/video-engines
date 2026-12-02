@@ -34,6 +34,7 @@ from ve_orchestrator.publishing import (
     YOUTUBE_UPLOAD_SCOPE,
 )
 from ve_persistence.schema import oauth_flow
+from ve_shared.errors import VideoEnginesError
 
 router = APIRouter(prefix="/v1/owner", tags=["owner-configuration"])
 
@@ -142,17 +143,21 @@ def callback(
         return RedirectResponse(FAILED, status_code=303)
     if error or not code:
         return RedirectResponse(DENIED, status_code=303)
-    token = _exchange(request, flow, code)
-    if token is None:
+    try:
+        token = _exchange(request, flow, code)
+        if token is None:
+            return RedirectResponse(FAILED, status_code=303)
+        with request.app.state.engine.begin() as conn:
+            credentials.store(
+                conn,
+                request.app.state.vault,
+                credentials.destination_credential_name(flow.destination_id),
+                token,
+                actor=who.actor,
+            )
+    except VideoEnginesError:
+        # The key is missing or wrong: the owner learns it on the settings page.
         return RedirectResponse(FAILED, status_code=303)
-    with request.app.state.engine.begin() as conn:
-        credentials.store(
-            conn,
-            request.app.state.vault,
-            credentials.destination_credential_name(flow.destination_id),
-            token,
-            actor=who.actor,
-        )
     return RedirectResponse(DONE, status_code=303)
 
 
@@ -180,5 +185,8 @@ def _exchange(request: Request, flow: Any, code: str) -> str | None:
         return None
     if response.status_code != 200:
         return None
-    refresh = response.json().get("refresh_token")
-    return refresh if isinstance(refresh, str) and refresh else None
+    try:
+        refresh = response.json().get("refresh_token")
+    except (ValueError, AttributeError):
+        return None
+    return refresh.strip() if isinstance(refresh, str) and refresh.strip() else None

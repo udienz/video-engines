@@ -1,7 +1,8 @@
 import { useCallback, useId, useState, type FormEvent } from "react";
 import { api, unwrap, type Schemas } from "../../api/client";
 import { useResource, useRoute } from "../hooks";
-import { Badge, Failure, Loaded, Panel, Table } from "../parts";
+import { credentialText, settingText } from "../labels";
+import { Badge, Failure, Loaded, Panel } from "../parts";
 
 type Destination = Schemas["DestinationOut"];
 
@@ -107,50 +108,65 @@ function NewDestination({ done }: { done: () => void }) {
   }
 
   return (
-    <form className="reason" onSubmit={submit} aria-label="Tambah destination">
-      <label htmlFor={ids.id}>ID</label>
-      <input
-        id={ids.id}
-        required
-        pattern="[a-z][a-z0-9_\-]{0,62}"
-        title="Huruf kecil, angka, - dan _"
-        value={form.id}
-        onChange={(e) => setForm({ ...form, id: e.target.value })}
-      />
-      <label htmlFor={ids.platform}>Platform</label>
-      <select
-        id={ids.platform}
-        value={form.platform}
-        onChange={(e) => setForm({ ...form, platform: e.target.value })}
-      >
-        {Object.entries(PLATFORMS).map(([value, name]) => (
-          <option key={value} value={value}>
-            {name}
-          </option>
-        ))}
-      </select>
-      <label htmlFor={ids.brand}>Brand</label>
-      <input
-        id={ids.brand}
-        required
-        pattern="[a-z][a-z0-9_\-]{0,62}"
-        title="Sama dengan brand_id di editorial, misalnya science"
-        value={form.brand_id}
-        onChange={(e) => setForm({ ...form, brand_id: e.target.value })}
-      />
-      <label htmlFor={ids.label}>Nama tampilan</label>
-      <input
-        id={ids.label}
-        required
-        maxLength={80}
-        value={form.label}
-        onChange={(e) => setForm({ ...form, label: e.target.value })}
-      />
-      <button type="submit" disabled={busy}>
-        Tambah
-      </button>
-      {error && <Failure error={error} />}
-    </form>
+    <details>
+      <summary>Tambah tujuan</summary>
+      <form onSubmit={submit} aria-label="Tambah tujuan">
+        <div className="fields">
+          <div className="field">
+            <label htmlFor={ids.id}>ID</label>
+            <input
+              id={ids.id}
+              required
+              pattern="[a-z][a-z0-9_\-]{0,62}"
+              title="Huruf kecil, angka, - dan _"
+              value={form.id}
+              onChange={(e) => setForm({ ...form, id: e.target.value })}
+            />
+            <span className="muted">Huruf kecil, angka, - dan _, misalnya youtube-science.</span>
+          </div>
+          <div className="field">
+            <label htmlFor={ids.platform}>Platform</label>
+            <select
+              id={ids.platform}
+              value={form.platform}
+              onChange={(e) => setForm({ ...form, platform: e.target.value })}
+            >
+              {Object.entries(PLATFORMS).map(([value, name]) => (
+                <option key={value} value={value}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="field">
+            <label htmlFor={ids.brand}>Brand</label>
+            <input
+              id={ids.brand}
+              required
+              pattern="[a-z][a-z0-9_\-]{0,62}"
+              title="Sama dengan brand_id di editorial, misalnya science"
+              value={form.brand_id}
+              onChange={(e) => setForm({ ...form, brand_id: e.target.value })}
+            />
+            <span className="muted">Sama dengan brand_id di editorial.</span>
+          </div>
+          <div className="field">
+            <label htmlFor={ids.label}>Nama tampilan</label>
+            <input
+              id={ids.label}
+              required
+              maxLength={80}
+              value={form.label}
+              onChange={(e) => setForm({ ...form, label: e.target.value })}
+            />
+          </div>
+        </div>
+        <button type="submit" disabled={busy}>
+          Tambah
+        </button>
+        {error && <Failure error={error} />}
+      </form>
+    </details>
   );
 }
 
@@ -183,7 +199,6 @@ function DefaultsForm({ item, reload }: { item: Destination; reload: () => void 
     <details>
       <summary aria-label={`Default ${item.id}`}>Default</summary>
       <form
-        className="reason"
         onSubmit={(e) => {
           e.preventDefault();
           void run(() =>
@@ -200,30 +215,34 @@ function DefaultsForm({ item, reload }: { item: Destination; reload: () => void 
           Dipakai bila handoff editorial tidak mengisi field itu. Kosong berarti tidak dikirim, jadi
           platform memakai defaultnya sendiri.
         </p>
-        <label htmlFor={`${prefix}-license`}>Lisensi</label>
-        <select
-          id={`${prefix}-license`}
-          value={values.license}
-          onChange={(e) => setValues({ ...values, license: e.target.value })}
-        >
-          <option value="">Tidak dikirim</option>
-          <option value="standard">Standar platform</option>
-          <option value="creative_commons">Creative Commons</option>
-        </select>
-        {DEFAULT_FLAGS.map(([key, label]) => (
-          <span key={key}>
-            <label htmlFor={`${prefix}-${key}`}>{label}</label>
+        <div className="fields">
+          <div className="field">
+            <label htmlFor={`${prefix}-license`}>Lisensi</label>
             <select
-              id={`${prefix}-${key}`}
-              value={values[key]}
-              onChange={(e) => setValues({ ...values, [key]: e.target.value })}
+              id={`${prefix}-license`}
+              value={values.license}
+              onChange={(e) => setValues({ ...values, license: e.target.value })}
             >
               <option value="">Tidak dikirim</option>
-              <option value="ya">Ya</option>
-              <option value="tidak">Tidak</option>
+              <option value="standard">Standar platform</option>
+              <option value="creative_commons">Creative Commons</option>
             </select>
-          </span>
-        ))}
+          </div>
+          {DEFAULT_FLAGS.map(([key, label]) => (
+            <div className="field" key={key}>
+              <label htmlFor={`${prefix}-${key}`}>{label}</label>
+              <select
+                id={`${prefix}-${key}`}
+                value={values[key]}
+                onChange={(e) => setValues({ ...values, [key]: e.target.value })}
+              >
+                <option value="">Tidak dikirim</option>
+                <option value="ya">Ya</option>
+                <option value="tidak">Tidak</option>
+              </select>
+            </div>
+          ))}
+        </div>
         <button type="submit" disabled={busy}>
           Simpan default {item.id}
         </button>
@@ -260,56 +279,61 @@ function ConnectButton({ item }: { item: Destination }) {
   );
 }
 
-function DestinationRow({ item, reload }: { item: Destination; reload: () => void }) {
+function DestinationCard({ item, reload }: { item: Destination; reload: () => void }) {
   const { run, busy, error } = useAction(reload);
-  return [
-    <code key="id">{item.id}</code>,
-    PLATFORMS[item.platform] ?? item.platform,
-    <code key="brand">{item.brand_id}</code>,
-    item.label,
-    <Badge key="state" value={item.readiness} />,
-    <span key="actions" className="actions">
-      <button
-        type="button"
-        aria-label={`${item.enabled ? "Nonaktifkan" : "Aktifkan"} ${item.id}`}
-        disabled={busy}
-        onClick={() =>
-          void run(() =>
+  return (
+    <article className="dest" aria-label={`Tujuan ${item.id}`}>
+      <div className="dest-head">
+        <strong>{item.label}</strong>
+        <code>{item.id}</code>
+        <span>
+          {PLATFORMS[item.platform] ?? item.platform}, brand <code>{item.brand_id}</code>
+        </span>
+        <Badge value={item.readiness} />
+      </div>
+      <div className="actions">
+        <button
+          type="button"
+          aria-label={`${item.enabled ? "Nonaktifkan" : "Aktifkan"} ${item.id}`}
+          disabled={busy}
+          onClick={() =>
+            void run(() =>
+              unwrap(
+                api.PATCH("/v1/owner/destinations/{destination_id}", {
+                  params: { path: { destination_id: item.id } },
+                  body: { enabled: !item.enabled },
+                }),
+              ),
+            )
+          }
+        >
+          {item.enabled ? "Nonaktifkan" : "Aktifkan"}
+        </button>
+        <ConnectButton item={item} />
+        <SecretForm
+          label={`kredensial ${item.id}`}
+          present={item.credential_updated_at != null}
+          save={(value) =>
             unwrap(
-              api.PATCH("/v1/owner/destinations/{destination_id}", {
+              api.PUT("/v1/owner/destinations/{destination_id}/credential", {
                 params: { path: { destination_id: item.id } },
-                body: { enabled: !item.enabled },
+                body: { value },
               }),
-            ),
-          )
-        }
-      >
-        {item.enabled ? "Nonaktifkan" : "Aktifkan"}
-      </button>
-      <ConnectButton item={item} />
-      <DefaultsForm item={item} reload={reload} />
-      <SecretForm
-        label={`kredensial ${item.id}`}
-        present={item.credential_updated_at != null}
-        save={(value) =>
-          unwrap(
-            api.PUT("/v1/owner/destinations/{destination_id}/credential", {
-              params: { path: { destination_id: item.id } },
-              body: { value },
-            }),
-          ).then(reload)
-        }
-        clear={() =>
-          unwrap(
-            api.DELETE("/v1/owner/destinations/{destination_id}/credential", {
-              params: { path: { destination_id: item.id } },
-            }),
-          ).then(reload)
-        }
-      />
+            ).then(reload)
+          }
+          clear={() =>
+            unwrap(
+              api.DELETE("/v1/owner/destinations/{destination_id}/credential", {
+                params: { path: { destination_id: item.id } },
+              }),
+            ).then(reload)
+          }
+        />
+      </div>
       {error && <Failure error={error} />}
-    </span>,
-  ];
+      <DefaultsForm item={item} reload={reload} />
+    </article>
+  );
 }
 
 const CONNECT_RESULT: Record<string, [string, "good" | "bad"]> = {
@@ -326,7 +350,7 @@ export function Destinations() {
     <Panel
       icon="gear"
       title="Tujuan publikasi"
-      note="Satu destination per platform dan brand. Persetujuan butuh destination yang aktif dan punya kredensial."
+      note="Satu tujuan per platform dan brand. Persetujuan butuh tujuan yang aktif dan punya kredensial."
     >
       {outcome && (
         <p className={outcome[1] === "good" ? "muted" : "failure"} role="status">
@@ -339,18 +363,18 @@ export function Destinations() {
           belum bisa disimpan. Jalankan <code>make secrets</code> lalu mulai ulang layanan.
         </p>
       )}
-      <Loaded resource={list} what="destination">
+      <Loaded resource={list} what="tujuan">
         {(items) => (
           <>
-            <Table
-              caption="Tujuan publikasi"
-              columns={["ID", "Platform", "Brand", "Nama", "Status", "Aksi"]}
-              empty="Belum ada destination."
-              rows={items.map((item) => ({
-                key: item.id,
-                cells: DestinationRow({ item, reload: list.reload }),
-              }))}
-            />
+            {items.length === 0 ? (
+              <p className="empty">Belum ada tujuan. Tambahkan satu di bawah.</p>
+            ) : (
+              <div className="dest-list">
+                {items.map((item) => (
+                  <DestinationCard key={item.id} item={item} reload={list.reload} />
+                ))}
+              </div>
+            )}
             <NewDestination done={list.reload} />
           </>
         )}
@@ -408,42 +432,48 @@ export function ServiceCredentials() {
       note="Hanya ditulis. Setelah disimpan, nilainya tidak bisa dilihat lagi."
     >
       <Loaded resource={list} what="kredensial">
-        {(items) => (
-          <Table
-            caption="Kredensial layanan"
-            columns={["Kredensial", "Status", "Aksi"]}
-            empty="Tidak ada kredensial yang bisa diatur."
-            rows={items.map((item) => ({
-              key: item.name,
-              cells: [
-                item.label,
-                <Badge key="s" value={item.present ? "ready" : "credential_missing"} />,
-                <span key="a">
-                <SecretForm
-                  label={item.label}
-                  present={item.present}
-                  save={(value) =>
-                    unwrap(
-                      api.PUT("/v1/owner/credentials/{name}", {
-                        params: { path: { name: item.name } },
-                        body: { value },
-                      }),
-                    ).then(list.reload)
-                  }
-                  clear={() =>
-                    unwrap(
-                      api.DELETE("/v1/owner/credentials/{name}", {
-                        params: { path: { name: item.name } },
-                      }),
-                    ).then(list.reload)
-                  }
-                />
-                <Copies item={item} reload={list.reload} />
-                </span>,
-              ],
-            }))}
-          />
-        )}
+        {(items) =>
+          items.length === 0 ? (
+            <p className="empty">Tidak ada kredensial yang bisa diatur.</p>
+          ) : (
+            <div className="dest-list">
+              {items.map((item) => (
+                <article
+                  className="dest"
+                  key={item.name}
+                  aria-label={credentialText(item.name, item.label)}
+                >
+                  <div className="dest-head">
+                    <strong>{credentialText(item.name, item.label)}</strong>
+                    <Badge value={item.present ? "ready" : "credential_missing"} />
+                  </div>
+                  <div className="actions">
+                    <SecretForm
+                      label={credentialText(item.name, item.label)}
+                      present={item.present}
+                      save={(value) =>
+                        unwrap(
+                          api.PUT("/v1/owner/credentials/{name}", {
+                            params: { path: { name: item.name } },
+                            body: { value },
+                          }),
+                        ).then(list.reload)
+                      }
+                      clear={() =>
+                        unwrap(
+                          api.DELETE("/v1/owner/credentials/{name}", {
+                            params: { path: { name: item.name } },
+                          }),
+                        ).then(list.reload)
+                      }
+                    />
+                  </div>
+                  <Copies item={item} reload={list.reload} />
+                </article>
+              ))}
+            </div>
+          )
+        }
       </Loaded>
     </Panel>
   );
@@ -452,6 +482,7 @@ export function ServiceCredentials() {
 function SettingRow({ item, reload }: { item: Schemas["ManagedSetting"]; reload: () => void }) {
   const [value, setValue] = useState(item.stored ?? "");
   const field = useId();
+  const [label, hint] = settingText(item.key, item.description, item.hint);
   const { run, busy, error } = useAction(reload);
   const send = (next: string | null) =>
     run(() =>
@@ -470,12 +501,12 @@ function SettingRow({ item, reload }: { item: Schemas["ManagedSetting"]; reload:
         void send(value.trim() || null);
       }}
     >
-      <label htmlFor={field}>{item.description}</label>
+      <label htmlFor={field}>{label}</label>
       <input
         id={field}
         value={value}
         placeholder={item.environment ?? ""}
-        title={item.hint}
+        title={hint}
         onChange={(e) => setValue(e.target.value)}
       />
       <button type="submit" disabled={busy}>
@@ -495,7 +526,7 @@ function SettingRow({ item, reload }: { item: Schemas["ManagedSetting"]; reload:
       )}
       <p className="muted">
         Berlaku: <code>{item.effective ?? "(kosong)"}</code>
-        {item.stored == null ? " (dari konfigurasi server)" : " (dari dashboard)"}. {item.hint}.
+        {item.stored == null ? " (dari konfigurasi server)" : " (dari dashboard)"}. Isi: {hint}.
       </p>
       {error && <Failure error={error} />}
     </form>
