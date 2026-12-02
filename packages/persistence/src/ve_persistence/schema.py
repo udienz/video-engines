@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from sqlalchemy import (
     BigInteger,
+    Boolean,
     CheckConstraint,
     Column,
     DateTime,
@@ -19,6 +20,7 @@ from sqlalchemy import (
     Identity,
     Index,
     Integer,
+    LargeBinary,
     MetaData,
     Numeric,
     PrimaryKeyConstraint,
@@ -624,6 +626,7 @@ service_heartbeat = Table(
 
 QC_VERDICTS = ("PASS", "FAIL")
 APPROVAL_DECISIONS = ("APPROVED", "REJECTED")
+PUBLISHING_PLATFORMS = ("youtube", "instagram", "tiktok")
 
 qc_result = Table(
     "qc_result",
@@ -686,6 +689,51 @@ publication = Table(
         ["approval.id", "approval.artifact_id", "approval.destination"],
     ),
     comment="Publishing handoffs. A trigger refuses one without a governing approval",
+)
+
+# --- Managed configuration ----------------------------------------------------
+# docs/decisions/mvp-publishing-destinations.md and mvp-managed-configuration.md
+
+publishing_destination = Table(
+    "publishing_destination",
+    metadata,
+    Column("id", Text, primary_key=True),
+    Column("platform", Text, nullable=False),
+    Column("brand_id", Text, nullable=False),
+    Column("label", Text, nullable=False),
+    Column("enabled", Boolean, nullable=False, server_default=text("false")),
+    _created_at(),
+    Column("updated_at", DateTime(timezone=True), nullable=False, server_default=text("now()")),
+    UniqueConstraint("platform", "brand_id"),
+    CheckConstraint(f"id {IDENTIFIER_CHECK}", name="id_format"),
+    CheckConstraint(_in("platform", PUBLISHING_PLATFORMS), name="platform_valid"),
+    CheckConstraint(f"brand_id {IDENTIFIER_CHECK}", name="brand_id_format"),
+    CheckConstraint("length(label) BETWEEN 1 AND 80", name="label_length"),
+    comment="Where a deliverable can be published. One per platform and brand",
+)
+
+credential = Table(
+    "credential",
+    metadata,
+    Column("name", Text, primary_key=True),
+    Column("ciphertext", LargeBinary, nullable=False, comment="AES-GCM; never returned by an API"),
+    Column("key_id", Text, nullable=False, comment="Which encryption key sealed it"),
+    Column("updated_at", DateTime(timezone=True), nullable=False, server_default=text("now()")),
+    Column("updated_by", Text, nullable=False),
+    CheckConstraint("name ~ '^[a-z][a-z0-9_.:-]{0,126}$'", name="name_format"),
+    CheckConstraint("length(ciphertext) BETWEEN 29 AND 16384", name="ciphertext_size"),
+    comment="Encrypted service credentials, entered in the dashboard",
+)
+
+app_setting = Table(
+    "app_setting",
+    metadata,
+    Column("key", Text, primary_key=True),
+    Column("value", JSONB, nullable=False),
+    Column("updated_at", DateTime(timezone=True), nullable=False, server_default=text("now()")),
+    Column("updated_by", Text, nullable=False),
+    CheckConstraint("key ~ '^[a-z][a-z0-9_.]{0,62}$'", name="key_format"),
+    comment="Non-secret settings edited in the dashboard; the database wins over the environment",
 )
 
 # --- Audit ---------------------------------------------------------------------

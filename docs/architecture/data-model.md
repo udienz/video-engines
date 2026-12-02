@@ -89,6 +89,18 @@ Both come with migration `0005`. Refused packages create no row; they are record
 
 See [QC and approval](qc-and-approval.md).
 
+## Managed configuration
+
+Proposed by [MVP Publishing Destinations](../decisions/mvp-publishing-destinations.md) and [MVP Managed Configuration](../decisions/mvp-managed-configuration.md); built in issue #127.
+
+| Table | Holds | Rules the database enforces |
+|---|---|---|
+| `publishing_destination` | Where a deliverable can go: `id`, `platform` (`youtube`, `instagram`, `tiktok`), `brand_id`, label, `enabled` (false when created) | One destination per platform and brand; identifier and label formats |
+| `credential` | An encrypted service credential by name (`destination:<id>`, `notify.telegram_bot_token`, `notify.webhook_url`), the ID of the key that sealed it, who set it and when | Name format; ciphertext size. The plain value is never stored, returned, or audited |
+| `app_setting` | A non-secret setting edited in the dashboard (`intake.workflow_key`, `notify.telegram_chat_id`, `notify.dashboard_base_url`) | Key format. The service accepts only the keys it defines |
+
+`approval.destination` stays free text in the table, but the service refuses an approval whose destination is unknown, disabled, or has no credential (`destination.unknown`, `destination.disabled`, `destination.credential_missing`).
+
 ## Liveness
 
 | Table | Holds | Database rules |

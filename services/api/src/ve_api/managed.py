@@ -1,0 +1,241 @@
+"""Settings the owner manages in the dashboard: destinations, credentials, and options.
+
+Design: docs/decisions/mvp-publishing-destinations.md and mvp-managed-configuration.md.
+Every route needs the owner session, writes also need Origin and CSRF (``CurrentOwner``).
+A credential is write-only: no response carries it, and the audit events record only that it
+was set or cleared.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Annotated, Literal
+
+from fastapi import APIRouter, Request
+from pydantic import BaseModel, Field, SecretStr, StringConstraints
+
+from ve_api.owner_auth import CurrentOwner
+from ve_orchestrator import app_settings, credentials, destinations
+from ve_orchestrator.app_settings import DEFINITIONS
+from ve_orchestrator.errors import NotFoundError
+from ve_persistence.schema import PUBLISHING_PLATFORMS
+
+router = APIRouter(prefix="/v1/owner", tags=["owner-configuration"])
+
+Identifier = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_-]{0,62}$")]
+Platform = Literal[PUBLISHING_PLATFORMS]  # type: ignore[valid-type]
+Label = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
+Readiness = Literal["ready", "disabled", "credential_missing"]
+
+# Credentials that are not tied to a destination: name to the label the dashboard shows.
+SERVICE_CREDENTIALS = {
+    "notify.telegram_bot_token": "Telegram bot token (HOLD notifications)",
+    "notify.webhook_url": "Notification webhook URL",
+}
+
+
+class DestinationOut(BaseModel):
+    id: str
+    platform: Platform
+    brand_id: str
+    label: str
+    enabled: bool
+    readiness: Readiness
+    credential_updated_at: datetime | None
+
+
+class DestinationCreate(BaseModel):
+    id: Identifier
+    platform: Platform
+    brand_id: Identifier
+    label: Label
+
+
+class DestinationChange(BaseModel):
+    label: Label | None = None
+    enabled: bool | None = None
+
+
+class CredentialIn(BaseModel):
+    value: SecretStr = Field(min_length=1, max_length=credentials.MAX_VALUE_CHARS)
+
+
+class CredentialState(BaseModel):
+    name: str
+    label: str
+    present: bool
+    updated_at: datetime | None
+
+
+class ManagedSetting(BaseModel):
+    key: str
+    description: str
+    hint: str
+    stored: str | None
+    environment: str | None
+    effective: str | None
+
+
+class ManagedSettingIn(BaseModel):
+    """``None`` clears the stored value, so the environment value applies again."""
+
+    value: str | None = Field(default=None, max_length=200)
+
+
+class VaultState(BaseModel):
+    available: bool
+
+
+def _destination(d: destinations.Destination) -> DestinationOut:
+    return DestinationOut(
+        id=d.id,
+        platform=d.platform,
+        brand_id=d.brand_id,
+        label=d.label,
+        enabled=d.enabled,
+        readiness=d.readiness,
+        credential_updated_at=(
+            datetime.fromisoformat(d.credential_updated_at) if d.credential_updated_at else None
+        ),
+    )
+
+
+@router.get("/destinations")
+def list_destinations(request: Request, who: CurrentOwner) -> list[DestinationOut]:
+    with request.app.state.engine.connect() as conn:
+        return [_destination(d) for d in destinations.list_all(conn)]
+
+
+@router.post("/destinations", status_code=201)
+def create_destination(
+    request: Request, body: DestinationCreate, who: CurrentOwner
+) -> DestinationOut:
+    with request.app.state.engine.begin() as conn:
+        created = destinations.create(
+            conn,
+            destination_id=body.id,
+            platform=body.platform,
+            brand_id=body.brand_id,
+            label=body.label,
+            actor=who.actor,
+        )
+    return _destination(created)
+
+
+@router.patch("/destinations/{destination_id}")
+def change_destination(
+    request: Request, destination_id: Identifier, body: DestinationChange, who: CurrentOwner
+) -> DestinationOut:
+    with request.app.state.engine.begin() as conn:
+        changed = destinations.change(
+            conn, destination_id, actor=who.actor, label=body.label, enabled=body.enabled
+        )
+    return _destination(changed)
+
+
+@router.put("/destinations/{destination_id}/credential")
+def set_destination_credential(
+    request: Request, destination_id: Identifier, body: CredentialIn, who: CurrentOwner
+) -> DestinationOut:
+    with request.app.state.engine.begin() as conn:
+        destinations.get(conn, destination_id)
+        credentials.store(
+            conn,
+            request.app.state.vault,
+            credentials.destination_credential_name(destination_id),
+            body.value.get_secret_value(),
+            actor=who.actor,
+        )
+        return _destination(destinations.get(conn, destination_id))
+
+
+@router.delete("/destinations/{destination_id}/credential")
+def clear_destination_credential(
+    request: Request, destination_id: Identifier, who: CurrentOwner
+) -> DestinationOut:
+    with request.app.state.engine.begin() as conn:
+        destinations.get(conn, destination_id)
+        credentials.clear(
+            conn, credentials.destination_credential_name(destination_id), actor=who.actor
+        )
+        return _destination(destinations.get(conn, destination_id))
+
+
+@router.get("/credentials")
+def list_credentials(request: Request, who: CurrentOwner) -> list[CredentialState]:
+    with request.app.state.engine.connect() as conn:
+        stored = credentials.present(conn)
+    return [
+        CredentialState(
+            name=name,
+            label=label,
+            present=name in stored,
+            updated_at=datetime.fromisoformat(stored[name]) if name in stored else None,
+        )
+        for name, label in SERVICE_CREDENTIALS.items()
+    ]
+
+
+def _known(name: str) -> str:
+    if name not in SERVICE_CREDENTIALS:
+        raise NotFoundError("No credential with this name", code="credential.not_found")
+    return name
+
+
+@router.put("/credentials/{name}", status_code=204)
+def set_credential(request: Request, name: str, body: CredentialIn, who: CurrentOwner) -> None:
+    with request.app.state.engine.begin() as conn:
+        credentials.store(
+            conn,
+            request.app.state.vault,
+            _known(name),
+            body.value.get_secret_value(),
+            actor=who.actor,
+        )
+
+
+@router.delete("/credentials/{name}", status_code=204)
+def clear_credential(request: Request, name: str, who: CurrentOwner) -> None:
+    with request.app.state.engine.begin() as conn:
+        credentials.clear(conn, _known(name), actor=who.actor)
+
+
+@router.get("/vault")
+def vault_state(request: Request, who: CurrentOwner) -> VaultState:
+    return VaultState(available=request.app.state.vault is not None)
+
+
+def environment_values(request: Request) -> dict[str, str | None]:
+    settings = request.app.state.settings
+    return {
+        "intake.workflow_key": settings.intake_workflow_key,
+        "notify.telegram_chat_id": request.app.state.notify_environment.telegram_chat_id,
+        "notify.dashboard_base_url": request.app.state.notify_environment.dashboard_base_url,
+    }
+
+
+@router.get("/managed-settings")
+def list_managed_settings(request: Request, who: CurrentOwner) -> list[ManagedSetting]:
+    env = environment_values(request)
+    with request.app.state.engine.connect() as conn:
+        stored = app_settings.stored(conn)
+    return [
+        ManagedSetting(
+            key=key,
+            description=d.description,
+            hint=d.hint,
+            stored=stored.get(key),
+            environment=env.get(key),
+            effective=stored.get(key, env.get(key)),
+        )
+        for key, d in DEFINITIONS.items()
+    ]
+
+
+@router.put("/managed-settings/{key}", status_code=204)
+def set_managed_setting(
+    request: Request, key: str, body: ManagedSettingIn, who: CurrentOwner
+) -> None:
+    value = body.value.strip() if body.value is not None else None
+    with request.app.state.engine.begin() as conn:
+        app_settings.put(conn, key, value or None, actor=who.actor)

@@ -22,7 +22,7 @@ from ve_api.owner_auth import CurrentOwner
 from ve_api.owner_auth import callback as owner_callback
 from ve_api.owner_auth import login as owner_login
 from ve_artifacts import ArtifactStore, StorageError, TooLargeError
-from ve_orchestrator import artifacts
+from ve_orchestrator import app_settings, artifacts
 from ve_orchestrator.artifacts import StorageSettings
 from ve_orchestrator.definitions import authoring
 from ve_orchestrator.errors import ConflictError, UnprocessableError
@@ -385,13 +385,17 @@ async def submit_package(request: Request, who: CurrentSubmitter) -> JSONRespons
                 code="intake.too_large",
                 http_status=413,
             )
+    with request.app.state.engine.connect() as conn:
+        workflow_key = app_settings.effective(
+            conn, "intake.workflow_key", settings.intake_workflow_key
+        )
     outcome = await asyncio.to_thread(
         intake.submit,
         intake.Intake(
             engine=request.app.state.engine,
             store=request.app.state.store,
             provider=request.app.state.storage.provider,
-            workflow_key=settings.intake_workflow_key,
+            workflow_key=workflow_key,
         ),
         bytes(body),
         actor=who.actor,

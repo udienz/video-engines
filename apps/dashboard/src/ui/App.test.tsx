@@ -109,6 +109,10 @@ beforeEach(() => {
     "GET /api/v1/owner/reviews": { items: [], next: null },
     "GET /api/v1/owner/workers": { items: [], server_time: NOW },
     "GET /api/v1/owner/audit": { items: [], next: null },
+    "GET /api/v1/owner/destinations": [],
+    "GET /api/v1/owner/vault": { available: true },
+    "GET /api/v1/owner/credentials": [],
+    "GET /api/v1/owner/managed-settings": [],
   };
   detail([]);
   vi.stubGlobal("fetch", async (request: Request) => {
@@ -453,6 +457,59 @@ describe("theme", () => {
     fireEvent.click(choice("Otomatis"));
     expect(lightPage()).toBe(true);
     expect(window.localStorage.getItem(THEME_KEY)).toBe("auto");
+  });
+
+  it("shows destinations by readiness and never shows a stored credential", async () => {
+    replies["GET /api/v1/owner/settings"] = {
+      intake_workflow_key: null,
+      storage_provider: "filesystem",
+      max_artifact_bytes: 1000,
+      session_seconds: 28800,
+      heartbeat_interval_seconds: 10,
+      lease_seconds: 60,
+      max_executions: 3,
+      timeouts_seconds: {},
+    };
+    replies["GET /api/v1/owner/vault"] = { available: false };
+    replies["GET /api/v1/owner/destinations"] = [
+      {
+        id: "youtube-science",
+        platform: "youtube",
+        brand_id: "science",
+        label: "Science",
+        enabled: true,
+        readiness: "credential_missing",
+        credential_updated_at: null,
+      },
+    ];
+    replies["PUT /api/v1/owner/destinations/youtube-science/credential"] = {
+      id: "youtube-science",
+      platform: "youtube",
+      brand_id: "science",
+      label: "Science",
+      enabled: true,
+      readiness: "ready",
+      credential_updated_at: NOW,
+    };
+    window.location.hash = "#/pengaturan";
+    render(<App />);
+
+    expect(await screen.findByText("Kredensial belum ada")).toBeTruthy();
+    expect(screen.getByText(/Kunci enkripsi belum dipasang/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Isi kredensial youtube-science" }));
+    const field = screen.getByLabelText("kredensial youtube-science") as HTMLInputElement;
+    expect(field.type).toBe("password");
+    fireEvent.change(field, { target: { value: "secret-token" } });
+    fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    expect(writes()[0]).toMatchObject({
+      method: "PUT",
+      path: "/api/v1/owner/destinations/youtube-science/credential",
+      body: { value: "secret-token" },
+      csrf: "t-1",
+    });
+    expect(document.body.textContent).not.toContain("secret-token");
   });
 
   it("works when storage is blocked", async () => {

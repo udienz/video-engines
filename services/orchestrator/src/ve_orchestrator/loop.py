@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 
 from sqlalchemy import Engine, func
 from sqlalchemy.dialects.postgresql import insert
@@ -37,9 +37,14 @@ async def run_scheduler(
     notify_settings: NotificationSettings,
     settings: ExecutionSettings,
     stop: asyncio.Event,
+    resolve_notifications: Callable[[], tuple[Sequence[Sender], NotificationSettings]]
+    | None = None,
 ) -> None:
+    """Run passes until stopped. ``resolve_notifications`` re-reads what the dashboard manages."""
     while not stop.is_set():
         try:
+            if resolve_notifications is not None:
+                senders, notify_settings = await asyncio.to_thread(resolve_notifications)
             await asyncio.to_thread(tick, engine, publisher, senders, notify_settings, settings)
             await asyncio.to_thread(record_beat, engine)
         except Exception:

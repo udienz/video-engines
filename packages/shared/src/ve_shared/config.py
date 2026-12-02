@@ -108,6 +108,12 @@ class RedisSettings(CommonSettings):
         return require_scheme(value, ("redis", "rediss"), "redis_url")
 
 
+class CredentialSettings(CommonSettings):
+    """Adds the key that seals stored credentials (the secret file ``ve_credential_key``)."""
+
+    credential_key: SecretStr | None = None
+
+
 def load_settings[T: CommonSettings](settings_cls: type[T], **overrides: Any) -> T:
     """Build settings from the environment or raise ConfigurationError."""
     try:

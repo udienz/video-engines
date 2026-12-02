@@ -1,0 +1,177 @@
+"""Publishing destinations: where a finished deliverable can go, one per platform and brand.
+
+Design: docs/decisions/mvp-publishing-destinations.md. This module only keeps the list and
+answers which destination fits a platform and brand. It publishes nothing; adapters come later.
+A destination is ready when it is enabled and has a credential on file.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Any, Literal
+
+from sqlalchemy import Connection, func, insert, select, update
+from sqlalchemy.exc import IntegrityError
+
+from ve_orchestrator.credentials import destination_credential_name, present
+from ve_orchestrator.errors import ConflictError, NotFoundError
+from ve_persistence import audit
+from ve_persistence.schema import publishing_destination as table
+
+Readiness = Literal["ready", "disabled", "credential_missing"]
+
+
+@dataclass(frozen=True)
+class Destination:
+    id: str
+    platform: str
+    brand_id: str
+    label: str
+    enabled: bool
+    readiness: Readiness
+    credential_updated_at: str | None
+
+
+def _readiness(enabled: bool, has_credential: bool) -> Readiness:
+    if not enabled:
+        return "disabled"
+    return "ready" if has_credential else "credential_missing"
+
+
+def _view(row: Any, credentials: dict[str, str]) -> Destination:
+    stored = credentials.get(destination_credential_name(row.id))
+    return Destination(
+        id=row.id,
+        platform=row.platform,
+        brand_id=row.brand_id,
+        label=row.label,
+        enabled=row.enabled,
+        readiness=_readiness(row.enabled, stored is not None),
+        credential_updated_at=stored,
+    )
+
+
+def _snapshot(row: Any) -> dict[str, Any]:
+    return {
+        "platform": row.platform,
+        "brand_id": row.brand_id,
+        "label": row.label,
+        "enabled": row.enabled,
+    }
+
+
+def list_all(conn: Connection) -> list[Destination]:
+    rows = conn.execute(select(table).order_by(table.c.platform, table.c.brand_id)).all()
+    credentials = present(conn)
+    return [_view(r, credentials) for r in rows]
+
+
+def get(conn: Connection, destination_id: str) -> Destination:
+    row = conn.execute(select(table).where(table.c.id == destination_id)).one_or_none()
+    if row is None:
+        raise NotFoundError("No destination with this ID", code="destination.not_found")
+    return _view(row, present(conn))
+
+
+def create(
+    conn: Connection,
+    *,
+    destination_id: str,
+    platform: str,
+    brand_id: str,
+    label: str,
+    actor: audit.Actor,
+) -> Destination:
+    try:
+        with conn.begin_nested():
+            conn.execute(
+                insert(table).values(
+                    id=destination_id, platform=platform, brand_id=brand_id, label=label
+                )
+            )
+    except IntegrityError:
+        taken = conn.execute(select(table.c.id).where(table.c.id == destination_id)).first()
+        raise ConflictError(
+            "A destination with this ID already exists"
+            if taken
+            else "This platform and brand already have a destination",
+            code="destination.exists" if taken else "destination.platform_brand_taken",
+        ) from None
+    audit.record(
+        conn,
+        actor=actor,
+        action="destination.created",
+        entity_type="destination",
+        entity_id=destination_id,
+        after={"platform": platform, "brand_id": brand_id, "label": label, "enabled": False},
+    )
+    return get(conn, destination_id)
+
+
+def change(
+    conn: Connection,
+    destination_id: str,
+    *,
+    actor: audit.Actor,
+    label: str | None = None,
+    enabled: bool | None = None,
+) -> Destination:
+    before = conn.execute(
+        select(table).where(table.c.id == destination_id).with_for_update()
+    ).one_or_none()
+    if before is None:
+        raise NotFoundError("No destination with this ID", code="destination.not_found")
+    values: dict[str, Any] = {}
+    if label is not None:
+        values["label"] = label
+    if enabled is not None:
+        values["enabled"] = enabled
+    if values and any(getattr(before, k) != v for k, v in values.items()):
+        conn.execute(
+            update(table)
+            .where(table.c.id == destination_id)
+            .values(**values, updated_at=func.now())
+        )
+        audit.record(
+            conn,
+            actor=actor,
+            action="destination.changed",
+            entity_type="destination",
+            entity_id=destination_id,
+            before=_snapshot(before),
+            after={**_snapshot(before), **values},
+        )
+    return get(conn, destination_id)
+
+
+def resolve(conn: Connection, platform: str, brand_id: str) -> Destination:
+    """The destination for a platform and brand. No match is an error, never a default."""
+    row = conn.execute(
+        select(table).where(table.c.platform == platform, table.c.brand_id == brand_id)
+    ).one_or_none()
+    if row is None:
+        raise ConflictError(
+            "No destination for this platform and brand",
+            code="destination.unresolved",
+            details={"platform": platform, "brand_id": brand_id},
+        )
+    return _view(row, present(conn))
+
+
+def require_ready(conn: Connection, destination_id: str) -> Destination:
+    """Refuse a destination that is unknown, disabled, or has no credential on file."""
+    try:
+        found = get(conn, destination_id)
+    except NotFoundError:
+        raise ConflictError(
+            "This destination is not configured",
+            code="destination.unknown",
+            details={"destination": destination_id},
+        ) from None
+    if found.readiness != "ready":
+        raise ConflictError(
+            "This destination is not ready",
+            code=f"destination.{found.readiness}",
+            details={"destination": destination_id, "readiness": found.readiness},
+        )
+    return found

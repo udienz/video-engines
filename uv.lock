@@ -862,6 +862,7 @@ name = "ve-orchestrator"
 version = "0.1.0"
 source = { editable = "services/orchestrator" }
 dependencies = [
+    { name = "cryptography" },
     { name = "dramatiq", extra = ["redis"] },
     { name = "httpx" },
     { name = "prometheus-client" },
@@ -873,6 +874,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
+    { name = "cryptography", specifier = ">=50" },
     { name = "dramatiq", extras = ["redis"], specifier = ">=1.17" },
     { name = "httpx", specifier = ">=0.28" },
     { name = "prometheus-client", specifier = ">=0.21" },

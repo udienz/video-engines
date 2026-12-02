@@ -19,7 +19,7 @@ from sqlalchemy import Connection, text
 
 from ve_api.owner_auth import CurrentOwner
 from ve_artifacts import StorageError
-from ve_orchestrator import artifacts, publication
+from ve_orchestrator import app_settings, artifacts, publication
 from ve_orchestrator.errors import NotFoundError
 from ve_orchestrator.execution import control
 from ve_orchestrator.execution.states import TERMINAL, State
@@ -277,7 +277,7 @@ class Summary(BaseModel):
 
 
 class OwnerSettings(BaseModel):
-    """The effective settings an operator can check. Changing them is server configuration."""
+    """The effective settings an operator can check. Some are managed in the dashboard."""
 
     intake_workflow_key: str | None
     storage_provider: str
@@ -508,8 +508,12 @@ def summary(request: Request, who: CurrentOwner) -> Summary:
 def owner_settings(request: Request, who: CurrentOwner) -> OwnerSettings:
     settings, storage = request.app.state.settings, request.app.state.storage
     execution = request.app.state.execution
+    with request.app.state.engine.connect() as conn:
+        intake_key = app_settings.effective(
+            conn, "intake.workflow_key", settings.intake_workflow_key
+        )
     return OwnerSettings(
-        intake_workflow_key=settings.intake_workflow_key,
+        intake_workflow_key=intake_key,
         storage_provider=storage.provider,
         max_artifact_bytes=storage.max_artifact_bytes,
         session_seconds=settings.owner_session_seconds,

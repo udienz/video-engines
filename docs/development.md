@@ -108,6 +108,10 @@ Perintah ini idempoten: berkas yang sudah ada tidak pernah ditimpa kecuali diseb
 
 Yang dibangkitkan: `postgres_password`, `ve_database_url`, `redis_admin_password` (akun darurat, tidak dipasang di layanan mana pun), `ve_redis_url_orchestrator`, `ve_redis_url_<node>`, `ve_node_token_<node>`, dan `redis_acl` (hanya hash, tanpa password terang). Orchestrator boleh menerbitkan ke semua antrean; agent satu node hanya boleh menyentuh antrean node itu. Token worker diterbitkan oleh `enroll` (lihat [Workers](#workers)). Di development, `secrets/local.env` berisi URL untuk menjalankan layanan dan tes di luar Compose.
 
+`ve_credential_key` (dibuat `make secrets`, hanya dipasang di API dan Orchestrator) adalah kunci yang mengenkripsi kredensial yang diisi dari dashboard: token platform, token bot Telegram, URL webhook. Kunci ini harus ikut backup, terpisah dari backup database; tanpa kunci itu, semua kredensial harus diisi ulang. Untuk instalasi yang sudah berjalan, jalankan `make secrets` sekali lagi sebelum `make up` (idempotent: hanya berkas yang belum ada yang dibuat), karena Compose menolak berkas secret yang hilang. Tanpa kunci, dashboard tetap jalan tetapi menolak menyimpan kredensial dan menampilkan peringatan di Pengaturan.
+
+Setelan yang diubah dari dashboard (`intake.workflow_key`, `notify.telegram_chat_id`, `notify.dashboard_base_url`) disimpan di database dan mengalahkan variabel lingkungan yang sepadan (`VE_INTAKE_WORKFLOW_KEY`, `VE_NOTIFY_TELEGRAM_CHAT_ID`, `VE_NOTIFY_DASHBOARD_BASE_URL`); variabel itu hanya nilai awal. Orchestrator membaca ulang setelan dan kredensial notifikasi pada tiap siklus, jadi tidak perlu restart. Daftar `VE_EXEC_*` belum bisa diubah dari dashboard.
+
 Layanan membaca secret dari `VE_SECRETS_DIR` (satu atau beberapa direktori, dipisah `:`): berkas bernama sama dengan variabelnya dalam huruf kecil, misalnya `ve_database_url`. Variabel lingkungan tetap menang, jadi `.env` biasa tetap bisa dipakai.
 
 ## Ingress HTTPS

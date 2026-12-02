@@ -130,6 +130,7 @@ services:
       VE_INTAKE_WORKFLOW_KEY: ${VE_INTAKE_WORKFLOW_KEY:-}
     secrets:
       - ve_database_url
+      - ve_credential_key
     volumes: *control-storage
     ports:
       - "127.0.0.1:${VE_DEV_API_PORT:-8000}:8000"
@@ -155,6 +156,7 @@ services:
       VE_NOTIFY_TELEGRAM_CHAT_ID: ${VE_NOTIFY_TELEGRAM_CHAT_ID:-}
     secrets:
       - ve_database_url
+      - ve_credential_key
       - source: ve_redis_url_orchestrator
         target: ve_redis_url
     depends_on:
@@ -462,6 +464,8 @@ secrets:
     file: ${VE_DEV_SECRETS_DIR:-../../secrets}/postgres_password
   ve_database_url:
     file: ${VE_DEV_SECRETS_DIR:-../../secrets}/ve_database_url
+  ve_credential_key:
+    file: ${VE_DEV_SECRETS_DIR:-../../secrets}/ve_credential_key
   redis_acl:
     file: ${VE_DEV_SECRETS_DIR:-../../secrets}/redis_acl
   redis_admin_password:
