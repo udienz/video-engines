@@ -60,7 +60,9 @@ We decided that Instagram and TikTok follow the same two-brand split, with one a
 
 Built in #127 (2026-12-02): the `publishing_destination` table, selection by platform and brand (`destinations.resolve`), owner routes, and a dashboard panel. An approval is refused with `destination.unknown`, `destination.disabled`, or `destination.credential_missing` unless the destination is enabled and has a credential (see [MVP Managed Configuration](mvp-managed-configuration.md) for the credential store).
 
-Not built: the HOLD of a job before the approval step. It needs `brand_id` in the production handoff ([video-editorial#8](https://github.com/udienz/video-editorial/issues/8)), so `resolve` has no caller yet. Also not built: any platform adapter, and the initial six destinations (we chose to add them by hand in the dashboard).
+`brand_id` now travels in the production handoff ([video-editorial#8](https://github.com/udienz/video-editorial/issues/8)), and the engine stores the package as received. At approval, an intake package must name a brand and the destination must serve it (`destination.brand_unknown`, `destination.brand_mismatch`). The review screen offers only ready destinations of the package brand. A production without a package, such as one started by hand, skips the brand check.
+
+Not built: the HOLD of a job before the approval step (today the approval is refused instead, and `destinations.resolve` has no caller), any platform adapter, and the initial six destinations (we chose to add them by hand in the dashboard). The deliverable's platform is not in the handoff either, so the owner picks the destination.
 
 ## Consequences
 

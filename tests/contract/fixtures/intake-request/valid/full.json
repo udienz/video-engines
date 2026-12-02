@@ -28,7 +28,7 @@
     "topic_id": "TOP-1",
     "concept_id": "CON-1",
     "treatment_id": "TRT-1",
-    "brand_id": "extra fields are allowed"
+    "campaign": "extra fields are allowed"
   },
   "decision_record": {
     "decision_id": "DEC-1",

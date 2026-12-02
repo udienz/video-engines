@@ -6,8 +6,32 @@ import { jobRef } from "../labels";
 import { Badge, Failure, Loaded, Pager, Panel, Table } from "../parts";
 
 type Item = Schemas["Review"];
+type Destination = Schemas["DestinationOut"];
 
-function Output({ item, chosen, done }: { item: Item; chosen: boolean; done: () => void }) {
+const PLATFORMS: Record<string, string> = {
+  youtube: "YouTube",
+  instagram: "Instagram Reels",
+  tiktok: "TikTok",
+};
+
+/** Ready destinations that serve the package's brand. A package without a brand has none. */
+function choices(item: Item, destinations: Destination[]): Destination[] {
+  const ready = destinations.filter((d) => d.readiness === "ready");
+  if (item.brand_id != null) return ready.filter((d) => d.brand_id === item.brand_id);
+  return item.package_id == null ? ready : [];
+}
+
+function Output({
+  item,
+  destinations,
+  chosen,
+  done,
+}: {
+  item: Item;
+  destinations: Destination[];
+  chosen: boolean;
+  done: () => void;
+}) {
   const [destination, setDestination] = useState("");
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
@@ -15,7 +39,8 @@ function Output({ item, chosen, done }: { item: Item; chosen: boolean; done: () 
   const ids = useId();
   const card = useRef<HTMLDivElement>(null);
   const { artifact } = item;
-  const valid = /^[a-z][a-z0-9_-]{0,62}$/.test(destination);
+  const options = choices(item, destinations);
+  const valid = options.some((d) => d.id === destination);
   // Decisions arrive newest first, so the first one for a destination governs it.
   const governing = item.decisions.find((d) => d.destination === destination);
   const published = item.publications.some((p) => p.destination === destination);
@@ -117,15 +142,26 @@ function Output({ item, chosen, done }: { item: Item; chosen: boolean; done: () 
         ))}
         <form className="decision" onSubmit={(e) => e.preventDefault()}>
           <label htmlFor={`${ids}-destination`}>Tujuan publikasi</label>
-          <input
+          <select
             id={`${ids}-destination`}
             value={destination}
-            maxLength={63}
             aria-describedby={`${ids}-help`}
             onChange={(e) => setDestination(e.target.value)}
-          />
+          >
+            <option value="">Pilih tujuan…</option>
+            {options.map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.label} ({PLATFORMS[d.platform] ?? d.platform})
+              </option>
+            ))}
+          </select>
           <p id={`${ids}-help`} className="muted">
-            Huruf kecil, angka, tanda hubung, garis bawah. Satu keputusan untuk satu tujuan.
+            {item.brand_id != null && `Brand paket: ${item.brand_id}. `}
+            {item.brand_id == null && item.package_id != null && (
+              <strong>Paket ini tidak menyebut brand, jadi belum punya tujuan publikasi. </strong>
+            )}
+            Hanya tujuan yang aktif dan punya kredensial yang tampil. Satu keputusan untuk satu tujuan.
+            {options.length === 0 && item.package_id == null && " Tambahkan tujuan di Pengaturan."}
           </p>
           <label htmlFor={`${ids}-reason`}>Alasan (opsional)</label>
           <input
@@ -187,6 +223,11 @@ export function Review({ chosen }: { chosen?: string }) {
     false,
   );
 
+  const destinations = useResource(
+    useCallback(() => unwrap(api.GET("/v1/owner/destinations")), []),
+    false,
+  );
+
   return (
     <>
       <p>
@@ -207,6 +248,7 @@ export function Review({ chosen }: { chosen?: string }) {
               <Output
                 key={item.artifact.id}
                 item={item}
+                destinations={destinations.data ?? []}
                 chosen={item.artifact.id === chosen}
                 done={list.reload}
               />

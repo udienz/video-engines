@@ -35,6 +35,11 @@
       "type": "string",
       "pattern": "^DEL-"
     },
+    "brand_id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_-]{0,62}$",
+      "description": "Brand tujuan paket, sama dengan brand_id pada Topic (misalnya science). Video Engines memakainya untuk memilih tujuan publikasi. Opsional agar handoff lama tetap valid; tanpa brand_id, paket tidak punya tujuan publikasi."
+    },
     "topic_id": {
       "type": "string",
       "pattern": "^TOP-"

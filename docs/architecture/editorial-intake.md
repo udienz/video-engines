@@ -58,7 +58,7 @@ python -m ve_api.submitters revoke --name video-editorial
 }
 ```
 
-`package` must satisfy the editorial [`production-handoff` schema](../../packages/contracts/src/ve_contracts/schemas/external/video-editorial/production-handoff.schema.json), copied from `udienz/video-editorial` at commit `e2fe972`. A contract test pins the copy's SHA-256. Fields the schema allows and the engine does not read are stored as received. The engine adds bounds: 200 assets, 128 characters for the package ID, and a request of at most `VE_INTAKE_MAX_BODY_BYTES` (1 MiB).
+`package` must satisfy the editorial [`production-handoff` schema](../../packages/contracts/src/ve_contracts/schemas/external/video-editorial/production-handoff.schema.json), copied from `udienz/video-editorial` at commit `8ef4d4f`, which added the optional `brand_id`. The engine uses it to check the destination at approval ([qc-and-approval](qc-and-approval.md)). A contract test pins the copy's SHA-256. Fields the schema allows and the engine does not read are stored as received. The engine adds bounds: 200 assets, 128 characters for the package ID, and a request of at most `VE_INTAKE_MAX_BODY_BYTES` (1 MiB).
 
 To accept a newer editorial schema, copy it again, change the pin in `ve_contracts.registry`, and update the model and fixtures. A change that existing requests would fail needs `intake-request` v2.
 

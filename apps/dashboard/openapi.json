@@ -1453,6 +1453,17 @@
           "artifact": {
             "$ref": "#/components/schemas/Artifact"
           },
+          "brand_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Brand Id"
+          },
           "decisions": {
             "items": {
               "$ref": "#/components/schemas/Decision"
@@ -1553,6 +1564,7 @@
           "workflow_key",
           "package_id",
           "package_revision",
+          "brand_id",
           "title",
           "width",
           "height",

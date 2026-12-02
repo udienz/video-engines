@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import json
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -16,6 +17,7 @@ from sqlalchemy import Engine, text
 from test_owner_api import _settings
 from test_publication_gate import report, running_check
 
+from ve_api import submitters
 from ve_api.app import create_app
 from ve_orchestrator import app_settings, credentials, destinations, publication
 from ve_orchestrator.artifacts import StorageSettings
@@ -276,6 +278,67 @@ def test_an_approval_needs_an_enabled_destination_with_a_credential(engine: Engi
     with engine.begin() as conn:
         credentials.store(conn, Vault(KEY), "destination:youtube-science", SECRET, actor=OWNER)
     assert approve()
+
+
+def _attach_package(engine: Engine, production: Any, brand: str | None) -> None:
+    """Make the production look like an intake: a package record, with or without a brand."""
+    package: dict[str, Any] = {"id": "PH-X-001", "package_revision": "1.0", "title": "t"}
+    if brand is not None:
+        package["brand_id"] = brand
+    with engine.begin() as conn:
+        instance = conn.execute(
+            text(
+                "SELECT t.workflow_instance_id FROM artifact a "
+                "JOIN task_attempt s ON s.id = a.produced_by_attempt_id "
+                "JOIN task_instance t ON t.id = s.task_id WHERE a.id = :a"
+            ),
+            {"a": production.video},
+        ).scalar_one()
+        token = submitters.enroll_submitter(conn, "video-editorial")
+        credential_id = conn.execute(
+            text("SELECT id FROM submitter_credential WHERE name = 'video-editorial'")
+        ).scalar_one()
+        assert token
+        conn.execute(
+            text(
+                "INSERT INTO intake_record (package_id, package_revision, content_sha256, package, "
+                "decision_record, decision_id, assets, warnings, submitter_credential_id, "
+                "workflow_instance_id) VALUES ('PH-X-001', '1.0', :h, CAST(:p AS jsonb), "
+                "'{}'::jsonb, 'DEC-X', '[]'::jsonb, '[]'::jsonb, :c, :i)"
+            ),
+            {"h": "a" * 64, "p": json.dumps(package), "c": credential_id, "i": instance},
+        )
+
+
+@pytest.mark.parametrize(
+    ("brand", "expected"),
+    [
+        ("science", None),
+        ("storytelling", "destination.brand_mismatch"),
+        (None, "destination.brand_unknown"),
+    ],
+)
+def test_a_package_may_only_go_to_a_destination_of_its_brand(
+    engine: Engine, brand: str | None, expected: str | None
+) -> None:
+    production = running_check(engine)
+    production.complete(report(production.video))
+    add(engine, "youtube-science")
+    with engine.begin() as conn:
+        destinations.change(conn, "youtube-science", actor=OWNER, enabled=True)
+        credentials.store(conn, Vault(KEY), "destination:youtube-science", SECRET, actor=OWNER)
+    _attach_package(engine, production, brand)
+    with engine.begin() as conn:
+        call = {
+            "artifact_id": production.video,
+            "destination": "youtube-science",
+            "decision": "APPROVED",
+            "actor": OWNER,
+        }
+        if expected is None:
+            assert publication.decide(conn, **call)  # type: ignore[arg-type]
+        else:
+            raises_code(expected, publication.decide, conn, **call)
 
 
 def test_a_rejection_never_needs_a_ready_destination(engine: Engine) -> None:

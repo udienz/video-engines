@@ -19,6 +19,7 @@ from ve_persistence import audit
 from ve_persistence.schema import (
     approval,
     artifact,
+    intake_record,
     publication,
     qc_result,
     task_attempt,
@@ -100,6 +101,38 @@ def passing_qc(conn: Connection, artifact_id: UUID, instance_id: UUID) -> list[i
     return [int(r.id) for r in results]
 
 
+def _require_brand(
+    conn: Connection, instance_id: UUID, destination: destinations.Destination
+) -> None:
+    """A package from editorial names its brand, and the destination must serve that brand.
+
+    A production that did not come from an intake has no package, so there is nothing to
+    compare. A package without ``brand_id`` has no destination: nothing falls back to a default.
+    """
+    package = conn.execute(
+        select(intake_record.c.package).where(intake_record.c.workflow_instance_id == instance_id)
+    ).scalar_one_or_none()
+    if package is None:
+        return
+    brand = package.get("brand_id")
+    if brand is None:
+        raise ConflictError(
+            "The package does not name its brand, so it has no destination",
+            code="destination.brand_unknown",
+            details={"destination": destination.id},
+        )
+    if brand != destination.brand_id:
+        raise ConflictError(
+            "The destination serves another brand than the package",
+            code="destination.brand_mismatch",
+            details={
+                "destination": destination.id,
+                "package_brand": brand,
+                "destination_brand": destination.brand_id,
+            },
+        )
+
+
 def _published(conn: Connection, artifact_id: UUID, destination: str) -> Any:
     return conn.execute(
         select(publication).where(
@@ -137,7 +170,8 @@ def decide(
         )
     if decision == "APPROVED":
         # Before the owner approves, the destination must exist, be enabled, and hold a credential.
-        destinations.require_ready(conn, destination)
+        ready = destinations.require_ready(conn, destination)
+        _require_brand(conn, target.instance_id, ready)
     evidence = passing_qc(conn, artifact_id, target.instance_id) if decision == "APPROVED" else []
     previous = _governing(conn, artifact_id, destination)
     approval_id: int = conn.execute(

@@ -77,7 +77,7 @@ def test_a_package_becomes_an_approved_publishing_handoff(
     cluster: Cluster, fresh_database_url: str, tmp_path: Path, expected_width: int, passes: bool
 ) -> None:
     publish(cluster.engine, "production", definition(expected_width))
-    ready_destination(cluster.engine, "youtube")
+    ready_destination(cluster.engine, "youtube", brand="science")
     session, csrf = "e2e-session", "e2e-csrf"
     with cluster.engine.begin() as conn:
         submitter = submitters.enroll_submitter(conn, "video-editorial")
@@ -166,6 +166,7 @@ def package(artifact_ref: str) -> dict[str, Any]:
             "title": "End to end",
             "package_revision": "1.0",
             "deliverable_id": "DEL-E2E-001",
+            "brand_id": "science",
             "assets": [
                 {
                     "asset_id": "AST-1",

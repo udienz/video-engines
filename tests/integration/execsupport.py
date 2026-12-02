@@ -134,7 +134,9 @@ def workflow_state(engine: Engine, instance_id: UUID) -> str:
         )
 
 
-def ready_destination(engine: Engine, destination: str = "youtube") -> None:
+def ready_destination(
+    engine: Engine, destination: str = "youtube", brand: str | None = None
+) -> None:
     """An enabled destination with a credential on file, written directly.
 
     Approval needs one (docs/decisions/mvp-publishing-destinations.md). The credential here is
@@ -144,9 +146,9 @@ def ready_destination(engine: Engine, destination: str = "youtube") -> None:
         conn.execute(
             text(
                 "INSERT INTO publishing_destination (id, platform, brand_id, label, enabled) "
-                "VALUES (:d, 'youtube', :d, :d, true) ON CONFLICT DO NOTHING"
+                "VALUES (:d, 'youtube', :b, :d, true) ON CONFLICT DO NOTHING"
             ),
-            {"d": destination},
+            {"d": destination, "b": brand or destination},
         )
         conn.execute(
             text(

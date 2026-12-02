@@ -184,6 +184,7 @@ class EditorialHandoff(EditorialDocument):
     topic_id: Annotated[str, Field(pattern=r"^TOP-")] | None = None
     concept_id: Annotated[str, Field(pattern=r"^CON-")] | None = None
     treatment_id: Annotated[str, Field(pattern=r"^TRT-")] | None = None
+    brand_id: Annotated[str, Field(pattern=r"^[a-z][a-z0-9_-]{0,62}$")] | None = None
     assets: Annotated[list[EditorialAsset], Field(max_length=200)]
     decision: EditorialDecision
 

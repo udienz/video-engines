@@ -67,6 +67,7 @@ const review: Schemas["Review"] = {
   workflow_key: "production",
   package_id: "PH-DEMO-001",
   package_revision: "1.0",
+  brand_id: "science",
   title: "Judul contoh",
   width: 1080,
   height: 1920,
@@ -91,6 +92,16 @@ const summary: Schemas["Summary"] = {
 type Sent = { method: string; path: string; body: unknown; csrf: string | null };
 let sent: Sent[] = [];
 let replies: Record<string, unknown> = {};
+
+const knownDestination = (id: string, brand: string, readiness = "ready"): Schemas["DestinationOut"] => ({
+  id,
+  platform: "youtube",
+  brand_id: brand,
+  label: id,
+  enabled: true,
+  readiness: readiness as Schemas["DestinationOut"]["readiness"],
+  credential_updated_at: readiness === "ready" ? NOW : null,
+});
 
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -267,9 +278,11 @@ describe("dashboard", () => {
       items: [{ ...review, qc_passed: false }],
       next: null,
     };
+    replies["GET /api/v1/owner/destinations"] = [knownDestination("youtube", "science")];
     window.location.hash = "#/qc";
     render(<App />);
 
+    await screen.findByRole("option", { name: "youtube (YouTube)" });
     fireEvent.change(await screen.findByLabelText("Tujuan publikasi"), {
       target: { value: "youtube" },
     });
@@ -303,8 +316,13 @@ describe("dashboard", () => {
       approval_id: 1,
       created: true,
     };
+    replies["GET /api/v1/owner/destinations"] = [
+      knownDestination("youtube", "science"),
+      knownDestination("tiktok", "science"),
+    ];
     window.location.hash = "#/qc";
     render(<App />);
+    await screen.findByRole("option", { name: "tiktok (YouTube)" });
     const destination = await screen.findByLabelText("Tujuan publikasi");
 
     fireEvent.change(destination, { target: { value: "tiktok" } });
@@ -317,6 +335,34 @@ describe("dashboard", () => {
       path: "/api/v1/owner/publications",
       body: { artifact_id: review.artifact.id, destination: "youtube" },
     });
+  });
+});
+
+describe("destinations in a review", () => {
+  it("offers only ready destinations of the package brand", async () => {
+    replies["GET /api/v1/owner/reviews"] = { items: [review], next: null };
+    replies["GET /api/v1/owner/destinations"] = [
+      knownDestination("youtube-science", "science"),
+      knownDestination("youtube-general", "storytelling"),
+      knownDestination("tiktok-science", "science", "credential_missing"),
+    ];
+    window.location.hash = "#/qc";
+    render(<App />);
+
+    expect(await screen.findByRole("option", { name: "youtube-science (YouTube)" })).toBeTruthy();
+    expect(screen.queryByRole("option", { name: "youtube-general (YouTube)" })).toBeNull();
+    expect(screen.queryByRole("option", { name: "tiktok-science (YouTube)" })).toBeNull();
+    expect(screen.getByText(/Brand paket: science/)).toBeTruthy();
+  });
+
+  it("says so when the package names no brand and offers nothing", async () => {
+    replies["GET /api/v1/owner/reviews"] = { items: [{ ...review, brand_id: null }], next: null };
+    replies["GET /api/v1/owner/destinations"] = [knownDestination("youtube-science", "science")];
+    window.location.hash = "#/qc";
+    render(<App />);
+
+    expect(await screen.findByText(/tidak menyebut brand/)).toBeTruthy();
+    expect(screen.queryByRole("option", { name: "youtube-science (YouTube)" })).toBeNull();
   });
 });
 
