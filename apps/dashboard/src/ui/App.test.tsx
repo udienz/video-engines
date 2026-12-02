@@ -68,6 +68,8 @@ const review: Schemas["Review"] = {
   package_id: "PH-DEMO-001",
   package_revision: "1.0",
   brand_id: "science",
+  publish_metadata: {},
+  has_thumbnail: false,
   title: "Judul contoh",
   width: 1080,
   height: 1920,
@@ -101,6 +103,7 @@ const knownDestination = (id: string, brand: string, readiness = "ready"): Schem
   enabled: true,
   readiness: readiness as Schemas["DestinationOut"]["readiness"],
   credential_updated_at: readiness === "ready" ? NOW : null,
+  defaults: {},
 });
 
 function json(body: unknown, status = 200) {
@@ -366,6 +369,148 @@ describe("destinations in a review", () => {
   });
 });
 
+describe("destination defaults and the handoff form", () => {
+  const settings = {
+    intake_workflow_key: null,
+    storage_provider: "filesystem",
+    max_artifact_bytes: 1000,
+    session_seconds: 28800,
+    heartbeat_interval_seconds: 10,
+    lease_seconds: 60,
+    max_executions: 3,
+    timeouts_seconds: {},
+  };
+
+  it("saves the defaults of a destination, and a blank field is sent as removed", async () => {
+    replies["GET /api/v1/owner/settings"] = settings;
+    replies["GET /api/v1/owner/destinations"] = [
+      { ...knownDestination("youtube-science", "science"), defaults: { license: "standard" } },
+    ];
+    replies["PATCH /api/v1/owner/destinations/youtube-science"] = knownDestination(
+      "youtube-science",
+      "science",
+    );
+    window.location.hash = "#/pengaturan";
+    render(<App />);
+
+    fireEvent.click(await screen.findByText("Default"));
+    fireEvent.change(screen.getByLabelText("Boleh di-embed"), { target: { value: "ya" } });
+    fireEvent.change(screen.getByLabelText("Dibuat untuk anak"), { target: { value: "tidak" } });
+    fireEvent.click(screen.getByRole("button", { name: "Simpan default youtube-science" }));
+
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    expect(writes()[0]).toMatchObject({
+      method: "PATCH",
+      path: "/api/v1/owner/destinations/youtube-science",
+      body: {
+        defaults: {
+          license: "standard",
+          embeddable: true,
+          public_stats_viewable: null,
+          contains_synthetic_media: null,
+          made_for_kids: false,
+        },
+      },
+      csrf: "t-1",
+    });
+  });
+
+  it("hands off with only what the owner edited, and the schedule as UTC", async () => {
+    replies["GET /api/v1/owner/reviews"] = {
+      items: [
+        {
+          ...review,
+          publish_metadata: { description: "From editorial", license: "standard" },
+          has_thumbnail: true,
+          decisions: [
+            {
+              id: 1,
+              destination: "youtube",
+              decision: "APPROVED",
+              decided_by: "owner",
+              reason: null,
+              created_at: NOW,
+            },
+          ],
+        },
+      ],
+      next: null,
+    };
+    replies["GET /api/v1/owner/destinations"] = [knownDestination("youtube", "science")];
+    replies["POST /api/v1/owner/publications"] = {
+      publication_id: "5".repeat(36),
+      approval_id: 1,
+      created: true,
+    };
+    window.location.hash = "#/qc";
+    render(<App />);
+
+    await screen.findByRole("option", { name: "youtube (YouTube)" });
+    fireEvent.change(await screen.findByLabelText("Tujuan publikasi"), {
+      target: { value: "youtube" },
+    });
+    fireEvent.click(screen.getByText("Metadata untuk platform dan jadwal tayang"));
+    expect(screen.getByText(/ada di handoff\./)).toBeTruthy();
+    expect(screen.getByText("Editorial: standard")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Tag (pisahkan dengan koma)"), {
+      target: { value: "fraktal, matematika, fraktal" },
+    });
+    fireEvent.change(screen.getByLabelText("Boleh di-embed"), { target: { value: "tidak" } });
+    fireEvent.change(screen.getByLabelText("Jadwal tayang (zona waktu browser ini)"), {
+      target: { value: "2030-01-15T19:30" },
+    });
+    fireEvent.click(button("Serahkan ke publikasi"));
+
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    const body = writes()[0].body as { overrides: unknown; publish_at: string };
+    expect(body.overrides).toEqual({ tags: ["fraktal", "matematika"], embeddable: false });
+    expect(body.publish_at).toBe(new Date("2030-01-15T19:30").toISOString());
+  });
+
+  it("sends no plan when the owner changed nothing", async () => {
+    replies["GET /api/v1/owner/reviews"] = {
+      items: [
+        {
+          ...review,
+          decisions: [
+            {
+              id: 1,
+              destination: "youtube",
+              decision: "APPROVED",
+              decided_by: "owner",
+              reason: null,
+              created_at: NOW,
+            },
+          ],
+        },
+      ],
+      next: null,
+    };
+    replies["GET /api/v1/owner/destinations"] = [knownDestination("youtube", "science")];
+    replies["POST /api/v1/owner/publications"] = {
+      publication_id: "5".repeat(36),
+      approval_id: 1,
+      created: true,
+    };
+    window.location.hash = "#/qc";
+    render(<App />);
+
+    await screen.findByRole("option", { name: "youtube (YouTube)" });
+    fireEvent.change(await screen.findByLabelText("Tujuan publikasi"), {
+      target: { value: "youtube" },
+    });
+    fireEvent.click(button("Serahkan ke publikasi"));
+
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    expect(writes()[0].body).toEqual({
+      artifact_id: review.artifact.id,
+      destination: "youtube",
+      overrides: null,
+      publish_at: null,
+    });
+  });
+});
+
 describe("uploads", () => {
   const publication = {
     id: "6".repeat(36),
@@ -624,6 +769,7 @@ describe("theme", () => {
         enabled: true,
         readiness: "credential_missing",
         credential_updated_at: null,
+        defaults: {},
       },
     ];
     replies["PUT /api/v1/owner/destinations/youtube-science/credential"] = {
@@ -634,6 +780,7 @@ describe("theme", () => {
       enabled: true,
       readiness: "ready",
       credential_updated_at: NOW,
+        defaults: {},
     };
     window.location.hash = "#/pengaturan";
     render(<App />);

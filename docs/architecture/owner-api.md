@@ -14,11 +14,12 @@ Paths are as the API serves them; the ingress adds the `/api` prefix. Every rout
 | `GET /v1/owner/summary` | Counts of active, waiting, and held work and online workers; storage readiness; the last scheduler pass |
 | `GET /v1/owner/settings` | The effective settings, read only |
 | `GET`/`POST /v1/owner/destinations`, `PATCH /v1/owner/destinations/{id}` | Publishing destinations with their readiness (`ready`, `disabled`, `credential_missing`, `credential_rejected`); add one, rename it, enable or disable it |
+| `PATCH /v1/owner/destinations/{id}` with `defaults` | Values for what the handoff leaves empty (license, embeddable, public statistics, synthetic media, made for kids). A null value removes one |
 | `PUT`/`DELETE /v1/owner/destinations/{id}/credential` | Set or clear the credential of a destination. Write only: no route returns it |
 | `GET /v1/owner/credentials`, `PUT`/`DELETE /v1/owner/credentials/{name}` | The service credentials the owner can set (Telegram bot token, notification webhook URL, restic password, Google OAuth client ID and secret) and whether each is present; for the restic password, whether its file copy and its outside copy are as new as the value |
 | `POST /v1/owner/credentials/{name}/confirm` | The owner says a copy of the restic password exists outside the server. Only for credentials that need copies |
 | `POST /v1/owner/destinations/{id}/connect`, `GET /v1/owner/oauth/callback` | Start the Google login for a YouTube destination (answers the address to follow) and receive the browser coming back. Only from the public address. The callback always ends on the settings page |
-| `POST /v1/owner/publications/{id}/retry` | Try a failed upload again. Needs a reason |
+| `POST /v1/owner/publications/{id}/retry` | Try a failed upload again. Needs a reason; may bring a new `publish_at` |
 | `GET /v1/owner/vault` | Whether the encryption key is installed. Without it, credentials are refused (`credential.vault_unavailable`) |
 | `GET /v1/owner/managed-settings`, `PUT /v1/owner/managed-settings/{key}` | Settings edited in the dashboard (intake, notifications, the `VE_EXEC_*` values, and the time limit of each task class), in groups, with their stored, environment, and effective values. A `null` value clears the stored one. The execution model's own bounds apply (`setting.invalid`) |
 | `GET /v1/owner/instances`, `GET /v1/owner/instances/{id}` | Productions with title, output size, and current task (`active=true` keeps what is unfinished or awaits a decision); their task graph |
@@ -27,7 +28,7 @@ Paths are as the API serves them; the ingress adds the `/api` prefix. Every rout
 | `GET /v1/owner/workers`, `GET /v1/owner/artifacts` | Workers with online state, heartbeat times, and fresh CPU and memory telemetry; artifact records |
 | `GET /v1/owner/artifacts/{id}/content` | The bytes of a promoted artifact, with `Range` |
 | `GET /v1/owner/audit` | Audit events, filterable by entity, each traced to its production when it has one |
-| `GET /v1/owner/reviews`, `POST /v1/owner/approvals`, `POST /v1/owner/publications` | [QC review, approval, and handoff](qc-and-approval.md) |
+| `GET /v1/owner/reviews`, `POST /v1/owner/approvals`, `POST /v1/owner/publications` (may carry `overrides`, what the owner edited, and `publish_at`, a time with a zone; a refused plan undoes the handoff) | [QC review, approval, and handoff](qc-and-approval.md) |
 
 Errors use the shared shape with a stable `code`. Lists are pages of at most 100 items; `next` is the `before` value of the following page. Workflows, productions, tasks, and reviews are limited to the workflows the signed-in owner created. Workers, artifacts, and audit events are installation-wide, which is right for a single owner only.
 

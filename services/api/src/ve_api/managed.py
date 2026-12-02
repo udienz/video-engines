@@ -49,6 +49,8 @@ class DestinationOut(BaseModel):
     enabled: bool
     readiness: Readiness
     credential_updated_at: datetime | None
+    # Values for fields the handoff leaves empty: license, embeddable, and so on.
+    defaults: dict[str, str | bool]
 
 
 class DestinationCreate(BaseModel):
@@ -61,6 +63,8 @@ class DestinationCreate(BaseModel):
 class DestinationChange(BaseModel):
     label: Label | None = None
     enabled: bool | None = None
+    # A name with a null value is removed from the defaults.
+    defaults: dict[str, str | bool | None] | None = None
 
 
 class CredentialIn(BaseModel):
@@ -108,6 +112,7 @@ def _destination(d: destinations.Destination) -> DestinationOut:
         brand_id=d.brand_id,
         label=d.label,
         enabled=d.enabled,
+        defaults=d.defaults,
         readiness=d.readiness,
         credential_updated_at=(
             datetime.fromisoformat(d.credential_updated_at) if d.credential_updated_at else None
@@ -143,7 +148,12 @@ def change_destination(
 ) -> DestinationOut:
     with request.app.state.engine.begin() as conn:
         changed = destinations.change(
-            conn, destination_id, actor=who.actor, label=body.label, enabled=body.enabled
+            conn,
+            destination_id,
+            actor=who.actor,
+            label=body.label,
+            enabled=body.enabled,
+            defaults=body.defaults,
         )
     return _destination(changed)
 

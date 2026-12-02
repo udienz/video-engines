@@ -7,6 +7,7 @@ A destination is ready when it is enabled and has a credential on file.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any, Literal
 from uuid import UUID
@@ -14,6 +15,7 @@ from uuid import UUID
 from sqlalchemy import Connection, func, insert, select, update
 from sqlalchemy.exc import IntegrityError
 
+from ve_orchestrator import publish_metadata
 from ve_orchestrator.credentials import destination_credential_name, present, rejected
 from ve_orchestrator.errors import ConflictError, NotFoundError
 from ve_persistence import audit
@@ -32,6 +34,7 @@ class Destination:
     enabled: bool
     readiness: Readiness
     credential_updated_at: str | None
+    defaults: dict[str, Any]
 
 
 def _readiness(enabled: bool, has_credential: bool, refused: bool) -> Readiness:
@@ -53,6 +56,7 @@ def _view(row: Any, credentials: dict[str, str], refused: set[str]) -> Destinati
         enabled=row.enabled,
         readiness=_readiness(row.enabled, stored is not None, name in refused),
         credential_updated_at=stored,
+        defaults=dict(row.defaults or {}),
     )
 
 
@@ -62,6 +66,7 @@ def _snapshot(row: Any) -> dict[str, Any]:
         "brand_id": row.brand_id,
         "label": row.label,
         "enabled": row.enabled,
+        "defaults": dict(row.defaults or {}),
     }
 
 
@@ -120,6 +125,7 @@ def change(
     actor: audit.Actor,
     label: str | None = None,
     enabled: bool | None = None,
+    defaults: Mapping[str, Any] | None = None,
 ) -> Destination:
     before = conn.execute(
         select(table).where(table.c.id == destination_id).with_for_update()
@@ -131,6 +137,16 @@ def change(
         values["label"] = label
     if enabled is not None:
         values["enabled"] = enabled
+    if defaults is not None:
+        # A name with a null value is removed, so the field is not sent again.
+        clean = publish_metadata.check_defaults(
+            {k: v for k, v in defaults.items() if v is not None}
+        )
+        merged = {**(before.defaults or {}), **clean}
+        for name, value in defaults.items():
+            if value is None:
+                merged.pop(name, None)
+        values["defaults"] = merged
     if values and any(getattr(before, k) != v for k, v in values.items()):
         conn.execute(
             update(table)

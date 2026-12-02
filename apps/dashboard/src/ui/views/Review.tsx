@@ -4,6 +4,8 @@ import { size, when } from "../format";
 import { useResource } from "../hooks";
 import { jobRef, reasonLabel } from "../labels";
 import { Badge, Failure, Loaded, Pager, Panel, ReasonAction, Table } from "../parts";
+import { PublishFields } from "./PublishFields";
+import { planOf, type Edits } from "./publishPlan";
 
 type Item = Schemas["Review"];
 type Destination = Schemas["DestinationOut"];
@@ -34,6 +36,8 @@ function Output({
 }) {
   const [destination, setDestination] = useState("");
   const [reason, setReason] = useState("");
+  const [edits, setEdits] = useState<Edits>({});
+  const [publishAt, setPublishAt] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<Error>();
   const ids = useId();
@@ -144,15 +148,22 @@ function Output({
               ) : (
                 <span className="muted">Belum ada adapter yang mengunggahnya.</span>
               )}{" "}
+              {p.publish_at && <>Tayang terjadwal {when(p.publish_at)}. </>}
+              {p.thumbnail_state && (
+                <>
+                  Thumbnail: <Badge value={p.thumbnail_state} />{" "}
+                </>
+              )}
               {p.remote_url && (
                 <a href={p.remote_url}>
                   Buka video <span className="visually-hidden">di {p.destination}</span>
                 </a>
               )}
             </p>
-            {p.error_code && (
+            {(p.error_code || p.thumbnail_error) && (
               <p className="failure" role="status">
-                {reasonLabel(p.error_code)} <code>{p.error_code}</code>
+                {reasonLabel(p.error_code ?? p.thumbnail_error)}{" "}
+                <code>{p.error_code ?? p.thumbnail_error}</code>
               </p>
             )}
             {p.upload_state === "FAILED" && (
@@ -203,6 +214,11 @@ function Output({
             maxLength={2000}
             onChange={(e) => setReason(e.target.value)}
           />
+          <PublishFields
+            metadata={item.publish_metadata}
+            hasThumbnail={item.has_thumbnail}
+            {...{ edits, setEdits, publishAt, setPublishAt }}
+          />
           {!item.qc_passed && <p>Persetujuan ditutup karena pemeriksaan kualitas gagal.</p>}
           <div className="actions">
             <button
@@ -227,7 +243,7 @@ function Output({
                 send(() =>
                   unwrap(
                     api.POST("/v1/owner/publications", {
-                      body: { artifact_id: artifact.id, destination },
+                      body: { artifact_id: artifact.id, destination, ...planOf(edits, publishAt) },
                     }),
                   ),
                 )

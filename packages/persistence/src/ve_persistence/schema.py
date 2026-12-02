@@ -703,6 +703,13 @@ publishing_destination = Table(
     Column("brand_id", Text, nullable=False),
     Column("label", Text, nullable=False),
     Column("enabled", Boolean, nullable=False, server_default=text("false")),
+    Column(
+        "defaults",
+        JSONB,
+        nullable=False,
+        server_default=text("'{}'::jsonb"),
+        comment="Values for fields the handoff leaves empty (license, embeddable, and so on)",
+    ),
     _created_at(),
     Column("updated_at", DateTime(timezone=True), nullable=False, server_default=text("now()")),
     UniqueConstraint("platform", "brand_id"),
@@ -710,6 +717,7 @@ publishing_destination = Table(
     CheckConstraint(_in("platform", PUBLISHING_PLATFORMS), name="platform_valid"),
     CheckConstraint(f"brand_id {IDENTIFIER_CHECK}", name="brand_id_format"),
     CheckConstraint("length(label) BETWEEN 1 AND 80", name="label_length"),
+    CheckConstraint("jsonb_typeof(defaults) = 'object'", name="defaults_object"),
     comment="Where a deliverable can be published. One per platform and brand",
 )
 
@@ -752,15 +760,41 @@ publication_attempt = Table(
     Column("remote_url", Text),
     Column("error_code", Text, comment="Stable code of the last failure"),
     Column("next_attempt_at", DateTime(timezone=True)),
+    Column("thumbnail_state", Text, comment="NULL when the handoff has no thumbnail"),
+    Column("thumbnail_attempts", Integer, nullable=False, server_default=text("0")),
+    Column("thumbnail_next_at", DateTime(timezone=True)),
+    Column("thumbnail_error", Text, comment="Stable code of the last thumbnail failure"),
     _created_at(),
     Column("updated_at", DateTime(timezone=True), nullable=False, server_default=text("now()")),
     UniqueConstraint("publication_id"),
+    CheckConstraint(
+        "thumbnail_state IS NULL OR thumbnail_state IN ('PENDING', 'SET', 'FAILED')",
+        name="thumbnail_state_valid",
+    ),
     CheckConstraint(_in("state", PUBLICATION_ATTEMPT_STATES), name="state_valid"),
     CheckConstraint("attempts >= 1", name="attempts_positive"),
     CheckConstraint(
         "(state = 'PUBLISHED') = (remote_id IS NOT NULL)", name="remote_id_iff_published"
     ),
     comment="How far the upload of one handoff got. One row per handoff; the handoff is immutable",
+)
+
+publication_plan = Table(
+    "publication_plan",
+    metadata,
+    Column("publication_id", UUID(as_uuid=True), ForeignKey("publication.id"), primary_key=True),
+    Column(
+        "overrides",
+        JSONB,
+        nullable=False,
+        server_default=text("'{}'::jsonb"),
+        comment="What the owner edited at handoff; wins over the handoff and the defaults",
+    ),
+    Column("publish_at", DateTime(timezone=True), comment="When the platform should publish"),
+    Column("created_by", Text, nullable=False),
+    _created_at(),
+    CheckConstraint("jsonb_typeof(overrides) = 'object'", name="overrides_object"),
+    comment="How the owner wants one handoff published. Written with the handoff",
 )
 
 oauth_flow = Table(

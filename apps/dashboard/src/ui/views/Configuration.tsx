@@ -154,6 +154,85 @@ function NewDestination({ done }: { done: () => void }) {
   );
 }
 
+const DEFAULT_FLAGS = [
+  ["embeddable", "Boleh di-embed"],
+  ["public_stats_viewable", "Statistik publik terlihat"],
+  ["contains_synthetic_media", "Memuat media sintetis (AI)"],
+  ["made_for_kids", "Dibuat untuk anak"],
+] as const;
+
+const asText = (value: string | boolean | undefined) =>
+  value === undefined ? "" : typeof value === "boolean" ? (value ? "ya" : "tidak") : value;
+
+/** Values for what the editorial handoff leaves empty. A field left blank here is not sent. */
+function DefaultsForm({ item, reload }: { item: Destination; reload: () => void }) {
+  const [values, setValues] = useState<Record<string, string>>(() =>
+    Object.fromEntries(
+      ["license", ...DEFAULT_FLAGS.map(([key]) => key)].map((key) => [key, asText(item.defaults[key])]),
+    ),
+  );
+  const prefix = useId();
+  const { run, busy, error } = useAction(reload);
+  const body = Object.fromEntries(
+    Object.entries(values).map(([key, value]) => [
+      key,
+      value === "" ? null : key === "license" ? value : value === "ya",
+    ]),
+  );
+  return (
+    <details>
+      <summary aria-label={`Default ${item.id}`}>Default</summary>
+      <form
+        className="reason"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void run(() =>
+            unwrap(
+              api.PATCH("/v1/owner/destinations/{destination_id}", {
+                params: { path: { destination_id: item.id } },
+                body: { defaults: body },
+              }),
+            ),
+          );
+        }}
+      >
+        <p className="muted">
+          Dipakai bila handoff editorial tidak mengisi field itu. Kosong berarti tidak dikirim, jadi
+          platform memakai defaultnya sendiri.
+        </p>
+        <label htmlFor={`${prefix}-license`}>Lisensi</label>
+        <select
+          id={`${prefix}-license`}
+          value={values.license}
+          onChange={(e) => setValues({ ...values, license: e.target.value })}
+        >
+          <option value="">Tidak dikirim</option>
+          <option value="standard">Standar platform</option>
+          <option value="creative_commons">Creative Commons</option>
+        </select>
+        {DEFAULT_FLAGS.map(([key, label]) => (
+          <span key={key}>
+            <label htmlFor={`${prefix}-${key}`}>{label}</label>
+            <select
+              id={`${prefix}-${key}`}
+              value={values[key]}
+              onChange={(e) => setValues({ ...values, [key]: e.target.value })}
+            >
+              <option value="">Tidak dikirim</option>
+              <option value="ya">Ya</option>
+              <option value="tidak">Tidak</option>
+            </select>
+          </span>
+        ))}
+        <button type="submit" disabled={busy}>
+          Simpan default {item.id}
+        </button>
+        {error && <Failure error={error} />}
+      </form>
+    </details>
+  );
+}
+
 function ConnectButton({ item }: { item: Destination }) {
   const { run, busy, error } = useAction(() => undefined);
   if (item.platform !== "youtube") return null;
@@ -208,6 +287,7 @@ function DestinationRow({ item, reload }: { item: Destination; reload: () => voi
         {item.enabled ? "Nonaktifkan" : "Aktifkan"}
       </button>
       <ConnectButton item={item} />
+      <DefaultsForm item={item} reload={reload} />
       <SecretForm
         label={`kredensial ${item.id}`}
         present={item.credential_updated_at != null}

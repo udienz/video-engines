@@ -14,12 +14,12 @@ from uuid import UUID
 
 from fastapi import APIRouter, Query, Request
 from fastapi.responses import FileResponse
-from pydantic import BaseModel, Field
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 from sqlalchemy import Connection, text
 
 from ve_api.owner_auth import CurrentOwner
 from ve_artifacts import StorageError
-from ve_orchestrator import app_settings, artifacts, publication, publishing
+from ve_orchestrator import app_settings, artifacts, publication, publish_metadata, publishing
 from ve_orchestrator.errors import NotFoundError
 from ve_orchestrator.execution import control
 from ve_orchestrator.execution.states import TERMINAL, State
@@ -245,6 +245,9 @@ class Publication(BaseModel):
     upload_state: Literal["UPLOADING", "RETRY_WAIT", "PUBLISHED", "FAILED"] | None = None
     remote_url: str | None = None
     error_code: str | None = None
+    publish_at: datetime | None = None
+    thumbnail_state: Literal["PENDING", "SET", "FAILED"] | None = None
+    thumbnail_error: str | None = None
 
 
 class Review(BaseModel):
@@ -254,6 +257,9 @@ class Review(BaseModel):
     package_id: str | None
     package_revision: str | None
     brand_id: str | None
+    # What the editorial handoff says about publishing, for the owner to read and edit.
+    publish_metadata: dict[str, Any]
+    has_thumbnail: bool
     title: str
     width: int | None
     height: int | None
@@ -312,9 +318,32 @@ class ApprovalRequest(BaseModel):
     reason: str | None = Field(default=None, max_length=2000)
 
 
+class PublishOverrides(BaseModel):
+    """What the owner edited at handoff. A field left out is not changed."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    description: str | None = None
+    tags: list[str] | None = None
+    language: str | None = None
+    audio_language: str | None = None
+    license: Literal["standard", "creative_commons"] | None = None
+    embeddable: bool | None = None
+    public_stats_viewable: bool | None = None
+    contains_synthetic_media: bool | None = None
+
+
 class PublicationRequest(BaseModel):
     artifact_id: UUID
     destination: Destination
+    overrides: PublishOverrides | None = None
+    # When the platform should publish; with a time zone. Left out: publish as soon as uploaded.
+    publish_at: AwareDatetime | None = None
+
+
+class UploadRetry(ReasonRequired):
+    # A new time, for an upload whose time has passed.
+    publish_at: AwareDatetime | None = None
 
 
 class TaskStateReply(BaseModel):
@@ -847,7 +876,7 @@ def list_reviews(
             conn,
             f"SELECT {_ARTIFACT_COLUMNS}, i.id AS workflow_instance_id, "  # noqa: S608
             "w.key AS workflow_key, r.package_id, r.package_revision, "
-            "r.package ->> 'brand_id' AS brand_id, "
+            "r.package ->> 'brand_id' AS brand_id, r.package AS package, r.assets AS assets, "
             "coalesce(r.package ->> 'title', w.display_name) AS title, "
             # What the producing adapter recorded about the file; absent for other adapters.
             "CASE WHEN jsonb_typeof(x.provenance -> 'parameters' -> 'width') = 'number' "
@@ -889,8 +918,10 @@ def list_reviews(
         publications = _rows(
             conn,
             "SELECT p.artifact_id, p.id, p.destination, p.approval_id, p.created_by, p.created_at, "
-            "t.state AS upload_state, t.remote_url, t.error_code "
+            "t.state AS upload_state, t.remote_url, t.error_code, pl.publish_at, "
+            "t.thumbnail_state, t.thumbnail_error "
             "FROM publication p LEFT JOIN publication_attempt t ON t.publication_id = p.id "
+            "LEFT JOIN publication_plan pl ON pl.publication_id = p.id "
             "WHERE p.artifact_id = ANY(:ids) ORDER BY p.created_at DESC",
             ids=ids,
         )
@@ -905,6 +936,15 @@ def list_reviews(
                 package_id=row["package_id"],
                 package_revision=row["package_revision"],
                 brand_id=row["brand_id"],
+                publish_metadata={
+                    k: v
+                    for k, v in (row["package"] or {}).items()
+                    if k in publish_metadata.HANDOFF_FIELDS
+                },
+                has_thumbnail=any(
+                    isinstance(a, dict) and a.get("role") == publishing.THUMBNAIL_ROLE
+                    for a in (row["assets"] or [])
+                ),
                 title=row["title"],
                 width=row["width"],
                 height=row["height"],
@@ -992,6 +1032,15 @@ def create_publication(
         done = publication.hand_off(
             conn, artifact_id=body.artifact_id, destination=body.destination, actor=who.actor
         )
+        if done.created and (body.overrides is not None or body.publish_at is not None):
+            # In the transaction of the handoff: a plan that is refused undoes the handoff.
+            publishing.save_plan(
+                conn,
+                done.publication_id,
+                overrides=body.overrides.model_dump(exclude_none=True) if body.overrides else {},
+                publish_at=body.publish_at,
+                actor=who.actor,
+            )
     return PublicationReply(
         publication_id=done.publication_id,
         approval_id=done.approval_id,
@@ -1001,7 +1050,7 @@ def create_publication(
 
 @router.post("/publications/{publication_id}/retry", status_code=204)
 def retry_upload(
-    request: Request, publication_id: UUID, body: ReasonRequired, who: CurrentOwner
+    request: Request, publication_id: UUID, body: UploadRetry, who: CurrentOwner
 ) -> None:
     """Try a failed upload again. Check the channel first: it may hold a half-done video."""
     with request.app.state.engine.begin() as conn:
@@ -1009,4 +1058,6 @@ def retry_upload(
         if not found:
             raise NotFoundError("No handoff with this ID", code="publication.not_found")
         _owned_artifact(conn, found[0]["artifact_id"], who.subject)
-        publishing.retry(conn, publication_id, actor=who.actor, reason=body.reason)
+        publishing.retry(
+            conn, publication_id, actor=who.actor, reason=body.reason, publish_at=body.publish_at
+        )

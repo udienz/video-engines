@@ -1,0 +1,61 @@
+{
+  "schema_version": 1,
+  "package": {
+    "id": "PH-DEMO-001",
+    "revision": "1",
+    "status": "APPROVED_FOR_HANDOFF",
+    "title": "Demo handoff",
+    "package_revision": "1.0",
+    "deliverable_id": "DEL-DEMO-001",
+    "assets": [
+      {
+        "asset_id": "AST-1",
+        "required": true,
+        "artifact_ref": "artifact:00000000-0000-4000-8000-000000000001@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      {
+        "asset_id": "AST-2",
+        "required": false,
+        "rights": "CC0",
+        "provenance": "own"
+      }
+    ],
+    "decision": {
+      "outcome": "AUTO_ACCEPT",
+      "decision_id": "DEC-1",
+      "policy_version": "balanced-0.1"
+    },
+    "topic_id": "TOP-1",
+    "concept_id": "CON-1",
+    "treatment_id": "TRT-1",
+    "brand_id": "science",
+    "target_platforms": [
+      "youtube",
+      "tiktok"
+    ],
+    "description": "d",
+    "tags": [
+      "a",
+      "b"
+    ],
+    "language": "id",
+    "audio_language": "id-ID",
+    "license": "mit",
+    "embeddable": true,
+    "public_stats_viewable": false,
+    "contains_synthetic_media": true
+  },
+  "decision_record": {
+    "decision_id": "DEC-1",
+    "package_id": "PH-DEMO-001",
+    "package_revision": "1.0",
+    "contract_version": "0.2.1-draft",
+    "policy_version": "balanced-0.1",
+    "rubric_version": "r1",
+    "outcome": "AUTO_ACCEPT",
+    "decided_at": "2026-12-01T10:00:00Z",
+    "decided_by": "policy-evaluator",
+    "rationale": "all gates passed"
+  },
+  "correlation_id": "run-2026-12-01:42"
+}

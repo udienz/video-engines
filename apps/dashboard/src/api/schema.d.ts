@@ -940,6 +940,10 @@ export interface components {
         };
         /** DestinationChange */
         DestinationChange: {
+            /** Defaults */
+            defaults?: {
+                [key: string]: string | boolean | null;
+            } | null;
             /** Enabled */
             enabled?: boolean | null;
             /** Label */
@@ -965,6 +969,10 @@ export interface components {
             brand_id: string;
             /** Credential Updated At */
             credential_updated_at: string | null;
+            /** Defaults */
+            defaults: {
+                [key: string]: string | boolean;
+            };
             /** Enabled */
             enabled: boolean;
             /** Id */
@@ -1178,8 +1186,14 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /** Publish At */
+            publish_at?: string | null;
             /** Remote Url */
             remote_url?: string | null;
+            /** Thumbnail Error */
+            thumbnail_error?: string | null;
+            /** Thumbnail State */
+            thumbnail_state?: ("PENDING" | "SET" | "FAILED") | null;
             /** Upload State */
             upload_state?: ("UPLOADING" | "RETRY_WAIT" | "PUBLISHED" | "FAILED") | null;
         };
@@ -1204,6 +1218,31 @@ export interface components {
             artifact_id: string;
             /** Destination */
             destination: string;
+            overrides?: components["schemas"]["PublishOverrides"] | null;
+            /** Publish At */
+            publish_at?: string | null;
+        };
+        /**
+         * PublishOverrides
+         * @description What the owner edited at handoff. A field left out is not changed.
+         */
+        PublishOverrides: {
+            /** Audio Language */
+            audio_language?: string | null;
+            /** Contains Synthetic Media */
+            contains_synthetic_media?: boolean | null;
+            /** Description */
+            description?: string | null;
+            /** Embeddable */
+            embeddable?: boolean | null;
+            /** Language */
+            language?: string | null;
+            /** License */
+            license?: ("standard" | "creative_commons") | null;
+            /** Public Stats Viewable */
+            public_stats_viewable?: boolean | null;
+            /** Tags */
+            tags?: string[] | null;
         };
         /** Published */
         Published: {
@@ -1259,6 +1298,8 @@ export interface components {
             decisions: components["schemas"]["Decision"][];
             /** Duration Seconds */
             duration_seconds: number | null;
+            /** Has Thumbnail */
+            has_thumbnail: boolean;
             /** Height */
             height: number | null;
             /** Package Id */
@@ -1267,6 +1308,10 @@ export interface components {
             package_revision: string | null;
             /** Publications */
             publications: components["schemas"]["Publication"][];
+            /** Publish Metadata */
+            publish_metadata: {
+                [key: string]: unknown;
+            };
             /** Qc */
             qc: components["schemas"]["QcResult"][];
             /** Qc Passed */
@@ -1402,6 +1447,13 @@ export interface components {
         TaskStateReply: {
             /** State */
             state: string;
+        };
+        /** UploadRetry */
+        UploadRetry: {
+            /** Publish At */
+            publish_at?: string | null;
+            /** Reason */
+            reason: string;
         };
         /** ValidationError */
         ValidationError: {
@@ -2447,7 +2499,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ReasonRequired"];
+                "application/json": components["schemas"]["UploadRetry"];
             };
         };
         responses: {

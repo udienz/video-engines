@@ -17,7 +17,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, Protocol
 from uuid import UUID
@@ -27,13 +27,13 @@ from sqlalchemy import Connection, Engine, select, text, update
 from sqlalchemy.dialects.postgresql import insert
 
 from ve_artifacts import ArtifactStore
-from ve_orchestrator import app_settings, credentials, notifications
+from ve_orchestrator import app_settings, credentials, notifications, publish_metadata
 from ve_orchestrator.credentials import destination_credential_name
-from ve_orchestrator.errors import ConflictError, NotFoundError
+from ve_orchestrator.errors import ConflictError, NotFoundError, UnprocessableError
 from ve_orchestrator.execution.transitions import utcnow
 from ve_orchestrator.vault import Vault, VaultOpenError, VaultUnavailableError
 from ve_persistence import audit
-from ve_persistence.schema import publication_attempt
+from ve_persistence.schema import artifact, publication_attempt, publication_plan
 
 log = logging.getLogger(__name__)
 SYSTEM = audit.Actor("system", "publisher")
@@ -57,7 +57,8 @@ YOUTUBE_CLIENT_SECRET = "youtube.client_secret"  # noqa: S105 - a credential nam
 class Video:
     path: Path
     title: str
-    description: str = ""
+    metadata: publish_metadata.Metadata
+    publish_at: datetime | None = None
     media_type: str = "video/mp4"
 
 
@@ -97,6 +98,10 @@ class Adapter(Protocol):
 
     def upload(self, video: Video, options: Options, secrets: Secrets) -> Remote: ...
 
+    def set_thumbnail(
+        self, remote_id: str, path: Path, media_type: str, secrets: Secrets
+    ) -> None: ...
+
 
 # --- YouTube ---------------------------------------------------------------------------------
 
@@ -104,6 +109,7 @@ GOOGLE_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token"  # noqa: S105
 YOUTUBE_UPLOAD_SCOPE = "https://www.googleapis.com/auth/youtube.upload"
 YOUTUBE_UPLOAD_URL = "https://www.googleapis.com/upload/youtube/v3/videos"
+YOUTUBE_THUMBNAIL_URL = "https://www.googleapis.com/upload/youtube/v3/thumbnails/set"
 CHUNK_BYTES = 8 * 1024 * 1024
 TIMEOUT = httpx.Timeout(10.0, read=120.0, write=120.0)
 
@@ -122,6 +128,39 @@ def _error_reason(response: httpx.Response) -> str:
     if isinstance(errors, list) and errors and isinstance(errors[0], dict):
         return str(errors[0].get("reason", ""))
     return ""
+
+
+LICENSES = {"standard": "youtube", "creative_commons": "creativeCommon"}
+
+
+def _resource(video: Video, options: Options) -> dict[str, Any]:
+    """The video resource sent with the upload. A field with no value is left out."""
+    m = video.metadata
+    snippet: dict[str, Any] = {"title": video.title[:100], "categoryId": options.category_id}
+    for name, value in (
+        ("description", m.description),
+        ("defaultLanguage", m.language),
+        ("defaultAudioLanguage", m.audio_language),
+    ):
+        if value is not None:
+            snippet[name] = value
+    if m.tags:
+        snippet["tags"] = list(m.tags)
+    # A scheduled video must be private until YouTube publishes it at the chosen time.
+    status: dict[str, Any] = {"privacyStatus": "private" if video.publish_at else options.privacy}
+    if video.publish_at is not None:
+        status["publishAt"] = video.publish_at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    if m.license is not None:
+        status["license"] = LICENSES[m.license]
+    for name, flag in (
+        ("embeddable", m.embeddable),
+        ("publicStatsViewable", m.public_stats_viewable),
+        ("containsSyntheticMedia", m.contains_synthetic_media),
+        ("selfDeclaredMadeForKids", m.made_for_kids),
+    ):
+        if flag is not None:
+            status[name] = flag
+    return {"snippet": snippet, "status": status}
 
 
 def _chunks(path: Path) -> Iterator[bytes]:
@@ -183,17 +222,7 @@ class YouTubeAdapter:
                 "X-Upload-Content-Type": video.media_type,
                 "X-Upload-Content-Length": str(size),
             },
-            json={
-                "snippet": {
-                    "title": video.title[:100],
-                    "description": video.description,
-                    "categoryId": options.category_id,
-                },
-                "status": {
-                    "privacyStatus": options.privacy,
-                    "selfDeclaredMadeForKids": False,
-                },
-            },
+            json=_resource(video, options),
         )
         if response.status_code == 200:
             location = response.headers.get("location")
@@ -210,6 +239,26 @@ class YouTubeAdapter:
         if response.status_code == 429 or response.status_code >= 500:
             raise UploadError("publish.platform_unavailable", retry=True)
         raise UploadError("publish.invalid_request")
+
+    def set_thumbnail(self, remote_id: str, path: Path, media_type: str, secrets: Secrets) -> None:
+        access = self._access_token(secrets)
+        response = self._request(
+            "POST",
+            YOUTUBE_THUMBNAIL_URL,
+            params={"videoId": remote_id, "uploadType": "media"},
+            headers={"Authorization": f"Bearer {access}", "Content-Type": media_type},
+            content=path.read_bytes(),
+        )
+        if response.status_code == 200:
+            return
+        if response.status_code == 401:
+            raise UploadError("credential.rejected", rejects_credential=True)
+        if response.status_code == 403:
+            raise UploadError("publish.thumbnail_forbidden")
+        # The video may still be processing, so a refusal soon after the upload is tried again.
+        if response.status_code in (400, 404, 429) or response.status_code >= 500:
+            raise UploadError("publish.thumbnail_not_ready", retry=True)
+        raise UploadError("publish.thumbnail_refused")
 
     def _send(self, location: str, video: Video, size: int) -> Remote:
         try:
@@ -238,6 +287,8 @@ _CANDIDATE = text(
     """
     SELECT p.id AS publication_id, p.artifact_id, p.destination, d.platform, x.object_key,
            coalesce(r.package ->> 'title', w.display_name) AS title,
+           r.package AS package, r.assets AS assets, d.defaults AS defaults,
+           pl.overrides AS overrides, pl.publish_at AS publish_at,
            t.id AS attempt_id, coalesce(t.attempts, 0) AS attempts
     FROM publication p
     JOIN publishing_destination d ON d.id = p.destination
@@ -247,6 +298,7 @@ _CANDIDATE = text(
     JOIN workflow_instance i ON i.id = ti.workflow_instance_id
     JOIN workflow_definition w ON w.id = i.workflow_id
     LEFT JOIN intake_record r ON r.workflow_instance_id = i.id
+    LEFT JOIN publication_plan pl ON pl.publication_id = p.id
     LEFT JOIN publication_attempt t ON t.publication_id = p.id
     WHERE d.platform = ANY(:platforms)
       AND (t.id IS NULL OR (t.state = 'RETRY_WAIT' AND t.next_attempt_at <= :now))
@@ -359,7 +411,7 @@ def run_pass(
         with engine.begin() as conn:
             row = _claim(conn, sorted(adapters), now)
             if row is None:
-                return tried
+                break
             attempts = row.attempts + 1
             try:
                 secrets = _secrets(conn, vault, row.platform, row.destination)
@@ -370,9 +422,14 @@ def run_pass(
                 _finish_failed(conn, row, "publish.credential_missing", attempts=attempts, now=now)
                 tried += 1
                 continue
+            if row.publish_at is not None and row.publish_at <= now:
+                # Publishing now would ignore the time the owner chose.
+                _finish_failed(conn, row, "publish.schedule_passed", attempts=attempts, now=now)
+                tried += 1
+                continue
         tried += 1
         _upload(engine, adapters[row.platform], store, row, secrets, options, attempts, now)
-    return tried
+    return tried + _thumbnails(engine, vault, adapters, store, now)
 
 
 def _upload(
@@ -389,9 +446,13 @@ def _upload(
     remote: Remote | None = None
     code = "publish.error"
     try:
-        remote = adapter.upload(
-            Video(store.readable_path(row.object_key), row.title), options, secrets
+        video = Video(
+            store.readable_path(row.object_key),
+            row.title,
+            publish_metadata.resolve(row.overrides, row.package, row.defaults),
+            row.publish_at,
         )
+        remote = adapter.upload(video, options, secrets)
     except UploadError as exc:
         failure = exc
         code = exc.code
@@ -412,6 +473,7 @@ def _upload(
                     error_code=None,
                     next_attempt_at=None,
                     updated_at=now,
+                    **_thumbnail_start(row, now),
                 )
             )
             _audit(
@@ -439,6 +501,160 @@ def _upload(
             _finish_failed(conn, row, code, rejected=rejected, attempts=attempts, now=now)
 
 
+THUMBNAIL_ROLE = "thumbnail"
+THUMBNAIL_MAX_ATTEMPTS = 5
+THUMBNAIL_WAIT_SECONDS = 120.0
+THUMBNAIL_CLAIM_SECONDS = 600.0
+
+
+def _thumbnail_asset(assets: Any) -> UUID | None:
+    """The artifact of the handoff's thumbnail asset, if it brought one."""
+    for item in assets or []:
+        if isinstance(item, dict) and item.get("role") == THUMBNAIL_ROLE:
+            return UUID(item["artifact_id"])
+    return None
+
+
+def _thumbnail_start(row: Any, now: datetime) -> dict[str, Any]:
+    if _thumbnail_asset(row.assets) is None:
+        return {}
+    return {"thumbnail_state": "PENDING", "thumbnail_next_at": now, "thumbnail_attempts": 0}
+
+
+_THUMBNAIL_DUE = text(
+    """
+    SELECT t.publication_id, t.remote_id, t.thumbnail_attempts, p.destination, d.platform,
+           coalesce(r.package ->> 'title', w.display_name) AS title, r.assets AS assets
+    FROM publication_attempt t
+    JOIN publication p ON p.id = t.publication_id
+    JOIN publishing_destination d ON d.id = p.destination
+    JOIN artifact x ON x.id = p.artifact_id
+    JOIN task_attempt a ON a.id = x.produced_by_attempt_id
+    JOIN task_instance ti ON ti.id = a.task_id
+    JOIN workflow_instance i ON i.id = ti.workflow_instance_id
+    JOIN workflow_definition w ON w.id = i.workflow_id
+    LEFT JOIN intake_record r ON r.workflow_instance_id = i.id
+    WHERE t.state = 'PUBLISHED' AND t.thumbnail_state = 'PENDING'
+      AND t.thumbnail_next_at <= :now AND d.platform = ANY(:platforms)
+    ORDER BY t.updated_at
+    LIMIT 1
+    FOR UPDATE OF t SKIP LOCKED
+    """
+)
+
+
+def _thumbnails(
+    engine: Engine,
+    vault: Vault,
+    adapters: Mapping[str, Adapter],
+    store: ArtifactStore,
+    now: datetime,
+) -> int:
+    """Set the thumbnails of uploaded videos. The video stays published when this fails."""
+    done = 0
+    for _ in range(PASS_LIMIT):
+        with engine.begin() as conn:
+            row = conn.execute(_THUMBNAIL_DUE, {"now": now, "platforms": sorted(adapters)}).first()
+            if row is None:
+                break
+            # Claim it, so a second pass or process does not take the same one while this works.
+            conn.execute(
+                update(publication_attempt)
+                .where(publication_attempt.c.publication_id == row.publication_id)
+                .values(thumbnail_next_at=now + timedelta(seconds=THUMBNAIL_CLAIM_SECONDS))
+            )
+            secrets = _secrets(conn, vault, row.platform, row.destination)
+            image = conn.execute(
+                select(artifact.c.object_key, artifact.c.media_type).where(
+                    artifact.c.id == _thumbnail_asset(row.assets)
+                )
+            ).first()
+        done += 1
+        code: str | None = None
+        retry_it = False
+        rejected = False
+        try:
+            if secrets is None or image is None:
+                raise UploadError(
+                    "publish.credential_missing"
+                    if secrets is None
+                    else "publish.artifact_unreadable"
+                )
+            adapters[row.platform].set_thumbnail(
+                row.remote_id,
+                store.readable_path(image.object_key),
+                image.media_type or "image/png",
+                secrets,
+            )
+        except UploadError as exc:
+            code, retry_it, rejected = exc.code, exc.retry, exc.rejects_credential
+        except (FileNotFoundError, PermissionError):
+            code = "publish.artifact_unreadable"
+        except Exception:
+            log.exception("thumbnail failed", extra={"fields": {"destination": row.destination}})
+            code = "publish.error"
+        _thumbnail_result(engine, row, code, retry_it, rejected, now)
+    return done
+
+
+def _thumbnail_result(
+    engine: Engine, row: Any, code: str | None, retry_it: bool, rejected: bool, now: datetime
+) -> None:
+    attempts = row.thumbnail_attempts + 1
+    where = publication_attempt.c.publication_id == row.publication_id
+    with engine.begin() as conn:
+        if code is None:
+            conn.execute(
+                update(publication_attempt)
+                .where(where)
+                .values(
+                    thumbnail_state="SET",
+                    thumbnail_attempts=attempts,
+                    thumbnail_error=None,
+                    thumbnail_next_at=None,
+                )
+            )
+            _audit(conn, "publication.thumbnail_set", row.publication_id)
+        elif retry_it and attempts < THUMBNAIL_MAX_ATTEMPTS:
+            wait = timedelta(seconds=THUMBNAIL_WAIT_SECONDS * 2 ** (attempts - 1))
+            conn.execute(
+                update(publication_attempt)
+                .where(where)
+                .values(
+                    thumbnail_attempts=attempts,
+                    thumbnail_error=code,
+                    thumbnail_next_at=now + wait,
+                )
+            )
+        else:
+            conn.execute(
+                update(publication_attempt)
+                .where(where)
+                .values(
+                    thumbnail_state="FAILED",
+                    thumbnail_attempts=attempts,
+                    thumbnail_error=code,
+                    thumbnail_next_at=None,
+                )
+            )
+            _audit(conn, "publication.thumbnail_failed", row.publication_id, error_code=code)
+            if rejected:
+                credentials.mark_rejected(
+                    conn, destination_credential_name(row.destination), actor=SYSTEM
+                )
+            notifications.enqueue_publication_failed(
+                conn,
+                row.publication_id,
+                {
+                    "title": row.title,
+                    "destination": row.destination,
+                    "error_code": code,
+                    "attempts": attempts,
+                },
+                now=now,
+            )
+
+
 def _reap(engine: Engine, now: datetime) -> None:
     """An upload that never reported back is taken as lost, not retried (see the module note)."""
     with engine.begin() as conn:
@@ -463,8 +679,64 @@ def _reap(engine: Engine, now: datetime) -> None:
             )
 
 
-def retry(conn: Connection, publication_id: UUID, *, actor: audit.Actor, reason: str) -> None:
-    """The owner tries a failed upload again, after checking the channel for a half-done one."""
+MIN_SCHEDULE_LEAD = timedelta(minutes=15)  # a default, not confirmed with YouTube
+
+
+def check_schedule(publish_at: datetime, now: datetime | None = None) -> datetime:
+    """The time as UTC, or ``schedule.too_soon``. A time without a zone is refused too."""
+    if publish_at.tzinfo is None:
+        raise UnprocessableError("The time needs a time zone", code="schedule.no_zone")
+    when = publish_at.astimezone(UTC)
+    if when < (now or utcnow()) + MIN_SCHEDULE_LEAD:
+        raise UnprocessableError(
+            "Choose a time at least 15 minutes from now",
+            code="schedule.too_soon",
+            details={"minutes": int(MIN_SCHEDULE_LEAD.total_seconds() // 60)},
+        )
+    return when
+
+
+def save_plan(
+    conn: Connection,
+    publication_id: UUID,
+    *,
+    overrides: dict[str, Any],
+    publish_at: datetime | None,
+    actor: audit.Actor,
+) -> None:
+    """Keep how the owner wants one handoff published, in the transaction of the handoff."""
+    clean = publish_metadata.check_overrides(overrides)
+    when = check_schedule(publish_at) if publish_at is not None else None
+    conn.execute(
+        insert(publication_plan).values(
+            publication_id=publication_id,
+            overrides=clean,
+            publish_at=when,
+            created_by=actor.id,
+        )
+    )
+    audit.record(
+        conn,
+        actor=actor,
+        action="publication.planned",
+        entity_type="publication",
+        entity_id=publication_id,
+        after={"edited": sorted(clean), "publish_at": when.isoformat() if when else None},
+    )
+
+
+def retry(
+    conn: Connection,
+    publication_id: UUID,
+    *,
+    actor: audit.Actor,
+    reason: str,
+    publish_at: datetime | None = None,
+) -> None:
+    """The owner tries a failed upload again, after checking the channel for a half-done one.
+
+    A new time replaces the old one, which matters when the old one has passed.
+    """
     state = conn.execute(
         select(publication_attempt.c.state)
         .where(publication_attempt.c.publication_id == publication_id)
@@ -478,6 +750,19 @@ def retry(conn: Connection, publication_id: UUID, *, actor: audit.Actor, reason:
             code="publication.not_failed",
             details={"state": state},
         )
+    if publish_at is not None:
+        when = check_schedule(publish_at)
+        changed = conn.execute(
+            update(publication_plan)
+            .where(publication_plan.c.publication_id == publication_id)
+            .values(publish_at=when)
+        ).rowcount
+        if not changed:
+            conn.execute(
+                insert(publication_plan).values(
+                    publication_id=publication_id, publish_at=when, created_by=actor.id
+                )
+            )
     conn.execute(
         update(publication_attempt)
         .where(publication_attempt.c.publication_id == publication_id)

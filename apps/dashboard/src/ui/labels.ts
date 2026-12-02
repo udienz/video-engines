@@ -32,6 +32,7 @@ const STATES: Record<string, [string, Tone]> = {
   credential_rejected: ["Kredensial ditolak platform", "bad"],
   UPLOADING: ["Mengunggah", "busy"],
   PUBLISHED: ["Terunggah", "good"],
+  SET: ["Terpasang", "good"],
   credential_missing: ["Kredensial belum ada", "warn"],
   PROMOTED: ["Tersimpan", "good"],
   VALIDATED: ["Tervalidasi", "busy"],
@@ -63,6 +64,10 @@ const REASONS: Record<string, string> = {
   "publish.client_rejected": "Client ID atau secret OAuth ditolak",
   "publish.upload_interrupted": "Upload terputus; periksa kanal sebelum mengulang",
   "publish.artifact_unreadable": "Berkas video tidak bisa dibaca",
+  "publish.schedule_passed": "Waktu tayang yang dipilih sudah lewat; ulangi dengan waktu baru",
+  "publish.thumbnail_not_ready": "Video belum selesai diproses, thumbnail belum bisa dipasang",
+  "publish.thumbnail_forbidden": "Platform melarang pemasangan thumbnail untuk kanal ini",
+  "publish.thumbnail_refused": "Platform menolak gambar thumbnail",
   "publish.error": "Kesalahan tak terduga saat upload",
   "destination.brand_unknown": "Paket tidak menyebut brand, jadi tujuan publikasi tidak bisa dipilih",
 };
