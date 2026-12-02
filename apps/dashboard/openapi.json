@@ -513,8 +513,6 @@
         "properties": {
           "value": {
             "format": "password",
-            "maxLength": 8000,
-            "minLength": 1,
             "title": "Value",
             "type": "string",
             "writeOnly": true
