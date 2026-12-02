@@ -5,6 +5,7 @@ Use it for each release. A box is ticked only with evidence: a CI run, command o
 ## Checklist
 
 - [ ] CI green on the release commit: lint, types, unit, contract, integration, dashboard, Compose boot, and the NFS workflow
+- [ ] `make test-integration` passes locally on the release commit, with FFmpeg: CI skips the 22 `ffmpeg` tests (note the FFmpeg version)
 - [ ] Every [fault scenario](../testing/fault-scenarios.md) has a passing test
 - [ ] Migrations applied from an empty database and from the previous release
 - [ ] [Backup](../../infrastructure/backup/README.md) restored on the real off-site destination

@@ -93,7 +93,7 @@ Yang sudah tersedia:
 - Worker Gateway, dispatch agent, SDK worker, worker echo, dan ingress HTTPS (M5).
 - Artifact Storage di sebuah direktori (promosi terverifikasi dan pemulihan), adaptor transcode FFmpeg, dan intake editorial (M6).
 - Task yang membaca aset paket, QC teknis (`media.qc`), gerbang approval, publishing handoff, API pemilik, dan dashboard (M7).
-- Tes otomatis dan CI, termasuk satu alur dari intake sampai publishing handoff dengan FFmpeg asli dan [peta skenario gangguan](testing/fault-scenarios.md). CI melewati job berat bila yang berubah hanya dokumentasi.
+- Tes otomatis dan CI, termasuk satu alur dari intake sampai publishing handoff dengan FFmpeg asli (dijalankan di lokal, bukan di CI) dan [peta skenario gangguan](testing/fault-scenarios.md). CI melewati job berat bila yang berubah hanya dokumentasi.
 
 Yang belum selesai:
 - NAS belum dipilih atau diuji, dan backup ke tujuan off-site belum diuji di host (sisa M6).

@@ -29,7 +29,7 @@ from ve_worker import Worker
 from ve_worker_gateway import enroll
 from ve_worker_media.adapter import MediaAdapter
 
-pytestmark = pytest.mark.integration
+pytestmark = [pytest.mark.integration, pytest.mark.ffmpeg]
 
 VIDEO = {"artifact_type": "media.video", "contract_version": 1}
 REPORT = {"artifact_type": "qc.report", "contract_version": 1}

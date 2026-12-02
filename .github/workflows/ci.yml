@@ -107,8 +107,6 @@ jobs:
           python-version: ${{ env.PYTHON_VERSION }}
       - name: Install workspace from uv.lock
         run: make setup
-      - name: Install FFmpeg for the media adapter tests
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
       - name: Lint and format check
         run: make lint
       - name: Type check
@@ -122,8 +120,10 @@ jobs:
           make db-upgrade
           make db-check
           make db-current
-      - name: Integration tests (PostgreSQL, Redis, FFmpeg)
-        run: make test-integration
+      # The tests that need FFmpeg (marker "ffmpeg") run on the developer's machine before a pull
+      # request, so CI does not install FFmpeg. A test that needs it but lacks the marker fails here.
+      - name: Integration tests (PostgreSQL, Redis)
+        run: make test-integration-ci
 
   compose:
     name: build images and boot dev topology

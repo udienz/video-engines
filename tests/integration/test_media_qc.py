@@ -14,7 +14,7 @@ from ve_worker import TaskContext, TaskFailureError, WorkerSettings
 from ve_worker_media.adapter import MediaAdapter
 from ve_worker_media.qc import QcAdapter
 
-pytestmark = pytest.mark.integration
+pytestmark = [pytest.mark.integration, pytest.mark.ffmpeg]
 
 
 def context(root: Path, source: Path, parameters: dict[str, Any]) -> TaskContext:

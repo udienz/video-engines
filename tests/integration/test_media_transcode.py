@@ -21,7 +21,7 @@ from ve_worker.adapter import TaskCancelledError
 from ve_worker.profile import Profiler
 from ve_worker_media.transcode import TranscodeAdapter, probe_media
 
-pytestmark = pytest.mark.integration
+pytestmark = [pytest.mark.integration, pytest.mark.ffmpeg]
 
 
 def make_clip(path: Path, seconds: float = 1, size: str = "320x240") -> Path:

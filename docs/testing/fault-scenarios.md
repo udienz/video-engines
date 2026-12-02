@@ -3,7 +3,7 @@
 - Status: Every scenario of [Implementation Guide](../../IMPLEMENTATION_GUIDE.md), Milestone 8, has an automated test (issue [#48](https://github.com/udienz/video-engines/issues/48))
 - `tests/unit/test_fault_scenarios.py` fails when a test named here no longer exists
 
-These tests inject each fault against real PostgreSQL, Redis, and FFmpeg in CI. NAS outage and database restore run in the `NFS storage outage` workflow. None of this is evidence about the production host or its NAS.
+These tests inject each fault against real PostgreSQL and Redis in CI, and the ones that need FFmpeg run locally (`make test-integration`, see [Development](../development.md#tes-integrasi)). NAS outage and database restore run in the `NFS storage outage` workflow. None of this is evidence about the production host or its NAS.
 
 | Scenario | Expected behavior | Test |
 |---|---|---|

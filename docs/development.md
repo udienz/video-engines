@@ -185,7 +185,7 @@ Memeriksa tautan relatif dan anchor yang rusak, dokumen orphan (tidak bisa dicap
 
 ## Tes integrasi
 
-Tes integrasi butuh PostgreSQL, Redis, dan FFmpeg sungguhan. Paling mudah memakai Compose yang sedang berjalan:
+Tes integrasi butuh PostgreSQL dan Redis sungguhan, dan sebagian butuh FFmpeg. Paling mudah memakai Compose yang sedang berjalan:
 
 ```bash
 make up
@@ -194,6 +194,8 @@ make test-integration
 ```
 
 Tes database membuat dan menghapus database sendiri, jadi role di `VE_TEST_DATABASE_URL` harus boleh `CREATE DATABASE`. Tanpa `VE_TEST_DATABASE_URL` dan `VE_TEST_REDIS_URL`, tes integrasi dilewati. CI memasang `VE_REQUIRE_INTEGRATION=1` sehingga variabel yang hilang membuat tes gagal, bukan dilewati diam-diam.
+
+**Tes FFmpeg dijalankan di lokal, bukan di CI** (kami memutuskan ini pada 2026-12-02, issue #122). Dua puluh dua tes yang butuh program `ffmpeg` dan `ffprobe` (adaptor transcode, QC, dan alur end-to-end) diberi marker `ffmpeg`. `make test-integration` menjalankan semuanya dan wajib dijalankan sekali di lokal sebelum membuka pull request yang menyentuh kode. CI menjalankan `make test-integration-ci`, yang melewati marker itu, dan tidak memasang FFmpeg: pemasangan lewat apt sering memakan 7 sampai 11 menit. Tes yang butuh FFmpeg tetapi lupa diberi marker gagal di CI, jadi marker tidak bisa terlupa. Versi FFmpeg berbeda di tiap tempat (image worker 5.1, Ubuntu 6.1, VM pengembangan 7.1), jadi hasil lokal belum membuktikan versi produksi.
 
 ## Menjalankan satu layanan tanpa Docker
 

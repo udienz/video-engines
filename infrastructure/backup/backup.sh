@@ -11,6 +11,8 @@ set -a
 # shellcheck disable=SC1090
 source "$VE_BACKUP_ENV_FILE"
 set +a
+# shellcheck disable=SC1091
+source "$(dirname "$0")/pg.sh"
 : "${RESTIC_REPOSITORY:?Set RESTIC_REPOSITORY}"
 : "${RESTIC_PASSWORD_FILE:?Set RESTIC_PASSWORD_FILE}"
 : "${PGDATABASE:?Set PGDATABASE}"
@@ -18,7 +20,7 @@ set +a
 
 command -v restic >/dev/null
 command -v rclone >/dev/null
-command -v pg_dump >/dev/null
+pg_require pg_dump
 test -r "$RESTIC_PASSWORD_FILE"
 test -r "$VE_STORAGE_DIR/objects/.ve-store"
 test -d "$VE_STORAGE_DIR/objects"
@@ -26,7 +28,7 @@ test -d "$VE_STORAGE_DIR/objects"
 bundle=$(mktemp -d "${TMPDIR:-/tmp}/ve-backup.XXXXXX")
 trap 'rm -rf "$bundle"' EXIT
 mkdir -p "$bundle/objects"
-pg_dump --format=custom --file="$bundle/postgres.dump"
+pg pg_dump --format=custom > "$bundle/postgres.dump"
 cp -a "$VE_STORAGE_DIR/objects/." "$bundle/objects/"
 
 export RESTIC_REPOSITORY RESTIC_PASSWORD_FILE

@@ -18,19 +18,19 @@ See [MVP Storage Model](../../docs/decisions/mvp-storage-model.md). The real NAS
 
 `backup.sh` creates one encrypted Restic snapshot containing a PostgreSQL custom dump and the immutable `objects/` tree. The database dump and bytes therefore share one snapshot. It then applies retention of 7 daily, 4 weekly, and 6 monthly snapshots. These retention values are defaults, not confirmed operational policy. `verify-restore.sh` restores the latest snapshot to local temporary storage, restores PostgreSQL into a uniquely named temporary database, and checks the SHA-256 of every `PROMOTED` artifact against its restored object. It drops the temporary database and removes its temporary files on exit.
 
-Install `restic`, `rclone`, PostgreSQL client tools, and make the database reachable. Create a mode-0600 environment file outside Git, readable only by the backup account, with these entries:
+Install `restic` and `rclone` on the host. The PostgreSQL tools (`pg_dump`, `pg_restore`, `psql`, `createdb`, `dropdb`) need nothing installed there: set `VE_PG_CONTAINER` to the name of the running database container (for the Compose stack, `docker ps` shows it, for example `video-engines-dev-postgres-1`) and the scripts run them inside it, so the version always matches the server and `PGHOST`, `PGPORT`, and `PGPASSWORD` are not needed. Without `VE_PG_CONTAINER` the scripts use the host's tools, and those must be the server's major version or newer, because `pg_dump` refuses an older client (Debian 13 packages version 17). Create a mode-0600 environment file outside Git, readable only by the backup account, with these entries:
 
 ```sh
 RESTIC_REPOSITORY=rclone:gdrive:video-engines
 RESTIC_PASSWORD_FILE=/etc/video-engines/restic-password
 RCLONE_CONFIG=/etc/video-engines/rclone.conf
-PGHOST=127.0.0.1
-PGPORT=5432
+VE_PG_CONTAINER=video-engines-dev-postgres-1
 PGUSER=video_engines_backup
-PGPASSWORD=...
 PGDATABASE=video_engines
 VE_STORAGE_DIR=/var/lib/video-engines/artifacts
 ```
+
+With the host's tools instead of `VE_PG_CONTAINER`, add `PGHOST`, `PGPORT`, and `PGPASSWORD`.
 
 The rclone config and Restic password file stay outside Git and must be backed up separately. The mode-0600 environment file must contain the fields above; the Restic password and rclone config must already exist outside Git. On the host, this one command initializes an empty repository if needed, creates a Google Drive snapshot, restores it, restores the database to a temporary database, and validates every promoted artifact (at least one is required):
 
@@ -56,3 +56,7 @@ CRON_TZ=Asia/Jakarta
 ```
 
 Validate the Google Drive remote and credentials on the host; CI uses a local Restic repository and does not prove Drive access. The backup account needs read access to the database and artifact store, plus write access to its local temporary directory. Restore verification creates and drops a temporary database on the configured PostgreSQL server, so use an account allowed to create databases.
+
+## Checked on 2026-12-02
+
+On the development VM, against a throwaway PostgreSQL 19 database with one synthetic promoted artifact and the Google Drive remote `gdrive-cloudra`, `host-test.sh` passed (the PostgreSQL tools ran from the server's image through wrapper scripts, which is the host mode): it created the repository, took one snapshot, restored it into a temporary database, and matched the artifact's SHA-256. It took about 7 minutes for 100 KiB (restic writes many small files through Drive), so a daily run is fine but a short timeout is not. With one byte of the stored object changed after the metadata was written, `verify-restore.sh` printed `Artifact hash mismatch` and exited 1. This is not evidence about the production host, its artifacts, or its schedule: the daily timer is not installed anywhere yet (issue #42). Both modes (`VE_PG_CONTAINER` and host tools) were then run against a local restic repository: backup and restore verified in each, a changed object exited 1, and a wrong container name failed before any work.

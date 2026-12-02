@@ -74,7 +74,7 @@ Do not create a parallel editorial catalog or duplicate editorial policies here.
 3. For multi-file or architectural changes, present a short plan before implementation.
 4. Make the smallest coherent change and preserve public contracts unless a versioned change is intended.
 5. Add or update tests for behavior changes.
-6. Run relevant checks and report exact commands/results.
+6. Run relevant checks and report exact commands/results. Before opening a pull request, run `make test-integration` locally once: it includes the FFmpeg tests, which CI does not run.
 7. Update docs and examples in the same change, and run `make docs-check` (see Documentation rules).
 
 ## Documentation rules
