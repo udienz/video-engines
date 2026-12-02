@@ -32,7 +32,7 @@ VE_STORAGE_DIR=/var/lib/video-engines/artifacts
 
 ## The restic password in the dashboard
 
-The password can be entered in the dashboard (Pengaturan, "Kredensial layanan"), where it is stored encrypted in the database like the other service credentials ([MVP Managed Configuration](../../docs/decisions/mvp-managed-configuration.md)). The backup scripts never read the database: they read the file `RESTIC_PASSWORD_FILE`, so a restore works with the database gone. After entering or changing the password:
+The password can be entered in the dashboard (Pengaturan, tab "Cadangan"), where it is stored encrypted in the database like the other service credentials ([MVP Managed Configuration](../../docs/decisions/mvp-managed-configuration.md)). The backup scripts never read the database: they read the file `RESTIC_PASSWORD_FILE`, so a restore works with the database gone. After entering or changing the password:
 
 **Test the password against the repository first.** The command below the test replaces the file without checking the new value and keeps no copy of the old one, so a wrong password entered in the dashboard destroys the working file, and the next backup fails with `wrong password or no key found`. This happened on 2026-12-02. This test asks for the password and writes nothing:
 

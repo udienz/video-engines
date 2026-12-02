@@ -1,9 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Sheet, SheetClose, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import { cn } from "@/lib/utils";
 import { api, ApiError, openSession, SIGNED_OUT, unwrap, type Schemas } from "../api/client";
-import { initials } from "./format";
 import { useResource, useRoute, type Resource } from "./hooks";
 import { Icon } from "./icons";
+import { BELOW_DESKTOP, PHONE, useMedia } from "./media";
 import { Failure } from "./parts";
+import { AccountMenu, Brand, SidebarBody, SidebarButton } from "./Sidebar";
 import { ThemeToggle } from "./ThemeToggle";
 import { useTheme } from "./theme";
 import { Artifacts } from "./views/Artifacts";
@@ -17,17 +22,6 @@ import { Settings } from "./views/Settings";
 import { Task } from "./views/Task";
 import { Workers } from "./views/Workers";
 
-const SECTIONS = [
-  ["ringkasan", "Ringkasan", "home"],
-  ["jobs", "Jobs", "layers"],
-  ["graph", "Task Graph", "graph"],
-  ["workers", "Workers", "server"],
-  ["artifacts", "Artifacts", "folder"],
-  ["qc", "QC & Approval", "shield"],
-  ["audit", "Audit Log", "list"],
-  ["pengaturan", "Pengaturan", "gear"],
-] as const;
-
 const HEADINGS: Record<string, [string, string]> = {
   ringkasan: [
     "Ringkasan Operasional",
@@ -40,7 +34,7 @@ const HEADINGS: Record<string, [string, string]> = {
   artifacts: ["Artifacts", "Aset unggahan dan hasil task."],
   qc: ["QC & Approval", "Tinjau hasil, putuskan, lalu serahkan ke publikasi."],
   audit: ["Audit Log", "Siapa mengubah apa, kapan, dan mengapa."],
-  pengaturan: ["Pengaturan", "Nilai yang sedang dipakai Control Plane."],
+  pengaturan: ["Pengaturan", "Kelola konfigurasi intake, notifikasi, publikasi, dan cadangan."],
 };
 
 function View({ route, summary }: { route: string[]; summary: Resource<Schemas["Summary"]> }) {
@@ -89,35 +83,60 @@ function health(summary: Resource<Schemas["Summary"]>): [string, "good" | "warn"
     : ["Control Plane bermasalah", "warn"];
 }
 
-function Status({ ok, children }: { ok: boolean; children: string }) {
-  return (
-    <li className={ok ? "good" : "warn"}>
-      <span className="dot" aria-hidden="true" />
-      {children}
-    </li>
-  );
-}
-
 const SIDEBAR_KEY = "ve.sidebar";
 
-/** Whether the owner folded the sidebar. The choice stays in this browser and nowhere else. */
+/**
+ * Whether the sidebar is folded to icons. Until the owner chooses, tablets start folded and wider
+ * screens open. The choice stays in this browser and nowhere else.
+ */
 function useFoldedSidebar(): [boolean, () => void] {
-  const [folded, setFolded] = useState(() => {
+  const narrow = useMedia(BELOW_DESKTOP);
+  const [chosen, setChosen] = useState(() => {
     try {
-      return window.localStorage.getItem(SIDEBAR_KEY) === "folded";
+      return window.localStorage.getItem(SIDEBAR_KEY);
     } catch {
-      return false;
+      return null;
     }
   });
+  const folded = chosen === null ? narrow : chosen === "folded";
   const toggle = () => {
-    setFolded(!folded);
+    const next = folded ? "open" : "folded";
+    setChosen(next);
     try {
-      window.localStorage.setItem(SIDEBAR_KEY, folded ? "open" : "folded");
+      window.localStorage.setItem(SIDEBAR_KEY, next);
     } catch {
       // Storage is blocked: the choice lasts until the page reloads.
     }
   };
   return [folded, toggle];
+}
+
+function Health({ summary }: { summary: Resource<Schemas["Summary"]> }) {
+  const [text, tone] = health(summary);
+  const data = summary.data;
+  const causes = [
+    data && !data.orchestrator_active && "Orchestrator diam",
+    data && !data.storage_ready && "Artifact store tidak siap",
+  ].filter(Boolean);
+  return (
+    <p
+      className={cn(
+        "m-0 flex min-h-11 flex-wrap items-center gap-x-2 rounded-full border px-4 py-1 text-sm font-bold",
+        tone === "good" && "border-good-border bg-good-surface text-good",
+        tone === "warn" && "border-warn-border bg-warn-surface text-warn",
+        tone === "bad" && "border-bad-border bg-bad-surface text-bad",
+      )}
+      role="status"
+    >
+      <Icon name={tone === "good" ? "check" : "warning"} size={18} />
+      <span>{text}</span>
+      {causes.map((cause) => (
+        <span key={String(cause)} className="font-medium">
+          {cause}
+        </span>
+      ))}
+    </p>
+  );
 }
 
 function Shell({ owner, signOut }: { owner: string; signOut: () => void }) {
@@ -129,13 +148,12 @@ function Shell({ owner, signOut }: { owner: string; signOut: () => void }) {
   const selected = section === "tasks" ? "jobs" : section;
   const [title, subtitle] = HEADINGS[section] ?? ["Video Engines", ""];
   const summary = useResource(useCallback(() => unwrap(api.GET("/v1/owner/summary")), []));
-  const [healthText, healthTone] = health(summary);
+  const phone = useMedia(PHONE);
   const [folded, toggleSidebar] = useFoldedSidebar();
-  // Only a screen too narrow for the sidebar shows the menu button; wider screens ignore this.
-  // The menu is open for the page it was opened on, so going to another page closes it.
+  // The drawer is open for the page it was opened on, so going to another page closes it.
   const [openAt, setOpenAt] = useState<string>();
-  const menuOpen = openAt === path;
-  const menuButton = useRef<HTMLButtonElement>(null);
+  const menuOpen = phone && openAt === path;
+  const rail = !phone && folded;
 
   // After navigation, continue from the new content, not from the link that was pressed.
   useEffect(() => {
@@ -144,120 +162,93 @@ function Shell({ owner, signOut }: { owner: string; signOut: () => void }) {
   }, [path]);
 
   return (
-    <div className={`app${folded ? " folded" : ""}${menuOpen ? " menu-open" : ""}`}>
-      <button type="button" className="skip" onClick={() => main.current?.focus()}>
-        Lewati ke konten
-      </button>
-      <aside
-        className="sidebar"
-        onKeyDown={(e) => {
-          if (e.key === "Escape" && menuOpen) {
-            setOpenAt(undefined);
-            menuButton.current?.focus();
-          }
-        }}
+    <TooltipProvider delayDuration={100}>
+      <div
+        className={cn(
+          "app min-h-screen",
+          !phone && "grid gap-0 p-3.5",
+          !phone && (folded ? "folded grid-cols-[4.75rem_minmax(0,1fr)]" : "grid-cols-[17rem_minmax(0,1fr)]"),
+          menuOpen && "menu-open",
+        )}
       >
-        <div className="brand-row">
-          <p className="brand">
-            <span className="brand-mark">
-              <Icon name="play" size={30} />
-            </span>
-            <span className="brand-text">
-              <strong>Video Engines</strong>
-              <small>Production Pipeline</small>
-            </span>
-          </p>
-          <button
-            type="button"
-            className="icon-button fold-toggle"
-            aria-label={folded ? "Buka sidebar" : "Ciutkan sidebar"}
-            onClick={toggleSidebar}
-          >
-            <Icon name={folded ? "expand" : "collapse"} size={20} />
-          </button>
-          <button
-            type="button"
-            ref={menuButton}
-            className="icon-button menu-toggle"
-            aria-label="Menu"
-            aria-expanded={menuOpen}
-            aria-controls="menu-utama"
-            onClick={() => setOpenAt(menuOpen ? undefined : path)}
-          >
-            <Icon name={menuOpen ? "close" : "menu"} size={24} />
-          </button>
-        </div>
-        <nav id="menu-utama" aria-label="Menu utama" onClick={() => setOpenAt(undefined)}>
-          {SECTIONS.map(([id, label, icon]) => (
-            <a key={id} href={`#/${id}`} aria-current={selected === id ? "page" : undefined}>
-              <Icon name={icon} size={22} />
-              <span className="nav-label">{label}</span>
-            </a>
-          ))}
-        </nav>
-        <div className="about">
-          <strong>Video Engines</strong>
-          <p>Platform produksi video netral durasi, rasio aspek, format, dan kanal distribusi.</p>
-          <ul>
-            <Status ok={summary.data?.orchestrator_active === true}>
-              {summary.data?.orchestrator_active ? "Orchestrator aktif" : "Orchestrator diam"}
-            </Status>
-            <Status ok={!!summary.data && !summary.error}>
-              {summary.data && !summary.error
-                ? "DB (PostgreSQL): terhubung"
-                : "DB (PostgreSQL): belum terbaca"}
-            </Status>
-            {summary.data && !summary.data.storage_ready && (
-              <Status ok={false}>Artifact store tidak siap</Status>
+        <button
+          type="button"
+          className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-card focus:p-3"
+          onClick={() => main.current?.focus()}
+        >
+          Lewati ke konten
+        </button>
+        {phone ? (
+          <header className="sidebar m-2.5 mb-0 flex items-center justify-between gap-2 rounded-2xl bg-sidebar p-2.5 text-sidebar-foreground">
+            <Brand folded={false} />
+            <Sheet open={menuOpen} onOpenChange={(open) => setOpenAt(open ? path : undefined)}>
+              <SheetTrigger asChild>
+                <SidebarButton label="Menu" icon="menu" />
+              </SheetTrigger>
+              <SheetContent
+                side="left"
+                showCloseButton={false}
+                aria-describedby={undefined}
+                className="sidebar w-[min(19rem,86vw)] gap-0 overflow-y-auto overscroll-contain rounded-r-2xl border-0 bg-sidebar p-3.5 text-sidebar-foreground"
+              >
+                <SheetTitle className="sr-only">Menu</SheetTitle>
+                <SidebarBody
+                  selected={selected}
+                  folded={false}
+                  owner={owner}
+                  signOut={signOut}
+                  corner={
+                    <SheetClose asChild>
+                      <SidebarButton label="Tutup menu" icon="close" />
+                    </SheetClose>
+                  }
+                />
+              </SheetContent>
+            </Sheet>
+          </header>
+        ) : (
+          <aside
+            className={cn(
+              "sidebar sticky top-3.5 h-[calc(100vh-1.75rem)] overflow-y-auto rounded-2xl bg-sidebar py-5 text-sidebar-foreground",
+              folded ? "px-2.5" : "px-3.5",
             )}
-          </ul>
+          >
+            <SidebarBody
+              selected={selected}
+              folded={folded}
+              owner={owner}
+              signOut={signOut}
+              corner={
+                folded ? undefined : (
+                  <SidebarButton label="Ciutkan sidebar" icon="collapse" onClick={toggleSidebar} />
+                )
+              }
+              bottom={
+                folded ? (
+                  <SidebarButton label="Tampilkan menu" icon="expand" onClick={toggleSidebar} />
+                ) : undefined
+              }
+            />
+          </aside>
+        )}
+        <div className={cn("min-w-0", phone ? "p-3" : "py-1 pr-1 pl-5 xl:pl-8")}>
+          <header className="mb-5 flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0 flex-1 basis-72">
+              <h1 className="max-md:text-2xl">{title}</h1>
+              <p className="m-0 text-muted-foreground">{subtitle}</p>
+            </div>
+            <div className="flex flex-wrap items-center gap-3">
+              <Health summary={summary} />
+              <ThemeToggle />
+              {rail && <AccountMenu owner={owner} signOut={signOut} compact />}
+            </div>
+          </header>
+          <main ref={main} tabIndex={-1} className="min-w-0">
+            <View route={route} summary={summary} />
+          </main>
         </div>
-      </aside>
-      <div className="content">
-        <header className="topbar">
-          <div>
-            <h1>{title}</h1>
-            <p>{subtitle}</p>
-          </div>
-          <p className={`health ${healthTone}`} role="status">
-            <span className="dot" aria-hidden="true" />
-            {healthText}
-          </p>
-          <div className="account">
-            <ThemeToggle />
-            <details
-              className="menu profile"
-              onKeyDown={(e) => e.key === "Escape" && e.currentTarget.removeAttribute("open")}
-            >
-              <summary>
-                <span className="avatar">
-                  {initials(owner) ? (
-                    <span aria-hidden="true">{initials(owner)}</span>
-                  ) : (
-                    <Icon name="user" size={24} />
-                  )}
-                </span>
-                <span>
-                  <strong>{owner}</strong>
-                  <small>Pemilik</small>
-                </span>
-                <Icon name="chevron" size={16} />
-              </summary>
-              <ul>
-                <li>
-                  <button type="button" onClick={signOut}>
-                    Keluar
-                  </button>
-                </li>
-              </ul>
-            </details>
-          </div>
-        </header>
-        <main ref={main} tabIndex={-1}>
-          <View route={route} summary={summary} />
-        </main>
       </div>
-    </div>
+    </TooltipProvider>
   );
 }
 
@@ -272,9 +263,9 @@ function SignIn({ error }: { error?: Error }) {
         <Failure error={error} />
       )}
       <p>
-        <a className="button primary" href="/api/v1/owner/login">
-          Masuk
-        </a>
+        <Button asChild className="no-underline">
+          <a href="/api/v1/owner/login">Masuk</a>
+        </Button>
       </p>
     </main>
   );

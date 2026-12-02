@@ -1,3 +1,4 @@
+import { Button } from "@/components/ui/button";
 import { contentUrl, type Schemas } from "../../api/client";
 import { duration, short } from "../format";
 import { Icon } from "../icons";
@@ -48,12 +49,16 @@ function ReviewCard({ review }: { review: Review }) {
             : "Pemeriksaan teknis gagal. Perbaiki penyebabnya, lalu produksi ulang."}
         </p>
         <div className="actions">
-          <a className="button primary" href={`#/qc/${artifact.id}`}>
-            <Icon name="shield" size={16} /> Tinjau QC
-          </a>
-          <a className="button" href={`#/jobs/${review.workflow_instance_id}`}>
-            <Icon name="doc" size={16} /> Lihat detail
-          </a>
+          <Button asChild className="no-underline">
+            <a href={`#/qc/${artifact.id}`}>
+              <Icon name="shield" size={16} /> Tinjau QC
+            </a>
+          </Button>
+          <Button asChild variant="outline" className="no-underline">
+            <a href={`#/jobs/${review.workflow_instance_id}`}>
+              <Icon name="doc" size={16} /> Lihat detail
+            </a>
+          </Button>
         </div>
       </div>
       <div className="lock">

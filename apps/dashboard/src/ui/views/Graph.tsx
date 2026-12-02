@@ -1,3 +1,4 @@
+import { NativeSelect } from "@/components/ui/native-select";
 import { useCallback, useId } from "react";
 import { api, unwrap } from "../../api/client";
 import { useResource } from "../hooks";
@@ -24,7 +25,7 @@ export function Graph({ id }: { id?: string }) {
           <>
             <p className="filter">
               <label htmlFor={field}>Job</label>
-              <select
+              <NativeSelect
                 id={field}
                 value={chosen}
                 onChange={(e) => {
@@ -36,7 +37,7 @@ export function Graph({ id }: { id?: string }) {
                     {jobRef(job)}: {job.title}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             </p>
             <Job key={chosen} id={chosen} />
           </>

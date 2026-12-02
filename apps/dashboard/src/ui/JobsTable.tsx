@@ -1,9 +1,24 @@
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import type { Schemas } from "../api/client";
 import { aspect, recent } from "./format";
 import { Icon } from "./icons";
 import { jobRef, nodeLabel, reasonLabel, stateLabel, stateTone } from "./labels";
 
 type Job = Schemas["InstanceSummary"];
+
+function MenuLink({ href, children }: { href: string; children: string }) {
+  return (
+    <DropdownMenuItem asChild className="min-h-11 cursor-pointer text-sm text-foreground no-underline">
+      <a href={href}>{children}</a>
+    </DropdownMenuItem>
+  );
+}
 
 /** Where a production stands. A percentage appears only when the worker reported one. */
 export function Phase({ job }: { job: Job }) {
@@ -88,30 +103,21 @@ export function JobsTable({ jobs, empty }: { jobs: Job[]; empty: string }) {
               </td>
               <td className="updated">{recent(job.updated_at)}</td>
               <td>
-                <details
-                  className="menu"
-                  onKeyDown={(e) => e.key === "Escape" && e.currentTarget.removeAttribute("open")}
-                >
-                  <summary aria-label={`Menu ${job.title}`}>
-                    <Icon name="dots" size={18} />
-                  </summary>
-                  <ul>
-                    <li>
-                      <a href={`#/jobs/${job.id}`}>Lihat detail</a>
-                    </li>
+                <DropdownMenu modal={false}>
+                  <DropdownMenuTrigger asChild>
+                    <Button variant="ghost" size="icon" aria-label={`Menu ${job.title}`}>
+                      <Icon name="dots" size={18} />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    <MenuLink href={`#/jobs/${job.id}`}>Lihat detail</MenuLink>
                     {job.current_task?.state === "HOLD" && (
-                      <li>
-                        <a href={`#/tasks/${job.current_task.id}`}>Tangani HOLD</a>
-                      </li>
+                      <MenuLink href={`#/tasks/${job.current_task.id}`}>Tangani HOLD</MenuLink>
                     )}
-                    <li>
-                      <a href={`#/graph/${job.id}`}>Task Graph</a>
-                    </li>
-                    <li>
-                      <a href={`#/audit/workflow_instance/${job.id}`}>Audit job</a>
-                    </li>
-                  </ul>
-                </details>
+                    <MenuLink href={`#/graph/${job.id}`}>Task Graph</MenuLink>
+                    <MenuLink href={`#/audit/workflow_instance/${job.id}`}>Audit job</MenuLink>
+                  </DropdownMenuContent>
+                </DropdownMenu>
               </td>
             </tr>
           ))}
