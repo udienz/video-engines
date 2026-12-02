@@ -503,7 +503,7 @@ def test_every_failed_login_ends_on_the_settings_page_and_stores_nothing(
         assert credentials.read(conn, VAULT, "destination:youtube-science") is None
 
 
-def test_the_login_cannot_start_without_the_client_or_from_the_lan(
+def test_the_login_cannot_start_without_the_client_or_from_another_origin(
     api: TestClient, engine: Engine
 ) -> None:
     add(engine, "youtube-science")
@@ -511,14 +511,33 @@ def test_the_login_cannot_start_without_the_client_or_from_the_lan(
     refused = api.post("/v1/owner/destinations/youtube-science/connect", headers=WRITE)
     assert (refused.status_code, refused.json()["error"]["code"]) == (409, "oauth.client_missing")
     prepare_connection(api, engine, destination=False)
-    lan = api.post(
-        "/v1/owner/destinations/youtube-science/connect",
-        headers={"Origin": ORIGIN, "X-CSRF-Token": CSRF},
-    )
-    assert lan.json()["error"]["code"] == "oauth.use_public_origin"
+    lan = {"Origin": "https://lan.internal:8443", "X-CSRF-Token": CSRF}
+    from_lan = api.post("/v1/owner/destinations/youtube-science/connect", headers=lan)
+    assert from_lan.json()["error"]["code"] == "oauth.use_public_origin"
     other = api.post("/v1/owner/destinations/tiktok-science/connect", headers=WRITE)
     assert other.json()["error"]["code"] == "oauth.unsupported_platform"
     assert api.post("/v1/owner/destinations/nope/connect", headers=WRITE).status_code == 404
+
+
+def test_the_login_works_from_the_public_origin_without_any_remote_marker(
+    api: TestClient, engine: Engine
+) -> None:
+    """A host behind a plain reverse proxy strips the remote marker (no Cloudflare Access)."""
+    prepare_connection(api, engine)
+    plain = {"Origin": ORIGIN, "X-CSRF-Token": CSRF}
+    reply = api.post("/v1/owner/destinations/youtube-science/connect", headers=plain)
+    assert reply.status_code == 200, reply.text
+    query = parse_qs(urlsplit(reply.json()["authorization_url"]).query)
+    assert query["redirect_uri"] == [f"{ORIGIN}/api/v1/owner/oauth/callback"]
+    api.app.state.http_factory = google(  # type: ignore[attr-defined]
+        httpx.Response(200, json={"refresh_token": "r"}), []
+    )
+    done = api.get(
+        "/v1/owner/oauth/callback",
+        params={"code": "c", "state": query["state"][0]},
+        follow_redirects=False,
+    )
+    assert (done.status_code, done.headers["location"]) == (303, "/#/pengaturan/oauth-berhasil")
 
 
 def test_the_review_shows_the_upload_and_the_owner_retries_a_failed_one(

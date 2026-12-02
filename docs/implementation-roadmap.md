@@ -278,7 +278,7 @@ Bukti host (2026-12-02 UTC, VPS sementara, commit `a3841f9`): stack dibuat ulang
 
 Belum terpenuhi:
 
-- Login di jalur LAN dan Cloudflare Access belum diuji di host (#44). Tombol "Sambungkan" Google hanya jalan dari alamat publik di balik Access, jadi jalur itu juga belum terbukti di dunia nyata.
+- Login di jalur LAN dan Cloudflare Access belum diuji di host (#44). Tombol "Sambungkan" Google hanya jalan dari alamat publik; syaratnya sempat memerlukan tanda dari Cloudflare yang dihapus proxy di VPS sementara, diperbaiki pada 2026-12-02, dan alur sampai Google belum dicoba di host.
 - Adaptor YouTube belum pernah dijalankan ke YouTube asli. Yang belum diverifikasi: kode bahasa `id` dan `id-ID`, perilaku `publishAt` untuk Shorts, dan aturan thumbnail. Syaratnya project Google Cloud dan satu upload uji privat dengan akun uji.
 - Adaptor Instagram dan TikTok belum ada, dan daftar field mereka belum disepakati dengan pemilik.
 - Exit criteria "pemilik dapat mengoperasikan workflow" karena itu belum dibuktikan di host.

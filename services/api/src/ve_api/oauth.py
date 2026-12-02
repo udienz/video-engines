@@ -4,8 +4,9 @@ Design: docs/architecture/publishing-adapters.md. The owner presses a button, si
 and the refresh token goes straight into the vault as the destination's credential. The browser
 never sees it. The flow uses a state value and PKCE, is single use, and expires after ten minutes.
 
-Google accepts only a public address as redirect, so the flow must start from the public origin
-(behind Cloudflare Access); the owner session cookie belongs to that host.
+Google accepts only a public address as redirect, and the owner session cookie belongs to the host
+that serves the dashboard, so the flow must start from the public origin. Whether that origin is
+behind Cloudflare Access or a plain reverse proxy makes no difference here.
 """
 
 from __future__ import annotations
@@ -23,7 +24,7 @@ from fastapi.responses import RedirectResponse
 from pydantic import BaseModel
 from sqlalchemy import delete, insert
 
-from ve_api.owner_auth import CurrentOwner, _is_remote
+from ve_api.owner_auth import CurrentOwner
 from ve_orchestrator import credentials, destinations
 from ve_orchestrator.errors import ConflictError, UnprocessableError
 from ve_orchestrator.publishing import (
@@ -67,7 +68,9 @@ def http_client(request: Request) -> httpx.Client:
 def connect(request: Request, destination_id: str, who: CurrentOwner) -> ConnectReply:
     """Start the platform login for one destination. The browser then follows the address."""
     settings = request.app.state.settings
-    if not settings.owner_public_origin or not _is_remote(request):
+    public = (settings.owner_public_origin or "").rstrip("/")
+    # CurrentOwner already checked the Origin of this write against the allowed ones.
+    if not public or request.headers.get("origin") != public:
         raise ConflictError(
             "Connect from the public address: the platform accepts only that as its return address",
             code="oauth.use_public_origin",
@@ -86,7 +89,7 @@ def connect(request: Request, destination_id: str, who: CurrentOwner) -> Connect
                 "Enter the Google OAuth client ID and secret first", code="oauth.client_missing"
             )
         state, verifier = secrets.token_urlsafe(32), secrets.token_urlsafe(48)
-        redirect_uri = settings.owner_public_origin.rstrip("/") + CALLBACK_PATH
+        redirect_uri = public + CALLBACK_PATH
         conn.execute(
             delete(oauth_flow).where(
                 oauth_flow.c.created_at < datetime.now(UTC) - timedelta(seconds=FLOW_SECONDS)
