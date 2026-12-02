@@ -249,6 +249,7 @@ class Review(BaseModel):
     workflow_key: str
     package_id: str | None
     package_revision: str | None
+    brand_id: str | None
     title: str
     width: int | None
     height: int | None
@@ -842,6 +843,7 @@ def list_reviews(
             conn,
             f"SELECT {_ARTIFACT_COLUMNS}, i.id AS workflow_instance_id, "  # noqa: S608
             "w.key AS workflow_key, r.package_id, r.package_revision, "
+            "r.package ->> 'brand_id' AS brand_id, "
             "coalesce(r.package ->> 'title', w.display_name) AS title, "
             # What the producing adapter recorded about the file; absent for other adapters.
             "CASE WHEN jsonb_typeof(x.provenance -> 'parameters' -> 'width') = 'number' "
@@ -896,6 +898,7 @@ def list_reviews(
                 workflow_key=row["workflow_key"],
                 package_id=row["package_id"],
                 package_revision=row["package_revision"],
+                brand_id=row["brand_id"],
                 title=row["title"],
                 width=row["width"],
                 height=row["height"],

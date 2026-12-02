@@ -24,7 +24,7 @@ A failed check is a successful task with a `FAIL` verdict. It does not hold the 
 
 | Step | Allowed when |
 |---|---|
-| Decide `APPROVED` | The actor is a person, the artifact is a promoted output of a workflow that succeeded, nothing was handed off to that destination, the production itself checked it, and every QC result of the artifact is `PASS` |
+| Decide `APPROVED` | The destination is enabled and holds a credential ([destinations](../decisions/mvp-publishing-destinations.md)); for an intake package, its `brand_id` is the destination's brand (`destination.brand_mismatch`, and `destination.brand_unknown` when the package names none); the actor is a person, the artifact is a promoted output of a workflow that succeeded, nothing was handed off to that destination, the production itself checked it, and every QC result of the artifact is `PASS` |
 | Decide `REJECTED` | The same, without the QC conditions |
 | Hand off | The latest decision for that artifact and destination is `APPROVED`, and QC still passes |
 
@@ -51,6 +51,6 @@ A decision is append-only and covers one artifact (with its SHA-256) and one des
 | Choice | Default |
 |---|---|
 | Overriding a failed check | Not possible. Fix the cause and produce again |
-| Scope of a decision | One artifact and one destination (a free identifier such as `youtube`) |
+| Scope of a decision | One artifact and one destination (a configured destination ID, such as `youtube-science`) |
 | Which checks run | Set per deliverable in the parameters of the [`media.qc`](../../workers/media/README.md) task. With none, the video must be readable and decode completely |
 | After a handoff | Final. Withdrawing from a platform arrives with the publishing adapters |

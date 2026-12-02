@@ -1176,6 +1176,8 @@ export interface components {
         /** Review */
         Review: {
             artifact: components["schemas"]["Artifact"];
+            /** Brand Id */
+            brand_id: string | null;
             /** Decisions */
             decisions: components["schemas"]["Decision"][];
             /** Duration Seconds */
