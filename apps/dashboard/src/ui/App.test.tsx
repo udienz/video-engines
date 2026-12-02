@@ -1,8 +1,10 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Schemas } from "../api/client";
 import { App } from "./App";
 import { aspect, initials, recent } from "./format";
+import { isLight, readTheme, THEME_KEY, type Theme } from "./theme";
+import themeScript from "../../public/theme.js?raw";
 
 const NOW = "2026-12-02T10:00:00Z";
 const JOB = "22222222-2222-2222-2222-222222222222";
@@ -131,6 +133,7 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   window.localStorage.clear();
+  document.documentElement.classList.remove("light");
   window.location.hash = "";
 });
 
@@ -377,6 +380,133 @@ describe("navigation and the owner", () => {
     const blocked = render(<App />);
     fireEvent.click(await screen.findByRole("button", { name: "Ciutkan sidebar" }));
     expect(shell(blocked.container).classList.contains("folded")).toBe(true);
+  });
+});
+
+/** A device that is dark or light now and can change while the page is open. */
+function stubDevice(dark: boolean) {
+  const listeners = new Set<() => void>();
+  const media = {
+    matches: dark,
+    addEventListener: (_: string, listener: () => void) => listeners.add(listener),
+    removeEventListener: (_: string, listener: () => void) => listeners.delete(listener),
+  };
+  vi.stubGlobal("matchMedia", () => media);
+  return (nowDark: boolean) =>
+    act(() => {
+      media.matches = nowDark;
+      listeners.forEach((listener) => listener());
+    });
+}
+const lightPage = () => document.documentElement.classList.contains("light");
+
+describe("theme", () => {
+  it("starts on the device's theme and switches with the button, remembering it", async () => {
+    stubDevice(true);
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Pakai tema siang" }));
+
+    expect(lightPage()).toBe(true);
+    expect(window.localStorage.getItem(THEME_KEY)).toBe("light");
+    fireEvent.click(screen.getByRole("button", { name: "Pakai tema malam" }));
+    expect(lightPage()).toBe(false);
+    expect(window.localStorage.getItem(THEME_KEY)).toBe("dark");
+  });
+
+  it("follows the device while on auto, and stops following once a theme is chosen", async () => {
+    const changeDevice = stubDevice(true);
+    render(<App />);
+    await screen.findByRole("button", { name: "Pakai tema siang" });
+
+    changeDevice(false);
+    expect(lightPage()).toBe(true);
+    expect(screen.getByRole("button", { name: "Pakai tema malam" })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Pakai tema malam" }));
+    changeDevice(false);
+    expect(lightPage()).toBe(false);
+  });
+
+  it("offers auto, light, and dark on the settings page", async () => {
+    stubDevice(false);
+    replies["GET /api/v1/owner/settings"] = {
+      intake_workflow_key: null,
+      storage_provider: "filesystem",
+      max_artifact_bytes: 1000,
+      session_seconds: 28800,
+      heartbeat_interval_seconds: 10,
+      lease_seconds: 60,
+      max_executions: 3,
+      timeouts_seconds: {},
+    };
+    window.location.hash = "#/pengaturan";
+    render(<App />);
+    const group = await screen.findByRole("group", { name: "Tema" });
+    const choice = (name: string) => within(group).getByRole("button", { name });
+
+    expect(choice("Otomatis").getAttribute("aria-pressed")).toBe("true");
+    expect(lightPage()).toBe(true);
+    fireEvent.click(choice("Malam"));
+    expect(choice("Malam").getAttribute("aria-pressed")).toBe("true");
+    expect(lightPage()).toBe(false);
+    expect(window.localStorage.getItem(THEME_KEY)).toBe("dark");
+    fireEvent.click(choice("Otomatis"));
+    expect(lightPage()).toBe(true);
+    expect(window.localStorage.getItem(THEME_KEY)).toBe("auto");
+  });
+
+  it("works when storage is blocked", async () => {
+    stubDevice(true);
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+      throw new Error("blocked");
+    });
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("blocked");
+    });
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Pakai tema siang" }));
+
+    expect(lightPage()).toBe(true);
+  });
+
+  it("reads only known themes", () => {
+    window.localStorage.setItem(THEME_KEY, "sepia");
+    expect(readTheme()).toBe("auto");
+    window.localStorage.setItem(THEME_KEY, "light");
+    expect(readTheme()).toBe("light");
+  });
+
+  // The script that runs before the first paint and the rule in the app must never disagree.
+  it.each([null, "auto", "light", "dark", "sepia"])(
+    "the head script and the app agree when the stored theme is %s",
+    (stored) => {
+      for (const dark of [true, false]) {
+        const classes = new Set<string>();
+        const run = new Function("localStorage", "matchMedia", "document", themeScript);
+        run(
+          { getItem: () => stored },
+          () => ({ matches: dark }),
+          { documentElement: { classList: { add: (name: string) => classes.add(name) } } },
+        );
+        const theme: Theme = stored === "light" || stored === "dark" ? stored : "auto";
+        expect(classes.has("light"), `${stored}, device dark: ${dark}`).toBe(isLight(theme, dark));
+      }
+    },
+  );
+
+  it("the head script leaves the dark theme when storage or matchMedia is missing", () => {
+    const classes = new Set<string>();
+    const run = new Function("localStorage", "matchMedia", "document", themeScript);
+    run(
+      {
+        getItem: () => {
+          throw new Error("blocked");
+        },
+      },
+      undefined,
+      { documentElement: { classList: { add: (name: string) => classes.add(name) } } },
+    );
+    expect(classes.size).toBe(0);
   });
 });
 

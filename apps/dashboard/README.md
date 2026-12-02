@@ -15,6 +15,14 @@ The styles are plain CSS in `src/style.css`, without a CSS framework, so a layou
 | 1024 px and wider | The sidebar. A button folds it to icons; the choice is kept in this browser (`localStorage` key `ve.sidebar`) and never sent to the API. A folded item shows its name on hover and on keyboard focus |
 | Under 1024 px | A top bar with a menu button. The menu is closed at first, opens as one column, and closes with the button, Escape, or a page change |
 
+## Theme
+
+Three choices: Otomatis (the default, follows the device, also while the page is open), Siang, and Malam. The button left of the account menu switches between light and dark; Otomatis is chosen on the Pengaturan page, as on QuranWeb. The choice is kept in this browser (`localStorage` key `ve.theme`) and never sent to the API.
+
+- The dark theme is the base in `src/style.css`; the light theme is the class `light` on `<html>`, which overrides only the colour tokens at the top of that file. Write a colour as a token, never as a value, so both themes stay in step. Every text colour holds 4.5:1 on its surface and every icon or control edge 3:1, in both.
+- `public/theme.js` sets the class before the first paint, so the page does not flash. It is a separate file because the content security policy refuses inline scripts. A test runs it and `isLight` in `src/ui/theme.ts` on the same cases, so the two cannot drift.
+- The browser bar follows the device (`theme-color` has one value per scheme), not the choice made here.
+
 The header shows the owner's name from authentik, with initials in the avatar. Until the owner signs in again after the update, it shows `VE_OWNER_DISPLAY_NAME`.
 
 | Meaning | Color |
@@ -37,7 +45,7 @@ A color always repeats a word or an icon with a text label.
 | Artifacts | Artifact records and files | none |
 | QC & Approval | The output, QC findings, decisions | Approve or reject per destination, hand off |
 | Audit Log | History | none |
-| Pengaturan | Effective settings, read only | none |
+| Pengaturan | The theme choice, and the effective settings (read only) | Choose the theme |
 
 ## What the data means
 
