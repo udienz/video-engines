@@ -45,6 +45,21 @@ Not yet done: a resumable upload that continues after an interruption, a descrip
 - **Approval:** the adapter only acts on a `publication` row, which the database refuses without a governing approval. It never publishes on its own.
 - **Interface:** one small contract per platform, for example `upload(video, metadata, credential) -> remote ID` and `status(remote ID)`, with a fake implementation for tests.
 
+## Fields: agreed with the owner, not chosen by us
+
+The owner decides which fields an adapter sends. The list is drawn up and agreed before the code (see the rule in `CLAUDE.md`). A field that is not in an agreed table is not sent.
+
+The YouTube table below is **not agreed yet**. It is what #134 built, and it was chosen without asking; it is to be replaced by the owner's answer.
+
+| Field | Sent now | Source now |
+|---|---|---|
+| `snippet.title` | yes, cut to 100 characters | the handoff title, else the workflow name |
+| `snippet.description` | empty | none |
+| `snippet.categoryId` | yes | dashboard setting, default 27 |
+| `status.privacyStatus` | yes | dashboard setting, default `private` |
+| `status.selfDeclaredMadeForKids` | always `false` | fixed in code |
+| tags, languages, `status.publishAt`, license, embeddable, thumbnail | no | none |
+
 ## Before the first real upload
 
 1. In Google Cloud, create a project, enable the YouTube Data API v3, and create an OAuth client of type "web application" with the return address above. While the app is in testing mode, add the Google account as a test user; refresh tokens of an app in testing mode expire after a week (confirm in the console).

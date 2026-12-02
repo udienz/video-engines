@@ -85,6 +85,9 @@ Do not create a parallel editorial catalog or duplicate editorial policies here.
 5. Do not read `docs/archive/` for current guidance, decisions, or status. Open it only when the user explicitly asks about history.
 6. `make docs-check` (`scripts/check_docs.py`) checks links, anchors, orphans, and archive links. It runs in CI and must pass.
 
+## Platform adapters: agree the fields first
+Before writing any platform adapter (YouTube, Instagram, TikTok, and later ones), list every field the platform accepts, say for each whether we send it and where its value comes from, and get the owner's answer in AskUserQuestion. Do this before the code, not after. Choosing a "minimal" set alone and building it forces a second round of work (the YouTube adapter in #134 sent only the title, privacy, and category, and the owner had to ask for the rest). Record the agreed table in `docs/architecture/publishing-adapters.md`; a field not in that table is not sent. Include scheduling, language, tags, license, audience declarations, and thumbnails in the list even when they look optional.
+
 ## Work tracking
 - The roadmap is the GitHub milestones M0-M8 (https://github.com/udienz/video-engines/milestones). Tasks are issues in a milestone with an `area:*` label. Open owner decisions are issues labelled `decision-needed`.
 - A pull request names the issues it closes (`Closes #n`). Open an issue for new work before starting it.
