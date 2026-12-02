@@ -4,6 +4,8 @@ import { initials } from "./format";
 import { useResource, useRoute, type Resource } from "./hooks";
 import { Icon } from "./icons";
 import { Failure } from "./parts";
+import { ThemeToggle } from "./ThemeToggle";
+import { useTheme } from "./theme";
 import { Artifacts } from "./views/Artifacts";
 import { Audit } from "./views/Audit";
 import { Graph } from "./views/Graph";
@@ -221,32 +223,35 @@ function Shell({ owner, signOut }: { owner: string; signOut: () => void }) {
             <span className="dot" aria-hidden="true" />
             {healthText}
           </p>
-          <details
-            className="menu profile"
-            onKeyDown={(e) => e.key === "Escape" && e.currentTarget.removeAttribute("open")}
-          >
-            <summary>
-              <span className="avatar">
-                {initials(owner) ? (
-                  <span aria-hidden="true">{initials(owner)}</span>
-                ) : (
-                  <Icon name="user" size={24} />
-                )}
-              </span>
-              <span>
-                <strong>{owner}</strong>
-                <small>Pemilik</small>
-              </span>
-              <Icon name="chevron" size={16} />
-            </summary>
-            <ul>
-              <li>
-                <button type="button" onClick={signOut}>
-                  Keluar
-                </button>
-              </li>
-            </ul>
-          </details>
+          <div className="account">
+            <ThemeToggle />
+            <details
+              className="menu profile"
+              onKeyDown={(e) => e.key === "Escape" && e.currentTarget.removeAttribute("open")}
+            >
+              <summary>
+                <span className="avatar">
+                  {initials(owner) ? (
+                    <span aria-hidden="true">{initials(owner)}</span>
+                  ) : (
+                    <Icon name="user" size={24} />
+                  )}
+                </span>
+                <span>
+                  <strong>{owner}</strong>
+                  <small>Pemilik</small>
+                </span>
+                <Icon name="chevron" size={16} />
+              </summary>
+              <ul>
+                <li>
+                  <button type="button" onClick={signOut}>
+                    Keluar
+                  </button>
+                </li>
+              </ul>
+            </details>
+          </div>
         </header>
         <main ref={main} tabIndex={-1}>
           <View route={route} summary={summary} />
@@ -276,6 +281,8 @@ function SignIn({ error }: { error?: Error }) {
 }
 
 export function App() {
+  // Keeps the page's theme right while the device changes between light and dark.
+  useTheme();
   const session = useResource(useCallback(() => openSession(), []), false);
   const [signedOut, setSignedOut] = useState(false);
 

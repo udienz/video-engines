@@ -253,7 +253,7 @@ Yang dikerjakan:
 
 - Login pemilik lewat authentik dengan sesi BFF dan API workflow pemilik (#44, #62; PR #91 dan #93).
 - QC: kontrak `qc-report` v1, task `media.qc`, tabel `qc_result`, gerbang approval per artefak dan tujuan, dan publishing handoff. Trigger database menolak handoff tanpa approval yang berlaku (migrasi `0007`).
-- Endpoint operasional pemilik (ringkasan, job, task, worker, artefak, audit, review, pengaturan), heartbeat scheduler (migrasi `0008`), dan dashboard berbahasa Indonesia mengikuti desain referensi. Navigasinya mengikuti lebar layar (sidebar yang bisa diciutkan di 1024 px ke atas, tombol menu di bawahnya), dan nama pemilik diambil dari authentik (migrasi `0009`).
+- Endpoint operasional pemilik (ringkasan, job, task, worker, artefak, audit, review, pengaturan), heartbeat scheduler (migrasi `0008`), dan dashboard berbahasa Indonesia mengikuti desain referensi. Navigasinya mengikuti lebar layar (sidebar yang bisa diciutkan di 1024 px ke atas, tombol menu di bawahnya), dan nama pemilik diambil dari authentik (migrasi `0009`). Tema otomatis, siang, dan malam dipilih lewat tombol di samping menu akun dan halaman Pengaturan.
 
 Bukti lokal (2026-12-02, VM pengembangan): tes gerbang approval, API pemilik, dan adaptor QC lolos terhadap PostgreSQL 19, Redis 8.4, dan FFmpeg 7.1; `make dashboard-check` lolos dengan 11 tes. Tampilan diperiksa dengan Chromium headless pada 1536x960 dan 390 px memakai API tiruan.
 

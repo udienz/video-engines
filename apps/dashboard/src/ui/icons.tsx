@@ -22,6 +22,8 @@ const PATHS: Record<string, string> = {
   arrow: "M4 12h16m-6-6 6 6-6 6",
   dots: "M12 5h.01M12 12h.01M12 19h.01",
   chevron: "m6 9 6 6 6-6",
+  sun: "M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm0-13v2m0 14v2M3 12h2m14 0h2M5.6 5.6 7 7m10 10 1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4",
+  moon: "M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5Z",
   menu: "M4 6h16M4 12h16M4 18h16",
   close: "M6 6l12 12M18 6 6 18",
   collapse: "m15 6-6 6 6 6",
