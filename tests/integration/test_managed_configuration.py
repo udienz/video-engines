@@ -284,7 +284,12 @@ def test_an_approval_needs_an_enabled_destination_with_a_credential(engine: Engi
     assert approve()
 
 
-def _intake(engine: Engine, instance: Any, package: dict[str, Any]) -> None:
+def _intake(
+    engine: Engine,
+    instance: Any,
+    package: dict[str, Any],
+    assets: list[dict[str, Any]] | None = None,
+) -> None:
     """Make an instance look like an intake: a package record carrying ``package``."""
     package = {"id": "PH-X-001", "package_revision": "1.0", "title": "t", **package}
     with engine.begin() as conn:
@@ -297,9 +302,15 @@ def _intake(engine: Engine, instance: Any, package: dict[str, Any]) -> None:
                 "INSERT INTO intake_record (package_id, package_revision, content_sha256, package, "
                 "decision_record, decision_id, assets, warnings, submitter_credential_id, "
                 "workflow_instance_id) VALUES ('PH-X-001', '1.0', :h, CAST(:p AS jsonb), "
-                "'{}'::jsonb, 'DEC-X', '[]'::jsonb, '[]'::jsonb, :c, :i)"
+                "'{}'::jsonb, 'DEC-X', CAST(:a AS jsonb), '[]'::jsonb, :c, :i)"
             ),
-            {"h": "a" * 64, "p": json.dumps(package), "c": credential_id, "i": instance},
+            {
+                "h": "a" * 64,
+                "p": json.dumps(package),
+                "a": json.dumps(assets or []),
+                "c": credential_id,
+                "i": instance,
+            },
         )
 
 

@@ -1,0 +1,87 @@
+"""Where each published field comes from, and what is refused."""
+
+from __future__ import annotations
+
+from typing import Any
+
+import pytest
+
+from ve_orchestrator import publish_metadata as pm
+from ve_orchestrator.errors import UnprocessableError
+
+PACKAGE = {
+    "title": "ignored here",
+    "description": "from editorial",
+    "tags": ["a", "b"],
+    "language": "id",
+    "license": "standard",
+    "embeddable": True,
+}
+DEFAULTS = {"license": "creative_commons", "embeddable": False, "made_for_kids": False}
+
+
+def test_the_owners_edit_beats_the_handoff_which_beats_the_destination() -> None:
+    found = pm.resolve({"description": "edited", "embeddable": False}, PACKAGE, DEFAULTS)
+    assert found.description == "edited"  # the owner
+    assert found.embeddable is False  # the owner, although the handoff says True
+    assert found.license == "standard"  # the handoff, although the destination says otherwise
+    assert found.tags == ("a", "b") and found.language == "id"
+
+
+def test_a_field_the_handoff_leaves_empty_takes_the_destinations_default() -> None:
+    found = pm.resolve({}, {"description": "d"}, DEFAULTS)
+    assert (found.license, found.embeddable, found.made_for_kids) == (
+        "creative_commons",
+        False,
+        False,
+    )
+
+
+def test_a_field_with_no_value_anywhere_is_not_sent() -> None:
+    found = pm.resolve(None, None, None)
+    assert found == pm.Metadata()
+    assert all(getattr(found, name) is None for name in found.__dataclass_fields__)
+
+
+def test_a_false_value_is_a_value_not_a_gap() -> None:
+    found = pm.resolve({}, {"embeddable": False}, {"embeddable": True})
+    assert found.embeddable is False
+
+
+def test_made_for_kids_comes_only_from_the_destination() -> None:
+    found = pm.resolve({}, {"made_for_kids": True}, {})
+    assert found.made_for_kids is None
+    with pytest.raises(UnprocessableError):
+        pm.check_overrides({"made_for_kids": True})
+
+
+@pytest.mark.parametrize(
+    "values",
+    [
+        {"unknown": 1},
+        {"description": 5},
+        {"description": "x" * (pm.MAX_TEXT + 1)},
+        {"tags": "a,b"},
+        {"tags": ["a", "a"]},
+        {"tags": [""]},
+        {"tags": ["x"] * 2},
+        {"license": "mit"},
+        {"embeddable": "yes"},
+        {"public_stats_viewable": 1},
+    ],
+)
+def test_wrong_values_are_refused_with_the_field_named(values: dict[str, Any]) -> None:
+    with pytest.raises(UnprocessableError) as caught:
+        pm.check_overrides(values)
+    assert caught.value.code == "metadata.invalid"
+    assert caught.value.details["field"] in values
+
+
+def test_defaults_accept_only_the_fields_that_have_one() -> None:
+    assert pm.check_defaults({"license": "standard", "made_for_kids": True}) == {
+        "license": "standard",
+        "made_for_kids": True,
+    }
+    for name in ("description", "tags", "language"):
+        with pytest.raises(UnprocessableError):
+            pm.check_defaults({name: "x"})

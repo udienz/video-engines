@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import json
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -12,9 +13,10 @@ from urllib.parse import parse_qs, urlsplit
 
 import httpx
 import pytest
+from execsupport import promoted_artifact
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine, text
-from test_managed_configuration import KEY, OWNER, SECRET, add
+from test_managed_configuration import KEY, OWNER, SECRET, _intake, add
 from test_owner_api import _settings
 from test_publication_gate import report, running_check
 
@@ -36,9 +38,10 @@ VAULT = Vault(KEY)
 class FakeStore:
     def __init__(self, path: Path) -> None:
         self.path = path
+        self.images: dict[str, Path] = {}
 
     def readable_path(self, key: str) -> Path:
-        return self.path
+        return self.images.get(key, self.path)
 
 
 class FakeAdapter:
@@ -46,9 +49,21 @@ class FakeAdapter:
 
     platform = "youtube"
 
-    def __init__(self, *outcomes: Remote | UploadError | Exception) -> None:
+    def __init__(
+        self,
+        *outcomes: Remote | UploadError | Exception,
+        thumbnails: tuple[UploadError | None, ...] = (),
+    ) -> None:
         self.outcomes = list(outcomes)
+        self.thumbnail_outcomes = list(thumbnails)
         self.calls: list[tuple[Video, Options, Secrets]] = []
+        self.thumbnail_calls: list[tuple[str, Path, str]] = []
+
+    def set_thumbnail(self, remote_id: str, path: Path, media_type: str, secrets: Secrets) -> None:
+        self.thumbnail_calls.append((remote_id, path, media_type))
+        outcome = self.thumbnail_outcomes.pop(0) if self.thumbnail_outcomes else None
+        if outcome is not None:
+            raise outcome
 
     def upload(self, video: Video, options: Options, secrets: Secrets) -> Remote:
         self.calls.append((video, options, secrets))
@@ -65,13 +80,36 @@ def store(tmp_path: Path) -> FakeStore:
     return FakeStore(path)
 
 
-def handoff(engine: Engine, destination: str = "youtube-science", platform: str = "youtube") -> Any:
-    """An approved and handed-off output, the destination enabled with a credential on file."""
+def instance_of(engine: Engine, production: Any) -> Any:
+    with engine.connect() as conn:
+        return conn.execute(
+            text(
+                "SELECT t.workflow_instance_id FROM artifact a "
+                "JOIN task_attempt s ON s.id = a.produced_by_attempt_id "
+                "JOIN task_instance t ON t.id = s.task_id WHERE a.id = :a"
+            ),
+            {"a": production.video},
+        ).scalar_one()
+
+
+def approved(
+    engine: Engine,
+    destination: str = "youtube-science",
+    platform: str = "youtube",
+    *,
+    package: dict[str, Any] | None = None,
+    assets: list[dict[str, Any]] | None = None,
+    defaults: dict[str, Any] | None = None,
+    hand_off: bool = True,
+) -> Any:
+    """An approved output, handed off unless told not to. The destination is ready."""
     production = running_check(engine)
     production.complete(report(production.video))
+    if package is not None or assets is not None:
+        _intake(engine, instance_of(engine, production), package or {}, assets)
     add(engine, destination, platform=platform)
     with engine.begin() as conn:
-        destinations.change(conn, destination, actor=OWNER, enabled=True)
+        destinations.change(conn, destination, actor=OWNER, enabled=True, defaults=defaults or None)
         credentials.store(conn, VAULT, f"destination:{destination}", SECRET, actor=OWNER)
         credentials.store(conn, VAULT, publishing.YOUTUBE_CLIENT_ID, "client-1", actor=OWNER)
         credentials.store(conn, VAULT, publishing.YOUTUBE_CLIENT_SECRET, "secret-1", actor=OWNER)
@@ -82,11 +120,17 @@ def handoff(engine: Engine, destination: str = "youtube-science", platform: str 
             decision="APPROVED",
             actor=OWNER,
         )
-        done = publication.hand_off(
-            conn, artifact_id=production.video, destination=destination, actor=OWNER
-        )
-    production.publication_id = done.publication_id
+        if hand_off:
+            done = publication.hand_off(
+                conn, artifact_id=production.video, destination=destination, actor=OWNER
+            )
+            production.publication_id = done.publication_id
     return production
+
+
+def handoff(engine: Engine, destination: str = "youtube-science", platform: str = "youtube") -> Any:
+    """An approved and handed-off output, the destination enabled with a credential on file."""
+    return approved(engine, destination, platform)
 
 
 def attempt(engine: Engine) -> Any:
@@ -523,3 +567,325 @@ def test_the_settings_for_a_video_are_listed_and_checked(api: TestClient) -> Non
         headers=WRITE,
     )
     assert good.status_code == 204
+
+
+# --- the fields agreed with the owner (issue #136) -------------------------------------------
+
+PACKAGE = {
+    "brand_id": "science",
+    "description": "From the handoff",
+    "tags": ["fractal"],
+    "language": "id",
+    "license": "standard",
+}
+
+
+def sent_to_adapter(engine: Engine, store: FakeStore, production: Any = None) -> Video:
+    adapter = FakeAdapter(Remote("v", "https://y/v"))
+    run(engine, adapter, store)
+    return adapter.calls[0][0]
+
+
+def plan(
+    engine: Engine, production: Any, overrides: dict[str, Any], publish_at: Any = None
+) -> None:
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO publication_plan (publication_id, overrides, publish_at, created_by) "
+                "VALUES (:p, CAST(:o AS jsonb), :t, 'owner-sub')"
+            ),
+            {"p": production.publication_id, "o": json.dumps(overrides), "t": publish_at},
+        )
+
+
+def test_the_adapter_gets_the_handoffs_values_then_the_owners_edits_then_the_defaults(
+    engine: Engine, store: FakeStore
+) -> None:
+    production = approved(
+        engine,
+        package=PACKAGE,
+        defaults={"license": "creative_commons", "embeddable": True, "made_for_kids": False},
+        hand_off=False,
+    )
+    with engine.begin() as conn:
+        done = publication.hand_off(
+            conn, artifact_id=production.video, destination="youtube-science", actor=OWNER
+        )
+    production.publication_id = done.publication_id
+    plan(engine, production, {"description": "Edited by the owner", "embeddable": False})
+    metadata = sent_to_adapter(engine, store).metadata
+    assert metadata.description == "Edited by the owner"  # the owner
+    assert metadata.tags == ("fractal",) and metadata.language == "id"  # the handoff
+    assert metadata.license == "standard"  # the handoff beats the destination's default
+    assert metadata.embeddable is False  # the owner beats the destination's default
+    assert metadata.made_for_kids is False  # only the destination has it
+    assert metadata.public_stats_viewable is None  # nowhere: not sent
+
+
+def test_a_production_without_a_package_sends_only_the_destinations_defaults(
+    engine: Engine, store: FakeStore
+) -> None:
+    approved(engine, defaults={"made_for_kids": True})
+    assert sent_to_adapter(engine, store).metadata.made_for_kids is True
+
+
+def test_a_scheduled_handoff_reaches_the_adapter_with_its_time(
+    engine: Engine, store: FakeStore
+) -> None:
+    production = approved(engine, hand_off=True)
+    plan(engine, production, {}, NOW + timedelta(days=2))
+    assert sent_to_adapter(engine, store).publish_at == NOW + timedelta(days=2)
+
+
+def test_a_time_that_has_passed_by_the_upload_fails_instead_of_publishing_now(
+    engine: Engine, store: FakeStore
+) -> None:
+    production = approved(engine)
+    plan(engine, production, {}, NOW - timedelta(minutes=1))
+    adapter = FakeAdapter()
+    run(engine, adapter, store)
+    assert attempt(engine).error_code == "publish.schedule_passed"
+    assert adapter.calls == []
+
+
+def test_a_retry_can_bring_a_new_time_and_then_the_upload_goes_ahead(
+    engine: Engine, store: FakeStore
+) -> None:
+    production = approved(engine)
+    plan(engine, production, {}, NOW - timedelta(minutes=1))
+    run(engine, FakeAdapter(), store)
+    later = datetime.now(UTC) + timedelta(days=1)
+    with engine.begin() as conn:
+        publishing.retry(
+            conn, production.publication_id, actor=OWNER, reason="new time", publish_at=later
+        )
+    with engine.connect() as conn:
+        stored = conn.execute(text("SELECT publish_at FROM publication_plan")).scalar_one()
+    assert stored == later
+    adapter = FakeAdapter(Remote("v", "https://y/v"))
+    assert run(engine, adapter, store, datetime.now(UTC) + timedelta(seconds=5)) == 1
+    assert attempt(engine).state == "PUBLISHED"
+
+
+def test_the_schedule_is_checked(engine: Engine) -> None:
+    for bad, code in (
+        (datetime.now() + timedelta(days=1), "schedule.no_zone"),
+        (datetime.now(UTC) + timedelta(minutes=5), "schedule.too_soon"),
+        (datetime.now(UTC) - timedelta(days=1), "schedule.too_soon"),
+    ):
+        with pytest.raises(Exception) as caught:
+            publishing.check_schedule(bad)
+        assert caught.value.code == code  # type: ignore[attr-defined]
+    ok = datetime.now(UTC) + timedelta(hours=1)
+    assert publishing.check_schedule(ok) == ok
+
+
+def thumbnail_setup(engine: Engine, store: FakeStore, tmp_path: Path) -> Any:
+    image = tmp_path / "thumb.png"
+    image.write_bytes(b"png")
+    artifact_id = promoted_artifact(engine, "media.image")
+    with engine.begin() as conn:
+        key = conn.execute(
+            text("SELECT object_key FROM artifact WHERE id = :a"), {"a": artifact_id}
+        ).scalar_one()
+        conn.execute(
+            text("UPDATE artifact SET media_type = 'image/png' WHERE id = :a"), {"a": artifact_id}
+        )
+    store.images[key] = image
+    return approved(
+        engine,
+        package=PACKAGE,
+        assets=[{"asset_id": "THUMB", "artifact_id": str(artifact_id), "role": "thumbnail"}],
+    )
+
+
+def test_a_thumbnail_asset_is_set_after_the_upload(
+    engine: Engine, store: FakeStore, tmp_path: Path
+) -> None:
+    thumbnail_setup(engine, store, tmp_path)
+    adapter = FakeAdapter(Remote("vid1", "https://y/vid1"))
+    run(engine, adapter, store)
+    assert attempt(engine).thumbnail_state in ("SET", "PENDING")
+    assert [(c[0], c[2]) for c in adapter.thumbnail_calls] == [("vid1", "image/png")]
+    assert attempt(engine).thumbnail_state == "SET"
+    assert run(engine, adapter, store) == 0 and len(adapter.thumbnail_calls) == 1
+
+
+def test_a_thumbnail_that_is_not_ready_is_tried_again_and_the_video_stays_published(
+    engine: Engine, store: FakeStore, tmp_path: Path
+) -> None:
+    thumbnail_setup(engine, store, tmp_path)
+    adapter = FakeAdapter(
+        Remote("vid1", "https://y/vid1"),
+        thumbnails=(UploadError("publish.thumbnail_not_ready", retry=True), None),
+    )
+    run(engine, adapter, store)
+    row = attempt(engine)
+    assert (row.state, row.thumbnail_state, row.thumbnail_error) == (
+        "PUBLISHED",
+        "PENDING",
+        "publish.thumbnail_not_ready",
+    )
+    assert run(engine, adapter, store, NOW + timedelta(seconds=30)) == 0  # too early
+    run(engine, adapter, store, NOW + timedelta(minutes=5))
+    row = attempt(engine)
+    assert (row.thumbnail_state, row.thumbnail_error, row.thumbnail_attempts) == ("SET", None, 2)
+
+
+def test_a_thumbnail_that_fails_for_good_is_reported_but_never_unpublishes_the_video(
+    engine: Engine, store: FakeStore, tmp_path: Path
+) -> None:
+    thumbnail_setup(engine, store, tmp_path)
+    adapter = FakeAdapter(
+        Remote("vid1", "https://y/vid1"),
+        thumbnails=(UploadError("publish.thumbnail_forbidden"),),
+    )
+    run(engine, adapter, store)
+    row = attempt(engine)
+    assert (row.state, row.thumbnail_state, row.thumbnail_error) == (
+        "PUBLISHED",
+        "FAILED",
+        "publish.thumbnail_forbidden",
+    )
+    with engine.connect() as conn:
+        (note,) = conn.execute(text("SELECT payload FROM notification")).all()
+    assert note.payload["error_code"] == "publish.thumbnail_forbidden"
+
+
+def test_a_handoff_without_a_thumbnail_has_no_thumbnail_step(
+    engine: Engine, store: FakeStore
+) -> None:
+    approved(engine, package=PACKAGE)
+    adapter = FakeAdapter(Remote("v", "https://y/v"))
+    run(engine, adapter, store)
+    assert attempt(engine).thumbnail_state is None and adapter.thumbnail_calls == []
+
+
+# --- the owner API for these fields ----------------------------------------------------------
+
+
+def hand_off_body(production: Any, **extra: Any) -> dict[str, Any]:
+    return {"artifact_id": str(production.video), "destination": "youtube-science", **extra}
+
+
+def owned(engine: Engine) -> None:
+    with engine.begin() as conn:
+        conn.exec_driver_sql("UPDATE workflow_definition SET owner_subject = 'owner-sub'")
+
+
+def test_the_handoff_carries_the_owners_edits_and_a_schedule(
+    api: TestClient, engine: Engine
+) -> None:
+    production = approved(engine, package=PACKAGE, hand_off=False)
+    owned(engine)
+    when = datetime.now(UTC) + timedelta(days=1)
+    reply = api.post(
+        "/v1/owner/publications",
+        json=hand_off_body(
+            production,
+            overrides={"description": "Edited", "tags": ["a", "b"], "embeddable": False},
+            publish_at=when.isoformat(),
+        ),
+        headers=WRITE,
+    )
+    assert reply.status_code == 201, reply.text
+    with engine.connect() as conn:
+        row = conn.execute(text("SELECT overrides, publish_at FROM publication_plan")).one()
+    assert row.overrides == {"description": "Edited", "tags": ["a", "b"], "embeddable": False}
+    assert abs((row.publish_at - when).total_seconds()) < 1
+    (review,) = api.get("/v1/owner/reviews", headers=REMOTE).json()["items"]
+    assert review["publish_metadata"]["description"] == "From the handoff"
+    assert review["has_thumbnail"] is False
+    assert review["publications"][0]["publish_at"] is not None
+
+
+@pytest.mark.parametrize(
+    ("extra", "code"),
+    [
+        ({"publish_at": "2020-01-01T00:00:00Z"}, "schedule.too_soon"),
+        ({"overrides": {"license": "mit"}}, "request.invalid"),  # refused by the request model
+        ({"overrides": {"tags": ["a", "a"]}}, "metadata.invalid"),
+    ],
+)
+def test_a_refused_plan_undoes_the_whole_handoff(
+    api: TestClient, engine: Engine, extra: dict[str, Any], code: str
+) -> None:
+    production = approved(engine, package=PACKAGE, hand_off=False)
+    owned(engine)
+    reply = api.post(
+        "/v1/owner/publications", json=hand_off_body(production, **extra), headers=WRITE
+    )
+    assert reply.status_code == 422 and reply.json()["error"]["code"] == code
+    with engine.connect() as conn:
+        assert conn.execute(text("SELECT count(*) FROM publication")).scalar_one() == 0
+
+
+def test_a_time_without_a_zone_or_an_unknown_field_is_refused(
+    api: TestClient, engine: Engine
+) -> None:
+    production = approved(engine, package=PACKAGE, hand_off=False)
+    owned(engine)
+    naive = (datetime.now(UTC) + timedelta(days=1)).replace(tzinfo=None).isoformat()
+    assert (
+        api.post(
+            "/v1/owner/publications",
+            json=hand_off_body(production, publish_at=naive),
+            headers=WRITE,
+        ).status_code
+        == 422
+    )
+    assert (
+        api.post(
+            "/v1/owner/publications",
+            json=hand_off_body(production, overrides={"made_for_kids": True}),
+            headers=WRITE,
+        ).status_code
+        == 422
+    )
+
+
+def test_destination_defaults_are_edited_validated_and_removed(
+    api: TestClient, engine: Engine
+) -> None:
+    add(engine, "youtube-science")
+    patch = lambda body: api.patch(  # noqa: E731
+        "/v1/owner/destinations/youtube-science", json=body, headers=WRITE
+    )
+    done = patch({"defaults": {"license": "creative_commons", "made_for_kids": False}})
+    assert done.json()["defaults"] == {"license": "creative_commons", "made_for_kids": False}
+    assert patch({"defaults": {"embeddable": True}}).json()["defaults"] == {
+        "license": "creative_commons",
+        "made_for_kids": False,
+        "embeddable": True,
+    }
+    removed = patch({"defaults": {"license": None}})
+    assert removed.json()["defaults"] == {"made_for_kids": False, "embeddable": True}
+    assert patch({"defaults": {"tags": ["x"]}}).status_code == 422
+    assert patch({"defaults": {"license": "mit"}}).status_code == 422
+    assert api.get("/v1/owner/destinations", headers=REMOTE).json()[0]["defaults"] == {
+        "made_for_kids": False,
+        "embeddable": True,
+    }
+
+
+def test_a_retry_with_a_new_time_goes_through_the_api(
+    api: TestClient, engine: Engine, store: FakeStore
+) -> None:
+    production = approved(engine)
+    owned(engine)
+    plan(engine, production, {}, NOW - timedelta(minutes=1))
+    run(engine, FakeAdapter(), store)
+    later = (datetime.now(UTC) + timedelta(days=1)).isoformat()
+    ok = api.post(
+        f"/v1/owner/publications/{production.publication_id}/retry",
+        json={"reason": "new time", "publish_at": later},
+        headers=WRITE,
+    )
+    assert ok.status_code == 204
+    soon = api.post(
+        f"/v1/owner/publications/{production.publication_id}/retry",
+        json={"reason": "again", "publish_at": "2020-01-01T00:00:00Z"},
+        headers=WRITE,
+    )
+    assert soon.status_code in (409, 422)

@@ -52,6 +52,46 @@
       "type": "string",
       "pattern": "^TRT-"
     },
+    "description": {
+      "type": "string",
+      "description": "Deskripsi video untuk platform. Opsional. Pemilik boleh menyuntingnya di Video Engines sebelum handoff ke publikasi."
+    },
+    "tags": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "uniqueItems": true,
+      "description": "Tag atau kata kunci video. Opsional."
+    },
+    "language": {
+      "type": "string",
+      "description": "Bahasa judul dan deskripsi sebagai kode bahasa BCP 47, misalnya id atau id-ID. Opsional."
+    },
+    "audio_language": {
+      "type": "string",
+      "description": "Bahasa audio video sebagai kode bahasa BCP 47. Opsional; tanpa field ini, platform tidak diberi tahu bahasa audio."
+    },
+    "license": {
+      "enum": [
+        "standard",
+        "creative_commons"
+      ],
+      "description": "Lisensi video: lisensi standar platform atau Creative Commons. Opsional; tanpa field ini, Video Engines memakai default tujuan publikasinya."
+    },
+    "embeddable": {
+      "type": "boolean",
+      "description": "Apakah video boleh ditanam di situs lain. Opsional; tanpa field ini, Video Engines memakai default tujuan publikasinya."
+    },
+    "public_stats_viewable": {
+      "type": "boolean",
+      "description": "Apakah statistik tambahan video terlihat publik. Opsional; tanpa field ini, Video Engines memakai default tujuan publikasinya."
+    },
+    "contains_synthetic_media": {
+      "type": "boolean",
+      "description": "Apakah video memuat media buatan atau hasil AI yang tampak nyata. Pernyataan tentang isi video; opsional, tanpa field ini Video Engines memakai default tujuan publikasinya."
+    },
     "target_platforms": {
       "type": "array",
       "items": {

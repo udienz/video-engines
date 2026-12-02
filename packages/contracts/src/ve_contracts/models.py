@@ -175,9 +175,9 @@ class EditorialDecision(EditorialDocument):
 TargetPlatform = Literal["youtube", "instagram", "tiktok"]
 
 
-def _unique(values: list[TargetPlatform]) -> list[TargetPlatform]:
+def _unique[T](values: list[T]) -> list[T]:
     if len(set(values)) != len(values):
-        raise ValueError("target_platforms must not repeat a platform")
+        raise ValueError("a list in the handoff must not repeat an entry")
     return values
 
 
@@ -195,6 +195,16 @@ class EditorialHandoff(EditorialDocument):
     treatment_id: Annotated[str, Field(pattern=r"^TRT-")] | None = None
     brand_id: Annotated[str, Field(pattern=r"^[a-z][a-z0-9_-]{0,62}$")] | None = None
     target_platforms: Annotated[list[TargetPlatform], AfterValidator(_unique)] | None = None
+    description: str | None = None
+    tags: Annotated[list[Annotated[str, Field(min_length=1)]], AfterValidator(_unique)] | None = (
+        None
+    )
+    language: str | None = None
+    audio_language: str | None = None
+    license: Literal["standard", "creative_commons"] | None = None
+    embeddable: bool | None = None
+    public_stats_viewable: bool | None = None
+    contains_synthetic_media: bool | None = None
     assets: Annotated[list[EditorialAsset], Field(max_length=200)]
     decision: EditorialDecision
 

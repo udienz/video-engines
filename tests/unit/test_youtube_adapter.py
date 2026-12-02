@@ -13,6 +13,7 @@ from urllib.parse import parse_qs
 import httpx
 import pytest
 
+from ve_orchestrator.publish_metadata import Metadata
 from ve_orchestrator.publishing import (
     GOOGLE_TOKEN_URL,
     YOUTUBE_UPLOAD_URL,
@@ -33,7 +34,7 @@ BYTES = b"not really a video" * 100
 def video(tmp_path: Path) -> Video:
     path = tmp_path / "video.mp4"
     path.write_bytes(BYTES)
-    return Video(path, "A title")
+    return Video(path, "A title", Metadata())
 
 
 def adapter(handler: Callable[[httpx.Request], httpx.Response]) -> YouTubeAdapter:
@@ -119,7 +120,7 @@ def test_a_long_title_is_cut_to_what_youtube_allows(tmp_path: Path) -> None:
         return started()
 
     handler = route(token=token_ok(), start=start, send=httpx.Response(200, json={"id": "v"}))
-    adapter(handler).upload(Video(path, "t" * 300), OPTIONS, SECRETS)
+    adapter(handler).upload(Video(path, "t" * 300, Metadata()), OPTIONS, SECRETS)
     assert '"title":"' + "t" * 100 + '"' in sent[0].replace(" ", "")
 
 
@@ -217,3 +218,132 @@ def test_a_connection_lost_before_the_video_leaves_can_be_retried(video: Video) 
     assert code_of(route(token=broken), video).retry is True
     error = code_of(route(token=token_ok(), start=broken), video)
     assert (error.code, error.retry) == ("publish.network", True)
+
+
+# --- the fields the owner agreed to (issue #136) --------------------------------------------
+
+
+def sent_resource(video: Video, options: Options = OPTIONS) -> dict:
+    import json
+
+    sent: list[dict] = []
+
+    def start(request: httpx.Request) -> httpx.Response:
+        sent.append(json.loads(request.read()))
+        return started()
+
+    handler = route(token=token_ok(), start=start, send=httpx.Response(200, json={"id": "v"}))
+    adapter(handler).upload(video, options, SECRETS)
+    return sent[0]
+
+
+def test_a_video_with_no_metadata_sends_only_the_title_category_and_privacy(video: Video) -> None:
+    body = sent_resource(video)
+    assert body == {
+        "snippet": {"title": "A title", "categoryId": "27"},
+        "status": {"privacyStatus": "private"},
+    }
+
+
+def test_every_agreed_field_is_sent_under_its_youtube_name(tmp_path: Path) -> None:
+    path = tmp_path / "v.mp4"
+    path.write_bytes(b"x")
+    metadata = Metadata(
+        description="About fractals",
+        tags=("fractal", "math"),
+        language="id",
+        audio_language="id-ID",
+        license="creative_commons",
+        embeddable=True,
+        public_stats_viewable=False,
+        contains_synthetic_media=True,
+        made_for_kids=False,
+    )
+    body = sent_resource(Video(path, "T", metadata), Options("unlisted", "22"))
+    assert body["snippet"] == {
+        "title": "T",
+        "categoryId": "22",
+        "description": "About fractals",
+        "tags": ["fractal", "math"],
+        "defaultLanguage": "id",
+        "defaultAudioLanguage": "id-ID",
+    }
+    assert body["status"] == {
+        "privacyStatus": "unlisted",
+        "license": "creativeCommon",
+        "embeddable": True,
+        "publicStatsViewable": False,
+        "containsSyntheticMedia": True,
+        "selfDeclaredMadeForKids": False,
+    }
+
+
+def test_the_standard_license_is_youtubes_own(tmp_path: Path) -> None:
+    path = tmp_path / "v.mp4"
+    path.write_bytes(b"x")
+    body = sent_resource(Video(path, "T", Metadata(license="standard")))
+    assert body["status"]["license"] == "youtube"
+
+
+def test_a_scheduled_video_is_private_until_youtube_publishes_it(tmp_path: Path) -> None:
+    from datetime import UTC, datetime, timedelta, timezone
+
+    path = tmp_path / "v.mp4"
+    path.write_bytes(b"x")
+    wib = timezone(timedelta(hours=7))
+    when = datetime(2026, 12, 5, 19, 30, tzinfo=wib)
+    body = sent_resource(Video(path, "T", Metadata(), when), Options("public", "27"))
+    assert (
+        body["status"]["privacyStatus"] == "private"
+    )  # the setting says public; the schedule wins
+    assert body["status"]["publishAt"] == "2026-12-05T12:30:00Z"
+    assert when.astimezone(UTC).hour == 12
+
+
+def thumbnail_handler(answer: httpx.Response, seen: list[httpx.Request]) -> Callable:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if str(request.url) == GOOGLE_TOKEN_URL:
+            return token_ok()
+        seen.append(request)
+        return answer
+
+    return handler
+
+
+def test_a_thumbnail_is_sent_to_the_thumbnail_endpoint(tmp_path: Path) -> None:
+    image = tmp_path / "t.png"
+    image.write_bytes(b"png-bytes")
+    seen: list[httpx.Request] = []
+    adapter(thumbnail_handler(httpx.Response(200, json={}), seen)).set_thumbnail(
+        "vid9", image, "image/png", SECRETS
+    )
+    (request,) = seen
+    assert request.url.path == "/upload/youtube/v3/thumbnails/set"
+    assert request.url.params["videoId"] == "vid9"
+    assert request.headers["content-type"] == "image/png"
+    assert request.headers["authorization"] == "Bearer access-1"
+    assert request.read() == b"png-bytes"
+
+
+@pytest.mark.parametrize(
+    ("status", "code", "retry", "rejects"),
+    [
+        (401, "credential.rejected", False, True),
+        (403, "publish.thumbnail_forbidden", False, False),
+        (404, "publish.thumbnail_not_ready", True, False),
+        (400, "publish.thumbnail_not_ready", True, False),
+        (503, "publish.thumbnail_not_ready", True, False),
+        (413, "publish.thumbnail_refused", False, False),
+    ],
+)
+def test_each_answer_to_the_thumbnail_request_has_one_code(
+    tmp_path: Path, status: int, code: str, retry: bool, rejects: bool
+) -> None:
+    image = tmp_path / "t.png"
+    image.write_bytes(b"x")
+    with pytest.raises(UploadError) as caught:
+        adapter(thumbnail_handler(httpx.Response(status), [])).set_thumbnail(
+            "v", image, "image/png", SECRETS
+        )
+    error = caught.value
+    assert (error.code, error.retry, error.rejects_credential) == (code, retry, rejects)

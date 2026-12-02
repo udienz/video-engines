@@ -27,13 +27,15 @@ Things that disagree or are unclear, to settle before building:
 An approved handoff to a YouTube destination is uploaded by a loop in the Orchestrator, every 10 seconds. It is inert until the owner has entered the Google OAuth client and connected the destination.
 
 - **Connection.** Pengaturan, "Kredensial layanan": enter the Google OAuth client ID and secret. Then press "Sambungkan" on a YouTube destination. The browser goes to Google, the owner picks the channel, and the refresh token goes straight into the vault as the destination's credential. The flow uses a state value and PKCE, is single use, and expires after 10 minutes. It must start from the public address, because Google accepts only a public return address (`<public origin>/api/v1/owner/oauth/callback`); register that address in the Google Cloud console. Scope: `youtube.upload`.
-- **Upload.** Refresh the access token, start a resumable session with the title (cut to 100 characters), the privacy, and the category, then send the bytes in one request. The privacy defaults to `private` and the category to 27 (Education); both are set in Pengaturan, group "Publikasi". Description and tags are not in the handoff yet, so the description is empty.
+- **Upload.** Refresh the access token, start a resumable session with the fields in the table below, then send the bytes in one request. The privacy defaults to `private` and the category to 27 (Education); both are set in Pengaturan, group "Publikasi".
+- **Schedule.** The owner may pick a time per video on the handoff screen. The video is uploaded as private with `status.publishAt`, and YouTube publishes it at that time. If the time has passed when the upload starts, the upload fails with `publish.schedule_passed` instead of publishing early; a retry can bring a new time.
+- **Thumbnail.** After a successful upload, a handoff that has a `thumbnail` asset gets its thumbnail set in a second step. A refusal soon after the upload (the video is still processing) is tried again after 2 minutes, doubling, up to 5 tries. A thumbnail that fails for good is reported, and the video stays published.
 - **State.** One `publication_attempt` row per handoff: `UPLOADING`, `RETRY_WAIT`, `PUBLISHED`, or `FAILED`, with the YouTube video ID and link, or a stable error code. Every change is audited. The review screen shows it.
 - **Retries.** A failure before the video leaves (network, platform error, quota) waits 1 minute, doubling to at most 1 hour, for up to 5 tries. A failure while the bytes are on the way (`publish.upload_interrupted`) is never retried by itself: YouTube may have kept the video, and a second upload would publish it twice. The owner checks the channel, then presses "Ulangi upload" with a reason. An upload that never reported back for 6 hours is taken as lost the same way. The wait, the limit, and the 6 hours are defaults, not confirmed by measurement.
 - **A refused credential** (`credential.rejected`) marks the destination "Kredensial ditolak platform" until a new value is stored, and no approval is accepted for it meanwhile.
 - **Failure notification.** A final failure writes a notification (`publication.failed`) to the same senders as a HOLD.
 
-Not yet done: a resumable upload that continues after an interruption, a description and tags, YouTube Shorts-specific metadata, and a check against the real API. Before the first real upload, do one test with a private video and read the channel afterwards.
+Not yet done: a resumable upload that continues after an interruption, YouTube Shorts-specific metadata, and a check against the real API. Before the first real upload, do one test with a private video and read the channel afterwards.
 
 ## How an adapter fits
 
@@ -49,22 +51,34 @@ Not yet done: a resumable upload that continues after an interruption, a descrip
 
 The owner decides which fields an adapter sends. The list is drawn up and agreed before the code (see the rule in `CLAUDE.md`). A field that is not in an agreed table is not sent.
 
-The YouTube table below is **not agreed yet**. It is what #134 built, and it was chosen without asking; it is to be replaced by the owner's answer.
+**YouTube, agreed on 2026-12-02** (issue #136). The first version (#134) sent only the title, privacy, and category, chosen without asking; this table replaces it. For each field, the first value found wins: the owner's edit at handoff, then the editorial handoff, then the destination's default. A field with no value anywhere is not sent, so YouTube applies its own default. The owner's approval stays required; the metadata fills in by itself and the owner edits it only if wanted.
 
-| Field | Sent now | Source now |
+| YouTube field | Value | Source |
 |---|---|---|
-| `snippet.title` | yes, cut to 100 characters | the handoff title, else the workflow name |
-| `snippet.description` | empty | none |
-| `snippet.categoryId` | yes | dashboard setting, default 27 |
-| `status.privacyStatus` | yes | dashboard setting, default `private` |
-| `status.selfDeclaredMadeForKids` | always `false` | fixed in code |
-| tags, languages, `status.publishAt`, license, embeddable, thumbnail | no | none |
+| `snippet.title` | the handoff title (the workflow name if there is none), cut to 100 characters | handoff |
+| `snippet.categoryId` | 27 (Education) unless changed | dashboard setting |
+| `status.privacyStatus` | `private` unless changed; always `private` when a time is scheduled | dashboard setting |
+| `snippet.description` | text | edit, then handoff `description` |
+| `snippet.tags` | list | edit, then handoff `tags` |
+| `snippet.defaultLanguage` | language code | edit, then handoff `language` |
+| `snippet.defaultAudioLanguage` | language code | edit, then handoff `audio_language` |
+| `status.license` | `standard` becomes `youtube`; `creative_commons` becomes `creativeCommon` | edit, then handoff `license`, then destination default |
+| `status.embeddable` | yes or no | edit, then handoff `embeddable`, then destination default |
+| `status.publicStatsViewable` | yes or no | edit, then handoff `public_stats_viewable`, then destination default |
+| `status.containsSyntheticMedia` | yes or no | edit, then handoff `contains_synthetic_media`, then destination default |
+| `status.selfDeclaredMadeForKids` | yes or no | destination default only (a statement about the audience, not part of the handoff) |
+| `status.publishAt` | a time, sent as UTC | the owner, per video, at handoff |
+| thumbnail (`thumbnails.set`) | the image | handoff asset with `role: thumbnail` |
+
+Defaults are per destination only, edited in Pengaturan next to each destination. The time is entered in the browser's time zone and sent as UTC; it must be at least 15 minutes ahead (our default, not confirmed with YouTube). The language codes are passed as the handoff gives them (for example `id` or `id-ID`); whether YouTube accepts both forms is not verified.
+
+**Not in the table, so not sent:** caption files, playlists, recording date and location, and any field not listed above. Instagram and TikTok have no agreed table yet; the next step for each is to list the fields the platform accepts and ask the owner.
 
 ## Before the first real upload
 
 1. In Google Cloud, create a project, enable the YouTube Data API v3, and create an OAuth client of type "web application" with the return address above. While the app is in testing mode, add the Google account as a test user; refresh tokens of an app in testing mode expire after a week (confirm in the console).
 2. Enter the client ID and secret in the dashboard and connect each destination.
 3. Upload one private video and read the channel afterwards. Only then trust the adapter.
-4. Decide where the description and tags come from: the handoff carries a title; descriptions and hashtags are not in the contract yet.
+4. Check the language codes YouTube accepts and that a scheduled upload shows the time you chose.
 
 Instagram and TikTok need their own app, account, and review first, as the table above shows.
