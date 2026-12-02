@@ -169,6 +169,22 @@ function Output({
                 <code>{p.error_code ?? p.thumbnail_error}</code>
               </p>
             )}
+            {p.thumbnail_state === "FAILED" && (
+              <ReasonAction
+                label="Ulangi thumbnail"
+                subject={p.destination}
+                required
+                run={(reason) =>
+                  unwrap(
+                    api.POST("/v1/owner/publications/{publication_id}/thumbnail/retry", {
+                      params: { path: { publication_id: p.id } },
+                      body: { reason },
+                    }),
+                  )
+                }
+                done={done}
+              />
+            )}
             {p.upload_state === "FAILED" && (
               <ReasonAction
                 label="Ulangi upload"

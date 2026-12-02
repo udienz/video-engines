@@ -20,6 +20,7 @@ Paths are as the API serves them; the ingress adds the `/api` prefix. Every rout
 | `POST /v1/owner/credentials/{name}/confirm` | The owner says a copy of the restic password exists outside the server. Only for credentials that need copies |
 | `POST /v1/owner/destinations/{id}/connect`, `GET /v1/owner/oauth/callback` | Start the Google login for a YouTube destination (answers the address to follow) and receive the browser coming back. Only from the public address. The callback always ends on the settings page |
 | `POST /v1/owner/publications/{id}/retry` | Try a failed upload again. Needs a reason; may bring a new `publish_at` |
+| `POST /v1/owner/publications/{id}/thumbnail/retry` | Try a failed thumbnail of a published video again, without uploading it twice. Needs a reason |
 | `GET /v1/owner/vault` | Whether the encryption key is installed. Without it, credentials are refused (`credential.vault_unavailable`) |
 | `GET /v1/owner/managed-settings`, `PUT /v1/owner/managed-settings/{key}` | Settings edited in the dashboard (intake, notifications, the `VE_EXEC_*` values, and the time limit of each task class), in groups, with their stored, environment, and effective values. A `null` value clears the stored one. The execution model's own bounds apply (`setting.invalid`) |
 | `GET /v1/owner/instances`, `GET /v1/owner/instances/{id}` | Productions with title, output size, and current task (`active=true` keeps what is unfinished or awaits a decision); their task graph |
