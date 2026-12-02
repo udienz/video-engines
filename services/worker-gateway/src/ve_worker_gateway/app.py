@@ -12,6 +12,7 @@ from sqlalchemy import Engine
 
 from ve_artifacts import ArtifactStore
 from ve_orchestrator import artifacts
+from ve_orchestrator.app_settings import ExecutionView
 from ve_orchestrator.artifacts import StorageSettings
 from ve_orchestrator.execution.settings import ExecutionSettings
 from ve_orchestrator.metrics import REGISTRY
@@ -76,5 +77,6 @@ def create_app(settings: WorkerGatewaySettings, storage: StorageSettings | None 
     app.state.store = store
     app.state.storage = storage
     app.state.execution = load_settings(ExecutionSettings)
+    app.state.execution_view = ExecutionView(app.state.execution)
     app.include_router(router)
     return app

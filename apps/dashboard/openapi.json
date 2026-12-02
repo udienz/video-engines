@@ -515,6 +515,22 @@
       },
       "CredentialState": {
         "properties": {
+          "file_copy": {
+            "anyOf": [
+              {
+                "enum": [
+                  "current",
+                  "stale",
+                  "never"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "File Copy"
+          },
           "label": {
             "title": "Label",
             "type": "string"
@@ -522,6 +538,22 @@
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "outside_copy": {
+            "anyOf": [
+              {
+                "enum": [
+                  "current",
+                  "stale",
+                  "never"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outside Copy"
           },
           "present": {
             "title": "Present",
@@ -1119,6 +1151,10 @@
             ],
             "title": "Environment"
           },
+          "group": {
+            "title": "Group",
+            "type": "string"
+          },
           "hint": {
             "title": "Hint",
             "type": "string"
@@ -1141,6 +1177,7 @@
         },
         "required": [
           "key",
+          "group",
           "description",
           "hint",
           "stored",
@@ -3190,6 +3227,90 @@
           }
         },
         "summary": "Set Credential",
+        "tags": [
+          "owner-configuration"
+        ]
+      }
+    },
+    "/v1/owner/credentials/{name}/confirm": {
+      "post": {
+        "description": "The owner says a copy exists outside the server (a password manager).",
+        "operationId": "confirm_credential_v1_owner_credentials__name__confirm_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Origin"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Csrf-Token"
+            }
+          },
+          {
+            "in": "header",
+            "name": "cf-access-jwt-assertion",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cf-Access-Jwt-Assertion"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Confirm Credential",
         "tags": [
           "owner-configuration"
         ]

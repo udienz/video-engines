@@ -44,6 +44,10 @@ def _engine(request: Request) -> Engine:
 
 
 def _settings(request: Request) -> ExecutionSettings:
+    view = getattr(request.app.state, "execution_view", None)
+    if view is not None:
+        current: ExecutionSettings = view.get(request.app.state.engine)
+        return current
     settings: ExecutionSettings = request.app.state.execution
     return settings
 

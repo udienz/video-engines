@@ -9,7 +9,7 @@ import httpx
 from fastapi import FastAPI
 from prometheus_client import CollectorRegistry
 
-from ve_orchestrator import SERVICE_NAME
+from ve_orchestrator import SERVICE_NAME, app_settings
 from ve_orchestrator.config import OrchestratorSettings
 from ve_orchestrator.execution.dispatch import DramatiqPublisher
 from ve_orchestrator.execution.settings import ExecutionSettings
@@ -39,10 +39,11 @@ def create_app(settings: OrchestratorSettings) -> FastAPI:
     senders = senders_from_settings(notify, http)
     vault = Vault(settings.credential_key) if settings.credential_key else None
 
-    def resolve_notifications() -> tuple[list[Sender], NotificationSettings]:
+    def resolve() -> tuple[list[Sender], NotificationSettings, ExecutionSettings]:
         with engine.connect() as conn:
             current = resolved_settings(conn, notify, vault)
-        return senders_from_settings(current, http), current
+            running = app_settings.execution(conn, execution)
+        return senders_from_settings(current, http), current, running
 
     state = CollectorRegistry()
     state.register(StateCollector(engine))
@@ -52,9 +53,7 @@ def create_app(settings: OrchestratorSettings) -> FastAPI:
         stop = asyncio.Event()
         scheduler = (
             asyncio.create_task(
-                run_scheduler(
-                    engine, publisher, senders, notify, execution, stop, resolve_notifications
-                )
+                run_scheduler(engine, publisher, senders, notify, execution, stop, resolve)
             )
             if settings.scheduler_enabled
             else None

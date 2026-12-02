@@ -45,19 +45,17 @@ The rclone configuration for Google Drive stays a file on the server. rclone ref
 
 ## Open items
 
-- How a running service picks up an edited value: read it again on each cycle, or restart. This differs per setting and needs a list; start with the settings the scheduler already reads each tick.
-- Rotating the encryption key: re-encrypt every credential, and keep the old key until that finishes.
-- Encryption scheme and library: not chosen. Use an authenticated scheme from a maintained library, not our own construction.
+- Encryption scheme: chosen while building (#127): AES-256-GCM from the `cryptography` library, with the credential name as associated data. A different scheme later needs a rekey step like the one for keys.
 - Moving the Telegram token and the webhook from files and environment to the database has no import step: the owner enters them once in the dashboard. Until then the current values keep working.
 - The intake token needs no move: the engine keeps only its SHA-256 (`submitter_credential`), and the plain token lives with `video-editorial`.
-- Changing the restic password means re-keying the repository, not only replacing the value. Define that procedure before the dashboard offers an edit.
-- The backup scripts run on the host, outside the containers. Who writes the file copy of the restic password, and with which file mode, needs a design: the API container must not gain write access to host paths for this without a decision.
 
 ## Implementation status
 
-Built in #127 (2026-12-02): the `credential` and `app_setting` tables, the AES-GCM vault with the key file `ve_credential_key` (`make secrets`), write-only owner routes and dashboard panels, and database-over-environment precedence for `intake.workflow_key`, `notify.telegram_chat_id`, and `notify.dashboard_base_url`. The Orchestrator re-reads notification settings and credentials on every pass.
+Built in #127 and #131 (2026-12-02): the `credential` and `app_setting` tables, the AES-GCM vault with the key file `ve_credential_key` (`make secrets`), write-only owner routes and dashboard panels, and database-over-environment precedence for the intake workflow key, the notification settings, the scalar `VE_EXEC_*` values, and the time limit of each task class. The Orchestrator re-reads them on every pass, the Worker Gateway and the API at most every 5 seconds. A stored value the execution model refuses is ignored and logged, so it cannot stop the scheduler.
 
-Not built: editing the `VE_EXEC_*` values (the Worker Gateway and workers read them too, so they need a design for who re-reads them), the restic password and its file copy, key rotation, an expired or rejected readiness state (needs the platform adapters), and a migration step for the existing Telegram file.
+Also built: key rotation (`credential_tool rekey`, one transaction), and the restic password as a credential with a file copy written by a one-shot container (`make restic-password`), the freshness of that copy and of the owner's outside copy shown in the dashboard, and a runbook for re-keying the repository ([backup](../../infrastructure/backup/README.md)).
+
+Not built: an expired or rejected readiness state (it needs the platform adapters, see [Publishing Adapters](../architecture/publishing-adapters.md)), `priority_levels` and `dispatch_queue` from the dashboard (kept in the environment), and a check that the file copy still exists on the host.
 
 ## Consequences
 

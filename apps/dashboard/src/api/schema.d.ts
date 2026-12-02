@@ -198,6 +198,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/owner/credentials/{name}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm Credential
+         * @description The owner says a copy exists outside the server (a password manager).
+         */
+        post: operations["confirm_credential_v1_owner_credentials__name__confirm_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/owner/destinations": {
         parameters: {
             query?: never;
@@ -819,10 +839,14 @@ export interface components {
         };
         /** CredentialState */
         CredentialState: {
+            /** File Copy */
+            file_copy?: ("current" | "stale" | "never") | null;
             /** Label */
             label: string;
             /** Name */
             name: string;
+            /** Outside Copy */
+            outside_copy?: ("current" | "stale" | "never") | null;
             /** Present */
             present: boolean;
             /** Updated At */
@@ -1033,6 +1057,8 @@ export interface components {
             effective: string | null;
             /** Environment */
             environment: string | null;
+            /** Group */
+            group: string;
             /** Hint */
             hint: string;
             /** Key */
@@ -1804,6 +1830,39 @@ export interface operations {
         };
     };
     clear_credential_v1_owner_credentials__name__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    confirm_credential_v1_owner_credentials__name__confirm_post: {
         parameters: {
             query?: never;
             header?: {

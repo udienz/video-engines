@@ -37,14 +37,14 @@ async def run_scheduler(
     notify_settings: NotificationSettings,
     settings: ExecutionSettings,
     stop: asyncio.Event,
-    resolve_notifications: Callable[[], tuple[Sequence[Sender], NotificationSettings]]
+    resolve: Callable[[], tuple[Sequence[Sender], NotificationSettings, ExecutionSettings]]
     | None = None,
 ) -> None:
-    """Run passes until stopped. ``resolve_notifications`` re-reads what the dashboard manages."""
+    """Run passes until stopped. ``resolve`` re-reads what the dashboard manages on every pass."""
     while not stop.is_set():
         try:
-            if resolve_notifications is not None:
-                senders, notify_settings = await asyncio.to_thread(resolve_notifications)
+            if resolve is not None:
+                senders, notify_settings, settings = await asyncio.to_thread(resolve)
             await asyncio.to_thread(tick, engine, publisher, senders, notify_settings, settings)
             await asyncio.to_thread(record_beat, engine)
         except Exception:

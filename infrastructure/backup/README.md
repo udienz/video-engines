@@ -30,6 +30,24 @@ PGDATABASE=video_engines
 VE_STORAGE_DIR=/var/lib/video-engines/artifacts
 ```
 
+## The restic password in the dashboard
+
+The password can be entered in the dashboard (Pengaturan, "Kredensial layanan"), where it is stored encrypted in the database like the other service credentials ([MVP Managed Configuration](../../docs/decisions/mvp-managed-configuration.md)). The backup scripts never read the database: they read the file `RESTIC_PASSWORD_FILE`, so a restore works with the database gone. After entering or changing the password:
+
+```sh
+make restic-password RESTIC_PASSWORD_DIR=/etc/video-engines   # a one-shot container writes restic-password, mode 0400
+```
+
+The dashboard shows whether that file is as new as the stored value ("Salinan file") and asks the owner to confirm a copy outside the server, for example in a password manager ("Salinan di luar server"). The command records when it wrote the file; it cannot see the file afterwards, so a file deleted by hand still shows as current.
+
+**Changing the password is not only changing the value.** The repository is sealed with the old password until it is re-keyed, so a new password in the dashboard does not open it. In order:
+
+1. Add the new key and remove the old one on the host: `restic key add`, then `restic key remove <old key ID>` (or `restic key passwd`), using the current `RESTIC_PASSWORD_FILE` for the old password.
+2. Enter the new password in the dashboard, run `make restic-password`, and confirm the outside copy.
+3. Run a backup and `verify-restore.sh` to prove the new password opens the repository.
+
+Until step 3 passes, keep the old password somewhere safe.
+
 With the host's tools instead of `VE_PG_CONTAINER`, add `PGHOST`, `PGPORT`, and `PGPASSWORD`.
 
 The rclone config and Restic password file stay outside Git and must be backed up separately. The mode-0600 environment file must contain the fields above; the Restic password and rclone config must already exist outside Git. On the host, this one command initializes an empty repository if needed, creates a Google Drive snapshot, restores it, restores the database to a temporary database, and validates every promoted artifact (at least one is required):

@@ -508,7 +508,7 @@ def summary(request: Request, who: CurrentOwner) -> Summary:
 @router.get("/settings")
 def owner_settings(request: Request, who: CurrentOwner) -> OwnerSettings:
     settings, storage = request.app.state.settings, request.app.state.storage
-    execution = request.app.state.execution
+    execution = request.app.state.execution_view.get(request.app.state.engine)
     with request.app.state.engine.connect() as conn:
         intake_key = app_settings.effective(
             conn, "intake.workflow_key", settings.intake_workflow_key

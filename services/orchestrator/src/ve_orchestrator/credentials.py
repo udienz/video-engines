@@ -6,7 +6,11 @@ an API caller, and no audit event or log line carries a value.
 
 from __future__ import annotations
 
-from sqlalchemy import Connection, delete, func, select
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Literal
+
+from sqlalchemy import Connection, delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 
 from ve_orchestrator.errors import NotFoundError
@@ -31,6 +35,101 @@ def present(conn: Connection) -> dict[str, str]:
     """Name to the time it was last set. Nothing is decrypted."""
     rows = conn.execute(select(credential.c.name, credential.c.updated_at)).all()
     return {r.name: r.updated_at.isoformat() for r in rows}
+
+
+Freshness = Literal["current", "stale", "never"]
+
+
+@dataclass(frozen=True)
+class Copies:
+    """Whether the copies of a credential outside the database are as new as its value."""
+
+    file: Freshness
+    confirmation: Freshness
+
+
+def _freshness(at: datetime | None, updated_at: datetime) -> Freshness:
+    if at is None:
+        return "never"
+    return "current" if at >= updated_at else "stale"
+
+
+def copies(conn: Connection) -> dict[str, Copies]:
+    """Per credential: its file copy and the owner's confirmation of an outside copy."""
+    rows = conn.execute(
+        select(
+            credential.c.name,
+            credential.c.updated_at,
+            credential.c.exported_at,
+            credential.c.confirmed_at,
+        )
+    ).all()
+    return {
+        r.name: Copies(
+            _freshness(r.exported_at, r.updated_at), _freshness(r.confirmed_at, r.updated_at)
+        )
+        for r in rows
+    }
+
+
+def confirm(conn: Connection, name: str, *, actor: audit.Actor) -> None:
+    """The owner says a copy of this credential exists outside the server."""
+    done = conn.execute(
+        update(credential).where(credential.c.name == name).values(confirmed_at=func.now())
+    ).rowcount
+    if not done:
+        raise NotFoundError("No credential with this name", code="credential.not_found")
+    audit.record(
+        conn,
+        actor=actor,
+        action="credential.confirmed",
+        entity_type="credential",
+        entity_id=name,
+    )
+
+
+def export(conn: Connection, vault: Vault | None, name: str, *, actor: audit.Actor) -> str:
+    """The plain value, for writing to a file on the host. Records that it was exported."""
+    value = read(conn, vault, name)
+    if value is None:
+        raise NotFoundError("No credential with this name", code="credential.not_found")
+    conn.execute(update(credential).where(credential.c.name == name).values(exported_at=func.now()))
+    audit.record(
+        conn,
+        actor=actor,
+        action="credential.exported",
+        entity_type="credential",
+        entity_id=name,
+    )
+    return value
+
+
+def rekey(conn: Connection, old: Vault, new: Vault, *, actor: audit.Actor) -> list[str]:
+    """Open every credential with the old key and seal it with the new one, in this transaction.
+
+    Names are returned, never values. One credential that does not open stops the whole change,
+    so no credential is left under a key nobody will have.
+    """
+    rows = conn.execute(select(credential.c.name, credential.c.ciphertext)).all()
+    names: list[str] = []
+    for row in rows:
+        value = old.open(row.name, bytes(row.ciphertext))
+        conn.execute(
+            update(credential)
+            .where(credential.c.name == row.name)
+            .values(ciphertext=new.seal(row.name, value), key_id=new.key_id)
+        )
+        names.append(row.name)
+    audit.record(
+        conn,
+        actor=actor,
+        action="credential.rekeyed",
+        entity_type="credential",
+        entity_id="*",
+        before={"key_id": old.key_id},
+        after={"key_id": new.key_id, "count": len(names)},
+    )
+    return names
 
 
 def store(

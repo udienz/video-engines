@@ -7,17 +7,27 @@ environment value.
 
 from __future__ import annotations
 
+import logging
 import re
+import threading
+import time
 from collections.abc import Callable
 from dataclasses import dataclass
+from typing import Any, Literal
 from urllib.parse import urlsplit
 
-from sqlalchemy import Connection, delete, func, select
+from pydantic import ValidationError
+from sqlalchemy import Connection, Engine, delete, func, select
 from sqlalchemy.dialects.postgresql import insert
 
 from ve_orchestrator.errors import UnprocessableError
+from ve_orchestrator.execution.settings import ExecutionSettings
 from ve_persistence import audit
 from ve_persistence.schema import app_setting
+
+log = logging.getLogger(__name__)
+
+Kind = Literal["text", "number", "integer"]
 
 _IDENTIFIER = re.compile(r"^[a-z][a-z0-9_-]{0,62}$")
 _CHAT_ID = re.compile(r"^(-?[0-9]{1,20}|@[A-Za-z0-9_]{5,32})$")
@@ -36,64 +46,161 @@ def _web_url(value: str) -> bool:
     return len(value) <= 200 and parts.scheme in ("http", "https") and bool(parts.hostname)
 
 
+def _always(_: Any) -> bool:
+    return True
+
+
+def _positive(value: Any) -> bool:
+    return bool(value > 0)
+
+
 @dataclass(frozen=True)
 class Definition:
     key: str
     description: str
-    valid: Callable[[str], bool]
+    valid: Callable[[Any], bool]
     hint: str
+    group: str
+    kind: Kind = "text"
 
 
-DEFINITIONS: dict[str, Definition] = {
-    d.key: d
-    for d in (
+# The scalar execution values the owner may change. The bounds come from ExecutionSettings
+# itself, so a value that model refuses is refused here too. priority_levels and dispatch_queue
+# stay in the environment: the first is a mapping, the second names infrastructure.
+_EXEC_NUMBERS: dict[str, tuple[Kind, str]] = {
+    "heartbeat_interval_seconds": ("number", "Heartbeat interval of a worker (seconds)"),
+    "lease_seconds": ("number", "Lease of a running task (seconds)"),
+    "lease_grace_seconds": ("number", "Grace after a lease expires (seconds)"),
+    "max_executions": ("integer", "Runs per task, the first plus retries"),
+    "backoff_base_seconds": ("number", "First wait before a retry (seconds)"),
+    "backoff_factor": ("number", "Growth of the wait between retries"),
+    "backoff_jitter": ("number", "Random share added to the wait (0 to 1)"),
+    "backoff_cap_seconds": ("number", "Longest wait before a retry (seconds)"),
+    "aging_per_minute": ("number", "Priority gained per minute of waiting"),
+    "aging_cap": ("number", "Most priority a wait can add"),
+    "worker_concurrency": ("integer", "Tasks one worker runs at once"),
+    "telemetry_stale_seconds": ("number", "Age at which worker telemetry is ignored (seconds)"),
+    "cancel_grace_seconds": ("number", "Time a worker gets to stop after a cancel (seconds)"),
+    "weight_headroom": ("number", "Scheduling weight: free capacity"),
+    "weight_load": ("number", "Scheduling weight: current load"),
+    "weight_locality": ("number", "Scheduling weight: data already on the node"),
+    "weight_device": ("number", "Scheduling weight: suitable device"),
+    "tick_interval_seconds": ("number", "Scheduler pass interval (seconds)"),
+    "dispatch_batch": ("integer", "Tasks placed per pass"),
+    "hold_reminder_seconds": ("number", "Time before a reminder for a held task (seconds)"),
+}
+EXEC_PREFIX = "exec."
+TIMEOUT_PREFIX = "exec.timeout."
+
+
+def _default_timeouts() -> dict[str, int]:
+    factory = ExecutionSettings.model_fields["timeouts_seconds"].default_factory
+    return dict(factory())  # type: ignore[call-arg,misc]
+
+
+def _definitions() -> dict[str, Definition]:
+    found = [
         Definition(
             "intake.workflow_key",
             "The published workflow an accepted editorial package starts",
             _identifier,
             "lowercase letters, digits, - and _",
+            "Intake",
         ),
         Definition(
             "notify.telegram_chat_id",
             "Telegram chat that receives HOLD notifications",
             _chat_id,
             "a number, or @name",
+            "Notifikasi",
         ),
         Definition(
             "notify.dashboard_base_url",
             "Dashboard address linked from notifications",
             _web_url,
             "an http or https address",
+            "Notifikasi",
         ),
-    )
-}
+    ]
+    for name, (kind, description) in _EXEC_NUMBERS.items():
+        found.append(
+            Definition(EXEC_PREFIX + name, description, _always, "a number", "Eksekusi", kind)
+        )
+    for task_class in _default_timeouts():
+        found.append(
+            Definition(
+                TIMEOUT_PREFIX + task_class,
+                f"Execution time limit of {task_class} tasks (seconds)",
+                _positive,
+                "whole seconds, more than 0",
+                "Batas waktu",
+                "integer",
+            )
+        )
+    return {d.key: d for d in found}
 
 
-def stored(conn: Connection) -> dict[str, str]:
+DEFINITIONS: dict[str, Definition] = _definitions()
+
+
+def stored(conn: Connection) -> dict[str, Any]:
     rows = conn.execute(select(app_setting.c.key, app_setting.c.value)).all()
-    return {r.key: r.value for r in rows if r.key in DEFINITIONS and isinstance(r.value, str)}
+    return {
+        r.key: r.value
+        for r in rows
+        if r.key in DEFINITIONS and isinstance(r.value, str | int | float)
+    }
+
+
+def text_of(value: Any) -> str | None:
+    """A stored or environment value as the text a form shows."""
+    return None if value is None else str(value)
 
 
 def effective(conn: Connection, key: str, environment_value: str | None) -> str | None:
     """The stored value if there is one, otherwise the environment value."""
-    return stored(conn).get(key, environment_value)
+    return text_of(stored(conn).get(key, environment_value))
 
 
-def put(conn: Connection, key: str, value: str | None, *, actor: audit.Actor) -> None:
+def parse(definition: Definition, raw: str) -> Any:
+    """The typed value a form field holds, or ``setting.invalid``."""
+    try:
+        if definition.kind == "integer":
+            value: Any = int(raw)
+        elif definition.kind == "number":
+            value = float(raw)
+            if value == int(value) and "." not in raw and "e" not in raw.lower():
+                value = int(value)
+        else:
+            value = raw
+    except ValueError:
+        raise UnprocessableError(
+            f"Not a valid value: {definition.hint}",
+            code="setting.invalid",
+            details={"key": definition.key},
+        ) from None
+    if not definition.valid(value):
+        raise UnprocessableError(
+            f"Not a valid value: {definition.hint}",
+            code="setting.invalid",
+            details={"key": definition.key},
+        )
+    return value
+
+
+def put(conn: Connection, key: str, raw: str | None, *, actor: audit.Actor) -> None:
     """Store a value, or clear it with ``None`` so the environment value applies again."""
     definition = DEFINITIONS.get(key)
     if definition is None:
         raise UnprocessableError("This setting cannot be managed here", code="setting.unknown")
     previous = conn.execute(select(app_setting.c.value).where(app_setting.c.key == key)).first()
+    value = None if raw is None else parse(definition, raw)
+    if value is not None and key.startswith(EXEC_PREFIX):
+        # The execution model has its own bounds; a value it refuses is refused here.
+        _check_execution(_execution_overrides({**stored(conn), key: value}))
     if value is None:
         conn.execute(delete(app_setting).where(app_setting.c.key == key))
     else:
-        if not definition.valid(value):
-            raise UnprocessableError(
-                f"Not a valid value: {definition.hint}",
-                code="setting.invalid",
-                details={"key": key},
-            )
         conn.execute(
             insert(app_setting)
             .values(key=key, value=value, updated_by=actor.id)
@@ -114,3 +221,85 @@ def put(conn: Connection, key: str, value: str | None, *, actor: audit.Actor) ->
         before={"value": before},
         after={"value": value},
     )
+
+
+# --- execution settings --------------------------------------------------------------------
+
+
+def _execution_overrides(values: dict[str, Any]) -> dict[str, Any]:
+    """The ``ExecutionSettings`` fields that stored ``exec.*`` values change."""
+    overrides: dict[str, Any] = {}
+    timeouts: dict[str, Any] = {}
+    for key, value in values.items():
+        if key.startswith(TIMEOUT_PREFIX):
+            timeouts[key.removeprefix(TIMEOUT_PREFIX)] = value
+        elif key.startswith(EXEC_PREFIX):
+            overrides[key.removeprefix(EXEC_PREFIX)] = value
+    if timeouts:
+        overrides["timeouts_seconds"] = timeouts
+    return overrides
+
+
+def _apply(base: ExecutionSettings, overrides: dict[str, Any]) -> ExecutionSettings:
+    merged = base.model_dump()
+    if "timeouts_seconds" in overrides:
+        overrides = {
+            **overrides,
+            "timeouts_seconds": {**base.timeouts_seconds, **overrides["timeouts_seconds"]},
+        }
+    return ExecutionSettings(**{**merged, **overrides})
+
+
+def _check_execution(overrides: dict[str, Any]) -> None:
+    try:
+        _apply(ExecutionSettings(), overrides)
+    except ValidationError as exc:
+        field = ".".join(str(p) for p in exc.errors()[0]["loc"])
+        raise UnprocessableError(
+            "The execution settings refuse this value",
+            code="setting.invalid",
+            details={"field": field},
+        ) from None
+
+
+def execution(conn: Connection, base: ExecutionSettings) -> ExecutionSettings:
+    """The environment's execution settings with the stored ones laid over them.
+
+    A stored set the model refuses (for example after the model's bounds changed) is ignored
+    and logged, so a bad value cannot stop the scheduler.
+    """
+    overrides = _execution_overrides(stored(conn))
+    if not overrides:
+        return base
+    try:
+        return _apply(base, overrides)
+    except ValidationError:
+        log.warning("stored execution settings are not valid; using the environment values")
+        return base
+
+
+class ExecutionView:
+    """Execution settings re-read from the database at most every ``ttl`` seconds.
+
+    For services that ask for the settings on every request. A read that fails keeps the last
+    good value, so a database blip does not change how work is scheduled.
+    """
+
+    def __init__(self, base: ExecutionSettings, ttl: float = 5.0) -> None:
+        self.base = base
+        self._ttl = ttl
+        self._lock = threading.Lock()
+        self._expires = 0.0
+        self._current = base
+
+    def get(self, engine: Engine) -> ExecutionSettings:
+        with self._lock:
+            now = time.monotonic()
+            if now >= self._expires:
+                try:
+                    with engine.connect() as conn:
+                        self._current = execution(conn, self.base)
+                except Exception:
+                    log.warning("could not read the stored execution settings", exc_info=True)
+                self._expires = now + self._ttl
+            return self._current
