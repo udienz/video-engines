@@ -15,6 +15,7 @@ import httpx
 import pytest
 from execsupport import promoted_artifact
 from fastapi.testclient import TestClient
+from pydantic import SecretStr
 from sqlalchemy import Engine, text
 from test_managed_configuration import KEY, OWNER, SECRET, _intake, add
 from test_owner_api import _settings
@@ -889,3 +890,195 @@ def test_a_retry_with_a_new_time_goes_through_the_api(
         headers=WRITE,
     )
     assert soon.status_code in (409, 422)
+
+
+# --- from the code review of 2026-12-02 -------------------------------------------------------
+
+OTHER_KEY = Vault(SecretStr(base64.urlsafe_b64encode(bytes([9]) * 32).decode()))
+
+
+def notifications(engine: Engine) -> list[Any]:
+    with engine.connect() as conn:
+        return list(conn.execute(text("SELECT kind, payload FROM notification")))
+
+
+def test_a_thumbnail_whose_credentials_do_not_open_fails_instead_of_blocking_the_pass(
+    engine: Engine, store: FakeStore, tmp_path: Path
+) -> None:
+    thumbnail_setup(engine, store, tmp_path)
+    adapter = FakeAdapter(
+        Remote("vid1", "https://y/vid1"),
+        thumbnails=(UploadError("publish.thumbnail_not_ready", retry=True),),
+    )
+    run(engine, adapter, store)
+    assert attempt(engine).thumbnail_state == "PENDING"
+    with engine.begin() as conn:  # the token is now sealed under a key nobody has
+        credentials.store(conn, OTHER_KEY, "destination:youtube-science", "x", actor=OWNER)
+    assert run(engine, adapter, store, NOW + timedelta(minutes=10)) == 1  # does not raise
+    row = attempt(engine)
+    assert (row.state, row.thumbnail_state, row.thumbnail_error) == (
+        "PUBLISHED",
+        "FAILED",
+        "publish.credential_missing",
+    )
+    assert [n.payload["error_code"] for n in notifications(engine)] == [
+        "publish.credential_missing"
+    ]
+
+
+def test_a_malformed_thumbnail_asset_costs_only_the_thumbnail(
+    engine: Engine, store: FakeStore
+) -> None:
+    approved(
+        engine,
+        package=PACKAGE,
+        assets=[
+            {"asset_id": "T", "artifact_id": "not-a-uuid", "role": "thumbnail"},
+            {"asset_id": "U", "role": "thumbnail"},
+        ],
+    )
+    adapter = FakeAdapter(Remote("vid1", "https://y/vid1"))
+    run(engine, adapter, store)
+    row = attempt(engine)
+    assert (row.state, row.remote_id, row.thumbnail_state) == ("PUBLISHED", "vid1", None)
+    assert adapter.thumbnail_calls == []
+
+
+def test_a_lost_upload_tells_the_owner_to_check_the_channel(
+    engine: Engine, store: FakeStore
+) -> None:
+    production = handoff(engine)
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO publication_attempt (publication_id, state, updated_at) "
+                "VALUES (:p, 'UPLOADING', :t)"
+            ),
+            {"p": production.publication_id, "t": NOW - timedelta(days=1)},
+        )
+    run(engine, FakeAdapter(), store)
+    (note,) = notifications(engine)
+    assert note.kind == "publication.failed"
+    assert note.payload["error_code"] == "publish.upload_interrupted"
+
+
+def test_a_rekey_locks_the_credentials_it_reads_before_it_changes_them(engine: Engine) -> None:
+    """Without the lock, a credential saved between the read and the write is overwritten.
+
+    The race cannot be timed in a test, so this checks the statement: the first one that reads the
+    credentials must take their row locks.
+    """
+    from sqlalchemy import event
+
+    with engine.begin() as conn:
+        credentials.store(conn, VAULT, "notify.webhook_url", "https://old.example", actor=OWNER)
+    statements: list[str] = []
+
+    def record(conn: Any, cursor: Any, statement: str, *args: Any) -> None:
+        statements.append(statement)
+
+    event.listen(engine, "before_cursor_execute", record)
+    try:
+        with engine.begin() as conn:
+            credentials.rekey(conn, VAULT, OTHER_KEY, actor=OWNER)
+    finally:
+        event.remove(engine, "before_cursor_execute", record)
+    reads = [s for s in statements if s.lstrip().upper().startswith("SELECT") and "credential" in s]
+    assert reads and "FOR UPDATE" in reads[0].upper()
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        httpx.Response(200, text="not json"),
+        httpx.Response(200, json=["refresh_token"]),
+        httpx.Response(200, json={"refresh_token": "   "}),
+    ],
+)
+def test_a_reply_from_google_that_is_not_a_token_ends_on_the_settings_page(
+    api: TestClient, engine: Engine, answer: httpx.Response
+) -> None:
+    prepare_connection(api, engine)
+    state = start(api)["state"][0]
+    api.app.state.http_factory = google(answer, [])  # type: ignore[attr-defined]
+    done = api.get(
+        "/v1/owner/oauth/callback",
+        params={"code": "c", "state": state},
+        headers=REMOTE,
+        follow_redirects=False,
+    )
+    assert (done.status_code, done.headers["location"]) == (303, "/#/pengaturan/oauth-gagal")
+
+
+def test_a_login_that_cannot_be_stored_ends_on_the_settings_page_too(
+    api: TestClient, engine: Engine
+) -> None:
+    prepare_connection(api, engine)
+    state = start(api)["state"][0]
+    api.app.state.http_factory = google(  # type: ignore[attr-defined]
+        httpx.Response(200, json={"refresh_token": "r"}), []
+    )
+    api.app.state.vault = OTHER_KEY  # type: ignore[attr-defined]  # the key changed meanwhile
+    done = api.get(
+        "/v1/owner/oauth/callback",
+        params={"code": "c", "state": state},
+        headers=REMOTE,
+        follow_redirects=False,
+    )
+    assert (done.status_code, done.headers["location"]) == (303, "/#/pengaturan/oauth-gagal")
+
+
+def test_a_pasted_credential_is_trimmed_and_an_unusable_one_is_refused(
+    api: TestClient, engine: Engine
+) -> None:
+    def put(value: str) -> int:
+        return api.put(
+            "/v1/owner/credentials/notify.webhook_url", json={"value": value}, headers=WRITE
+        ).status_code
+
+    assert put("  https://hook.example/x\n") == 204
+    with engine.connect() as conn:
+        assert credentials.read(conn, VAULT, "notify.webhook_url") == "https://hook.example/x"
+    assert put("   \n") == 422
+    assert put("") == 422
+    assert put("x" * 8001) == 422
+    assert put("é" * 4001) == 422  # 8002 bytes
+    assert put("é" * 4000) == 204  # 8000 bytes
+
+
+def test_the_youtube_settings_show_the_values_that_apply_when_nothing_is_stored(
+    api: TestClient,
+) -> None:
+    def rows() -> dict[str, Any]:
+        return {r["key"]: r for r in api.get("/v1/owner/managed-settings", headers=REMOTE).json()}
+
+    first = rows()
+    assert (
+        first["publish.youtube.privacy"]["environment"],
+        first["publish.youtube.privacy"]["effective"],
+    ) == (
+        "private",
+        "private",
+    )
+    assert first["publish.youtube.category_id"]["effective"] == "27"
+    api.put(
+        "/v1/owner/managed-settings/publish.youtube.privacy",
+        json={"value": "unlisted"},
+        headers=WRITE,
+    )
+    changed = rows()["publish.youtube.privacy"]
+    assert (changed["environment"], changed["stored"], changed["effective"]) == (
+        "private",
+        "unlisted",
+        "unlisted",
+    )
+
+
+@pytest.mark.parametrize("raw", ["inf", "nan", "1e999"])
+def test_an_execution_value_that_is_not_finite_is_a_422_not_a_500(
+    api: TestClient, raw: str
+) -> None:
+    reply = api.put(
+        "/v1/owner/managed-settings/exec.lease_seconds", json={"value": raw}, headers=WRITE
+    )
+    assert reply.status_code == 422 and reply.json()["error"]["code"] == "setting.invalid"

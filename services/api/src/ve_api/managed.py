@@ -12,7 +12,7 @@ from datetime import datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Request
-from pydantic import BaseModel, Field, SecretStr, StringConstraints
+from pydantic import BaseModel, Field, SecretStr, StringConstraints, field_validator
 
 from ve_api.owner_auth import CurrentOwner
 from ve_orchestrator import app_settings, credentials, destinations
@@ -68,7 +68,16 @@ class DestinationChange(BaseModel):
 
 
 class CredentialIn(BaseModel):
-    value: SecretStr = Field(min_length=1, max_length=credentials.MAX_VALUE_CHARS)
+    value: SecretStr
+
+    @field_validator("value")
+    @classmethod
+    def _clean(cls, secret: SecretStr) -> SecretStr:
+        """A pasted value often ends in a newline or a space, which the platform would refuse."""
+        text = secret.get_secret_value().strip()
+        if not text or len(text.encode()) > credentials.MAX_VALUE_BYTES:
+            raise ValueError("a value of 1 to 8000 bytes")
+        return SecretStr(text)
 
 
 Freshness = Literal["current", "stale", "never"]
@@ -245,6 +254,8 @@ def vault_state(request: Request, who: CurrentOwner) -> VaultState:
 def environment_values(request: Request) -> dict[str, str | None]:
     settings = request.app.state.settings
     values: dict[str, str | None] = {
+        "publish.youtube.privacy": app_settings.PRIVACY_DEFAULT,
+        "publish.youtube.category_id": app_settings.CATEGORY_DEFAULT,
         "intake.workflow_key": settings.intake_workflow_key,
         "notify.telegram_chat_id": request.app.state.notify_environment.telegram_chat_id,
         "notify.dashboard_base_url": request.app.state.notify_environment.dashboard_base_url,

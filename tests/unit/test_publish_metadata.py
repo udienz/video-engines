@@ -85,3 +85,28 @@ def test_defaults_accept_only_the_fields_that_have_one() -> None:
     for name in ("description", "tags", "language"):
         with pytest.raises(UnprocessableError):
             pm.check_defaults({name: "x"})
+
+
+# --- from the code review of 2026-12-02 -------------------------------------------------------
+
+
+def test_a_bad_value_in_the_handoff_is_left_out_not_sent_and_does_not_stop_the_rest() -> None:
+    package = {
+        "license": "cc-by",
+        "tags": "abc",
+        "description": 5,
+        "language": "id",
+        "embeddable": True,
+    }
+    found = pm.resolve({}, package, {"license": "creative_commons"})
+    assert found.license == "creative_commons"  # the bad handoff value fell through to the default
+    assert found.tags is None and found.description is None
+    assert (found.language, found.embeddable) == ("id", True)
+
+
+def test_the_description_limit_counts_bytes_not_characters() -> None:
+    pm.check_overrides({"description": "x" * pm.MAX_DESCRIPTION_BYTES})
+    with pytest.raises(UnprocessableError):
+        pm.check_overrides({"description": "x" * (pm.MAX_DESCRIPTION_BYTES + 1)})
+    with pytest.raises(UnprocessableError):
+        pm.check_overrides({"description": "é" * 2600})  # 2600 characters, 5200 bytes

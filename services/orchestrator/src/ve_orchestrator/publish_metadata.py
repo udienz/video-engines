@@ -33,6 +33,7 @@ HANDOFF_FIELDS = (*TEXT_FIELDS, *LIST_FIELDS, *CHOICE_FIELDS, *FLAG_FIELDS)
 DEFAULT_FIELDS = (*CHOICE_FIELDS, *FLAG_FIELDS, "made_for_kids")
 
 MAX_TAGS = 100
+MAX_DESCRIPTION_BYTES = 5000  # YouTube counts bytes, not characters
 MAX_TEXT = 5000
 
 
@@ -64,8 +65,9 @@ def check(values: Mapping[str, Any], allowed: tuple[str, ...]) -> dict[str, Any]
         if field not in allowed:
             raise _invalid(field, "unknown field")
         if field in TEXT_FIELDS:
-            if not isinstance(value, str) or len(value) > MAX_TEXT:
-                raise _invalid(field, f"text of at most {MAX_TEXT} characters")
+            limit = MAX_DESCRIPTION_BYTES if field == "description" else MAX_TEXT
+            if not isinstance(value, str) or len(value.encode()) > limit:
+                raise _invalid(field, f"text of at most {limit} bytes")
         elif field in LIST_FIELDS:
             if (
                 not isinstance(value, list)
@@ -91,6 +93,23 @@ def check_defaults(values: Mapping[str, Any]) -> dict[str, Any]:
     return check(values, DEFAULT_FIELDS)
 
 
+def _usable(values: Mapping[str, Any] | None, allowed: tuple[str, ...]) -> dict[str, Any]:
+    """The values of ``allowed`` fields that pass the checks. A bad one is left out, not sent.
+
+    The handoff was validated at intake, so this is defence in depth: one bad value must cost its
+    own field and not every upload.
+    """
+    usable: dict[str, Any] = {}
+    for field, value in (values or {}).items():
+        if field not in allowed or value is None:
+            continue
+        try:
+            usable.update(check({field: value}, allowed))
+        except UnprocessableError:
+            continue
+    return usable
+
+
 def resolve(
     overrides: Mapping[str, Any] | None,
     package: Mapping[str, Any] | None,
@@ -98,9 +117,9 @@ def resolve(
 ) -> Metadata:
     """The value of every field, from the owner's edit, the handoff, or the destination."""
     layers = [
-        overrides or {},
-        {k: v for k, v in (package or {}).items() if k in HANDOFF_FIELDS},
-        {k: v for k, v in (defaults or {}).items() if k in DEFAULT_FIELDS},
+        _usable(overrides, HANDOFF_FIELDS),
+        _usable(package, HANDOFF_FIELDS),
+        _usable(defaults, DEFAULT_FIELDS),
     ]
     found: dict[str, Any] = {}
     for field in (*HANDOFF_FIELDS, "made_for_kids"):

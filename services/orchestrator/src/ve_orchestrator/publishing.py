@@ -511,7 +511,11 @@ def _thumbnail_asset(assets: Any) -> UUID | None:
     """The artifact of the handoff's thumbnail asset, if it brought one."""
     for item in assets or []:
         if isinstance(item, dict) and item.get("role") == THUMBNAIL_ROLE:
-            return UUID(item["artifact_id"])
+            try:
+                return UUID(str(item["artifact_id"]))
+            except (KeyError, ValueError):
+                # A malformed asset must only cost the thumbnail, never the upload.
+                return None
     return None
 
 
@@ -563,7 +567,10 @@ def _thumbnails(
                 .where(publication_attempt.c.publication_id == row.publication_id)
                 .values(thumbnail_next_at=now + timedelta(seconds=THUMBNAIL_CLAIM_SECONDS))
             )
-            secrets = _secrets(conn, vault, row.platform, row.destination)
+            try:
+                secrets = _secrets(conn, vault, row.platform, row.destination)
+            except (VaultOpenError, VaultUnavailableError):
+                secrets = None  # recorded below as a failure, so it cannot block the next one
             image = conn.execute(
                 select(artifact.c.object_key, artifact.c.media_type).where(
                     artifact.c.id == _thumbnail_asset(row.assets)
@@ -655,27 +662,31 @@ def _thumbnail_result(
             )
 
 
+_LOST = text(
+    """
+    SELECT t.publication_id, t.attempts, p.destination,
+           coalesce(r.package ->> 'title', w.display_name) AS title
+    FROM publication_attempt t
+    JOIN publication p ON p.id = t.publication_id
+    JOIN artifact x ON x.id = p.artifact_id
+    JOIN task_attempt a ON a.id = x.produced_by_attempt_id
+    JOIN task_instance ti ON ti.id = a.task_id
+    JOIN workflow_instance i ON i.id = ti.workflow_instance_id
+    JOIN workflow_definition w ON w.id = i.workflow_id
+    LEFT JOIN intake_record r ON r.workflow_instance_id = i.id
+    WHERE t.state = 'UPLOADING' AND t.updated_at < :before
+    FOR UPDATE OF t SKIP LOCKED
+    """
+)
+
+
 def _reap(engine: Engine, now: datetime) -> None:
     """An upload that never reported back is taken as lost, not retried (see the module note)."""
     with engine.begin() as conn:
-        lost = conn.execute(
-            select(publication_attempt.c.publication_id, publication_attempt.c.attempts).where(
-                publication_attempt.c.state == "UPLOADING",
-                publication_attempt.c.updated_at < now - timedelta(seconds=STALE_UPLOAD_SECONDS),
-            )
-        ).all()
+        lost = conn.execute(_LOST, {"before": now - timedelta(seconds=STALE_UPLOAD_SECONDS)}).all()
         for item in lost:
-            conn.execute(
-                update(publication_attempt)
-                .where(publication_attempt.c.publication_id == item.publication_id)
-                .values(state="FAILED", error_code="publish.upload_interrupted", updated_at=now)
-            )
-            _audit(
-                conn,
-                "publication.failed",
-                item.publication_id,
-                error_code="publish.upload_interrupted",
-                attempts=item.attempts,
+            _finish_failed(
+                conn, item, "publish.upload_interrupted", attempts=item.attempts, now=now
             )
 
 

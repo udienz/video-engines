@@ -64,4 +64,4 @@ Not built: `priority_levels` and `dispatch_queue` from the dashboard (kept in th
 - Nothing is built by this record. No table, endpoint, or screen is added.
 - The encryption key becomes a single point of loss and must be part of every backup, kept apart from the database backup.
 - Two copies of the restic password must stay in sync. A mismatch shows in the dashboard instead of surfacing at restore time.
-- Accepting this record means adding a note to [MVP Secret Handling](mvp-secret-handling.md) that service credentials and the restic password are exceptions, and changing the Settings page from read-only to editable for kinds 2 and 3, in separate work.
+- [MVP Secret Handling](mvp-secret-handling.md) carries the note that service credentials and the restic password are exceptions (#128), and the Settings page is editable for kinds 2 and 3 (#127, #131).

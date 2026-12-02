@@ -8,6 +8,7 @@ environment value.
 from __future__ import annotations
 
 import logging
+import math
 import re
 import threading
 import time
@@ -51,7 +52,13 @@ def _privacy(value: Any) -> bool:
 
 
 def _category(value: Any) -> bool:
-    return isinstance(value, str) and value.isdigit() and len(value) <= 3
+    return (
+        isinstance(value, str)
+        and value.isascii()
+        and value.isdecimal()
+        and not value.startswith("0")
+        and len(value) <= 3
+    )
 
 
 def _always(_: Any) -> bool:
@@ -195,11 +202,13 @@ def parse(definition: Definition, raw: str) -> Any:
             value: Any = int(raw)
         elif definition.kind == "number":
             value = float(raw)
+            if not math.isfinite(value):
+                raise ValueError(raw)
             if value == int(value) and "." not in raw and "e" not in raw.lower():
                 value = int(value)
         else:
             value = raw
-    except ValueError:
+    except (ValueError, OverflowError):
         raise UnprocessableError(
             f"Not a valid value: {definition.hint}",
             code="setting.invalid",

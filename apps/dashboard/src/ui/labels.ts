@@ -157,3 +157,68 @@ export function describeEvent(event: Event): { text: string; icon: string; tone:
       return null;
   }
 }
+
+
+const EXEC_TEXT: Record<string, string> = {
+  heartbeat_interval_seconds: "Interval heartbeat worker (detik)",
+  lease_seconds: "Masa lease task yang berjalan (detik)",
+  lease_grace_seconds: "Tenggang setelah lease habis (detik)",
+  max_executions: "Eksekusi maksimum per task (yang pertama ditambah percobaan ulang)",
+  backoff_base_seconds: "Jeda awal sebelum mengulang (detik)",
+  backoff_factor: "Pengali jeda antar percobaan ulang",
+  backoff_jitter: "Bagian acak yang ditambahkan ke jeda (0 sampai 1)",
+  backoff_cap_seconds: "Jeda terlama sebelum mengulang (detik)",
+  aging_per_minute: "Prioritas yang bertambah tiap menit menunggu",
+  aging_cap: "Tambahan prioritas maksimum dari menunggu",
+  worker_concurrency: "Jumlah task yang dikerjakan satu worker sekaligus",
+  telemetry_stale_seconds: "Umur telemetri worker yang diabaikan (detik)",
+  cancel_grace_seconds: "Waktu worker berhenti setelah dibatalkan (detik)",
+  weight_headroom: "Bobot penjadwalan: kapasitas kosong",
+  weight_load: "Bobot penjadwalan: beban saat ini",
+  weight_locality: "Bobot penjadwalan: data sudah ada di node",
+  weight_device: "Bobot penjadwalan: perangkat yang cocok",
+  tick_interval_seconds: "Interval siklus penjadwal (detik)",
+  dispatch_batch: "Jumlah task yang ditempatkan per siklus",
+  hold_reminder_seconds: "Jeda pengingat untuk task yang tertahan (detik)",
+};
+
+const SETTING_TEXT: Record<string, [string, string]> = {
+  "intake.workflow_key": [
+    "Workflow yang dijalankan paket editorial yang diterima",
+    "huruf kecil, angka, - dan _",
+  ],
+  "notify.telegram_chat_id": ["Chat Telegram penerima notifikasi", "angka, atau @nama"],
+  "notify.dashboard_base_url": [
+    "Alamat dashboard yang ditautkan di notifikasi",
+    "alamat http atau https",
+  ],
+  "publish.youtube.privacy": [
+    "Siapa yang bisa melihat video YouTube setelah diunggah",
+    "private, unlisted, atau public",
+  ],
+  "publish.youtube.category_id": [
+    "ID kategori YouTube untuk video yang diunggah",
+    "angka, misalnya 27 (Education) atau 22 (People and Blogs)",
+  ],
+};
+
+/** The words for a setting in the dashboard's language; the API's own text when there are none. */
+export function settingText(key: string, description: string, hint: string): [string, string] {
+  const known = SETTING_TEXT[key];
+  if (known) return known;
+  if (key.startsWith("exec.timeout.")) {
+    return [`Batas waktu task kelas ${key.slice("exec.timeout.".length)} (detik)`, "detik bulat, lebih dari 0"];
+  }
+  const exec = EXEC_TEXT[key.replace(/^exec\./, "")];
+  return exec && key.startsWith("exec.") ? [exec, "angka"] : [description, hint];
+}
+
+const CREDENTIAL_TEXT: Record<string, string> = {
+  "notify.telegram_bot_token": "Token bot Telegram (notifikasi HOLD)",
+  "notify.webhook_url": "URL webhook notifikasi",
+  "backup.restic_password": "Password repository restic (backup)",
+  "youtube.client_id": "Client ID OAuth Google (YouTube)",
+  "youtube.client_secret": "Client secret OAuth Google (YouTube)",
+};
+
+export const credentialText = (name: string, fallback: string) => CREDENTIAL_TEXT[name] ?? fallback;

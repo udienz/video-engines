@@ -424,6 +424,26 @@ a, button, summary, select, input {
   .account { margin-left: auto; }
 }
 
+/* --- forms with many fields ------------------------------------------------------------- */
+/* A label above its control, in as many columns as fit; one column on a narrow screen. */
+.fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 0.8rem 1.1rem; margin: 0.7rem 0; }
+.field { display: flex; flex-direction: column; gap: 0.3rem; min-width: 0; }
+.field.wide { grid-column: 1 / -1; }
+.field label { font-weight: 600; }
+.field input, .field select, .field textarea { width: 100%; min-width: 0; }
+.field .muted { font-size: 0.86rem; overflow-wrap: anywhere; }
+textarea {
+  font: inherit; color: var(--text); background: var(--raised); border: 1px solid var(--control);
+  border-radius: 8px; padding: 0.45rem 0.9rem; resize: vertical;
+}
+details > summary { cursor: pointer; padding: 0.3rem 0; }
+details[open] > summary { margin-bottom: 0.3rem; }
+.dest-list { display: grid; gap: 0.8rem; margin-bottom: 0.9rem; }
+.dest { display: grid; gap: 0.5rem; padding: 0.8rem 1rem; border: 1px solid var(--line); border-radius: 10px; }
+.dest-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 0.9rem; }
+.dest .actions { margin-top: 0; }
+.publish-fields { margin: 0.6rem 0; }
+
 /* --- narrower screens ------------------------------------------------------------------- */
 @media (max-width: 1280px) {
   .overview { grid-template-columns: minmax(0, 1fr); }
@@ -444,6 +464,7 @@ a, button, summary, select, input {
 /* Fingers need larger targets than a mouse pointer. */
 @media (pointer: coarse), (max-width: 900px) {
   button, input, select, .button, nav a, .menu summary { min-height: 44px; }
+  details > summary { display: flex; align-items: center; min-height: 44px; }
   td .menu summary { width: 44px; height: 44px; }
   .more, .menu li a { display: inline-flex; align-items: center; min-height: 44px; }
 }
