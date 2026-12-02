@@ -66,7 +66,8 @@ const REASONS: Record<string, string> = {
   "publish.artifact_unreadable": "Berkas video tidak bisa dibaca",
   "publish.schedule_passed": "Waktu tayang yang dipilih sudah lewat; ulangi dengan waktu baru",
   "publish.thumbnail_not_ready": "Video belum selesai diproses, thumbnail belum bisa dipasang",
-  "publish.thumbnail_forbidden": "Platform melarang pemasangan thumbnail untuk kanal ini",
+  "publish.thumbnail_forbidden":
+    "Platform melarang pemasangan thumbnail untuk kanal ini; periksa verifikasi kanal",
   "publish.thumbnail_refused": "Platform menolak gambar thumbnail",
   "publish.error": "Kesalahan tak terduga saat upload",
   "destination.brand_unknown": "Paket tidak menyebut brand, jadi tujuan publikasi tidak bisa dipilih",

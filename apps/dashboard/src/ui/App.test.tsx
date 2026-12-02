@@ -555,6 +555,46 @@ describe("uploads", () => {
     });
   });
 
+  it("retries a failed thumbnail of an uploaded video with a reason", async () => {
+    replies["GET /api/v1/owner/reviews"] = {
+      items: [
+        {
+          ...review,
+          publications: [
+            {
+              ...publication,
+              upload_state: "PUBLISHED",
+              thumbnail_state: "FAILED",
+              thumbnail_error: "publish.thumbnail_forbidden",
+            },
+          ],
+        },
+      ],
+      next: null,
+    };
+    replies[`POST /api/v1/owner/publications/${publication.id}/thumbnail/retry`] = new Response(
+      null,
+      { status: 204 },
+    );
+    window.location.hash = "#/qc";
+    render(<App />);
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Ulangi thumbnail youtube-science" }),
+    );
+    expect(screen.queryByRole("button", { name: "Ulangi upload youtube-science" })).toBeNull();
+    fireEvent.change(screen.getByLabelText("Alasan untuk ulangi thumbnail youtube-science"), {
+      target: { value: "channel verified" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Konfirmasi ulangi thumbnail" }));
+
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    expect(writes()[0]).toMatchObject({
+      path: `/api/v1/owner/publications/${publication.id}/thumbnail/retry`,
+      body: { reason: "channel verified" },
+    });
+  });
+
   it("links the uploaded video and says when no adapter picked the handoff up", async () => {
     replies["GET /api/v1/owner/reviews"] = {
       items: [

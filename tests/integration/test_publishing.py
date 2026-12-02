@@ -337,6 +337,66 @@ def test_the_database_refuses_a_published_attempt_without_a_video_id(engine: Eng
         )
 
 
+def test_a_failed_thumbnail_is_notified_apart_and_the_owner_may_try_it_again(
+    engine: Engine, store: FakeStore, tmp_path: Path
+) -> None:
+    thumbnail_setup(engine, store, tmp_path)
+    adapter = FakeAdapter(
+        Remote("vid1", "https://y/vid1"),
+        thumbnails=(
+            UploadError("publish.thumbnail_forbidden"),
+            UploadError("publish.thumbnail_forbidden"),
+            None,
+        ),
+    )
+    run(engine, adapter, store)
+    published = handoff_id(engine)
+    with engine.begin() as conn:
+        publishing.retry_thumbnail(conn, published, actor=OWNER, reason="verified the channel")
+    assert attempt(engine).thumbnail_state == "PENDING"
+    later = datetime.now(UTC) + timedelta(seconds=5)
+    run(engine, adapter, store, later)
+    with engine.begin() as conn:
+        publishing.retry_thumbnail(conn, published, actor=OWNER, reason="again")
+    run(engine, adapter, store, later + timedelta(minutes=1))
+    row = attempt(engine)
+    assert (row.state, row.thumbnail_state, row.thumbnail_error) == ("PUBLISHED", "SET", None)
+    with engine.connect() as conn:
+        kinds = conn.execute(text("SELECT kind FROM notification ORDER BY id")).scalars().all()
+        reasons = (
+            conn.execute(
+                text(
+                    "SELECT reason FROM audit_event "
+                    "WHERE action = 'publication.thumbnail_retried' ORDER BY id"
+                )
+            )
+            .scalars()
+            .all()
+        )
+    # Each final failure is its own message, although both ran out at the same attempt count.
+    assert kinds == ["publication.thumbnail_failed", "publication.thumbnail_failed"]
+    assert reasons == ["verified the channel", "again"]
+    with engine.begin() as conn, pytest.raises(ConflictError):
+        publishing.retry_thumbnail(conn, published, actor=OWNER, reason="x")
+
+
+def test_an_upload_that_fails_again_after_each_retry_is_notified_each_time(
+    engine: Engine, store: FakeStore
+) -> None:
+    production = handoff(engine)
+    adapter = FakeAdapter(*[UploadError("publish.upload_interrupted")] * 3)
+    run(engine, adapter, store)
+    for minute in (1, 2):
+        with engine.begin() as conn:
+            publishing.retry(conn, production.publication_id, actor=OWNER, reason="again")
+        run(engine, adapter, store, datetime.now(UTC) + timedelta(minutes=minute))
+    with engine.connect() as conn:
+        sent = conn.execute(
+            text("SELECT count(*) FROM notification WHERE kind = 'publication.failed'")
+        ).scalar_one()
+    assert sent == 3
+
+
 def test_the_owner_may_retry_only_a_failed_upload_and_it_is_audited(
     engine: Engine, store: FakeStore
 ) -> None:
@@ -699,6 +759,11 @@ def test_the_schedule_is_checked(engine: Engine) -> None:
         assert caught.value.code == code  # type: ignore[attr-defined]
     ok = datetime.now(UTC) + timedelta(hours=1)
     assert publishing.check_schedule(ok) == ok
+
+
+def handoff_id(engine: Engine) -> Any:
+    with engine.connect() as conn:
+        return conn.execute(text("SELECT publication_id FROM publication_attempt")).scalar_one()
 
 
 def thumbnail_setup(engine: Engine, store: FakeStore, tmp_path: Path) -> Any:

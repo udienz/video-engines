@@ -33,6 +33,7 @@ log = logging.getLogger(__name__)
 KIND_HOLD = "task.hold"
 KIND_REMINDER = "task.hold_reminder"
 KIND_PUBLICATION_FAILED = "publication.failed"
+KIND_THUMBNAIL_FAILED = "publication.thumbnail_failed"
 SEND_TIMEOUT_SECONDS = 10.0
 
 
@@ -93,14 +94,25 @@ def enqueue_publication_failed(
     conn: Connection, publication_id: Any, payload: dict[str, Any], *, now: datetime
 ) -> bool:
     """One notification per failure of an upload; a retry that fails again is a new episode."""
-    key = f"publication-failed:{publication_id}:{payload['attempts']}"
+    # The time names the episode: the owner's retry starts the attempt count again.
+    key = f"publication-failed:{publication_id}:{now.isoformat()}"
     return _insert(conn, KIND_PUBLICATION_FAILED, key, payload, now)
 
 
+def enqueue_thumbnail_failed(
+    conn: Connection, publication_id: Any, payload: dict[str, Any], *, now: datetime
+) -> bool:
+    """One notification per final failure of a thumbnail; the video itself stays published."""
+    key = f"thumbnail-failed:{publication_id}:{now.isoformat()}"
+    return _insert(conn, KIND_THUMBNAIL_FAILED, key, payload, now)
+
+
 def format_message(kind: str, payload: dict[str, Any], dashboard_base_url: str | None) -> str:
-    if kind == KIND_PUBLICATION_FAILED:
+    if kind in (KIND_PUBLICATION_FAILED, KIND_THUMBNAIL_FAILED):
         lines = [
-            "Upload failed",
+            "Upload failed"
+            if kind == KIND_PUBLICATION_FAILED
+            else "Video uploaded, thumbnail failed",
             f"Video: {payload['title']}",
             f"Destination: {payload['destination']}",
             f"Reason: {payload['error_code']}",

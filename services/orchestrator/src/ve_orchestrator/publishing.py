@@ -649,7 +649,7 @@ def _thumbnail_result(
                 credentials.mark_rejected(
                     conn, destination_credential_name(row.destination), actor=SYSTEM
                 )
-            notifications.enqueue_publication_failed(
+            notifications.enqueue_thumbnail_failed(
                 conn,
                 row.publication_id,
                 {
@@ -783,6 +783,45 @@ def retry(
         conn,
         actor=actor,
         action="publication.retried",
+        entity_type="publication",
+        entity_id=publication_id,
+        reason=reason,
+    )
+
+
+def retry_thumbnail(
+    conn: Connection, publication_id: UUID, *, actor: audit.Actor, reason: str
+) -> None:
+    """The owner tries a failed thumbnail again, after removing what refused it."""
+    found = conn.execute(
+        select(publication_attempt.c.state, publication_attempt.c.thumbnail_state)
+        .where(publication_attempt.c.publication_id == publication_id)
+        .with_for_update()
+    ).one_or_none()
+    if found is None:
+        raise NotFoundError("No upload for this handoff", code="publication.not_found")
+    if (found.state, found.thumbnail_state) != ("PUBLISHED", "FAILED"):
+        raise ConflictError(
+            "Only a failed thumbnail of a published video can be tried again",
+            code="publication.thumbnail_not_failed",
+            details={"state": found.state, "thumbnail_state": found.thumbnail_state},
+        )
+    now = utcnow()
+    conn.execute(
+        update(publication_attempt)
+        .where(publication_attempt.c.publication_id == publication_id)
+        .values(
+            thumbnail_state="PENDING",
+            thumbnail_next_at=now,
+            thumbnail_attempts=0,
+            thumbnail_error=None,
+            updated_at=now,
+        )
+    )
+    audit.record(
+        conn,
+        actor=actor,
+        action="publication.thumbnail_retried",
         entity_type="publication",
         entity_id=publication_id,
         reason=reason,

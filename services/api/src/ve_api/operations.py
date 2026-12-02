@@ -1061,3 +1061,16 @@ def retry_upload(
         publishing.retry(
             conn, publication_id, actor=who.actor, reason=body.reason, publish_at=body.publish_at
         )
+
+
+@router.post("/publications/{publication_id}/thumbnail/retry", status_code=204)
+def retry_thumbnail(
+    request: Request, publication_id: UUID, body: ReasonRequired, who: CurrentOwner
+) -> None:
+    """Try a failed thumbnail again. The video is already published and is not uploaded twice."""
+    with request.app.state.engine.begin() as conn:
+        found = _rows(conn, "SELECT artifact_id FROM publication WHERE id = :id", id=publication_id)
+        if not found:
+            raise NotFoundError("No handoff with this ID", code="publication.not_found")
+        _owned_artifact(conn, found[0]["artifact_id"], who.subject)
+        publishing.retry_thumbnail(conn, publication_id, actor=who.actor, reason=body.reason)
