@@ -1,6 +1,6 @@
 # MVP Managed Configuration
 
-- Status: Proposed
+- Status: Accepted
 - Decision date: 2026-12-02
 - Scope: Which settings and credentials live as files on the server and which live in the database and are edited in the dashboard
 - Issues: decided in #125
@@ -55,7 +55,7 @@ The rclone configuration for Google Drive stays a file on the server. rclone ref
 
 ## Implementation status
 
-Built in #127 (2026-12-02), not yet accepted: the `credential` and `app_setting` tables, the AES-GCM vault with the key file `ve_credential_key` (`make secrets`), write-only owner routes and dashboard panels, and database-over-environment precedence for `intake.workflow_key`, `notify.telegram_chat_id`, and `notify.dashboard_base_url`. The Orchestrator re-reads notification settings and credentials on every pass.
+Built in #127 (2026-12-02): the `credential` and `app_setting` tables, the AES-GCM vault with the key file `ve_credential_key` (`make secrets`), write-only owner routes and dashboard panels, and database-over-environment precedence for `intake.workflow_key`, `notify.telegram_chat_id`, and `notify.dashboard_base_url`. The Orchestrator re-reads notification settings and credentials on every pass.
 
 Not built: editing the `VE_EXEC_*` values (the Worker Gateway and workers read them too, so they need a design for who re-reads them), the restic password and its file copy, key rotation, an expired or rejected readiness state (needs the platform adapters), and a migration step for the existing Telegram file.
 

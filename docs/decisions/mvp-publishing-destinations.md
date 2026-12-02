@@ -1,6 +1,6 @@
 # MVP Publishing Destinations
 
-- Status: Proposed
+- Status: Accepted
 - Decision date: 2026-12-02
 - Scope: How a finished deliverable is tied to a channel or account on YouTube, Instagram Reels, and TikTok, and how that is configured before any video is produced
 - Issues: decided in #124
@@ -58,7 +58,7 @@ We decided that Instagram and TikTok follow the same two-brand split, with one a
 
 ## Implementation status
 
-Built in #127 (2026-12-02), not yet accepted: the `publishing_destination` table, selection by platform and brand (`destinations.resolve`), owner routes, and a dashboard panel. An approval is refused with `destination.unknown`, `destination.disabled`, or `destination.credential_missing` unless the destination is enabled and has a credential (see [MVP Managed Configuration](mvp-managed-configuration.md) for the credential store).
+Built in #127 (2026-12-02): the `publishing_destination` table, selection by platform and brand (`destinations.resolve`), owner routes, and a dashboard panel. An approval is refused with `destination.unknown`, `destination.disabled`, or `destination.credential_missing` unless the destination is enabled and has a credential (see [MVP Managed Configuration](mvp-managed-configuration.md) for the credential store).
 
 Not built: the HOLD of a job before the approval step. It needs `brand_id` in the production handoff ([video-editorial#8](https://github.com/udienz/video-editorial/issues/8)), so `resolve` has no caller yet. Also not built: any platform adapter, and the initial six destinations (we chose to add them by hand in the dashboard).
 
