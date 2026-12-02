@@ -1,4 +1,4 @@
-"""Database constraints and triggers from migration 0001, against real PostgreSQL."""
+"""Database constraints and triggers of the initial migration, against real PostgreSQL."""
 
 from __future__ import annotations
 

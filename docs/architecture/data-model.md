@@ -1,6 +1,6 @@
 # Data Model
 
-- Status: Implemented in migrations `0001`-`0009` (Milestones 2-8)
+- Status: Implemented in `0001_initial_schema` (Milestones 2-8). It is the squash of the thirteen migrations written before the first release; see the [persistence README](../../packages/persistence/README.md#adding-a-migration)
 - Source of truth: [`packages/persistence/src/ve_persistence/schema.py`](../../packages/persistence/src/ve_persistence/schema.py) and its migrations
 - Decisions: [MVP Workflow Lifecycle and Operations](../decisions/mvp-workflow-lifecycle-and-operations.md) (section 11 lists the logical records), [MVP Task Dependency and Workflow](../decisions/mvp-task-dependency-workflow.md), [MVP Worker Failure and Recovery](../decisions/mvp-worker-failure-recovery.md), [MVP Storage Model](../decisions/mvp-storage-model.md)
 
@@ -67,7 +67,7 @@ See [Owner Access Runbook](../runbooks/owner-access.md) for provisioning and hos
 
 | Table | Holds | Database rules |
 |---|---|---|
-| `artifact` | Provider-neutral artifact identity: type, media type, state, storage provider and object key, size, SHA-256, producing attempt and output slot, provenance, rights | At most one artifact that is not `INVALID` per `(produced_by_attempt_id, output_slot)` (migration `0005`). Unique `(storage_provider, object_key)`; **object key may not be an absolute path, contain `..` segments, or start with a drive letter**; `VALIDATED` and `PROMOTED` require SHA-256 and size; `PROMOTED` requires `promoted_at` |
+| `artifact` | Provider-neutral artifact identity: type, media type, state, storage provider and object key, size, SHA-256, producing attempt and output slot, provenance, rights | At most one artifact that is not `INVALID` per `(produced_by_attempt_id, output_slot)`. Unique `(storage_provider, object_key)`; **object key may not be an absolute path, contain `..` segments, or start with a drive letter**; `VALIDATED` and `PROMOTED` require SHA-256 and size; `PROMOTED` requires `promoted_at` |
 | `task_artifact` | Which artifacts a task used or produced, by role (`input`, `output`, `checkpoint`) and slot name | Primary key `(task_id, role, name)` |
 
 ## Editorial intake
@@ -77,7 +77,7 @@ See [Owner Access Runbook](../runbooks/owner-access.md) for provisioning and hos
 | `submitter_credential` | Service tokens of intake submitters, as SHA-256, with revocation time | Unique token hash; name format checked |
 | `intake_record` | One accepted package revision: package and decision record as received, content hash, verified assets, warnings, submitter, correlation ID, and the workflow instance it started | Unique `(package_id, package_revision)`, unique `decision_id`, unique instance; **UPDATE, DELETE, and TRUNCATE rejected by trigger** |
 
-Both come with migration `0005`. Refused packages create no row; they are recorded as audit events. See [Editorial Intake](editorial-intake.md).
+Both were added in Milestone 6. Refused packages create no row; they are recorded as audit events. See [Editorial Intake](editorial-intake.md).
 
 ## Quality control and approval
 
