@@ -34,8 +34,16 @@ VE_STORAGE_DIR=/var/lib/video-engines/artifacts
 
 The password can be entered in the dashboard (Pengaturan, "Kredensial layanan"), where it is stored encrypted in the database like the other service credentials ([MVP Managed Configuration](../../docs/decisions/mvp-managed-configuration.md)). The backup scripts never read the database: they read the file `RESTIC_PASSWORD_FILE`, so a restore works with the database gone. After entering or changing the password:
 
+**Test the password against the repository first.** The command below the test replaces the file without checking the new value and keeps no copy of the old one, so a wrong password entered in the dashboard destroys the working file, and the next backup fails with `wrong password or no key found`. This happened on 2026-12-02. This test asks for the password and writes nothing:
+
 ```sh
-make restic-password RESTIC_PASSWORD_DIR=/etc/video-engines   # a one-shot container writes restic-password, mode 0400
+sudo bash -c 'set -a; . /etc/video-engines/backup.env; set +a; unset RESTIC_PASSWORD_FILE; export RCLONE_CONFIG=/etc/video-engines/rclone.conf; restic cat config --no-lock >/dev/null && echo OK'
+```
+
+Only after `OK`, enter the same value in the dashboard and write the file:
+
+```sh
+sudo make restic-password RESTIC_PASSWORD_DIR=/etc/video-engines SECRETS_DIR=/etc/video-engines/secrets   # a one-shot container writes restic-password, mode 0400
 ```
 
 The dashboard shows whether that file is as new as the stored value ("Salinan file") and asks the owner to confirm a copy outside the server, for example in a password manager ("Salinan di luar server"). The command records when it wrote the file; it cannot see the file afterwards, so a file deleted by hand still shows as current.
