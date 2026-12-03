@@ -127,5 +127,6 @@ See [MVP Task Dependency and Workflow](../docs/decisions/mvp-task-dependency-wor
 
 - [`ai/`](ai/)
 - [`media/`](media/)
+- [`render/`](render/README.md): command line renderer for editorial bundles (not yet a worker)
 - [`quality/`](quality/)
 - [`publishing/`](publishing/)
