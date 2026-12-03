@@ -314,7 +314,7 @@ Urutan:
 3. Jalur pengiriman otomatis dari `video-editorial` ([#161](https://github.com/udienz/video-engines/issues/161)); pekerjaan di sisi editorial ada di [milestone Serba otomatis](https://github.com/udienz/video-editorial/milestone/1).
 4. Satu run end-to-end tanpa langkah manual ([#163](https://github.com/udienz/video-engines/issues/163)).
 
-Publikasi tetap memerlukan persetujuan manusia sampai ada decision record yang mengubahnya ([#162](https://github.com/udienz/video-engines/issues/162), belum diputuskan). Menyambungkan channel YouTube tetap login Google sekali oleh kami.
+Kami memutuskan pada 2026-12-04 bahwa engine boleh mengunggah tanpa persetujuan per video hanya sebagai private ([Automatic Private Publishing](decisions/mvp-automatic-private-publishing.md), [#162](https://github.com/udienz/video-engines/issues/162)); publik, unlisted, dan terjadwal tetap memerlukan persetujuan. Implementasinya [#169](https://github.com/udienz/video-engines/issues/169). Menyambungkan channel YouTube tetap login Google sekali oleh kami.
 
 Dikerjakan pada 2026-12-03:
 
@@ -367,7 +367,7 @@ Semua keputusan `decision-needed` dari Milestone 0 sampai 3 dijawab pada 2026-12
 | #58 | Batas pull Docker Hub: tunggu sampai CI benar-benar gagal, lalu tambahkan login di CI | tidak ada |
 | #75 | [Belum ada stack pengumpul metrik, hanya `/metrics`](decisions/mvp-observability.md#update-after-milestone-4-2026-12-01) | tidak ada |
 
-Keputusan yang masih terbuka dilacak sebagai [issue berlabel `decision-needed`](https://github.com/udienz/video-engines/issues?q=is%3Aissue+is%3Aopen+label%3Adecision-needed). Saat ini: [#162](https://github.com/udienz/video-engines/issues/162) (publikasi tanpa persetujuan per video).
+Keputusan yang masih terbuka dilacak sebagai [issue berlabel `decision-needed`](https://github.com/udienz/video-engines/issues?q=is%3Aissue+is%3Aopen+label%3Adecision-needed).
 
 ## Aturan perubahan status
 
