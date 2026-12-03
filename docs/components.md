@@ -111,7 +111,7 @@ Kelompok worker pemeriksaan kualitas. Hasil QC harus dapat ditelusuri ke artefak
 
 ### `workers/publishing/`
 
-Kelompok worker integrasi distribusi/publikasi. Eksekusi publikasi hanya boleh dilakukan setelah gerbang persetujuan produksi terpenuhi.
+Kelompok worker integrasi distribusi/publikasi. Eksekusi publikasi hanya boleh dilakukan setelah gerbang persetujuan produksi terpenuhi, kecuali unggahan otomatis sebagai private ([Automatic Private Publishing](decisions/mvp-automatic-private-publishing.md), belum diimplementasikan).
 
 ### Kontrak eksekusi worker
 
