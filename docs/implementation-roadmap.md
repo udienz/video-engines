@@ -19,6 +19,7 @@ Dokumen ini mencatat posisi implementasi berdasarkan isi repositori yang benar-b
 | 6 | Artifact Storage Manager dan adaptor media | `IN_PROGRESS` | [M6](https://github.com/udienz/video-engines/milestone/7) |
 | 7 | Dashboard, QC, approval, dan publishing handoff | `IN_PROGRESS` | [M7](https://github.com/udienz/video-engines/milestone/8) |
 | 8 | Validasi end-to-end dan rilis MVP | `IN_PROGRESS` | [M8](https://github.com/udienz/video-engines/milestone/9) |
+| 9 | Produksi tanpa langkah manual | `NOT_STARTED` | [M9](https://github.com/udienz/video-engines/milestone/10) |
 
 Status ini adalah snapshot, bukan perkiraan persentase penyelesaian.
 
@@ -302,6 +303,21 @@ Belum terpenuhi: run di hardware pemilik (#47), NAS (#89), benchmark (#49), toke
 
 **Exit criteria:** acceptance test wajib lulus, prosedur operasi teruji, dan bukti kesiapan rilis disetujui pemilik.
 
+### Milestone 9: Hands-off production
+
+Kami memutuskan pada 2026-12-03 bahwa jalur dari paket editorial yang disetujui sampai video lolos QC harus berjalan otomatis, dan bahwa perenderan (TTS dan Remotion) dikerjakan di Video Engines.
+
+Urutan:
+
+1. Workflow produksi dan konfigurasi intake, dibuktikan dengan video contoh pendek ([#157](https://github.com/udienz/video-engines/issues/157)).
+2. Intake untuk paket yang dirender engine ([#158](https://github.com/udienz/video-engines/issues/158)), worker TTS ([#159](https://github.com/udienz/video-engines/issues/159)), dan worker Remotion ([#160](https://github.com/udienz/video-engines/issues/160)).
+3. Jalur pengiriman otomatis dari `video-editorial` ([#161](https://github.com/udienz/video-engines/issues/161)); pekerjaan di sisi editorial ada di [milestone Serba otomatis](https://github.com/udienz/video-editorial/milestone/1).
+4. Satu run end-to-end tanpa langkah manual ([#163](https://github.com/udienz/video-engines/issues/163)).
+
+Publikasi tetap memerlukan persetujuan manusia sampai ada decision record yang mengubahnya ([#162](https://github.com/udienz/video-engines/issues/162), belum diputuskan). Menyambungkan channel YouTube tetap login Google sekali oleh kami.
+
+Exit criteria: satu paket berjalan dari `video-editorial` sampai render lolos QC tanpa langkah manual, dengan bukti dan waktu tercatat di dokumen ini.
+
 ## Penyatuan migration (2026-12-02)
 
 Sebelum rilis pertama dan atas persetujuan pemilik, ketiga belas migration (`0001` sampai `0013`) disatukan menjadi satu `0001_initial_schema` (#140). Nomor lama tetap muncul di bukti milestone di atas dan di issue serta PR lama, sebagai riwayat. Buktinya: dua database kosong, satu lewat ketiga belas migration lama dan satu lewat migration baru, dibandingkan lewat katalog PostgreSQL (kolom, constraint, indeks, trigger, fungsi, komentar, urutan). Hasilnya sama, kecuali dua constraint `CHECK` (`thumbnail_state_valid` dan `defaults_object`) yang ada di `schema.py` tetapi tidak pernah masuk database lewat `0013` lama, karena Alembic tidak melihat constraint CHECK pada tabel yang sudah ada; migration baru memilikinya. Database yang berada di revisi lama tidak bisa naik ke migration baru dan harus dibuat ulang (dev stack, VM pengembangan, VPS sementara). Setelah rilis pertama, migration kembali maju saja dan tidak ada yang diubah setelah di-merge.
@@ -341,7 +357,7 @@ Semua keputusan `decision-needed` dari Milestone 0 sampai 3 dijawab pada 2026-12
 | #58 | Batas pull Docker Hub: tunggu sampai CI benar-benar gagal, lalu tambahkan login di CI | tidak ada |
 | #75 | [Belum ada stack pengumpul metrik, hanya `/metrics`](decisions/mvp-observability.md#update-after-milestone-4-2026-12-01) | tidak ada |
 
-Keputusan yang masih terbuka dilacak sebagai [issue berlabel `decision-needed`](https://github.com/udienz/video-engines/issues?q=is%3Aissue+is%3Aopen+label%3Adecision-needed). Saat ini tidak ada.
+Keputusan yang masih terbuka dilacak sebagai [issue berlabel `decision-needed`](https://github.com/udienz/video-engines/issues?q=is%3Aissue+is%3Aopen+label%3Adecision-needed). Saat ini: [#162](https://github.com/udienz/video-engines/issues/162) (publikasi tanpa persetujuan per video).
 
 ## Aturan perubahan status
 

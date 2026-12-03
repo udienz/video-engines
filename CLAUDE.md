@@ -89,7 +89,7 @@ Do not create a parallel editorial catalog or duplicate editorial policies here.
 Before writing any platform adapter (YouTube, Instagram, TikTok, and later ones), list every field the platform accepts, say for each whether we send it and where its value comes from, and get the owner's answer in AskUserQuestion. Do this before the code, not after. Choosing a "minimal" set alone and building it forces a second round of work (the YouTube adapter in #134 sent only the title, privacy, and category, and the owner had to ask for the rest). Record the agreed table in `docs/architecture/publishing-adapters.md`; a field not in that table is not sent. Include scheduling, language, tags, license, audience declarations, and thumbnails in the list even when they look optional.
 
 ## Work tracking
-- The roadmap is the GitHub milestones M0-M8 (https://github.com/udienz/video-engines/milestones). Tasks are issues in a milestone with an `area:*` label. Open owner decisions are issues labelled `decision-needed`.
+- The roadmap is the GitHub milestones M0-M9 (https://github.com/udienz/video-engines/milestones). Tasks are issues in a milestone with an `area:*` label. Open owner decisions are issues labelled `decision-needed`.
 - A pull request names the issues it closes (`Closes #n`). Open an issue for new work before starting it.
 - `docs/implementation-roadmap.md` holds milestone status and the evidence. Close a milestone only after its exit criteria and evidence are recorded there.
 
