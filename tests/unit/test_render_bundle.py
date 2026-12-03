@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import importlib.util
 import json
 import wave
 import zipfile
@@ -11,12 +10,7 @@ from typing import Any
 
 import pytest
 
-SPEC = importlib.util.spec_from_file_location(
-    "render_bundle", Path(__file__).resolve().parents[2] / "workers" / "render" / "render_bundle.py"
-)
-assert SPEC and SPEC.loader
-render = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(render)
+from ve_worker_render import bundle as render
 
 
 def bundle(tmp_path: Path, **changes: Any) -> Path:

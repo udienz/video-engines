@@ -47,7 +47,7 @@ EXEC_ENV = {
     "VE_EXEC_LEASE_SECONDS": str(LEASE),
     "VE_EXEC_CANCEL_GRACE_SECONDS": "5",
     "VE_EXEC_LEASE_GRACE_SECONDS": "0.5",
-    "VE_EXEC_TIMEOUTS_SECONDS": '{"echo": 3600, "ffmpeg": 600, "qc": 600}',
+    "VE_EXEC_TIMEOUTS_SECONDS": '{"echo": 3600, "ffmpeg": 600, "qc": 600, "render": 600}',
     "VE_EXEC_TICK_INTERVAL_SECONDS": "0.2",
     "VE_EXEC_BACKOFF_BASE_SECONDS": "0.2",
     "VE_EXEC_BACKOFF_JITTER": "0",

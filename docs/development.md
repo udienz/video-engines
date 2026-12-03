@@ -153,6 +153,7 @@ Artifact store di development adalah dua volume Compose: worker menulis ke `stag
 ```bash
 make up
 make up-media     # worker FFmpeg di dev-node
+make up-render    # worker render (image sekitar 1,7 GB)
 make submitter    # token intake untuk video-editorial di secrets/ve_submitter_token (aman diulang)
 ```
 
@@ -248,10 +249,11 @@ services/worker-gateway/    ve_worker_gateway
 services/dispatch-agent/    ve_dispatch_agent
 workers/dev/                worker echo untuk pengembangan
 workers/media/              ve_worker_media: adaptor FFmpeg
+workers/render/             ve_worker_render: Piper dan Remotion; proyek Node di remotion/
 tests/unit/                 tes tanpa layanan luar
 tests/contract/             fixture kontrak: JSON Schema dan Pydantic harus sepakat
 tests/integration/          tes dengan PostgreSQL dan Redis sungguhan (marker integration)
-infrastructure/docker/      Dockerfile layanan Python, worker media, dan tunnel
+infrastructure/docker/      Dockerfile layanan Python, worker media, worker render, dan tunnel
 infrastructure/compose/     compose.dev.yaml
 .github/workflows/ci.yml    lint, tipe, tes unit, tes integrasi, build image, boot Compose
 ```

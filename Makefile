@@ -16,7 +16,7 @@ OIDC = $(if $(wildcard $(VE_DEV_SECRETS_DIR)/oidc_client_secret),-f infrastructu
 COMPOSE = docker compose --env-file .env -f infrastructure/compose/compose.dev.yaml $(TELEGRAM) $(OIDC)
 
 .DEFAULT_GOAL := help
-.PHONY: help setup lint format typecheck test test-integration test-integration-ci docs-check check dashboard-setup dashboard-generate-api dashboard-lint dashboard-typecheck dashboard-test dashboard-build dashboard-check db-upgrade db-check db-current db-revision env compose-config secrets up up-media submitter restic-password smoke probe probe-igpu ingress-ca down logs ps
+.PHONY: help setup lint format typecheck test test-integration test-integration-ci docs-check check dashboard-setup dashboard-generate-api dashboard-lint dashboard-typecheck dashboard-test dashboard-build dashboard-check db-upgrade db-check db-current db-revision env compose-config secrets up up-media up-render publish-workflow submitter restic-password smoke probe probe-igpu ingress-ca down logs ps
 
 help: ## List commands
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-18s %s\n", $$1, $$2}'
@@ -95,6 +95,14 @@ compose-config: env secrets ## Validate the Compose file
 up-media: env secrets ## Also build and start the FFmpeg worker (after make up)
 	$(COMPOSE) --profile media up --detach --build --wait worker-media
 
+up-render: env secrets ## Also build and start the render worker (after make up; the image is about 1.7 GB)
+	$(COMPOSE) --profile render up --detach --build --wait worker-render
+
+WORKFLOW ?= production-render
+publish-workflow: ## Publish config/workflows/$(WORKFLOW).json as workflow "production" (owner access configured)
+	$(COMPOSE) exec -T api python -m ve_api.workflows publish --key production --file - \
+		< config/workflows/$(WORKFLOW).json
+
 submitter: ## Write the intake service token for video-editorial to the secrets directory (after make up)
 	$(COMPOSE) run --rm --no-deps --user 0:0 -v "$(VE_DEV_SECRETS_DIR):/out" api \
 		python -m ve_api.submitters enroll --name video-editorial \
@@ -121,7 +129,7 @@ up: env secrets ## Build and start the dev topology, wait until healthy
 	$(COMPOSE) up --detach --build --wait
 
 down: ## Stop the dev topology (keeps the database volume)
-	$(COMPOSE) --profile media down
+	$(COMPOSE) --profile media --profile render down
 
 logs: ## Follow service logs
 	$(COMPOSE) logs --follow

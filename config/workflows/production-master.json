@@ -1,0 +1,90 @@
+{
+  "schema_version": 2,
+  "name": "production-master",
+  "instance_inputs": [
+    {
+      "id": "master",
+      "asset": {
+        "role": "master"
+      },
+      "artifact_type": "media.video",
+      "contract_version": 1
+    }
+  ],
+  "tasks": [
+    {
+      "id": "transcode",
+      "task_type": "media.transcode",
+      "task_class": "ffmpeg",
+      "requires": {
+        "capabilities": [
+          "media.transcode"
+        ]
+      },
+      "parameters": {
+        "width": 1080,
+        "height": 1920
+      },
+      "outputs": [
+        {
+          "name": "video",
+          "artifact_type": "media.video",
+          "contract_version": 1
+        }
+      ],
+      "inputs": [
+        {
+          "name": "source",
+          "instance_input": "master",
+          "artifact_type": "media.video",
+          "contract_version": 1
+        }
+      ]
+    },
+    {
+      "id": "check",
+      "task_type": "media.qc",
+      "task_class": "qc",
+      "requires": {
+        "capabilities": [
+          "media.qc"
+        ]
+      },
+      "parameters": {
+        "width": 1080,
+        "height": 1920,
+        "video_codec": "h264",
+        "audio_codec": "aac",
+        "require_audio": true
+      },
+      "inputs": [
+        {
+          "name": "video",
+          "artifact_type": "media.video",
+          "contract_version": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "report",
+          "artifact_type": "qc.report",
+          "contract_version": 1
+        }
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "id": "transcoded",
+      "from": "transcode",
+      "to": "check",
+      "artifacts": [
+        {
+          "name": "video",
+          "artifact_type": "media.video",
+          "contract_version": 1
+        }
+      ]
+    }
+  ]
+}

@@ -15,7 +15,7 @@ Today the only deployable topology is the development Compose file, on one host.
 2. `make smoke` must end with `SUCCEEDED`.
 3. `make ingress-ca`, then trust the root on each device ([HTTPS Ingress](../architecture/ingress.md)).
 4. `make submitter` creates the intake token for `video-editorial`.
-5. Publish the production workflow through the [Owner API](../architecture/owner-api.md) and set `VE_INTAKE_WORKFLOW_KEY`.
+5. Publish the production workflow and set the intake workflow key ([Production Workflow and Intake](production-intake.md)).
 
 ## Upgrade
 

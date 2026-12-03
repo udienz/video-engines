@@ -1,0 +1,224 @@
+"""``media.render``: one editorial render bundle in, one vertical H.264/AAC MP4 out, on the CPU.
+
+Contract (task type ``media.render``, task class ``render``, so the central ``render`` timeout
+applies):
+
+- input slot ``bundle`` (a zip, see :mod:`ve_worker_render.bundle`) and output slot ``video``;
+- parameters in :class:`RenderParameters`;
+- capability ``media.render``, reported ``validated`` only when Remotion, the voice file, and
+  Piper are all present;
+- progress: phases ``stage``, ``narrate``, ``render``; no percentage, none is trustworthy;
+- cancellation: the whole Remotion process group, the browser included, is stopped.
+
+The bundle is untrusted data. It is validated and unpacked by :func:`unpack`; nothing in it
+is executed.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import importlib.util
+import json
+import logging
+import os
+import signal
+import subprocess
+from pathlib import Path
+from typing import Any
+
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from ve_worker import OutputObject, TaskContext, TaskFailureError, WorkerSettings
+from ve_worker.profile import Profiler
+from ve_worker_render import bundle
+
+log = logging.getLogger("ve_worker_render")
+
+CAPABILITY = "media.render"
+ADAPTER = "remotion-bundle"
+ADAPTER_VERSION = "1"
+INPUT_SLOT = "bundle"
+OUTPUT_SLOT = "video"
+STOP_GRACE_SECONDS = 5.0
+POLL_SECONDS = 1.0
+
+
+class RenderSettings(BaseSettings):
+    """``VE_RENDER_*``: what this host renders with."""
+
+    model_config = SettingsConfigDict(env_prefix="VE_RENDER_", extra="ignore", frozen=True)
+
+    voice: Path = Path("/opt/voices/id_ID-news_tts-medium.onnx")
+    node_modules: Path = bundle.REMOTION_DIR / "node_modules"
+    concurrency: int = Field(default=1, ge=1, le=16)
+
+
+class RenderParameters(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid", frozen=True)
+
+    scale: float = Field(default=1.0, ge=0.25, le=1.0, description="1.0 renders 1080x1920")
+    max_seconds: float = Field(default=180.0, gt=0, le=600, description="Longest narration")
+
+
+class RenderAdapter:
+    def __init__(
+        self,
+        settings: WorkerSettings,
+        render: RenderSettings | None = None,
+        *,
+        speaker: bundle.Speak | None = None,
+    ) -> None:
+        self._render = render or RenderSettings()
+        self._speaker = speaker
+        self._profiler = Profiler(
+            settings.storage_dir, scratch_dir=settings.scratch_dir, media=False
+        )
+
+    def _missing(self) -> list[str]:
+        missing = []
+        if not (self._render.node_modules / ".bin" / "remotion").is_file():
+            missing.append("remotion")
+        if self._speaker is None:
+            if not self._render.voice.is_file():
+                missing.append("voice")
+            if importlib.util.find_spec("piper") is None:
+                missing.append("piper")
+        return missing
+
+    def runtime(self) -> dict[str, Any]:
+        return {
+            "adapter": ADAPTER,
+            "adapter_version": ADAPTER_VERSION,
+            "voice": self._render.voice.stem,
+            **self._profiler.runtime(),
+        }
+
+    def capabilities(self) -> list[dict[str, Any]]:
+        missing = self._missing()
+        report: dict[str, Any] = {
+            "capability": CAPABILITY,
+            "version": ADAPTER_VERSION,
+            "status": "failed" if missing else "validated",
+            "details": {"path": "cpu", "missing": missing},
+        }
+        if missing:
+            report["reason_code"] = "render.tool_missing"
+        return [report]
+
+    def telemetry(self) -> dict[str, Any]:
+        return self._profiler.telemetry()
+
+    def execute(self, ctx: TaskContext) -> dict[str, OutputObject]:
+        try:
+            params = RenderParameters.model_validate(ctx.parameters)
+        except ValidationError as exc:
+            problems = [".".join(str(p) for p in e["loc"]) or "$" for e in exc.errors()]
+            raise TaskFailureError(
+                "render.invalid_parameters", failure_class="fatal", detail={"fields": problems}
+            ) from None
+        outputs = {slot["name"]: slot for slot in ctx.spec.get("outputs", [])}
+        if set(outputs) != {OUTPUT_SLOT} or [i["name"] for i in ctx.inputs] != [INPUT_SLOT]:
+            raise TaskFailureError(
+                "task.contract_mismatch",
+                failure_class="fatal",
+                detail={"inputs": [INPUT_SLOT], "outputs": [OUTPUT_SLOT]},
+            )
+
+        ctx.progress("stage")
+        source = ctx.stage_input(INPUT_SLOT)
+        public = ctx.scratch / "public"
+        public.mkdir()
+        try:
+            props = bundle.unpack(source, public)
+            ctx.progress("narrate")
+            speak = self._speaker or bundle.piper(self._render.voice)
+            seconds = bundle.narrate(props, public, speak, ctx.check)
+        except bundle.BundleError as exc:
+            log.error("bundle refused: %s", json.dumps(str(exc))[1:-1])
+            raise TaskFailureError("render.bundle_invalid", failure_class="fatal") from None
+        if seconds > params.max_seconds:
+            raise TaskFailureError(
+                "render.too_long", failure_class="fatal", detail={"seconds": round(seconds, 1)}
+            )
+
+        props_file = ctx.scratch / "props.json"
+        props_file.write_text(json.dumps(props, ensure_ascii=False))
+        target = ctx.scratch / "output.mp4"
+        argv = bundle.command(
+            self._render.node_modules.resolve(),
+            public,
+            props_file,
+            target,
+            params.scale,
+            self._render.concurrency,
+        )
+        ctx.progress("render")
+        errors = ctx.scratch / "remotion.log"
+        code = run_renderer(argv, ctx, errors)
+        if code != 0:
+            self._fail(code, errors)
+        if not target.is_file() or target.stat().st_size == 0:
+            raise TaskFailureError("render.output_invalid", failure_class="fatal")
+        return {
+            OUTPUT_SLOT: OutputObject(
+                artifact_type=outputs[OUTPUT_SLOT]["artifact_type"],
+                path=target,
+                media_type="video/mp4",
+                provenance={
+                    "adapter": ADAPTER,
+                    "adapter_version": ADAPTER_VERSION,
+                    "voice": self._render.voice.stem,
+                    "acceleration": "cpu",
+                    "parameters": params.model_dump(),
+                    "inputs": [i["artifact_id"] for i in ctx.inputs],
+                    "scenes": len(props["scenes"]),
+                    "duration_seconds": round(seconds, 3),
+                },
+            )
+        }
+
+    @staticmethod
+    def _fail(code: int, errors: Path) -> None:
+        tail = errors.read_text(errors="replace")[-2000:]
+        log.error("remotion failed with exit code %s: %s", code, json.dumps(tail)[1:-1])
+        if "No space left on device" in tail or "ENOSPC" in tail:
+            raise TaskFailureError("storage.scratch_full", failure_class="transient")
+        if code < 0:  # stopped by a signal, for example the memory limit
+            raise TaskFailureError(
+                "render.killed", failure_class="transient", detail={"signal": -code}
+            )
+        raise TaskFailureError("render.failed", failure_class="fatal", detail={"exit_code": code})
+
+
+def run_renderer(argv: list[str], ctx: TaskContext, errors: Path) -> int:
+    """Run to completion. Cancellation or fencing stops the renderer and its browser."""
+    # The renderer's temporary files stay in the attempt's scratch directory.
+    env = {**os.environ, "TMPDIR": str(ctx.scratch)}
+    with errors.open("w") as log_file:
+        process = subprocess.Popen(  # noqa: S603  fixed argv, no shell
+            argv,
+            cwd=bundle.REMOTION_DIR,
+            env=env,
+            stdout=log_file,
+            stderr=subprocess.STDOUT,
+            start_new_session=True,
+        )
+    try:
+        while True:
+            try:
+                return process.wait(POLL_SECONDS)
+            except subprocess.TimeoutExpired:
+                ctx.progress("render")
+    finally:
+        if process.poll() is None:
+            _signal_group(process.pid, signal.SIGTERM)
+            with contextlib.suppress(subprocess.TimeoutExpired):
+                process.wait(STOP_GRACE_SECONDS)
+        _signal_group(process.pid, signal.SIGKILL)  # whatever the renderer left behind
+        process.wait()
+
+
+def _signal_group(group: int, sig: signal.Signals) -> None:
+    with contextlib.suppress(ProcessLookupError):
+        os.killpg(group, sig)

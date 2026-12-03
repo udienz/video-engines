@@ -1,0 +1,20 @@
+[project]
+name = "ve-worker-render"
+version = "0.1.0"
+description = "Render worker: Piper narration and Remotion for editorial render bundles, on the worker SDK."
+requires-python = ">=3.13,<3.14"
+dependencies = ["pydantic>=2.10", "ve-worker-sdk"]
+
+# The voice engine is only needed where rendering runs, so only the worker image installs it.
+[project.optional-dependencies]
+voice = ["piper-tts>=1.3,<2"]
+
+[project.scripts]
+ve-worker-render = "ve_worker_render.__main__:main"
+
+[tool.uv.sources]
+ve-worker-sdk = { workspace = true }
+
+[build-system]
+requires = ["uv_build>=0.13.10,<0.14"]
+build-backend = "uv_build"

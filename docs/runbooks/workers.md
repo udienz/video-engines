@@ -17,7 +17,7 @@ Background: [Worker Gateway](../architecture/worker-gateway.md), [Dispatch Agent
 3. Give the worker that file as `VE_WORKER_TOKEN` through its secrets directory, and start it (`python -m ve_worker_media`, or the Compose service).
 4. In the dashboard or `GET /v1/owner/workers`: state `ONLINE`, a recent heartbeat, and the expected capabilities as `validated`.
 
-A second worker on `dev-node` is added with `make up-media`. A second node needs its own dispatch agent and Redis account; this has not been run on real separate hosts.
+Further workers on `dev-node` are added with `make up-media` and `make up-render`. A second node needs its own dispatch agent and Redis account; this has not been run on real separate hosts.
 
 ## Rotate or remove
 

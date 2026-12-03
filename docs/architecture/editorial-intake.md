@@ -58,6 +58,8 @@ python -m ve_api.submitters revoke --name video-editorial
 }
 ```
 
+The sender for rendered packages uploads one `render.bundle` asset with role `render-bundle`; [`production-render`](../../config/workflows/production-render.json) reads it.
+
 `package` must satisfy the editorial [`production-handoff` schema](../../packages/contracts/src/ve_contracts/schemas/external/video-editorial/production-handoff.schema.json), copied from `udienz/video-editorial` at commit `b8cce32`. That schema carries the optional `brand_id` and `target_platforms`, which the engine uses to check the destination ([qc-and-approval](qc-and-approval.md)), and the publishing metadata (`description`, `tags`, `language`, `audio_language`, `license`, `embeddable`, `public_stats_viewable`, `contains_synthetic_media`) and a `thumbnail` asset, which the publisher sends to the platform ([Publishing Adapters](publishing-adapters.md)). A contract test pins the copy's SHA-256. Fields the schema allows and the engine does not read are stored as received. The engine adds bounds: 200 assets, 128 characters for the package ID, and a request of at most `VE_INTAKE_MAX_BODY_BYTES` (1 MiB).
 
 To accept a newer editorial schema, copy it again, change the pin in `ve_contracts.registry`, and update the model and fixtures. A change that existing requests would fail needs `intake-request` v2.
@@ -122,6 +124,6 @@ The engine gives every request an `X-Request-ID` (or keeps the caller's) and rec
 
 - Rights and provenance strings are stored, not validated.
 - There is no status query; repeating the submission returns the result.
-- There is no rate limit on uploads or intake.
+- The engine has no rate limit on uploads or intake; a host that [opens intake](../decisions/mvp-public-intake.md) limits both in nginx.
 - The sending side is tracked in [udienz/video-editorial#4](https://github.com/udienz/video-editorial/issues/4).
 - Publishing needs the engine's own [approval gate](qc-and-approval.md).

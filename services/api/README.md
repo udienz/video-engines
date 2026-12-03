@@ -18,6 +18,8 @@ Port 8000, package `ve_api`: health endpoints, submitter asset registration/pack
 | `operations.py` | Owner views and actions: productions, tasks, workers, artifacts, audit, review, approval, handoff |
 | `intake.py` | Decision binding, asset verification, idempotent acceptance |
 
+`python -m ve_api.workflows publish --key <key> --file <path or ->` publishes a definition file as the owner ([runbook](../../docs/runbooks/production-intake.md)).
+
 Configuration: `VE_DATABASE_URL`, [storage variables](../../docs/architecture/artifact-storage.md#configuration), `VE_INTAKE_WORKFLOW_KEY`, `VE_INTAKE_MAX_BODY_BYTES`, and the OIDC/Cloudflare variables documented in the [Owner Access Runbook](../../docs/runbooks/owner-access.md). The authentik client registers separate public and LAN callback URIs; login chooses the matching callback host so the resulting session stays on that access path.
 
 The generated OpenAPI document is served at `/openapi.json`. Owner mutations require `Origin` equal to `VE_OWNER_PUBLIC_ORIGIN` and an `X-CSRF-Token` obtained from `GET /v1/owner/session`; draft updates and publish requests require `If-Match` with the draft revision ETag. `If-Match: *` creates a draft only when one does not exist.
