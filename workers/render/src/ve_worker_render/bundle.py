@@ -1,6 +1,6 @@
 """Render one editorial render bundle (zip) into an MP4: Piper narration, then Remotion.
 
-    python3 workers/render/render_bundle.py bundle.zip out.mp4 --voice id_ID-news_tts-medium.onnx
+    python -m ve_worker_render.bundle bundle.zip out.mp4 --voice id_ID-news_tts-medium.onnx
 
 The bundle is untrusted data: only the files its ``bundle.json`` names are extracted, under
 fixed names, with size limits. Nothing from a bundle is executed.
@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import os
 import subprocess
 import sys
 import tempfile
@@ -20,7 +21,10 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-HERE = Path(__file__).resolve().parent / "remotion"
+# The Remotion project. An installed package does not hold it, so the worker image names it.
+REMOTION_DIR = Path(
+    os.environ.get("VE_RENDER_REMOTION_DIR") or Path(__file__).resolve().parents[2] / "remotion"
+)
 MAX_FILE_BYTES = 8 * 1024 * 1024
 MAX_SCENES = 40
 MAX_IMAGES = 12
@@ -108,10 +112,13 @@ def piper(voice: Path) -> Speak:
     return speak
 
 
-def narrate(props: dict[str, Any], public: Path, speak: Speak) -> float:
+def narrate(
+    props: dict[str, Any], public: Path, speak: Speak, check: Callable[[], None] = lambda: None
+) -> float:
     """One WAV per scene; the voice decides how long each scene lasts."""
     total = 0.0
     for scene in props["scenes"]:
+        check()
         scene["audio"] = f"{scene['id']}.wav"
         target = public / scene["audio"]
         speak(scene["narration"], target)
@@ -128,7 +135,7 @@ def command(
     return [
         str(node_modules / ".bin" / "remotion"),
         "render",
-        str(HERE / "src" / "index.tsx"),
+        str(REMOTION_DIR / "src" / "index.tsx"),
         "Bundle",
         str(target),
         f"--props={props}",
@@ -144,7 +151,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("bundle", type=Path)
     parser.add_argument("target", type=Path)
     parser.add_argument("--voice", required=True, type=Path, help="Piper .onnx voice")
-    parser.add_argument("--node-modules", type=Path, default=HERE / "node_modules")
+    parser.add_argument("--node-modules", type=Path, default=REMOTION_DIR / "node_modules")
     parser.add_argument("--scale", type=float, default=1.0)
     parser.add_argument("--concurrency", type=int, default=1)
     parser.add_argument("--max-seconds", type=float, default=180.0)
@@ -171,7 +178,7 @@ def main(argv: list[str] | None = None) -> int:
             args.scale,
             args.concurrency,
         )
-        return subprocess.run(argv_, cwd=HERE, check=False).returncode  # noqa: S603
+        return subprocess.run(argv_, cwd=REMOTION_DIR, check=False).returncode  # noqa: S603
 
 
 if __name__ == "__main__":

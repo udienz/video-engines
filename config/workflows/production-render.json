@@ -1,0 +1,86 @@
+{
+  "schema_version": 2,
+  "name": "production-render",
+  "instance_inputs": [
+    {
+      "id": "render-bundle",
+      "asset": {
+        "role": "render-bundle"
+      },
+      "artifact_type": "render.bundle",
+      "contract_version": 1
+    }
+  ],
+  "tasks": [
+    {
+      "id": "render",
+      "task_type": "media.render",
+      "task_class": "render",
+      "requires": {
+        "capabilities": [
+          "media.render"
+        ]
+      },
+      "inputs": [
+        {
+          "name": "bundle",
+          "instance_input": "render-bundle",
+          "artifact_type": "render.bundle",
+          "contract_version": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "video",
+          "artifact_type": "media.video",
+          "contract_version": 1
+        }
+      ]
+    },
+    {
+      "id": "check",
+      "task_type": "media.qc",
+      "task_class": "qc",
+      "requires": {
+        "capabilities": [
+          "media.qc"
+        ]
+      },
+      "parameters": {
+        "width": 1080,
+        "height": 1920,
+        "video_codec": "h264",
+        "audio_codec": "aac",
+        "require_audio": true
+      },
+      "inputs": [
+        {
+          "name": "video",
+          "artifact_type": "media.video",
+          "contract_version": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "report",
+          "artifact_type": "qc.report",
+          "contract_version": 1
+        }
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "id": "rendered",
+      "from": "render",
+      "to": "check",
+      "artifacts": [
+        {
+          "name": "video",
+          "artifact_type": "media.video",
+          "contract_version": 1
+        }
+      ]
+    }
+  ]
+}

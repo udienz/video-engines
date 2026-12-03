@@ -30,6 +30,10 @@ We decided to serve the dashboard on this VPS too. nginx still terminates TLS an
 
 The new public surface is the dashboard files. They hold no data and no credential, and everything they show needs the owner session. nginx limits the sign-in routes tightly and the rest generously, because a signed-in dashboard polls.
 
+## Update, 2026-12-03: intake and assets
+
+A later decision lets a host forward intake and asset upload as well ([Intake Reachable from Outside](mvp-public-intake.md)). The other routes listed above stay unreachable.
+
 ## Revisit trigger
 
 When the mini PC is ready: remove the nginx site and this VPS deployment. LAN access there needs no Cloudflare Access. Remote access follows the accepted identity model, and needs a new decision if we still cannot use Zero Trust.

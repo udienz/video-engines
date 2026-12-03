@@ -19,7 +19,7 @@ Dokumen ini mencatat posisi implementasi berdasarkan isi repositori yang benar-b
 | 6 | Artifact Storage Manager dan adaptor media | `IN_PROGRESS` | [M6](https://github.com/udienz/video-engines/milestone/7) |
 | 7 | Dashboard, QC, approval, dan publishing handoff | `IN_PROGRESS` | [M7](https://github.com/udienz/video-engines/milestone/8) |
 | 8 | Validasi end-to-end dan rilis MVP | `IN_PROGRESS` | [M8](https://github.com/udienz/video-engines/milestone/9) |
-| 9 | Produksi tanpa langkah manual | `NOT_STARTED` | [M9](https://github.com/udienz/video-engines/milestone/10) |
+| 9 | Produksi tanpa langkah manual | `IN_PROGRESS` | [M9](https://github.com/udienz/video-engines/milestone/10) |
 
 Status ini adalah snapshot, bukan perkiraan persentase penyelesaian.
 
@@ -315,6 +315,16 @@ Urutan:
 4. Satu run end-to-end tanpa langkah manual ([#163](https://github.com/udienz/video-engines/issues/163)).
 
 Publikasi tetap memerlukan persetujuan manusia sampai ada decision record yang mengubahnya ([#162](https://github.com/udienz/video-engines/issues/162), belum diputuskan). Menyambungkan channel YouTube tetap login Google sekali oleh kami.
+
+Dikerjakan pada 2026-12-03:
+
+- Workflow produksi [`production-master`](../config/workflows/production-master.json) dan [`production-render`](../config/workflows/production-render.json), perintah penerbitnya, dan [runbook](runbooks/production-intake.md) (#157).
+- Worker render sebagai task `media.render` dengan image dan lockfile ([worker render](../workers/render/README.md), #160). Workflow render tidak memakai transcode: perender sudah menulis H.264/AAC pada ukuran kirim.
+- Intake dan unggah aset bisa diteruskan nginx dari luar ([keputusan](decisions/mvp-public-intake.md), #161).
+
+Bukti: `tests/integration/conformance/test_production_pipeline.py` menjalankan kedua workflow dari intake sampai QC lolos di klaster hidup dengan FFmpeg sungguhan; pada workflow render, Remotion dan Piper digantikan tiruan. Aturan nginx diuji terhadap upstream tiruan. CI merender bundel pendek 1080x1920 di image tanpa jaringan. Di VM pengembangan, image merender satu adegan bundel asli pada 1080x1920 tanpa jaringan.
+
+Belum terpenuhi: token pengirim dan konfigurasi intake di host target, satu paket contoh dari `video-editorial` ke host itu, snippet nginx di host publik, penyimpanan token di scheduler editorial, pengukuran di host target (di VM pengembangan baru satu adegan 8 detik yang selesai pada 1080x1920, 161 detik dengan batas 1500 MiB), #158, #159, dan #163.
 
 Exit criteria: satu paket berjalan dari `video-editorial` sampai render lolos QC tanpa langkah manual, dengan bukti dan waktu tercatat di dokumen ini.
 

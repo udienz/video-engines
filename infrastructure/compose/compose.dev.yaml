@@ -442,6 +442,88 @@ services:
       dispatch-agent:
         condition: service_healthy
 
+  # The render worker (`make up-render`). It shares dev-node with the other workers.
+  enroll-render-worker:
+    profiles: [render]
+    build:
+      context: ../..
+      dockerfile: infrastructure/docker/python-service.Dockerfile
+      args:
+        SERVICE_PACKAGE: ve-worker-gateway
+        SERVICE_MODULE: ve_worker_gateway
+    image: video-engines/worker-gateway:dev
+    user: "0:0"
+    command:
+      - python
+      - -m
+      - ve_worker_gateway.enroll
+      - enroll
+      - --node
+      - dev-node
+      - --name
+      - render-worker
+      - --token-file
+      - /worker-token/ve_worker_token
+      - --owner-uid
+      - "10001"
+    restart: "no"
+    environment:
+      <<: *service-env
+    secrets:
+      - ve_database_url
+    volumes:
+      - dev-render-token:/worker-token
+    networks: [control]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  worker-render:
+    profiles: [render]
+    build:
+      context: ../..
+      dockerfile: infrastructure/docker/worker-render.Dockerfile
+    image: video-engines/worker-render:dev
+    command: ["python", "-m", "ve_worker_render"]
+    restart: unless-stopped
+    # Enough for one scene at 1080x1920 on a 2-core host (workers/render/README.md); tune per host.
+    mem_limit: ${VE_RENDER_MEMORY_LIMIT:-1500m}
+    shm_size: 256m
+    environment:
+      VE_LOG_LEVEL: ${VE_LOG_LEVEL:-INFO}
+      VE_SECRETS_DIR: /run/secrets:/run/worker-token
+      VE_GATEWAY_URL: http://worker-gateway:8100
+      VE_AGENT_URL: http://dispatch-agent:8300
+      VE_HEALTH_FILE: /tmp/worker-alive
+      VE_RENDER_CONCURRENCY: ${VE_RENDER_CONCURRENCY:-1}
+    secrets:
+      - source: ve_node_token_dev-node
+        target: ve_node_token
+    volumes:
+      - dev-render-token:/run/worker-token:ro
+      - dev-artifacts-staging:/var/lib/video-engines/artifacts/staging
+      - dev-artifacts-objects:/var/lib/video-engines/artifacts/objects:ro
+    networks: [workers, node]
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import os,sys,time; sys.exit(0 if time.time()-os.path.getmtime('/tmp/worker-alive')<60 else 1)"
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
+    depends_on:
+      enroll-render-worker:
+        condition: service_completed_successfully
+      storage-init:
+        condition: service_completed_successfully
+      worker-gateway:
+        condition: service_healthy
+      dispatch-agent:
+        condition: service_healthy
+
 networks:
   control: {}
   # Worker Gateway and workers. Internal: nothing here reaches the outside or the control network.
@@ -458,6 +540,7 @@ volumes:
   # The dev worker's own token, written by enroll-worker. Only that worker reads it.
   dev-worker-token: {}
   dev-media-token: {}
+  dev-render-token: {}
   # The artifact store of the dev topology (see the comment at the top).
   dev-artifacts-staging: {}
   dev-artifacts-objects: {}

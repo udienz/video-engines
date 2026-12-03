@@ -18,6 +18,7 @@ members = [
     "services/worker-gateway",
     "workers/dev",
     "workers/media",
+    "workers/render",
 ]
 
 [dependency-groups]
@@ -44,7 +45,7 @@ select = ["E", "F", "W", "I", "B", "UP", "S", "ASYNC", "RUF", "N", "SIM"]
 "**/migrations/versions/*.py" = ["E501"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["ve_artifacts", "ve_contracts", "ve_persistence", "ve_shared", "ve_api", "ve_dispatch_agent", "ve_orchestrator", "ve_worker_gateway", "ve_worker", "ve_worker_dev", "ve_worker_media"]
+known-first-party = ["ve_artifacts", "ve_contracts", "ve_persistence", "ve_shared", "ve_api", "ve_dispatch_agent", "ve_orchestrator", "ve_worker_gateway", "ve_worker", "ve_worker_dev", "ve_worker_media", "ve_worker_render"]
 
 [tool.mypy]
 python_version = "3.13"
@@ -61,9 +62,14 @@ files = [
     "services/worker-gateway/src",
     "workers/dev/src",
     "workers/media/src",
+    "workers/render/src",
     "scripts",
 ]
 plugins = ["pydantic.mypy"]
+
+[[tool.mypy.overrides]]
+module = ["piper"]  # installed only where rendering runs (the "voice" extra)
+ignore_missing_imports = true
 
 [tool.pydantic-mypy]
 init_forbid_extra = true

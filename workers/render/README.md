@@ -1,20 +1,77 @@
 # render
 
-Renders one editorial render bundle into a vertical MP4: Piper narration on the CPU, then Remotion. This is the first part of [M9](../../docs/implementation-roadmap.md#milestone-9-hands-off-production) ([#159](https://github.com/udienz/video-engines/issues/159), [#160](https://github.com/udienz/video-engines/issues/160)).
+The render worker (`ve_worker_render`): one editorial render bundle in, one vertical MP4 out. Piper reads the narration on the CPU, then Remotion draws the scenes. Part of [M9](../../docs/implementation-roadmap.md#milestone-9-hands-off-production) ([#160](https://github.com/udienz/video-engines/issues/160)).
 
-**Status:** a command line renderer only. It is not yet a worker: no task type, capability, container image, or Gateway integration, so intake cannot start a render yet.
+Start it with `make up-render` in development, or `python -m ve_worker_render` with the [worker settings](../../packages/worker-sdk/README.md).
 
-## Run it
+## `media.render`
+
+| Item | Value |
+|---|---|
+| Task type and class | `media.render`, `render` |
+| Capability | `media.render` version `1`, `validated` only when Remotion, the voice file, and Piper are present |
+| Input slot | `bundle`: a `render.bundle` artifact |
+| Output slot | `video`: MP4 with H.264 and AAC |
+| Parameters | `scale` (0.25 to 1, default 1, which is 1080x1920), `max_seconds` (longest narration, up to 600, default 180) |
+| Timeout | The central `render` task class timeout (`VE_EXEC_TIMEOUTS_SECONDS`, 60 minutes by default) |
+| Progress | Phases `stage`, `narrate`, `render`. No percentage |
+| Cancellation | The renderer's process group, browser included, is terminated, then killed after 5 seconds |
+| Provenance | Adapter version, voice, parameters, input artifact ID, scene count, duration |
+
+| Reason code | Class |
+|---|---|
+| `render.invalid_parameters`, `task.contract_mismatch`, `render.bundle_invalid`, `render.too_long`, `render.failed`, `render.output_invalid` | fatal |
+| `render.killed` (stopped by a signal, for example the memory limit), `storage.scratch_full`, `storage.unavailable` | transient |
+
+The workflow [`production-render`](../../config/workflows/production-render.json) runs this task and then `media.qc`. It has no transcode step: the renderer already writes H.264 and AAC at the delivery size.
+
+## Worker settings
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `VE_RENDER_CONCURRENCY` | 1 | Browser tabs Remotion renders with |
+| `VE_RENDER_VOICE` | `/opt/voices/id_ID-news_tts-medium.onnx` | Piper voice, with its `.json` beside it |
+| `VE_RENDER_NODE_MODULES` | `node_modules` of the Remotion project | Where `remotion` is installed |
+| `VE_RENDER_REMOTION_DIR` | `workers/render/remotion` in a checkout | The Remotion project; the image sets it |
+| `VE_RENDER_MEMORY_LIMIT` | `1500m` | Compose memory limit of the container |
+
+## Image
+
+[`worker-render.Dockerfile`](../../infrastructure/docker/worker-render.Dockerfile) holds everything a render needs, so the worker runs without a route outside. Python packages come from `uv.lock` (extra `voice`), Node packages from `remotion/package-lock.json`, and the Indonesian voice `id_ID-news_tts-medium` from a pinned revision of [rhasspy/piper-voices](https://huggingface.co/rhasspy/piper-voices) with checksums.
+
+Licences to keep in mind:
+
+- `piper-tts` 1.8.0 declares GPL-3.0-or-later on PyPI.
+- We checked the voice licence on 2026-11-28. The voice's model card gives its dataset licence only as "See URL", so check it again before relying on it beyond our own videos.
+- Remotion has its own licence terms for companies; read them before using it beyond our own use.
+
+## Resources
+
+Not measured on a target host yet. What we know:
+
+| Run | Result |
+|---|---|
+| Command line, one real bundle (109 s), 360x640, 2-core host, no memory limit (#165) | Finished in about 8 minutes |
+| Image, one scene of that bundle, 360x640, 1 CPU, 900 MiB limit | Killed after bundling, at the limit |
+| Image, same scene, 1200 MiB limit, on the busy 4 GB development VM | Stopped by us after 183 s, when the host had 104 MB left |
+| Image, the whole bundle, 1080x1920, 1.5 CPUs, 1200 MiB limit, same VM | Stopped by us after about 80 s for the same reason |
+| Image, same scene (7.9 s), 360x640, 1 CPU, 1200 MiB limit, same VM | Finished in 124 s; the container reached the limit without an OOM kill |
+| Image, same scene (8.0 s), 1080x1920, 1 CPU, 1200 MiB limit, same VM | Failed after 94 s: OOM kill |
+| Image, same scene (8.0 s), 1080x1920, 1 CPU, 1500 MiB limit, same VM with four other site containers stopped | Finished in 161 s, H.264/AAC, decodes without errors; the container reached the limit without an OOM kill |
+
+A whole bundle has not been rendered at 1080x1920.
+
+The image takes about 1.7 GB of disk. The default memory limit of 1500 MiB is the smallest one that finished the 1080x1920 scene; it is not a measured need for a whole video. CI renders a few seconds at 1080x1920 in the image, without a network, and prints the time and peak memory of its runner.
+
+## Render one bundle by hand
 
 ```bash
-(cd workers/render/remotion && npm install)   # Node 22; Remotion downloads a headless Chrome
-pip install piper-tts                          # in a virtualenv
-python3 workers/render/render_bundle.py bundle.zip out.mp4 --voice id_ID-news_tts-medium.onnx
+(cd workers/render/remotion && npm ci)          # Node 22; Remotion downloads a headless Chrome
+uv sync --locked --all-packages --extra voice
+uv run python -m ve_worker_render.bundle bundle.zip out.mp4 --voice id_ID-news_tts-medium.onnx
 ```
 
-`--scale 0.3333333333333333` renders a 360x640 draft. The Indonesian voice `id_ID-news_tts-medium` comes from [rhasspy/piper-voices](https://huggingface.co/rhasspy/piper-voices); we checked its licence on 2026-11-28. Voice files and `node_modules` are not stored in Git.
-
-Remotion has its own licence terms for companies; read them before using it beyond our own use.
+`--scale 0.3333333333333333` renders a 360x640 draft.
 
 ## Bundle
 
@@ -22,4 +79,8 @@ A zip with `bundle.json` (`schema_version` 1, `title`, `fps`, 1080x1920, and `sc
 
 ## Untrusted input
 
-Only files that `bundle.json` names are read, images are written under generated names, sizes and counts are bounded, and nothing from a bundle is executed. SVG images are drawn by the browser as images, so their scripts do not run.
+Only files that `bundle.json` names are read, images are written under generated names, sizes and counts are bounded, and nothing from a bundle is executed. SVG images are drawn by the browser as images, so their scripts do not run, and the worker's network has no route outside.
+
+## Not done yet
+
+Word-timed captions and a separate TTS task ([#159](https://github.com/udienz/video-engines/issues/159)), measurements on the target host, and a contract for the bundle inside the editorial package ([#158](https://github.com/udienz/video-engines/issues/158)).

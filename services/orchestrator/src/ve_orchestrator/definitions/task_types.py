@@ -24,4 +24,6 @@ TASK_TYPES: dict[str, TaskType] = {
     "media.transcode": TaskType("media.transcode", "ffmpeg"),
     # Checks one video and writes a qc-report (workers/media).
     "media.qc": TaskType("media.qc", "qc"),
+    # One editorial render bundle in, one vertical video out (workers/render).
+    "media.render": TaskType("media.render", "render"),
 }

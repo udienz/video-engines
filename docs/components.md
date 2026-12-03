@@ -101,6 +101,10 @@ Kelompok worker untuk pekerjaan berbasis AI. Jenis model, provider, dan operasi 
 
 Kelompok worker pemrosesan media, termasuk pekerjaan yang berhubungan dengan rendering, audio, video, dan transformasi aset. Remotion, FFmpeg, atau adaptor lain harus diperlakukan sebagai kapabilitas terpisah jika kebutuhan runtime-nya berbeda.
 
+### `workers/render/`
+
+Worker render (`ve_worker_render`): narasi Piper lalu Remotion, dari satu bundel render menjadi video vertikal. Rinciannya di [README-nya](../workers/render/README.md).
+
 ### `workers/quality/`
 
 Kelompok worker pemeriksaan kualitas. Hasil QC harus dapat ditelusuri ke artefak, aturan pemeriksaan, versi pemeriksa, dan hasilnya. QC otomatis tidak menggantikan persetujuan manusia yang diwajibkan.

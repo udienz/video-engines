@@ -65,7 +65,7 @@ sudo certbot --nginx -d <public-host>
 | `GET /` | 200, the dashboard |
 | `GET /api/v1/owner/login` | 302 to authentik |
 | `GET /api/v1/owner/session` without a session | 401 |
-| `POST /api/v1/intake`, `GET /api/healthz`, `GET /gateway/readyz`, `GET /metrics` | 404 |
+| `POST /api/v1/intake` (401 once [intake is opened](production-intake.md)), `GET /api/healthz`, `GET /gateway/readyz`, `GET /metrics` | 404 |
 
 Then sign in with a browser: the callback ends on the dashboard. Another authentik account must be refused. With no worker running, the dashboard shows no online worker, which is correct here.
 

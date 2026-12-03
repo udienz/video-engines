@@ -3,6 +3,7 @@
 Operational procedures for deployment, health checks, incident response, backup, restore, node and worker maintenance.
 
 - [Deployment, upgrade, and rollback](deployment.md)
+- [Production workflow and intake](production-intake.md): publish the workflow, issue the submitter token, and open intake to the editorial scheduler.
 - [Incident response and recovery](incident-response.md)
 - [Worker onboarding and removal](workers.md)
 - [Backup and restore](../../infrastructure/backup/README.md)
