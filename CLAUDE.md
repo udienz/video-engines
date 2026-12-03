@@ -65,7 +65,7 @@ Do not create a parallel editorial catalog or duplicate editorial policies here.
 - Model task leases, heartbeat, expiry, generation/fencing, idempotency, retry, and stale-result rejection where distributed execution is involved.
 - Treat PostgreSQL as authoritative; queues and events are delivery mechanisms, not the sole source of truth.
 - Do not assume local storage and Google Drive are interchangeable. Local storage is the working provider; Drive is suitable for backup/archive workflows. Stage remote inputs to worker-local scratch before processing.
-- Human approval is required before publishing.
+- Human approval is required before publishing. The one exception is an automatic private upload ([Automatic Private Publishing](docs/decisions/mvp-automatic-private-publishing.md)).
 - Platform-specific constraints belong to a deliverable/job profile, not global constants.
 
 ## Working method

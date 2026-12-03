@@ -12,6 +12,8 @@ owner decision (approval, per artifact and destination)
                                      publication (handoff)
 ```
 
+We later decided to allow an automatic private upload without this approval ([Automatic Private Publishing](../decisions/mvp-automatic-private-publishing.md)). It is not implemented: everything below still applies.
+
 ## QC results
 
 A task output of artifact type `qc.report` is a [`qc-report` v1](../../packages/contracts/README.md) document: checker, checker version, the artifact it checked (ID and SHA-256), a verdict, and the findings. The verdict is `PASS` only when every finding passed.
