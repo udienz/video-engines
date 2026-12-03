@@ -14,7 +14,7 @@ We accepted the **boundary** and chose **automatic, service-to-service intake**.
 - The unit that crosses over is a versioned Deliverable Package bound to one exact revision. Importing the same package ID and revision again creates no duplicate. A new revision never overwrites a running production.
 - A pipeline in `video-editorial` submits packages to the engine's API with a service credential. A person does not upload each package.
 - The engine verifies the decision record binding, that every required asset is registered in Artifact Storage, and its integrity. It does not trust the editorial claim alone.
-- An editorial `AUTO_ACCEPT` is not permission to publish. The engine keeps its own approval gate.
+- An editorial `AUTO_ACCEPT` is not permission to publish. The engine keeps its own approval gate (since 2026-12-04, [Automatic Private Publishing](mvp-automatic-private-publishing.md) allows one exception).
 - The Balanced handoff policy (85/100 score, human review for religious content, reviewer independence) stays a proposal owned by `video-editorial`. The engine only needs the decision record and its binding.
 
 ## Still open, owned by the engine

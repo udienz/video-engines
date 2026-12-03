@@ -37,7 +37,7 @@ Editorial source material belongs in `udienz/video-editorial`.
 - Use provider-neutral artifact IDs and object keys; never persist machine-specific absolute paths in shared contracts.
 - Separate working storage from backup/archive providers. Do not render directly to a mounted Google Drive filesystem.
 - Design execution for retries, idempotency, task lease expiry, heartbeats, fencing/generation, and stale-result rejection.
-- Keep human approval before publication.
+- Keep human approval before publication, except for an automatic private upload ([Automatic Private Publishing](docs/decisions/mvp-automatic-private-publishing.md)).
 - Keep duration, aspect ratio, resolution, codecs, and platform destination configurable per deliverable/job.
 - Keep secrets out of Git and logs.
 

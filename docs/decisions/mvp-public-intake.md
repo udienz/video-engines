@@ -26,7 +26,7 @@ A sender inside the LAN that pulls approved packages from the editorial reposito
 ## Consequences
 
 - The token now lives outside the engine host, in the scheduler's environment. Store it as a secret there, never in Git, and rotate it with `--rotate` if it may have leaked. How the editorial scheduler holds it is [udienz/video-editorial#18](https://github.com/udienz/video-editorial/issues/18).
-- Whoever holds the token can fill the artifact store, at the pace the limits allow, and can start productions with a decision record they wrote. Nothing is published without the owner's approval.
+- Whoever holds the token can fill the artifact store, at the pace the limits allow, and can start productions with a decision record they wrote. Nothing is published without the owner's approval (this changes for private uploads once [Automatic Private Publishing](mvp-automatic-private-publishing.md) is implemented).
 - The engine itself still has no rate limit or storage quota for a submitter.
 
 ## Revisit trigger

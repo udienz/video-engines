@@ -222,7 +222,7 @@ Work in small, reviewable increments. Keep the default branch runnable at each m
 - Show phase/status always; show percentages only when trustworthy; show heartbeat freshness separately.
 - Surface structured blocked/HOLD reasons and actionable diagnostics. Do not present a blocked task as running.
 - Integrate QC results and the configured human approval gate.
-- Publishing adapters may prepare/submit only after explicit approval. Editorial handoff or successful render is not permission to publish automatically.
+- Publishing adapters may prepare/submit only after explicit approval. Editorial handoff or successful render is not permission to publish automatically; the only exception is in [Automatic Private Publishing](docs/decisions/mvp-automatic-private-publishing.md).
 - Keep the UI thin: the Orchestrator/API remains authoritative for every transition.
 
 **Exit criteria:** the owner can understand and operate a complete test workflow and publishing cannot bypass approval.
@@ -289,7 +289,7 @@ Do not implement these unless the owner explicitly reopens scope and accepts a d
 - Pause/resume, task preemption, arbitrary remote process control.
 - Automatic deletion/archive of published workflow versions.
 - Unmeasured autoscaling or speculative scheduling complexity.
-- Publishing without the configured human approval gate.
+- Publishing without the configured human approval gate, except as [Automatic Private Publishing](docs/decisions/mvp-automatic-private-publishing.md) allows.
 - Duplicating editorial source-of-truth content in this repository.
 
 ## 11. Change-control protocol
