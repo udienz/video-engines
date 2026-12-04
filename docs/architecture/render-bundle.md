@@ -1,6 +1,6 @@
 # Render Bundle
 
-- Status: Implemented, contract `render.bundle` version 1, for issue [#158](https://github.com/udienz/video-engines/issues/158)
+- Status: Implemented, contract `render.bundle` version 1, for issue [#158](https://github.com/udienz/video-engines/issues/158). A second renderer is proposed below ([#175](https://github.com/udienz/video-engines/issues/175))
 - Code: [`ve_worker_render.bundle`](../../workers/render/src/ve_worker_render/bundle.py) (consumer), `scripts/build_bundle.py` in `udienz/video-editorial` (producer)
 - Tests: [`tests/unit/test_render_bundle.py`](../../tests/unit/test_render_bundle.py)
 - Related: [Editorial Intake](editorial-intake.md), [Workflow Instance Asset Inputs](workflow-instance-assets.md), [render worker](../../workers/render/README.md)
@@ -42,6 +42,69 @@ Any breach makes the task fail with `render.bundle_invalid`, a fatal error: the 
 ## Changing the contract
 
 Adding an optional field that the renderer ignores keeps version 1. A change that a version 1 bundle would fail, or that a version 1 renderer would misread (word timings, another canvas size, audio supplied by the producer), needs `schema_version` 2 and a new `contract_version` on the workflow input, and the producer and the renderer must support both until old packages are gone. `video-editorial` builds the bundle, so change both repositories together.
+
+## Choosing the renderer (proposed)
+
+- Status: **Proposed**, not confirmed by us and not implemented. Issue [#175](https://github.com/udienz/video-engines/issues/175)
+
+The `/video` skill in `claude-project` renders with Remotion or HyperFrames ([`heygen-com/hyperframes`](https://github.com/heygen-com/hyperframes), Apache 2.0, pinned there at version 0.10.11). The worker has only Remotion. We decided to bring HyperFrames to the engine as a second renderer. This section proposes how, without changing the contract version.
+
+### Proposal
+
+1. **An optional field `renderer` at the top of `bundle.json`**, with the values `remotion` and `hyperframes`. Without it the value is `remotion`, so every bundle that exists renders as it does today and the contract stays version 1.
+2. **An unknown value is refused** as `render.bundle_invalid` (fatal), like any other value outside the contract.
+3. **One task, one workflow.** `media.render` and `production-render` do not change. The renderer is data inside the bundle, chosen by the producer; the scheduler does not read it.
+4. **The worker declares which renderers it has.** A setting lists the enabled renderers (default: only `remotion`). A bundle that asks for one the worker does not have fails with a new fatal code, `render.renderer_unavailable`. The capability `media.render` is `validated` only when every enabled renderer, the voice file, and Piper are present, so a worker never claims what it cannot do.
+5. **What both renderers must guarantee**, so a bundle means the same thing under either:
+   - Output: MP4 with H.264 and AAC, 1080x1920 at the bundle's fps, then the same `media.qc` checks.
+   - Narration: Piper in the worker, as today. HyperFrames' own voice is not used (it has no Indonesian voice).
+   - Captions and scene timing: the same per-sentence cues, computed by the worker and handed to the renderer.
+   - Bundle trust: only the files `bundle.json` names are read, images under generated names, no code from the bundle executed, no network route outside the worker.
+   - The same bounds: scene count, image count, text length, file size.
+6. **The HyperFrames side lives in this repository** under `workers/render`, as its own folder with its own lockfile, ported from the adapter in `claude-project` (`project/video-engines/renderers/hyperframes`), not imported from it. Telemetry is switched off in the image (`DO_NOT_TRACK`).
+
+### What we know
+
+Measured in `claude-project` on one 4-core machine, one real deliverable (6 scenes, 2473 frames at 25 fps, 98.9 s of voice), one render at a time:
+
+| | HyperFrames | Remotion |
+|---|---|---|
+| Time to render all shots | 110 s (22.5 frames per second) | 176 s (14.1 frames per second) |
+| Master | 22.5 MB | 20.4 MB |
+| Media QA | PASS 13, WARN 0, FAIL 0 | PASS 13, WARN 0, FAIL 0 |
+| Same scene rendered twice | identical frames | identical frames |
+
+The two masters differ by 0.43 on average (worst 0.61) on a 0 to 255 scale over 12 sample frames. These are 2D scenes made of SVG images only.
+
+### What we do not know
+
+- **Memory.** It was not measured for either renderer in that test. In the engine, Remotion was killed at a 1200 MiB limit for one 8 s scene at 1080x1920 and finished with a 1500 MiB limit (#160). HyperFrames also runs Chrome, so its limit has to be measured, not assumed.
+- **The target host.** Nothing was measured on a 2-core host or the Dell 5070 that is now the target node, and nothing on a video longer than about 110 s.
+- **Determinism across machines.** It was checked for one scene on one machine.
+- **3D and landscape scenes.** Not tried with either renderer.
+
+### Measurement before any limit is set
+
+Run both renderers on the same bundle (the FRACTAL-005 bundle is the reference), at 1080x1920, one at a time, on the target host, and record in the [render worker README](../../workers/render/README.md): peak resident memory of the whole process group (browser included), wall time, frames per second, and the output size. Repeat once with a 1 CPU limit. A memory limit and a `max_seconds` default for HyperFrames are set from those numbers, with margin, and not before.
+
+### Alternatives considered
+
+- **A separate task type or capability per renderer.** The scheduler could then place a bundle on a worker that has its renderer, but the renderer would have to be known when the workflow is chosen, and the workflow is fixed by the intake setting. It also doubles the workflow definitions. We keep it as the fallback if we run workers with different renderers.
+- **Two workflows (`production-render`, `production-render-hyperframes`).** Puts the choice on the operator's intake setting instead of the producer, which does not fit a package that names its own renderer.
+- **HyperFrames only.** Faster in the one test, but it drops the renderer that already runs in the engine and has been measured on the host, and the test was one machine and one deliverable.
+
+### Choices not confirmed
+
+| Choice | Default |
+|---|---|
+| Who chooses the renderer | The producer, through the bundle field |
+| Default when the field is absent | `remotion` |
+| Enabled renderers on a worker | Only `remotion` until HyperFrames is measured on the target host |
+| Where the HyperFrames adapter lives | In this repository, ported, not imported |
+
+### Documents that change at implementation
+
+The format table above, the render worker README (task parameters, reason codes, settings, measurements), and the status of this section.
 
 ## Known gaps
 
