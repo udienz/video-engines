@@ -75,7 +75,7 @@ uv run python -m ve_worker_render.bundle bundle.zip out.mp4 --voice id_ID-news_t
 
 ## Bundle
 
-A zip with `bundle.json` (`schema_version` 1, `title`, `fps`, 1080x1920, and `scenes` with `narration`, `screen_text`, and `images`) and the image files. `video-editorial` builds it (`scripts/build_bundle.py`). The narration decides how long each scene lasts; images of a scene share its time and cross-fade; captions follow the narration by text length, not by word timing.
+A zip with `bundle.json` (`schema_version` 1, `title`, `fps`, 1080x1920, and `scenes` with `narration`, `screen_text`, and `images`) and the image files. `video-editorial` builds it (`scripts/build_bundle.py`). The narration decides how long each scene lasts; images of a scene share its time and cross-fade; captions follow the voice sentence by sentence: Piper reports the length of each sentence, and inside a sentence the caption advances by text length, in pieces of at most seven words. Piper does not give word timings for this voice (`include_alignments` returns none), so a caption is exact at a sentence boundary and approximate inside a sentence. If the voice reports no usable sentence timing, the captions fall back to text length over the whole scene. The contract does not change: the sentence timing is computed in the worker and is not part of the bundle.
 
 ## Untrusted input
 
@@ -83,4 +83,4 @@ Only files that `bundle.json` names are read, images are written under generated
 
 ## Not done yet
 
-Word-timed captions and a separate TTS task ([#159](https://github.com/udienz/video-engines/issues/159)), measurements on the target host, and a contract for the bundle inside the editorial package ([#158](https://github.com/udienz/video-engines/issues/158)).
+Captions timed per word (sentence timing is done), pictures that change at a chosen sentence instead of sharing the scene's time evenly, a separate TTS task ([#159](https://github.com/udienz/video-engines/issues/159)), and measurements on the target host. The bundle format is in [Render Bundle](../../docs/architecture/render-bundle.md).

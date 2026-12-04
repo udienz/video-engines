@@ -12,6 +12,7 @@ import argparse
 import json
 import math
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -32,7 +33,8 @@ MAX_TEXT = 1000
 LEAD_SECONDS, TAIL_SECONDS = 0.25, 0.35
 IMAGE_SUFFIXES = (".svg", ".png", ".jpg")
 
-Speak = Callable[[str, Path], None]
+# Writes the narration to a WAV file. It may return the seconds of each sentence, in order.
+Speak = Callable[[str, Path], list[float] | None]
 
 
 class BundleError(ValueError):
@@ -105,11 +107,39 @@ def piper(voice: Path) -> Speak:
 
     model = PiperVoice.load(str(voice))
 
-    def speak(text: str, target: Path) -> None:
+    def speak(text: str, target: Path) -> list[float]:
+        seconds: list[float] = []
         with wave.open(str(target), "wb") as out:
-            model.synthesize_wav(text, out)
+            for chunk in model.synthesize(text):  # one chunk per sentence
+                if not seconds:
+                    out.setframerate(chunk.sample_rate)
+                    out.setsampwidth(chunk.sample_width)
+                    out.setnchannels(chunk.sample_channels)
+                out.writeframes(chunk.audio_int16_bytes)
+                seconds.append(len(chunk.audio_int16_array) / chunk.sample_rate)
+        return seconds
 
     return speak
+
+
+def sentences(text: str) -> list[str]:
+    """Split a narration the way the voice does: after . ! or ? followed by a space."""
+    return [part for part in re.split(r"(?<=[.!?])\s+", text.strip()) if part]
+
+
+def cues(text: str, spoken: list[float] | None, fps: int) -> list[dict[str, Any]] | None:
+    """One cue per sentence, timed by the voice. None when the voice gave no usable timing.
+
+    ``start`` and ``frames`` count from the start of the scene, after the lead-in silence.
+    """
+    parts = sentences(text)
+    if not spoken or len(spoken) != len(parts):
+        return None
+    out, at = [], LEAD_SECONDS
+    for part, seconds in zip(parts, spoken, strict=True):
+        out.append({"text": part, "start": round(at * fps), "frames": max(1, round(seconds * fps))})
+        at += seconds
+    return out
 
 
 def narrate(
@@ -121,10 +151,13 @@ def narrate(
         check()
         scene["audio"] = f"{scene['id']}.wav"
         target = public / scene["audio"]
-        speak(scene["narration"], target)
+        spoken = speak(scene["narration"], target)
         with wave.open(str(target)) as clip:
             seconds = clip.getnframes() / clip.getframerate()
         scene["frames"] = math.ceil((LEAD_SECONDS + seconds + TAIL_SECONDS) * props["fps"])
+        timed = cues(scene["narration"], spoken, props["fps"])
+        if timed is not None:
+            scene["cues"] = timed
         total += scene["frames"] / props["fps"]
     return total
 
