@@ -1,12 +1,15 @@
 import React from "react";
 import {AbsoluteFill, Audio, Composition, Img, Sequence, interpolate, registerRoot, staticFile, useCurrentFrame} from "remotion";
 
-type Scene = {id: string; narration: string; screenText: string; images: string[]; audio: string; frames: number};
+type Cue = {text: string; start: number; frames: number};
+type Scene = {id: string; narration: string; screenText: string; images: string[]; audio: string; frames: number; cues?: Cue[]};
 type Props = {title: string; width: number; height: number; fps: number; scenes: Scene[]};
 
 const font = "DejaVu Sans, Noto Sans, sans-serif";
 
 // Subtitle: potongan paling banyak 7 kata, lamanya sebanding dengan panjang potongan.
+// Bila suara memberi waktu tiap kalimat (`cues`), potongan mengikuti kalimatnya; bila tidak,
+// potongan tersebar di seluruh adegan menurut panjang teks.
 const chunks = (text: string) => {
   const words = text.split(/\s+/);
   const out: string[] = [];
@@ -17,9 +20,13 @@ const chunks = (text: string) => {
 const SceneView: React.FC<{scene: Scene}> = ({scene}) => {
   const frame = useCurrentFrame();
   const each = scene.frames / scene.images.length;
-  const parts = chunks(scene.narration);
+  const cue = scene.cues?.find((c) => frame < c.start + c.frames) ?? scene.cues?.[scene.cues.length - 1];
+  const text = cue?.text ?? scene.narration;
+  const parts = chunks(text);
+  const span = cue?.frames ?? scene.frames;
+  const into = Math.max(0, Math.min(frame - (cue?.start ?? 0), span - 1));
   let seen = 0;
-  const at = (Math.min(frame, scene.frames - 1) / scene.frames) * scene.narration.length;
+  const at = (into / span) * text.length;
   const caption = parts.find((p) => (seen += p.length + 1) > at) ?? parts[parts.length - 1];
   return (
     <AbsoluteFill style={{backgroundColor: "#0b1020", color: "#e8ecf6", fontFamily: font}}>

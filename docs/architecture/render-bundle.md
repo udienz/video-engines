@@ -45,4 +45,4 @@ Adding an optional field that the renderer ignores keeps version 1. A change tha
 
 ## Known gaps
 
-Captions follow the narration by text length, not by word timing ([#160](https://github.com/udienz/video-engines/issues/160)). A whole bundle has not been rendered at 1080x1920 on the target host.
+Captions are timed per sentence by the voice and by text length inside a sentence, not per word; pictures of a scene still share its time evenly, so a picture can lag the sentence about it. Fixing that needs a field that ties a picture to a sentence, which is a bundle change ([#160](https://github.com/udienz/video-engines/issues/160)). A whole bundle has not been rendered at 1080x1920 on the target host.

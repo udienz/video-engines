@@ -157,3 +157,40 @@ def test_the_voice_sets_the_length_of_each_scene(tmp_path: Path) -> None:
     props = {"fps": 25, "scenes": [{"id": "scene0", "narration": "x"}]}
     assert render.narrate(props, tmp_path, speak) == pytest.approx(65 / 25)
     assert props["scenes"][0]["frames"] == 65
+
+
+def test_a_narration_is_split_into_the_sentences_the_voice_speaks() -> None:
+    assert render.sentences("Satu. Dua koma 3,5 sampai 5,2. Tiga?") == [
+        "Satu.",
+        "Dua koma 3,5 sampai 5,2.",
+        "Tiga?",
+    ]
+
+
+def test_sentence_cues_follow_the_voice_after_the_lead_in() -> None:
+    cues = render.cues("Satu. Dua.", [1.0, 2.0], 25)
+    lead = round(render.LEAD_SECONDS * 25)
+    assert cues == [
+        {"text": "Satu.", "start": lead, "frames": 25},
+        {"text": "Dua.", "start": round((render.LEAD_SECONDS + 1.0) * 25), "frames": 50},
+    ]
+
+
+@pytest.mark.parametrize("spoken", [None, [], [1.0], [1.0, 1.0, 1.0]])
+def test_no_cues_when_the_voice_gives_no_matching_timing(spoken: list[float] | None) -> None:
+    assert render.cues("Satu. Dua.", spoken, 25) is None
+
+
+def test_narrate_adds_cues_only_when_the_voice_reports_its_sentences(tmp_path: Path) -> None:
+    def speak(_: str, target: Path) -> list[float]:
+        with wave.open(str(target), "wb") as out:
+            out.setnchannels(1)
+            out.setsampwidth(2)
+            out.setframerate(8000)
+            out.writeframes(b"\0\0" * 24000)  # three seconds
+        return [1.0, 2.0]
+
+    props = {"fps": 25, "scenes": [{"id": "scene0", "narration": "Satu. Dua."}]}
+    render.narrate(props, tmp_path, speak)
+    assert [c["text"] for c in props["scenes"][0]["cues"]] == ["Satu.", "Dua."]
+    assert props["scenes"][0]["frames"] == 90  # 0.25 + 3 + 0.35 seconds at 25 fps
