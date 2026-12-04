@@ -26,7 +26,7 @@ The choice is kept in this browser (`localStorage` key `ve.sidebar`) and never s
 
 ## Settings
 
-Pengaturan has one URL per tab (`#/pengaturan/intake`, `notifikasi`, `publikasi`, `cadangan`, `lanjutan`). Managed settings are edited in place, kept while moving between tabs, and sent from the save bar; leaving Pengaturan drops unsaved edits, and closing or reloading the page asks first. Credentials are saved on their own, and deleting one asks for confirmation.
+Pengaturan has one URL per tab (`#/pengaturan/intake`, `notifikasi`, `publikasi`, `cadangan`, `lanjutan`). Managed settings are edited in place, kept while moving between tabs, and sent from the save bar; leaving Pengaturan with unsaved edits, by a link or by closing or reloading the page, asks first (declining returns to Pengaturan), and Enter in a setting field saves. The status filters and page cursors of the job, artifact, audit, and review lists are kept in the address (`#/jobs?state=FAILED`), and the tab title names the page. Credentials are saved on their own, and deleting one asks for confirmation. Approving, rejecting, and handing off in QC & Approval also ask, naming the destination and the video.
 
 ## Theme
 

@@ -14,10 +14,11 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { api, unwrap, type Schemas } from "../../api/client";
-import { useResource, useRoute, type Resource } from "../hooks";
+import { useResource, useReturnFocus, useRoute, type Resource } from "../hooks";
 import { Icon, TelegramMark, YouTubeMark } from "../icons";
 import { credentialText, settingText } from "../labels";
-import { Badge, Failure, Loaded } from "../parts";
+import { focusesByItself } from "../media";
+import { Badge, Code, Failure, Loaded } from "../parts";
 import { SectionCard } from "./SectionCard";
 
 type Destination = Schemas["DestinationOut"];
@@ -42,7 +43,7 @@ function useAction(done: () => void) {
       setBusy(false);
     }
   }
-  return { run, busy, error };
+  return { run, busy, error, reset: () => setError(undefined) };
 }
 
 /** A write-only field: the value is sent once and never shown again. */
@@ -62,17 +63,24 @@ function SecretForm({
   const [value, setValue] = useState("");
   const [open, setOpen] = useState(false);
   const field = useId();
-  const { run, busy, error } = useAction(() => setOpen(false));
+  const { run, busy, error, reset } = useAction(() => setOpen(false));
+  const trigger = useReturnFocus(open);
 
-  async function submit(event: FormEvent) {
-    event.preventDefault();
+  async function submit(event?: FormEvent) {
+    event?.preventDefault();
     if (await run(() => save(value.trim()))) setValue("");
+  }
+
+  function close() {
+    setOpen(false);
+    reset();
   }
 
   if (!open) {
     return (
       <>
         <Button
+          ref={trigger}
           variant="outline"
           aria-label={`${present ? "Ganti" : "Isi"} ${label}`}
           onClick={() => setOpen(true)}
@@ -102,23 +110,25 @@ function SecretForm({
             </AlertDialogContent>
           </AlertDialog>
         )}
-        {error && <Failure error={error} />}
+        {error && (
+          <>
+            <Failure error={error} />
+            <p className="muted basis-full">Nilai belum terhapus. Coba lagi dengan tombol Hapus.</p>
+          </>
+        )}
       </>
     );
   }
   return (
-    <form
-      className="reason w-full"
-      onSubmit={submit}
-      onKeyDown={(e) => e.key === "Escape" && setOpen(false)}
-    >
+    <form className="reason w-full" onSubmit={submit} onKeyDown={(e) => e.key === "Escape" && close()}>
       <label htmlFor={field}>{label}</label>
       <Input
         id={field}
+        name="secret"
         type="password"
-        autoComplete="off"
+        autoComplete="new-password"
         spellCheck={false}
-        autoFocus
+        autoFocus={focusesByItself()}
         required
         value={value}
         onChange={(e) => setValue(e.target.value)}
@@ -126,11 +136,11 @@ function SecretForm({
       <Button type="submit" disabled={busy}>
         {busy ? "Menyimpan…" : "Simpan"}
       </Button>
-      <Button variant="outline" onClick={() => setOpen(false)}>
+      <Button variant="outline" type="button" onClick={close}>
         Batal
       </Button>
       <p className="muted basis-full">Nilai ini tidak akan ditampilkan lagi setelah disimpan.</p>
-      {error && <Failure error={error} />}
+      {error && <Failure error={error} onRetry={() => void submit()} />}
     </form>
   );
 }
@@ -155,10 +165,10 @@ function ItemRow({
         {mark}
       </span>
       <div className="min-w-0 flex-1 basis-56">
-        <p className="m-0 flex flex-wrap items-center gap-2.5">
-          <strong className="text-lg">{title}</strong>
+        <div className="m-0 flex flex-wrap items-center gap-2.5">
+          <h3 className="m-0 text-lg font-bold">{title}</h3>
           {badge}
-        </p>
+        </div>
         <p className="muted m-0 break-words">{note}</p>
       </div>
       <div className="flex flex-wrap gap-2.5 max-sm:w-full">{actions}</div>
@@ -169,13 +179,16 @@ function ItemRow({
 function NewDestination({ done }: { done: () => void }) {
   const [form, setForm] = useState({ id: "", platform: "youtube", brand_id: "", label: "" });
   const ids = { id: useId(), platform: useId(), brand: useId(), label: useId() };
+  const [added, setAdded] = useState(false);
   const { run, busy, error } = useAction(done);
 
-  async function submit(event: FormEvent) {
-    event.preventDefault();
+  async function submit(event?: FormEvent) {
+    event?.preventDefault();
+    setAdded(false);
     const body = { ...form, platform: form.platform as Destination["platform"] };
     if (await run(() => unwrap(api.POST("/v1/owner/destinations", { body })))) {
       setForm({ id: "", platform: form.platform, brand_id: "", label: "" });
+      setAdded(true);
     }
   }
 
@@ -190,6 +203,9 @@ function NewDestination({ done }: { done: () => void }) {
             <label htmlFor={ids.id}>ID</label>
             <Input
               id={ids.id}
+              name="id"
+              autoComplete="off"
+              spellCheck={false}
               required
               pattern="[a-z][a-z0-9_\-]{0,62}"
               title="Huruf kecil, angka, - dan _"
@@ -216,6 +232,9 @@ function NewDestination({ done }: { done: () => void }) {
             <label htmlFor={ids.brand}>Brand</label>
             <Input
               id={ids.brand}
+              name="brand_id"
+              autoComplete="off"
+              spellCheck={false}
               required
               pattern="[a-z][a-z0-9_\-]{0,62}"
               title="Sama dengan brand_id di editorial, misalnya science"
@@ -228,6 +247,8 @@ function NewDestination({ done }: { done: () => void }) {
             <label htmlFor={ids.label}>Nama tampilan</label>
             <Input
               id={ids.label}
+              name="label"
+              autoComplete="off"
               required
               maxLength={80}
               value={form.label}
@@ -236,9 +257,12 @@ function NewDestination({ done }: { done: () => void }) {
           </div>
         </div>
         <Button type="submit" disabled={busy}>
-          Tambah
+          {busy ? "Menambahkan…" : "Tambah"}
         </Button>
-        {error && <Failure error={error} />}
+        <p className="muted m-0 mt-2" role="status">
+          {added ? "Tujuan ditambahkan." : ""}
+        </p>
+        {error && <Failure error={error} onRetry={() => void submit()} />}
       </form>
     </details>
   );
@@ -262,7 +286,24 @@ function DefaultsForm({ item, reload }: { item: Destination; reload: () => void 
     ),
   );
   const prefix = useId();
+  const [saved, setSaved] = useState(false);
   const { run, busy, error } = useAction(reload);
+  const edit = (key: string, value: string) => {
+    setSaved(false);
+    setValues({ ...values, [key]: value });
+  };
+  async function submit() {
+    setSaved(false);
+    const ok = await run(() =>
+      unwrap(
+        api.PATCH("/v1/owner/destinations/{destination_id}", {
+          params: { path: { destination_id: item.id } },
+          body: { defaults: body },
+        }),
+      ),
+    );
+    setSaved(ok);
+  }
   const body = Object.fromEntries(
     Object.entries(values).map(([key, value]) => [
       key,
@@ -275,14 +316,7 @@ function DefaultsForm({ item, reload }: { item: Destination; reload: () => void 
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          void run(() =>
-            unwrap(
-              api.PATCH("/v1/owner/destinations/{destination_id}", {
-                params: { path: { destination_id: item.id } },
-                body: { defaults: body },
-              }),
-            ),
-          );
+          void submit();
         }}
       >
         <p className="muted">
@@ -295,7 +329,7 @@ function DefaultsForm({ item, reload }: { item: Destination; reload: () => void 
             <NativeSelect
               id={`${prefix}-license`}
               value={values.license}
-              onChange={(e) => setValues({ ...values, license: e.target.value })}
+              onChange={(e) => edit("license", e.target.value)}
             >
               <option value="">Tidak dikirim</option>
               <option value="standard">Standar platform</option>
@@ -308,7 +342,7 @@ function DefaultsForm({ item, reload }: { item: Destination; reload: () => void 
               <NativeSelect
                 id={`${prefix}-${key}`}
                 value={values[key]}
-                onChange={(e) => setValues({ ...values, [key]: e.target.value })}
+                onChange={(e) => edit(key, e.target.value)}
               >
                 <option value="">Tidak dikirim</option>
                 <option value="ya">Ya</option>
@@ -318,9 +352,12 @@ function DefaultsForm({ item, reload }: { item: Destination; reload: () => void 
           ))}
         </div>
         <Button type="submit" variant="outline" disabled={busy}>
-          Simpan default {item.id}
+          {busy ? "Menyimpan…" : `Simpan default ${item.id}`}
         </Button>
-        {error && <Failure error={error} />}
+        <p className="muted m-0 mt-2" role="status">
+          {saved ? "Tersimpan." : ""}
+        </p>
+        {error && <Failure error={error} onRetry={() => void submit()} />}
       </form>
     </div>
   );
@@ -329,26 +366,25 @@ function DefaultsForm({ item, reload }: { item: Destination; reload: () => void 
 function ConnectButton({ item }: { item: Destination }) {
   const { run, busy, error } = useAction(() => undefined);
   if (item.platform !== "youtube") return null;
+  const connect = async () => {
+    const reply = await unwrap(
+      api.POST("/v1/owner/destinations/{destination_id}/connect", {
+        params: { path: { destination_id: item.id } },
+      }),
+    );
+    window.location.assign(reply.authorization_url);
+  };
   return (
     <>
       <Button
         variant="outline"
         aria-label={`Sambungkan ${item.id} ke Google`}
         disabled={busy}
-        onClick={() =>
-          void run(async () => {
-            const reply = await unwrap(
-              api.POST("/v1/owner/destinations/{destination_id}/connect", {
-                params: { path: { destination_id: item.id } },
-              }),
-            );
-            window.location.assign(reply.authorization_url);
-          })
-        }
+        onClick={() => void run(connect)}
       >
         <Icon name="link" size={16} /> Sambungkan
       </Button>
-      {error && <Failure error={error} />}
+      {error && <Failure error={error} onRetry={() => void run(connect)} />}
     </>
   );
 }
@@ -365,8 +401,8 @@ function DestinationCard({ item, reload }: { item: Destination; reload: () => vo
         badge={<Badge value={item.readiness} />}
         note={
           <>
-            {PLATFORMS[item.platform] ?? item.platform}, brand <code>{item.brand_id}</code>, ID{" "}
-            <code>{item.id}</code>
+            {PLATFORMS[item.platform] ?? item.platform}, brand <Code>{item.brand_id}</Code>, ID{" "}
+            <Code>{item.id}</Code>
           </>
         }
         actions={
@@ -592,6 +628,9 @@ export function CredentialCard({
 const PRIVACY: Record<string, string> = { private: "Private", unlisted: "Unlisted", public: "Public" };
 
 /** One managed setting. The value is held by the page until its save bar sends it. */
+/** The id of the save bar's form, so Enter in a setting field submits it from outside the form. */
+export const SETTINGS_FORM = "settings-form";
+
 export function SettingField({
   item,
   value,
@@ -640,6 +679,8 @@ export function SettingField({
       ) : (
         <Input
           id={field}
+          name={item.key}
+          form={SETTINGS_FORM}
           className={look}
           value={value}
           autoComplete="off"

@@ -33,9 +33,9 @@ export function when(value: string | null | undefined): string {
 export function age(value: string | null | undefined, now: string): string {
   if (!value) return "Belum ada";
   const seconds = Math.max(0, Math.round((Date.parse(now) - Date.parse(value)) / 1000));
-  if (seconds < 120) return `${seconds} dtk lalu`;
-  if (seconds < 7200) return `${Math.round(seconds / 60)} mnt lalu`;
-  return `${Math.round(seconds / 3600)} jam lalu`;
+  if (seconds < 120) return `${seconds}\u00a0dtk lalu`;
+  if (seconds < 7200) return `${Math.round(seconds / 60)}\u00a0mnt lalu`;
+  return `${Math.round(seconds / 3600)}\u00a0jam lalu`;
 }
 
 export function size(bytes: number | null | undefined): string {
@@ -48,7 +48,8 @@ export function size(bytes: number | null | undefined): string {
     unit += 1;
   }
   const text = value.toLocaleString(LOCALE, { maximumFractionDigits: unit === 0 ? 0 : 1 });
-  return `${text} ${units[unit]}`;
+  // A non-breaking space keeps the number and its unit on one line.
+  return `${text}\u00a0${units[unit]}`;
 }
 
 export function aspect(width: number | null, height: number | null): string {

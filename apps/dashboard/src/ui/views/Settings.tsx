@@ -3,11 +3,11 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { api, unwrap, type Schemas } from "../../api/client";
 import { size } from "../format";
-import { useResource, useRoute } from "../hooks";
+import { parseHash, useResource, useRoute } from "../hooks";
 import { Icon } from "../icons";
 import { Failure, Loaded } from "../parts";
 import { applyTheme, THEMES, useTheme, type Theme } from "../theme";
-import { CredentialCard, Destinations, SettingField } from "./Configuration";
+import { CredentialCard, Destinations, SETTINGS_FORM, SettingField } from "./Configuration";
 import { SectionCard } from "./SectionCard";
 
 const TABS = [
@@ -141,6 +141,19 @@ export function Settings() {
     return () => window.removeEventListener("beforeunload", warn);
   }, [unsaved]);
 
+  // Leaving through a link of the app does not unload the page, so ask here and go back if declined.
+  useEffect(() => {
+    if (!unsaved) return;
+    const guard = (event: HashChangeEvent) => {
+      if (!event.oldURL || parseHash(window.location.hash).path[0] === "pengaturan") return;
+      if (!window.confirm("Ada perubahan yang belum disimpan. Tinggalkan Pengaturan tanpa menyimpan?")) {
+        window.location.replace(event.oldURL);
+      }
+    };
+    window.addEventListener("hashchange", guard);
+    return () => window.removeEventListener("hashchange", guard);
+  }, [unsaved]);
+
   const without = <T,>(record: Record<string, T>, keys: string[]) =>
     Object.fromEntries(Object.entries(record).filter(([key]) => !keys.includes(key)));
 
@@ -226,7 +239,7 @@ export function Settings() {
     <>
       <nav
         aria-label="Bagian pengaturan"
-        className="panel flex flex-wrap gap-x-2 p-0! px-3!"
+        className="panel flex flex-wrap gap-x-2 p-0 px-3"
       >
         {TABS.map(([id, label, icon]) => (
           <a
@@ -298,7 +311,15 @@ export function Settings() {
       )}
 
       {items.some((item) => tabOf(item) === tab) && (
-        <div className="sticky bottom-0 z-10 -mx-1 flex flex-wrap items-center justify-end gap-3 border-t bg-background px-1 py-3">
+        <form
+          id={SETTINGS_FORM}
+          className="sticky bottom-0 z-10 -mx-1 flex flex-wrap items-center justify-end gap-3 border-t bg-background px-1 py-3"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (busy || !here.length) return;
+            void write(here.map((item) => [item.key, drafts[item.key].trim() || null]));
+          }}
+        >
           <p
             className={cn("m-0 mr-auto text-sm max-sm:basis-full", saved && !here.length && "text-good font-bold")}
             role="status"
@@ -317,18 +338,12 @@ export function Settings() {
             disabled={busy || !here.length}
             onClick={discard}
           >
-            <Icon name="undo" size={16} /> Batalkan
+            <Icon name="undo" size={16} /> Buang perubahan
           </Button>
-          <Button
-            className="max-sm:flex-1"
-            disabled={busy || !here.length}
-            onClick={() =>
-              void write(here.map((item) => [item.key, drafts[item.key].trim() || null]))
-            }
-          >
+          <Button type="submit" className="max-sm:flex-1" disabled={busy || !here.length}>
             <Icon name="save" size={16} /> Simpan perubahan
           </Button>
-        </div>
+        </form>
       )}
     </>
   );

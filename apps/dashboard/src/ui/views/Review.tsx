@@ -1,12 +1,23 @@
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { api, contentUrl, unwrap, type Schemas } from "../../api/client";
 import { size, when } from "../format";
-import { useResource } from "../hooks";
+import { useHashQuery, useResource } from "../hooks";
 import { jobRef, reasonLabel } from "../labels";
-import { Badge, Failure, Loaded, Pager, Panel, ReasonAction, Table } from "../parts";
+import { Badge, Code, Failure, Loaded, Pager, Panel, ReasonAction, Table } from "../parts";
 import { PublishFields } from "./PublishFields";
 import { planOf, type Edits } from "./publishPlan";
 
@@ -24,6 +35,43 @@ function choices(item: Item, destinations: Destination[]): Destination[] {
   const ready = destinations.filter((d) => d.readiness === "ready");
   if (item.brand_id != null) return ready.filter((d) => d.brand_id === item.brand_id);
   return item.package_id == null ? ready : [];
+}
+
+const EMPTY = "–";
+
+/** A decision that cannot be taken back is asked about first, naming what and where. */
+function Confirm({
+  trigger,
+  title,
+  label,
+  destructive = false,
+  onConfirm,
+  children,
+}: {
+  trigger: ReactNode;
+  title: string;
+  label: string;
+  destructive?: boolean;
+  onConfirm: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <AlertDialog>
+      <AlertDialogTrigger asChild>{trigger}</AlertDialogTrigger>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{title}</AlertDialogTitle>
+          <AlertDialogDescription>{children}</AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel className="min-h-11">Batal</AlertDialogCancel>
+          <AlertDialogAction variant={destructive ? "destructive" : "default"} onClick={onConfirm}>
+            {label}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
 }
 
 function Output({
@@ -45,12 +93,18 @@ function Output({
   const [error, setError] = useState<Error>();
   const ids = useId();
   const card = useRef<HTMLDivElement>(null);
+  const last = useRef<() => Promise<unknown>>(null);
   const { artifact } = item;
   const options = choices(item, destinations);
   const valid = options.some((d) => d.id === destination);
   // Decisions arrive newest first, so the first one for a destination governs it.
   const governing = item.decisions.find((d) => d.destination === destination);
   const published = item.publications.some((p) => p.destination === destination);
+  const destinationName = options.find((d) => d.id === destination)?.label ?? destination;
+  // Why a button may be disabled: the help line, and the notes that appear with the reasons.
+  const why = [`${ids}-help`, !item.qc_passed && `${ids}-closed`, published && `${ids}-final`]
+    .filter(Boolean)
+    .join(" ");
 
   // "Tinjau QC" leads to one output; show it first.
   useEffect(() => {
@@ -58,6 +112,7 @@ function Output({
   }, [chosen]);
 
   async function send(action: () => Promise<unknown>) {
+    last.current = action;
     setBusy(true);
     setError(undefined);
     try {
@@ -92,7 +147,9 @@ function Output({
             {item.qc_passed ? "QC lolos" : "QC gagal"}
           </span>{" "}
           {artifact.artifact_type}, {size(artifact.size_bytes)}, SHA-256{" "}
-          <code title={artifact.sha256 ?? ""}>{artifact.sha256?.slice(0, 16)}</code>
+          <code title={artifact.sha256 ?? ""} translate="no">
+            {artifact.sha256?.slice(0, 16)}
+          </code>
         </p>
         {artifact.media_type?.startsWith("video/") && (
           <video controls preload="metadata" src={contentUrl(artifact.id)} aria-label={item.title} />
@@ -114,10 +171,10 @@ function Output({
               rows={result.findings.map((finding, index) => ({
                 key: index,
                 cells: [
-                  <code>{String(finding.rule)}</code>,
+                  <Code>{String(finding.rule)}</Code>,
                   finding.passed ? "Lolos" : "Gagal",
-                  String(finding.expected ?? ""),
-                  String(finding.actual ?? ""),
+                  String(finding.expected ?? EMPTY),
+                  String(finding.actual ?? EMPTY),
                 ],
               }))}
             />
@@ -137,7 +194,7 @@ function Output({
               d.destination,
               <Badge value={d.decision} />,
               d.decided_by,
-              d.reason ?? "",
+              d.reason ?? EMPTY,
               when(d.created_at),
             ],
           }))}
@@ -164,9 +221,9 @@ function Output({
               )}
             </p>
             {(p.error_code || p.thumbnail_error) && (
-              <p className="failure" role="status">
+              <p className="failure" role="alert">
                 {reasonLabel(p.error_code ?? p.thumbnail_error)}{" "}
-                <code>{p.error_code ?? p.thumbnail_error}</code>
+                <Code>{p.error_code ?? p.thumbnail_error}</Code>
               </p>
             )}
             {p.thumbnail_state === "FAILED" && (
@@ -229,6 +286,8 @@ function Output({
           <label htmlFor={`${ids}-reason`}>Alasan (opsional)</label>
           <Input
             id={`${ids}-reason`}
+            name="reason"
+            autoComplete="off"
             value={reason}
             maxLength={2000}
             onChange={(e) => setReason(e.target.value)}
@@ -238,27 +297,49 @@ function Output({
             hasThumbnail={item.has_thumbnail}
             {...{ edits, setEdits, publishAt, setPublishAt }}
           />
-          {!item.qc_passed && <p>Persetujuan ditutup karena pemeriksaan kualitas gagal.</p>}
+          {!item.qc_passed && (
+            <p id={`${ids}-closed`}>Persetujuan ditutup karena pemeriksaan kualitas gagal.</p>
+          )}
           <div className="actions">
-            <Button
-              type="button"
-              disabled={busy || !valid || published || !item.qc_passed}
-              onClick={() => decide("APPROVED")}
+            <Confirm
+              title={`Setujui untuk ${destinationName}?`}
+              label="Setujui"
+              onConfirm={() => void decide("APPROVED")}
+              trigger={
+                <Button
+                  aria-label={`Setujui ${item.title}`}
+                  aria-describedby={why}
+                  disabled={busy || !valid || published || !item.qc_passed}
+                >
+                  Setujui
+                </Button>
+              }
             >
-              Setujui
-            </Button>
-            <Button variant="outline"
-              type="button"
-              disabled={busy || !valid || published}
-              onClick={() => decide("REJECTED")}
+              Anda menyetujui &ldquo;{item.title}&rdquo; untuk {destinationName}. Keputusan ini final.
+            </Confirm>
+            <Confirm
+              title={`Tolak untuk ${destinationName}?`}
+              label="Tolak"
+              destructive
+              onConfirm={() => void decide("REJECTED")}
+              trigger={
+                <Button
+                  variant="outline"
+                  aria-label={`Tolak ${item.title}`}
+                  aria-describedby={why}
+                  disabled={busy || !valid || published}
+                >
+                  Tolak
+                </Button>
+              }
             >
-              Tolak
-            </Button>
-            <Button variant="outline"
-              type="button"
-              disabled={busy || !valid || published || governing?.decision !== "APPROVED"}
-              onClick={() =>
-                send(() =>
+              Anda menolak &ldquo;{item.title}&rdquo; untuk {destinationName}. Keputusan ini final.
+            </Confirm>
+            <Confirm
+              title={`Serahkan ke publikasi di ${destinationName}?`}
+              label="Serahkan"
+              onConfirm={() =>
+                void send(() =>
                   unwrap(
                     api.POST("/v1/owner/publications", {
                       body: { artifact_id: artifact.id, destination, ...planOf(edits, publishAt) },
@@ -266,13 +347,28 @@ function Output({
                   ),
                 )
               }
+              trigger={
+                <Button
+                  variant="outline"
+                  aria-label={`Serahkan ${item.title} ke publikasi`}
+                  aria-describedby={why}
+                  disabled={busy || !valid || published || governing?.decision !== "APPROVED"}
+                >
+                  Serahkan ke publikasi
+                </Button>
+              }
             >
-              Serahkan ke publikasi
-            </Button>
+              &ldquo;{item.title}&rdquo; akan diserahkan ke {destinationName} untuk diunggah. Penyerahan
+              ini final.
+            </Confirm>
           </div>
-          {busy && <p role="status">Mengirim…</p>}
-          {published && <p>Sudah diserahkan ke tujuan ini; keputusannya final.</p>}
-          {error && <Failure error={error} />}
+          <p role="status" aria-live="polite" className="empty:mb-0">
+            {busy ? "Mengirim…" : ""}
+          </p>
+          {published && (
+            <p id={`${ids}-final`}>Sudah diserahkan ke tujuan ini; keputusannya final.</p>
+          )}
+          {error && <Failure error={error} onRetry={() => last.current && void send(last.current)} />}
         </form>
       </Panel>
     </div>
@@ -280,7 +376,8 @@ function Output({
 }
 
 export function Review({ chosen }: { chosen?: string }) {
-  const [before, setBefore] = useState<string>();
+  const [query, setQuery] = useHashQuery();
+  const before = query.get("before") ?? undefined;
   const list = useResource(
     useCallback(
       () => unwrap(api.GET("/v1/owner/reviews", { params: { query: { limit: 10, before } } })),
@@ -295,12 +392,27 @@ export function Review({ chosen }: { chosen?: string }) {
     false,
   );
 
+  // Reloading says so in words; the live region stays on the page so the text change is heard.
+  const [asked, setAsked] = useState<{ data: unknown; before?: string }>();
+  const reloading = asked?.before === before && !list.error;
+  const reloadNote = !reloading ? "" : list.data !== asked?.data ? "Antrean dimuat ulang." : "Memuat ulang…";
+
   return (
     <>
       <p>
-        <Button variant="outline" type="button" onClick={list.reload}>
+        <Button
+          variant="outline"
+          type="button"
+          onClick={() => {
+            setAsked({ data: list.data, before });
+            list.reload();
+          }}
+        >
           Muat ulang
         </Button>
+      </p>
+      <p role="status" aria-live="polite" className="muted empty:mb-0">
+        {reloadNote}
       </p>
       <Loaded resource={list} what="antrean review">
         {(page) => (
@@ -320,7 +432,7 @@ export function Review({ chosen }: { chosen?: string }) {
                 done={list.reload}
               />
             ))}
-            <Pager cursor={before} next={page.next} onChange={setBefore} />
+            <Pager cursor={before} next={page.next} onChange={(cursor) => setQuery({ before: cursor })} />
           </>
         )}
       </Loaded>

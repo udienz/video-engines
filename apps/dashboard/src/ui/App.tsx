@@ -5,6 +5,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { api, ApiError, openSession, SIGNED_OUT, unwrap, type Schemas } from "../api/client";
 import { useResource, useRoute, type Resource } from "./hooks";
+import { HEADINGS, pageTitle } from "./headings";
 import { Icon } from "./icons";
 import { BELOW_DESKTOP, PHONE, useMedia } from "./media";
 import { Failure } from "./parts";
@@ -22,21 +23,6 @@ import { Settings } from "./views/Settings";
 import { Task } from "./views/Task";
 import { Workers } from "./views/Workers";
 
-const HEADINGS: Record<string, [string, string]> = {
-  ringkasan: [
-    "Ringkasan Operasional",
-    "Status produksi, workers, QC, dan approval dalam satu tampilan.",
-  ],
-  jobs: ["Jobs", "Semua job produksi dan fasenya."],
-  tasks: ["Task", "Percobaan, input, output, dan tindakan satu task."],
-  graph: ["Task Graph", "Urutan dan ketergantungan task per job."],
-  workers: ["Workers", "Status worker, heartbeat, dan kapabilitas."],
-  artifacts: ["Artifacts", "Aset unggahan dan hasil task."],
-  qc: ["QC & Approval", "Tinjau hasil, putuskan, lalu serahkan ke publikasi."],
-  audit: ["Audit Log", "Siapa mengubah apa, kapan, dan mengapa."],
-  pengaturan: ["Pengaturan", "Kelola konfigurasi intake, notifikasi, publikasi, dan cadangan."],
-};
-
 function View({ route, summary }: { route: string[]; summary: Resource<Schemas["Summary"]> }) {
   const [section = "ringkasan", first, second] = route;
   switch (section) {
@@ -45,7 +31,8 @@ function View({ route, summary }: { route: string[]; summary: Resource<Schemas["
     case "jobs":
       return first ? <Job id={first} /> : <Jobs />;
     case "tasks":
-      return first ? <Task id={first} /> : <Jobs />;
+      // Without an id the Shell is already replacing the address with the job list.
+      return first ? <Task id={first} /> : null;
     case "graph":
       return <Graph id={first} />;
     case "workers":
@@ -74,9 +61,9 @@ function View({ route, summary }: { route: string[]; summary: Resource<Schemas["
 }
 
 /** The control plane is healthy only when everything the API can see says so. */
-function health(summary: Resource<Schemas["Summary"]>): [string, "good" | "warn" | "bad"] {
+function health(summary: Resource<Schemas["Summary"]>): [string, "good" | "warn" | "bad" | "neutral"] {
   if (summary.error) return ["API tidak terjangkau", "bad"];
-  if (!summary.data) return ["Memeriksa Control Plane", "warn"];
+  if (!summary.data) return ["Memeriksa Control Plane", "neutral"];
   const { orchestrator_active, storage_ready } = summary.data;
   return orchestrator_active && storage_ready
     ? ["Control Plane sehat", "good"]
@@ -84,6 +71,8 @@ function health(summary: Resource<Schemas["Summary"]>): [string, "good" | "warn"
 }
 
 const SIDEBAR_KEY = "ve.sidebar";
+/** Pages whose second address segment is the id of the thing shown. */
+const ID_PAGES = new Set(["jobs", "tasks", "graph", "qc"]);
 
 /**
  * Whether the sidebar is folded to icons. Until the owner chooses, tablets start folded and wider
@@ -125,10 +114,11 @@ function Health({ summary }: { summary: Resource<Schemas["Summary"]> }) {
         tone === "good" && "border-good-border bg-good-surface text-good",
         tone === "warn" && "border-warn-border bg-warn-surface text-warn",
         tone === "bad" && "border-bad-border bg-bad-surface text-bad",
+        tone === "neutral" && "border-border bg-muted text-muted-foreground",
       )}
       role="status"
     >
-      <Icon name={tone === "good" ? "check" : "warning"} size={18} />
+      <Icon name={tone === "good" ? "check" : tone === "neutral" ? "spinner" : "warning"} size={18} />
       <span>{text}</span>
       {causes.map((cause) => (
         <span key={String(cause)} className="font-medium">
@@ -143,7 +133,7 @@ function Shell({ owner, signOut }: { owner: string; signOut: () => void }) {
   const route = useRoute();
   const path = route.join("/");
   const main = useRef<HTMLElement>(null);
-  const shown = useRef(path);
+  const shown = useRef(route);
   const section = route[0] ?? "ringkasan";
   const selected = section === "tasks" ? "jobs" : section;
   const [title, subtitle] = HEADINGS[section] ?? ["Video Engines", ""];
@@ -156,10 +146,25 @@ function Shell({ owner, signOut }: { owner: string; signOut: () => void }) {
   const rail = !phone && folded;
 
   // After navigation, continue from the new content, not from the link that was pressed.
+  // Not while a field has focus (a filter that changed the address), and not when only the id of
+  // the same page changed: the owner is still working in the same place.
   useEffect(() => {
-    if (shown.current !== path) main.current?.focus();
-    shown.current = path;
-  }, [path]);
+    const before = shown.current;
+    shown.current = route;
+    if (before.join("/") === path) return;
+    const typing = ["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement?.tagName ?? "");
+    const sameId = before[0] === route[0] && before.length > 1 && route.length > 1 && ID_PAGES.has(route[0]);
+    if (!typing && !sameId) main.current?.focus();
+  }, [route, path]);
+
+  useEffect(() => {
+    document.title = pageTitle(section);
+  }, [section]);
+
+  // "#/tasks" has no page of its own; replace it so Back does not return to it.
+  useEffect(() => {
+    if (section === "tasks" && route.length === 1) window.location.replace("#/jobs");
+  }, [section, route.length]);
 
   return (
     <TooltipProvider delayDuration={100}>

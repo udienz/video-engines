@@ -2,7 +2,7 @@ import type { Schemas } from "../api/client";
 import { age } from "./format";
 import { stages } from "./graph";
 import { HOLD_ACTION, nodeLabel, reasonLabel, stateTone } from "./labels";
-import { Badge } from "./parts";
+import { Badge, Code } from "./parts";
 import { TaskActions } from "./TaskActions";
 
 const ACTIVE = new Set(["CLAIMED", "RUNNING", "CANCEL_REQUESTED"]);
@@ -43,7 +43,7 @@ export function TaskGraph({
 }) {
   return (
     // Focusable so a keyboard user can scroll a deep graph.
-    <ol className="graph" tabIndex={0} aria-label="Tahapan task">
+    <ol className="graph" role="region" tabIndex={0} aria-label="Tahapan task">
       {stages(tasks).map((stage, index) => (
         <li key={index}>
           <h3>Tahap {index + 1}</h3>
@@ -54,14 +54,14 @@ export function TaskGraph({
                   <a href={`#/tasks/${task.id}`}>{nodeLabel(task.node_id)}</a>
                 </h4>
                 <p>
-                  <Badge value={task.state} /> <code>{task.task_type}</code>
+                  <Badge value={task.state} /> <Code>{task.task_type}</Code>
                 </p>
                 {task.depends_on.length > 0 && (
                   <p>Setelah {task.depends_on.map(nodeLabel).join(", ")}</p>
                 )}
                 {task.state_reason_code && (
                   <p>
-                    {reasonLabel(task.state_reason_code)} <code>{task.state_reason_code}</code>
+                    {reasonLabel(task.state_reason_code)} <Code>{task.state_reason_code}</Code>
                   </p>
                 )}
                 {task.state === "HOLD" && <p>{HOLD_ACTION}</p>}
