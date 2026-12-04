@@ -14,6 +14,7 @@ Control Plane/Execution Plane, service boundaries, worker communication, artifac
 - [Worker Gateway](worker-gateway.md): the authenticated protocol workers use to register, claim, run, report, and hand off artifacts.
 - [Artifact Storage](artifact-storage.md): the store's layout and access, verified promotion, recovery, and readiness.
 - [Editorial Intake](editorial-intake.md): how approved packages and their assets enter the engine.
+- [Render Bundle](render-bundle.md): the single asset that carries the script, scene plan, and pictures of a package the engine renders.
 - [Dispatch Agent](dispatch-agent.md): the per-node Dramatiq consumer that wakes local workers and holds no task authority.
 - [Worker Conformance](worker-conformance.md): the suite a worker implementation must pass, and the task contract it follows.
 - [Worker Hardware Profile](worker-hardware-profile.md): what a worker measures and proves about its machine, and the media worker image.

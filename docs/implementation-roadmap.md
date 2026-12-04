@@ -321,10 +321,11 @@ Dikerjakan pada 2026-12-03:
 - Workflow produksi [`production-master`](../config/workflows/production-master.json) dan [`production-render`](../config/workflows/production-render.json), perintah penerbitnya, dan [runbook](runbooks/production-intake.md) (#157).
 - Worker render sebagai task `media.render` dengan image dan lockfile ([worker render](../workers/render/README.md), #160). Workflow render tidak memakai transcode: perender sudah menulis H.264/AAC pada ukuran kirim.
 - Intake dan unggah aset bisa diteruskan nginx dari luar ([keputusan](decisions/mvp-public-intake.md), #161).
+- Kontrak [Render Bundle](architecture/render-bundle.md) versi 1 (satu aset `render.bundle` berisi naskah, rencana adegan, dan gambar) dicatat dan batasnya dipin tes (#158). Kami memilih satu bundel, bukan beberapa aset terpisah per paket.
 
 Bukti: `tests/integration/conformance/test_production_pipeline.py` menjalankan kedua workflow dari intake sampai QC lolos di klaster hidup dengan FFmpeg sungguhan; pada workflow render, Remotion dan Piper digantikan tiruan. Aturan nginx diuji terhadap upstream tiruan. CI merender bundel pendek 1080x1920 di image tanpa jaringan. Di VM pengembangan, image merender satu adegan bundel asli pada 1080x1920 tanpa jaringan.
 
-Belum terpenuhi: token pengirim dan konfigurasi intake di host target, satu paket contoh dari `video-editorial` ke host itu, snippet nginx di host publik, penyimpanan token di scheduler editorial, pengukuran di host target (di VM pengembangan baru satu adegan 8 detik yang selesai pada 1080x1920, 161 detik dengan batas 1500 MiB), #158, #159, dan #163.
+Belum terpenuhi: token pengirim dan konfigurasi intake di host target, satu paket contoh dari `video-editorial` ke host itu, snippet nginx di host publik, penyimpanan token di scheduler editorial, pengukuran di host target (di VM pengembangan baru satu adegan 8 detik yang selesai pada 1080x1920, 161 detik dengan batas 1500 MiB), #159, dan #163.
 
 Exit criteria: satu paket berjalan dari `video-editorial` sampai render lolos QC tanpa langkah manual, dengan bukti dan waktu tercatat di dokumen ini.
 
