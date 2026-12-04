@@ -3,21 +3,35 @@ import { Input } from "@/components/ui/input";
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useId, useState, type FormEvent, type ReactNode } from "react";
 import { ApiError } from "../api/client";
-import type { Resource } from "./hooks";
+import { useReturnFocus, type Resource } from "./hooks";
 import { Icon } from "./icons";
 import { stateLabel, stateTone } from "./labels";
+import { focusesByItself } from "./media";
 
 /** A state is always written out; color only repeats it. */
 export function Badge({ value }: { value: string }) {
   return <span className={`badge ${stateTone(value)}`}>{stateLabel(value)}</span>;
 }
 
-export function Failure({ error }: { error: Error }) {
+/** An identifier or code: kept as written when the page is machine-translated. */
+export function Code({ children }: { children: ReactNode }) {
+  return <code translate="no">{children}</code>;
+}
+
+/** What went wrong, with the code. Pass `onRetry` where sending the same thing again makes sense. */
+export function Failure({ error, onRetry }: { error: Error; onRetry?: () => void }) {
   const code = error instanceof ApiError ? error.code : "network.error";
   return (
-    <p className="failure" role="alert">
-      {error.message} <code>{code}</code>
-    </p>
+    <>
+      <p className="failure" role="alert">
+        {error.message} <Code>{code}</Code>
+      </p>
+      {onRetry && (
+        <Button variant="outline" type="button" onClick={onRetry}>
+          Coba lagi
+        </Button>
+      )}
+    </>
   );
 }
 
@@ -171,8 +185,10 @@ export function ReasonAction({
   const [error, setError] = useState<Error>();
   const field = useId();
 
-  async function submit(event: FormEvent) {
-    event.preventDefault();
+  const trigger = useReturnFocus(open);
+
+  async function submit(event?: FormEvent) {
+    event?.preventDefault();
     setBusy(true);
     setError(undefined);
     try {
@@ -189,7 +205,13 @@ export function ReasonAction({
 
   if (!open) {
     return (
-      <Button variant="outline" type="button" aria-label={`${label} ${subject}`} onClick={() => setOpen(true)}>
+      <Button
+        ref={trigger}
+        variant="outline"
+        type="button"
+        aria-label={`${label} ${subject}`}
+        onClick={() => setOpen(true)}
+      >
         {label}
       </Button>
     );
@@ -206,7 +228,9 @@ export function ReasonAction({
       </label>
       <Input
         id={field}
-        autoFocus
+        name="reason"
+        autoComplete="off"
+        autoFocus={focusesByItself()}
         maxLength={2000}
         required={required}
         value={reason}
@@ -218,7 +242,7 @@ export function ReasonAction({
       <Button variant="outline" type="button" onClick={() => setOpen(false)}>
         Tidak jadi
       </Button>
-      {error && <Failure error={error} />}
+      {error && <Failure error={error} onRetry={() => void submit()} />}
     </form>
   );
 }

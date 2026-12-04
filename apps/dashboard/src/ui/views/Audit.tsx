@@ -1,12 +1,14 @@
-import { useCallback, useState } from "react";
+import { useCallback } from "react";
 import { api, unwrap } from "../../api/client";
 import { when } from "../format";
-import { useResource } from "../hooks";
+import { useHashQuery, useResource } from "../hooks";
 import { describeEvent } from "../labels";
-import { Loaded, Pager, Panel, Table } from "../parts";
+import { Code, Loaded, Pager, Panel, Table } from "../parts";
 
 export function Audit({ entityType, entityId }: { entityType?: string; entityId?: string }) {
-  const [before, setBefore] = useState<number>();
+  const [query, setQuery] = useHashQuery();
+  const cursor = Number(query.get("before"));
+  const before = query.get("before") && Number.isFinite(cursor) ? cursor : undefined;
   const list = useResource(
     useCallback(
       () =>
@@ -22,7 +24,7 @@ export function Audit({ entityType, entityId }: { entityType?: string; entityId?
     <Panel icon="list" title="Log audit" note="Terbaru di atas. Catatan tidak dapat diubah.">
       {entityId && (
         <p>
-          Kejadian {entityType?.replaceAll("_", " ")} <code>{entityId}</code>.{" "}
+          Kejadian {entityType?.replaceAll("_", " ")} <Code>{entityId}</Code>.{" "}
           <a href="#/audit">Tampilkan semua</a>
         </p>
       )}
@@ -38,13 +40,15 @@ export function Audit({ entityType, entityId }: { entityType?: string; entityId?
                 cells: [
                   when(event.occurred_at),
                   <>
-                    {describeEvent(event)?.text} <code>{event.action}</code>
+                    {describeEvent(event)?.text} <Code>{event.action}</Code>
                   </>,
                   <a href={`#/audit/${event.entity_type}/${encodeURIComponent(event.entity_id)}`}>
-                    {event.entity_type} <code>{event.entity_id.slice(0, 12)}</code>
+                    {event.entity_type} <Code>{event.entity_id.slice(0, 12)}</Code>
                   </a>,
-                  `${event.actor_type} ${event.actor_id}`,
-                  [event.reason_code, event.reason].filter(Boolean).join(": "),
+                  <span className="block max-w-64 break-words">
+                    {event.actor_type} {event.actor_id}
+                  </span>,
+                  [event.reason_code, event.reason].filter(Boolean).join(": ") || "–",
                   event.before || event.after ? (
                     <details>
                       <summary>Rincian</summary>
@@ -53,12 +57,13 @@ export function Audit({ entityType, entityId }: { entityType?: string; entityId?
                       </pre>
                     </details>
                   ) : (
-                    ""
+                    "–"
                   ),
                 ],
               }))}
             />
-            <Pager cursor={before} next={page.next} onChange={setBefore} />
+            <Pager cursor={before} next={page.next} onChange={(next) => setQuery({ before: next === undefined ? undefined : String(next) })}
+            />
           </>
         )}
       </Loaded>

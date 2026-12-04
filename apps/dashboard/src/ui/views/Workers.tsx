@@ -3,7 +3,7 @@ import { api, unwrap } from "../../api/client";
 import { age } from "../format";
 import { useResource } from "../hooks";
 import { capabilityLabel, stateLabel } from "../labels";
-import { Badge, Loaded, Panel, Table } from "../parts";
+import { Badge, Code, Loaded, Panel, Table } from "../parts";
 import { WorkerList } from "../panels/WorkerList";
 
 export function Workers() {
@@ -31,7 +31,7 @@ export function Workers() {
                   <ul className="plain-list">
                     {worker.capabilities.map((c) => (
                       <li key={c.capability}>
-                        {capabilityLabel(c.capability)} <code>{c.capability}</code>{" "}
+                        {capabilityLabel(c.capability)} <Code>{c.capability}</Code>{" "}
                         {c.status === "validated" ? "tervalidasi" : stateLabel(c.status)}
                       </li>
                     ))}

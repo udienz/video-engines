@@ -1,8 +1,11 @@
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Schemas } from "../api/client";
+import { Button } from "@/components/ui/button";
 import { App } from "./App";
-import { aspect, initials, recent } from "./format";
+import { age, aspect, initials, recent, size } from "./format";
+import { pageTitle } from "./headings";
+import { parseHash, useHashQuery } from "./hooks";
 import { isLight, readTheme, THEME_KEY, type Theme } from "./theme";
 import themeScript from "../../public/theme.js?raw";
 
@@ -94,6 +97,7 @@ const summary: Schemas["Summary"] = {
 type Sent = { method: string; path: string; body: unknown; csrf: string | null };
 let sent: Sent[] = [];
 let replies: Record<string, unknown> = {};
+let urls: string[] = [];
 
 const knownDestination = (id: string, brand: string, readiness = "ready"): Schemas["DestinationOut"] => ({
   id,
@@ -115,6 +119,7 @@ function json(body: unknown, status = 200) {
 
 beforeEach(() => {
   sent = [];
+  urls = [];
   replies = {
     "GET /api/v1/owner/session": { subject: "sub", display_name: "Operator", csrf_token: "t-1" },
     "GET /api/v1/owner/summary": summary,
@@ -132,6 +137,7 @@ beforeEach(() => {
   detail([]);
   vi.stubGlobal("fetch", async (request: Request) => {
     const path = new URL(request.url).pathname;
+    urls.push(request.url);
     const text = await request.text();
     sent.push({
       method: request.method,
@@ -158,6 +164,9 @@ afterEach(() => {
 
 const writes = () => sent.filter((call) => call.method !== "GET");
 const button = (name: string) => screen.getByRole("button", { name });
+/** Presses the confirming button of the open confirmation dialog. */
+const confirmDialog = (name: string) =>
+  fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name }));
 
 function detail(tasks: Schemas["Task"][]) {
   replies[`GET /api/v1/owner/instances/${JOB}`] = {
@@ -291,9 +300,9 @@ describe("dashboard", () => {
       target: { value: "youtube" },
     });
 
-    expect(button("Setujui")).toHaveProperty("disabled", true);
-    expect(button("Tolak")).toHaveProperty("disabled", false);
-    expect(button("Serahkan ke publikasi")).toHaveProperty("disabled", true);
+    expect(button("Setujui Judul contoh")).toHaveProperty("disabled", true);
+    expect(button("Tolak Judul contoh")).toHaveProperty("disabled", false);
+    expect(button("Serahkan Judul contoh ke publikasi")).toHaveProperty("disabled", true);
   });
 
   it("hands off only an approved destination", async () => {
@@ -330,9 +339,10 @@ describe("dashboard", () => {
     const destination = await screen.findByLabelText("Tujuan publikasi");
 
     fireEvent.change(destination, { target: { value: "tiktok" } });
-    expect(button("Serahkan ke publikasi")).toHaveProperty("disabled", true);
+    expect(button("Serahkan Judul contoh ke publikasi")).toHaveProperty("disabled", true);
     fireEvent.change(destination, { target: { value: "youtube" } });
-    fireEvent.click(button("Serahkan ke publikasi"));
+    fireEvent.click(button("Serahkan Judul contoh ke publikasi"));
+    confirmDialog("Serahkan");
 
     await waitFor(() => expect(writes()).toHaveLength(1));
     expect(writes()[0]).toMatchObject({
@@ -460,7 +470,8 @@ describe("destination defaults and the handoff form", () => {
     fireEvent.change(screen.getByLabelText("Jadwal tayang (zona waktu browser ini)"), {
       target: { value: "2030-01-15T19:30" },
     });
-    fireEvent.click(button("Serahkan ke publikasi"));
+    fireEvent.click(button("Serahkan Judul contoh ke publikasi"));
+    confirmDialog("Serahkan");
 
     await waitFor(() => expect(writes()).toHaveLength(1));
     const body = writes()[0].body as { overrides: unknown; publish_at: string };
@@ -500,7 +511,8 @@ describe("destination defaults and the handoff form", () => {
     fireEvent.change(await screen.findByLabelText("Tujuan publikasi"), {
       target: { value: "youtube" },
     });
-    fireEvent.click(button("Serahkan ke publikasi"));
+    fireEvent.click(button("Serahkan Judul contoh ke publikasi"));
+    confirmDialog("Serahkan");
 
     await waitFor(() => expect(writes()).toHaveLength(1));
     expect(writes()[0].body).toEqual({
@@ -1071,5 +1083,410 @@ describe("formatting", () => {
     expect(recent("2026-12-02T09:42:00", now)).toMatch(/^Hari ini, 09:42/);
     expect(recent("2026-12-01T09:42:00", now)).toMatch(/^Kemarin, /);
     expect(recent(null, now)).toBe("Belum ada");
+  });
+});
+
+describe("formatting for reading", () => {
+  it("keeps a number and its unit together", () => {
+    expect(size(12_500_000)).toBe("12,5\u00a0MB");
+    expect(size(900)).toBe("900\u00a0B");
+    const now = "2026-12-02T10:00:00Z";
+    expect(age("2026-12-02T09:59:48Z", now)).toBe("12\u00a0dtk lalu");
+    expect(age("2026-12-02T09:50:00Z", now)).toBe("10\u00a0mnt lalu");
+    expect(age("2026-12-02T06:00:00Z", now)).toBe("4\u00a0jam lalu");
+  });
+
+  it("titles the tab with the page and the product", () => {
+    expect(pageTitle("jobs")).toBe("Jobs · Video Engines");
+    expect(pageTitle("qc")).toBe("QC & Approval · Video Engines");
+    expect(pageTitle("nowhere")).toBe("Video Engines");
+  });
+});
+
+describe("the query of the address", () => {
+  it("splits the path from the query", () => {
+    const { path, query } = parseHash("#/jobs/abc?state=FAILED&before=a%2Fb");
+    expect(path).toEqual(["jobs", "abc"]);
+    expect(query.get("state")).toBe("FAILED");
+    expect(query.get("before")).toBe("a/b");
+    expect(parseHash("#/audit").query.toString()).toBe("");
+    expect(parseHash("").path).toEqual([]);
+  });
+
+  it("reads the query and changes only the keys it is given", () => {
+    window.location.hash = "#/jobs?state=FAILED";
+    const { result } = renderHook(() => useHashQuery());
+    expect(result.current[0].get("state")).toBe("FAILED");
+
+    act(() => result.current[1]({ before: "cur 1" }));
+    expect(window.location.hash).toBe("#/jobs?state=FAILED&before=cur+1");
+    act(() => result.current[1]({ state: undefined }));
+    expect(window.location.hash).toBe("#/jobs?before=cur+1");
+    act(() => result.current[1]({ before: "" }));
+    expect(window.location.hash).toBe("#/jobs");
+  });
+});
+
+describe("buttons", () => {
+  it("do not submit a form unless they say so", () => {
+    render(
+      <>
+        <Button>Plain</Button>
+        <Button type="submit">Send</Button>
+        <Button asChild>
+          <a href="#/x">Link</a>
+        </Button>
+      </>,
+    );
+    expect(button("Plain").getAttribute("type")).toBe("button");
+    expect(button("Send").getAttribute("type")).toBe("submit");
+    expect(screen.getByRole("link", { name: "Link" }).hasAttribute("type")).toBe(false);
+  });
+});
+
+describe("navigation behaviour", () => {
+  it("names the tab after the page", async () => {
+    window.location.hash = "#/jobs";
+    render(<App />);
+    await screen.findByText("Semua job");
+    expect(document.title).toBe("Jobs · Video Engines");
+  });
+
+  it("replaces #/tasks, which has no page, with the job list", async () => {
+    window.location.hash = "#/tasks";
+    const before = window.history.length;
+    render(<App />);
+    await waitFor(() => expect(window.location.hash).toBe("#/jobs"));
+    expect(window.history.length).toBeLessThanOrEqual(before + 1);
+  });
+
+  it("keeps the status filter and the page cursor in the address", async () => {
+    replies["GET /api/v1/owner/instances"] = { items: [job], next: "cursor-2" };
+    window.location.hash = "#/jobs?state=FAILED&before=cursor-1";
+    render(<App />);
+
+    const filter = (await screen.findByLabelText("Status job")) as HTMLSelectElement;
+    await waitFor(() => expect(urls.some((url) => url.includes("state=FAILED&before=cursor-1"))).toBe(true));
+    expect(filter.value).toBe("FAILED");
+
+    fireEvent.click(button("Lebih lama"));
+    expect(window.location.hash).toBe("#/jobs?state=FAILED&before=cursor-2");
+    fireEvent.change(filter, { target: { value: "SUCCEEDED" } });
+    // A new filter starts again from the newest.
+    expect(window.location.hash).toBe("#/jobs?state=SUCCEEDED");
+  });
+
+  it("leaves focus on a select that changed the page", async () => {
+    const other = { ...job, id: "5".repeat(36), title: "Job dua" };
+    replies["GET /api/v1/owner/instances"] = { items: [job, other], next: null };
+    replies[`GET /api/v1/owner/instances/${other.id}`] = {
+      instance: other,
+      version_number: 1,
+      tasks: [],
+      can_cancel: true,
+      server_time: NOW,
+    };
+    window.location.hash = "#/graph";
+    render(<App />);
+
+    const choice = (await screen.findByLabelText("Job")) as HTMLSelectElement;
+    choice.focus();
+    fireEvent.change(choice, { target: { value: other.id } });
+    await waitFor(() => expect(window.location.hash).toBe(`#/graph/${other.id}`));
+    await screen.findAllByText("Job dua");
+    expect(document.activeElement).toBe(choice);
+  });
+
+  it("moves focus to the page after following a link", async () => {
+    window.location.hash = "#/jobs";
+    render(<App />);
+    await screen.findByText("Semua job");
+    act(() => {
+      window.location.hash = "#/workers";
+    });
+    await waitFor(() => expect(document.activeElement?.tagName).toBe("MAIN"));
+  });
+
+  it("shows the header health as neutral while the summary loads", async () => {
+    const base = globalThis.fetch;
+    vi.stubGlobal("fetch", (request: Request) =>
+      request.url.endsWith("/owner/summary") ? new Promise<Response>(() => {}) : base(request),
+    );
+    render(<App />);
+
+    const pill = (await screen.findByText("Memeriksa Control Plane")).closest("p");
+    expect(pill?.className).toContain("text-muted-foreground");
+    expect(pill?.className).not.toContain("text-warn");
+  });
+});
+
+describe("unsaved settings", () => {
+  const draft = async () => {
+    replies["GET /api/v1/owner/managed-settings"] = [
+      {
+        key: "notify.telegram_chat_id",
+        group: "Notifikasi",
+        description: "chat",
+        hint: "a value",
+        stored: "100000",
+        environment: "env-value",
+        effective: "100000",
+      },
+    ];
+    window.location.hash = "#/pengaturan/notifikasi";
+    render(<App />);
+    fireEvent.change(await screen.findByRole("textbox", { name: /Chat Telegram penerima/ }), {
+      target: { value: "200000" },
+    });
+    await screen.findByText("1 perubahan belum disimpan");
+  };
+
+  it("asks before another page of the app is opened, and goes back when declined", async () => {
+    const ask = vi.spyOn(window, "confirm").mockReturnValue(false);
+    await draft();
+    act(() => {
+      window.location.hash = "#/jobs";
+    });
+    await waitFor(() => expect(ask).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(window.location.hash).toBe("#/pengaturan/notifikasi"));
+    expect(screen.getByText("1 perubahan belum disimpan")).toBeTruthy();
+  });
+
+  it("lets the owner leave when confirmed, and does not ask between settings tabs", async () => {
+    const ask = vi.spyOn(window, "confirm").mockReturnValue(true);
+    await draft();
+    act(() => {
+      window.location.hash = "#/pengaturan/publikasi";
+    });
+    await screen.findByText("Tujuan publikasi");
+    expect(ask).not.toHaveBeenCalled();
+    act(() => {
+      window.location.hash = "#/jobs";
+    });
+    await waitFor(() => expect(ask).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(window.location.hash).toBe("#/jobs"));
+  });
+
+  it("saves with Enter through the form, and names the discard button for what it does", async () => {
+    replies["PUT /api/v1/owner/managed-settings/notify.telegram_chat_id"] = new Response(null, {
+      status: 204,
+    });
+    await draft();
+    expect(button("Buang perubahan")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Simpan perubahan" }).getAttribute("type")).toBe("submit");
+    fireEvent.submit(document.getElementById("settings-form") as HTMLFormElement);
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    expect(writes()[0]).toMatchObject({ body: { value: "200000" } });
+  });
+});
+
+describe("confirming a decision", () => {
+  const open = async () => {
+    replies["GET /api/v1/owner/reviews"] = { items: [review], next: null };
+    replies["GET /api/v1/owner/destinations"] = [knownDestination("youtube", "science")];
+    replies["POST /api/v1/owner/approvals"] = { id: 2, created: true };
+    window.location.hash = "#/qc";
+    render(<App />);
+    await screen.findByRole("option", { name: "youtube (YouTube)" });
+    fireEvent.change(await screen.findByLabelText("Tujuan publikasi"), {
+      target: { value: "youtube" },
+    });
+  };
+
+  it("names the destination and the title, says it is final, and sends nothing until confirmed", async () => {
+    await open();
+    fireEvent.click(button("Setujui Judul contoh"));
+    const dialog = screen.getByRole("alertdialog");
+    expect(dialog.textContent).toContain("Judul contoh");
+    expect(dialog.textContent).toContain("youtube");
+    expect(dialog.textContent).toContain("final");
+    expect(writes()).toEqual([]);
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Batal" }));
+    expect(writes()).toEqual([]);
+
+    fireEvent.click(button("Setujui Judul contoh"));
+    confirmDialog("Setujui");
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    expect(writes()[0]).toMatchObject({ body: { decision: "APPROVED", destination: "youtube" } });
+  });
+
+  it("asks again before a rejection", async () => {
+    await open();
+    fireEvent.click(button("Tolak Judul contoh"));
+    expect(screen.getByRole("alertdialog").textContent).toContain("menolak");
+    expect(writes()).toEqual([]);
+    confirmDialog("Tolak");
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    expect(writes()[0]).toMatchObject({ body: { decision: "REJECTED" } });
+  });
+
+  it("links the disabled actions to the help text", async () => {
+    await open();
+    const help = document.getElementById(
+      button("Setujui Judul contoh").getAttribute("aria-describedby")!.split(" ")[0],
+    );
+    expect(help?.textContent).toContain("Satu keputusan untuk satu tujuan");
+  });
+
+  it("retries a refused decision from the failure", async () => {
+    await open();
+    replies["POST /api/v1/owner/approvals"] = json(
+      { error: { code: "approval.conflict", message: "Refused" } },
+      409,
+    );
+    fireEvent.click(button("Tolak Judul contoh"));
+    confirmDialog("Tolak");
+    expect((await screen.findByRole("alert")).textContent).toContain("approval.conflict");
+    fireEvent.click(button("Coba lagi"));
+    await waitFor(() => expect(writes()).toHaveLength(2));
+  });
+
+  it("shows empty values as a dash and a publication error as an alert", async () => {
+    replies["GET /api/v1/owner/reviews"] = {
+      items: [
+        {
+          ...review,
+          decisions: [
+            { id: 1, destination: "youtube", decision: "APPROVED", decided_by: "owner", reason: null, created_at: NOW },
+          ],
+          publications: [
+            {
+              id: "6".repeat(36),
+              destination: "youtube",
+              created_at: NOW,
+              upload_state: "FAILED",
+              error_code: "upload.rejected",
+              thumbnail_state: null,
+            },
+          ],
+        },
+      ],
+      next: null,
+    };
+    window.location.hash = "#/qc";
+    render(<App />);
+
+    const alert = await screen.findByText("upload.rejected", { selector: "code" });
+    expect(alert.closest("p")?.getAttribute("role")).toBe("alert");
+    expect(alert.getAttribute("translate")).toBe("no");
+    const table = screen.getByRole("region", { name: "Keputusan untuk Judul contoh" });
+    expect(within(table).getByText("–")).toBeTruthy();
+  });
+
+  it("announces a reload in words", async () => {
+    replies["GET /api/v1/owner/reviews"] = { items: [review], next: null };
+    window.location.hash = "#/qc";
+    render(<App />);
+    await screen.findByText("Tujuan publikasi");
+    fireEvent.click(button("Muat ulang"));
+    expect(await screen.findByText("Antrean dimuat ulang.")).toBeTruthy();
+  });
+});
+
+describe("forms", () => {
+  const hold = async () => {
+    replies[`POST /api/v1/owner/tasks/${task.id}/retry`] = { state: "READY" };
+    render(<App />);
+    const trigger = await screen.findByRole("button", { name: "Ulangi task Transcode" });
+    fireEvent.click(trigger);
+    return trigger.getAttribute("aria-label") as string;
+  };
+
+  it("focuses the reason field on a pointer that can point, and returns focus to the button on Escape", async () => {
+    const name = await hold();
+    const field = screen.getByLabelText("Alasan untuk ulangi task Transcode");
+    expect(document.activeElement).toBe(field);
+    expect(field.getAttribute("autocomplete")).toBe("off");
+
+    fireEvent.keyDown(field, { key: "Escape" });
+    expect(document.activeElement).toBe(button(name));
+  });
+
+  it("does not raise the keyboard on a touch screen", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: false,
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    await hold();
+    expect(document.activeElement).not.toBe(screen.getByLabelText("Alasan untuk ulangi task Transcode"));
+  });
+
+  it("returns focus to the button after cancelling", async () => {
+    const name = await hold();
+    fireEvent.click(button("Tidak jadi"));
+    expect(document.activeElement).toBe(button(name));
+  });
+
+  it("offers to send again after a refusal", async () => {
+    await hold();
+    replies[`POST /api/v1/owner/tasks/${task.id}/retry`] = json(
+      { error: { code: "task.busy", message: "Busy" } },
+      409,
+    );
+    fireEvent.change(screen.getByLabelText("Alasan untuk ulangi task Transcode"), {
+      target: { value: "coba" },
+    });
+    fireEvent.click(button("Konfirmasi ulangi"));
+    expect((await screen.findByRole("alert")).textContent).toContain("task.busy");
+    replies[`POST /api/v1/owner/tasks/${task.id}/retry`] = { state: "READY" };
+    fireEvent.click(button("Coba lagi"));
+    await waitFor(() => expect(writes()).toHaveLength(2));
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+  });
+
+  it("marks a code as not for translation", async () => {
+    await hold();
+    expect(screen.getByText("retry.exhausted").getAttribute("translate")).toBe("no");
+  });
+
+  it("says that the defaults are saved, and that a destination was added", async () => {
+    replies["GET /api/v1/owner/destinations"] = [knownDestination("youtube", "science")];
+    replies["PATCH /api/v1/owner/destinations/youtube"] = {};
+    replies["POST /api/v1/owner/destinations"] = {};
+    window.location.hash = "#/pengaturan/publikasi";
+    render(<App />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Kelola youtube" }));
+    fireEvent.click(button("Simpan default youtube"));
+    expect(await screen.findByText("Tersimpan.")).toBeTruthy();
+
+    fireEvent.click(screen.getByText("Tambah tujuan"));
+    const form = screen.getByRole("form", { name: "Tambah tujuan" });
+    fireEvent.change(within(form).getByLabelText("ID"), { target: { value: "yt-two" } });
+    fireEvent.change(within(form).getByLabelText("Brand"), { target: { value: "science" } });
+    fireEvent.change(within(form).getByLabelText("Nama tampilan"), { target: { value: "Dua" } });
+    expect(within(form).getByLabelText("ID").getAttribute("spellcheck")).toBe("false");
+    fireEvent.click(within(form).getByRole("button", { name: "Tambah" }));
+    expect(await screen.findByText("Tujuan ditambahkan.")).toBeTruthy();
+  });
+
+  it("returns focus to the secret's button after cancelling, and hides the value from autofill", async () => {
+    replies["GET /api/v1/owner/credentials"] = [
+      { name: "youtube.client_secret", label: "Client secret", present: false, updated_at: null },
+    ];
+    window.location.hash = "#/pengaturan/publikasi";
+    render(<App />);
+
+    const open = await screen.findByRole("button", { name: /^Isi Client secret/ });
+    fireEvent.click(open);
+    const field = screen.getByLabelText(/Client secret/, { selector: "input" });
+    expect(field.getAttribute("autocomplete")).toBe("new-password");
+    fireEvent.click(button("Batal"));
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: /^Isi Client secret/ }));
+  });
+
+  it("gives language fields a pattern and a list of common codes", async () => {
+    replies["GET /api/v1/owner/reviews"] = { items: [review], next: null };
+    window.location.hash = "#/qc";
+    render(<App />);
+
+    const language = (await screen.findByLabelText("Bahasa judul dan deskripsi")) as HTMLInputElement;
+    expect(language.pattern).toMatch(/^\[a-z\]\{2,3\}/);
+    expect(language.getAttribute("aria-describedby")).toBeTruthy();
+    const list = document.getElementById(language.getAttribute("list")!);
+    expect(list?.querySelectorAll("option")).toHaveLength(13);
   });
 });

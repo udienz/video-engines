@@ -6,6 +6,12 @@ import type { Edits } from "./publishPlan";
 
 type Metadata = Record<string, unknown>;
 
+const LANGUAGES = ["id", "en", "ms", "ar", "ja", "ko", "zh", "es", "fr", "de", "pt", "ru", "hi"];
+/** A language tag as the platforms take it: "id", "en-US", "zh-Hant". */
+const LANGUAGE_PATTERN = "[a-z]{2,3}(-[A-Za-z0-9]{2,8})*";
+const LANGUAGE_HINT = "Kode bahasa, misalnya id atau en-US";
+const hintId = (id: string) => `${id}-from`;
+
 const YES_NO: Record<string, boolean | undefined> = { "": undefined, ya: true, tidak: false };
 const flagText = (value: boolean | undefined) =>
   value === undefined ? "" : value ? "ya" : "tidak";
@@ -33,7 +39,9 @@ function Field({
     <div className={wide ? "field wide" : "field"}>
       <label htmlFor={id}>{label}</label>
       {children}
-      <span className="muted">Dari editorial: {said(from)}</span>
+      <span id={hintId(id)} className="muted">
+        Dari editorial: {said(from)}
+      </span>
     </div>
   );
 }
@@ -56,6 +64,7 @@ function Flag({
     <Field id={id} label={label} from={metadata[field]}>
       <NativeSelect
         id={id}
+        aria-describedby={hintId(id)}
         value={flagText(edits[field])}
         onChange={(e) => setEdits({ ...edits, [field]: YES_NO[e.target.value] })}
       >
@@ -87,6 +96,7 @@ export function PublishFields({
   setPublishAt: (value: string) => void;
 }) {
   const ids = { description: useId(), tags: useId(), language: useId(), audio: useId() };
+  const languages = useId();
   const license = useId();
   const schedule = useId();
   const [tagText, setTagText] = useState("");
@@ -98,10 +108,17 @@ export function PublishFields({
         tidak diubah tetap seperti sumbernya. Thumbnail:{" "}
         {hasThumbnail ? "ada di handoff." : "tidak ada di handoff, jadi tidak dikirim."}
       </p>
+      <datalist id={languages}>
+        {LANGUAGES.map((code) => (
+          <option key={code} value={code} />
+        ))}
+      </datalist>
       <div className="fields">
         <Field id={ids.description} label="Deskripsi" from={metadata.description} wide>
           <Textarea
             id={ids.description}
+            name="description"
+            aria-describedby={hintId(ids.description)}
             rows={4}
             maxLength={5000}
             value={edits.description ?? ""}
@@ -113,6 +130,10 @@ export function PublishFields({
         <Field id={ids.tags} label="Tag (pisahkan dengan koma)" from={metadata.tags} wide>
           <Input
             id={ids.tags}
+            name="tags"
+            autoComplete="off"
+            spellCheck={false}
+            aria-describedby={hintId(ids.tags)}
             value={tagText}
             onChange={(e) => {
               setTagText(e.target.value);
@@ -127,6 +148,13 @@ export function PublishFields({
         <Field id={ids.language} label="Bahasa judul dan deskripsi" from={metadata.language}>
           <Input
             id={ids.language}
+            name="language"
+            autoComplete="off"
+            spellCheck={false}
+            list={languages}
+            pattern={LANGUAGE_PATTERN}
+            title={LANGUAGE_HINT}
+            aria-describedby={hintId(ids.language)}
             value={edits.language ?? ""}
             onChange={(e) => setEdits({ ...edits, language: e.target.value.trim() || undefined })}
           />
@@ -134,6 +162,13 @@ export function PublishFields({
         <Field id={ids.audio} label="Bahasa audio" from={metadata.audio_language}>
           <Input
             id={ids.audio}
+            name="audio_language"
+            autoComplete="off"
+            spellCheck={false}
+            list={languages}
+            pattern={LANGUAGE_PATTERN}
+            title={LANGUAGE_HINT}
+            aria-describedby={hintId(ids.audio)}
             value={edits.audio_language ?? ""}
             onChange={(e) =>
               setEdits({ ...edits, audio_language: e.target.value.trim() || undefined })
@@ -143,6 +178,7 @@ export function PublishFields({
         <Field id={license} label="Lisensi" from={metadata.license}>
           <NativeSelect
             id={license}
+            aria-describedby={hintId(license)}
             value={edits.license ?? ""}
             onChange={(e) =>
               setEdits({ ...edits, license: (e.target.value || undefined) as Edits["license"] })
@@ -168,6 +204,8 @@ export function PublishFields({
           <label htmlFor={schedule}>Jadwal tayang (zona waktu browser ini)</label>
           <Input
             id={schedule}
+            name="publish_at"
+            autoComplete="off"
             type="datetime-local"
             value={publishAt}
             onChange={(e) => setPublishAt(e.target.value)}
