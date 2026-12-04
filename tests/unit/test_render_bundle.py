@@ -55,6 +55,97 @@ def test_a_bad_bundle_is_refused(tmp_path: Path, changes: dict[str, Any]) -> Non
         render.unpack(bundle(tmp_path, **changes), tmp_path)
 
 
+IMAGE = "assets/../a.svg"  # the file that `bundle` puts in the zip
+
+
+def scene(**changes: Any) -> dict[str, Any]:
+    return {"narration": "x", "screen_text": "x", "images": [IMAGE]} | changes
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"fps": 24},
+        {"fps": 30},
+        {"title": "x" * render.MAX_TEXT},
+        {"scenes": [scene() for _ in range(render.MAX_SCENES)]},
+        {"scenes": [scene(images=[IMAGE] * render.MAX_IMAGES)]},
+        {"scenes": [scene(narration="x" * render.MAX_TEXT, screen_text="x" * render.MAX_TEXT)]},
+        {"scenes": [scene(images=[IMAGE, IMAGE])], "handoff_id": "PH-1", "revision": "1.0"},
+    ],
+)
+def test_the_limits_of_contract_version_1_are_accepted(
+    tmp_path: Path, changes: dict[str, Any]
+) -> None:
+    public = tmp_path / "public"
+    public.mkdir()
+    props = render.unpack(bundle(tmp_path, **({"scenes": [scene()]} | changes)), public)
+    assert props["scenes"]
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"width": 1920, "height": 1080},
+        {"fps": 60},
+        {"title": ""},
+        {"title": "x" * (render.MAX_TEXT + 1)},
+        {"scenes": [scene() for _ in range(render.MAX_SCENES + 1)]},
+        {"scenes": [scene(images=[])]},
+        {"scenes": [scene(images=[IMAGE] * (render.MAX_IMAGES + 1))]},
+        {"scenes": [scene(narration="x" * (render.MAX_TEXT + 1))]},
+        {"scenes": [scene(screen_text=" ")]},
+        {"scenes": [scene(images=["a.gif"])]},
+        {"scenes": "not a list"},
+    ],
+)
+def test_what_contract_version_1_refuses_is_refused(
+    tmp_path: Path, changes: dict[str, Any]
+) -> None:
+    with pytest.raises(render.BundleError):
+        render.unpack(bundle(tmp_path, **({"scenes": [scene()]} | changes)), tmp_path)
+
+
+def test_a_file_over_the_size_limit_is_refused(tmp_path: Path) -> None:
+    big = tmp_path / "big.zip"
+    with zipfile.ZipFile(big, "w") as archive:
+        archive.writestr("bundle.json", "x" * (render.MAX_FILE_BYTES + 1))
+    with pytest.raises(render.BundleError, match="larger"):
+        render.unpack(big, tmp_path)
+
+
+def test_something_that_is_not_a_zip_is_refused(tmp_path: Path) -> None:
+    path = tmp_path / "bundle.zip"
+    path.write_text("not a zip")
+    with pytest.raises(render.BundleError, match="not a render bundle"):
+        render.unpack(path, tmp_path)
+
+
+def test_a_path_outside_the_folder_is_never_written_to(tmp_path: Path) -> None:
+    public = tmp_path / "public"
+    public.mkdir()
+    path = tmp_path / "bundle.zip"
+    with zipfile.ZipFile(path, "w") as archive:
+        archive.writestr(
+            "bundle.json",
+            json.dumps(
+                {
+                    "schema_version": 1,
+                    "title": "t",
+                    "fps": 25,
+                    "width": 1080,
+                    "height": 1920,
+                    "scenes": [scene(images=["../escape.svg"])],
+                }
+            ),
+        )
+        archive.writestr("../escape.svg", "<svg/>")
+    props = render.unpack(path, public)
+    assert props["scenes"][0]["images"] == ["image0.svg"]
+    assert not (tmp_path / "escape.svg").exists()
+    assert [p.name for p in public.iterdir()] == ["image0.svg"]
+
+
 def test_the_voice_sets_the_length_of_each_scene(tmp_path: Path) -> None:
     def speak(_: str, target: Path) -> None:
         with wave.open(str(target), "wb") as out:
