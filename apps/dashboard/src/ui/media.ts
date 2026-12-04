@@ -18,3 +18,6 @@ export function useMedia(query: string): boolean {
   );
   return useSyncExternalStore(subscribe, () => canAsk() && window.matchMedia(query).matches);
 }
+
+/** Whether to focus a field on its own. A touch screen would raise the keyboard, so it waits. */
+export const focusesByItself = () => !canAsk() || window.matchMedia("(pointer: fine)").matches;

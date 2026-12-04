@@ -9,7 +9,7 @@ import { Loaded, Panel } from "../parts";
 export function AuditFeed() {
   const events = useResource(
     useCallback(
-      () => unwrap(api.GET("/v1/owner/audit", { params: { query: { limit: 100 } } })),
+      () => unwrap(api.GET("/v1/owner/audit", { params: { query: { limit: 20 } } })),
       [],
     ),
   );

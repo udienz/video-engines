@@ -1,7 +1,7 @@
 import { NativeSelect } from "@/components/ui/native-select";
-import { useCallback, useId, useState } from "react";
+import { useCallback, useId } from "react";
 import { api, unwrap } from "../../api/client";
-import { useResource } from "../hooks";
+import { useHashQuery, useResource } from "../hooks";
 import { JobsTable } from "../JobsTable";
 import { stateLabel } from "../labels";
 import { Loaded, Pager, Panel } from "../parts";
@@ -15,11 +15,12 @@ const STATES = [
   "FAILED",
   "CANCELLED",
 ] as const;
-type State = (typeof STATES)[number];
 
 export function Jobs() {
-  const [state, setState] = useState<State | "">("");
-  const [before, setBefore] = useState<string>();
+  const [query, setQuery] = useHashQuery();
+  const asked = query.get("state");
+  const state = STATES.find((value) => value === asked) ?? "";
+  const before = query.get("before") ?? undefined;
   const filter = useId();
   const list = useResource(
     useCallback(
@@ -41,8 +42,7 @@ export function Jobs() {
           id={filter}
           value={state}
           onChange={(e) => {
-            setState(e.target.value as State | "");
-            setBefore(undefined);
+            setQuery({ state: e.target.value, before: undefined });
           }}
         >
           <option value="">Semua status</option>
@@ -64,7 +64,7 @@ export function Jobs() {
                   : "Belum ada job. Paket editorial yang diterima akan memulai job."
               }
             />
-            <Pager cursor={before} next={page.next} onChange={setBefore} />
+            <Pager cursor={before} next={page.next} onChange={(cursor) => setQuery({ before: cursor })} />
           </>
         )}
       </Loaded>

@@ -145,7 +145,8 @@
   small { display: block; color: var(--muted); font-size: 0.86rem; }
   code, pre { font-family: ui-monospace, monospace; font-size: 0.875em; overflow-wrap: anywhere; }
   pre { white-space: pre-wrap; margin: 0.5rem 0 0; }
-  button, summary, select { cursor: pointer; touch-action: manipulation; }
+  button, summary, select { cursor: pointer; }
+  button, summary, select, a, input, textarea, [role="button"] { touch-action: manipulation; }
   button:disabled, select:disabled { cursor: not-allowed; }
   :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
   /* A list item, so the marker that says "this opens" stays. */
@@ -195,8 +196,8 @@ td code { overflow-wrap: normal; }
 th { font-size: 0.86rem; background: var(--raised); }
 .jobs td:last-child { width: 3rem; padding: 0; }
 .job-title { display: flex; align-items: center; gap: 0.6rem; min-width: 15rem; font-size: 0.92rem; }
-.job-title a { color: var(--text); font-weight: 700; text-decoration: none; }
-.job-title a:hover { text-decoration: underline; }
+.job-title a { color: var(--text); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+.job-title a:hover { text-decoration-thickness: 2px; }
 .job-icon {
   display: grid; place-items: center; flex: none; width: 30px; height: 30px; border-radius: 50%;
   background: var(--accent-soft); color: var(--accent);

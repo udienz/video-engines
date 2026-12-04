@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 export const POLL_MS = 10_000;
 
@@ -56,8 +56,47 @@ function subscribeToHash(onChange: () => void) {
   return () => window.removeEventListener("hashchange", onChange);
 }
 
+/** Splits "#/jobs/1?state=FAILED" into the path segments and the query. */
+export function parseHash(hash: string): { path: string[]; query: URLSearchParams } {
+  const [path = "", query = ""] = hash.replace(/^#\/?/, "").split(/\?(.*)/s);
+  return { path: path.split("/").filter(Boolean), query: new URLSearchParams(query) };
+}
+
 /** The route is the URL fragment, so the dashboard works behind any static file server. */
 export function useRoute(): string[] {
   const hash = useSyncExternalStore(subscribeToHash, () => window.location.hash);
-  return hash.replace(/^#\/?/, "").split("/").filter(Boolean);
+  return useMemo(() => parseHash(hash).path, [hash]);
+}
+
+/**
+ * The query of the URL fragment: filters and page cursors live there so a reload, a shared link,
+ * and the Back button keep them. `set` changes the given keys; undefined or "" removes one.
+ */
+export function useHashQuery(): [URLSearchParams, (patch: Record<string, string | undefined>) => void] {
+  const hash = useSyncExternalStore(subscribeToHash, () => window.location.hash);
+  const query = useMemo(() => parseHash(hash).query, [hash]);
+  const set = useCallback((patch: Record<string, string | undefined>) => {
+    const { path, query } = parseHash(window.location.hash);
+    for (const [key, value] of Object.entries(patch)) {
+      if (value === undefined || value === "") query.delete(key);
+      else query.set(key, value);
+    }
+    const text = query.toString();
+    window.location.hash = `#/${path.join("/")}${text ? `?${text}` : ""}`;
+  }, []);
+  return [query, set];
+}
+
+/**
+ * Gives the control that opened something a ref; when `open` turns false again, focus returns to
+ * it, so a keyboard user does not start over from the top of the page.
+ */
+export function useReturnFocus(open: boolean) {
+  const trigger = useRef<HTMLButtonElement>(null);
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    if (wasOpen.current && !open) trigger.current?.focus();
+    wasOpen.current = open;
+  }, [open]);
+  return trigger;
 }

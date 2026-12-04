@@ -1,11 +1,12 @@
-import { useCallback, useState } from "react";
+import { useCallback } from "react";
 import { api, contentUrl, unwrap } from "../../api/client";
 import { short, size, when } from "../format";
-import { useResource } from "../hooks";
-import { Badge, Loaded, Pager, Panel, Table } from "../parts";
+import { useHashQuery, useResource } from "../hooks";
+import { Badge, Code, Loaded, Pager, Panel, Table } from "../parts";
 
 export function Artifacts() {
-  const [before, setBefore] = useState<string>();
+  const [query, setQuery] = useHashQuery();
+  const before = query.get("before") ?? undefined;
   const list = useResource(
     useCallback(
       () => unwrap(api.GET("/v1/owner/artifacts", { params: { query: { before } } })),
@@ -26,10 +27,10 @@ export function Artifacts() {
                 cells: [
                   artifact.state === "PROMOTED" ? (
                     <a href={contentUrl(artifact.id)}>
-                      <code>{short(artifact.id)}</code>
+                      <Code>{short(artifact.id)}</Code>
                     </a>
                   ) : (
-                    <code>{short(artifact.id)}</code>
+                    <Code>{short(artifact.id)}</Code>
                   ),
                   artifact.artifact_type,
                   <Badge value={artifact.state} />,
@@ -43,7 +44,7 @@ export function Artifacts() {
                 ],
               }))}
             />
-            <Pager cursor={before} next={page.next} onChange={setBefore} />
+            <Pager cursor={before} next={page.next} onChange={(cursor) => setQuery({ before: cursor })} />
           </>
         )}
       </Loaded>

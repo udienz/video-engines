@@ -3,7 +3,7 @@ import { contentUrl, type Schemas } from "../../api/client";
 import { duration, short } from "../format";
 import { Icon } from "../icons";
 import { HOLD_ACTION, nodeLabel, reasonLabel, waiting } from "../labels";
-import { Panel } from "../parts";
+import { Code, Panel } from "../parts";
 import { TaskActions } from "../TaskActions";
 
 type Review = Schemas["Review"];
@@ -118,7 +118,7 @@ export function AttentionPanel({
                   {reasonLabel(task.state_reason_code) !== task.state_reason_code && (
                     <>
                       {" "}
-                      <code>{task.state_reason_code}</code>
+                      <Code>{task.state_reason_code}</Code>
                     </>
                   )}
                 </p>

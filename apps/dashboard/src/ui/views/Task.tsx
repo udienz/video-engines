@@ -3,7 +3,7 @@ import { api, contentUrl, unwrap, type Schemas } from "../../api/client";
 import { age, size, when } from "../format";
 import { useResource } from "../hooks";
 import { HOLD_ACTION, nodeLabel, reasonLabel } from "../labels";
-import { Badge, Loaded, Panel, Table } from "../parts";
+import { Badge, Code, Loaded, Panel, Table } from "../parts";
 import { TaskActions } from "../TaskActions";
 import { Progress } from "../TaskGraph";
 
@@ -50,13 +50,13 @@ export function Task({ id }: { id: string }) {
               </dd>
               <dt>Tipe</dt>
               <dd>
-                <code>{task.task_type}</code>
+                <Code>{task.task_type}</Code>
               </dd>
               <dt>Alasan</dt>
               <dd>
                 {task.state_reason_code ? (
                   <>
-                    {reasonLabel(task.state_reason_code)} <code>{task.state_reason_code}</code>
+                    {reasonLabel(task.state_reason_code)} <Code>{task.state_reason_code}</Code>
                   </>
                 ) : (
                   "Tidak ada"
@@ -87,9 +87,13 @@ export function Task({ id }: { id: string }) {
                 cells: [
                   attempt.attempt_number,
                   <Badge value={attempt.state} />,
-                  attempt.worker_name
-                    ? `${attempt.worker_name} di ${attempt.node_name}`
-                    : "Belum ditugaskan",
+                  attempt.worker_name ? (
+                    <>
+                      <Code>{attempt.worker_name}</Code> di <Code>{attempt.node_name}</Code>
+                    </>
+                  ) : (
+                    "Belum ditugaskan"
+                  ),
                   when(attempt.started_at),
                   age(attempt.last_heartbeat_at, server_time),
                   when(attempt.finished_at),
