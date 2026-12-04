@@ -3,6 +3,7 @@
 - Status: Accepted, not implemented yet
 - Decision date: 2026-12-04
 - Scope: publishing without a per-video owner approval
+- Design: [Automatic Private Handoff](../architecture/automatic-private-handoff.md) (proposed)
 - Issues: decided in [#162](https://github.com/udienz/video-engines/issues/162); implementation in [#169](https://github.com/udienz/video-engines/issues/169)
 - Changes: the approval gate of [Quality Control, Approval, and Publishing Handoff](../architecture/qc-and-approval.md), for private uploads only
 
