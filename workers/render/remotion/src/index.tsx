@@ -2,7 +2,9 @@ import React from "react";
 import {AbsoluteFill, Audio, Composition, Img, Sequence, interpolate, registerRoot, staticFile, useCurrentFrame} from "remotion";
 
 type Cue = {text: string; start: number; frames: number};
-type Scene = {id: string; narration: string; screenText: string; images: string[]; audio: string; frames: number; cues?: Cue[]};
+// Versi 2: shot terikat ke kata narasi. `start` dan `frames` dihitung dari awal adegan; `fade` dalam frame.
+type Shot = {image: string; start: number; frames: number; transition: "cut" | "crossfade" | "dip"; fade: number; motion: "none" | "slow_push"; screenText?: string};
+type Scene = {id: string; narration: string; screenText: string; images: string[]; shots?: Shot[]; audio: string; frames: number; cues?: Cue[]};
 type Props = {title: string; width: number; height: number; fps: number; scenes: Scene[]};
 
 const font = "DejaVu Sans, Noto Sans, sans-serif";
@@ -17,9 +19,35 @@ const chunks = (text: string) => {
   return out;
 };
 
+// Gambar satu shot. `crossfade` memudar masuk di atas shot sebelumnya; `dip` diatur oleh lapisan hitam
+// (lihat dipOpacity). `slow_push` memperbesar pelan selama shot.
+const ShotView: React.FC<{shot: Shot}> = ({shot}) => {
+  const frame = useCurrentFrame();
+  if (frame < shot.start) return null;
+  const into = frame - shot.start;
+  const opacity = shot.transition === "crossfade" && shot.fade > 0 ? interpolate(into, [0, shot.fade], [0, 1], {extrapolateRight: "clamp"}) : 1;
+  const scale = shot.motion === "slow_push" ? interpolate(into, [0, shot.frames], [1, 1.06], {extrapolateRight: "clamp"}) : 1;
+  return (
+    <div style={{position: "absolute", top: 300, left: 0, width: 1080, height: 1180, overflow: "hidden", opacity}}>
+      <Img src={staticFile(shot.image)} style={{width: "100%", height: "100%", transform: `scale(${scale})`}} />
+    </div>
+  );
+};
+
+// Lapisan hitam untuk transisi `dip`. Di awal adegan hanya memudar keluar (adegan tidak saling tumpang);
+// di dalam adegan hitam penuh tepat saat pergantian shot.
+const dipOpacity = (frame: number, shots: Shot[]) =>
+  shots.reduce((most, shot, i) => {
+    if (shot.transition !== "dip" || shot.fade <= 0) return most;
+    const o = i === 0 ? interpolate(frame, [0, shot.fade], [1, 0], {extrapolateRight: "clamp"}) : interpolate(frame, [shot.start - shot.fade / 2, shot.start, shot.start + shot.fade / 2], [0, 1, 0], {extrapolateLeft: "clamp", extrapolateRight: "clamp"});
+    return Math.max(most, o);
+  }, 0);
+
 const SceneView: React.FC<{scene: Scene}> = ({scene}) => {
   const frame = useCurrentFrame();
-  const each = scene.frames / scene.images.length;
+  const each = scene.frames / Math.max(1, scene.images.length);
+  const shot = scene.shots?.find((s) => frame < s.start + s.frames) ?? scene.shots?.[scene.shots.length - 1];
+  const screenText = shot?.screenText ?? scene.screenText;
   const cue = scene.cues?.find((c) => frame < c.start + c.frames) ?? scene.cues?.[scene.cues.length - 1];
   const text = cue?.text ?? scene.narration;
   const parts = chunks(text);
@@ -30,7 +58,9 @@ const SceneView: React.FC<{scene: Scene}> = ({scene}) => {
   const caption = parts.find((p) => (seen += p.length + 1) > at) ?? parts[parts.length - 1];
   return (
     <AbsoluteFill style={{backgroundColor: "#0b1020", color: "#e8ecf6", fontFamily: font}}>
-      <div style={{position: "absolute", top: 150, left: 60, right: 60, fontSize: 40, textAlign: "center"}}>{scene.screenText}</div>
+      <div style={{position: "absolute", top: 150, left: 60, right: 60, fontSize: 40, textAlign: "center"}}>{screenText}</div>
+      {scene.shots?.map((s, i) => <ShotView key={i} shot={s} />)}
+      {scene.shots ? <AbsoluteFill style={{backgroundColor: "#000", opacity: dipOpacity(frame, scene.shots)}} /> : null}
       {scene.images.map((image, i) => {
         const opacity = i === 0 ? 1 : interpolate(frame, [i * each - 8, i * each + 8], [0, 1], {extrapolateLeft: "clamp", extrapolateRight: "clamp"});
         return <Img key={i} src={staticFile(image)} style={{position: "absolute", top: 300, left: 0, width: 1080, height: 1180, opacity}} />;

@@ -1,6 +1,6 @@
 # Render Bundle
 
-- Status: Implemented, contract `render.bundle` version 1, for issue [#158](https://github.com/udienz/video-engines/issues/158). A second renderer ([#175](https://github.com/udienz/video-engines/issues/175)) and a version 2 with per-shot timing ([#177](https://github.com/udienz/video-engines/issues/177)) are proposed below
+- Status: Implemented, contract `render.bundle` version 1, for issue [#158](https://github.com/udienz/video-engines/issues/158). Version 2 is implemented in the consumer and the Remotion composition ([#177](https://github.com/udienz/video-engines/issues/177)) but has not been rendered yet; see [Version 2](#version-2). A second renderer ([#175](https://github.com/udienz/video-engines/issues/175)) is proposed below
 - Code: [`ve_worker_render.bundle`](../../workers/render/src/ve_worker_render/bundle.py) (consumer), `scripts/build_bundle.py` in `udienz/video-editorial` (producer)
 - Tests: [`tests/unit/test_render_bundle.py`](../../tests/unit/test_render_bundle.py)
 - Related: [Editorial Intake](editorial-intake.md), [Workflow Instance Asset Inputs](workflow-instance-assets.md), [render worker](../../workers/render/README.md)
@@ -43,9 +43,9 @@ Any breach makes the task fail with `render.bundle_invalid`, a fatal error: the 
 
 Adding an optional field that the renderer ignores keeps version 1. A change that a version 1 bundle would fail, or that a version 1 renderer would misread (word timings, another canvas size, audio supplied by the producer), needs `schema_version` 2 and a new `contract_version` on the workflow input, and the producer and the renderer must support both until old packages are gone. `video-editorial` builds the bundle, so change both repositories together.
 
-## Version 2 (proposed)
+## Version 2
 
-- Status: **Proposed**, not confirmed by us and not implemented. Issue [#177](https://github.com/udienz/video-engines/issues/177). The producer side is the Visual Plan of `udienz/video-editorial` (`visual-plan.v1`, DEC-2026-12-05-001), which already exists there and decides shot count, kind, duration, and transitions.
+- Status: **Implemented in code, not yet rendered or measured.** The consumer (`ve_worker_render.bundle`) and the Remotion composition read version 2; unit tests cover validation and timing, but no version 2 bundle has been rendered, not even on a development machine, and nothing is measured on the target host. The choices in the table below are defaults we have not confirmed. Issue [#177](https://github.com/udienz/video-engines/issues/177). The producer side is the Visual Plan of `udienz/video-editorial` (`visual-plan.v1`, DEC-2026-12-05-001), which already exists there and decides shot count, kind, duration, and transitions.
 
 ### Why
 
@@ -63,11 +63,11 @@ A version 2 scene carries `shots` instead of `images`. Other scene fields are as
 |---|---|
 | `scenes[].shots` | 1 to 40 shots, in play order |
 | `shots[].id` | Text, at most 64 characters, unique in the bundle |
-| `shots[].kind` | Text, for audit and QC only. The renderer does not read it |
+| `shots[].kind` | Optional text, at most 64 characters, for audit and QC only. The renderer does not read it |
 | `shots[].image` | Path of a file in the zip ending in `.svg`, `.png`, or `.jpg`. Same size limit as version 1 |
 | `shots[].words` | `[from, to]`: the shot starts at word `from` of the scene's narration and ends before word `to`. A word is a run of non-space characters. Across a scene the shots must cover the words contiguously, from 0 to the word count |
 | `shots[].transition_in` | `{type, duration_ms}` with `type` one of `cut`, `crossfade`, `dip` and `duration_ms` from 0 to 1000. The first shot of the bundle must be `cut` |
-| `shots[].motion` | `none` or `slow_push` (the slow zoom version 1 applies to every image) |
+| `shots[].motion` | `none` (default) or `slow_push`, a slow zoom from 1.0 to 1.06 over the shot. Version 1 has no motion |
 | `shots[].screen_text` | Optional text, 1 to 1000 characters, shown while the shot plays |
 
 Proposed bundle bounds: at most 400 shots and 200 distinct image files. These are starting values to be set from the measurement below, not measured limits.
@@ -80,7 +80,7 @@ This keeps the producer independent of the voice: it names words, not seconds, s
 
 ### Transitions and motion
 
-`cut` switches at the boundary. `crossfade` overlaps the previous shot for `duration_ms`. `dip` fades through black over `duration_ms`. A transition is shortened to half of the shorter neighbouring shot, so it never swallows a shot. Both renderers must give the same result before a version 2 bundle may name `hyperframes`.
+`cut` switches at the boundary. `crossfade` fades the new shot in over the previous one for `duration_ms`. `dip` goes through black, reaching full black at the boundary over `duration_ms` in total. A transition is shortened to half of the shorter neighbouring shot, so it never swallows a shot. Scenes do not overlap (each has its own audio), so at the first shot of a scene `crossfade` fades in from the background and `dip` fades in from black. Both renderers must give the same result before a version 2 bundle may name `hyperframes`.
 
 ### Not in this version: clips and animation
 
@@ -88,8 +88,7 @@ Video clips and animated scenes do not fit this bundle: files are capped at 8 Mi
 
 ### Compatibility
 
-- The worker accepts versions 1 and 2 and selects by `schema_version`. Any other value is still refused.
-- A worker that does not support version 2 refuses it with a new fatal reason code, `render.bundle_version_unsupported`, so the producer sees the cause and the bundle is not retried.
+- The worker accepts versions 1 and 2 and selects by `schema_version`. Any other value is refused as `render.bundle_invalid`. A worker that predates version 2 refuses a version 2 bundle the same way; no new reason code is added, because an old worker cannot emit one.
 - The workflow input must say which bundle versions it accepts. How this fits the `contract_version` mechanism of [workflow instance asset inputs](workflow-instance-assets.md) is checked at implementation.
 - The producer (`scripts/build_bundle.py` in `udienz/video-editorial`) writes version 2 only when a package has a visual plan made of stills. Every other package keeps producing the same version 1 bytes. Both repositories change together.
 - Engines does not plan shots, search footage, or plan animation. Those stay in `video-editorial` ([boundary](editorial-integration-boundary.md)); the engine keeps validation, storage, timeline execution, sync, rendering, and output QC.
@@ -102,15 +101,14 @@ Video clips and animated scenes do not fit this bundle: files are capped at 8 Mi
 | Stills only in version 2, clips later | Yes |
 | Transition and motion sets | `cut`, `crossfade`, `dip`; `none`, `slow_push` |
 | Bounds (400 shots, 200 images, 1000 ms) | Starting values, to be measured |
-| Refusal code for an unsupported version | `render.bundle_version_unsupported` |
+| Refusal code for an unsupported version | `render.bundle_invalid`, no new code |
 
-### Implementation plan
+### Implementation status
 
-1. **Contract.** Schema, fixtures, and tests in `tests/unit/test_render_bundle.py`: valid and invalid version 2 bundles, and version 1 unchanged. Verify: the existing version 1 tests pass untouched.
-2. **Consumer.** `ve_worker_render.bundle` reads version 2 and resolves shot times with a pure, tested function. Verify: unit tests for word-to-time placement, rounding, and refusals.
-3. **Remotion.** A shot timeline with transitions and motion in `workers/render/remotion`. Verify: a rendered bundle passes `media.qc`.
-4. **Producer.** The version 2 path in `build_bundle.py`. Verify: version 1 output byte-identical for packages without a plan.
-5. **Measurement.** One 60 s bundle of about 13 shots, both renderers, on the target host: peak memory of the whole process group, wall time, frames per second, output size (the same protocol as the renderer section below). Bounds and limits are set from the result.
+1. **Contract and consumer: done.** Tests in `tests/unit/test_render_bundle.py` cover valid and invalid version 2 bundles, word-to-time placement, fades, and refusals, and the version 1 tests pass untouched.
+2. **Remotion: written, not run.** `ShotView` and `dipOpacity` in `workers/render/remotion/src/index.tsx`. No Node toolchain with the Remotion packages was available when it was written, so it has neither been type-checked nor rendered. Verify: render a version 2 bundle and pass `media.qc`.
+3. **Producer: separate change** in `udienz/video-editorial` (`scripts/build_bundle.py`). Verify: version 1 output byte-identical for packages without a plan.
+4. **Measurement: not done.** One 60 s bundle of about 13 shots, both renderers, on the target host: peak memory of the whole process group, wall time, frames per second, output size (the same protocol as the renderer section below). Bounds and limits are set from the result.
 
 Documents that change at implementation: this note, the [render worker README](../../workers/render/README.md) (reason codes, limits, measurements), and the producer's workflow document.
 
@@ -179,4 +177,4 @@ The format table above, the render worker README (task parameters, reason codes,
 
 ## Known gaps
 
-Captions are timed per sentence by the voice and by text length inside a sentence, not per word; pictures of a scene still share its time evenly, so a picture can lag the sentence about it. Fixing that needs a field that ties a picture to a sentence, which is a bundle change ([#160](https://github.com/udienz/video-engines/issues/160)); [version 2](#version-2-proposed) proposes it. A whole bundle has not been rendered at 1080x1920 on the target host.
+Captions are timed per sentence by the voice and by text length inside a sentence, not per word; pictures of a scene still share its time evenly, so a picture can lag the sentence about it. Fixing that needs a field that ties a picture to a sentence, which is a bundle change ([#160](https://github.com/udienz/video-engines/issues/160)); [version 2](#version-2) addresses it. A whole bundle has not been rendered at 1080x1920 on the target host.
