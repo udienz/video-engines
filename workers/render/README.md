@@ -58,8 +58,10 @@ Not measured on a target host yet. What we know:
 | Image, same scene (7.9 s), 360x640, 1 CPU, 1200 MiB limit, same VM | Finished in 124 s; the container reached the limit without an OOM kill |
 | Image, same scene (8.0 s), 1080x1920, 1 CPU, 1200 MiB limit, same VM | Failed after 94 s: OOM kill |
 | Image, same scene (8.0 s), 1080x1920, 1 CPU, 1500 MiB limit, same VM with four other site containers stopped | Finished in 161 s, H.264/AAC, decodes without errors; the container reached the limit without an OOM kill |
+| Command line, whole version 1 bundle `PH-FRACTAL-004-001` (7 scenes, 109.7 s, 2741 frames), 1080x1920, concurrency 1, 8-core WSL2 host (not the target), 4 GiB cgroup limit | Finished in 232 s (about 11.8 frames per second, narration included), 11.6 MB, passes the QC checks; cgroup peak 2563 MiB |
+| Same, version 2 bundle of the same handoff (33 shots, 109.6 s) | Finished in 226 s, 14.7 MB, passes the QC checks; cgroup peak 1582 MiB |
 
-A whole bundle has not been rendered at 1080x1920.
+The cgroup peak covers the whole process tree (Python, Piper, Node, Chrome, FFmpeg) and counts page cache, so it is an upper bound; the first run started with a cold cache. The target host (Dell 5070) has not been measured yet.
 
 The image takes about 1.7 GB of disk. The default memory limit of 1500 MiB is the smallest one that finished the 1080x1920 scene; it is not a measured need for a whole video. CI renders a few seconds at 1080x1920 in the image, without a network, and prints the time and peak memory of its runner.
 
