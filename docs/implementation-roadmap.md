@@ -323,9 +323,14 @@ Dikerjakan pada 2026-12-03:
 - Intake dan unggah aset bisa diteruskan nginx dari luar ([keputusan](decisions/mvp-public-intake.md), #161).
 - Kontrak [Render Bundle](architecture/render-bundle.md) versi 1 (satu aset `render.bundle` berisi naskah, rencana adegan, dan gambar) dicatat dan batasnya dipin tes (#158). Kami memilih satu bundel, bukan beberapa aset terpisah per paket.
 
+Dikerjakan pada 2026-12-05:
+
+- Kontrak [Render Bundle](architecture/render-bundle.md) versi 2: shot terikat ke kata narasi, transisi `cut`, `crossfade`, `dip`, dan gerak `slow_push`, diterima berdampingan dengan versi 1 (#178, #179, #180, pelacak #177).
+- Remotion untuk versi 2 lolos `tsc --strict` dan dirender dari command line: satu bundel versi 1 dan satu bundel versi 2 (33 shot) dari `PH-FRACTAL-004-001`, masing-masing sekitar 110 detik pada 1080x1920, lolos pemeriksaan QC `production-render` (#181). Transisi, gerak, dan crop foto diperiksa pada frame. Waktu dan memori ada di [worker render](../workers/render/README.md#resources); host-nya WSL2 8 inti, bukan host target.
+
 Bukti: `tests/integration/conformance/test_production_pipeline.py` menjalankan kedua workflow dari intake sampai QC lolos di klaster hidup dengan FFmpeg sungguhan; pada workflow render, Remotion dan Piper digantikan tiruan. Aturan nginx diuji terhadap upstream tiruan. CI merender bundel pendek 1080x1920 di image tanpa jaringan. Di VM pengembangan, image merender satu adegan bundel asli pada 1080x1920 tanpa jaringan.
 
-Belum terpenuhi: token pengirim dan konfigurasi intake di host target, satu paket contoh dari `video-editorial` ke host itu, snippet nginx di host publik, penyimpanan token di scheduler editorial, pengukuran di host target (di VM pengembangan baru satu adegan 8 detik yang selesai pada 1080x1920, 161 detik dengan batas 1500 MiB), #159, dan #163.
+Belum terpenuhi: token pengirim dan konfigurasi intake di host target, satu paket contoh dari `video-editorial` ke host itu, snippet nginx di host publik, penyimpanan token di scheduler editorial, pengukuran di host target (di VM pengembangan baru satu adegan 8 detik yang selesai pada 1080x1920, 161 detik dengan batas 1500 MiB; video utuh sekitar 110 detik baru dirender di host WSL2 8 inti, 226 sampai 232 detik), #159, dan #163.
 
 Exit criteria: satu paket berjalan dari `video-editorial` sampai render lolos QC tanpa langkah manual, dengan bukti dan waktu tercatat di dokumen ini.
 
