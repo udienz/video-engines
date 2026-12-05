@@ -29,7 +29,7 @@ const ShotView: React.FC<{shot: Shot}> = ({shot}) => {
   const scale = shot.motion === "slow_push" ? interpolate(into, [0, shot.frames], [1, 1.06], {extrapolateRight: "clamp"}) : 1;
   return (
     <div style={{position: "absolute", top: 300, left: 0, width: 1080, height: 1180, overflow: "hidden", opacity}}>
-      <Img src={staticFile(shot.image)} style={{width: "100%", height: "100%", transform: `scale(${scale})`}} />
+      <Img src={staticFile(shot.image)} style={{width: "100%", height: "100%", objectFit: "cover", transform: `scale(${scale})`}} />
     </div>
   );
 };

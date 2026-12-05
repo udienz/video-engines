@@ -45,7 +45,7 @@ Adding an optional field that the renderer ignores keeps version 1. A change tha
 
 ## Version 2
 
-- Status: **Implemented in code, not yet rendered or measured.** The consumer (`ve_worker_render.bundle`) and the Remotion composition read version 2; unit tests cover validation and timing, but no version 2 bundle has been rendered, not even on a development machine, and nothing is measured on the target host. The choices in the table below are defaults we have not confirmed. Issue [#177](https://github.com/udienz/video-engines/issues/177). The producer side is the Visual Plan of `udienz/video-editorial` (`visual-plan.v1`, DEC-2026-12-05-001), which already exists there and decides shot count, kind, duration, and transitions.
+- Status: **Implemented in code, not yet rendered or measured.** The consumer (`ve_worker_render.bundle`) and the Remotion composition read version 2; unit tests cover validation and timing, but no version 2 bundle has been rendered, not even on a development machine, and nothing is measured on the target host. We confirmed the choices in the table below on 2026-12-05. Issue [#177](https://github.com/udienz/video-engines/issues/177). The producer side is the Visual Plan of `udienz/video-editorial` (`visual-plan.v1`, DEC-2026-12-05-001), which already exists there and decides shot count, kind, duration, and transitions.
 
 ### Why
 
@@ -64,7 +64,7 @@ A version 2 scene carries `shots` instead of `images`. Other scene fields are as
 | `scenes[].shots` | 1 to 40 shots, in play order |
 | `shots[].id` | Text, at most 64 characters, unique in the bundle |
 | `shots[].kind` | Optional text, at most 64 characters, for audit and QC only. The renderer does not read it |
-| `shots[].image` | Path of a file in the zip ending in `.svg`, `.png`, or `.jpg`. Same size limit as version 1 |
+| `shots[].image` | Path of a file in the zip ending in `.svg`, `.png`, or `.jpg`. Same size limit as version 1. The image fills the 1080x1180 picture area and is cropped to fit (`cover`), never stretched, so photos of any aspect ratio are safe |
 | `shots[].words` | `[from, to]`: the shot starts at word `from` of the scene's narration and ends before word `to`. A word is a run of non-space characters. Across a scene the shots must cover the words contiguously, from 0 to the word count |
 | `shots[].transition_in` | `{type, duration_ms}` with `type` one of `cut`, `crossfade`, `dip` and `duration_ms` from 0 to 1000. The first shot of the bundle must be `cut` |
 | `shots[].motion` | `none` (default) or `slow_push`, a slow zoom from 1.0 to 1.06 over the shot. Version 1 has no motion |
@@ -93,14 +93,14 @@ Video clips and animated scenes do not fit this bundle: files are capped at 8 Mi
 - The producer (`scripts/build_bundle.py` in `udienz/video-editorial`) writes version 2 only when a package has a visual plan made of stills. Every other package keeps producing the same version 1 bytes. Both repositories change together.
 - Engines does not plan shots, search footage, or plan animation. Those stay in `video-editorial` ([boundary](editorial-integration-boundary.md)); the engine keeps validation, storage, timeline execution, sync, rendering, and output QC.
 
-### Choices not confirmed
+### Choices we confirmed (2026-12-05)
 
-| Choice | Default |
+| Choice | Decision |
 |---|---|
 | Who owns time | The voice is the clock; shots name words |
 | Stills only in version 2, clips later | Yes |
 | Transition and motion sets | `cut`, `crossfade`, `dip`; `none`, `slow_push` |
-| Bounds (400 shots, 200 images, 1000 ms) | Starting values, to be measured |
+| Bounds (400 shots, 200 images, 1000 ms) | Starting values, still to be measured |
 | Refusal code for an unsupported version | `render.bundle_invalid`, no new code |
 
 ### Implementation status
