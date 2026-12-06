@@ -18,7 +18,7 @@ Everything that only the owner can provide, in one list. Other work does not wai
 | # | Action | Unblocks |
 |---|---|---|
 | B1 | The target server (Dell 5070) with Linux, Docker, and a user that may run Compose | Every host-bound item in the [acceptance checklist](mvp-host-bringup.md#mvp-acceptance-checklist) |
-| B2 | The storage choice and mount: NAS product, NFS or SMB, or a plain disk for the MVP | [#89](https://github.com/udienz/video-engines/issues/89), [Storage decision](../decisions/mvp-storage-evolution-and-retention.md) |
+| B2 | The storage mount: a dedicated durable disk at a stable path for the MVP (a NAS only if you want one) | [#89](https://github.com/udienz/video-engines/issues/89), [Storage decision](../decisions/mvp-storage-evolution-and-retention.md) |
 | B3 | Deployment access for the validation run (SSH or a session on the host) and permission to start the stack there | The first real run: [#47](https://github.com/udienz/video-engines/issues/47), [#163](https://github.com/udienz/video-engines/issues/163) |
 | B4 | A window on the host for measurements: a render of at least five minutes with Piper timed apart, and the iGPU probe if wanted | [#49](https://github.com/udienz/video-engines/issues/49), [#36](https://github.com/udienz/video-engines/issues/36), [#175](https://github.com/udienz/video-engines/issues/175) |
 | B5 | An off-site backup destination (rclone to Google Drive) and the Restic password kept outside the host | Restore from off-site ([#42](https://github.com/udienz/video-engines/issues/42)) |
@@ -33,7 +33,7 @@ These are our defaults, not confirmed. Answer in the named record or issue; code
 |---|---|---|---|
 | C1 | Keep HyperFrames as an optional second renderer? | Built and off by default (`VE_RENDER_RENDERERS=remotion`). Its image build and a host measurement are pending, so we do not turn it on for production yet | [Render Bundle](../architecture/render-bundle.md), [#175](https://github.com/udienz/video-engines/issues/175) |
 | C2 | Narration inside the render worker, or a worker of its own? | Inside the render worker | [TTS decision](../decisions/mvp-tts-in-render-worker.md), [#159](https://github.com/udienz/video-engines/issues/159) |
-| C3 | Run RustFS or another object store? | Not now; the filesystem adapter stays and an object-store adapter comes only on a measured need | [Storage decision](../decisions/mvp-storage-evolution-and-retention.md) |
+| C3 | Run RustFS? | Your stated preference: yes, later. The filesystem adapter on a dedicated disk now; the RustFS adapter only on a measured need, with no contract change | [Storage decision](../decisions/mvp-storage-evolution-and-retention.md) |
 | C4 | Retention periods | Final videos kept; unchosen footage 30 days; failed outputs 14 days; Restic 7 daily, 4 weekly, 6 monthly. No code deletes anything until you confirm | [Storage decision](../decisions/mvp-storage-evolution-and-retention.md) |
 | C5 | A metrics and alert stack | None; `/metrics`, logs, and Telegram HOLD only | [Observability](../decisions/mvp-observability.md) |
 | C6 | Backup schedule and the data loss you accept between backups | Daily at 02:00 Jakarta | [Backup](../../infrastructure/backup/README.md) |

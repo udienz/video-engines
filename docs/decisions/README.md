@@ -4,7 +4,7 @@ Decision records with proposed/accepted/rejected/superseded status, context, con
 
 - [MVP Identity and Access Model](mvp-identity-access-model.md): accepted single-user MVP with an extensible boundary for future multi-user support.
 - [Temporary VPS Access](mvp-temporary-vps-access.md): accepted temporary exception: until the mini PC is ready, the owner API on a VPS is protected by the application login alone, without Cloudflare Access.
-- [MVP Storage Model](mvp-storage-model.md): accepted hybrid storage: NAS durable artifact store, local SSD workspace/scratch, Google Drive off-site backup.
+- [MVP Storage Model](mvp-storage-model.md): accepted hybrid storage baseline: NAS durable artifact store, local SSD workspace/scratch, Google Drive off-site backup. [RustFS storage migration proposal](mvp-storage-evolution-and-retention.md): use a dedicated local disk with the existing filesystem adapter now, then add a RustFS/S3 adapter for migration to a new server; pending owner acceptance.
 - [MVP Job Queue and Task Dispatch](mvp-job-queue.md): accepted Dramatiq + Redis dispatch with PostgreSQL as the authoritative task ledger.
 - [MVP Worker Runtime](mvp-worker-runtime.md): accepted controlled hybrid runtime: Docker default, iGPU device passthrough for selected containers, native only by exception.
 - [MVP Worker Scheduling](mvp-worker-scheduling.md): accepted capability-based task-to-worker selection.

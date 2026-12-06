@@ -27,6 +27,10 @@ python -m ve_artifacts check --root /var/lib/video-engines/artifacts
 
 A missing marker means the mount is absent. Every read and write then fails with `storage.unavailable` instead of filling the local directory left behind. The development Compose file runs `init` on every start because its volumes are the store; do not copy that to a real share.
 
+## Deployment and migration direction (proposal, 2026-12-06)
+
+The current implementation is the filesystem adapter only; no S3/RustFS adapter is present. The initial MVP can use a dedicated local disk mounted at a stable path through `VE_STORAGE_DIR`; no S3 service is required. Keep scratch on local SSD and fail closed if the durable mount is absent. The proposed next step is RustFS on a dedicated data disk, with an S3-compatible adapter behind `ArtifactStore`, so the host can move without changing artifact IDs or task/editorial contracts. See [MVP RustFS Storage Migration](../decisions/mvp-storage-evolution-and-retention.md). This is a proposal, not an accepted storage decision or implemented RustFS integration.
+
 ## How a worker output is promoted
 
 1. The adapter writes the output to the worker's local scratch. The SDK copies it to staging, computing size and SHA-256, and calls `POST /v1/attempts/{id}/artifacts` ([Worker Gateway](worker-gateway.md)).
@@ -98,9 +102,9 @@ All the defaults are ours and not confirmed by measurement; Milestone 8 sets the
 
 ## Limits
 
-- The NAS, its protocol (SMB or NFS), and its layout are not chosen. Atomic rename, `fsync`, and a hung mount have to be verified on the real share before it is used. Issue #39 stays open for that.
+- No NAS is present or selected. The accepted storage model still describes a NAS target; the proposal in [MVP RustFS Storage Migration](../decisions/mvp-storage-evolution-and-retention.md) recommends a dedicated local disk for the initial deployment and RustFS later. The filesystem adapter relies on atomic rename and `fsync`; verify those semantics on the actual mount. NFS behavior remains covered synthetically in CI, not on the target host (#39, #89).
 - The control plane must be able to read and delete what workers stage. In Compose every service runs as uid 10001; a share with other user mappings needs the same access.
 - All workers share the staging area. A worker could overwrite or remove another attempt's staged file; the hash check then rejects it, so the effect is a failed handoff, not wrong published bytes. Every worker can read every promoted object.
 - A handoff and an intake request copy or hash whole files while the caller waits. Their cost on large files has not been measured.
 - Retention and deletion of promoted artifacts are not implemented.
-- Backup and restore have scripts and a CI test against an NFS mount ([Backup](../../infrastructure/backup/README.md)); they have not run against the owner's off-site destination (issue #42).
+- Encrypted Restic backup and restore automation are implemented and passed a development-VM restore test with a synthetic artifact (#42). The target-host schedule, Google Drive remote, and restore against the deployed durable store remain unverified under #89.
