@@ -79,10 +79,11 @@ def derive(
         if decision == "REJECTED":
             return "failed", None, "approval.rejected"
         return "awaiting_approval", None, None
-    started = [(klass, state) for klass, state, _ in tasks if state != "PENDING"]
+    started = [(klass, state) for klass, state, _ in tasks if state not in ("PENDING", "READY")]
     if not started:
         return "accepted", None, None
-    checking = any(klass == "qc" for klass, _ in started)
+    # A check that is ready means the render is done, even though READY is not "started".
+    checking = any(klass == "qc" and state != "PENDING" for klass, state, _ in tasks)
     return "in_progress", "checking" if checking else "rendering", None
 
 

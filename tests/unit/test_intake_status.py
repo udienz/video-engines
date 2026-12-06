@@ -13,6 +13,7 @@ T = tuple[str, str, str | None]
     ("instance", "reason", "tasks", "decision", "expected"),
     [
         ("PENDING", None, [("render", "PENDING", None)], None, ("accepted", None, None)),
+        ("RUNNING", None, [("render", "READY", None)], None, ("accepted", None, None)),
         (
             "RUNNING",
             None,
