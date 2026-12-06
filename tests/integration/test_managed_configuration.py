@@ -436,6 +436,8 @@ def test_a_credential_cannot_be_read_back_through_any_route(client: TestClient) 
         "backup.restic_password": False,
         "youtube.client_id": False,
         "youtube.client_secret": False,
+        "footage.pexels_api_key": False,
+        "footage.pixabay_api_key": False,
     }
     assert client.get("/v1/owner/credentials/notify.telegram_bot_token").status_code == 405
 

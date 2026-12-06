@@ -34,6 +34,8 @@ SERVICE_CREDENTIALS = {
     "backup.restic_password": "Restic repository password (backup)",
     "youtube.client_id": "Google OAuth client ID (YouTube)",
     "youtube.client_secret": "Google OAuth client secret (YouTube)",
+    "footage.pexels_api_key": "Pexels API key (stock footage)",
+    "footage.pixabay_api_key": "Pixabay API key (stock footage)",
 }
 # Credentials that also live as a file on the host and as a copy outside the server, because
 # restoring from a backup must not depend on the database. See

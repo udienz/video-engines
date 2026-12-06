@@ -79,6 +79,16 @@ See [Owner Access Runbook](../runbooks/owner-access.md) for provisioning and hos
 
 Both were added in Milestone 6. Refused packages create no row; they are recorded as audit events. See [Editorial Intake](editorial-intake.md).
 
+## Footage service
+
+Built in issue #184 by migration `0002`. See [Footage Service Contract](footage-service-contract.md) and [MVP Footage Service](../decisions/mvp-footage-service.md).
+
+| Table | Holds | Rules the database enforces |
+|---|---|---|
+| `footage_request` | One request from a submitter: package and revision, round (0 to 2), the request as received, its canonical hash, state (`pending`, `running`, `done`, `partial`, `failed`), per-item state and failure code, and when the loop took it | Unique `(submitter_credential_id, content_sha256)`, so the same body is the same request; state, hash format, and round range checked |
+| `footage_candidate` | A stored candidate: request, item, rank (1 to 3), the artifact holding the bytes, SHA-256, provider, source page, author, license, type, size | Unique `(request_id, item_id, rank)`; provider, rank, and hash format checked |
+| `footage_cache` | A provider search answer, kept 24 hours | Primary key is a hash of provider, query, and orientation, never a key |
+
 ## Quality control and approval
 
 | Table | Holds | Database rules |
@@ -96,7 +106,7 @@ Proposed by [MVP Publishing Destinations](../decisions/mvp-publishing-destinatio
 | Table | Holds | Rules the database enforces |
 |---|---|---|
 | `publishing_destination` | Where a deliverable can go: `id`, `platform` (`youtube`, `instagram`, `tiktok`), `brand_id`, label, `enabled` (false when created), and `defaults` (values for fields the handoff leaves empty) | One destination per platform and brand; identifier and label formats |
-| `credential` | An encrypted service credential by name (`destination:<id>`, `notify.telegram_bot_token`, `notify.webhook_url`, `backup.restic_password`), the ID of the key that sealed it, who set it and when, when its value was last written to a file on the host (`exported_at`), and when the owner last confirmed a copy outside the server (`confirmed_at`) | Name format; ciphertext size. The plain value is never stored, returned, or audited |
+| `credential` | An encrypted service credential by name (`destination:<id>`, `notify.telegram_bot_token`, `notify.webhook_url`, `backup.restic_password`, `footage.pexels_api_key`, `footage.pixabay_api_key`), the ID of the key that sealed it, who set it and when, when its value was last written to a file on the host (`exported_at`), and when the owner last confirmed a copy outside the server (`confirmed_at`) | Name format; ciphertext size. The plain value is never stored, returned, or audited |
 | `app_setting` | A non-secret setting edited in the dashboard (`intake.workflow_key`, `notify.telegram_chat_id`, `notify.dashboard_base_url`, `exec.<field>`, `exec.timeout.<class>`) | Key format. The service accepts only the keys it defines |
 
 | `publication_plan` | How the owner wants one handoff published: what they edited (`overrides`) and the time (`publish_at`). Written in the transaction of the handoff | Overrides is an object |

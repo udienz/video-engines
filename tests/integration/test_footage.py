@@ -1,0 +1,323 @@
+"""The footage service over HTTP and through its loop, against a real PostgreSQL and a store on
+disk, with the providers replaced by a fake transport.
+
+These tests prove the flow and that no key reaches a row, a response, or a notification. They do
+not prove Pexels or Pixabay accept the requests: the clients have never run against the real
+services.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import struct
+import zlib
+from collections.abc import Iterator
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+import httpx
+import pytest
+from sqlalchemy import Engine
+from test_intake import Api, make_client
+from test_managed_configuration import KEY
+
+from ve_api import submitters
+from ve_artifacts import FilesystemStore
+from ve_orchestrator import credentials, footage
+from ve_orchestrator.artifacts import StorageSettings
+from ve_orchestrator.footage_providers import Pexels, Pixabay, Provider, RateLimiter
+from ve_orchestrator.vault import Vault
+from ve_persistence import audit
+
+pytestmark = pytest.mark.integration
+
+NOW = datetime(2026, 12, 6, 12, 0, tzinfo=UTC)
+VAULT = Vault(KEY)
+OWNER = audit.Actor("user", "test-owner")
+PIXABAY_KEY = "PIXABAY-SECRET-KEY-1234"
+PEXELS_KEY = "PEXELS-SECRET-KEY-5678"
+
+
+def png(width: int, height: int) -> bytes:
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        body = kind + data
+        return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body))
+
+    header = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IEND", b"")
+
+
+class Fake:
+    """Pixabay and Pexels as one transport; counts the searches it answers."""
+
+    def __init__(self) -> None:
+        self.searches: list[httpx.Request] = []
+        self.broken = False
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        if self.broken:
+            raise ValueError("a bug in the fake, not a network error")
+        host, path = request.url.host, request.url.path
+        if host == "pixabay.com" and path == "/api/":
+            self.searches.append(request)
+            hits = [
+                {
+                    "id": n,
+                    "pageURL": f"https://pixabay.com/photos/p-{n}/",
+                    "user": f"User{n}",
+                    "largeImageURL": f"https://cdn.pixabay.com/photo/{n}.jpg",
+                }
+                for n in (1, 2)
+            ]
+            return httpx.Response(200, json={"hits": hits})
+        if host == "api.pexels.com":
+            self.searches.append(request)
+            photos = [
+                {
+                    "id": n,
+                    "url": f"https://www.pexels.com/photo/p-{n}/",
+                    "photographer": f"Photographer{n}",
+                    "src": {"large2x": f"https://images.pexels.com/photos/{n}/big.jpeg"},
+                }
+                for n in (3,)
+            ]
+            return httpx.Response(200, json={"photos": photos})
+        if host in ("cdn.pixabay.com", "images.pexels.com"):
+            n = (
+                int(path.rsplit("/", 1)[-1].split(".")[0])
+                if host == "cdn.pixabay.com"
+                else int(path.split("/")[2])
+            )
+            return httpx.Response(200, content=png(n + 2, 3))
+        return httpx.Response(404)
+
+
+class Service:
+    def __init__(self, api: Api, store: FilesystemStore) -> None:
+        self.api, self.store = api, store
+        self.fake = Fake()
+        http = httpx.Client(transport=httpx.MockTransport(self.fake))
+        self.providers: dict[str, Provider] = {
+            "pexels": Pexels(http, RateLimiter(100, 3600)),
+            "pixabay": Pixabay(http, RateLimiter(100, 60)),
+        }
+
+    def set_keys(self, *, pixabay: bool = True, pexels: bool = False) -> None:
+        with self.api.engine.begin() as conn:
+            if pixabay:
+                credentials.store(conn, VAULT, "footage.pixabay_api_key", PIXABAY_KEY, actor=OWNER)
+            if pexels:
+                credentials.store(conn, VAULT, "footage.pexels_api_key", PEXELS_KEY, actor=OWNER)
+
+    def run(self) -> int:
+        return footage.run_pass(
+            self.api.engine,
+            VAULT,
+            self.providers,
+            self.store,
+            StorageSettings(dir=self.store.root),
+            now=NOW,
+        )
+
+    def body(self, *items: dict[str, Any], round: int = 0) -> dict[str, Any]:
+        return {
+            "schema_version": 1,
+            "package_id": "PH-FRACTAL-004-001",
+            "package_revision": "r3",
+            "round": round,
+            "items": list(items) or [self.item()],
+        }
+
+    @staticmethod
+    def item(**changes: Any) -> dict[str, Any]:
+        return {
+            "id": "shot-7",
+            "media_type": "photo",
+            "queries": ["fractal"],
+            "licenses": ["pixabay-content-license", "pexels-license"],
+            "orientation": "portrait",
+            "providers": ["pixabay", "pexels"],
+            **changes,
+        }
+
+    def post(self, document: Any, headers: dict[str, str] | None = None) -> Any:
+        return self.api.client.post(
+            "/v1/footage/requests",
+            content=json.dumps(document).encode(),
+            headers=self.api.headers if headers is None else headers,
+        )
+
+    def get(self, request_id: str, headers: dict[str, str] | None = None) -> Any:
+        return self.api.client.get(
+            f"/v1/footage/requests/{request_id}",
+            headers=self.api.headers if headers is None else headers,
+        )
+
+
+@pytest.fixture
+def service(fresh_database_url: str, engine: Engine, tmp_path: Path) -> Iterator[Service]:
+    store = FilesystemStore(tmp_path / "store")
+    store.initialize()
+    with make_client(fresh_database_url, store.root) as client:
+        yield Service(Api(client, engine, store), store)
+
+
+def test_a_request_is_resolved_and_its_candidates_can_be_downloaded(service: Service) -> None:
+    service.set_keys(pixabay=True, pexels=True)
+    created = service.post(service.body())
+    assert created.status_code == 202
+    assert created.json()["status"] == "pending"
+    assert service.run() == 1
+    answer = service.get(created.json()["request_id"]).json()
+    assert answer["status"] == "done"
+    (item,) = answer["items"]
+    assert item["state"] == "found"
+    # The best of each provider first; the tie in rank goes to the first provider listed.
+    assert [c["provider"] for c in item["candidates"]] == ["pixabay", "pexels", "pixabay"]
+    first = item["candidates"][0]
+    assert first["author"] == "User1"
+    assert first["license"] == "pixabay-content-license"
+    assert first["source_url"] == "https://pixabay.com/photos/p-1/"
+    assert (first["mime_type"], first["width"], first["height"]) == ("image/png", 3, 3)
+    file = service.api.client.get(
+        f"/v1/footage/candidates/{first['sha256']}", headers=service.api.headers
+    )
+    assert file.status_code == 200
+    assert file.headers["content-type"] == "image/png"
+    assert hashlib.sha256(file.content).hexdigest() == first["sha256"]
+    assert len(file.content) == first["size_bytes"]
+
+
+def test_the_same_body_is_the_same_request(service: Service) -> None:
+    service.set_keys()
+    first = service.post(service.body())
+    second = service.post(service.body())
+    assert (first.status_code, second.status_code) == (202, 200)
+    assert first.json()["request_id"] == second.json()["request_id"]
+    assert service.api.count("footage_request") == 1
+
+
+def test_a_submitter_sees_only_its_own_requests_and_candidates(service: Service) -> None:
+    service.set_keys()
+    request_id = service.post(service.body()).json()["request_id"]
+    service.run()
+    sha = service.get(request_id).json()["items"][0]["candidates"][0]["sha256"]
+    with service.api.engine.begin() as conn:
+        token = submitters.enroll_submitter(conn, "someone-else")
+    other = {"Authorization": f"Bearer {token}"}
+    assert service.get(request_id, other).status_code == 404
+    assert service.api.client.get(f"/v1/footage/candidates/{sha}", headers=other).status_code == 404
+    assert service.get(request_id, {}).status_code == 401
+
+
+def test_a_missing_key_fails_the_item_and_notifies_the_owner_once(service: Service) -> None:
+    first = service.post(service.body()).json()["request_id"]
+    second = service.post(service.body(round=1)).json()["request_id"]
+    service.run()
+    for request_id in (first, second):
+        answer = service.get(request_id).json()
+        assert answer["status"] == "failed"
+        assert answer["items"][0]["error"]["code"] == "footage.credential_missing"
+    assert service.fake.searches == []
+    sent = service.api.rows("SELECT kind, payload FROM notification ORDER BY id")
+    # Two providers are missing; each is told once, however many requests asked for it.
+    assert [(r.kind, r.payload["provider"]) for r in sent] == [
+        ("footage.credential_missing", "pexels"),
+        ("footage.credential_missing", "pixabay"),
+    ]
+
+
+def test_a_video_item_fails_while_the_photo_item_is_found(service: Service) -> None:
+    service.set_keys()
+    video = service.item(id="shot-9", media_type="video")
+    request_id = service.post(service.body(service.item(), video)).json()["request_id"]
+    service.run()
+    answer = service.get(request_id).json()
+    assert answer["status"] == "partial"
+    states = {i["id"]: i for i in answer["items"]}
+    assert states["shot-7"]["state"] == "found"
+    assert states["shot-9"]["error"]["code"] == "footage.video_unsupported"
+
+
+def test_a_license_outside_the_allowlist_is_dropped(service: Service) -> None:
+    service.set_keys()
+    body = service.body(service.item(licenses=["cc0"]))
+    request_id = service.post(body).json()["request_id"]
+    service.run()
+    answer = service.get(request_id).json()
+    assert answer["items"][0]["error"]["code"] == "footage.no_result"
+
+
+def test_a_search_is_kept_for_24_hours(service: Service) -> None:
+    service.set_keys()
+    service.post(service.body(service.item(providers=["pixabay"])))
+    service.post(service.body(service.item(providers=["pixabay"]), round=1))
+    service.run()
+    assert len(service.fake.searches) == 1  # the second request is answered from the cache
+    assert service.api.count("footage_cache") == 1
+
+
+def test_no_key_reaches_a_row_a_response_or_a_notification(service: Service) -> None:
+    service.set_keys(pixabay=True, pexels=True)
+    texts = []
+    created = service.post(service.body())
+    texts.append(created.text)
+    service.run()
+    texts.append(service.get(created.json()["request_id"]).text)
+    for table in (
+        "audit_event",
+        "footage_request",
+        "footage_candidate",
+        "footage_cache",
+        "artifact",
+        "notification",
+    ):
+        for row in service.api.rows(f"SELECT row_to_json(t)::text AS j FROM {table} t"):
+            texts.append(row.j)
+    blob = "\n".join(texts)
+    assert PIXABAY_KEY not in blob
+    assert PEXELS_KEY not in blob
+    # The key does go to the provider, where it belongs.
+    assert any(r.url.params.get("key") == PIXABAY_KEY for r in service.fake.searches)
+    assert any(r.headers.get("authorization") == PEXELS_KEY for r in service.fake.searches)
+
+
+def test_a_request_that_breaks_the_loop_goes_back_to_the_queue(service: Service) -> None:
+    service.set_keys()
+    request_id = service.post(service.body()).json()["request_id"]
+    service.fake.broken = True
+    assert service.run() == 0
+    assert service.get(request_id).json()["status"] == "pending"
+    service.fake.broken = False
+    assert service.run() == 1
+    assert service.get(request_id).json()["status"] == "done"
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"round": 3},
+        {"items": []},
+        {"submitter": "video-editorial"},
+    ],
+)
+def test_a_body_outside_the_contract_is_refused(service: Service, change: dict[str, Any]) -> None:
+    response = service.post({**service.body(), **change})
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "footage.contract_invalid"
+    assert service.api.count("footage_request") == 0
+
+
+def test_a_repeated_item_id_is_refused(service: Service) -> None:
+    response = service.post(service.body(service.item(), service.item()))
+    assert response.status_code == 422
+    assert "unique" in response.json()["error"]["message"]
+
+
+def test_the_candidate_route_validates_the_hash(service: Service) -> None:
+    response = service.api.client.get(
+        "/v1/footage/candidates/not-a-hash", headers=service.api.headers
+    )
+    assert response.status_code == 422

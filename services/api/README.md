@@ -17,6 +17,7 @@ Port 8000, package `ve_api`: health endpoints, submitter asset registration/pack
 | `routes.py` | Submitter and owner HTTP routes; `/v1/owner/workflows` supports draft authoring, publish, rollback, and instances |
 | `operations.py` | Owner views and actions: productions, tasks, workers, artifacts, audit, review, approval, handoff |
 | `intake.py` | Decision binding, asset verification, idempotent acceptance |
+| `footage.py` | Submitter routes of the [footage service](../../docs/architecture/footage-service-contract.md): request, result, candidate download |
 
 `python -m ve_api.workflows publish --key <key> --file <path or ->` publishes a definition file as the owner ([runbook](../../docs/runbooks/production-intake.md)).
 
