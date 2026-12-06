@@ -138,3 +138,5 @@ Previously discussed candidates include React/Vite/TypeScript, FastAPI, PostgreS
 
 ## Output expectations
 Use Indonesian by default when the user communicates in Indonesian. Summarize changed paths, architectural impact, tests run, operational risks, and remaining decisions. Keep source identifiers, API fields, schema keys, and filenames stable and machine-readable.
+
+When writing codes write in English do not write in Indonesian include comments.
