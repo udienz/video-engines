@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<style>
+  html, body { margin: 0; }
+  #root { position: relative; width: 1080px; height: 1920px; overflow: hidden; background: #0b1020; color: #e8ecf6;
+          font-family: "DejaVu Sans", "Noto Sans", sans-serif; }
+  #headline { position: absolute; top: 150px; left: 60px; right: 60px; font-size: 40px; text-align: center; }
+  #area { position: absolute; top: 300px; left: 0; width: 1080px; height: 1180px; overflow: hidden; }
+  #area .layer { position: absolute; inset: 0; overflow: hidden; }
+  #area img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  #dip { position: absolute; inset: 0; background: #000; opacity: 0; }
+  #caption { position: absolute; top: 1510px; left: 60px; right: 60px; font-size: 46px; line-height: 1.35; text-align: center; }
+</style>
+</head>
+<body>
+<div id="root" data-composition-id="root" data-no-timeline data-start="0" data-duration="__DURATION__"
+     data-width="1080" data-height="1920" data-fps="__FPS__">
+  <div id="headline"></div>
+  <div id="area"></div>
+  <div id="dip"></div>
+  <div id="caption"></div>
+</div>
+<script type="application/json" id="props">__PROPS__</script>
+<script type="module">
+  import { frameState } from './scene-state.js';
+  const props = JSON.parse(document.getElementById('props').textContent);
+  const area = document.getElementById('area');
+  const headline = document.getElementById('headline'), caption = document.getElementById('caption'), dip = document.getElementById('dip');
+  const make = (src) => {
+    const layer = document.createElement('div'); layer.className = 'layer'; layer.style.opacity = 0;
+    const img = document.createElement('img'); img.src = 'assets/' + src; layer.appendChild(img); area.appendChild(layer);
+    return { layer, img };
+  };
+  // One layer per image of a scene and per shot, created once, in the order Remotion stacks them.
+  const scenes = props.scenes.map((scene) => ({
+    shots: (scene.shots ?? []).map((s) => make(s.image)),
+    images: scene.images.map((src) => make(src)),
+  }));
+  function paint(frame) {
+    const state = frameState(props, frame);
+    const index = props.scenes.findIndex((s) => s.id === state.scene);
+    scenes.forEach((layers, n) => {
+      layers.shots.forEach((l) => { l.layer.style.opacity = 0; });
+      layers.images.forEach((l) => { l.layer.style.opacity = 0; });
+      if (n !== index) return;
+      state.shots.forEach((s, i) => {
+        layers.shots[i].layer.style.opacity = s.opacity;
+        layers.shots[i].img.style.transform = 'scale(' + s.scale + ')';
+      });
+      state.images.forEach((s, i) => { layers.images[i].layer.style.opacity = s.opacity; });
+    });
+    headline.textContent = state.headline;
+    caption.textContent = state.caption;
+    dip.style.opacity = state.dip;
+  }
+  window.addEventListener('hf-seek', (e) => paint(Math.round(e.detail.time * props.fps)));
+  paint(0);
+</script>
+</body>
+</html>

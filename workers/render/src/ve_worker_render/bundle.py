@@ -40,6 +40,7 @@ TRANSITIONS = ("cut", "crossfade", "dip")
 MOTIONS = ("none", "slow_push")
 MAX_TEXT = 1000
 LEAD_SECONDS, TAIL_SECONDS = 0.25, 0.35
+RENDERERS = ("remotion", "hyperframes")  # the optional ``renderer`` field; remotion without it
 IMAGE_SUFFIXES = (".svg", ".png", ".jpg")
 # Version 3: stock video clips as shots. Bounds are starting values, not measured on the target.
 MAX_CLIPS = 20
@@ -217,6 +218,9 @@ def unpack(
             version = document.get("schema_version")
             if version not in (1, 2, 3):
                 raise BundleError("unsupported bundle schema_version")
+            renderer = document.get("renderer", "remotion")
+            if renderer not in RENDERERS:
+                raise BundleError(f"unsupported renderer: {str(renderer)[:40]!r}")
             fps, width, height = (document.get(k) for k in ("fps", "width", "height"))
             if fps not in (24, 25, 30) or (width, height) != (1080, 1920):
                 raise BundleError("this renderer supports 1080x1920 at 24, 25, or 30 fps")
@@ -288,6 +292,7 @@ def unpack(
     if version >= 2 and out[0]["shots"][0]["transition"] != "cut":
         raise BundleError("the first shot of a bundle must start with a cut")
     return {
+        "renderer": renderer,
         "title": _text(document.get("title"), "title"),
         "width": width,
         "height": height,

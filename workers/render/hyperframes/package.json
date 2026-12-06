@@ -1,0 +1,7 @@
+{
+  "name": "ve-render-hyperframes",
+  "private": true,
+  "dependencies": {
+    "hyperframes": "0.10.11"
+  }
+}

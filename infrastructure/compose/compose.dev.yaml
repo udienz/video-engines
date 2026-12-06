@@ -508,6 +508,8 @@ services:
     build:
       context: ../..
       dockerfile: infrastructure/docker/worker-render.Dockerfile
+      args:
+        WITH_HYPERFRAMES: ${VE_RENDER_WITH_HYPERFRAMES:-0}
     image: video-engines/worker-render:dev
     command: ["python", "-m", "ve_worker_render"]
     restart: unless-stopped
@@ -521,6 +523,7 @@ services:
       VE_AGENT_URL: http://dispatch-agent:8300
       VE_HEALTH_FILE: /tmp/worker-alive
       VE_RENDER_CONCURRENCY: ${VE_RENDER_CONCURRENCY:-1}
+      VE_RENDER_RENDERERS: ${VE_RENDER_RENDERERS:-remotion}
     secrets:
       - source: ve_node_token_dev-node
         target: ve_node_token
