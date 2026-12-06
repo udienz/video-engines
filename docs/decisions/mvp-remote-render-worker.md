@@ -18,7 +18,7 @@ The code audit found that almost everything a remote worker needs exists, and tw
 ## Decision
 
 1. **Keep the protocol, add two transports.** Claim, start, heartbeat, progress, handoff, complete, fail, cancelled, the generation fence, leases, retries, and reconciliation stay as they are. A remote worker uses only HTTPS calls to the Worker Gateway, always outbound.
-2. **Pull assignment through the Gateway.** `GET /v1/assignments/next` long-polls PostgreSQL for an attempt that the Orchestrator already placed on this worker (`DISPATCHED`, lease not expired) and returns the same body as the dispatch message. No Redis, no agent, no new queue. Nodes listed in `VE_PULL_NODES` get no outbox row, so Redis does not collect messages nobody consumes. The agent path stays the default and is unchanged.
+2. **Pull assignment through the Gateway.** `GET /v1/assignments/next` long-polls PostgreSQL for an attempt that the Orchestrator already placed on this worker (`DISPATCHED`, lease not expired) and returns the same body as the dispatch message. No Redis, no agent, no new queue. Nodes listed in `VE_EXEC_PULL_NODES` get no outbox row, so Redis does not collect messages nobody consumes. The agent path stays the default and is unchanged.
 3. **Artifact bytes through the Gateway.** Two streamed endpoints, both bound to one attempt and its generation: `GET /v1/attempts/{attempt}/inputs/{name}` and `PUT /v1/attempts/{attempt}/staged/{slot}`. The Gateway keeps owning promotion: after the PUT, the existing `POST .../artifacts` handoff verifies size and SHA-256 and promotes, exactly as today. The worker SDK gets a `RemoteArtifactStore` with the same `stage` and `fetch` interface, so adapters and `TaskContext` do not change.
 4. **No new database tables, no migration in the first release.** The pull query reads `task_attempt`, which already has an index on `(worker_id, state)`. The pull node list is configuration.
 5. **TTS stays in the render task.** This is the existing default ([TTS record](mvp-tts-in-render-worker.md)). Moving a render off the VPS moves Piper with it; the record's revisit triggers still apply and the benchmark (below) times Piper separately on whatever host runs it.
@@ -41,7 +41,7 @@ B is the shortest path and is still valid on one LAN, but it hands a remote host
 
 - The default deployment is unchanged. A worker without `VE_TRANSPORT=gateway` behaves exactly as before, and the dispatch agent, Redis, and the filesystem store keep working.
 - The Gateway gains two long-lived streaming routes. Their size limit is `VE_STORAGE_MAX_ARTIFACT_BYTES`, their time limit is the worker's handoff timeout, and they hold no database transaction while streaming.
-- A pull poll costs one indexed query per worker every `VE_ASSIGNMENT_POLL_SECONDS` (default 2) while the poll is open. With a handful of workers this is negligible; a larger cluster would justify `LISTEN`/`NOTIFY`, which we do not build now.
+- A pull poll costs one indexed query per worker every `VE_EXEC_ASSIGNMENT_POLL_SECONDS` (default 2) while the poll is open. With a handful of workers this is negligible; a larger cluster would justify `LISTEN`/`NOTIFY`, which we do not build now.
 - Bandwidth and latency between the worker and the control plane become part of render time. The benchmark records upload and download duration on their own.
 - A worker still needs its token over a protected channel. The Gateway is already behind [ingress](../architecture/ingress.md) with TLS; a remote worker must trust that certificate chain or the public one.
 
