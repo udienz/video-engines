@@ -310,7 +310,7 @@ Kami memutuskan pada 2026-12-03 bahwa jalur dari paket editorial yang disetujui 
 Urutan:
 
 1. Workflow produksi dan konfigurasi intake, dibuktikan dengan video contoh pendek ([#157](https://github.com/udienz/video-engines/issues/157)).
-2. Intake untuk paket yang dirender engine ([#158](https://github.com/udienz/video-engines/issues/158)), worker TTS ([#159](https://github.com/udienz/video-engines/issues/159)), dan worker Remotion ([#160](https://github.com/udienz/video-engines/issues/160)).
+2. Intake untuk paket yang dirender engine ([#158](https://github.com/udienz/video-engines/issues/158)) dan worker render dengan Piper terintegrasi ([#160](https://github.com/udienz/video-engines/issues/160)). Batas worker TTS terpisah masih menunggu konfirmasi atas proposal [MVP TTS and Render Worker Boundary](decisions/mvp-tts-render-boundary.md) (#159); jangan menambah task/worker sebelum ada bukti kebutuhan dari pengukuran host.
 3. Jalur pengiriman otomatis dari `video-editorial` ([#161](https://github.com/udienz/video-engines/issues/161)); pekerjaan di sisi editorial ada di [milestone Serba otomatis](https://github.com/udienz/video-editorial/milestone/1).
 4. Satu run end-to-end tanpa langkah manual ([#163](https://github.com/udienz/video-engines/issues/163)).
 
@@ -330,9 +330,16 @@ Dikerjakan pada 2026-12-05:
 
 Bukti: `tests/integration/conformance/test_production_pipeline.py` menjalankan kedua workflow dari intake sampai QC lolos di klaster hidup dengan FFmpeg sungguhan; pada workflow render, Remotion dan Piper digantikan tiruan. Aturan nginx diuji terhadap upstream tiruan. CI merender bundel pendek 1080x1920 di image tanpa jaringan. Di VM pengembangan, image merender satu adegan bundel asli pada 1080x1920 tanpa jaringan.
 
-Belum terpenuhi: token pengirim dan konfigurasi intake di host target, satu paket contoh dari `video-editorial` ke host itu, snippet nginx di host publik, penyimpanan token di scheduler editorial, pengukuran di host target (di VM pengembangan baru satu adegan 8 detik yang selesai pada 1080x1920, 161 detik dengan batas 1500 MiB; video utuh sekitar 110 detik baru dirender di host WSL2 8 inti, 226 sampai 232 detik), #159, dan #163.
+Belum terpenuhi: token pengirim dan konfigurasi intake di host target, satu paket contoh dari `video-editorial` ke host itu, snippet nginx di host publik, penyimpanan token di scheduler editorial, pengukuran di host target (di VM pengembangan baru satu adegan 8 detik yang selesai pada 1080x1920, 161 detik dengan batas 1500 MiB; video utuh sekitar 110 detik baru dirender di host WSL2 8 inti, 226 sampai 232 detik), konfirmasi proposal batas TTS #159, dan #163.
 
 Exit criteria: satu paket berjalan dari `video-editorial` sampai render lolos QC tanpa langkah manual, dengan bukti dan waktu tercatat di dokumen ini.
+
+Dikerjakan pada 2026-12-06:
+
+- Footage service foto dan kredit provenance: engine #184/#191 (PR #190/#197); footage loop dipisah ke proses `footage` agar tidak melanggar mount artifact read-only (PR #194). Issue #192 tetap terbuka sampai service dideploy ulang dan alur footage nyata diulang pada VPS.
+- Footage video: Pexels/Pixabay clip search/download, validasi MP4, kredit video, dan kontrak render bundle v3 (engine PR #198/#200); producer dan clip judge editorial (PR #68/#69). Tes provider tetap memakai transport tiruan; belum ada pemanggilan live atau pengukuran target host (#185, #63 editorial).
+- HyperFrames adapter tersedia di render worker tetapi off secara default. Satu perbandingan bundle v2 21 detik di WSL2 development host selesai; image dengan `VE_RENDER_WITH_HYPERFRAMES=1` dan pengukuran target Dell 5070 belum dilakukan (#175). Bundle v3 clip masih Remotion-only.
+- Piper tetap berada di dalam task `media.render` saat ini. Proposal untuk tidak memisahkannya menjadi worker tersendiri sampai profiling target host menunjukkan kebutuhan tercatat di [MVP TTS and Render Worker Boundary](decisions/mvp-tts-render-boundary.md) (#159); lisensi model suara dan word-level timing masih belum terselesaikan.
 
 ## Penyatuan migration (2026-12-02)
 
