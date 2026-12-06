@@ -19,7 +19,14 @@ from sqlalchemy import Connection, text
 
 from ve_api.owner_auth import CurrentOwner
 from ve_artifacts import StorageError
-from ve_orchestrator import app_settings, artifacts, publication, publish_metadata, publishing
+from ve_orchestrator import (
+    app_settings,
+    artifacts,
+    footage_credits,
+    publication,
+    publish_metadata,
+    publishing,
+)
 from ve_orchestrator.errors import NotFoundError
 from ve_orchestrator.execution import control
 from ve_orchestrator.execution.states import TERMINAL, State
@@ -250,6 +257,13 @@ class Publication(BaseModel):
     thumbnail_error: str | None = None
 
 
+class FootageCredit(BaseModel):
+    provider: str
+    author: str
+    license: str
+    source_url: str
+
+
 class Review(BaseModel):
     artifact: Artifact
     workflow_instance_id: UUID
@@ -260,6 +274,9 @@ class Review(BaseModel):
     # What the editorial handoff says about publishing, for the owner to read and edit.
     publish_metadata: dict[str, Any]
     has_thumbnail: bool
+    # Stock pictures in the bundle, from the engine's own provenance; empty without any.
+    credits: list[FootageCredit] = []
+    credits_error: str | None = None
     title: str
     width: int | None
     height: int | None
@@ -881,6 +898,7 @@ def list_reviews(
             f"SELECT {_ARTIFACT_COLUMNS}, i.id AS workflow_instance_id, "  # noqa: S608
             "w.key AS workflow_key, r.package_id, r.package_revision, "
             "r.package ->> 'brand_id' AS brand_id, r.package AS package, r.assets AS assets, "
+            "r.submitter_credential_id AS submitter_id, "
             "coalesce(r.package ->> 'title', w.display_name) AS title, "
             # What the producing adapter recorded about the file; absent for other adapters.
             "CASE WHEN jsonb_typeof(x.provenance -> 'parameters' -> 'width') = 'number' "
@@ -932,6 +950,15 @@ def list_reviews(
     reviews = []
     for row in items:
         qc = [c for c in checks if c["subject_artifact_id"] == row["id"]]
+        credits: list[footage_credits.Credit] = []
+        credits_error: str | None = None
+        try:
+            with request.app.state.engine.connect() as conn:
+                credits = footage_credits.for_assets(
+                    conn, request.app.state.store, row["assets"], row["submitter_id"]
+                )
+        except footage_credits.CreditsError as exc:
+            credits_error = exc.code
         reviews.append(
             Review(
                 artifact=Artifact(**row),
@@ -949,6 +976,8 @@ def list_reviews(
                     isinstance(a, dict) and a.get("role") == publishing.THUMBNAIL_ROLE
                     for a in (row["assets"] or [])
                 ),
+                credits=[FootageCredit(**vars(c)) for c in credits],
+                credits_error=credits_error,
                 title=row["title"],
                 width=row["width"],
                 height=row["height"],

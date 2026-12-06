@@ -923,6 +923,34 @@
         "title": "DraftSaved",
         "type": "object"
       },
+      "FootageCredit": {
+        "properties": {
+          "author": {
+            "title": "Author",
+            "type": "string"
+          },
+          "license": {
+            "title": "License",
+            "type": "string"
+          },
+          "provider": {
+            "title": "Provider",
+            "type": "string"
+          },
+          "source_url": {
+            "title": "Source Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "provider",
+          "author",
+          "license",
+          "source_url"
+        ],
+        "title": "FootageCredit",
+        "type": "object"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -1848,6 +1876,25 @@
               }
             ],
             "title": "Brand Id"
+          },
+          "credits": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/FootageCredit"
+            },
+            "title": "Credits",
+            "type": "array"
+          },
+          "credits_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Credits Error"
           },
           "decisions": {
             "items": {

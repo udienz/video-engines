@@ -1114,6 +1114,17 @@ export interface components {
             /** Revision */
             revision: number;
         };
+        /** FootageCredit */
+        FootageCredit: {
+            /** Author */
+            author: string;
+            /** License */
+            license: string;
+            /** Provider */
+            provider: string;
+            /** Source Url */
+            source_url: string;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -1433,6 +1444,13 @@ export interface components {
             artifact: components["schemas"]["Artifact"];
             /** Brand Id */
             brand_id: string | null;
+            /**
+             * Credits
+             * @default []
+             */
+            credits: components["schemas"]["FootageCredit"][];
+            /** Credits Error */
+            credits_error?: string | null;
             /** Decisions */
             decisions: components["schemas"]["Decision"][];
             /** Duration Seconds */
