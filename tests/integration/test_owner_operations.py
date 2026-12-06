@@ -21,7 +21,7 @@ from execsupport import (
     task_ids,
 )
 from fastapi.testclient import TestClient
-from sqlalchemy import Engine, text
+from sqlalchemy import Engine, insert, text
 from test_owner_api import _settings
 from test_publication_gate import CFG, report, running_check
 
@@ -29,7 +29,7 @@ from ve_api.app import create_app
 from ve_artifacts import FilesystemStore, object_key
 from ve_orchestrator.artifacts import StorageSettings
 from ve_orchestrator.execution.dispatch import dispatch_ready
-from ve_persistence.schema import owner_session
+from ve_persistence.schema import intake_record, owner_session, submitter_credential
 
 pytestmark = pytest.mark.integration
 
@@ -78,6 +78,47 @@ def owner(fresh_database_url: str, engine: Engine, tmp_path: Path) -> Iterator[O
         client.cookies.set("ve_owner_csrf", CSRF, domain="lan.internal", path="/")
         yield Owner(client, engine, store)
 
+
+
+def test_instance_list_filters_by_intake_package_id(owner: Owner) -> None:
+    """The owner audit can locate exactly the workflow for one editorial package."""
+    publish(owner.engine, "package-filter-test", chain_definition())
+    first = start_instance(owner.engine, "package-filter-test")
+    second = start_instance(owner.engine, "package-filter-test")
+    token_hash = hashlib.sha256(b"test-submit-token").hexdigest()
+    with owner.engine.begin() as conn:
+        credential_id = conn.execute(
+            insert(submitter_credential)
+            .values(name="test_submitter", token_sha256=token_hash)
+            .returning(submitter_credential.c.id)
+        ).scalar_one()
+        for package_id, instance_id, suffix in (
+            ("PH-PACKAGE-ONE", first, "ONE"),
+            ("PH-PACKAGE-TWO", second, "TWO"),
+        ):
+            conn.execute(
+                insert(intake_record).values(
+                    package_id=package_id,
+                    package_revision="1.0",
+                    content_sha256=(suffix.lower() * 64)[:64],
+                    package={"package_id": package_id},
+                    decision_record={"decision_id": f"DEC-{suffix}"},
+                    decision_id=f"DEC-{suffix}",
+                    assets=[],
+                    warnings=[],
+                    submitter_credential_id=credential_id,
+                    workflow_instance_id=instance_id,
+                )
+            )
+
+    one = owner.get("/instances", package_id="PH-PACKAGE-ONE")["items"]
+    two = owner.get("/instances", package_id="PH-PACKAGE-TWO")["items"]
+    missing = owner.get("/instances", package_id="PH-NOT-FOUND")["items"]
+    assert len(one) == len(two) == 1
+    assert one[0]["package_id"] == "PH-PACKAGE-ONE"
+    assert two[0]["package_id"] == "PH-PACKAGE-TWO"
+    assert one[0]["id"] != two[0]["id"]
+    assert missing == []
 
 def test_every_operational_route_needs_the_owner(owner: Owner) -> None:
     paths = owner.client.app.openapi()["paths"]  # type: ignore[attr-defined]
