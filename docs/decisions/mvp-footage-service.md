@@ -21,9 +21,11 @@ An earlier version of this record (the same day) let the engine pick footage and
 
 1. The editorial scheduler sends a **footage request** to the engine: for each shot that needs stock footage, the media type, queries, license allowlist, orientation, and provider order.
 2. The engine searches the providers with the keys from the dashboard vault, downloads the files, checks them, stores them as artifacts with provenance, and keeps up to a few candidates per shot.
-3. The scheduler reads the result and judges it: license, size, aspect, reuse, and whether the picture fits the narration of its shot.
-4. If it fits, editorial builds the bundle with the chosen pictures and sends the handoff as `production`, ready to render, exactly as today. If it does not fit, editorial sends a new request with different queries, a bounded number of times, and then holds the package for the owner.
+3. The scheduler reads the result and judges it: license, size, aspect, reuse, and whether the picture fits the narration of its shot. No person is in this step: we want the pipeline to run unattended.
+4. If a picture fits, editorial builds the bundle with the chosen pictures and sends the handoff as `production`, ready to render, exactly as today. If it does not fit, editorial sends a new request with different queries, at most twice per package. After that it uses the best candidate that passes the checks and scores above the threshold, or, when there is none, replaces the shot with a visual editorial makes itself (a text card or an SVG graphic). Nothing waits for a person.
 5. The engine renders. The render path, the bundle, and the production workflow do not change.
+
+Footage is judged **before** the editorial handoff decision (score, hard gates, `AUTO_ACCEPT`), because that decision is bound to the exact package revision. A picture chosen afterwards would be a new revision and would need a new evaluation.
 
 **The provider keys live in the dashboard.** Two credentials join the service credentials in the vault: `footage.pexels_api_key` and `footage.pixabay_api_key`. They are write-only like the others. Editorial no longer needs either variable. A missing key fails the request with a clear code and is never skipped silently.
 
@@ -48,7 +50,11 @@ This narrows the boundary written in #177 ("Engines does not plan shots, search 
 - **The request distinguishes `photo` and `video` from the start**, so phase 2 does not force a second contract change. In phase 1 a `video` item fails with `footage.video_unsupported`.
 - **A result is stored, not repeated.** Every candidate is stored as an artifact with provenance: provider, source URL, author, license, and `sha256`. Asking for the same request again returns the stored result and does not search again.
 - **Failure is reported per item, not hidden.** No result, a missing key, a rate limit, or a provider error is returned with a stable code; the engine never substitutes another picture. Codes: `footage.credential_missing`, `footage.rate_limited`, `footage.no_result`, `footage.provider_error`, `footage.video_unsupported`.
-- **Editorial does not retry until a result looks right.** A new request after a mismatch changes the queries and is limited in number; after the limit the package is held for the owner. Repeated attempts are never a way to wear down a review.
+- **Editorial does not retry until a result looks right.** A new request after a mismatch changes the queries and is limited to two per package. Judging is never repeated on the same candidates until a favorable result appears. After the limit, the best passing candidate is used, or the shot becomes a visual editorial makes itself. The replacement is explicit and recorded, never silent.
+- **The judge is independent.** The reviewer that looks at the pictures runs in a context separate from the one that wrote the queries, like the other reviewers in the [boundary](../architecture/editorial-integration-boundary.md#automated-editorial-handoff). It gives a score and a reason.
+- **Every decision is recorded for later audit**: the candidates it saw, scores, reasons, the round, and the final choice. The owner can check them afterwards; it is not a gate.
+- **The editorial rule for substantive religious content stays**: a person reviews before the handoff. Footage is part of the revision, so such a package still needs that review, whatever this record decides about footage.
+- **Until the score threshold is measured, the scheduler judges in report-only mode.** The decision is recorded, but the package still waits for the owner. The threshold is set from trials on real plans, not guessed.
 - **Credits are shown and published.** Credits are built from the provenance of the pictures in the bundle. The approval page lists provider, author, and license of every picture, and the same credits go into the YouTube description.
 - **Keys stay out of everything.** Never in logs, errors, audit events, artifacts, or responses. Pixabay takes its key in the URL, so a URL is redacted before it is logged or stored.
 
@@ -71,12 +77,13 @@ These are settled. Details that depend on the code are fixed when #184 and the e
 
 | Choice | Default |
 |---|---|
+| Where the engine runs now | On a VPS, next to or reachable from the scheduler, until the Dell 5070 is set up. The editorial client uses `VE_INTAKE_URL`, so nothing changes when the engine moves; public forwarding rules are needed only then |
 | Where the service runs | In the control plane, like [publishing](../../services/orchestrator/src/ve_orchestrator/publishing.py), which already holds the only copy of a platform credential outside the vault. A request is a database row that a loop works through |
 | The request and the result | `POST /v1/footage/requests` creates a request, `GET /v1/footage/requests/{id}` returns its status (`pending`, `running`, `done`, `partial`, `failed`) and per item the candidates (`sha256`, provenance, size, dimensions) or a failure code. Submitter token auth; a submitter sees only its own requests. Same request, same result |
 | How editorial gets the bytes | A route to download a stored candidate by `sha256`, for the submitter that asked. Editorial puts the chosen files into the bundle and uploads it as today, so the bundle format does not change. Referring to stored assets by `sha256` inside the bundle (no second transfer) is a later change if the volume asks for it |
 | Candidates per item | 3 |
-| Review rounds | 2 new requests per package, then editorial holds the package for the owner |
-| How editorial judges | Deterministic checks first (license, size, aspect, reuse, provenance), then a reviewer that looks at the picture against the narration of the shot; unclear cases go to the owner. Owned by `video-editorial` |
+| Review rounds | 2 new requests per package, then the best passing candidate above the score threshold, or a visual editorial makes itself. The package is never held for a person because of footage |
+| How editorial judges | Deterministic checks first (license, size, aspect, reuse, provenance), then an independent reviewer that looks at the picture against the narration of the shot and gives a score and a reason. No person in the loop; decisions are recorded for audit; report-only until the threshold is measured. Owned by `video-editorial` |
 | Reuse limit | One asset in at most 2 shots, enforced by editorial |
 | Where the cache lives | A PostgreSQL table with an expiry time |
 | Who is told of a failure | The scheduler reports failures to the owner. The engine itself notifies only for `footage.credential_missing`, since only the owner can fix it |
