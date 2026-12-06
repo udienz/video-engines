@@ -49,6 +49,19 @@ def png(width: int, height: int) -> bytes:
     return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IEND", b"")
 
 
+def mp4(width: int = 1920, height: int = 1080, seconds: float = 10.0) -> bytes:
+    """The boxes of an MP4 that inspect_video reads, with no media inside."""
+
+    def box(kind: bytes, body: bytes) -> bytes:
+        return struct.pack(">I", 8 + len(body)) + kind + body
+
+    mvhd = struct.pack(">BxxxIIII", 0, 0, 0, 1000, round(seconds * 1000)).ljust(100, b"\x00")
+    tkhd = (b"\x00" * 76 + struct.pack(">II", width << 16, height << 16)).ljust(84, b"\x00")
+    return box(b"ftyp", b"isom\x00\x00\x02\x00") + box(
+        b"moov", box(b"mvhd", mvhd) + box(b"trak", box(b"tkhd", tkhd))
+    )
+
+
 class Fake:
     """Pixabay and Pexels as one transport; counts the searches it answers."""
 
@@ -60,6 +73,29 @@ class Fake:
         if self.broken:
             raise ValueError("a bug in the fake, not a network error")
         host, path = request.url.host, request.url.path
+        if host == "pixabay.com" and path == "/api/videos/":
+            self.searches.append(request)
+            return httpx.Response(
+                200,
+                json={
+                    "hits": [
+                        {
+                            "id": 40,
+                            "pageURL": "https://pixabay.com/videos/v-40/",
+                            "user": "Clipper",
+                            "duration": 10,
+                            "videos": {
+                                "large": {
+                                    "url": "https://cdn.pixabay.com/video/40.mp4",
+                                    "width": 1080,
+                                    "height": 1920,
+                                    "size": 1000,
+                                }
+                            },
+                        }
+                    ]
+                },
+            )
         if host == "pixabay.com" and path == "/api/":
             self.searches.append(request)
             hits = [
@@ -84,6 +120,8 @@ class Fake:
                 for n in (3,)
             ]
             return httpx.Response(200, json={"photos": photos})
+        if path.endswith(".mp4"):
+            return httpx.Response(200, content=mp4(1080, 1920, 10.0))
         if host in ("cdn.pixabay.com", "images.pexels.com"):
             n = (
                 int(path.rsplit("/", 1)[-1].split(".")[0])
@@ -229,16 +267,32 @@ def test_a_missing_key_fails_the_item_and_notifies_the_owner_once(service: Servi
     ]
 
 
-def test_a_video_item_fails_while_the_photo_item_is_found(service: Service) -> None:
+def test_a_video_item_is_found_stored_and_served_as_mp4(service: Service) -> None:
     service.set_keys()
-    video = service.item(id="shot-9", media_type="video")
+    video = service.item(id="shot-9", media_type="video", providers=["pixabay"], min_seconds=5)
     request_id = service.post(service.body(service.item(), video)).json()["request_id"]
     service.run()
     answer = service.get(request_id).json()
-    assert answer["status"] == "partial"
-    states = {i["id"]: i for i in answer["items"]}
-    assert states["shot-7"]["state"] == "found"
-    assert states["shot-9"]["error"]["code"] == "footage.video_unsupported"
+    assert answer["status"] == "done"
+    clip = next(i for i in answer["items"] if i["id"] == "shot-9")["candidates"][0]
+    assert (clip["media_type"], clip["mime_type"], clip["duration_seconds"]) == (
+        "video",
+        "video/mp4",
+        10.0,
+    )
+    served = service.api.client.get(
+        f"/v1/footage/candidates/{clip['sha256']}", headers=service.api.headers
+    )
+    assert served.headers["content-type"] == "video/mp4"
+
+
+def test_a_clip_outside_the_asked_length_is_not_a_candidate(service: Service) -> None:
+    service.set_keys()
+    video = service.item(media_type="video", providers=["pixabay"], max_seconds=5)
+    request_id = service.post(service.body(video)).json()["request_id"]
+    service.run()
+    answer = service.get(request_id).json()
+    assert answer["items"][0]["error"]["code"] == "footage.no_result"
 
 
 def test_a_license_outside_the_allowlist_is_dropped(service: Service) -> None:

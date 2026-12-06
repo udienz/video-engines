@@ -844,6 +844,11 @@ footage_candidate = Table(
     Column("width", Integer, nullable=False),
     Column("height", Integer, nullable=False),
     Column("size_bytes", BigInteger, nullable=False),
+    Column(
+        "duration_seconds",
+        Numeric(8, 3),
+        comment="Length of a video candidate, read from the file; null for a photo",
+    ),
     _created_at(),
     UniqueConstraint("request_id", "item_id", "rank"),
     Index("ix_footage_candidate_sha256", "sha256"),

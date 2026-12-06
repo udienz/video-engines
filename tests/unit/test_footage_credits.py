@@ -92,3 +92,12 @@ def test_a_broken_or_oversized_bundle_is_refused(tmp_path: Path, monkeypatch) ->
     with pytest.raises(fc.CreditsError) as excinfo:
         fc._picture_hashes(str(big), "2" * 64)
     assert excinfo.value.code == "credits.bundle_too_large"
+
+
+def test_a_clip_is_credited_as_a_video_and_the_heading_names_what_is_used() -> None:
+    clip = fc.Credit("pexels", "Ana", "Pexels License", "https://www.pexels.com/video/9/", True)
+    only_clip = fc.text([clip])
+    assert "- Video by Ana on Pexels" in only_clip and "Videos from" in only_clip
+    mixed = fc.text([credit(1), clip])
+    assert "Photos and videos from" in mixed
+    assert "Photos from" in fc.text([credit(1)])

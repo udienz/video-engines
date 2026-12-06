@@ -1,4 +1,4 @@
-"""The footage service: find, download, and store stock photos for editorial.
+"""The footage service: find, download, and store stock photos and video clips for editorial.
 
 Design: docs/decisions/mvp-footage-service.md.
 Contract: docs/architecture/footage-service-contract.md.
@@ -30,12 +30,16 @@ from ve_orchestrator.errors import UnavailableError
 from ve_orchestrator.execution.transitions import utcnow
 from ve_orchestrator.footage_providers import (
     CREDENTIAL_MISSING,
+    DEFAULT_MAX_SECONDS,
+    DEFAULT_MIN_SECONDS,
     MAX_IMAGE_BYTES,
+    MAX_VIDEO_BYTES,
     Hit,
     Provider,
     ProviderError,
     download,
     inspect_image,
+    inspect_video,
 )
 from ve_orchestrator.vault import Vault, VaultUnavailableError
 from ve_persistence import audit
@@ -45,7 +49,7 @@ from ve_shared.errors import VideoEnginesError
 log = logging.getLogger(__name__)
 
 SYSTEM = audit.Actor("system", "footage-service")
-ARTIFACT_TYPE = "footage.photo"
+ARTIFACT_TYPES = {"photo": "footage.photo", "video": "footage.video"}
 CANDIDATES_PER_ITEM = 3
 CACHE_TTL = timedelta(hours=24)  # the Pixabay terms ask for this
 CLAIM_TIMEOUT = timedelta(minutes=10)  # a request taken longer ago than this is taken again
@@ -53,7 +57,7 @@ REQUESTS_PER_PASS = 5
 CREDENTIALS = {"pexels": "footage.pexels_api_key", "pixabay": "footage.pixabay_api_key"}
 
 NO_RESULT = "footage.no_result"
-VIDEO_UNSUPPORTED = "footage.video_unsupported"
+VIDEO_UNSUPPORTED = "footage.video_unsupported"  # kept in the contract; no longer produced
 CONTRACT_INVALID = "footage.contract_invalid"
 
 
@@ -73,6 +77,10 @@ def parse(document: Any) -> tuple[FootageRequestV1, str]:
     ids = [item.id for item in request.items]
     if len(set(ids)) != len(ids):
         raise ValueError("items: ids must be unique within a request")
+    for item in request.items:
+        low, high = item.min_seconds, item.max_seconds
+        if low is not None and high is not None and low > high:
+            raise ValueError(f"items.{item.id}: min_seconds must not be above max_seconds")
     return request, sha256_hex(document)
 
 
@@ -140,6 +148,7 @@ def result(conn: Connection, request_id: UUID, credential_id: UUID) -> FootageRe
     ).all()
     by_item: dict[str, list[dict[str, Any]]] = {}
     for c in stored:
+        video = c.mime_type == "video/mp4"
         by_item.setdefault(c.item_id, []).append(
             {
                 "sha256": c.sha256,
@@ -147,11 +156,16 @@ def result(conn: Connection, request_id: UUID, credential_id: UUID) -> FootageRe
                 "source_url": c.source_url,
                 "author": c.author,
                 "license": c.license,
-                "media_type": "photo",
+                "media_type": "video" if video else "photo",
                 "mime_type": c.mime_type,
                 "width": c.width,
                 "height": c.height,
                 "size_bytes": c.size_bytes,
+                **(
+                    {"duration_seconds": float(c.duration_seconds)}
+                    if video and c.duration_seconds is not None
+                    else {}
+                ),
             }
         )
     items = []
@@ -206,6 +220,7 @@ class Stored:
     mime_type: str
     width: int
     height: int
+    duration: float | None = None
 
 
 @dataclass
@@ -224,9 +239,10 @@ def _search(
     query: str,
     orientation: str,
     now: datetime,
+    media_type: str = "photo",
 ) -> list[Hit]:
     """Provider hits for one query, from the 24-hour cache when it holds the answer."""
-    cache_key = provider.cache_key(query, orientation)
+    cache_key = provider.cache_key(query, orientation, media_type)
     with engine.connect() as conn:
         cached = conn.execute(
             select(footage_cache.c.response).where(
@@ -234,7 +250,7 @@ def _search(
             )
         ).scalar_one_or_none()
     if cached is None:
-        cached = provider.fetch(key, query, orientation)
+        cached = provider.fetch(key, query, orientation, media_type)
         with engine.begin() as conn:
             conn.execute(
                 pg_insert(footage_cache)
@@ -244,7 +260,7 @@ def _search(
                     set_={"response": cached, "expires_at": now + CACHE_TTL},
                 )
             )
-    return provider.hits(cached)
+    return provider.hits(cached, media_type)
 
 
 def _interleave(lists: Sequence[Sequence[Hit]]) -> list[Hit]:
@@ -254,9 +270,14 @@ def _interleave(lists: Sequence[Sequence[Hit]]) -> list[Hit]:
 
 
 def _store(
-    engine: Engine, store: ArtifactStore, settings: StorageSettings, data: bytes, mime_type: str
+    engine: Engine,
+    store: ArtifactStore,
+    settings: StorageSettings,
+    data: bytes,
+    mime_type: str,
+    media_type: str = "photo",
 ) -> artifacts.Asset:
-    upload = store.upload(MAX_IMAGE_BYTES)
+    upload = store.upload(MAX_VIDEO_BYTES if media_type == "video" else MAX_IMAGE_BYTES)
     try:
         upload.write(data)
         measured = upload.seal()
@@ -265,12 +286,21 @@ def _store(
             settings,
             upload,
             measured,
-            artifact_type=ARTIFACT_TYPE,
+            artifact_type=ARTIFACT_TYPES[media_type],
             media_type=mime_type,
             actor=SYSTEM,
         )
     finally:
         upload.abort()  # a no-op once registered
+
+
+def _clip_fits(hit: Hit, orientation: str, low: float, high: float) -> bool:
+    """A clip the provider says is within the asked length and shaped as asked."""
+    if hit.duration is None or not low <= hit.duration <= high:
+        return False
+    if hit.width and hit.height and orientation in ("landscape", "portrait"):
+        return (hit.width > hit.height) == (orientation == "landscape")
+    return True
 
 
 def resolve_item(
@@ -283,9 +313,9 @@ def resolve_item(
     now: datetime,
 ) -> Outcome:
     outcome = Outcome()
-    if item["media_type"] != "photo":
-        outcome.error = ProviderError(VIDEO_UNSUPPORTED, "Video clips are not supported yet")
-        return outcome
+    media_type = item["media_type"]
+    low = item.get("min_seconds") or DEFAULT_MIN_SECONDS
+    high = item.get("max_seconds") or DEFAULT_MAX_SECONDS
     wanted = [name for name in item["providers"] if name in providers]
     usable = [name for name in wanted if keys.get(name)]
     outcome.unusable = set(wanted) - set(usable)
@@ -298,7 +328,13 @@ def resolve_item(
         for name in list(usable):
             try:
                 hits = _search(
-                    engine, providers[name], keys[name] or "", query, item["orientation"], now
+                    engine,
+                    providers[name],
+                    keys[name] or "",
+                    query,
+                    item["orientation"],
+                    now,
+                    media_type,
                 )
             except ProviderError as exc:
                 outcome.error = exc
@@ -307,7 +343,13 @@ def resolve_item(
                     outcome.refused.add(name)
                 continue
             known = {h.id for h in found[name]}
-            found[name] += [h for h in hits if h.license in allowed and h.id not in known]
+            found[name] += [
+                h
+                for h in hits
+                if h.license in allowed
+                and h.id not in known
+                and (media_type == "photo" or _clip_fits(h, item["orientation"], low, high))
+            ]
         if sum(len(v) for v in found.values()) >= CANDIDATES_PER_ITEM:
             break
     seen: set[str] = set()
@@ -316,15 +358,30 @@ def resolve_item(
             break
         provider = providers[hit.provider]
         try:
-            data = download(provider.http, provider, hit)
+            data = download(
+                provider.http,
+                provider,
+                hit,
+                MAX_VIDEO_BYTES if media_type == "video" else MAX_IMAGE_BYTES,
+            )
         except ProviderError as exc:
             outcome.error = exc
             continue
-        image = None if data is None else inspect_image(data)
-        if data is None or image is None:
+        if data is None:
             continue
+        if media_type == "video":
+            clip = inspect_video(data)
+            # The file's own length decides, not the provider's word.
+            if clip is None or not low <= clip.duration <= high:
+                continue
+            mime_type, width, height, duration = "video/mp4", clip.width, clip.height, clip.duration
+        else:
+            image = inspect_image(data)
+            if image is None:
+                continue
+            mime_type, width, height, duration = image.mime_type, image.width, image.height, None
         try:
-            asset = _store(engine, store, settings, data, image.mime_type)
+            asset = _store(engine, store, settings, data, mime_type, media_type)
         except (StorageUnavailableError, UnavailableError):
             raise  # the store is down: the request goes back to the queue, not to a failure
         except (StorageError, VideoEnginesError):
@@ -341,9 +398,10 @@ def resolve_item(
                 hit,
                 asset.sha256,
                 asset.size_bytes,
-                image.mime_type,
-                image.width,
-                image.height,
+                mime_type,
+                width,
+                height,
+                duration,
             )
         )
     if (
@@ -442,6 +500,7 @@ def _finish(
                         width=c.width,
                         height=c.height,
                         size_bytes=c.size_bytes,
+                        duration_seconds=c.duration,
                     )
                     .on_conflict_do_nothing(index_elements=["request_id", "item_id", "rank"])
                 )

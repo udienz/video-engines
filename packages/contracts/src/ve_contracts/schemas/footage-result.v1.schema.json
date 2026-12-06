@@ -76,12 +76,32 @@
         },
         "author": {"type": "string", "minLength": 1, "maxLength": 200},
         "license": {"type": "string", "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"},
-        "media_type": {"const": "photo"},
-        "mime_type": {"enum": ["image/jpeg", "image/png"]},
+        "media_type": {"enum": ["photo", "video"]},
+        "mime_type": {"enum": ["image/jpeg", "image/png", "video/mp4"]},
         "width": {"type": "integer", "minimum": 1},
         "height": {"type": "integer", "minimum": 1},
-        "size_bytes": {"type": "integer", "minimum": 1, "maximum": 8388608}
-      }
+        "size_bytes": {"type": "integer", "minimum": 1, "maximum": 41943040},
+        "duration_seconds": {
+          "description": "Video only. Length of the clip, read from the file.",
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 3600
+        }
+      },
+      "oneOf": [
+        {
+          "properties": {
+            "media_type": {"const": "photo"},
+            "mime_type": {"enum": ["image/jpeg", "image/png"]},
+            "size_bytes": {"maximum": 8388608}
+          },
+          "not": {"required": ["duration_seconds"]}
+        },
+        {
+          "properties": {"media_type": {"const": "video"}, "mime_type": {"const": "video/mp4"}},
+          "required": ["duration_seconds"]
+        }
+      ]
     },
     "error": {
       "type": "object",

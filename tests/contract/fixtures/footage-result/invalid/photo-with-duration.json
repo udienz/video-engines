@@ -13,14 +13,15 @@
         {
           "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
           "provider": "pixabay",
-          "source_url": "https://pixabay.com/photos/fractal-abstract-1234567/",
+          "source_url": "https://pixabay.com/videos/waves-1234567/",
           "author": "SomeAuthor",
           "license": "pixabay-content-license",
           "media_type": "video",
           "mime_type": "video/mp4",
           "width": 1080,
           "height": 1920,
-          "size_bytes": 412345
+          "size_bytes": 18350080,
+          "duration_seconds": 12.4
         },
         {
           "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
@@ -32,7 +33,8 @@
           "mime_type": "image/png",
           "width": 1920,
           "height": 1080,
-          "size_bytes": 2048000
+          "size_bytes": 2048000,
+          "duration_seconds": 3.0
         }
       ]
     }
