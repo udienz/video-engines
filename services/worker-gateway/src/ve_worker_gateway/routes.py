@@ -15,12 +15,15 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Header, Path, Query, Request, Response
 from fastapi.responses import FileResponse
 from sqlalchemy import Connection, Engine, text
+from starlette.requests import ClientDisconnect
 
 from ve_artifacts import StorageError
 from ve_orchestrator import artifacts
 from ve_orchestrator.errors import UnprocessableError
 from ve_orchestrator.execution import attempts as core
 from ve_orchestrator.execution.settings import ExecutionSettings
+from ve_orchestrator.metrics import TRANSFER_BYTES, TRANSFER_FAILURES, TRANSFER_SECONDS
+from ve_shared.errors import VideoEnginesError
 from ve_worker_gateway import attempts as ops
 from ve_worker_gateway import workers
 from ve_worker_gateway.auth import CurrentWorker
@@ -182,7 +185,9 @@ def download_input(
     try:
         path = request.app.state.store.readable_path(item.object_key)
     except StorageError as exc:
+        TRANSFER_FAILURES.labels("download", exc.code).inc()
         raise artifacts.api_error(exc) from None
+    TRANSFER_BYTES.labels("download").inc(item.size_bytes or 0)
     return FileResponse(
         path,
         media_type="application/octet-stream",
@@ -199,6 +204,30 @@ async def upload_staged(
     request: Request,
     engine: EngineDep,
     sha256: Annotated[str, Header(alias="X-VE-SHA256", pattern=r"^[0-9a-f]{64}$")],
+) -> StagedObject:
+    """Receive one output into the attempt's staging area, and count what it cost."""
+    started = time.monotonic()
+    try:
+        received = await _receive_staged(attempt_id, slot, generation, who, request, engine, sha256)
+    except ClientDisconnect:
+        TRANSFER_FAILURES.labels("upload", "client.disconnected").inc()
+        raise
+    except VideoEnginesError as exc:
+        TRANSFER_FAILURES.labels("upload", exc.code).inc()
+        raise
+    TRANSFER_SECONDS.labels("upload").observe(time.monotonic() - started)
+    TRANSFER_BYTES.labels("upload").inc(received.size_bytes)
+    return received
+
+
+async def _receive_staged(
+    attempt_id: UUID,
+    slot: str,
+    generation: int,
+    who: Any,
+    request: Request,
+    engine: Engine,
+    sha256: str,
 ) -> StagedObject:
     """Receive one output into the attempt's staging area, verified against the declared hash.
 

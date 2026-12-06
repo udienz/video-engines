@@ -12,6 +12,7 @@ import logging
 import shutil
 import threading
 import time
+from importlib.metadata import PackageNotFoundError, version
 from typing import Any
 
 import httpx
@@ -33,6 +34,15 @@ from ve_worker.remote_store import RemoteArtifactStore
 log = logging.getLogger("ve_worker")
 
 MIB = 1024 * 1024
+
+
+def _sdk_version() -> str:
+    try:
+        return version("ve-worker-sdk")
+    except PackageNotFoundError:  # run from a source tree that was never installed
+        return "unknown"
+
+
 NOT_CLAIMED_PAUSE_SECONDS = 2.0  # a pulled assignment that cannot be claimed is offered again
 NOT_CLAIMED = "not_claimed"
 COMPLETED = "completed"
@@ -90,9 +100,17 @@ class Worker:
 
     # --- registration and liveness -------------------------------------------------
 
+    def runtime(self) -> dict[str, Any]:
+        """What the adapter reports, plus the SDK version and how this worker connects."""
+        return {
+            **self.adapter.runtime(),
+            "sdk_version": _sdk_version(),
+            "transport": self.settings.transport,
+        }
+
     def register(self) -> None:
         reply = self.gateway.register(
-            self.settings.max_concurrency, self.adapter.capabilities(), self.adapter.runtime()
+            self.settings.max_concurrency, self.adapter.capabilities(), self.runtime()
         )
         self.worker_id = str(reply["worker_id"])
         self.heartbeat_interval = float(reply["heartbeat_interval_seconds"])
