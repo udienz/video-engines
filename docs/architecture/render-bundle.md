@@ -1,6 +1,6 @@
 # Render Bundle
 
-- Status: Implemented, contract `render.bundle` version 1, for issue [#158](https://github.com/udienz/video-engines/issues/158). Version 2 is implemented in the consumer and the Remotion composition ([#177](https://github.com/udienz/video-engines/issues/177)) but has not been rendered yet; see [Version 2](#version-2). A second renderer ([#175](https://github.com/udienz/video-engines/issues/175)) is proposed below
+- Status: Implemented, contract `render.bundle` version 1, for issue [#158](https://github.com/udienz/video-engines/issues/158). Version 2 is implemented in the consumer and the Remotion composition ([#177](https://github.com/udienz/video-engines/issues/177)) and was rendered once from the command line on a development host, but not through the worker and not on the target host; see [Version 2](#version-2). A second renderer ([#175](https://github.com/udienz/video-engines/issues/175)) is proposed below
 - Code: [`ve_worker_render.bundle`](../../workers/render/src/ve_worker_render/bundle.py) (consumer), `scripts/build_bundle.py` in `udienz/video-editorial` (producer)
 - Tests: [`tests/unit/test_render_bundle.py`](../../tests/unit/test_render_bundle.py)
 - Related: [Editorial Intake](editorial-intake.md), [Workflow Instance Asset Inputs](workflow-instance-assets.md), [render worker](../../workers/render/README.md)
@@ -45,7 +45,7 @@ Adding an optional field that the renderer ignores keeps version 1. A change tha
 
 ## Version 2
 
-- Status: **Implemented in code, not yet rendered or measured.** The consumer (`ve_worker_render.bundle`) and the Remotion composition read version 2; unit tests cover validation and timing, but no version 2 bundle has been rendered, not even on a development machine, and nothing is measured on the target host. We confirmed the choices in the table below on 2026-12-05. Issue [#177](https://github.com/udienz/video-engines/issues/177). The producer side is the Visual Plan of `udienz/video-editorial` (`visual-plan.v1`, DEC-2026-12-05-001), which already exists there and decides shot count, kind, duration, and transitions.
+- Status: **Implemented and rendered once on a development host; not run through the worker, not measured on the target host.** The consumer (`ve_worker_render.bundle`) and the Remotion composition read version 2; unit tests cover validation and timing, and a 33-shot bundle rendered from the command line and passed the QC checks (see [Implementation status](#implementation-status), step 2). We confirmed the choices in the table below on 2026-12-05. Issue [#177](https://github.com/udienz/video-engines/issues/177). The producer side is the Visual Plan of `udienz/video-editorial` (`visual-plan.v1`, DEC-2026-12-05-001), which already exists there and decides shot count, kind, duration, and transitions.
 
 ### Why
 
@@ -55,7 +55,7 @@ Version 1 has one list of images per scene that share the scene's time evenly. A
 
 One zip, one asset, one workflow input. The `renderer` field proposed below is independent of the version. Version 1 bundles keep rendering exactly as today.
 
-### Proposed format (`schema_version` 2)
+### Format (`schema_version` 2)
 
 A version 2 scene carries `shots` instead of `images`. Other scene fields are as in version 1, except that `screen_text` becomes optional (a shot may carry its own).
 
@@ -107,7 +107,7 @@ Video clips and animated scenes do not fit this bundle: files are capped at 8 Mi
 
 1. **Contract and consumer: done.** Tests in `tests/unit/test_render_bundle.py` cover valid and invalid version 2 bundles, word-to-time placement, fades, and refusals, and the version 1 tests pass untouched.
 2. **Remotion: rendered and checked (2026-12-05).** `ShotView` and `dipOpacity` in `workers/render/remotion/src/index.tsx` pass `tsc --strict`. One version 1 and one version 2 bundle of `PH-FRACTAL-004-001` (7 scenes, about 110 s; the version 2 one with 33 shots) rendered from the command line at 1080x1920 and passed the `production-render` QC checks (H.264, AAC, 1080x1920, decodes without errors). Measured on the frames: `dip` reaches black at the shot boundary, `crossfade` blends over its duration, both fade in from the background at a scene start as described above, `slow_push` enlarges over the shot, and 16:9, 1:1, 9:16, and 4:3 photos are cropped, not stretched. Times and memory are in the [render worker README](../../workers/render/README.md#resources).
-3. **Producer: separate change** in `udienz/video-editorial` (`scripts/build_bundle.py`). Verify: version 1 output byte-identical for packages without a plan.
+3. **Producer: merged** in `udienz/video-editorial` ([#53](https://github.com/udienz/video-editorial/pull/53), `scripts/build_bundle.py`), which writes version 2 only for a valid visual plan made of stills. Version 1 output for packages without a plan is covered by that repository's tests; we did not re-check it here.
 4. **Measurement: not done.** One 60 s bundle of about 13 shots, both renderers, on the target host: peak memory of the whole process group, wall time, frames per second, output size (the same protocol as the renderer section below). Bounds and limits are set from the result.
 
 Documents that change at implementation: this note, the [render worker README](../../workers/render/README.md) (reason codes, limits, measurements), and the producer's workflow document.
@@ -177,4 +177,4 @@ The format table above, the render worker README (task parameters, reason codes,
 
 ## Known gaps
 
-Captions are timed per sentence by the voice and by text length inside a sentence, not per word; pictures of a scene still share its time evenly, so a picture can lag the sentence about it. Fixing that needs a field that ties a picture to a sentence, which is a bundle change ([#160](https://github.com/udienz/video-engines/issues/160)); [version 2](#version-2) addresses it. A whole bundle has not been rendered at 1080x1920 on the target host.
+Captions are timed per sentence by the voice and by text length inside a sentence, not per word; in a version 1 bundle the pictures of a scene share its time evenly, so a picture can lag the sentence about it. [Version 2](#version-2) ties each shot to narration words and fixes this ([#160](https://github.com/udienz/video-engines/issues/160)). A whole bundle has not been rendered at 1080x1920 on the target host.
