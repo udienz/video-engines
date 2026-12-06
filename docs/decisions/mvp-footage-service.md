@@ -78,7 +78,7 @@ These are settled. Details that depend on the code are fixed when #184 and the e
 | Choice | Default |
 |---|---|
 | Where the engine runs now | On a VPS, next to or reachable from the scheduler, until the Dell 5070 is set up. The editorial client uses `VE_INTAKE_URL`, so nothing changes when the engine moves; public forwarding rules are needed only then |
-| Where the service runs | In the control plane, like [publishing](../../services/orchestrator/src/ve_orchestrator/publishing.py), which already holds the only copy of a platform credential outside the vault. A request is a database row that a loop works through |
+| Where the service runs | In the control plane, in a process of its own (`footage`, updated 2026-12-06 below). A request is a database row that a loop works through |
 | The request and the result | `POST /v1/footage/requests` creates a request, `GET /v1/footage/requests/{id}` returns its status (`pending`, `running`, `done`, `partial`, `failed`) and per item the candidates (`sha256`, provenance, size, dimensions) or a failure code. Submitter token auth; a submitter sees only its own requests. Same request, same result |
 | How editorial gets the bytes | A route to download a stored candidate by `sha256`, for the submitter that asked. Editorial puts the chosen files into the bundle and uploads it as today, so the bundle format does not change. Referring to stored assets by `sha256` inside the bundle (no second transfer) is a later change if the volume asks for it |
 | Candidates per item | 3 |
@@ -97,3 +97,7 @@ These are settled. Details that depend on the code are fixed when #184 and the e
 - Pexels is not usable until it issues a key again; Pixabay can be tested first.
 - The engine host needs outbound access to the provider hosts. This is checked on the target node when #184 is built.
 - Phase 2 needs its own decision on how clips travel ([Render Bundle](../architecture/render-bundle.md#not-in-this-version-clips-and-animation)).
+
+## Update, 2026-12-06: a process of its own
+
+The first real run showed that the loop could not run inside the orchestrator: the orchestrator mounts the artifact store read-only, on purpose, and CI checks that. The loop stores the candidates it downloads. We chose a separate `footage` process (the same package, `python -m ve_orchestrator.footage_service`) with a writable store, the credential key, and outbound access to the providers, over loosening the orchestrator, which holds the platform credentials. The decision above is unchanged; only where the loop runs changed. Issue #192.

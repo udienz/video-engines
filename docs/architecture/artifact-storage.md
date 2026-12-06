@@ -16,7 +16,7 @@ The store is one directory with two areas. An object key is relative to it and n
 | `objects/<artifact_id>` | Promoted artifacts, mode `0444` | read only | read and write |
 | `<area>/.ve-store` | Marker that says this is the store | read | read |
 
-The directory can be a local volume or a mounted share; the code does not know which. The development Compose file uses two named volumes and mounts `objects` read-only in the workers. The provider name stored with each artifact is the logical name of the store (`VE_STORAGE_PROVIDER`, default `primary`).
+The directory can be a local volume or a mounted share; the code does not know which. The development Compose file uses two named volumes and mounts `objects` read-only in the workers. The API, the Gateway, and the footage service write both areas; the orchestrator mounts both read-only. The provider name stored with each artifact is the logical name of the store (`VE_STORAGE_PROVIDER`, default `primary`).
 
 Prepare a store once, after it is mounted:
 
