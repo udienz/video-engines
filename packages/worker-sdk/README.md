@@ -6,7 +6,8 @@ Protocol: [Worker Gateway](../../docs/architecture/worker-gateway.md) and [Dispa
 
 | Module | Holds |
 |---|---|
-| `config.py` | `WorkerSettings`: Gateway URL, agent URL, the worker token, the node token, storage |
+| `config.py` | `WorkerSettings`: Gateway URL, the worker token, the transport, and for the `agent` transport the agent URL, the node token, and storage |
+| `remote_store.py` | `RemoteArtifactStore`: reads inputs and stages outputs through the Gateway, with whole-file retries ([Remote Render Worker](../../docs/architecture/remote-render-worker.md)) |
 | `client.py` | `Gateway` and `Agent` HTTP clients; `GatewayError` with the stable error code |
 | `adapter.py` | The `Adapter` protocol, `TaskContext`, `OutputObject`, and the control-flow exceptions |
 | (`ve_artifacts`) | The [artifact store](../artifact-storage/README.md) the run loop stages outputs in and reads inputs from |
@@ -29,6 +30,10 @@ Inside `execute`, call `ctx.progress(phase, percent)` and `ctx.check()` at safe 
 
 `ctx.stage_input(name)` copies a declared input from the store into `ctx.scratch`, the attempt's local directory, and verifies its size and SHA-256. An adapter writes its outputs there too and returns `OutputObject(artifact_type, path, media_type, provenance)` for each slot. The run loop stages, hands off, and removes the scratch directory when the attempt ends.
 
-Settings (`VE_*`): `GATEWAY_URL`, `AGENT_URL`, the two tokens, `MAX_CONCURRENCY`, `STORAGE_DIR` (the shared store), `SCRATCH_DIR` (local disk), `HANDOFF_TIMEOUT_SECONDS`, `PROBE_INTERVAL_SECONDS`, and `HEALTH_FILE`.
+Settings (`VE_*`): `GATEWAY_URL`, `WORKER_TOKEN`, `TRANSPORT`, `MAX_CONCURRENCY`, `SCRATCH_DIR` (local disk), `HANDOFF_TIMEOUT_SECONDS`, `PROBE_INTERVAL_SECONDS`, and `HEALTH_FILE`.
+
+`TRANSPORT=agent` (the default) wakes through the node's dispatch agent and reads the store's directory, so it also needs `AGENT_URL`, `NODE_TOKEN`, and `STORAGE_DIR`. `TRANSPORT=gateway` is for a worker on another host: it pulls assignments from the Gateway and moves every byte through it, so it needs only `GATEWAY_URL` and `WORKER_TOKEN`, and makes only outbound HTTPS calls. Its node must be listed in the Orchestrator's `VE_EXEC_PULL_NODES`. More settings for the gateway transport: `TRANSFER_RETRIES` (3) and `TRANSFER_BACKOFF_SECONDS` (2) for whole-file retries, `SHUTDOWN_GRACE_SECONDS` (120) for how long a running attempt may finish after a stop signal before it is cancelled and returned as a transient `worker.shutdown`, and `SCRATCH_HEADROOM_MB` (512), the free scratch space kept beyond a task's inputs (below it the task fails transiently as `storage.scratch_full` before anything is downloaded).
+
+Independent of the transport, a worker stops an attempt on its own after the task's timeout plus two heartbeat intervals (transient `task.timeout`), so a worker the Gateway cannot reach does not run past the deadline.
 
 The run loop renews the lease on its own thread, so a long adapter call does not lose its lease. A worker that is told its execution was replaced stops reporting and does nothing else.

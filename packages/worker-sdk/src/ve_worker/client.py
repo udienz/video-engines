@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from pathlib import Path
 from typing import Any
 
 import httpx
+
+TRANSFER_CHUNK = 1024 * 1024
 
 
 class GatewayError(Exception):
@@ -34,13 +38,20 @@ def _raise_for(response: httpx.Response) -> None:
 
 class Gateway:
     def __init__(
-        self, base_url: str, token: str, timeout: float, handoff_timeout: float | None = None
+        self,
+        base_url: str,
+        token: str,
+        timeout: float,
+        handoff_timeout: float | None = None,
+        transport: httpx.BaseTransport | None = None,
     ) -> None:
         self._http = httpx.Client(
             base_url=base_url.rstrip("/") + "/v1",
             headers={"Authorization": f"Bearer {token}"},
             timeout=timeout,
+            transport=transport,
         )
+        self._timeout = timeout
         self._handoff_timeout = handoff_timeout or timeout
 
     def close(self) -> None:
@@ -72,6 +83,61 @@ class Gateway:
         if capabilities is not None:
             body["capabilities"] = capabilities
         self._post("/workers/heartbeat", body)
+
+    def next_assignment(self, wait_seconds: float) -> dict[str, Any] | None:
+        """Block until an attempt is placed on this worker. None means none came in time."""
+        response = self._http.get(
+            "/assignments/next",
+            params={"wait": wait_seconds},
+            timeout=wait_seconds + self._timeout,
+        )
+        if response.status_code == 204:
+            return None
+        _raise_for(response)
+        message: dict[str, Any] = response.json()
+        return message
+
+    def download_input(
+        self, attempt_id: str, generation: int, name: str, destination: Path
+    ) -> None:
+        """Stream a declared input into ``destination``. The caller verifies size and hash."""
+        with self._http.stream(
+            "GET",
+            f"/attempts/{attempt_id}/inputs/{name}",
+            headers={"X-VE-Generation": str(generation)},
+            timeout=self._handoff_timeout,
+        ) as response:
+            if not response.is_success:
+                response.read()
+                _raise_for(response)
+            with destination.open("wb") as writing:
+                for chunk in response.iter_bytes(TRANSFER_CHUNK):
+                    writing.write(chunk)
+
+    def upload_staged(
+        self, attempt_id: str, generation: int, slot: str, source: Path, size: int, sha256: str
+    ) -> dict[str, Any]:
+        """Stream an output into the attempt's staging area. Repeating it is harmless."""
+
+        def chunks() -> Iterator[bytes]:
+            with source.open("rb") as reading:
+                while chunk := reading.read(TRANSFER_CHUNK):
+                    yield chunk
+
+        response = self._http.put(
+            f"/attempts/{attempt_id}/staged/{slot}",
+            content=chunks(),
+            headers={
+                "X-VE-Generation": str(generation),
+                "X-VE-SHA256": sha256,
+                "Content-Length": str(size),
+                "Content-Type": "application/octet-stream",
+            },
+            timeout=self._handoff_timeout,
+        )
+        _raise_for(response)
+        result: dict[str, Any] = response.json()
+        return result
 
     def claim(self, attempt_id: str) -> dict[str, Any]:
         result: dict[str, Any] = self._post(f"/attempts/{attempt_id}/claim")

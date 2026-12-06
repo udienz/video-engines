@@ -10,6 +10,7 @@ from ve_worker.adapter import (
 )
 from ve_worker.client import Agent, Gateway, GatewayError
 from ve_worker.config import WorkerSettings
+from ve_worker.remote_store import RemoteArtifactStore
 from ve_worker.runtime import Worker
 
 __all__ = [
@@ -19,6 +20,7 @@ __all__ = [
     "Gateway",
     "GatewayError",
     "OutputObject",
+    "RemoteArtifactStore",
     "TaskCancelledError",
     "TaskContext",
     "TaskFailureError",

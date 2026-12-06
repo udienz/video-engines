@@ -1242,6 +1242,17 @@
             "title": "Message",
             "type": "string"
           },
+          "output": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output"
+          },
           "package_id": {
             "title": "Package Id",
             "type": "string"
@@ -1276,6 +1287,9 @@
             ],
             "title": "Stage"
           },
+          "stages": {
+            "$ref": "#/components/schemas/Stages"
+          },
           "status": {
             "enum": [
               "accepted",
@@ -1307,7 +1321,8 @@
           "message",
           "workflow_instance_id",
           "accepted_at",
-          "updated_at"
+          "updated_at",
+          "stages"
         ],
         "title": "IntakeStatus",
         "type": "object"
@@ -2101,6 +2116,62 @@
           "changed"
         ],
         "title": "RolledBack",
+        "type": "object"
+      },
+      "Stages": {
+        "properties": {
+          "approval": {
+            "enum": [
+              "pending",
+              "approved",
+              "auto_approved",
+              "rejected"
+            ],
+            "title": "Approval",
+            "type": "string"
+          },
+          "publication": {
+            "enum": [
+              "none",
+              "queued",
+              "uploading",
+              "retrying",
+              "published",
+              "failed"
+            ],
+            "title": "Publication",
+            "type": "string"
+          },
+          "qc": {
+            "enum": [
+              "pending",
+              "running",
+              "passed",
+              "failed",
+              "held"
+            ],
+            "title": "Qc",
+            "type": "string"
+          },
+          "render": {
+            "enum": [
+              "pending",
+              "running",
+              "done",
+              "failed",
+              "held"
+            ],
+            "title": "Render",
+            "type": "string"
+          }
+        },
+        "required": [
+          "render",
+          "qc",
+          "approval",
+          "publication"
+        ],
+        "title": "Stages",
         "type": "object"
       },
       "Summary": {
