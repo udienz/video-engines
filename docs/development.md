@@ -177,7 +177,7 @@ Job dilewati lewat kondisi `if` pada job, bukan filter path pada workflow. Job y
 
 Tidak ada `pull_request_target`, token workflow bawaan hanya baca, dan tidak ada secret di workflow, jadi pull request dari fork tidak mendapat secret.
 
-Branch protection untuk `main` belum aktif (diperiksa 2026-12-06 lewat API: "Branch not protected"). Itu pengaturan milik pemilik repo. Pengecekan wajib yang disarankan: `what changed`, `documentation check`, `dashboard lint, types, tests, and build`, `lint, types, tests`, dan `build images and boot dev topology`. `NFS storage outage` jangan dijadikan wajib karena hanya berjalan untuk path tertentu.
+Branch `main` dilindungi ruleset `HEAD` (diperiksa 2026-12-06 lewat `gh api repos/udienz/video-engines/rulesets`): tidak boleh dihapus, tidak boleh force push, dan perubahan harus lewat pull request (0 persetujuan). Yang belum ada adalah pengecekan wajib. Pemeriksaan lewat `branches/main/protection` menjawab 404 karena itu API proteksi klasik, bukan ruleset; jangan menyimpulkan "tidak ada proteksi" dari jawaban itu. Pengecekan wajib yang disarankan: `what changed`, `documentation check`, `dashboard lint, types, tests, and build`, `lint, types, tests`, dan `build images and boot dev topology`. `NFS storage outage` jangan dijadikan wajib karena hanya berjalan untuk path tertentu. Ruleset itu tidak punya bypass actor, jadi pengecekan wajib juga menahan pull request Dependabot (commit-nya `[skip ci]`, tidak ada check yang berjalan) sampai pemilik mengubah ruleset atau menjalankan CI untuknya; itu keputusan pemilik.
 
 ### Dependabot
 
