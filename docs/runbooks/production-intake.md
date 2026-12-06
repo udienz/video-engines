@@ -2,7 +2,7 @@
 
 From a running engine to packages that arrive on their own. Background: [Editorial Intake](../architecture/editorial-intake.md), [Intake Reachable from Outside](../decisions/mvp-public-intake.md). These steps have not been run on a deployed host yet; the parts were tested separately, as [the roadmap](../implementation-roadmap.md#milestone-9-hands-off-production) records.
 
-Needs: [owner access](owner-access.md) configured, the production control plane up (`make up-production SECRETS_MODE=`), the FFmpeg worker (`make up-production-media SECRETS_MODE=`), and for render-bundle packages the render worker (`make up-production-render SECRETS_MODE=`, [resource needs](../../workers/render/README.md#resources)). The production overlay must be configured with a dedicated artifact disk before this step.
+Needs: [owner access](owner-access.md) configured, the production control plane up (`make up-production SECRETS_DIR=/etc/video-engines/secrets SECRETS_MODE=`), the FFmpeg worker (`make up-production-media SECRETS_DIR=/etc/video-engines/secrets SECRETS_MODE=`), and for render-bundle packages the render worker (`make up-production-render SECRETS_DIR=/etc/video-engines/secrets SECRETS_MODE=`, [resource needs](../../workers/render/README.md#resources)). The production overlay must be configured with a dedicated artifact disk before this step.
 
 ## 1. Publish the production workflow
 
