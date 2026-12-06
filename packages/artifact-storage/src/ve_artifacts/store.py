@@ -4,7 +4,8 @@ A store has two areas. **Staging** holds the outputs of one attempt until the co
 promotes them; workers write there. **Objects** holds promoted artifacts; only the control
 plane writes there. Keys are relative to the store, never host paths.
 
-Workers use ``stage``, ``fetch``, and ``check``. The control plane uses the rest.
+Workers with the store mounted use ``stage``, ``fetch``, and ``check``. The control plane uses the
+rest, including ``stage_upload``, which receives the same staged output from a remote worker.
 """
 
 from __future__ import annotations
@@ -79,6 +80,23 @@ class Upload(Protocol):
     def abort(self) -> None: ...
 
 
+class StagedUpload(Protocol):
+    """One staged output being received for an attempt and slot (remote workers).
+
+    ``write`` raises ``TooLargeError`` past the limit and discards what it had. ``commit``
+    makes the slot visible in one atomic step; until then nothing is staged under that name.
+    """
+
+    def write(self, chunk: bytes) -> None: ...
+
+    def seal(self) -> Measured:
+        """Make the received bytes durable and say what they are."""
+
+    def commit(self) -> None: ...
+
+    def abort(self) -> None: ...
+
+
 class ArtifactStore(Protocol):
     def check(self, *, writable: Sequence[str]) -> None:
         """Raise ``StorageUnavailableError`` unless both areas are the real store."""
@@ -95,6 +113,9 @@ class ArtifactStore(Protocol):
 
     def promote(self, attempt_id: str, slot: str, key: str, expected: Measured) -> None:
         """Publish a staged output under ``key`` after verifying it. Safe to repeat."""
+
+    def stage_upload(self, attempt_id: str, slot: str, max_bytes: int) -> StagedUpload:
+        """Receive an output from a worker that has no access to the store's disk."""
 
     def upload(self, max_bytes: int) -> Upload: ...
 

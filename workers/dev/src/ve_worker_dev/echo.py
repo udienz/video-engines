@@ -24,7 +24,7 @@ class EchoAdapter:
         self._settings = settings
         # An echo worker proves no media capability; it still reports real CPU, memory, and storage.
         self._profiler = profiler or Profiler(
-            settings.storage_dir,
+            settings.local_store,
             scratch_dir=settings.scratch_dir,
             probe_interval_seconds=settings.probe_interval_seconds,
             media=False,

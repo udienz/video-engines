@@ -1,9 +1,9 @@
 """The worker run loop: wake, claim, run, report.
 
-A wake-up from the agent grants nothing. The worker claims the attempt at the Gateway,
-runs the adapter while a thread renews the lease, and reports the outcome with the
-generation it was given. When the Gateway says the execution was replaced, the worker
-stops reporting and does nothing else.
+A wake-up from the agent, or an assignment pulled from the Gateway, grants nothing. The worker
+claims the attempt at the Gateway, runs the adapter while a thread renews the lease, and reports
+the outcome with the generation it was given. When the Gateway says the execution was replaced,
+the worker stops reporting and does nothing else.
 """
 
 from __future__ import annotations
@@ -11,11 +11,12 @@ from __future__ import annotations
 import logging
 import shutil
 import threading
+import time
 from typing import Any
 
 import httpx
 
-from ve_artifacts import ArtifactStore, FilesystemStore, StorageError
+from ve_artifacts import FilesystemStore, StorageError
 from ve_worker.adapter import (
     Adapter,
     FencedError,
@@ -23,12 +24,16 @@ from ve_worker.adapter import (
     TaskCancelledError,
     TaskContext,
     TaskFailureError,
+    WorkerStore,
 )
 from ve_worker.client import Agent, Gateway, GatewayError
 from ve_worker.config import WorkerSettings
+from ve_worker.remote_store import RemoteArtifactStore
 
 log = logging.getLogger("ve_worker")
 
+MIB = 1024 * 1024
+NOT_CLAIMED_PAUSE_SECONDS = 2.0  # a pulled assignment that cannot be claimed is offered again
 NOT_CLAIMED = "not_claimed"
 COMPLETED = "completed"
 CANCELLED = "cancelled"
@@ -49,24 +54,39 @@ class Worker:
         *,
         gateway: Gateway | None = None,
         agent: Agent | None = None,
-        store: ArtifactStore | None = None,
+        store: WorkerStore | None = None,
     ) -> None:
         self.settings = settings
         self.adapter = adapter
-        self.store = store or FilesystemStore(settings.storage_dir)
         self.gateway = gateway or Gateway(
             settings.gateway_url,
             settings.worker_token.get_secret_value(),
             settings.request_timeout_seconds,
             settings.handoff_timeout_seconds,
         )
-        self.agent = agent or Agent(
-            settings.agent_url,
-            settings.node_token.get_secret_value(),
-            settings.request_timeout_seconds,
-        )
+        self.agent: Agent | None = None
+        self.store: WorkerStore
+        if settings.transport == "gateway":
+            self.store = store or RemoteArtifactStore(
+                self.gateway,
+                retries=settings.transfer_retries,
+                backoff_seconds=settings.transfer_backoff_seconds,
+            )
+        else:
+            self.store = store or FilesystemStore(settings.storage_dir)
+            if agent is None:
+                if settings.agent_url is None or settings.node_token is None:
+                    raise ValueError("transport 'agent' needs an agent URL and a node token")
+                agent = Agent(
+                    settings.agent_url,
+                    settings.node_token.get_secret_value(),
+                    settings.request_timeout_seconds,
+                )
+            self.agent = agent
         self.worker_id = ""
         self.heartbeat_interval = 15.0
+        self._stop = threading.Event()
+        self._abort: str | None = None  # why this worker, not the Gateway, stopped the attempt
 
     # --- registration and liveness -------------------------------------------------
 
@@ -91,20 +111,27 @@ class Worker:
             except (GatewayError, httpx.HTTPError) as exc:
                 log.warning("worker heartbeat failed", extra={"fields": {"error": str(exc)[:120]}})
 
+    def _next_message(self) -> dict[str, Any] | None:
+        """The next assignment: from the node agent, or pulled from the Gateway."""
+        if self.agent is not None:
+            return self.agent.wake(self.worker_id, self.settings.wake_wait_seconds)
+        return self.gateway.next_assignment(self.settings.wake_wait_seconds)
+
     def run_forever(self, stop: threading.Event) -> None:
+        self._stop = stop
         self.settings.scratch_dir.mkdir(parents=True, exist_ok=True)
         self.register()
         beat = threading.Thread(target=self._keep_alive, args=(stop,), daemon=True)
         beat.start()
         while not stop.is_set():
             try:
-                message = self.agent.wake(self.worker_id, self.settings.wake_wait_seconds)
+                message = self._next_message()
             except (GatewayError, httpx.HTTPError) as exc:
                 log.warning("wake failed", extra={"fields": {"error": type(exc).__name__}})
                 stop.wait(2)
                 continue
-            if message is not None:
-                self.handle(message)
+            if message is not None and self.handle(message) == NOT_CLAIMED and self.agent is None:
+                stop.wait(NOT_CLAIMED_PAUSE_SECONDS)
         beat.join(timeout=2)
 
     # --- one attempt -----------------------------------------------------------------
@@ -117,6 +144,7 @@ class Worker:
             log.info("not claimed", extra={"fields": {"attempt_id": attempt_id, "code": exc.code}})
             return NOT_CLAIMED
         generation = int(claim["generation"])
+        self._abort = None
         cancel, fenced, done = threading.Event(), threading.Event(), threading.Event()
         try:
             self.gateway.start(attempt_id, generation)
@@ -139,6 +167,8 @@ class Worker:
                 log.warning("progress not sent", extra={"fields": {"error": type(exc).__name__}})
 
         scratch = self.settings.scratch_dir / attempt_id
+        if isinstance(self.store, RemoteArtifactStore):
+            self.store.bind(attempt_id, generation, claim["inputs"])
         ctx = TaskContext(
             task_id=str(claim["task_id"]),
             attempt_id=attempt_id,
@@ -164,12 +194,33 @@ class Worker:
             daemon=True,
         )
         beat.start()
+        # The Gateway cancels at the task deadline; this is the stop for a worker it cannot reach.
+        limit = float(claim["timeout_seconds"]) + 2 * float(claim["heartbeat_interval_seconds"])
+        watch = threading.Thread(target=self._watch, args=(done, cancel, limit), daemon=True)
+        watch.start()
         try:
             return self._run(ctx)
         finally:
             done.set()
             beat.join(timeout=5)
+            watch.join(timeout=5)
+            if isinstance(self.store, RemoteArtifactStore):
+                self.store.unbind(attempt_id)
             shutil.rmtree(scratch, ignore_errors=True)
+
+    def _watch(self, done: threading.Event, cancel: threading.Event, limit: float) -> None:
+        """Stop the attempt on this worker's own authority: shutdown grace or deadline."""
+        started = time.monotonic()
+        while not done.wait(0.5):
+            if self._stop.is_set():
+                if not done.wait(self.settings.shutdown_grace_seconds):
+                    self._abort = "worker.shutdown"
+                    cancel.set()
+                return
+            if time.monotonic() - started > limit:
+                self._abort = "task.timeout"
+                cancel.set()
+                return
 
     def _renew_lease(
         self,
@@ -196,6 +247,7 @@ class Worker:
     def _run(self, ctx: TaskContext) -> str:
         try:
             ctx.scratch.mkdir(parents=True, exist_ok=True)
+            self._check_scratch(ctx)
             outputs = self.adapter.execute(ctx)
             ctx.check_fenced()
             ids = {slot: self._hand_off(ctx, slot, obj) for slot, obj in outputs.items()}
@@ -205,6 +257,8 @@ class Worker:
         except FencedError:
             return FENCED
         except TaskCancelledError:
+            if self._abort is not None:  # stopped here, not by the Orchestrator: retry elsewhere
+                return self._send(ctx, FAILED, ("transient", self._abort, None))
             return self._send(ctx, CANCELLED, None)
         except TaskFailureError as failure:
             return self._send(
@@ -223,6 +277,18 @@ class Worker:
             log.exception("adapter crashed", extra={"fields": {"attempt_id": ctx.attempt_id}})
             return self._send(
                 ctx, FAILED, ("unknown", "adapter.crashed", {"error": type(exc).__name__})
+            )
+
+    def _check_scratch(self, ctx: TaskContext) -> None:
+        """Fail before downloading anything that cannot fit: a full disk is a transient failure."""
+        needed = sum(int(i.get("size_bytes") or 0) for i in ctx.inputs)
+        needed += self.settings.scratch_headroom_mb * MIB
+        free = shutil.disk_usage(ctx.scratch).free
+        if free < needed:
+            raise TaskFailureError(
+                "storage.scratch_full",
+                failure_class="transient",
+                detail={"free_mb": free // MIB, "needed_mb": needed // MIB},
             )
 
     def _hand_off(self, ctx: TaskContext, slot: str, obj: OutputObject) -> str:

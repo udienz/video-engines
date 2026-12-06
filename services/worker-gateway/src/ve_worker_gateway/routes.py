@@ -7,13 +7,18 @@ replaced or fenced worker cannot change anything.
 
 from __future__ import annotations
 
-from typing import Annotated
+import asyncio
+import time
+from typing import Annotated, Any
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Header, Path, Query, Request, Response
+from fastapi.responses import FileResponse
 from sqlalchemy import Connection, Engine, text
 
+from ve_artifacts import StorageError
 from ve_orchestrator import artifacts
+from ve_orchestrator.errors import UnprocessableError
 from ve_orchestrator.execution import attempts as core
 from ve_orchestrator.execution.settings import ExecutionSettings
 from ve_worker_gateway import attempts as ops
@@ -30,6 +35,7 @@ from ve_worker_gateway.schemas import (
     ProgressRequest,
     RegisterRequest,
     RegisterResponse,
+    StagedObject,
     StartResponse,
     StateResponse,
     WorkerHeartbeat,
@@ -54,6 +60,8 @@ def _settings(request: Request) -> ExecutionSettings:
 
 EngineDep = Annotated[Engine, Depends(_engine)]
 SettingsDep = Annotated[ExecutionSettings, Depends(_settings)]
+GenerationHeader = Annotated[int, Header(alias="X-VE-Generation", ge=1)]
+SlotName = Annotated[str, Path(pattern=r"^[a-z][a-z0-9_-]{0,62}$")]
 
 
 @router.post("/workers/register")
@@ -74,6 +82,34 @@ def register_worker(
 def worker_heartbeat(body: WorkerHeartbeat, who: CurrentWorker, engine: EngineDep) -> None:
     with engine.begin() as conn:
         workers.heartbeat(conn, who, body)
+
+
+@router.get("/assignments/next", response_model=None)
+async def next_assignment(
+    who: CurrentWorker,
+    engine: EngineDep,
+    cfg: SettingsDep,
+    wait: Annotated[float, Query(ge=0)] = 25,
+) -> Any:
+    """Long-poll for the next attempt placed on this worker. 204 when none came in time.
+
+    The pull counterpart of the dispatch agent's wake-up (see the remote render worker
+    architecture): a worker the control plane cannot reach asks for its work instead.
+    """
+    deadline = time.monotonic() + min(wait, cfg.assignment_wait_max_seconds)
+    while True:
+        message = await asyncio.to_thread(_next, engine, who)
+        if message is not None:
+            return message
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return Response(status_code=204)
+        await asyncio.sleep(min(cfg.assignment_poll_seconds, remaining))
+
+
+def _next(engine: Engine, who: Any) -> dict[str, Any] | None:
+    with engine.begin() as conn:
+        return ops.next_assignment(conn, who)
 
 
 @router.post("/attempts/{attempt_id}/claim")
@@ -129,6 +165,77 @@ def progress(
             phase=body.phase,
             percent=body.percent,
         )
+
+
+@router.get("/attempts/{attempt_id}/inputs/{name}")
+def download_input(
+    attempt_id: UUID,
+    name: SlotName,
+    generation: GenerationHeader,
+    who: CurrentWorker,
+    request: Request,
+    engine: EngineDep,
+) -> FileResponse:
+    """Stream one declared input of a task this worker holds. The worker verifies the hash."""
+    with engine.begin() as conn:
+        item = ops.input_of(conn, who, attempt_id, generation, name)
+    try:
+        path = request.app.state.store.readable_path(item.object_key)
+    except StorageError as exc:
+        raise artifacts.api_error(exc) from None
+    return FileResponse(
+        path,
+        media_type="application/octet-stream",
+        headers={"X-VE-SHA256": item.sha256, "Cache-Control": "no-store"},
+    )
+
+
+@router.put("/attempts/{attempt_id}/staged/{slot}")
+async def upload_staged(
+    attempt_id: UUID,
+    slot: SlotName,
+    generation: GenerationHeader,
+    who: CurrentWorker,
+    request: Request,
+    engine: EngineDep,
+    sha256: Annotated[str, Header(alias="X-VE-SHA256", pattern=r"^[0-9a-f]{64}$")],
+) -> StagedObject:
+    """Receive one output into the attempt's staging area, verified against the declared hash.
+
+    Nothing is visible under the slot until the whole body arrived and matched. The handoff
+    call that follows promotes it exactly as for a worker that staged it directly.
+    """
+    await asyncio.to_thread(_check_slot, engine, who, attempt_id, generation, slot)
+    storage = request.app.state.storage
+    try:
+        upload = request.app.state.store.stage_upload(
+            str(attempt_id), slot, storage.max_artifact_bytes
+        )
+    except StorageError as exc:
+        raise artifacts.api_error(exc) from None
+    try:
+        async for chunk in request.stream():
+            await asyncio.to_thread(upload.write, chunk)
+        measured = await asyncio.to_thread(upload.seal)
+        if measured.sha256 != sha256:
+            raise UnprocessableError(
+                "The received bytes do not match the declared hash",
+                code="artifact.integrity_mismatch",
+            )
+        # The slot was checked before the first byte; a fence that arrived meanwhile must
+        # still win, so the generation is checked again before the slot becomes visible.
+        await asyncio.to_thread(_check_slot, engine, who, attempt_id, generation, slot)
+        await asyncio.to_thread(upload.commit)
+    except StorageError as exc:
+        raise artifacts.api_error(exc) from None
+    finally:
+        await asyncio.to_thread(upload.abort)  # a no-op after commit
+    return StagedObject(slot=slot, size_bytes=measured.size_bytes, sha256=measured.sha256)
+
+
+def _check_slot(engine: Engine, who: Any, attempt_id: UUID, generation: int, slot: str) -> None:
+    with engine.begin() as conn:
+        ops.output_slot(conn, who, attempt_id, generation, slot)
 
 
 @router.post("/attempts/{attempt_id}/artifacts")

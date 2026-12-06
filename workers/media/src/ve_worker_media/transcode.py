@@ -180,7 +180,7 @@ def ffmpeg_version() -> str:
 class TranscodeAdapter:
     def __init__(self, settings: WorkerSettings, profiler: Profiler | None = None) -> None:
         self._profiler = profiler or Profiler(
-            settings.storage_dir,
+            settings.local_store,
             scratch_dir=settings.scratch_dir,
             probe_interval_seconds=settings.probe_interval_seconds,
         )

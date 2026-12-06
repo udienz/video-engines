@@ -122,3 +122,11 @@ class FailRequest(Generation):
 
 class StateResponse(Body):
     task_state: str
+
+
+class StagedObject(Body):
+    """What the Gateway received for a slot: the same size and hash the worker declared."""
+
+    slot: str
+    size_bytes: int
+    sha256: str
