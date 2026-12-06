@@ -581,6 +581,7 @@ def list_instances(
     who: CurrentOwner,
     state: InstanceState | None = None,
     active: bool = False,
+    package_id: Annotated[str | None, Query(max_length=200)] = None,
     limit: PageSize = 25,
     before: UUID | None = None,
 ) -> InstancePage:
@@ -588,6 +589,8 @@ def list_instances(
     where = [_ACTIVE if active else "true"]
     if state is not None:
         where.append("i.state = :state")
+    if package_id is not None:
+        where.append("r.package_id = :package_id")
     if before is not None:
         where.append(
             "(i.created_at, i.id) < "
@@ -599,6 +602,7 @@ def list_instances(
             _INSTANCES.format(where=" AND ".join(where)),
             owner=who.subject,
             state=state,
+            package_id=package_id,
             before=before,
             limit=limit + 1,
         )

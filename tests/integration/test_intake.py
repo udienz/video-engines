@@ -512,3 +512,34 @@ def test_a_restarted_api_answers_a_repeat_without_a_second_production(
     assert again.status_code == 200 and again.json()["replayed"] is True
     assert again.json()["workflow_instance_id"] == first.json()["workflow_instance_id"]
     assert api.count("workflow_instance") == 1
+
+
+# --- status for the submitter -------------------------------------------------------------------
+
+
+def _status(api: Api, package: str = "PH-DEMO-001", revision: str = "1.0", **headers: str) -> Any:
+    return api.client.get(f"/v1/intake/{package}/{revision}", headers=headers or api.headers)
+
+
+def test_a_submitter_reads_the_status_of_its_package(api: Api) -> None:
+    result = IntakeResultV1.model_validate(api.submit(api.package()).json())
+    body = _status(api).json()
+    assert body["status"] == "accepted" and body["stage"] is None
+    assert body["workflow_instance_id"] == result.workflow_instance_id
+    api.rows("SELECT 1")
+    with api.engine.begin() as conn:
+        conn.execute(text("UPDATE task_instance SET state = 'HOLD', state_reason_code = 'x.y'"))
+    held = _status(api).json()
+    assert held["status"] == "hold" and held["reason_code"] == "x.y"
+    assert "key" not in json.dumps(held).lower()
+
+
+def test_another_submitters_package_looks_like_a_missing_one(api: Api) -> None:
+    api.submit(api.package())
+    with api.engine.begin() as conn:
+        other = submitters.enroll_submitter(conn, "someone-else")
+    foreign = _status(api, Authorization=f"Bearer {other}")
+    missing = _status(api, package="PH-NONE-001")
+    assert foreign.status_code == missing.status_code == 404
+    assert foreign.json()["error"]["code"] == missing.json()["error"]["code"] == "intake.not_found"
+    assert _status(api, Authorization="Bearer ves_wrong").status_code == 401

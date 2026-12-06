@@ -29,3 +29,4 @@ How the submitter authenticates, synchronous or asynchronous intake with retries
 ## Status
 
 - 2026-12-01: implemented in #71. The engine-owned items are answered in [Editorial Intake](../architecture/editorial-intake.md), where the choices we have not confirmed yet are marked. The `production-request` contract is removed. The sending side is [udienz/video-editorial#4](https://github.com/udienz/video-editorial/issues/4).
+- 2026-12-06: submitters can read the status of their packages (decided in #187, built in #188): [MVP Intake Status](mvp-intake-status.md).

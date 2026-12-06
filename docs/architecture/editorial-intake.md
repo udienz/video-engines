@@ -102,6 +102,19 @@ The engine does not run the editorial policy again. Scores, reviewer independenc
 
 A timeout or a network error is safe to retry. Intake is idempotent by package ID and revision: concurrent submissions of one revision create one production. Content means the `package` and `decision_record` objects in canonical JSON; `correlation_id` is not part of it.
 
+## Status
+
+`GET /v1/intake/{package_id}/{revision}` with the same token returns the status of a package that credential sent, as decided in [MVP Intake Status](../decisions/mvp-intake-status.md):
+
+| Field | Meaning |
+|---|---|
+| `status` | `accepted`, `in_progress`, `awaiting_approval`, `hold`, `done`, `failed`, or `cancelled` |
+| `stage` | `rendering` or `checking` while `in_progress`, else absent |
+| `reason_code`, `message` | On `hold` and `failed`: a stable code and a fixed short text. No secrets, URLs with keys, or stack traces |
+| `workflow_instance_id`, `accepted_at`, `updated_at`, `completed_at` | Engine identifier and timestamps |
+
+A package the credential did not send, and a package that does not exist, both return 404 `intake.not_found`: that is the only case where sending again is right. Poll; the engine does not call back. The owner API filters productions with `GET /v1/owner/instances?package_id=`.
+
 ## What acceptance records
 
 | Decision record and package | Engine record |
@@ -123,7 +136,6 @@ The engine gives every request an `X-Request-ID` (or keeps the caller's) and rec
 ## Not in this version
 
 - Rights and provenance strings are stored, not validated.
-- There is no status query; repeating the submission returns the result.
 - The engine has no rate limit on uploads or intake; a host that [opens intake](../decisions/mvp-public-intake.md) limits both in nginx.
 - The sending side is tracked in [udienz/video-editorial#4](https://github.com/udienz/video-editorial/issues/4).
 - Publishing needs the engine's own [approval gate](qc-and-approval.md).
