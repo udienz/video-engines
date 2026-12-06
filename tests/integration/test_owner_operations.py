@@ -100,7 +100,7 @@ def test_instance_list_filters_by_intake_package_id(owner: Owner) -> None:
                 insert(intake_record).values(
                     package_id=package_id,
                     package_revision="1.0",
-                    content_sha256=(suffix.lower() * 64)[:64],
+                    content_sha256=hashlib.sha256(package_id.encode()).hexdigest(),
                     package={"package_id": package_id},
                     decision_record={"decision_id": f"DEC-{suffix}"},
                     decision_id=f"DEC-{suffix}",
