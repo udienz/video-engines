@@ -29,7 +29,7 @@ In the dashboard settings choose `production` as the intake workflow, or set `VE
 
 ## 4. Prove it with a sample package
 
-With the `production-master` workflow, send one short video from a checkout of `video-editorial`, as its [sending guide](https://github.com/udienz/video-editorial/blob/main/docs/workflows/kirim-intake.md) describes:
+With the `production-master` workflow, send one short video from a checkout of `video-editorial`, as its [sending guide](https://github.com/udienz/video-editorial/blob/main/docs/workflows/kirim-intake.md) describes. Replace `PH-DEMO-001` with an existing handoff ID and `sample.mp4` with the master file. Transfer the submitter token and ingress CA certificate to the editorial runtime through a secure channel; do not commit either file:
 
 ```bash
 cd /path/to/video-editorial
