@@ -1,7 +1,7 @@
 # Implementation Roadmap
 
-**Status:** Milestone 5 selesai; Milestone 6 sampai 8 berjalan (bukti di host masih kurang)  
-**Last reviewed:** 2026-12-02  
+**Status:** Milestone 0 sampai 4 selesai. Milestone 5 sampai 11 berjalan: perangkat lunaknya ada dan lolos CI, yang tersisa adalah bukti di host target dan kredensial milik pemilik  
+**Last reviewed:** 2026-12-06  
 **Branch reviewed:** `main`
 
 Dokumen ini mencatat posisi implementasi berdasarkan isi repositori yang benar-benar diperiksa. Status milestone tidak boleh dinaikkan hanya karena README, TODO, atau rancangan sudah tersedia.
@@ -20,6 +20,8 @@ Dokumen ini mencatat posisi implementasi berdasarkan isi repositori yang benar-b
 | 7 | Dashboard, QC, approval, dan publishing handoff | `IN_PROGRESS` | [M7](https://github.com/udienz/video-engines/milestone/8) |
 | 8 | Validasi end-to-end dan rilis MVP | `IN_PROGRESS` | [M8](https://github.com/udienz/video-engines/milestone/9) |
 | 9 | Produksi tanpa langkah manual | `IN_PROGRESS` | [M9](https://github.com/udienz/video-engines/milestone/10) |
+| 10 | Layanan footage untuk editorial | `IN_PROGRESS` | [M10](https://github.com/udienz/video-engines/milestone/11) |
+| 11 | Editorial mengikuti status produksi | `IN_PROGRESS` | [M11](https://github.com/udienz/video-engines/milestone/12) |
 
 Status ini adalah snapshot, bukan perkiraan persentase penyelesaian.
 
@@ -332,7 +334,34 @@ Bukti: `tests/integration/conformance/test_production_pipeline.py` menjalankan k
 
 Belum terpenuhi: token pengirim dan konfigurasi intake di host target, satu paket contoh dari `video-editorial` ke host itu, snippet nginx di host publik, penyimpanan token di scheduler editorial, pengukuran di host target (di VM pengembangan baru satu adegan 8 detik yang selesai pada 1080x1920, 161 detik dengan batas 1500 MiB; video utuh sekitar 110 detik baru dirender di host WSL2 8 inti, 226 sampai 232 detik), #159, dan #163.
 
+Dikerjakan pada 2026-12-06:
+
+- HyperFrames sebagai perender kedua yang opt-in (#175, PR #204): gambar lewat `hyperframes render`, narasi dari WAV per adegan di-mux dengan FFmpeg, menolak bundel versi 3 dengan klip, aktif lewat `VE_RENDER_RENDERERS` dan build `WITH_HYPERFRAMES=1`. Waktu: bundel 21 detik 53,9 detik dengan HyperFrames dan 50,4 detik dengan Remotion di host WSL2, bukan host target. Build image dengan argumen itu belum pernah dijalankan.
+- Unggah privat otomatis setelah QC (#169) dan pelacakan status intake sudah ada; keduanya belum dicoba pada channel YouTube asli.
+- TTS tetap di dalam task render: [keputusan](decisions/mvp-tts-in-render-worker.md) (#159 tetap terbuka untuk waktu kata dan pengukuran).
+- [Paket kesiapan deploy](runbooks/mvp-host-bringup.md): `scripts/preflight.py`, [test matrix](testing/test-matrix.md), [owner actions](runbooks/owner-actions.md), dan [keputusan penyimpanan dan retensi](decisions/mvp-storage-evolution-and-retention.md).
+
 Exit criteria: satu paket berjalan dari `video-editorial` sampai render lolos QC tanpa langkah manual, dengan bukti dan waktu tercatat di dokumen ini.
+
+### Milestone 10: Footage service for editorial
+
+Tugas dan kategorinya: [M10 di GitHub](https://github.com/udienz/video-engines/milestone/11). Keputusan: [MVP Footage Service](decisions/mvp-footage-service.md). Kontrak: [Footage Service Contract](architecture/footage-service-contract.md).
+
+Dikerjakan pada 2026-12-06 (issue #183 sampai #185, #191, #192):
+
+- Layanan footage dengan proses sendiri (`footage`): kunci Pexels dan Pixabay di vault dashboard, permintaan dan hasil lewat API, pencarian, unduhan hanya dari host penyedia lewat HTTPS tanpa redirect, cache 24 jam, pembatas laju, dan penyimpanan kandidat sebagai artefak dengan provenance. Proses sendiri dipilih karena orchestrator memasang store hanya-baca dengan sengaja (#192).
+- Klip video: kontrak `render.bundle` versi 3 (shot `clip` MP4 dengan `clip_start_ms`), batas 20 klip, 40 MiB per klip, persiapan 600 detik, satu aliran video, daftar codec, dan penjaga input FFmpeg; sisi editorial membangun bundel itu dan memilih kandidat lewat `judge_footage.py` (tiga frame pratinjau per klip).
+- Kredit: blok "Video by" dan "Photo by" di halaman approval dan di deskripsi YouTube, dihitung dari isi bundel yang dicocokkan lewat SHA-256 dengan kandidat footage submitter yang sama (#191).
+
+Bukti: CI hijau untuk semua PR yang menyentuhnya; run `ci` terakhir di `main` pada commit `261daf1` berhasil ([run 47637098927](https://github.com/udienz/video-engines/actions/runs/47637098927)). Penyedia ditiru di tes (`tests/unit/test_footage_providers.py`, `tests/integration/test_footage.py`).
+
+Belum terpenuhi, dan karena itu milestone tetap `IN_PROGRESS`: tidak ada permintaan ke Pexels atau Pixabay yang asli, tidak ada klip asli yang melewati seluruh rantai, pemulihan di VPS setelah #192 belum diulang, dan waktu serta memori render dengan klip belum diukur di Dell 5070 (#185). Kunci Pixabay milik pemilik diperlukan ([owner actions](runbooks/owner-actions.md)).
+
+### Milestone 11: Editorial follows production status
+
+Tugas dan kategorinya: [M11 di GitHub](https://github.com/udienz/video-engines/milestone/12).
+
+Dikerjakan pada 2026-12-06 (#187, #188): rute status paket `GET /v1/intake/{package_id}/{revision}` untuk pengirim, dengan alasan HOLD, dan keputusannya ([MVP Intake Status](decisions/mvp-intake-status.md)). Kedua issue engine ditutup. Sisi editorial (penjadwal mencatat status) ada di milestone `Serba otomatis` di `video-editorial` (issue #18 masih terbuka). Milestone ini baru bisa ditutup setelah penjadwal editorial terbukti memakai rute itu pada run nyata (#163).
 
 ## Penyatuan migration (2026-12-02)
 

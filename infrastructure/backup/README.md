@@ -4,7 +4,7 @@ Consistent database backup, artifact replication, retention and restore procedur
 
 ## MVP storage topology
 
-The accepted [MVP Storage Model](../../docs/decisions/mvp-storage-model.md) describes a NAS as the intended durable repository, but no NAS is present or tested. The current implementation is a filesystem adapter that can use a dedicated local disk. A proposed update describes that initial topology and a later RustFS migration ([MVP RustFS Storage Migration](../../docs/decisions/mvp-rustfs-storage-migration.md)); it is not accepted until owner confirmation.
+The accepted [MVP Storage Model](../../docs/decisions/mvp-storage-model.md) describes a NAS as the intended durable repository, but no NAS is present or tested. The current implementation is a filesystem adapter that can use a dedicated local disk. A proposed update describes that initial topology and a later RustFS migration ([MVP RustFS Storage Migration](../../docs/decisions/mvp-storage-evolution-and-retention.md)); it is not accepted until owner confirmation.
 
 - The durable artifact repository is the mounted storage path configured by `VE_STORAGE_DIR` (NAS under the current accepted model; dedicated local disk under the pending proposal).
 - Local SSD holds disposable worker workspace, cache, and scratch data; it is not the only copy of persisted artifacts.

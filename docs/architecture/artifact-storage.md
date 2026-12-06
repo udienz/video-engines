@@ -29,7 +29,7 @@ A missing marker means the mount is absent. Every read and write then fails with
 
 ## Deployment and migration direction (proposal, 2026-12-06)
 
-The current implementation is the filesystem adapter only; no S3/RustFS adapter is present. The initial MVP can use a dedicated local disk mounted at a stable path through `VE_STORAGE_DIR`; no S3 service is required. Keep scratch on local SSD and fail closed if the durable mount is absent. The proposed next step is RustFS on a dedicated data disk, with an S3-compatible adapter behind `ArtifactStore`, so the host can move without changing artifact IDs or task/editorial contracts. See [MVP RustFS Storage Migration](../decisions/mvp-rustfs-storage-migration.md). This is a proposal, not an accepted storage decision or implemented RustFS integration.
+The current implementation is the filesystem adapter only; no S3/RustFS adapter is present. The initial MVP can use a dedicated local disk mounted at a stable path through `VE_STORAGE_DIR`; no S3 service is required. Keep scratch on local SSD and fail closed if the durable mount is absent. The proposed next step is RustFS on a dedicated data disk, with an S3-compatible adapter behind `ArtifactStore`, so the host can move without changing artifact IDs or task/editorial contracts. See [MVP RustFS Storage Migration](../decisions/mvp-storage-evolution-and-retention.md). This is a proposal, not an accepted storage decision or implemented RustFS integration.
 
 ## How a worker output is promoted
 
@@ -102,7 +102,7 @@ All the defaults are ours and not confirmed by measurement; Milestone 8 sets the
 
 ## Limits
 
-- No NAS is present or selected. The accepted storage model still describes a NAS target; the proposal in [MVP RustFS Storage Migration](../decisions/mvp-rustfs-storage-migration.md) recommends a dedicated local disk for the initial deployment and RustFS later. The filesystem adapter relies on atomic rename and `fsync`; verify those semantics on the actual mount. NFS behavior remains covered synthetically in CI, not on the target host (#39, #89).
+- No NAS is present or selected. The accepted storage model still describes a NAS target; the proposal in [MVP RustFS Storage Migration](../decisions/mvp-storage-evolution-and-retention.md) recommends a dedicated local disk for the initial deployment and RustFS later. The filesystem adapter relies on atomic rename and `fsync`; verify those semantics on the actual mount. NFS behavior remains covered synthetically in CI, not on the target host (#39, #89).
 - The control plane must be able to read and delete what workers stage. In Compose every service runs as uid 10001; a share with other user mappings needs the same access.
 - All workers share the staging area. A worker could overwrite or remove another attempt's staged file; the hash check then rejects it, so the effect is a failed handoff, not wrong published bytes. Every worker can read every promoted object.
 - A handoff and an intake request copy or hash whole files while the caller waits. Their cost on large files has not been measured.
