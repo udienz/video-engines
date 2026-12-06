@@ -80,8 +80,9 @@ class Definition:
 
 
 # The scalar execution values the owner may change. The bounds come from ExecutionSettings
-# itself, so a value that model refuses is refused here too. priority_levels and dispatch_queue
-# stay in the environment: the first is a mapping, the second names infrastructure.
+# itself, so a value that model refuses is refused here too. priority_levels, dispatch_queue,
+# pull_nodes, and the assignment_* intervals stay in the environment: the first is a mapping, the
+# others name infrastructure or tune a transport.
 _EXEC_NUMBERS: dict[str, tuple[Kind, str]] = {
     "heartbeat_interval_seconds": ("number", "Heartbeat interval of a worker (seconds)"),
     "lease_seconds": ("number", "Lease of a running task (seconds)"),

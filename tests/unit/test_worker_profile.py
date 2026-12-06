@@ -289,7 +289,7 @@ def test_only_a_refused_progress_report_stops_the_task(
     class Gateway:
         def claim(self, _: str) -> dict[str, Any]:
             return {"generation": 1, "task_id": "t", "spec": {}, "inputs": [],
-                    "heartbeat_interval_seconds": 60}  # fmt: skip
+                    "timeout_seconds": 3600, "heartbeat_interval_seconds": 60}  # fmt: skip
 
         def start(self, *_: Any) -> None: ...
 
@@ -316,3 +316,15 @@ def test_only_a_refused_progress_report_stops_the_task(
     outcome = worker.handle({"attempt_id": "a"})
     assert outcome == ("failed" if raised else "completed")
     assert failures == (["x.refused"] if raised else [])
+
+
+def test_a_worker_without_a_mounted_store_is_ready_when_its_scratch_is(tmp_path: Path) -> None:
+    """A remote worker has no store directory: its storage is exercised by each transfer."""
+    scratch = tmp_path / "scratch"
+    scratch.mkdir()
+    remote = Profiler(None, scratch_dir=scratch, media=False)
+    assert remote.telemetry()["storage_ready"] is True
+    mounted = Profiler(tmp_path / "no-such-store", scratch_dir=scratch, media=False)
+    assert mounted.telemetry()["storage_ready"] is False  # unchanged for a worker with a mount
+    with pytest.raises(ValueError, match="scratch"):
+        Profiler(None)

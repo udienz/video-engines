@@ -8,7 +8,19 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Protocol
 
-from ve_artifacts import ArtifactStore, Measured
+from ve_artifacts import Measured
+
+
+class WorkerStore(Protocol):
+    """What a worker needs from artifact storage: read its inputs, stage its outputs.
+
+    ``FilesystemStore`` does it on a mounted directory; ``RemoteArtifactStore`` does it through
+    the Worker Gateway, for a worker that has no access to the store's disk.
+    """
+
+    def stage(self, attempt_id: str, slot: str, source: Path) -> Measured: ...
+
+    def fetch(self, key: str, destination: Path, expected: Measured) -> None: ...
 
 
 class TaskCancelledError(Exception):
@@ -56,7 +68,7 @@ class TaskContext:
     spec: dict[str, Any]
     inputs: list[dict[str, Any]]
     scratch: Path  # local directory of this attempt, removed when the attempt ends
-    _store: ArtifactStore
+    _store: WorkerStore
     _progress: Callable[[str, float | None], None]
     _cancel: threading.Event
     _fenced: threading.Event

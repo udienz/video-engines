@@ -20,10 +20,13 @@ All paths are under `/v1`. Bodies are JSON, unknown fields are refused (`422 req
 |---|---|
 | `POST /workers/register` | Go online with `max_concurrency`, runtime attributes, and capability reports |
 | `POST /workers/heartbeat` | Worker-level liveness and telemetry; may carry a fresh capability report |
+| `GET /assignments/next?wait=` | Long-poll for an attempt placed on this worker and not yet claimed; the body is a [dispatch message](dispatch-agent.md), `204` when none came in time. For a worker that cannot use the node's dispatch agent ([Remote Render Worker](remote-render-worker.md)). It grants nothing: the claim decides |
 | `POST /attempts/{id}/claim` | Take an assigned attempt. Returns generation, timeout, lease, the task spec, and input artifacts. Repeating it returns the same claim |
 | `POST /attempts/{id}/start` | Start executing; the timeout clock starts here |
 | `POST /attempts/{id}/heartbeat` | Renew the lease. The reply says whether cancellation was requested and how long the worker has to stop |
 | `POST /attempts/{id}/progress` | Report a phase and, only when trustworthy, a percentage. Does not renew the lease |
+| `GET /attempts/{id}/inputs/{name}` | Stream a declared input to a worker without the store's disk. Needs the `X-VE-Generation` header; the reply carries `X-VE-SHA256` |
+| `PUT /attempts/{id}/staged/{slot}` | Stream an output into the attempt's staging area. Needs `X-VE-Generation` and `X-VE-SHA256`; the slot appears only after the whole body arrived and matched. Repeating it replaces the slot |
 | `POST /attempts/{id}/artifacts` | Promote an output the worker staged. Repeating the same handoff returns the same artifact |
 | `POST /attempts/{id}/complete` | Report success with an artifact ID for every declared output |
 | `POST /attempts/{id}/fail` | Report failure with a class (`transient`, `fatal`, `unknown`) and a reason code |
@@ -46,6 +49,8 @@ Each report replaces the set: a capability that is missing from the latest repor
 ## Artifact handoff
 
 The worker copies the output to `staging/<attempt_id>/<slot>` in the store, then sends the slot name, artifact type, media type, size, SHA-256, and provenance. The Gateway verifies the staged bytes, publishes its own copy, and answers with the artifact ID and `PROMOTED`. The worker never chooses the object key and cannot declare an artifact durable. The steps and refusal codes are in [Artifact Storage](artifact-storage.md).
+
+A worker without the store's disk stages through the Gateway instead: `PUT /attempts/{id}/staged/{slot}` writes `staging/<attempt_id>/<slot>` under a temporary name, checks size limit and hash while receiving, and renames only a complete, matching body (`413 artifact.too_large`, `422 artifact.integrity_mismatch`; nothing stays behind). The calls check the same ownership, state, and generation as every attempt call, and the slot must be an output the task declares; a download must be an input it declares (`404 input.not_found`). The handoff that follows is unchanged. Neither transfer call holds a database transaction while bytes move.
 
 `complete` accepts only artifacts that this attempt handed off, each in its own slot. Claim returns predecessor outputs and pinned [instance inputs](workflow-instance-assets.md). For a `qc.report` output the Gateway reads the report from the store, and the result is accepted only with a valid [QC report](qc-and-approval.md#qc-results).
 

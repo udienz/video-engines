@@ -33,6 +33,8 @@ The current implementation is the filesystem adapter only; no S3/RustFS adapter 
 
 ## How a worker output is promoted
 
+A worker with the store mounted writes `staging/<attempt>/<slot>` itself (`stage`). A worker without it sends the bytes to the Gateway, which receives them with `stage_upload` into the same place, under a temporary name and with a size limit, and renames only a complete body; the steps below are the same afterwards ([Remote Render Worker](remote-render-worker.md)).
+
 1. The adapter writes the output to the worker's local scratch. The SDK copies it to staging, computing size and SHA-256, and calls `POST /v1/attempts/{id}/artifacts` ([Worker Gateway](worker-gateway.md)).
 2. The Gateway checks the fencing token and the declared slot, and records the artifact as `PENDING` under a new ID.
 3. With no database lock held, it copies the staged file into `objects/` while hashing it. Only bytes that match the declared size and hash are renamed into place.

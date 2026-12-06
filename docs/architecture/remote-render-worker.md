@@ -1,6 +1,6 @@
 # Remote Render Worker
 
-- Status: proposal by us (decision record [Remote Render Worker](../decisions/mvp-remote-render-worker.md)). Sections marked **Implemented** describe merged code; the rest is design until its pull request merges. Nothing here has run on a dedicated host.
+- Status: proposal by us (decision record [Remote Render Worker](../decisions/mvp-remote-render-worker.md)). Each section says whether it is implemented; the rest is design until its pull request merges. Nothing here has run on a dedicated host (acceptance levels below).
 - Tracking: [#212](https://github.com/udienz/video-engines/issues/212)
 
 ## Current architecture (verified in code, 2026-12-06)
@@ -62,7 +62,7 @@ The contract for a render job is the existing set of records and documents. We c
 
 Backward compatibility: wire documents keep `schema_version`. The new Gateway routes are additions to protocol version 1; no existing route, field, or state changes meaning. The pull response is the existing `dispatch-message` v1 contract, so there is no new document to version.
 
-## Protocol additions (batch 2)
+## Protocol additions (batch 2, implemented and tested on one machine)
 
 | Route | Caller | Behavior |
 |---|---|---|
@@ -83,20 +83,20 @@ The existing recovery covers a remote worker unchanged; the table says which rul
 |---|---|---|
 | Worker killed mid-render | Lease expires, reconcile marks the attempt expired, the task retries or holds | existing `test_dispatch_recovery.py`; remote variant added |
 | Duplicate delivery | Claim is idempotent per attempt; the second claim is refused (`attempt.stale` or not assigned) | existing `test_worker_gateway.py`; pull variant added |
-| Stale worker finishes late | Generation fence rejects every call from the old generation, including the new PUT and GET | new, for the two routes |
-| Upload interrupted | The temporary file is never renamed, the slot is absent, the handoff fails with `artifact.staged_missing`, the worker retries the whole upload | new |
-| Upload corrupt | Hash or size mismatch on PUT or on handoff; nothing promoted | new |
-| Input missing or tampered | `artifact.integrity_mismatch` on the worker, fatal for the task | new |
+| Stale worker finishes late | Generation fence rejects every call from the old generation, including the new PUT and GET | `test_remote_transport.py` |
+| Upload interrupted | The temporary file is never renamed, the slot is absent, the handoff fails with `artifact.staged_missing`, the worker retries the whole upload | `test_remote_transport.py` (hash mismatch, oversize, nothing left), `test_artifact_store.py` (abort), `test_remote_worker_sdk.py` (retry from the start); a connection cut on a live server is added in batch 4 |
+| Upload corrupt | Hash or size mismatch on PUT or on handoff; nothing promoted | `test_remote_transport.py` |
+| Input missing or tampered | The worker verifies size and hash after every download and retries the whole file; after the retries the attempt fails as a transient storage failure | `test_remote_worker_sdk.py` |
 | Invalid input manifest | The adapter rejects an invalid bundle before rendering (`render.bundle_invalid`, fatal) | existing `tests/unit/test_render_adapter.py`; wire-level variant added |
-| Invalid render output | Today the worker only checks that `output.mp4` exists and is not empty (`render.output_invalid`, fatal); codec, size, and duration are checked later by the QC task. Batch 2 adds an `ffprobe` check in the worker before staging, so a broken file is never uploaded | new |
-| Graceful shutdown | SIGTERM stops polling, finishes or hands back the attempt, deregisters, cleans scratch | new |
+| Invalid render output | Today the worker only checks that `output.mp4` exists and is not empty (`render.output_invalid`, fatal); codec, size, and duration are checked later by the QC task. Batch 2 adds an `ffprobe` check in the worker before staging (one H.264 video stream, the size the scale asks for, positive duration), so a broken file is never uploaded. Duration is not compared with the narration: transitions may overlap scenes and we have not verified by how much | `test_render_output.py` (real ffprobe), `test_render_adapter.py` |
+| Graceful shutdown | A stop signal ends polling at once; the running attempt gets `VE_SHUTDOWN_GRACE_SECONDS` to finish, then is cancelled and returned as transient `worker.shutdown` so the task is retried without waiting for its lease; scratch is cleaned either way. There is no deregistration call: the worker's heartbeat simply stops | `test_remote_worker.py`, `test_remote_worker_sdk.py` |
 | Scratch cleanup | Attempt scratch is removed on every exit path | existing, extended to the remote store |
 | Capability mismatch | Placement refuses a worker without a validated capability; the task stays `READY` with `no_eligible_worker` | existing `tests/unit/test_scheduling.py`; an integration case is added |
-| Gateway or network down | The worker retries with backoff; leases expire, the control plane reconciles | new |
+| Gateway or network down | Polling and heartbeats fail and are retried; a running attempt stops by itself at its deadline plus two heartbeat intervals (`task.timeout`); leases expire and the control plane reconciles | deadline: `test_remote_worker_sdk.py`; a live outage is added in batch 4 |
 
 ## Resource-aware execution
 
-The worker's `max_concurrency` stays 1 for render on the provisional host. Already present: the adapter refuses a bundle longer than `max_seconds` (`render.too_long`), a full scratch disk is classified transient (`storage.scratch_full`), a renderer killed by a signal such as the memory limit is transient (`render.killed`), clip preparation has FFmpeg timeouts, and the hardware profile reports free scratch (`scratch_mb_free`), CPU, and memory. Gaps that batch 2 closes: the renderer has no wall-clock limit of its own and stops only on cancel or fence, so a worker cut off from the Gateway would run past the task deadline (we add a local deadline from the claim's `timeout_seconds` and prove it with a test), and nothing checks free scratch before inputs are fetched (we reuse `storage.scratch_full` instead of inventing a code). We add no second profiler.
+The worker's `max_concurrency` stays 1 for render on the provisional host. Already present: the adapter refuses a bundle longer than `max_seconds` (`render.too_long`), a full scratch disk is classified transient (`storage.scratch_full`), a renderer killed by a signal such as the memory limit is transient (`render.killed`), clip preparation has FFmpeg timeouts, and the hardware profile reports free scratch (`scratch_mb_free`), CPU, and memory. Gaps that batch 2 closed: the renderer had no wall-clock limit of its own and stopped only on cancel or fence, so a worker cut off from the Gateway would have run past the task deadline (the run loop now stops it after the task's timeout plus two heartbeat intervals), nothing checked free scratch before inputs were fetched (the run loop now fails the task as `storage.scratch_full` first, using the claim's input sizes plus `VE_SCRATCH_HEADROOM_MB`), and a worker without a store directory reported `storage_ready: false`, which the scheduler treats as unfit for any task with inputs or outputs (the profiler now judges such a worker by its scratch disk). We add no second profiler.
 
 ## TTS on the remote worker
 

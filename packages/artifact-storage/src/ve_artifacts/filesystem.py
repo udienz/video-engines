@@ -115,6 +115,47 @@ class FilesystemUpload:
         self._path.unlink(missing_ok=True)
 
 
+class FilesystemStagedUpload:
+    """A staged output received over the network: temporary name first, then one rename."""
+
+    def __init__(self, directory: Path, name: str, max_bytes: int) -> None:
+        self._directory = directory
+        self._name = name
+        self._max_bytes = max_bytes
+        self._digest = hashlib.sha256()
+        self._size = 0
+        with _reachable():
+            directory.mkdir(exist_ok=True)
+            fd, partial = tempfile.mkstemp(dir=directory, prefix=f".{name}.", suffix=".part")
+        self._path = Path(partial)
+        self._file = os.fdopen(fd, "wb")
+
+    def write(self, chunk: bytes) -> None:
+        self._size += len(chunk)
+        if self._size > self._max_bytes:
+            self.abort()
+            raise TooLargeError(f"the object is larger than {self._max_bytes} bytes")
+        self._digest.update(chunk)
+        with _reachable():
+            self._file.write(chunk)
+
+    def seal(self) -> Measured:
+        with _reachable():
+            self._file.flush()
+            os.fsync(self._file.fileno())
+            self._file.close()
+        return Measured(self._size, self._digest.hexdigest())
+
+    def commit(self) -> None:
+        with _reachable():
+            os.replace(self._path, self._directory / self._name)
+            _fsync_directory(self._directory)
+
+    def abort(self) -> None:
+        self._file.close()
+        self._path.unlink(missing_ok=True)
+
+
 class FilesystemStore:
     def __init__(self, root: Path) -> None:
         self.root = root
@@ -245,6 +286,12 @@ class FilesystemStore:
             raise IntegrityError("the staged output is larger than declared") from None
         finally:
             upload.abort()  # a no-op after commit: the temporary name is gone
+
+    def stage_upload(self, attempt_id: str, slot: str, max_bytes: int) -> FilesystemStagedUpload:
+        directory = self._attempt_dir(attempt_id)
+        name = self._slot_name(slot)
+        self.check(writable=(STAGING,))
+        return FilesystemStagedUpload(directory, name, max_bytes)
 
     def _already_published(self, key: str, expected: Measured) -> bool:
         try:
