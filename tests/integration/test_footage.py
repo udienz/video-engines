@@ -35,7 +35,7 @@ pytestmark = pytest.mark.integration
 
 NOW = datetime(2026, 12, 6, 12, 0, tzinfo=UTC)
 VAULT = Vault(KEY)
-OWNER = audit.Actor("owner", "test-owner")
+OWNER = audit.Actor("user", "test-owner")
 PIXABAY_KEY = "PIXABAY-SECRET-KEY-1234"
 PEXELS_KEY = "PEXELS-SECRET-KEY-5678"
 
