@@ -8,7 +8,13 @@ exist, so any attempt to use a shared directory would fail the test.
 
 from __future__ import annotations
 
+import os
+import signal
+import socket
+import subprocess
+import sys
 import threading
+import time
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -174,3 +180,94 @@ def test_a_stopped_worker_returns_its_task_and_a_restarted_worker_finishes_it(
     cluster.wait("workflow done", lambda: cluster.instance_state(instance) == "SUCCEEDED", 40)
     attempts = cluster.query("SELECT state FROM task_attempt ORDER BY attempt_number")
     assert [a.state for a in attempts] == ["FAILED", "SUCCEEDED"]
+
+
+def test_the_scratch_directory_is_empty_once_the_chain_is_done(
+    remote: Remote, tmp_path: Path
+) -> None:
+    cluster = remote.cluster
+    instance = run_chain(cluster)
+    cluster.wait("workflow done", lambda: cluster.instance_state(instance) == "SUCCEEDED")
+    scratch = tmp_path / "scratch"
+    cluster.wait(
+        "an empty scratch directory",
+        lambda: scratch.exists() and not any(scratch.iterdir()),
+    )  # inputs, outputs, and the attempt's directory are gone; nothing is left to fill the disk
+
+
+def test_a_killed_worker_is_recovered_by_the_lease_and_is_retried_after_the_lease(
+    remote: Remote,
+) -> None:
+    cluster = remote.cluster
+    cluster.worker.stop()  # the in-process worker steps aside; a real process takes its place
+    cluster.define("slow", [dict(echo_task("t0"), parameters={"sleep": 8.0})])
+    instance = cluster.start("slow")
+    environment = {
+        **os.environ,
+        "VE_TRANSPORT": "gateway",
+        "VE_GATEWAY_URL": cluster.settings.gateway_url,
+        "VE_WORKER_TOKEN": cluster.settings.worker_token.get_secret_value(),  # type: ignore[union-attr]
+        "VE_SCRATCH_DIR": str(cluster.settings.scratch_dir),
+        "VE_WAKE_WAIT_SECONDS": "2",
+    }
+    process = subprocess.Popen([sys.executable, "-m", "ve_worker_dev"], env=environment)
+    try:
+        cluster.wait(
+            "the task is running in the other process",
+            lambda: cluster.query("SELECT 1 FROM task_instance WHERE state = 'RUNNING'"),
+        )
+        killed = time.monotonic()
+        process.send_signal(signal.SIGKILL)  # no shutdown path runs: only the lease can notice
+        process.wait(10)
+        failed = cluster.wait(
+            "the lease to expire",
+            lambda: cluster.query(
+                "SELECT failure_class, failure_reason_code FROM task_attempt WHERE state = 'FENCED'"
+            ),
+            30,
+        )
+        recovery = time.monotonic() - killed
+    finally:
+        if process.poll() is None:
+            process.kill()
+            process.wait(10)
+    assert [(r.failure_class, r.failure_reason_code) for r in failed] == [
+        ("transient", "lease.expired")
+    ]
+    assert recovery < 15  # lease 3 s, grace 0.5 s, and the scheduler tick; recorded for the runbook
+
+    remote.another()  # the host comes back with the same credentials
+    cluster.wait("the retry to finish", lambda: cluster.instance_state(instance) == "SUCCEEDED", 60)
+    states = [
+        a.state for a in cluster.query("SELECT state FROM task_attempt ORDER BY attempt_number")
+    ]
+    assert states == ["FENCED", "SUCCEEDED"]
+
+
+def test_an_upload_cut_in_the_middle_leaves_nothing_and_the_task_still_finishes(
+    remote: Remote, tmp_path: Path
+) -> None:
+    cluster = remote.cluster
+    cluster.define("cut", [dict(echo_task("t0", outputs=("a0",)), parameters={"sleep": 3.0})])
+    instance = cluster.start("cut")
+    running = cluster.wait(
+        "the attempt to run",
+        lambda: cluster.query("SELECT id, generation FROM task_attempt WHERE state = 'RUNNING'"),
+    )[0]
+    host, port = cluster.settings.gateway_url.removeprefix("http://").split(":")
+    token = cluster.settings.worker_token.get_secret_value()  # type: ignore[union-attr]
+    request = (
+        f"PUT /v1/attempts/{running.id}/staged/a0 HTTP/1.1\r\nHost: {host}\r\n"
+        f"Authorization: Bearer {token}\r\nX-VE-Generation: {running.generation}\r\n"
+        f"X-VE-SHA256: {'0' * 64}\r\nContent-Length: 1000000\r\n\r\n"
+    ).encode()
+    with socket.create_connection((host, int(port)), timeout=5) as connection:
+        connection.sendall(request + b"x" * 4096)  # a fraction of the body, then the line drops
+
+    staging = tmp_path / "artifacts" / "staging" / str(running.id)
+    time.sleep(0.5)
+    assert not staging.exists() or list(staging.iterdir()) == []  # no slot and no .part file
+
+    cluster.wait("workflow done", lambda: cluster.instance_state(instance) == "SUCCEEDED", 40)
+    artifacts = cluster.query("SELECT state FROM artifact")
+    assert [a.state for a in artifacts] == ["PROMOTED"]  # the worker's own upload went through

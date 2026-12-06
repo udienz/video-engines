@@ -390,3 +390,47 @@ def test_a_corrupt_upload_is_counted_by_its_code(client: TestClient, engine: Eng
         )
         == before + 1
     )
+
+
+# --- duplicate delivery and capability mismatch --------------------------------------------
+
+
+def test_an_assignment_offered_twice_is_one_attempt_and_one_run(
+    client: TestClient, engine: Engine
+) -> None:
+    (t0,) = one_task(engine)
+    w = Worker(client, engine)
+    assert w.register().status_code == 200
+    assert dispatch_pull(engine) == 1
+    first, second = next_assignment(w).json(), next_assignment(w).json()
+    assert first == second  # polled again before the claim, the same message comes back
+
+    assert w.post(f"/attempts/{first['attempt_id']}/claim").status_code == 200
+    again = w.post(f"/attempts/{second['attempt_id']}/claim")  # the duplicate arrives late
+    assert again.status_code in (200, 409)
+    with engine.connect() as conn:
+        rows = conn.execute(
+            text("SELECT generation, state FROM task_attempt WHERE task_id = :t"), {"t": t0}
+        ).all()
+    assert [(r.generation, r.state) for r in rows] == [(1, "CLAIMED")]  # no second attempt
+    assert dispatch_pull(engine) == 0  # and nothing new is placed for the same task
+
+
+def test_a_pull_worker_without_the_capability_is_offered_nothing(
+    client: TestClient, engine: Engine
+) -> None:
+    (t0,) = one_task(engine)
+    w = Worker(client, engine)
+    assert (
+        w.register(
+            capabilities=[{"capability": "media.ffmpeg.cpu", "status": "validated"}]
+        ).status_code
+        == 200
+    )
+    assert dispatch_pull(engine) == 0
+    assert next_assignment(w).status_code == 204
+    with engine.connect() as conn:
+        waiting = conn.execute(
+            text("SELECT state, state_reason_code FROM task_instance WHERE id = :t"), {"t": t0}
+        ).one()
+    assert (waiting.state, waiting.state_reason_code) == ("READY", "scheduling.no_eligible_worker")
