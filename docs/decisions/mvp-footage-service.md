@@ -1,6 +1,6 @@
 # MVP Footage Service
 
-- Status: Proposed. The flow and the rules marked "we decided" are confirmed; the items in [Not confirmed yet](#not-confirmed-yet) are defaults
+- Status: Accepted
 - Decision date: 2026-12-06
 - Scope: Who finds, downloads, and judges stock photos and video clips for a video, where the provider API keys live, and how the editorial scheduler learns whether the footage fits
 - Issues: decided in #183; implemented in #184 (photos) and #185 (video clips)
@@ -65,9 +65,9 @@ This narrows the boundary written in #177 ("Engines does not plan shots, search 
 - **The render worker resolving footage inline.** The worker would need network access and the keys, which breaks the rule that a worker never sees a credential and that the bundle is data with no network route.
 - **Keeping the keys in editorial's environment.** Against our wish to manage secrets in the dashboard.
 
-## Not confirmed yet
+## Choices we confirmed (2026-12-06)
 
-These are defaults, to be settled when #184 and the editorial work are built. From the earlier version, we kept: the step runs in the control plane, the PostgreSQL cache, provider order from the request, reuse limit of 2, and credits in the YouTube description. We dropped the unresolved bundle version and the `resolve` object, because the bundle now always arrives with its pictures.
+These are settled. Details that depend on the code are fixed when #184 and the editorial work are built. From the earlier version, we kept: the step runs in the control plane, the PostgreSQL cache, provider order from the request, reuse limit of 2, and credits in the YouTube description. We dropped the unresolved bundle version and the `resolve` object, because the bundle now always arrives with its pictures.
 
 | Choice | Default |
 |---|---|
