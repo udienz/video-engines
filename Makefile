@@ -190,7 +190,7 @@ down: ## Stop the dev topology (keeps the database volume)
 	$(COMPOSE) --profile media --profile render down
 
 down-production: ## Stop all production profiles (keeps named data volumes)
-	$(COMPOSE_PROD) --profile dev-only --profile media --profile render down
+	$(COMPOSE_PROD) --profile dev-only --profile media --profile render --profile remote down
 
 logs: ## Follow service logs
 	$(COMPOSE) logs --follow
