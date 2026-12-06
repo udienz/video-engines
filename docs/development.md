@@ -173,6 +173,12 @@ Tiap pull request dan push ke `main` menjalankan job `what changed` yang memband
 
 Job dilewati lewat kondisi `if` pada job, bukan filter path pada workflow. Job yang dilewati dilaporkan sebagai lolos, jadi pengecekan wajib di branch protection kelak tidak menunggu tanpa akhir.
 
+### Keamanan workflow
+
+Tidak ada `pull_request_target`, token workflow bawaan hanya baca, dan tidak ada secret di workflow, jadi pull request dari fork tidak mendapat secret.
+
+Branch protection untuk `main` belum aktif (diperiksa 2026-12-06 lewat API: "Branch not protected"). Itu pengaturan milik pemilik repo. Pengecekan wajib yang disarankan: `what changed`, `documentation check`, `dashboard lint, types, tests, and build`, `lint, types, tests`, dan `build images and boot dev topology`. `NFS storage outage` jangan dijadikan wajib karena hanya berjalan untuk path tertentu.
+
 ### Dependabot
 
 [`.github/dependabot.yml`](../.github/dependabot.yml) memeriksa paket Python (uv), npm, GitHub Actions, image Docker, dan image Compose setiap Senin (Asia/Jakarta). Pembaruan minor dan patch digabung satu pull request per ekosistem; pembaruan major datang sendiri-sendiri.
