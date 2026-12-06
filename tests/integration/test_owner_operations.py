@@ -79,7 +79,6 @@ def owner(fresh_database_url: str, engine: Engine, tmp_path: Path) -> Iterator[O
         yield Owner(client, engine, store)
 
 
-
 def test_instance_list_filters_by_intake_package_id(owner: Owner) -> None:
     """The owner audit can locate exactly the workflow for one editorial package."""
     publish(owner.engine, "package-filter-test", chain_definition())
@@ -119,6 +118,7 @@ def test_instance_list_filters_by_intake_package_id(owner: Owner) -> None:
     assert two[0]["package_id"] == "PH-PACKAGE-TWO"
     assert one[0]["id"] != two[0]["id"]
     assert missing == []
+
 
 def test_every_operational_route_needs_the_owner(owner: Owner) -> None:
     paths = owner.client.app.openapi()["paths"]  # type: ignore[attr-defined]
