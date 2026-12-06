@@ -9,7 +9,7 @@ Start it with `make up-render` in development, or `python -m ve_worker_render` w
 | Item | Value |
 |---|---|
 | Task type and class | `media.render`, `render` |
-| Capability | `media.render` version `1`, `validated` only when Remotion, the voice file, and Piper are present |
+| Capability | `media.render` version `1`, `validated` only when every enabled renderer, the voice file, and Piper are present |
 | Input slot | `bundle`: a `render.bundle` artifact |
 | Output slot | `video`: MP4 with H.264 and AAC |
 | Parameters | `scale` (0.25 to 1, default 1, which is 1080x1920), `max_seconds` (longest narration, up to 600, default 180) |
@@ -89,4 +89,4 @@ Only files that `bundle.json` names are read, images are written under generated
 
 ## Not done yet
 
-Captions timed per word (sentence timing is done), pictures that change at a chosen sentence instead of sharing the scene's time evenly, a separate TTS task ([#159](https://github.com/udienz/video-engines/issues/159)), and measurements on the target host. The bundle format is in [Render Bundle](../../docs/architecture/render-bundle.md).
+Captions timed per word (sentence timing is done), pictures that change at a chosen sentence instead of sharing the scene's time evenly, and measurements on the target host. A separate TTS task is only a proposal: keep Piper inside `media.render` for MVP unless target-host profiling or audio-reuse requirements justify another worker ([#159](https://github.com/udienz/video-engines/issues/159), [decision proposal](../../docs/decisions/mvp-tts-render-boundary.md)). HyperFrames is implemented but off by default; its optional image build and target-host measurement remain open (#175). Bundle v3 clips are Remotion-only. The bundle format is in [Render Bundle](../../docs/architecture/render-bundle.md).
