@@ -13,6 +13,7 @@ import json
 import math
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -39,9 +40,21 @@ MOTIONS = ("none", "slow_push")
 MAX_TEXT = 1000
 LEAD_SECONDS, TAIL_SECONDS = 0.25, 0.35
 IMAGE_SUFFIXES = (".svg", ".png", ".jpg")
+# Version 3: stock video clips as shots. Bounds are starting values, not measured on the target.
+MAX_CLIPS = 40
+MAX_CLIP_BYTES = 40 * 1024 * 1024
+MAX_CLIP_SOURCE_SECONDS = 300.0  # longest source file accepted
+MAX_CLIP_SECONDS = 20.0  # longest piece used after trimming
+MAX_CLIP_SIDE = 4096  # widest or tallest source accepted, in pixels
+MAX_CLIP_START_MS = 300_000
+CLIP_SUFFIXES = (".mp4",)
+SHOT_AREA = (1080, 1180)  # the picture area of a scene, the size a clip is cropped to
+CLIP_TIMEOUT_SECONDS = 120
 
 # Writes the narration to a WAV file. It may return the seconds of each sentence, in order.
 Speak = Callable[[str, Path], list[float] | None]
+# Turns one clip into the bounded format: (source, target, start_ms, fps) -> frames in the target.
+Transcode = Callable[[Path, Path, int, int], int]
 
 
 class BundleError(ValueError):
@@ -54,23 +67,120 @@ def _text(value: Any, name: str) -> str:
     return value
 
 
-def _read(archive: zipfile.ZipFile, name: str) -> bytes:
+def _read(archive: zipfile.ZipFile, name: str, limit: int = MAX_FILE_BYTES) -> bytes:
     try:
         info = archive.getinfo(name)
     except KeyError:
         raise BundleError(f"the bundle has no file {name!r}") from None
-    if info.file_size > MAX_FILE_BYTES:
-        raise BundleError(f"{name!r} is larger than {MAX_FILE_BYTES} bytes")
+    if info.file_size > limit:
+        raise BundleError(f"{name!r} is larger than {limit} bytes")
     return archive.read(info)
 
 
-def unpack(bundle: Path, public: Path) -> dict[str, Any]:
-    """Validate the bundle and extract its images into ``public`` under generated names."""
+def _probe(path: Path) -> dict[str, Any]:
+    """Width, height, and duration of the first video stream, from ffprobe."""
+    ffprobe = shutil.which("ffprobe")
+    if ffprobe is None:
+        raise BundleError("ffprobe is not installed, so clips cannot be checked")
+    try:
+        done = subprocess.run(  # noqa: S603
+            [
+                ffprobe,
+                "-v",
+                "error",
+                "-select_streams",
+                "v:0",
+                "-show_entries",
+                "stream=width,height:format=duration",
+                "-of",
+                "json",
+                str(path),
+            ],
+            capture_output=True,
+            timeout=30,
+            check=False,
+        )
+        found = json.loads(done.stdout or b"{}")
+        stream = found["streams"][0]
+        return {
+            "width": int(stream["width"]),
+            "height": int(stream["height"]),
+            "duration": float(found["format"]["duration"]),
+        }
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError, IndexError):
+        raise BundleError("a clip could not be read as video") from None
+
+
+def normalize_clip(source: Path, target: Path, start_ms: int, fps: int) -> int:
+    """Trim a clip, crop it to the picture area, drop its audio, and re-encode it.
+
+    The result is H.264 without sound at the size of a shot, at most ``MAX_CLIP_SECONDS`` long,
+    so the renderer never decodes an arbitrary file. Returns the frames in the result.
+    """
+    ffmpeg = shutil.which("ffmpeg")
+    if ffmpeg is None:
+        raise BundleError("ffmpeg is not installed, so clips cannot be prepared")
+    found = _probe(source)
+    if max(found["width"], found["height"]) > MAX_CLIP_SIDE:
+        raise BundleError(f"a clip is larger than {MAX_CLIP_SIDE} pixels on a side")
+    if not 0 < found["duration"] <= MAX_CLIP_SOURCE_SECONDS:
+        raise BundleError(f"a clip must last more than 0 and at most {MAX_CLIP_SOURCE_SECONDS}s")
+    if start_ms / 1000 >= found["duration"]:
+        raise BundleError("clip_start_ms is at or after the end of the clip")
+    width, height = SHOT_AREA
+    try:
+        done = subprocess.run(  # noqa: S603
+            [
+                ffmpeg,
+                "-nostdin",
+                "-v",
+                "error",
+                "-threads",
+                "2",
+                "-ss",
+                f"{start_ms / 1000:.3f}",
+                "-i",
+                str(source),
+                "-t",
+                str(MAX_CLIP_SECONDS),
+                "-an",
+                "-vf",
+                f"scale={width}:{height}:force_original_aspect_ratio=increase,"
+                f"crop={width}:{height},fps={fps}",
+                "-c:v",
+                "libx264",
+                "-preset",
+                "veryfast",
+                "-crf",
+                "23",
+                "-pix_fmt",
+                "yuv420p",
+                "-movflags",
+                "+faststart",
+                "-y",
+                str(target),
+            ],
+            capture_output=True,
+            timeout=CLIP_TIMEOUT_SECONDS,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        raise BundleError("a clip could not be prepared") from None
+    if done.returncode != 0 or not target.is_file():
+        raise BundleError("a clip could not be prepared")
+    return int(max(1, round(_probe(target)["duration"] * fps)))
+
+
+def unpack(bundle: Path, public: Path, transcode: Transcode = normalize_clip) -> dict[str, Any]:
+    """Validate the bundle and extract its images into ``public`` under generated names.
+
+    A version 3 clip goes through ``transcode`` into a bounded format first.
+    """
     try:
         with zipfile.ZipFile(bundle) as archive:
             document = json.loads(_read(archive, "bundle.json"))
             version = document.get("schema_version")
-            if version not in (1, 2):
+            if version not in (1, 2, 3):
                 raise BundleError("unsupported bundle schema_version")
             fps, width, height = (document.get(k) for k in ("fps", "width", "height"))
             if fps not in (24, 25, 30) or (width, height) != (1080, 1920):
@@ -85,17 +195,42 @@ def unpack(bundle: Path, public: Path) -> dict[str, Any]:
                 if suffix not in IMAGE_SUFFIXES:
                     raise BundleError(f"unsupported image type: {image!r}")
                 if image not in names:
-                    if len(names) >= (MAX_DISTINCT_IMAGES if version == 2 else 10**9):
+                    if len(names) >= (MAX_DISTINCT_IMAGES if version >= 2 else 10**9):
                         raise BundleError(f"a bundle holds at most {MAX_DISTINCT_IMAGES} images")
                     names[image] = f"image{len(names)}{suffix}"
                     (public / names[image]).write_bytes(_read(archive, image))
                 return names[image]
 
+            clips: dict[tuple[str, int], tuple[str, int]] = {}
+
+            def clip_item(clip: Any, start_ms: int) -> tuple[str, int]:
+                if not isinstance(clip, str) or Path(clip).suffix.lower() not in CLIP_SUFFIXES:
+                    raise BundleError(f"unsupported clip type: {clip!r}")
+                key = (clip, start_ms)
+                if key not in clips:
+                    if len(clips) >= MAX_CLIPS:
+                        raise BundleError(f"a bundle holds at most {MAX_CLIPS} clips")
+                    number = len(clips)
+                    with tempfile.TemporaryDirectory() as scratch:
+                        raw = Path(scratch) / "clip.mp4"
+                        raw.write_bytes(_read(archive, clip, MAX_CLIP_BYTES))
+                        target = public / f"clip{number}.mp4"
+                        clips[key] = (target.name, transcode(raw, target, start_ms, fps))
+                return clips[key]
+
             out = []
             seen_shots: set[str] = set()
             for index, scene in enumerate(scenes):
-                if version == 2:
-                    out.append(_scene_v2(index, scene, image_name, seen_shots))
+                if version >= 2:
+                    out.append(
+                        _scene_v2(
+                            index,
+                            scene,
+                            image_name,
+                            seen_shots,
+                            clip_item if version == 3 else None,
+                        )
+                    )
                     continue
                 images = scene.get("images")
                 if not isinstance(images, list) or not 1 <= len(images) <= MAX_IMAGES:
@@ -112,7 +247,7 @@ def unpack(bundle: Path, public: Path) -> dict[str, Any]:
                 )
     except (zipfile.BadZipFile, json.JSONDecodeError, AttributeError) as exc:
         raise BundleError(f"not a render bundle: {exc}") from None
-    if version == 2 and out[0]["shots"][0]["transition"] != "cut":
+    if version >= 2 and out[0]["shots"][0]["transition"] != "cut":
         raise BundleError("the first shot of a bundle must start with a cut")
     return {
         "title": _text(document.get("title"), "title"),
@@ -124,9 +259,16 @@ def unpack(bundle: Path, public: Path) -> dict[str, Any]:
 
 
 def _scene_v2(
-    index: int, scene: Any, image_name: Callable[[Any], str], seen: set[str]
+    index: int,
+    scene: Any,
+    image_name: Callable[[Any], str],
+    seen: set[str],
+    clip_item: Callable[[Any, int], tuple[str, int]] | None = None,
 ) -> dict[str, Any]:
-    """One version 2 scene: shots bound to the words of the narration."""
+    """One version 2 or 3 scene: shots bound to the words of the narration.
+
+    ``clip_item`` is given for version 3, where a shot may hold a clip instead of an image.
+    """
     narration = _text(scene.get("narration"), "narration")
     shots = scene.get("shots")
     if (
@@ -171,12 +313,29 @@ def _scene_v2(
         if kind is not None and (not isinstance(kind, str) or len(kind) > 64):
             raise BundleError(f"shot {shot_id!r}: kind is text of at most 64 characters")
         item: dict[str, Any] = {
-            "image": image_name(shot.get("image")),
             "words": words,
             "transition": transition["type"],
             "fadeMs": transition["duration_ms"],
             "motion": motion,
         }
+        if "clip" in shot:
+            start_ms = shot.get("clip_start_ms", 0)
+            if (
+                clip_item is None
+                or "image" in shot
+                or not isinstance(start_ms, int)
+                or isinstance(start_ms, bool)
+                or not 0 <= start_ms <= MAX_CLIP_START_MS
+            ):
+                raise BundleError(
+                    f"shot {shot_id!r}: a clip shot has a clip (version 3 only), no image, "
+                    f"and clip_start_ms from 0 to {MAX_CLIP_START_MS}"
+                )
+            item["clip"], item["clipFrames"] = clip_item(shot["clip"], start_ms)
+        else:
+            if "clip_start_ms" in shot:
+                raise BundleError(f"shot {shot_id!r}: clip_start_ms needs a clip")
+            item["image"] = image_name(shot.get("image"))
         if shot.get("screen_text") is not None:
             item["screenText"] = _text(shot["screen_text"], "screen_text")
         out.append(item)
