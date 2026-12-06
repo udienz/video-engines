@@ -20,7 +20,15 @@ The production overlay is configuration-validated by `make compose-config`, but 
 
 Run from the repository root. Replace the example node name, artifact path, ingress address, and image tag with the values chosen for the host.
 
-1. Mount the dedicated disk, then create the directories as the container UID:
+1. Create and edit the production environment:
+
+   ```bash
+   make env-production
+   ```
+
+   Set `VE_HOST_ARTIFACTS_DIR`, `VE_PRODUCTION_NODE_NAME`, `VE_IMAGE_TAG` (the checked-out 12-character commit SHA), `VE_INGRESS_BIND`, `VE_INGRESS_ADDRESS`, and `VE_INTAKE_WORKFLOW_KEY=production`. If a development `.env` exists, back it up and replace it deliberately; `make env-production` does not overwrite it.
+
+2. Mount the dedicated disk, then create the directories as the container UID:
 
    ```bash
    set -a; . ./.env; set +a
@@ -29,14 +37,6 @@ Run from the repository root. Replace the example node name, artifact path, ingr
    ```
 
    Confirm that `findmnt` reports the intended disk, not the OS filesystem.
-
-2. Create and edit the production environment:
-
-   ```bash
-   make env-production
-   ```
-
-   Set `VE_HOST_ARTIFACTS_DIR`, `VE_PRODUCTION_NODE_NAME`, `VE_IMAGE_TAG` (the checked-out 12-character commit SHA), `VE_INGRESS_BIND`, `VE_INGRESS_ADDRESS`, and `VE_INTAKE_WORKFLOW_KEY=production`.
 
 3. Generate strict secrets. The node name passed here must match `VE_PRODUCTION_NODE_NAME` in `.env`:
 
@@ -71,7 +71,7 @@ Run from the repository root. Replace the example node name, artifact path, ingr
    make up-production-media SECRETS_DIR=/etc/video-engines/secrets SECRETS_MODE=
    ```
 
-   `production-master` uses the FFmpeg media worker. Start `make up-production-render` only if using the `production-render` render-bundle workflow.
+   `production-master` uses the FFmpeg media worker. Start `make up-production-render SECRETS_DIR=/etc/video-engines/secrets SECRETS_MODE=` only if using the `production-render` render-bundle workflow.
 
 7. Export the ingress CA, issue the editorial submitter token, and publish the current master workflow:
 
