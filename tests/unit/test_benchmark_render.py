@@ -71,6 +71,7 @@ def test_a_report_must_say_which_kind_of_host_it_ran_on(tmp_path: Path) -> None:
     assert BENCH.main(["--host-class", "local-dev", "--bundle", str(tmp_path / "none.zip")]) == 2
 
 
+@pytest.mark.integration
 @pytest.mark.ffmpeg
 def test_a_stub_run_writes_a_report_that_says_it_measured_the_harness(tmp_path: Path) -> None:
     bundle = tmp_path / "bundle.zip"
