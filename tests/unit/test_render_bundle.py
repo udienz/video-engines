@@ -538,3 +538,24 @@ def test_the_clips_of_one_bundle_share_one_time_budget(
     monkeypatch.setattr(render, "MAX_PREPARE_SECONDS", -1.0)
     with pytest.raises(render.BundleError, match="took over"):
         v3(tmp_path, clip_scene())
+
+
+def test_the_fixture_shared_with_video_editorial_is_a_valid_version_3_bundle(
+    tmp_path: Path,
+) -> None:
+    """The same file, byte for byte, is `tests/fixtures/render-bundle/v3-clip.json` in
+    video-editorial, where the producer test pins its output to this shape."""
+    fixture = Path(__file__).parents[1] / "contract/fixtures/render-bundle/v3-clip.json"
+    document = json.loads(fixture.read_text(encoding="utf-8"))
+    path = tmp_path / "bundle.zip"
+    with zipfile.ZipFile(path, "w") as archive:
+        archive.writestr("bundle.json", json.dumps(document))
+        archive.writestr("assets/pexels-0123456789abcdef.mp4", b"CLIP-data")
+        archive.writestr("assets/AST-1.png", b"\x89PNG")
+    public = tmp_path / "public"
+    public.mkdir()
+    props = render.unpack(path, public, fake_transcode())
+    first, second = props["scenes"][0]["shots"]
+    assert first["clip"] == "clip0.mp4" and "image" not in first
+    assert second["image"] == "image0.png" and "clip" not in second
+    assert render.MAX_CLIPS == 20 and render.MAX_CLIP_BYTES == 40 * 1024 * 1024
