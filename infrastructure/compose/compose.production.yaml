@@ -4,45 +4,45 @@ name: video-engines-prod
 
 services:
   migrate:
-    image: video-engines/api:\${VE_IMAGE_TAG:-dev}
+    image: video-engines/api:${VE_IMAGE_TAG:-dev}
     environment:
       VE_ENVIRONMENT: prod
 
   storage-init:
-    image: video-engines/api:\${VE_IMAGE_TAG:-dev}
+    image: video-engines/api:${VE_IMAGE_TAG:-dev}
     # Initialize once with make storage-init-production; normal startup only checks.
     command: ["python", "-m", "ve_artifacts", "check"]
 
   api:
-    image: video-engines/api:\${VE_IMAGE_TAG:-dev}
+    image: video-engines/api:${VE_IMAGE_TAG:-dev}
     environment:
       VE_ENVIRONMENT: prod
 
   orchestrator:
-    image: video-engines/orchestrator:\${VE_IMAGE_TAG:-dev}
+    image: video-engines/orchestrator:${VE_IMAGE_TAG:-dev}
     environment:
       VE_ENVIRONMENT: prod
 
   footage:
-    image: video-engines/footage:\${VE_IMAGE_TAG:-dev}
+    image: video-engines/footage:${VE_IMAGE_TAG:-dev}
     environment:
       VE_ENVIRONMENT: prod
 
   worker-gateway:
-    image: video-engines/worker-gateway:\${VE_IMAGE_TAG:-dev}
+    image: video-engines/worker-gateway:${VE_IMAGE_TAG:-dev}
     environment:
       VE_ENVIRONMENT: prod
 
   dispatch-agent:
-    image: video-engines/dispatch-agent:\${VE_IMAGE_TAG:-dev}
+    image: video-engines/dispatch-agent:${VE_IMAGE_TAG:-dev}
     environment:
       VE_ENVIRONMENT: prod
-      VE_QUEUE: ve.dispatch.\${VE_PRODUCTION_NODE_NAME:-video-engine-primary}
+      VE_QUEUE: ve.dispatch.${VE_PRODUCTION_NODE_NAME:-video-engine-primary}
 
   # The echo worker is disabled in normal production operation. It can be started temporarily
   # by make smoke-production; it enrolls under the same production node.
   enroll-worker:
-    image: video-engines/worker-gateway:\${VE_IMAGE_TAG:-dev}
+    image: video-engines/worker-gateway:${VE_IMAGE_TAG:-dev}
     profiles: [dev-only]
     environment:
       VE_ENVIRONMENT: prod
@@ -52,7 +52,7 @@ services:
       - ve_worker_gateway.enroll
       - enroll
       - --node
-      - \${VE_PRODUCTION_NODE_NAME:-video-engine-primary}
+      - ${VE_PRODUCTION_NODE_NAME:-video-engine-primary}
       - --name
       - dev-worker
       - --token-file
@@ -61,11 +61,11 @@ services:
       - "10001"
 
   worker-dev:
-    image: video-engines/worker-dev:\${VE_IMAGE_TAG:-dev}
+    image: video-engines/worker-dev:${VE_IMAGE_TAG:-dev}
     profiles: [dev-only]
 
   enroll-media-worker:
-    image: video-engines/worker-gateway:\${VE_IMAGE_TAG:-dev}
+    image: video-engines/worker-gateway:${VE_IMAGE_TAG:-dev}
     environment:
       VE_ENVIRONMENT: prod
     command:
@@ -74,7 +74,7 @@ services:
       - ve_worker_gateway.enroll
       - enroll
       - --node
-      - \${VE_PRODUCTION_NODE_NAME:-video-engine-primary}
+      - ${VE_PRODUCTION_NODE_NAME:-video-engine-primary}
       - --name
       - media-worker
       - --token-file
@@ -83,12 +83,12 @@ services:
       - "10001"
 
   worker-media:
-    image: video-engines/worker-media:\${VE_IMAGE_TAG:-dev}
+    image: video-engines/worker-media:${VE_IMAGE_TAG:-dev}
     environment:
       VE_ENVIRONMENT: prod
 
   enroll-render-worker:
-    image: video-engines/worker-gateway:\${VE_IMAGE_TAG:-dev}
+    image: video-engines/worker-gateway:${VE_IMAGE_TAG:-dev}
     environment:
       VE_ENVIRONMENT: prod
     command:
@@ -97,7 +97,7 @@ services:
       - ve_worker_gateway.enroll
       - enroll
       - --node
-      - \${VE_PRODUCTION_NODE_NAME:-video-engine-primary}
+      - ${VE_PRODUCTION_NODE_NAME:-video-engine-primary}
       - --name
       - render-worker
       - --token-file
@@ -106,7 +106,7 @@ services:
       - "10001"
 
   worker-render:
-    image: video-engines/worker-render:\${VE_IMAGE_TAG:-dev}
+    image: video-engines/worker-render:${VE_IMAGE_TAG:-dev}
     environment:
       VE_ENVIRONMENT: prod
 
@@ -118,17 +118,17 @@ volumes:
     driver_opts:
       type: none
       o: bind
-      device: \${VE_HOST_ARTIFACTS_DIR:?Set VE_HOST_ARTIFACTS_DIR}/staging
+      device: ${VE_HOST_ARTIFACTS_DIR:?Set VE_HOST_ARTIFACTS_DIR}/staging
   dev-artifacts-objects:
     driver: local
     driver_opts:
       type: none
       o: bind
-      device: \${VE_HOST_ARTIFACTS_DIR:?Set VE_HOST_ARTIFACTS_DIR}/objects
+      device: ${VE_HOST_ARTIFACTS_DIR:?Set VE_HOST_ARTIFACTS_DIR}/objects
 
 secrets:
   # Stable compose secret keys are reused; their file contents are for VE_PRODUCTION_NODE_NAME.
   ve_redis_url_dev-node:
-    file: \${VE_DEV_SECRETS_DIR:-../../secrets}/ve_redis_url_\${VE_PRODUCTION_NODE_NAME:-video-engine-primary}
+    file: ${VE_DEV_SECRETS_DIR:-../../secrets}/ve_redis_url_${VE_PRODUCTION_NODE_NAME:-video-engine-primary}
   ve_node_token_dev-node:
-    file: \${VE_DEV_SECRETS_DIR:-../../secrets}/ve_node_token_\${VE_PRODUCTION_NODE_NAME:-video-engine-primary}
+    file: ${VE_DEV_SECRETS_DIR:-../../secrets}/ve_node_token_${VE_PRODUCTION_NODE_NAME:-video-engine-primary}
