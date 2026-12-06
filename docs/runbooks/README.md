@@ -8,6 +8,7 @@ Operational procedures for deployment, health checks, incident response, backup,
 - [Production workflow and intake](production-intake.md): publish the workflow, issue the submitter token, and open intake to the editorial scheduler.
 - [Incident response and recovery](incident-response.md)
 - [Worker onboarding and removal](workers.md)
+- [Remote render worker](remote-render-worker.md): run, measure, and accept a render worker on another host; what only that host can prove.
 - [Backup and restore](../../infrastructure/backup/README.md)
 - [Release checklist](release-checklist.md): evidence, limitations, and resource needs.
 - [Owner Access](owner-access.md): configure the separate authentik clients and verify LAN and Cloudflare Access login.
