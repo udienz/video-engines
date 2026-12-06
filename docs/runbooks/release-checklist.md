@@ -1,6 +1,6 @@
 # Release Checklist
 
-Use it for each release. A box is ticked only with evidence: a CI run, command output, or a dated note about a host. The state of the first MVP release is recorded below; it is **not ready**.
+The step-by-step bring-up and the MVP acceptance checklist are in [MVP Host Bring-up](mvp-host-bringup.md); this page keeps the release evidence. Use it for each release. A box is ticked only with evidence: a CI run, command output, or a dated note about a host. The state of the first MVP release is recorded below; it is **not ready**.
 
 ## Checklist
 
@@ -33,16 +33,16 @@ On commit `4c6966c` of pull request #114, [CI](https://github.com/udienz/video-e
 
 ## Known limitations
 
-- No publishing adapter: a handoff is a record that a person acts on.
+- Publishing: the YouTube adapter and the automatic private upload are built and have never run against YouTube. Instagram and TikTok do not exist.
 - Only the development Compose topology exists. Multi-node operation is untested on separate hosts.
-- Media work is CPU transcode and technical QC. No TTS, render, or editorial QC.
+- Media work: CPU transcode, technical QC, and a render worker (Piper narration, Remotion, optional HyperFrames) that has not been measured on the target host. No editorial QC.
 - Single owner. No roles or delegation.
 - Execution defaults (timeouts, leases, weights) are starting values, not measurements.
 - No rate limit on uploads or intake.
 
 ## Resource needs
 
-Not measured, except that the temporary control plane uses about 235 MB of memory. Size workers after issue #49.
+Not measured on the target host. The temporary control plane uses about 235 MB of memory; a render worker is limited to 1500 MiB by default and needed it for one 1080x1920 scene ([render README](../../workers/render/README.md#resources)). Size workers after issue #49.
 
 ## Rollback
 

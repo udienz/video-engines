@@ -103,4 +103,4 @@ All the defaults are ours and not confirmed by measurement; Milestone 8 sets the
 - All workers share the staging area. A worker could overwrite or remove another attempt's staged file; the hash check then rejects it, so the effect is a failed handoff, not wrong published bytes. Every worker can read every promoted object.
 - A handoff and an intake request copy or hash whole files while the caller waits. Their cost on large files has not been measured.
 - Retention and deletion of promoted artifacts are not implemented.
-- Backup and restore are not implemented (issue #42, postponed).
+- Backup and restore have scripts and a CI test against an NFS mount ([Backup](../../infrastructure/backup/README.md)); they have not run against the owner's off-site destination (issue #42).
