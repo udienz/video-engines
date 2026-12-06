@@ -20,7 +20,7 @@ COMPOSE = docker compose --env-file .env -f infrastructure/compose/compose.dev.y
 COMPOSE_PROD = docker compose --env-file .env -f infrastructure/compose/compose.dev.yaml -f infrastructure/compose/compose.production.yaml $(TELEGRAM) $(OIDC)
 
 .DEFAULT_GOAL := help
-.PHONY: help setup lint format typecheck test test-integration test-integration-ci docs-check check dashboard-setup dashboard-generate-api dashboard-lint dashboard-typecheck dashboard-test dashboard-build dashboard-check db-upgrade db-check db-current db-revision env env-production compose-config compose-production-config secrets up up-media up-render up-production up-production-media up-production-render publish-workflow publish-workflow-production submitter submitter-production restic-password restic-password-production storage-init-production smoke smoke-production probe probe-igpu ingress-ca ingress-ca-production down down-production logs logs-production ps ps-production
+.PHONY: help setup lint format typecheck test test-integration test-integration-ci docs-check check dashboard-setup dashboard-generate-api dashboard-lint dashboard-typecheck dashboard-test dashboard-build dashboard-check db-upgrade db-check db-current db-revision env env-production compose-config compose-production-config secrets up up-media up-render up-production up-production-media up-production-render publish-workflow publish-workflow-production submitter submitter-production restic-password restic-password-production storage-init-production smoke smoke-production probe probe-production probe-igpu ingress-ca ingress-ca-production down down-production logs logs-production ps ps-production
 
 help: ## List commands
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-18s %s\n", $$1, $$2}'
@@ -169,6 +169,10 @@ smoke-production: env-production ## Run an echo smoke task using a temporary dev
 
 probe: env secrets ## Prove what a media worker can do on this host (CPU path; no device)
 	$(COMPOSE) --profile media run --rm media-probe
+
+probe-production: env-production ## Prove the production media worker capability on this host
+	@test -z "$(SECRETS_MODE)" || (echo "Production requires SECRETS_MODE=" && exit 2)
+	$(COMPOSE_PROD) --profile media run --rm media-probe
 
 probe-igpu: env secrets ## Same, with one render node passed in (set VE_RENDER_GID)
 	$(COMPOSE) -f infrastructure/compose/compose.igpu.yaml --profile media run --rm media-probe
