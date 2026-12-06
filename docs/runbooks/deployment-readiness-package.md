@@ -2,7 +2,7 @@
 
 - Last checked: 2026-12-06
 - Intended target: one Video Engines host with a separately mounted durable artifact disk; worker placement may move to another host later.
-- Status: **runbook package assembled; production Compose topology and target-host validation are not complete.** Do not call the system production-ready.
+- Status: **production Compose overlay and runbook package are implemented in this PR; target-host validation is not complete.** Do not call the system production-ready.
 
 This page is the executable-documentation index. Use the linked runbooks as the detailed procedures; do not copy their commands into a second source of truth.
 
@@ -22,28 +22,28 @@ This page is the executable-documentation index. Use the linked runbooks as the 
 
 ## 3. Docker Compose topology
 
-- Current topology: `infrastructure/compose/compose.dev.yaml`. It is the only deployable Compose topology today and is used by CI and the temporary VPS.
-- **Production/homelab Compose topology does not exist yet.** The dev topology binds ports to loopback, labels the node `dev-node`, and uses development secrets/volumes. Do not treat `make up` as a production deployment.
-- The target-host production overlay, stable durable-disk bind mount, and non-development node identity must be implemented and tested before deployment. See [Deployment, Upgrade, and Rollback](deployment.md), storage issue #89, and owner action B2.
+- Development: `infrastructure/compose/compose.dev.yaml`; CI and the temporary VPS use this topology.
+- Production: `infrastructure/compose/compose.dev.yaml` plus `infrastructure/compose/compose.production.yaml`. The overlay sets `VE_ENVIRONMENT=prod`, uses `VE_PRODUCTION_NODE_NAME`, disables the echo worker by default, and binds artifact `staging/` and `objects/` to `VE_HOST_ARTIFACTS_DIR` on a dedicated host disk.
+- `make compose-config` validates both configurations. Production has not yet been booted on the target host; the real disk mount, secret permissions, worker health, and rollback still require host validation. Do not treat `make up` as a production deployment. See [Deployment, Upgrade, and Rollback](deployment.md), storage issue #89, and owner action B2.
 
 ## 4. Database and Redis initialization
 
 - Compose starts PostgreSQL and Redis with file-mounted secrets and health checks.
 - The one-shot `migrate` service applies database migrations before API/Orchestrator services become ready.
 - Redis uses an ACL file; no application password is stored in Compose environment variables.
-- Use `make db-check`, `make db-current`, and `make smoke` after initialization. Production initialization remains blocked by the missing production Compose topology.
+- Use `make db-check`, `make db-current`, and `make smoke-production SECRETS_MODE=` after initialization. The production Compose overlay runs `migrate` before services become ready.
 
 ## 5. Storage configuration
 
-- The current implementation is the filesystem adapter. It can use a local directory or mounted disk through `VE_STORAGE_DIR`; no S3/RustFS service is required for the initial MVP under the pending storage proposal (owner action B2).
-- [Artifact Storage](../architecture/artifact-storage.md) and the proposed [Storage Evolution and Retention](../decisions/mvp-storage-evolution-and-retention.md) describe dedicated disk now and RustFS later. The proposal is not owner-confirmed (B2).
-- The host bind mount is not wired into a production Compose file yet. Do not set a guessed host path or silently fall back to the OS disk.
+- The current implementation is the filesystem adapter. `VE_STORAGE_DIR` remains the container path; the production overlay binds `VE_HOST_ARTIFACTS_DIR/staging` and `VE_HOST_ARTIFACTS_DIR/objects` from the host.
+- [Artifact Storage](../architecture/artifact-storage.md) and [Storage Evolution and Retention](../decisions/mvp-storage-evolution-and-retention.md) describe dedicated disk now and RustFS later. Owner acceptance of B2 and the actual host mount remain pending.
+- Initialize the markers once with `make storage-init-production` only after `findmnt -T VE_HOST_ARTIFACTS_DIR` proves the dedicated disk is mounted. Normal startup runs `ve_artifacts check` and fails closed if markers are absent.
 - RustFS/S3 adapter is not implemented. Keep artifact IDs and task/editorial contracts provider-neutral.
 
 ## 6. Environment variables and secrets
 
-- Start from `config/.env.example`; the actual `.env` is untracked.
-- Use `make secrets` for generated internal secret files. Real-host secrets use `sudo make secrets SECRETS_DIR=/etc/video-engines/secrets SECRETS_MODE= SECRETS_ARGS=--external`.
+- For development start from `config/.env.example`; for a real host use `make env-production` and `config/.env.production.example`. The actual `.env` is untracked.
+- Use `make secrets` for generated internal secret files. Real-host secrets use `sudo make secrets NODE_NAMES=video-engine-primary SECRETS_DIR=/etc/video-engines/secrets SECRETS_MODE= SECRETS_ARGS=--external`.
 - [Secret Handling](../decisions/mvp-secret-handling.md) defines file mounts and least privilege.
 - Do not commit tokens, provider keys, database passwords, OIDC secrets, or backup passwords.
 
@@ -62,11 +62,11 @@ This page is the executable-documentation index. Use the linked runbooks as the 
 
 ## 9. Engine deployment
 
-- Dev topology: `make up`, `make smoke`; `make up-media` starts the FFmpeg worker; `make up-render` starts the Remotion render worker.
-- Workflow definitions: `production-master` transcodes a master MP4 and runs QC; `production-render` renders a bundle and runs QC.
-- Publish `production-master` for the current editorial `send_handoff.py --master` path. Publish `production-render` only for a render-bundle handoff.
+- Development: `make up`, `make smoke`, `make up-media`, and `make up-render`.
+- Production: `make up-production`, `make smoke-production`, `make up-production-media`, and optionally `make up-production-render`; use `SECRETS_MODE=` and the production secrets directory.
+- Workflow definitions: `production-master` transcodes a master MP4 and runs QC; `production-render` renders a bundle and runs QC. Publish `production-master` for the current editorial `send_handoff.py --master` path; publish `production-render` only for render-bundle handoffs.
 - [Production Intake](production-intake.md) documents the canonical sender and owner API path.
-- Production Compose and host deployment remain blocked (#157, #163).
+- The overlay is config-validated but still awaits target-host deployment, resource measurement, and real E2E (#157, #163).
 
 ## 10. Editorial configuration and handoff
 
@@ -78,7 +78,7 @@ This page is the executable-documentation index. Use the linked runbooks as the 
 ## 11. Health checks and smoke tests
 
 - Compose health checks use `/readyz`; API/owner routes and service readiness are described in [Deployment](deployment.md).
-- Run `make compose-config`, `make smoke`, and the media/render worker health checks.
+- Run `make compose-config` (validates dev and production overlays), `make smoke-production SECRETS_MODE=`, and the media/render worker health checks. This is still not a production E2E until run on the real host.
 - For intake, use `GET /v1/intake/{package_id}/{revision}`; for owner diagnostics, use the Owner API.
 - A passing development smoke test is not a production E2E.
 
@@ -103,7 +103,7 @@ This page is the executable-documentation index. Use the linked runbooks as the 
 ## 15. MVP acceptance
 
 The MVP is not accepted until the following are proven on the real target host:
-- [ ] Production Compose topology with durable storage mount and production node identity.
+- [ ] Boot the production Compose overlay on the target host with the dedicated storage mount and production node identity.
 - [ ] Database migration, Redis health, and service readiness.
 - [ ] One real editorial master handoff reaches intake and `production-master`.
 - [ ] FFmpeg transcode, media QC, approval, and private YouTube upload with provenance credits.
