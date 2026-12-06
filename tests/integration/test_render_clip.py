@@ -84,3 +84,35 @@ def test_a_start_after_the_end_and_a_file_that_is_not_video_are_refused(tmp_path
     junk.write_bytes(b"not a video at all")
     with pytest.raises(render.BundleError, match="read as video"):
         render.normalize_clip(junk, tmp_path / "out2.mp4", 0, 25)
+
+
+def test_a_playlist_a_second_video_stream_and_an_unlisted_codec_are_refused(
+    tmp_path: Path,
+) -> None:
+    playlist = tmp_path / "list.mp4"
+    playlist.write_text("ffconcat version 1.0\nfile /etc/hostname\n")
+    with pytest.raises(render.BundleError, match="read as video"):
+        render.normalize_clip(playlist, tmp_path / "a.mp4", 0, 25)
+    one = make(tmp_path / "one.mp4", seconds=1.0, audio=False)
+    two = tmp_path / "two.mp4"
+    subprocess.run(
+        [
+            "ffmpeg",
+            *["-nostdin", "-v", "error", "-i", str(one), "-i", str(one)],
+            *["-map", "0:v", "-map", "1:v", "-c", "copy", "-y", str(two)],
+        ],
+        check=True,
+    )
+    with pytest.raises(render.BundleError, match="one video stream"):
+        render.normalize_clip(two, tmp_path / "b.mp4", 0, 25)
+    old = tmp_path / "old.mp4"
+    subprocess.run(
+        [
+            "ffmpeg",
+            *["-nostdin", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=320x240:rate=25"],
+            *["-t", "1", "-c:v", "mpeg4", "-y", str(old)],
+        ],
+        check=True,
+    )
+    with pytest.raises(render.BundleError, match="codec"):
+        render.normalize_clip(old, tmp_path / "c.mp4", 0, 25)

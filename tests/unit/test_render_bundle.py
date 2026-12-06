@@ -508,3 +508,33 @@ def test_a_version_3_bundle_may_still_hold_only_stills(tmp_path: Path) -> None:
     props = v3(tmp_path, scene_v2())
     assert [s["image"] for s in props["scenes"][0]["shots"]] == ["image0.svg", "image0.svg"]
     assert not list((tmp_path / "public").glob("clip*"))
+
+
+def test_check_runs_before_every_clip_and_a_cancel_stops_the_bundle(tmp_path: Path) -> None:
+    seen: list[str] = []
+
+    def cancel() -> None:
+        seen.append("check")
+        if len(seen) == 2:
+            raise RuntimeError("cancelled")
+
+    public = tmp_path / "public"
+    public.mkdir()
+    path = bundle(
+        tmp_path,
+        schema_version=3,
+        scenes=[clip_scene(), clip_scene("x", clip_start_ms=500)],
+    )
+    with zipfile.ZipFile(path, "a") as archive:
+        archive.writestr("clips/a.mp4", b"CLIP-data")
+    with pytest.raises(RuntimeError, match="cancelled"):
+        render.unpack(path, public, fake_transcode(), cancel)
+    assert seen == ["check", "check"]
+
+
+def test_the_clips_of_one_bundle_share_one_time_budget(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(render, "MAX_PREPARE_SECONDS", -1.0)
+    with pytest.raises(render.BundleError, match="took over"):
+        v3(tmp_path, clip_scene())

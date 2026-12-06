@@ -102,11 +102,12 @@ The clips are files in the same zip, so the bundle stays one asset and one workf
 | Limit | Value (starting values, not measured) |
 |---|---|
 | Clip file in the zip | 40 MiB |
-| Clips per bundle (distinct file and start) | 40 |
-| Source clip | at most 4096 pixels on a side, at most 300 s, and `clip_start_ms` inside it |
+| Clips per bundle (distinct file and start) | 20 |
+| Time to prepare all clips of a bundle | 600 s, checked before each clip; a cancelled task stops there |
+| Source clip | one video stream in H.264, HEVC, VP9, or AV1; at most 4096 pixels on a side, at most 300 s, and `clip_start_ms` inside it |
 | Piece used after trimming | 20 s |
 
-Anything above a limit, an unreadable file, or FFmpeg missing refuses the bundle as `render.bundle_invalid` (no new reason code). Evidence so far: a 1.2 s clip of 1280x720 became 1080x1180 H.264 without audio, played in a Remotion render at 1080x1920, moved while the clip lasted and held its last frame afterwards (PSNR 20 dB against 72 dB between frames, 2026-12-06). Still open: a real stock clip, memory and time with many clips, the target host, the HyperFrames renderer, how the footage service fetches clips, and credits for clips.
+A clip is untrusted, so FFmpeg and ffprobe read it as an MP4 file only (`-f mov` with a format and protocol whitelist, local files only), and only its first video stream is used (`-map 0:v:0`, no data or subtitle streams); a playlist or a network address in a file is not followed. Anything above a limit, an unreadable file, a second video stream, a codec outside the list, or FFmpeg missing refuses the bundle as `render.bundle_invalid` (no new reason code). Evidence so far: a 1.2 s clip of 1280x720 became 1080x1180 H.264 without audio, played in a Remotion render at 1080x1920, moved while the clip lasted and held its last frame afterwards (PSNR 20 dB against 72 dB between frames, 2026-12-06). Still open: a real stock clip, memory and time with many clips, the target host, the HyperFrames renderer, how the footage service fetches clips, and credits for clips.
 
 ### Compatibility
 

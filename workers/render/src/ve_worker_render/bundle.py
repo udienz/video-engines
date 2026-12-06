@@ -17,6 +17,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import wave
 import zipfile
 from collections.abc import Callable
@@ -41,7 +42,19 @@ MAX_TEXT = 1000
 LEAD_SECONDS, TAIL_SECONDS = 0.25, 0.35
 IMAGE_SUFFIXES = (".svg", ".png", ".jpg")
 # Version 3: stock video clips as shots. Bounds are starting values, not measured on the target.
-MAX_CLIPS = 40
+MAX_CLIPS = 20
+MAX_PREPARE_SECONDS = 600.0  # wall time for preparing all clips of one bundle
+CLIP_CODECS = ("h264", "hevc", "vp9", "av1")
+# A clip is untrusted: read it as an MP4 file only, from a local file only, so it cannot name a
+# playlist, a network address, or another file for FFmpeg to open.
+INPUT_GUARD = [
+    "-f",
+    "mov",
+    "-format_whitelist",
+    "mov,mp4,m4a,3gp,3g2,mj2",
+    "-protocol_whitelist",
+    "file",
+]
 MAX_CLIP_BYTES = 40 * 1024 * 1024
 MAX_CLIP_SOURCE_SECONDS = 300.0  # longest source file accepted
 MAX_CLIP_SECONDS = 20.0  # longest piece used after trimming
@@ -89,11 +102,12 @@ def _probe(path: Path) -> dict[str, Any]:
                 "-v",
                 "error",
                 "-select_streams",
-                "v:0",
+                "v",
                 "-show_entries",
-                "stream=width,height:format=duration",
+                "stream=width,height,codec_name,duration:format=duration",
                 "-of",
                 "json",
+                *INPUT_GUARD,
                 str(path),
             ],
             capture_output=True,
@@ -101,14 +115,23 @@ def _probe(path: Path) -> dict[str, Any]:
             check=False,
         )
         found = json.loads(done.stdout or b"{}")
-        stream = found["streams"][0]
-        return {
+        (stream,) = found["streams"]  # exactly one video stream, so what we check is what we use
+        duration = float(found["format"]["duration"])
+        if stream.get("duration") not in (None, "N/A"):
+            duration = max(duration, float(stream["duration"]))
+        probed = {
             "width": int(stream["width"]),
             "height": int(stream["height"]),
-            "duration": float(found["format"]["duration"]),
+            "duration": duration,
+            "codec": stream.get("codec_name"),
         }
-    except (OSError, subprocess.SubprocessError, ValueError, KeyError, IndexError):
-        raise BundleError("a clip could not be read as video") from None
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError):
+        raise BundleError(
+            "a clip could not be read as video (one video stream is required)"
+        ) from None
+    if probed["codec"] not in CLIP_CODECS:
+        raise BundleError("a clip uses a video codec the renderer does not accept")
+    return probed
 
 
 def normalize_clip(source: Path, target: Path, start_ms: int, fps: int) -> int:
@@ -139,8 +162,13 @@ def normalize_clip(source: Path, target: Path, start_ms: int, fps: int) -> int:
                 "2",
                 "-ss",
                 f"{start_ms / 1000:.3f}",
+                *INPUT_GUARD,
                 "-i",
                 str(source),
+                "-map",
+                "0:v:0",
+                "-dn",
+                "-sn",
                 "-t",
                 str(MAX_CLIP_SECONDS),
                 "-an",
@@ -171,11 +199,18 @@ def normalize_clip(source: Path, target: Path, start_ms: int, fps: int) -> int:
     return int(max(1, round(_probe(target)["duration"] * fps)))
 
 
-def unpack(bundle: Path, public: Path, transcode: Transcode = normalize_clip) -> dict[str, Any]:
+def unpack(
+    bundle: Path,
+    public: Path,
+    transcode: Transcode = normalize_clip,
+    check: Callable[[], None] = lambda: None,
+) -> dict[str, Any]:
     """Validate the bundle and extract its images into ``public`` under generated names.
 
-    A version 3 clip goes through ``transcode`` into a bounded format first.
+    A version 3 clip goes through ``transcode`` into a bounded format first. ``check`` runs
+    before each clip, so a cancelled task stops there, and all clips share one time budget.
     """
+    started = time.monotonic()
     try:
         with zipfile.ZipFile(bundle) as archive:
             document = json.loads(_read(archive, "bundle.json"))
@@ -210,6 +245,9 @@ def unpack(bundle: Path, public: Path, transcode: Transcode = normalize_clip) ->
                 if key not in clips:
                     if len(clips) >= MAX_CLIPS:
                         raise BundleError(f"a bundle holds at most {MAX_CLIPS} clips")
+                    if time.monotonic() - started > MAX_PREPARE_SECONDS:
+                        raise BundleError(f"preparing the clips took over {MAX_PREPARE_SECONDS}s")
+                    check()
                     number = len(clips)
                     with tempfile.TemporaryDirectory() as scratch:
                         raw = Path(scratch) / "clip.mp4"
