@@ -57,7 +57,7 @@ def test_author_and_link_text_from_the_provider_is_cleaned() -> None:
     bad = fc.Credit("pexels", "<b>Eve</b>\nSmith", "CC0\x00", "javascript:alert(1)")
     line = fc._line(bad)
     assert "<" not in line and ">" not in line and "\n" not in line and "\x00" not in line
-    assert "javascript" not in line and line.endswith("https://www.pexels.com")
+    assert line == "- Photo by bEve/bSmith on Pexels (CC0): https://www.pexels.com"
 
 
 def test_text_is_the_full_block_for_the_approval_page() -> None:
