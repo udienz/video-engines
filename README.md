@@ -17,6 +17,7 @@ Jika baru mengenal proyek ini, ikuti urutan berikut:
 4. [Alur kerja produksi](docs/workflow.md): perjalanan satu permintaan produksi dari intake sampai publikasi.
 5. [Input dan output](docs/inputs-and-outputs.md): data yang diterima, hasil setiap tahap, dan batas tanggung jawab.
 6. [Arsitektur](docs/architecture.md): Control Plane, Execution Plane, penyimpanan, antrean, dan keamanan.
+7. [Deployment Readiness Package](docs/runbooks/deployment-readiness-package.md): prasyarat host, Compose, secrets, storage, backup/restore, rollback, dan checklist MVP.
 
 ## Tanggung jawab platform
 
