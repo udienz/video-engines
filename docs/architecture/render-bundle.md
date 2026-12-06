@@ -91,7 +91,7 @@ Video clips and animated scenes do not fit this bundle: files are capped at 8 Mi
 - The worker accepts versions 1 and 2 and selects by `schema_version`. Any other value is refused as `render.bundle_invalid`. A worker that predates version 2 refuses a version 2 bundle the same way; no new reason code is added, because an old worker cannot emit one.
 - The workflow input must say which bundle versions it accepts. How this fits the `contract_version` mechanism of [workflow instance asset inputs](workflow-instance-assets.md) is checked at implementation.
 - The producer (`scripts/build_bundle.py` in `udienz/video-editorial`) writes version 2 only when a package has a visual plan made of stills. Every other package keeps producing the same version 1 bytes. Both repositories change together.
-- Engines does not plan shots or plan animation. Those stay in `video-editorial` ([boundary](editorial-integration-boundary.md)); the engine keeps validation, storage, timeline execution, sync, rendering, and output QC. Footage search is proposed to move to the engine, by rules the handoff declares: see [MVP Footage Resolution](../decisions/mvp-footage-resolution.md) (proposed, not implemented).
+- Engines does not plan shots or plan animation. Those stay in `video-editorial` ([boundary](editorial-integration-boundary.md)); the engine keeps validation, storage, timeline execution, sync, rendering, and output QC. Footage search moves to the engine, by rules the handoff declares: see [MVP Footage Resolution](../decisions/mvp-footage-resolution.md) (accepted, not implemented).
 
 ### Choices we confirmed (2026-12-05)
 

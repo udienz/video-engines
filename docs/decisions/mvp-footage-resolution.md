@@ -1,6 +1,6 @@
 # MVP Footage Resolution
 
-- Status: Proposed. The direction, the two phases, and the rules below marked "we decided" are confirmed; the items in [Not confirmed yet](#not-confirmed-yet) are defaults
+- Status: Accepted
 - Decision date: 2026-12-06
 - Scope: Who finds, picks, and downloads stock photos and video clips for a production handoff, and where the provider API keys live
 - Issues: decided in #183; implemented in #184 (photos) and #185 (video clips)
@@ -42,7 +42,7 @@ One more consequence for [Editorial Intake](mvp-editorial-intake.md): "every req
 - **The shot contract distinguishes `photo` and `video` from the start**, so phase 2 does not force a second contract change. In phase 1 an unresolved `video` shot is refused with `footage.video_unsupported` and the workflow goes on HOLD.
 - **A choice is stored, not repeated.** Every resolved asset is stored as an artifact with provenance: provider, source URL, author, license, and `sha256`. A re-render uses the stored assets and does not search again, so search results changing over time cannot change a video.
 - **Failure means HOLD.** No result, a missing key, a rate limit, or a provider error puts the workflow on HOLD with a notification (see [HOLD notifications](mvp-hold-notifications.md)). The engine never substitutes another image silently. Codes: `footage.credential_missing`, `footage.rate_limited`, `footage.no_result`, `footage.provider_error`, `footage.video_unsupported`.
-- **Credits are shown at approval.** The owner first sees the images at QC and approval, after render, so the approval page lists provider, author, and license of every resolved asset.
+- **Credits are shown at approval and published.** The owner first sees the images at QC and approval, after render, so the approval page lists provider, author, and license of every resolved asset. The same credits go into the YouTube description.
 - **Keys stay out of everything.** Never in logs, errors, audit events, artifacts, or responses. Pixabay takes its key in the URL, so a URL is redacted before it is logged or stored.
 
 ### Limits that come from the bundle and the providers
@@ -57,11 +57,11 @@ One more consequence for [Editorial Intake](mvp-editorial-intake.md): "every req
 - **Keeping the keys in editorial's environment.** Against our wish to manage secrets in the dashboard.
 - **The render worker resolving inline.** The worker would need network access and the keys, which breaks the rule that a worker never sees a credential and that the bundle is data with no network route.
 
-## Not confirmed yet
+## Choices we confirmed (2026-12-06)
 
-These are defaults, to be settled when #184 is built.
+These are settled. Details that depend on the code are fixed when #184 is built.
 
-| Choice | Default |
+| Choice | Decision |
 |---|---|
 | Where the step runs | In the control plane, like [publishing](../../services/orchestrator/src/ve_orchestrator/publishing.py), which already holds the only copy of a platform credential outside the vault. The step is placed between intake and `render` |
 | How an unresolved bundle is carried | An unresolved bundle is its own `schema_version` that only the resolver reads; its output is a normal version 2 bundle, registered as a new artifact. A render worker that receives an unresolved bundle refuses it as `render.bundle_invalid`, so a skipped step fails fast |
@@ -69,12 +69,13 @@ These are defaults, to be settled when #184 is built.
 | Where the 24-hour cache lives | A PostgreSQL table with an expiry time |
 | Provider order and ties | The handoff names the order; a tie goes to the first result in provider order, so the choice is repeatable |
 | Reuse limit | One asset in at most 2 shots, the same limit editorial applies |
-| Credits in the published description | Not decided. The approval page lists them; whether they also go into the YouTube description needs a look at the attribution terms of each provider |
+| Credits | Listed on the approval page and written into the YouTube description. The engine builds the credit block from the stored provenance and adds it to the description it publishes; wording follows each provider's attribution terms (a visible link to Pexels and the photographer for Pexels, the source for Pixabay) |
 
 ## Consequences
 
 - video-engines changes: credentials in the dashboard, a new step and artifact types, a bundle contract extension, error codes, and the approval page. The render worker does not change.
 - video-editorial changes (#60): it writes unresolved shots and their rules, the bundle gate allows them, and the Pexels and Pixabay key variables go away. The providers that need no key (Openverse, Wikimedia Commons, NASA) stay in editorial.
+- The published description gains a credit block, so the publish metadata code ([`publish_metadata`](../../services/orchestrator/src/ve_orchestrator/publish_metadata.py)) and its length limits change too.
 - Pexels is not usable until it issues a key again; Pixabay can be tested first.
 - The engine host needs outbound access to the provider hosts. This is checked on the target node when #184 is built.
 - Phase 2 needs its own decision on how clips travel ([Render Bundle](../architecture/render-bundle.md#not-in-this-version-clips-and-animation)).
