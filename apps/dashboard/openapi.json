@@ -1174,6 +1174,100 @@
         "title": "InstanceSummary",
         "type": "object"
       },
+      "IntakeStatus": {
+        "description": "The ``GET /v1/intake/{package_id}/{revision}`` reply.",
+        "properties": {
+          "accepted_at": {
+            "format": "date-time",
+            "title": "Accepted At",
+            "type": "string"
+          },
+          "completed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "package_id": {
+            "title": "Package Id",
+            "type": "string"
+          },
+          "package_revision": {
+            "title": "Package Revision",
+            "type": "string"
+          },
+          "reason_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason Code"
+          },
+          "stage": {
+            "anyOf": [
+              {
+                "enum": [
+                  "rendering",
+                  "checking"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stage"
+          },
+          "status": {
+            "enum": [
+              "accepted",
+              "in_progress",
+              "awaiting_approval",
+              "hold",
+              "done",
+              "failed",
+              "cancelled"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "workflow_instance_id": {
+            "format": "uuid",
+            "title": "Workflow Instance Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "package_id",
+          "package_revision",
+          "status",
+          "message",
+          "workflow_instance_id",
+          "accepted_at",
+          "updated_at"
+        ],
+        "title": "IntakeStatus",
+        "type": "object"
+      },
       "ManagedSetting": {
         "properties": {
           "description": {
@@ -2939,6 +3033,75 @@
         "summary": "Submit Package"
       }
     },
+    "/v1/intake/{package_id}/{revision}": {
+      "get": {
+        "description": "Where a package this credential sent stands. Another package looks like a missing one.",
+        "operationId": "package_status_v1_intake__package_id___revision__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "package_id",
+            "required": true,
+            "schema": {
+              "maxLength": 200,
+              "minLength": 1,
+              "title": "Package Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "revision",
+            "required": true,
+            "schema": {
+              "maxLength": 200,
+              "minLength": 1,
+              "title": "Revision",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntakeStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Package Status"
+      }
+    },
     "/v1/owner/approvals": {
       "post": {
         "operationId": "create_approval_v1_owner_approvals_post",
@@ -4366,6 +4529,23 @@
               "default": false,
               "title": "Active",
               "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "package_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Package Id"
             }
           },
           {

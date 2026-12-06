@@ -139,6 +139,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/intake/{package_id}/{revision}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Package Status
+         * @description Where a package this credential sent stands. Another package looks like a missing one.
+         */
+        get: operations["package_status_v1_intake__package_id___revision__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/owner/approvals": {
         parameters: {
             query?: never;
@@ -1183,6 +1203,44 @@ export interface components {
             /** Workflow Name */
             workflow_name: string;
         };
+        /**
+         * IntakeStatus
+         * @description The ``GET /v1/intake/{package_id}/{revision}`` reply.
+         */
+        IntakeStatus: {
+            /**
+             * Accepted At
+             * Format: date-time
+             */
+            accepted_at: string;
+            /** Completed At */
+            completed_at?: string | null;
+            /** Message */
+            message: string;
+            /** Package Id */
+            package_id: string;
+            /** Package Revision */
+            package_revision: string;
+            /** Reason Code */
+            reason_code?: string | null;
+            /** Stage */
+            stage?: ("rendering" | "checking") | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "accepted" | "in_progress" | "awaiting_approval" | "hold" | "done" | "failed" | "cancelled";
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /**
+             * Workflow Instance Id
+             * Format: uuid
+             */
+            workflow_instance_id: string;
+        };
         /** ManagedSetting */
         ManagedSetting: {
             /** Description */
@@ -1865,6 +1923,40 @@ export interface operations {
             };
         };
     };
+    package_status_v1_intake__package_id___revision__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                package_id: string;
+                revision: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntakeStatus"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     create_approval_v1_owner_approvals_post: {
         parameters: {
             query?: never;
@@ -2399,6 +2491,7 @@ export interface operations {
             query?: {
                 state?: ("PENDING" | "RUNNING" | "BLOCKED" | "CANCEL_REQUESTED" | "SUCCEEDED" | "FAILED" | "CANCELLED") | null;
                 active?: boolean;
+                package_id?: string | null;
                 limit?: number;
                 before?: string | null;
             };

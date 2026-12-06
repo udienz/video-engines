@@ -23,7 +23,7 @@ Paths are as the API serves them; the ingress adds the `/api` prefix. Every rout
 | `POST /v1/owner/publications/{id}/thumbnail/retry` | Try a failed thumbnail of a published video again, without uploading it twice. Needs a reason |
 | `GET /v1/owner/vault` | Whether the encryption key is installed. Without it, credentials are refused (`credential.vault_unavailable`) |
 | `GET /v1/owner/managed-settings`, `PUT /v1/owner/managed-settings/{key}` | Settings edited in the dashboard (intake, notifications, the `VE_EXEC_*` values, and the time limit of each task class), in groups, with their stored, environment, and effective values. A `null` value clears the stored one. The execution model's own bounds apply (`setting.invalid`) |
-| `GET /v1/owner/instances`, `GET /v1/owner/instances/{id}` | Productions with title, output size, and current task (`active=true` keeps what is unfinished or awaits a decision); their task graph |
+| `GET /v1/owner/instances`, `GET /v1/owner/instances/{id}` | Productions with title, output size, and current task (`active=true` keeps what is unfinished or awaits a decision; `package_id=` keeps one package's productions); their task graph |
 | `GET /v1/owner/tasks`, `GET /v1/owner/tasks/{id}` | Tasks (for example `state=HOLD`), attempts, inputs, outputs |
 | `POST /v1/owner/tasks/{id}/retry`, `.../cancel`, `POST /v1/owner/instances/{id}/cancel` | [Task execution](task-execution.md) controls. A retry needs a reason |
 | `GET /v1/owner/workers`, `GET /v1/owner/artifacts` | Workers with online state, heartbeat times, and fresh CPU and memory telemetry; artifact records |

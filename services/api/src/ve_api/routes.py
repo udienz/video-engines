@@ -15,7 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
-from ve_api import intake
+from ve_api import intake, intake_status
 from ve_api.auth import CurrentSubmitter
 from ve_api.config import ApiSettings
 from ve_api.owner_auth import CurrentOwner
@@ -405,3 +405,19 @@ async def submit_package(request: Request, who: CurrentSubmitter) -> JSONRespons
         status_code=outcome.http_status,
         content=outcome.result.model_dump(mode="json", exclude_none=True),
     )
+
+
+@router.get("/intake/{package_id}/{revision}")
+async def package_status(
+    request: Request,
+    who: CurrentSubmitter,
+    package_id: Annotated[str, Path(min_length=1, max_length=200)],
+    revision: Annotated[str, Path(min_length=1, max_length=200)],
+) -> intake_status.IntakeStatus:
+    """Where a package this credential sent stands. Another package looks like a missing one."""
+
+    def read() -> intake_status.IntakeStatus:
+        with request.app.state.engine.connect() as conn:
+            return intake_status.read(conn, package_id, revision, who.credential_id)
+
+    return await asyncio.to_thread(read)
