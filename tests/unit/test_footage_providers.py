@@ -17,6 +17,7 @@ import pytest
 from ve_orchestrator import footage
 from ve_orchestrator.footage_providers import (
     MAX_IMAGE_BYTES,
+    MAX_VIDEO_BYTES,
     Hit,
     Pexels,
     Pixabay,
@@ -24,6 +25,7 @@ from ve_orchestrator.footage_providers import (
     RateLimiter,
     download,
     inspect_image,
+    inspect_video,
 )
 
 KEY = "SECRET-KEY-VALUE"
@@ -40,6 +42,19 @@ def png(width: int = 3, height: int = 2) -> bytes:
 
     header = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
     return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IEND", b"")
+
+
+def mp4(width: int = 1920, height: int = 1080, seconds: float = 10.0) -> bytes:
+    """The boxes of an MP4 that inspect_video reads, with no media inside."""
+
+    def box(kind: bytes, body: bytes) -> bytes:
+        return struct.pack(">I", 8 + len(body)) + kind + body
+
+    mvhd = struct.pack(">BxxxIIII", 0, 0, 0, 1000, round(seconds * 1000)).ljust(100, b"\x00")
+    tkhd = (b"\x00" * 76 + struct.pack(">II", width << 16, height << 16)).ljust(84, b"\x00")
+    return box(b"ftyp", b"isom\x00\x00\x02\x00") + box(
+        b"moov", box(b"mvhd", mvhd) + box(b"trak", box(b"tkhd", tkhd))
+    )
 
 
 def jpeg(width: int = 640, height: int = 480) -> bytes:
@@ -284,3 +299,158 @@ def test_a_request_with_a_repeated_item_id_is_refused() -> None:
     document["items"] = [item]
     _, digest = footage.parse(document)
     assert len(digest) == 64
+
+
+def test_inspect_video_reads_size_and_length_from_the_boxes() -> None:
+    clip = inspect_video(mp4(1920, 1080, 12.5))
+    assert (clip.width, clip.height, clip.duration) == (1920, 1080, 12.5)  # type: ignore[union-attr]
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        b"",
+        png(3, 2),
+        mp4(0, 1080),
+        mp4(1920, 1080, 0),
+        mp4()[:30],
+        b"\x00\x00\x00\x10ftypisom" + b"\x00" * 40,
+    ],
+    ids=["empty", "png", "zero-width", "zero-length", "cut-short", "no-moov"],
+)
+def test_inspect_video_refuses_what_is_not_a_playable_mp4(data: bytes) -> None:
+    assert inspect_video(data) is None
+
+
+def test_pexels_video_search_uses_the_video_endpoint_and_keeps_the_mp4_renditions() -> None:
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(
+            200,
+            json={
+                "videos": [
+                    {
+                        "id": 9,
+                        "url": "https://www.pexels.com/video/v-9/",
+                        "duration": 14,
+                        "user": {"name": "Ana"},
+                        "video_files": [
+                            {
+                                "link": "https://videos.pexels.com/a-sd.mp4",
+                                "file_type": "video/mp4",
+                                "width": 640,
+                                "height": 360,
+                            },
+                            {
+                                "link": "https://videos.pexels.com/a-hd.mp4",
+                                "file_type": "video/mp4",
+                                "width": 1920,
+                                "height": 1080,
+                            },
+                            {
+                                "link": "https://videos.pexels.com/a.webm",
+                                "file_type": "video/webm",
+                                "width": 1920,
+                                "height": 1080,
+                            },
+                        ],
+                    }
+                ]
+            },
+        )
+
+    provider = Pexels(client(handler), RateLimiter(10, 3600))
+    found = provider.hits(provider.fetch(KEY, "sea", "landscape", "video"), "video")
+    assert seen[0].url.path == "/videos/search"
+    assert [(h.media_type, h.duration, h.author) for h in found] == [("video", 14.0, "Ana")]
+    # The one nearest 1080 on its short side first, the smaller one after it, no webm.
+    assert found[0].download_urls == (
+        "https://videos.pexels.com/a-hd.mp4",
+        "https://videos.pexels.com/a-sd.mp4",
+    )
+
+
+def test_pixabay_video_search_uses_the_video_endpoint_and_skips_a_rendition_too_large() -> None:
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(
+            200,
+            json={
+                "hits": [
+                    {
+                        "id": 5,
+                        "pageURL": "https://pixabay.com/videos/v-5/",
+                        "user": "Bo",
+                        "duration": 8,
+                        "videos": {
+                            "large": {
+                                "url": "https://cdn.pixabay.com/v/large.mp4",
+                                "width": 1920,
+                                "height": 1080,
+                                "size": 99 * 1024 * 1024,
+                            },
+                            "medium": {
+                                "url": "https://cdn.pixabay.com/v/medium.mp4",
+                                "width": 1280,
+                                "height": 720,
+                                "size": 5000000,
+                            },
+                        },
+                    }
+                ]
+            },
+        )
+
+    provider = Pixabay(client(handler), RateLimiter(10, 60))
+    found = provider.hits(provider.fetch(KEY, "sea", "landscape", "video"), "video")
+    assert seen[0].url.path == "/api/videos/"
+    assert found[0].download_urls == ("https://cdn.pixabay.com/v/medium.mp4",)
+
+
+def test_a_photo_cache_key_is_unchanged_and_a_video_key_differs() -> None:
+    provider = Pexels(client(lambda r: httpx.Response(200, json={})), RateLimiter(1, 1))
+    assert provider.cache_key("a", "any") == provider.cache_key("a", "any", "photo")
+    assert provider.cache_key("a", "any", "video") != provider.cache_key("a", "any")
+
+
+def test_a_clip_download_may_be_larger_than_a_picture() -> None:
+    body = b"x" * (MAX_IMAGE_BYTES + 1)
+    provider = Pexels(client(lambda r: httpx.Response(200, content=body)), RateLimiter(1, 1))
+    clip = Hit(
+        "pexels",
+        "1",
+        "https://www.pexels.com/",
+        "A",
+        "l",
+        ("https://videos.pexels.com/a.mp4",),
+        "video",
+    )
+    assert download(provider.http, provider, clip) is None
+    assert download(provider.http, provider, clip, MAX_VIDEO_BYTES) == body
+
+
+def test_a_request_with_inverted_length_bounds_is_refused() -> None:
+    item = {
+        "id": "shot-1",
+        "media_type": "video",
+        "queries": ["a"],
+        "licenses": ["pexels-license"],
+        "orientation": "any",
+        "providers": ["pexels"],
+        "min_seconds": 30,
+        "max_seconds": 10,
+    }
+    with pytest.raises(ValueError, match="min_seconds"):
+        footage.parse(
+            {
+                "schema_version": 1,
+                "package_id": "P",
+                "package_revision": "r",
+                "round": 0,
+                "items": [item],
+            }
+        )

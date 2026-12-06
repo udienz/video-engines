@@ -1,4 +1,4 @@
-"""Credits for the stock pictures in a render bundle.
+"""Credits for the stock pictures and clips in a render bundle.
 
 The engine never trusts credit text from the sender. It hashes the pictures inside the bundle
 that editorial sent and looks the hashes up in ``footage_candidate``, the provenance the engine
@@ -25,7 +25,7 @@ from ve_persistence.schema import artifact, footage_candidate, footage_request
 BUNDLE_ROLE = "render-bundle"
 MANIFEST = "bundle.json"
 MAX_ENTRIES = 500
-MAX_FILE_BYTES = 8 * 1024 * 1024
+MAX_FILE_BYTES = 40 * 1024 * 1024  # a clip; the bundle reader holds a picture to 8 MiB
 MAX_TOTAL_BYTES = 256 * 1024 * 1024
 SEPARATOR = "\n\n"
 PROVIDERS = {
@@ -48,6 +48,7 @@ class Credit:
     author: str
     license: str
     source_url: str
+    video: bool = False
 
 
 @lru_cache(maxsize=64)
@@ -101,6 +102,7 @@ def for_assets(
             footage_candidate.c.author,
             footage_candidate.c.license,
             footage_candidate.c.source_url,
+            footage_candidate.c.mime_type,
         )
         .join(footage_request, footage_request.c.id == footage_candidate.c.request_id)
         .where(
@@ -115,7 +117,15 @@ def for_assets(
         key = (row.provider, row.source_url)
         if key not in seen:
             seen.add(key)
-            credits.append(Credit(row.provider, row.author, row.license, row.source_url))
+            credits.append(
+                Credit(
+                    row.provider,
+                    row.author,
+                    row.license,
+                    row.source_url,
+                    row.mime_type == "video/mp4",
+                )
+            )
     return credits
 
 
@@ -130,7 +140,8 @@ def _line(credit: Credit) -> str:
         url = home
     author = _clean(credit.author, 100, "unknown author")
     licence = _clean(credit.license, 60, "see provider")
-    return f"- Photo by {author} on {name} ({licence}): {url}"
+    kind = "Video" if credit.video else "Photo"
+    return f"- {kind} by {author} on {name} ({licence}): {url}"
 
 
 def text(credits: list[Credit]) -> str:
@@ -143,7 +154,14 @@ def text(credits: list[Credit]) -> str:
 def _head(credits: list[Credit]) -> list[str]:
     names = sorted({c.provider for c in credits})
     links = " and ".join(f"{PROVIDERS[n][0]} ({PROVIDERS[n][1]})" for n in names)
-    return ["Footage credits", f"Photos from {links}."]
+    what = (
+        "Photos and videos"
+        if any(c.video for c in credits) and not all(c.video for c in credits)
+        else "Videos"
+        if all(c.video for c in credits)
+        else "Photos"
+    )
+    return ["Footage credits", f"{what} from {links}."]
 
 
 def append_to(description: str | None, credits: list[Credit], limit: int) -> str | None:

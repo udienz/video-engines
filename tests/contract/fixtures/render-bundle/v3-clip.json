@@ -1,0 +1,47 @@
+{
+  "schema_version": 3,
+  "handoff_id": "PH-FIXTURE-001-001",
+  "revision": "1.0",
+  "title": "Fixture klip",
+  "language": "id-ID",
+  "width": 1080,
+  "height": 1920,
+  "fps": 30,
+  "scenes": [
+    {
+      "id": "S1",
+      "narration": "Nelayan menarik jaring di pantai saat fajar.",
+      "screen_text": "Pantai",
+      "shots": [
+        {
+          "id": "S1-01",
+          "kind": "footage_illustrative",
+          "clip": "assets/pexels-0123456789abcdef.mp4",
+          "words": [
+            0,
+            4
+          ],
+          "transition_in": {
+            "type": "cut",
+            "duration_ms": 0
+          },
+          "motion": "none"
+        },
+        {
+          "id": "S1-02",
+          "kind": "footage_illustrative",
+          "image": "assets/AST-1.png",
+          "words": [
+            4,
+            7
+          ],
+          "transition_in": {
+            "type": "crossfade",
+            "duration_ms": 400
+          },
+          "motion": "slow_push"
+        }
+      ]
+    }
+  ]
+}

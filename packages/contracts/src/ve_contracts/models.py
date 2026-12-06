@@ -320,9 +320,15 @@ class FootageRequestItem(Contract):
     licenses: Annotated[list[FootageLicense], Field(min_length=1, max_length=8)]
     orientation: Literal["portrait", "landscape", "square", "any"]
     providers: Annotated[list[FootageProvider], Field(min_length=1, max_length=2)]
+    min_seconds: Annotated[int, Field(ge=1, le=120)] | None = None
+    max_seconds: Annotated[int, Field(ge=1, le=120)] | None = None
 
     @model_validator(mode="after")
     def _no_duplicates(self) -> Self:
+        if self.media_type == "photo" and (
+            self.min_seconds is not None or self.max_seconds is not None
+        ):
+            raise ValueError("min_seconds and max_seconds are for a video item")
         if len(set(self.licenses)) != len(self.licenses):
             raise ValueError("licenses must be unique")
         if len(set(self.providers)) != len(self.providers):
@@ -344,11 +350,23 @@ class FootageCandidate(Contract):
     source_url: Annotated[str, Field(max_length=2048, pattern=r"^https://[^\s?#]+$")]
     author: Annotated[str, Field(min_length=1, max_length=200)]
     license: FootageLicense
-    media_type: Literal["photo"]
-    mime_type: Literal["image/jpeg", "image/png"]
+    media_type: Literal["photo", "video"]
+    mime_type: Literal["image/jpeg", "image/png", "video/mp4"]
     width: Annotated[int, Field(ge=1)]
     height: Annotated[int, Field(ge=1)]
-    size_bytes: Annotated[int, Field(ge=1, le=8388608)]
+    size_bytes: Annotated[int, Field(ge=1, le=41943040)]
+    duration_seconds: Annotated[float, Field(gt=0, le=3600)] | None = None
+
+    @model_validator(mode="after")
+    def _media_matches_type(self) -> Self:
+        if self.media_type == "photo":
+            if self.mime_type == "video/mp4" or self.duration_seconds is not None:
+                raise ValueError("a photo is an image without a duration")
+            if self.size_bytes > 8388608:
+                raise ValueError("a photo is at most 8 MiB")
+        elif self.mime_type != "video/mp4" or self.duration_seconds is None:
+            raise ValueError("a video is video/mp4 and has a duration")
+        return self
 
 
 class FootageError(Contract):

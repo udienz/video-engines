@@ -28,6 +28,8 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["id", "media_type", "queries", "licenses", "orientation", "providers"],
+      "if": {"properties": {"media_type": {"const": "photo"}}, "required": ["media_type"]},
+      "then": {"not": {"anyOf": [{"required": ["min_seconds"]}, {"required": ["max_seconds"]}]}},
       "properties": {
         "id": {
           "description": "Editorial's own key for the shot. Unique within the request.",
@@ -35,8 +37,20 @@
           "pattern": "^[A-Za-z0-9._:-]{1,64}$"
         },
         "media_type": {
-          "description": "Phase 1 handles photo only; a video item fails with footage.video_unsupported.",
+          "description": "photo or video. A video item is a stock clip; its length may be bounded with min_seconds and max_seconds.",
           "enum": ["photo", "video"]
+        },
+        "min_seconds": {
+          "description": "Video only. Shortest clip wanted, in seconds. The engine defaults to 3.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 120
+        },
+        "max_seconds": {
+          "description": "Video only. Longest clip wanted, in seconds. The engine defaults to 60. It must not be below min_seconds; the engine checks that.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 120
         },
         "queries": {
           "description": "Tried in order until the provider returns enough results.",
