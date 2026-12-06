@@ -1,0 +1,39 @@
+{
+  "schema_version": 1,
+  "package_id": "PH-FRACTAL-004-001",
+  "package_revision": "r3",
+  "round": 2,
+  "items": [
+    {
+      "id": "shot-007",
+      "media_type": "photo",
+      "queries": [
+        "fractal pattern close up",
+        "mandelbrot zoom"
+      ],
+      "licenses": [
+        "pexels-license",
+        "pixabay-content-license"
+      ],
+      "orientation": "portrait",
+      "providers": [
+        "pixabay",
+        "pexels"
+      ]
+    },
+    {
+      "id": "shot-012",
+      "media_type": "video",
+      "queries": [
+        "ocean waves"
+      ],
+      "licenses": [
+        "pexels-license"
+      ],
+      "orientation": "landscape",
+      "providers": [
+        "pexels"
+      ]
+    }
+  ]
+}

@@ -14,6 +14,8 @@ CONTRACTS = {
     "intake-request": (1,),
     "intake-result": (1,),
     "qc-report": (1,),
+    "footage-request": (1,),
+    "footage-result": (1,),
 }
 
 # The editorial schema intake accepts: an exact copy from udienz/video-editorial. Accepting a

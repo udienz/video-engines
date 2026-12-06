@@ -13,6 +13,8 @@ Versioned contracts for data that crosses a process or repository boundary (`ve_
 | `artifact-ref` | 1 | `schemas/artifact-ref.v1.schema.json` | `ArtifactRefV1` | Provider-neutral reference to a promoted artifact |
 | `intake-request` | 1 | `schemas/intake-request.v1.schema.json` | `IntakeRequestV1` | One approved editorial package and its decision record ([Editorial Intake](../../docs/architecture/editorial-intake.md)) |
 | `intake-result` | 1 | `schemas/intake-result.v1.schema.json` | `IntakeResultV1` | The engine's answer: accepted or rejected, with coded errors and warnings |
+| `footage-request` | 1 | `schemas/footage-request.v1.schema.json` | `FootageRequestV1` | What the editorial scheduler asks the footage service to find ([Footage Service Contract](../../docs/architecture/footage-service-contract.md)) |
+| `footage-result` | 1 | `schemas/footage-result.v1.schema.json` | `FootageResultV1` | The state of a footage request, with stored candidates or a failure code per item |
 
 The workflow-definition schema is structural. Unique task IDs, edges that point at existing tasks, acyclicity, and the graph limits (100 nodes, 500 edges, depth 20) are checked by the strict publish validator in Milestone 3, not by the schema.
 

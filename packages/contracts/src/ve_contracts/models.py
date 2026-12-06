@@ -305,6 +305,88 @@ class QcReportV1(Contract):
         return self
 
 
+FootageKey = Annotated[str, Field(pattern=r"^[A-Za-z0-9._:-]{1,64}$")]
+FootageLicense = Annotated[str, Field(pattern=r"^[a-z0-9][a-z0-9._-]{0,63}$")]
+FootageText = Annotated[str, Field(min_length=1, max_length=128)]
+FootageProvider = Literal["pexels", "pixabay"]
+
+
+class FootageRequestItem(Contract):
+    id: FootageKey
+    media_type: Literal["photo", "video"]
+    queries: Annotated[
+        list[Annotated[str, Field(min_length=1, max_length=200)]], Field(min_length=1, max_length=5)
+    ]
+    licenses: Annotated[list[FootageLicense], Field(min_length=1, max_length=8)]
+    orientation: Literal["portrait", "landscape", "square", "any"]
+    providers: Annotated[list[FootageProvider], Field(min_length=1, max_length=2)]
+
+    @model_validator(mode="after")
+    def _no_duplicates(self) -> Self:
+        if len(set(self.licenses)) != len(self.licenses):
+            raise ValueError("licenses must be unique")
+        if len(set(self.providers)) != len(self.providers):
+            raise ValueError("providers must be unique")
+        return self
+
+
+class FootageRequestV1(Contract):
+    schema_version: Literal[1]
+    package_id: FootageText
+    package_revision: FootageText
+    round: Annotated[int, Field(ge=0, le=2)]
+    items: Annotated[list[FootageRequestItem], Field(min_length=1, max_length=50)]
+
+
+class FootageCandidate(Contract):
+    sha256: Sha256Hex
+    provider: FootageProvider
+    source_url: Annotated[str, Field(max_length=2048, pattern=r"^https://[^\s?#]+$")]
+    author: Annotated[str, Field(min_length=1, max_length=200)]
+    license: FootageLicense
+    media_type: Literal["photo"]
+    mime_type: Literal["image/jpeg", "image/png"]
+    width: Annotated[int, Field(ge=1)]
+    height: Annotated[int, Field(ge=1)]
+    size_bytes: Annotated[int, Field(ge=1, le=8388608)]
+
+
+class FootageError(Contract):
+    code: Literal[
+        "footage.credential_missing",
+        "footage.rate_limited",
+        "footage.no_result",
+        "footage.provider_error",
+        "footage.video_unsupported",
+    ]
+    message: Annotated[str, Field(max_length=500)]
+
+
+class FootageResultItem(Contract):
+    id: FootageKey
+    state: Literal["pending", "found", "failed"]
+    candidates: Annotated[list[FootageCandidate], Field(min_length=1, max_length=3)] | None = None
+    error: FootageError | None = None
+
+    @model_validator(mode="after")
+    def _state_matches_content(self) -> Self:
+        has = (self.candidates is not None, self.error is not None)
+        expected = {"pending": (False, False), "found": (True, False), "failed": (False, True)}
+        if has != expected[self.state]:
+            raise ValueError(f"an item in state {self.state} carries the matching content only")
+        return self
+
+
+class FootageResultV1(Contract):
+    schema_version: Literal[1]
+    request_id: UuidText
+    package_id: FootageText
+    package_revision: FootageText
+    round: Annotated[int, Field(ge=0, le=2)]
+    status: Literal["pending", "running", "done", "partial", "failed"]
+    items: Annotated[list[FootageResultItem], Field(min_length=1, max_length=50)]
+
+
 MODELS: dict[tuple[str, int], type[Contract]] = {
     ("workflow-definition", 1): WorkflowDefinitionV1,
     ("workflow-definition", 2): WorkflowDefinitionV2,
@@ -313,4 +395,6 @@ MODELS: dict[tuple[str, int], type[Contract]] = {
     ("intake-request", 1): IntakeRequestV1,
     ("intake-result", 1): IntakeResultV1,
     ("qc-report", 1): QcReportV1,
+    ("footage-request", 1): FootageRequestV1,
+    ("footage-result", 1): FootageResultV1,
 }
