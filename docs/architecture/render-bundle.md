@@ -82,13 +82,36 @@ This keeps the producer independent of the voice: it names words, not seconds, s
 
 `cut` switches at the boundary. `crossfade` fades the new shot in over the previous one for `duration_ms`. `dip` goes through black, reaching full black at the boundary over `duration_ms` in total. A transition is shortened to half of the shorter neighbouring shot, so it never swallows a shot. Scenes do not overlap (each has its own audio), so at the first shot of a scene `crossfade` fades in from the background and `dip` fades in from black. Both renderers must give the same result before a version 2 bundle may name `hyperframes`.
 
-### Not in this version: clips and animation
+### Clips and animation
 
-Video clips and animated scenes do not fit this bundle: files are capped at 8 MiB, the renderers have no video-decode path in the worker, and their memory cost is unmeasured. Until a follow-up decides how clips travel (artifact references, a new workflow input, size limits), a deliverable that needs them goes the master MP4 route, as it does today. A version 2 bundle carries stills only, which covers photo footage, graphics, and data visuals.
+A version 2 bundle carries stills only, which covers photo footage, graphics, and data visuals. Stock video clips travel in [version 3](#version-3-stock-video-clips). Animated scenes still go the master MP4 route.
+
+## Version 3: stock video clips
+
+- Status: **Consumer and Remotion composition implemented; one clip bundle rendered on a development host; nothing measured on the target host.** Issue [#185](https://github.com/udienz/video-engines/issues/185). We decided the form below (2026-12-06, default of the implementing session, not confirmed by the owner).
+
+Version 3 is version 2 plus one thing: a shot may hold a clip instead of an image. Anything the renderer must honor needs a new version, so this is `schema_version` 3, accepted next to 1 and 2. Version 2 bundles are unchanged, and a version 2 bundle with a clip is refused.
+
+| Shot field | Meaning |
+|---|---|
+| `clip` | Path of an `.mp4` file in the zip. A shot has `clip` or `image`, never both |
+| `clip_start_ms` | Optional, 0 to 300000, default 0. Where in the clip the shot starts |
+
+The clips are files in the same zip, so the bundle stays one asset and one workflow input. The shot's length comes from its narration words, as in version 2. The worker prepares every clip before the render with FFmpeg: trim from `clip_start_ms`, at most 20 s, scale and crop to the picture area (1080x1180, cover), the video frame rate of the bundle, H.264, **no audio** (a clip never adds sound), and then Remotion plays that file muted. When a shot is longer than its clip the last frame is held; when it is shorter the clip is cut at the shot.
+
+| Limit | Value (starting values, not measured) |
+|---|---|
+| Clip file in the zip | 40 MiB |
+| Clips per bundle (distinct file and start) | 20 |
+| Time to prepare all clips of a bundle | 600 s, checked before each clip; a cancelled task stops there |
+| Source clip | one video stream in H.264, HEVC, VP9, or AV1; at most 4096 pixels on a side, at most 300 s, and `clip_start_ms` inside it |
+| Piece used after trimming | 20 s |
+
+A clip is untrusted, so FFmpeg and ffprobe read it as an MP4 file only (`-f mov` with a format and protocol whitelist, local files only), and only its first video stream is used (`-map 0:v:0`, no data or subtitle streams); a playlist or a network address in a file is not followed. Anything above a limit, an unreadable file, a second video stream, a codec outside the list, or FFmpeg missing refuses the bundle as `render.bundle_invalid` (no new reason code). Evidence so far: a 1.2 s clip of 1280x720 became 1080x1180 H.264 without audio, played in a Remotion render at 1080x1920, moved while the clip lasted and held its last frame afterwards (PSNR 20 dB against 72 dB between frames, 2026-12-06). Still open: a real stock clip, memory and time with many clips, the target host, the HyperFrames renderer, how the footage service fetches clips, and credits for clips.
 
 ### Compatibility
 
-- The worker accepts versions 1 and 2 and selects by `schema_version`. Any other value is refused as `render.bundle_invalid`. A worker that predates version 2 refuses a version 2 bundle the same way; no new reason code is added, because an old worker cannot emit one.
+- The worker accepts versions 1, 2, and 3 and selects by `schema_version`. Any other value is refused as `render.bundle_invalid`. A worker that predates version 2 refuses a version 2 bundle the same way; no new reason code is added, because an old worker cannot emit one.
 - The workflow input must say which bundle versions it accepts. How this fits the `contract_version` mechanism of [workflow instance asset inputs](workflow-instance-assets.md) is checked at implementation.
 - The producer (`scripts/build_bundle.py` in `udienz/video-editorial`) writes version 2 only when a package has a visual plan made of stills. Every other package keeps producing the same version 1 bytes. Both repositories change together.
 - Engines does not plan shots or plan animation. Those stay in `video-editorial` ([boundary](editorial-integration-boundary.md)); the engine keeps validation, storage, timeline execution, sync, rendering, and output QC. Footage search and download move to the engine as a service that editorial calls before it builds the bundle; choosing and judging stay in editorial. The bundle itself does not change: see [MVP Footage Service](../decisions/mvp-footage-service.md) (accepted, not implemented).

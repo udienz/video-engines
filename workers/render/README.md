@@ -63,7 +63,7 @@ Not measured on a target host yet. What we know:
 
 The cgroup peak covers the whole process tree (Python, Piper, Node, Chrome, FFmpeg) and counts page cache, so it is an upper bound; the first run started with a cold cache. The target host (Dell 5070) has not been measured yet.
 
-The image takes about 1.7 GB of disk. The default memory limit of 1500 MiB is the smallest one that finished the 1080x1920 scene; it is not a measured need for a whole video. CI renders a few seconds at 1080x1920 in the image, without a network, and prints the time and peak memory of its runner.
+The image takes about 1.7 GB of disk before FFmpeg, which version 3 clips need and which we added without measuring the new size. The default memory limit of 1500 MiB is the smallest one that finished the 1080x1920 scene; it is not a measured need for a whole video. CI renders a few seconds at 1080x1920 in the image, without a network, and prints the time and peak memory of its runner.
 
 ## Render one bundle by hand
 
@@ -77,7 +77,7 @@ uv run python -m ve_worker_render.bundle bundle.zip out.mp4 --voice id_ID-news_t
 
 ## Bundle
 
-A zip with `bundle.json` (`schema_version` 1, `title`, `fps`, 1080x1920, and `scenes` with `narration`, `screen_text`, and `images`) and the image files. `video-editorial` builds it (`scripts/build_bundle.py`). The narration decides how long each scene lasts; images of a scene share its time and cross-fade; captions follow the voice sentence by sentence: Piper reports the length of each sentence, and inside a sentence the caption advances by text length, in pieces of at most seven words. Piper does not give word timings for this voice (`include_alignments` returns none), so a caption is exact at a sentence boundary and approximate inside a sentence. If the voice reports no usable sentence timing, the captions fall back to text length over the whole scene. The contract does not change: the sentence timing is computed in the worker and is not part of the bundle.
+A zip with `bundle.json` (`schema_version` 1; versions 2 and 3 are in [Render Bundle](../../docs/architecture/render-bundle.md); version 3 shots may hold stock video clips, which the worker trims, crops, and re-encodes without audio with FFmpeg before the render, `title`, `fps`, 1080x1920, and `scenes` with `narration`, `screen_text`, and `images`) and the image files. `video-editorial` builds it (`scripts/build_bundle.py`). The narration decides how long each scene lasts; images of a scene share its time and cross-fade; captions follow the voice sentence by sentence: Piper reports the length of each sentence, and inside a sentence the caption advances by text length, in pieces of at most seven words. Piper does not give word timings for this voice (`include_alignments` returns none), so a caption is exact at a sentence boundary and approximate inside a sentence. If the voice reports no usable sentence timing, the captions fall back to text length over the whole scene. The contract does not change: the sentence timing is computed in the worker and is not part of the bundle.
 
 ## Untrusted input
 

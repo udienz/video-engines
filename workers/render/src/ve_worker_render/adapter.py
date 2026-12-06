@@ -130,7 +130,7 @@ class RenderAdapter:
         public = ctx.scratch / "public"
         public.mkdir()
         try:
-            props = bundle.unpack(source, public)
+            props = bundle.unpack(source, public, check=ctx.check)
             ctx.progress("narrate")
             speak = self._speaker or bundle.piper(self._render.voice)
             seconds = bundle.narrate(props, public, speak, ctx.check)

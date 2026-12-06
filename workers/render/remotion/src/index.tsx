@@ -1,9 +1,10 @@
 import React from "react";
-import {AbsoluteFill, Audio, Composition, Img, Sequence, interpolate, registerRoot, staticFile, useCurrentFrame} from "remotion";
+import {AbsoluteFill, Audio, Composition, Freeze, Img, OffthreadVideo, Sequence, interpolate, registerRoot, staticFile, useCurrentFrame} from "remotion";
 
 type Cue = {text: string; start: number; frames: number};
 // Versi 2: shot terikat ke kata narasi. `start` dan `frames` dihitung dari awal adegan; `fade` dalam frame.
-type Shot = {image: string; start: number; frames: number; transition: "cut" | "crossfade" | "dip"; fade: number; motion: "none" | "slow_push"; screenText?: string};
+// Versi 3: shot berisi `clip` (sudah dinormalkan worker: H.264 tanpa suara, 1080x1180) dengan `clipFrames` frame, bukan `image`.
+type Shot = {image?: string; clip?: string; clipFrames?: number; start: number; frames: number; transition: "cut" | "crossfade" | "dip"; fade: number; motion: "none" | "slow_push"; screenText?: string};
 type Scene = {id: string; narration: string; screenText: string; images: string[]; shots?: Shot[]; audio: string; frames: number; cues?: Cue[]};
 type Props = {title: string; width: number; height: number; fps: number; scenes: Scene[]};
 
@@ -19,6 +20,16 @@ const chunks = (text: string) => {
   return out;
 };
 
+// Klip dimulai bersama shot-nya, tanpa suara. Bila shot lebih panjang dari klip, frame terakhir ditahan.
+const ClipPlayer: React.FC<{src: string; frames: number}> = ({src, frames}) => {
+  const into = useCurrentFrame();
+  return (
+    <Freeze frame={Math.min(into, Math.max(0, frames - 1))}>
+      <OffthreadVideo src={staticFile(src)} muted style={{width: "100%", height: "100%", objectFit: "cover"}} />
+    </Freeze>
+  );
+};
+
 // Gambar satu shot. `crossfade` memudar masuk di atas shot sebelumnya; `dip` diatur oleh lapisan hitam
 // (lihat dipOpacity). `slow_push` memperbesar pelan selama shot.
 const ShotView: React.FC<{shot: Shot}> = ({shot}) => {
@@ -29,7 +40,15 @@ const ShotView: React.FC<{shot: Shot}> = ({shot}) => {
   const scale = shot.motion === "slow_push" ? interpolate(into, [0, shot.frames], [1, 1.06], {extrapolateRight: "clamp"}) : 1;
   return (
     <div style={{position: "absolute", top: 300, left: 0, width: 1080, height: 1180, overflow: "hidden", opacity}}>
-      <Img src={staticFile(shot.image)} style={{width: "100%", height: "100%", objectFit: "cover", transform: `scale(${scale})`}} />
+      {shot.clip ? (
+        <div style={{width: "100%", height: "100%", transform: `scale(${scale})`}}>
+          <Sequence from={shot.start}>
+            <ClipPlayer src={shot.clip} frames={shot.clipFrames ?? 1} />
+          </Sequence>
+        </div>
+      ) : (
+        <Img src={staticFile(shot.image ?? "")} style={{width: "100%", height: "100%", objectFit: "cover", transform: `scale(${scale})`}} />
+      )}
     </div>
   );
 };

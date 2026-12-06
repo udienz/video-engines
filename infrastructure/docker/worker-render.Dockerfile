@@ -26,10 +26,11 @@ RUN uv sync --locked --no-dev --no-editable --package ve-worker-render --extra v
 FROM ${NODE_IMAGE} AS node
 
 FROM ${PYTHON_IMAGE} AS remotion
-# The libraries Remotion's headless Chrome needs, and the font the layout names.
+# The libraries Remotion's headless Chrome needs, the font the layout names, and FFmpeg, which
+# prepares stock video clips of a version 3 bundle (docs/architecture/render-bundle.md).
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
-        fonts-dejavu-core libasound2 libatk-bridge2.0-0 libatk1.0-0 libcairo2 libcups2 \
+        ffmpeg fonts-dejavu-core libasound2 libatk-bridge2.0-0 libatk1.0-0 libcairo2 libcups2 \
         libdbus-1-3 libgbm1 libnss3 libpango-1.0-0 libxcomposite1 libxdamage1 libxfixes3 \
         libxkbcommon0 libxrandr2 \
     && rm -rf /var/lib/apt/lists/*

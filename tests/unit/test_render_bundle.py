@@ -42,7 +42,7 @@ def test_images_are_written_under_generated_names_only(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     "changes",
     [
-        {"schema_version": 3},
+        {"schema_version": 4},
         {"fps": 500},
         {"scenes": []},
         {"scenes": [{"narration": "", "screen_text": "x", "images": ["assets/../a.svg"]}]},
@@ -384,3 +384,157 @@ def test_narrate_places_the_shots_of_a_version_2_scene(tmp_path: Path) -> None:
     shots = props["scenes"][0]["shots"]
     assert [s["frames"] for s in shots] == [shots[1]["start"], 90 - shots[1]["start"]]
     assert all("fadeMs" not in s and "fade" in s for s in shots)
+
+
+# ---- version 3: stock video clips as shots ----
+
+
+def fake_transcode(
+    calls: list[tuple[int, int]] | None = None, frames: int = 30
+) -> render.Transcode:
+    def run(source: Path, target: Path, start_ms: int, fps: int) -> int:
+        assert source.read_bytes().startswith(b"CLIP")
+        if calls is not None:
+            calls.append((start_ms, fps))
+        target.write_bytes(b"normalized")
+        return frames
+
+    return run
+
+
+def v3(
+    tmp_path: Path,
+    *scenes: dict[str, Any],
+    transcode: render.Transcode | None = None,
+    version: int = 3,
+    clip_bytes: bytes = b"CLIP-data",
+) -> dict[str, Any]:
+    public = tmp_path / "public"
+    public.mkdir(parents=True, exist_ok=True)
+    path = bundle(tmp_path, schema_version=version, scenes=list(scenes))
+    with zipfile.ZipFile(path, "a") as archive:
+        archive.writestr("clips/a.mp4", clip_bytes)
+        archive.writestr("clips/b.mp4", clip_bytes)
+        archive.writestr("clips/a.mov", clip_bytes)
+    return render.unpack(path, public, transcode or fake_transcode())
+
+
+def clip_scene(prefix: str = "", **shot_changes: Any) -> dict[str, Any]:
+    clip = {"clip": "clips/a.mp4"} | shot_changes
+    return scene_v2(
+        [
+            shot(f"{prefix}a", [0, 3]),
+            {k: v for k, v in shot(f"{prefix}b", [3, 7]).items() if k != "image"} | clip,
+        ]
+    )
+
+
+def test_a_clip_shot_is_normalized_once_and_carries_its_length(tmp_path: Path) -> None:
+    calls: list[tuple[int, int]] = []
+    props = v3(
+        tmp_path,
+        clip_scene(clip_start_ms=1500),
+        clip_scene("x", clip_start_ms=1500),
+        transcode=fake_transcode(calls, frames=42),
+    )
+    first, second = props["scenes"][0]["shots"][1], props["scenes"][1]["shots"][1]
+    assert first["clip"] == second["clip"] == "clip0.mp4" and first["clipFrames"] == 42
+    assert "image" not in first
+    assert calls == [(1500, 25)]  # the same clip and start is prepared once
+    assert (tmp_path / "public" / "clip0.mp4").read_bytes() == b"normalized"
+    assert props["scenes"][0]["shots"][0]["image"] == "image0.svg"  # stills still work beside it
+
+
+def test_a_different_start_is_a_different_clip(tmp_path: Path) -> None:
+    calls: list[tuple[int, int]] = []
+    v3(tmp_path, clip_scene(), clip_scene("x", clip_start_ms=2000), transcode=fake_transcode(calls))
+    assert calls == [(0, 25), (2000, 25)]
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"clip": "clips/a.mov"},  # only .mp4
+        {"clip": "clips/missing.mp4"},
+        {"clip": "../a.mp4"},
+        {"clip": 7},
+        {"clip_start_ms": -1},
+        {"clip_start_ms": render.MAX_CLIP_START_MS + 1},
+        {"clip_start_ms": True},
+        {"clip_start_ms": "1"},
+        {"image": IMAGE},  # a shot holds a clip or an image, not both
+    ],
+)
+def test_what_version_3_refuses_in_a_clip_shot_is_refused(
+    tmp_path: Path, changes: dict[str, Any]
+) -> None:
+    with pytest.raises(render.BundleError):
+        v3(tmp_path, clip_scene(**changes))
+
+
+def test_version_2_refuses_clips_and_version_3_refuses_a_stray_start(tmp_path: Path) -> None:
+    with pytest.raises(render.BundleError):
+        v3(tmp_path, clip_scene(), version=2)
+    stray = scene_v2([shot("a", [0, 3], clip_start_ms=5), shot("b", [3, 7])])
+    with pytest.raises(render.BundleError, match="needs a clip"):
+        v3(tmp_path, stray)
+
+
+def test_the_clip_limits_are_enforced_before_the_file_is_prepared(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with pytest.raises(render.BundleError, match="larger than"):
+        v3(tmp_path, clip_scene(), clip_bytes=b"C" * (render.MAX_CLIP_BYTES + 1))
+    monkeypatch.setattr(render, "MAX_CLIPS", 1)
+    two = scene_v2(
+        [
+            {k: v for k, v in shot(n, w).items() if k != "image"} | {"clip": f"clips/{c}.mp4"}
+            for n, w, c in (("a", [0, 3], "a"), ("b", [3, 7], "b"))
+        ]
+    )
+    with pytest.raises(render.BundleError, match="at most 1 clips"):
+        v3(tmp_path, two)
+
+
+def test_a_clip_the_transcoder_refuses_refuses_the_bundle(tmp_path: Path) -> None:
+    def refuse(source: Path, target: Path, start_ms: int, fps: int) -> int:
+        raise render.BundleError("a clip could not be read as video")
+
+    with pytest.raises(render.BundleError, match="read as video"):
+        v3(tmp_path, clip_scene(), transcode=refuse)
+
+
+def test_a_version_3_bundle_may_still_hold_only_stills(tmp_path: Path) -> None:
+    props = v3(tmp_path, scene_v2())
+    assert [s["image"] for s in props["scenes"][0]["shots"]] == ["image0.svg", "image0.svg"]
+    assert not list((tmp_path / "public").glob("clip*"))
+
+
+def test_check_runs_before_every_clip_and_a_cancel_stops_the_bundle(tmp_path: Path) -> None:
+    seen: list[str] = []
+
+    def cancel() -> None:
+        seen.append("check")
+        if len(seen) == 2:
+            raise RuntimeError("cancelled")
+
+    public = tmp_path / "public"
+    public.mkdir()
+    path = bundle(
+        tmp_path,
+        schema_version=3,
+        scenes=[clip_scene(), clip_scene("x", clip_start_ms=500)],
+    )
+    with zipfile.ZipFile(path, "a") as archive:
+        archive.writestr("clips/a.mp4", b"CLIP-data")
+    with pytest.raises(RuntimeError, match="cancelled"):
+        render.unpack(path, public, fake_transcode(), cancel)
+    assert seen == ["check", "check"]
+
+
+def test_the_clips_of_one_bundle_share_one_time_budget(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(render, "MAX_PREPARE_SECONDS", -1.0)
+    with pytest.raises(render.BundleError, match="took over"):
+        v3(tmp_path, clip_scene())

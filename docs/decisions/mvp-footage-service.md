@@ -98,7 +98,7 @@ These are settled. Details that depend on the code are fixed when #184 and the e
 - The published description gains a credit block, so the publish metadata code ([`publish_metadata`](../../services/orchestrator/src/ve_orchestrator/publish_metadata.py)) and its length limits change too.
 - Pexels is not usable until it issues a key again; Pixabay can be tested first.
 - The engine host needs outbound access to the provider hosts. This is checked on the target node when #184 is built.
-- Phase 2 needs its own decision on how clips travel ([Render Bundle](../architecture/render-bundle.md#not-in-this-version-clips-and-animation)).
+- Phase 2: how clips travel is settled by default in [Render Bundle version 3](../architecture/render-bundle.md#version-3-stock-video-clips) (clips as `.mp4` files in the bundle, prepared by the worker, no audio). The footage service still answers a `video` item with `footage.video_unsupported`; fetching clips from Pexels and Pixabay, and their credits, are not built.
 
 ## Update, 2026-12-06: a process of its own
 
