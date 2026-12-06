@@ -35,7 +35,7 @@ This page is the executable-documentation index. Use the linked runbooks as the 
 
 ## 5. Storage configuration
 
-- The current implementation is the filesystem adapter. It can use a local directory or mounted disk through `VE_STORAGE_DIR`; no S3/RustFS service is required for initial development.
+- The current implementation is the filesystem adapter. It can use a local directory or mounted disk through `VE_STORAGE_DIR`; no S3/RustFS service is required for the initial MVP under the pending storage proposal (owner action B2).
 - [Artifact Storage](../architecture/artifact-storage.md) and the proposed [Storage Evolution and Retention](../decisions/mvp-storage-evolution-and-retention.md) describe dedicated disk now and RustFS later. The proposal is not owner-confirmed (B2).
 - The host bind mount is not wired into a production Compose file yet. Do not set a guessed host path or silently fall back to the OS disk.
 - RustFS/S3 adapter is not implemented. Keep artifact IDs and task/editorial contracts provider-neutral.
@@ -113,4 +113,4 @@ The MVP is not accepted until the following are proven on the real target host:
 - [ ] Provider live search/download and clip provenance verified.
 - [ ] Scheduled editorial cycle completes and records a checkpoint.
 
-See [owner actions](owner-actions.md) and [cross-repository test matrix](../../../../project/video-engines/TEST-MATRIX.md) for blockers and evidence.
+See [owner actions](owner-actions.md) and [cross-repository test matrix](https://github.com/udienz/claude-project/blob/main/project/video-engines/TEST-MATRIX.md) for blockers and evidence.
