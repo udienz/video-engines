@@ -174,49 +174,73 @@ def test_people_and_tokens_still_cannot_approve_or_publish(engine: Engine) -> No
         assert handoff.value.code == "approval.requires_owner"
 
 
-_AUTO_ROW = (
-    "INSERT INTO approval (workflow_instance_id, artifact_id, artifact_sha256, destination, "
-    "decision, decided_by, qc_result_ids, policy) "
-    "SELECT workflow_instance_id, artifact_id, artifact_sha256, destination, {decision}, "
-    "{decided_by}, '[]', CAST({policy} AS jsonb) FROM approval WHERE id = :a"
-)
+AUTO = "system:automatic-private"
+PRIVATE = '{"visibility": "private", "publish_at": null}'
 
 
 @pytest.mark.parametrize(
     ("decision", "decided_by", "policy"),
     [
-        (
-            "'AUTO_APPROVED'",
-            "'system:automatic-private'",
-            '\'{"visibility":"public","publish_at":null}\'',
-        ),
-        (
-            "'AUTO_APPROVED'",
-            "'system:automatic-private'",
-            '\'{"visibility":"private","publish_at":"2030-01-01T00:00:00Z"}\'',
-        ),
-        ("'AUTO_APPROVED'", "'someone'", '\'{"visibility":"private","publish_at":null}\''),
-        ("'AUTO_APPROVED'", "'system:automatic-private'", "NULL"),
-        (
-            "'APPROVED'",
-            "'system:automatic-private'",
-            "NULL",
-        ),  # a person's decision cannot borrow the identity
-        ("'APPROVED'", "'someone'", '\'{"visibility":"private","publish_at":null}\''),
+        ("AUTO_APPROVED", AUTO, '{"visibility": "public", "publish_at": null}'),
+        ("AUTO_APPROVED", AUTO, '{"visibility": "private", "publish_at": "2030-01-01T00:00:00Z"}'),
+        ("AUTO_APPROVED", "someone", PRIVATE),
+        ("AUTO_APPROVED", AUTO, None),
+        ("APPROVED", AUTO, None),
+        ("APPROVED", "someone", PRIVATE),
     ],
 )
-def test_the_database_refuses_an_automatic_row_that_is_not_private_and_unscheduled(
-    engine: Engine, decision: str, decided_by: str, policy: str
+def test_the_constraint_itself_refuses_those_rows_before_any_handoff(
+    engine: Engine, decision: str, decided_by: str, policy: str | None
 ) -> None:
-    production(engine)
-    publication.auto_pass(engine)
+    made = production(engine, auto=False)  # no automatic handoff, so no late-decision trigger
     with engine.connect() as conn:
-        seed = conn.execute(text("SELECT id FROM approval")).scalar_one()
-    # A handoff exists, so use another destination to reach the check constraint first.
-    statement = text(_AUTO_ROW.format(decision=decision, decided_by=decided_by, policy=policy))
+        target = conn.execute(
+            text(
+                "SELECT t.workflow_instance_id AS i, a.sha256 AS s FROM artifact a "
+                "JOIN task_attempt s ON s.id = a.produced_by_attempt_id "
+                "JOIN task_instance t ON t.id = s.task_id WHERE a.id = :a"
+            ),
+            {"a": made.video},
+        ).one()
+    statement = text(
+        "INSERT INTO approval (workflow_instance_id, artifact_id, artifact_sha256, destination, "
+        "decision, decided_by, qc_result_ids, policy) VALUES (:i, :a, :s, 'youtube-science', "
+        ":decision, :decided_by, '[]', CAST(:policy AS jsonb))"
+    )
+    params = {
+        "i": target.i,
+        "a": made.video,
+        "s": target.s,
+        "decision": decision,
+        "decided_by": decided_by,
+        "policy": policy,
+    }
     with pytest.raises(DBAPIError) as refused, engine.begin() as conn:
-        conn.execute(statement, {"a": seed})
-    assert "ck_approval_" in str(refused.value) or "approval_after_handoff" in str(refused.value)
+        conn.execute(statement, params)
+    assert "ck_approval_auto_policy" in str(refused.value)
+
+
+def test_a_valid_automatic_row_is_accepted_by_the_constraint(engine: Engine) -> None:
+    made = production(engine, auto=False)
+    with engine.connect() as conn:
+        target = conn.execute(
+            text(
+                "SELECT t.workflow_instance_id AS i, a.sha256 AS s FROM artifact a "
+                "JOIN task_attempt s ON s.id = a.produced_by_attempt_id "
+                "JOIN task_instance t ON t.id = s.task_id WHERE a.id = :a"
+            ),
+            {"a": made.video},
+        ).one()
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO approval (workflow_instance_id, artifact_id, artifact_sha256, "
+                "destination, decision, decided_by, qc_result_ids, policy) VALUES (:i, :a, :s, "
+                "'youtube-science', 'AUTO_APPROVED', :who, '[]', CAST(:policy AS jsonb))"
+            ),
+            {"i": target.i, "a": made.video, "s": target.s, "who": AUTO, "policy": PRIVATE},
+        )
+    assert count(engine, "approval") == 1
 
 
 def test_the_automatic_upload_is_private_and_unscheduled_whatever_else_says(
@@ -283,7 +307,7 @@ def test_only_the_gate_module_can_write_an_automatic_decision() -> None:
         for path in (root / area).rglob("*.py")
         if "tests" not in path.parts and pattern.search(path.read_text())
     ]
-    assert writers == [
+    assert sorted(writers) == [
         "services/orchestrator/src/ve_orchestrator/publication.py",
         "services/orchestrator/src/ve_orchestrator/publishing.py",
     ]
