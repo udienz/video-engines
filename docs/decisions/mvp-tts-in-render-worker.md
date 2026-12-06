@@ -1,5 +1,7 @@
 # TTS Inside the Render Worker
 
+Merges the proposal of PR #205 (`mvp-tts-render-boundary.md`), which reached the same conclusion; its unique points are folded in below.
+
 - Status: default, not confirmed by the owner yet (issue [#159](https://github.com/udienz/video-engines/issues/159))
 - Date: 2026-12-06
 - Scope: where Indonesian narration is synthesized: in the render task, or in a worker of its own
@@ -21,6 +23,15 @@ This is what the code already does; the record states it so that #159 stops look
 | Scaling | A render slot carries the TTS cost (CPU, short) | TTS can run on a node that cannot render |
 | Cost on the target host | Whole renders take minutes (226 to 232 s for a 110 s video on an 8-core WSL2 host, narration included; [render README](../../workers/render/README.md#resources)). Piper's own share was never timed separately, and nothing is measured on the Dell 5070 | Adds a scratch copy and an artifact promotion per video |
 | Contract change | None | New artifact kind and bundle or workflow changes |
+| Retry | A retry of the render synthesizes the narration again | TTS and render retry apart; the audio must belong to the exact package revision |
+| Word-level captions | Not provided: Piper returns sentence timing only for this voice (`include_alignments` returns none) | Not provided either; a split does not change the voice |
+
+A third option, **separate alignment only** (a forced aligner after synthesis), is not justified yet: first establish that sentence-level timing is insufficient for a deliverable, then benchmark an aligner on Indonesian narration.
+
+## Evidence
+
+- A whole version 2 bundle (about 110 s) rendered in 226 s on an 8-core WSL2 development host, with a 1,582 MiB cgroup peak; one 8 s 1080x1920 scene finished in 161 s at a 1,500 MiB limit and was OOM-killed at 1,200 MiB. These cover the whole process tree, not Piper alone, and none is the Dell 5070 ([render README](../../workers/render/README.md#resources)).
+- No profile isolates Piper's CPU time, peak memory, or contention with Chromium and FFmpeg.
 
 ## Reasons
 
@@ -37,10 +48,12 @@ This is what the code already does; the record states it so that #159 stops look
 
 ## When to revisit
 
-Open a new record, and split the worker, only when one of these is measured and written down:
+Open a new record, and split the worker, only when one of these is measured and written down. Before any split, time Piper apart from the renderer on the target host (wall time, CPU time, peak RSS, output size, effect on the whole render) and record the voice revision with its licence evidence:
 
 - Piper takes more than about a tenth of the render wall time on the target host, or it blocks a render slot that other work needs.
 - A second renderer or a review step needs the audio before rendering.
+- Several workflows need the same narration, so reuse avoids repeated synthesis.
+- An observed production failure needs TTS retried or scheduled on its own.
 - Narration must run on a node that cannot render.
 - Word-level alignment is required and needs a heavier model than the render image should carry.
 

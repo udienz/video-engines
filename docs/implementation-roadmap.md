@@ -312,7 +312,7 @@ Kami memutuskan pada 2026-12-03 bahwa jalur dari paket editorial yang disetujui 
 Urutan:
 
 1. Workflow produksi dan konfigurasi intake, dibuktikan dengan video contoh pendek ([#157](https://github.com/udienz/video-engines/issues/157)).
-2. Intake untuk paket yang dirender engine ([#158](https://github.com/udienz/video-engines/issues/158)), worker TTS ([#159](https://github.com/udienz/video-engines/issues/159)), dan worker Remotion ([#160](https://github.com/udienz/video-engines/issues/160)).
+2. Intake untuk paket yang dirender engine ([#158](https://github.com/udienz/video-engines/issues/158)) dan worker render dengan Piper terintegrasi ([#160](https://github.com/udienz/video-engines/issues/160)). Batas worker TTS terpisah masih menunggu konfirmasi atas proposal [MVP TTS and Render Worker Boundary](decisions/mvp-tts-in-render-worker.md) (#159); jangan menambah task/worker sebelum ada bukti kebutuhan dari pengukuran host.
 3. Jalur pengiriman otomatis dari `video-editorial` ([#161](https://github.com/udienz/video-engines/issues/161)); pekerjaan di sisi editorial ada di [milestone Serba otomatis](https://github.com/udienz/video-editorial/milestone/1).
 4. Satu run end-to-end tanpa langkah manual ([#163](https://github.com/udienz/video-engines/issues/163)).
 
@@ -332,7 +332,7 @@ Dikerjakan pada 2026-12-05:
 
 Bukti: `tests/integration/conformance/test_production_pipeline.py` menjalankan kedua workflow dari intake sampai QC lolos di klaster hidup dengan FFmpeg sungguhan; pada workflow render, Remotion dan Piper digantikan tiruan. Aturan nginx diuji terhadap upstream tiruan. CI merender bundel pendek 1080x1920 di image tanpa jaringan. Di VM pengembangan, image merender satu adegan bundel asli pada 1080x1920 tanpa jaringan.
 
-Belum terpenuhi: token pengirim dan konfigurasi intake di host target, satu paket contoh dari `video-editorial` ke host itu, snippet nginx di host publik, penyimpanan token di scheduler editorial, pengukuran di host target (di VM pengembangan baru satu adegan 8 detik yang selesai pada 1080x1920, 161 detik dengan batas 1500 MiB; video utuh sekitar 110 detik baru dirender di host WSL2 8 inti, 226 sampai 232 detik), #159, dan #163.
+Belum terpenuhi: token pengirim dan konfigurasi intake di host target, satu paket contoh dari `video-editorial` ke host itu, snippet nginx di host publik, penyimpanan token di scheduler editorial, pengukuran di host target (di VM pengembangan baru satu adegan 8 detik yang selesai pada 1080x1920, 161 detik dengan batas 1500 MiB; video utuh sekitar 110 detik baru dirender di host WSL2 8 inti, 226 sampai 232 detik), konfirmasi proposal batas TTS #159, dan #163.
 
 Dikerjakan pada 2026-12-06:
 

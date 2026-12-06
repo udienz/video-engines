@@ -3,9 +3,17 @@
 - Status: Accepted
 - Decision date: 2026-12-06
 - Scope: Who finds, downloads, and judges stock photos and video clips for a video, where the provider API keys live, and how the editorial scheduler learns whether the footage fits
-- Issues: decided in #183; implemented in #184 (photos) and #185 (video clips). The credit block (approval page and YouTube description) is built in #191 from the engine's own provenance, with no change to the bundle
+- Issues: decision #183; photo service #184, video clips #185, and provenance-based credit block #191 are implemented in PRs #190, #200, and #197. The footage loop runs in its own `footage` process (PR #194) to preserve the orchestrator's read-only artifact mount. Live Pexels/Pixabay calls and VPS redeployment remain unverified (#185, #192).
 - Amends: [Editorial Integration Boundary](../architecture/editorial-integration-boundary.md) and the sentence "Engines does not plan shots, search footage, or plan animation" in [Render Bundle](../architecture/render-bundle.md#compatibility)
 - Related: [MVP Managed Configuration](mvp-managed-configuration.md), [MVP Secret Handling](mvp-secret-handling.md), [MVP Editorial Intake](mvp-editorial-intake.md)
+
+## Implementation status (2026-12-06)
+
+- Photo request/result API, provider adapters, credential vault integration, provenance storage, cache, rate limits, and fake-provider tests are merged in PR #190.
+- Approval-page and YouTube-description credits are derived from stored provenance, not submitter text; merged in PR #197.
+- Video clip search/download, MP4 inspection, and video credit form are merged in PR #200; bundle v3 consumer and Remotion playback are in PR #198. Editorial producer and three-frame clip judging are in video-editorial PRs #68 and #69.
+- The footage loop moved to a dedicated `footage` process in PR #194. Issue #192 remains open until the new service is deployed on the VPS and the original real footage failure is reproduced successfully.
+- Provider clients have only been tested with fake transports. No real Pexels/Pixabay request or target-host measurement is claimed.
 
 ## Context
 
