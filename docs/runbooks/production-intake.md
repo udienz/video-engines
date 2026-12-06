@@ -32,12 +32,15 @@ In the dashboard settings choose `production` as the intake workflow, or set `VE
 With the `production-master` workflow, send one short video from a checkout of `video-editorial`, as its [sending guide](https://github.com/udienz/video-editorial/blob/main/docs/workflows/kirim-intake.md) describes:
 
 ```bash
-python3 scripts/submit_handoff.py --url https://HOST:8443/api --ca-file video-engines-root.crt \
-  --token-file ve_submitter_token --package package.json --decision decision.json \
-  --asset AST-DEMO-MASTER=sample.mp4
+cd /path/to/video-editorial
+python3 scripts/send_handoff.py PH-DEMO-001 --master sample.mp4 \
+  --url https://HOST:8443/api \
+  --ca-file /etc/video-editorial/video-engines-root.crt \
+  --token-file /etc/video-editorial/ve_submitter_token \
+  --root .
 ```
 
-Expect 201, then a production that reaches `SUCCEEDED` and appears under reviews with a passing check. Record the result in [the roadmap](../implementation-roadmap.md#milestone-9-hands-off-production). Then publish `production-render` and send a real handoff with `scripts/send_handoff.py`.
+Expect 201, then a production that reaches `SUCCEEDED` and appears under reviews with a passing check. Record the result in [the roadmap](../implementation-roadmap.md#milestone-9-hands-off-production). The current editorial scheduler sends a master MP4 through `send_handoff.py --master`, so `production-master` is the workflow to publish for the MVP. Publish `production-render` only for a package that contains role `render-bundle`; that path requires the render worker (`make up-render`) and a separately tested editorial handoff.
 
 ## 5. Let the cloud scheduler reach intake
 
