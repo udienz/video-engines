@@ -159,11 +159,10 @@ services:
       - ve_credential_key
       - source: ve_redis_url_orchestrator
         target: ve_redis_url
-    volumes:
-      # The publisher reads the approved video to upload it; it never writes the store. Both
-      # areas are mounted because the store refuses to work unless it sees both of its markers.
-      - dev-artifacts-staging:/var/lib/video-engines/artifacts/staging:ro
-      - dev-artifacts-objects:/var/lib/video-engines/artifacts/objects:ro
+    # The publisher reads the approved video to upload it, and the footage loop stores the
+    # candidates it downloads (docs/architecture/footage-service-contract.md), so both areas are
+    # writable here, as for the API.
+    volumes: *control-storage
     depends_on:
       migrate:
         condition: service_completed_successfully
