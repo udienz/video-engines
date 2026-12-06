@@ -1232,6 +1232,8 @@ export interface components {
             completed_at?: string | null;
             /** Message */
             message: string;
+            /** Output */
+            output?: string | null;
             /** Package Id */
             package_id: string;
             /** Package Revision */
@@ -1240,6 +1242,7 @@ export interface components {
             reason_code?: string | null;
             /** Stage */
             stage?: ("rendering" | "checking") | null;
+            stages: components["schemas"]["Stages"];
             /**
              * Status
              * @enum {string}
@@ -1510,6 +1513,29 @@ export interface components {
         RolledBack: {
             /** Changed */
             changed: boolean;
+        };
+        /** Stages */
+        Stages: {
+            /**
+             * Approval
+             * @enum {string}
+             */
+            approval: "pending" | "approved" | "auto_approved" | "rejected";
+            /**
+             * Publication
+             * @enum {string}
+             */
+            publication: "none" | "queued" | "uploading" | "retrying" | "published" | "failed";
+            /**
+             * Qc
+             * @enum {string}
+             */
+            qc: "pending" | "running" | "passed" | "failed" | "held";
+            /**
+             * Render
+             * @enum {string}
+             */
+            render: "pending" | "running" | "done" | "failed" | "held";
         };
         /** Summary */
         Summary: {

@@ -6,6 +6,7 @@ import json
 import shutil
 import threading
 import wave
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -14,6 +15,7 @@ from test_render_bundle import bundle
 
 from ve_artifacts import Measured
 from ve_worker import TaskCancelledError, TaskContext, TaskFailureError, WorkerSettings
+from ve_worker_render import output
 from ve_worker_render.adapter import RenderAdapter, RenderSettings
 
 BASE: dict[str, Any] = {
@@ -32,7 +34,9 @@ def speak(_: str, target: Path) -> None:
         out.writeframes(b"\0\0" * 8000)  # one second
 
 
-def adapter(tmp_path: Path, script: str) -> RenderAdapter:
+def adapter(
+    tmp_path: Path, script: str, inspector: Callable[[Path, float], Any] | None = None
+) -> RenderAdapter:
     """``script`` replaces the remotion program; the output path is its fourth argument."""
     program = tmp_path / "node_modules" / ".bin" / "remotion"
     program.parent.mkdir(parents=True)
@@ -40,7 +44,10 @@ def adapter(tmp_path: Path, script: str) -> RenderAdapter:
     program.chmod(0o755)
     settings = WorkerSettings(storage_dir=tmp_path, scratch_dir=tmp_path, **BASE)
     return RenderAdapter(
-        settings, RenderSettings(node_modules=tmp_path / "node_modules"), speaker=speak
+        settings,
+        RenderSettings(node_modules=tmp_path / "node_modules"),
+        speaker=speak,
+        inspector=inspector or (lambda *_: None),  # the stand-in writes text, not video
     )
 
 
@@ -118,3 +125,28 @@ def test_without_the_tools_the_capability_fails(tmp_path: Path) -> None:
     render = RenderAdapter(settings, RenderSettings(node_modules=tmp_path, voice=tmp_path / "no"))
     (report,) = render.capabilities()
     assert report["status"] == "failed" and "remotion" in report["details"]["missing"]
+
+
+def test_a_rendered_file_that_fails_inspection_is_never_handed_on(tmp_path: Path) -> None:
+    seen: list[tuple[Path, float]] = []
+
+    def refuse(path: Path, scale: float) -> None:
+        seen.append((path, scale))
+        raise output.OutputError("codec")
+
+    ctx = context(tmp_path, bundle(tmp_path), {"scale": 0.5})
+    with pytest.raises(TaskFailureError) as failure:
+        adapter(tmp_path, 'printf video > "$4"', refuse).execute(ctx)
+    assert failure.value.reason_code == "render.output_invalid"
+    assert failure.value.failure_class == "fatal" and failure.value.detail == {"reason": "codec"}
+    assert seen[0][1] == 0.5  # inspected at the scale the render used
+
+
+def test_inspection_is_skipped_when_nothing_was_rendered(tmp_path: Path) -> None:
+    def never(path: Path, scale: float) -> None:
+        raise AssertionError("an empty file is refused before it is inspected")
+
+    ctx = context(tmp_path, bundle(tmp_path), {})
+    with pytest.raises(TaskFailureError) as failure:
+        adapter(tmp_path, "exit 0", never).execute(ctx)
+    assert failure.value.detail is None

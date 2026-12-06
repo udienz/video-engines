@@ -35,6 +35,17 @@ The submitter asks, the engine answers, and nothing is stored for it. The status
 | `accepted` | No task has started |
 | `in_progress` | Otherwise; `checking` once a `qc` task has started, else `rendering`. `CANCEL_REQUESTED` stays here until the cancel is confirmed |
 
+## Four steps behind the status (added 2026-12-06, #212)
+
+`status` is one word; a submitter that must tell a finished render from a passed check, an approval, and a published video also needs the steps apart. The reply therefore carries two additive fields, derived on each request like the rest:
+
+- `stages`: `render`, `qc`, `approval`, `publication`, each with its own small set of values (listed in [Editorial Intake](../architecture/editorial-intake.md#status)). `render` covers the task that produces the video, whether it is a render or a transcode. `qc` is `passed` or `failed` only from a recorded verdict: a finished check without one is not a pass. `publication` follows the upload of the handoff and is `none` until a handoff exists.
+- `output`: the produced video as `artifact:<id>@sha256:<hash>`, the form editorial already uses for asset references. No path, host, or platform address (the platform's video address is deliberately not returned).
+
+Existing fields and values do not change meaning, so a reader of version 1 keeps working. One correction: a decision of `AUTO_APPROVED` (automatic private handoff) was not recognised and left such a production at `awaiting_approval` after its instance succeeded; it now gives `done`, with `stages.approval` saying `auto_approved` so it stays distinct from a person's approval.
+
+These field names and values are our defaults and are not confirmed yet.
+
 ## Choices we have not confirmed
 
 These are defaults from the implementing session: the status names, `approval.rejected` as `failed`, `done` meaning approved rather than published, and `BLOCKED` shown as `hold`.

@@ -111,6 +111,8 @@ A timeout or a network error is safe to retry. Intake is idempotent by package I
 | `status` | `accepted`, `in_progress`, `awaiting_approval`, `hold`, `done`, `failed`, or `cancelled` |
 | `stage` | `rendering` or `checking` while `in_progress`, else absent |
 | `reason_code`, `message` | On `hold` and `failed`: a stable code and a fixed short text. No secrets, URLs with keys, or stack traces |
+| `stages` | Four steps kept apart: `render` (`pending`, `running`, `done`, `failed`, `held`), `qc` (`pending`, `running`, `passed`, `failed`, `held`), `approval` (`pending`, `approved`, `auto_approved`, `rejected`), `publication` (`none`, `queued`, `uploading`, `retrying`, `published`, `failed`) |
+| `output` | The video the render produced, as `artifact:<id>@sha256:<hash>`, once it exists. Never a path, a host, or a platform address |
 | `workflow_instance_id`, `accepted_at`, `updated_at`, `completed_at` | Engine identifier and timestamps |
 
 A package the credential did not send, and a package that does not exist, both return 404 `intake.not_found`: that is the only case where sending again is right. Poll; the engine does not call back. The owner API filters productions with `GET /v1/owner/instances?package_id=`.

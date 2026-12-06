@@ -25,6 +25,7 @@ import os
 import shutil
 import signal
 import subprocess
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -33,7 +34,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from ve_worker import OutputObject, TaskContext, TaskFailureError, WorkerSettings
 from ve_worker.profile import Profiler
-from ve_worker_render import bundle, hyperframes
+from ve_worker_render import bundle, hyperframes, output
 
 log = logging.getLogger("ve_worker_render")
 
@@ -77,11 +78,13 @@ class RenderAdapter:
         render: RenderSettings | None = None,
         *,
         speaker: bundle.Speak | None = None,
+        inspector: Callable[[Path, float], Any] = output.inspect,
     ) -> None:
         self._render = render or RenderSettings()
         self._speaker = speaker
+        self._inspect = inspector
         self._profiler = Profiler(
-            settings.storage_dir, scratch_dir=settings.scratch_dir, media=False
+            settings.local_store, scratch_dir=settings.scratch_dir, media=False
         )
 
     def _missing(self) -> list[str]:
@@ -192,6 +195,14 @@ class RenderAdapter:
             self._fail(code, errors)
         if not target.is_file() or target.stat().st_size == 0:
             raise TaskFailureError("render.output_invalid", failure_class="fatal")
+        ctx.progress("verify")
+        try:
+            self._inspect(target, params.scale)
+        except output.OutputError as exc:
+            log.error("render output refused: %s", exc.reason)
+            raise TaskFailureError(
+                "render.output_invalid", failure_class="fatal", detail={"reason": exc.reason}
+            ) from None
         return {
             OUTPUT_SLOT: OutputObject(
                 artifact_type=outputs[OUTPUT_SLOT]["artifact_type"],

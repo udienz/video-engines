@@ -27,7 +27,13 @@ from ve_orchestrator.errors import ConflictError, NotFoundError, UnprocessableEr
 from ve_orchestrator.execution.settings import ExecutionSettings
 from ve_orchestrator.execution.states import REASON_TIMEOUT, Event, State
 from ve_orchestrator.execution.transitions import transition_task, utcnow
-from ve_orchestrator.metrics import LEASE_EXPIRIES, RETRIES, STALE_REJECTIONS
+from ve_orchestrator.metrics import (
+    ATTEMPT_SECONDS,
+    LEASE_EXPIRIES,
+    QUEUE_WAIT,
+    RETRIES,
+    STALE_REJECTIONS,
+)
 from ve_persistence import audit
 from ve_persistence.schema import (
     artifact,
@@ -110,6 +116,12 @@ def require_current(
         )
 
 
+def _observe_run(attempt: Any, task: Any, outcome: str, now: datetime) -> None:
+    if attempt.started_at is not None:
+        seconds = max(0.0, (now - attempt.started_at).total_seconds())
+        ATTEMPT_SECONDS.labels(task.task_class, outcome).observe(seconds)
+
+
 def claim(
     conn: Connection,
     attempt_id: UUID,
@@ -167,6 +179,8 @@ def claim(
         now=now,
         fields={"attempt_count": task_instance.c.attempt_count + 1},
     )
+    if task.ready_at is not None:
+        QUEUE_WAIT.labels(task.task_class).observe(max(0.0, (now - task.ready_at).total_seconds()))
     return ClaimResult(task.id, attempt.id, attempt.generation, task.timeout_seconds, lease, spec)
 
 
@@ -339,6 +353,7 @@ def complete(
         .where(task_attempt.c.id == attempt.id)
         .values(state="SUCCEEDED", finished_at=now)
     )
+    _observe_run(attempt, task, "succeeded", now)
     raced = task.state == State.CANCEL_REQUESTED
     transition_task(
         conn,
@@ -483,6 +498,7 @@ def fail(
     attempt, task = load_attempt(conn, attempt_id)
     require_current(attempt, task, worker_id=worker_id, generation=generation, operation="fail")
     actor = worker_actor(worker_id)
+    _observe_run(attempt, task, "failed", now)
     if task.state == State.CANCEL_REQUESTED:
         # The execution ended while a stop was pending: that is the confirmation.
         conn.execute(

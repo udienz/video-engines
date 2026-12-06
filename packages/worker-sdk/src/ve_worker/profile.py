@@ -230,7 +230,7 @@ class Profiler:
 
     def __init__(
         self,
-        storage_dir: Path,
+        storage_dir: Path | None,
         *,
         scratch_dir: Path | None = None,
         probe_interval_seconds: float = 3600,
@@ -239,8 +239,11 @@ class Profiler:
         clock: Callable[[], float] = time.monotonic,
         media: bool = True,
     ) -> None:
-        self.storage_dir = storage_dir
-        self.scratch_dir = scratch_dir or storage_dir
+        scratch = scratch_dir or storage_dir
+        if scratch is None:
+            raise ValueError("a profiler needs a scratch directory when it has no store directory")
+        self.storage_dir = storage_dir  # None: no mounted store, the worker uses the Gateway
+        self.scratch_dir = scratch
         self.probe_interval_seconds = probe_interval_seconds
         self.roots = roots
         self.run = run
@@ -280,7 +283,8 @@ class Profiler:
         scratch = storage_status(self.scratch_dir)
         return {
             # Admission of tasks with inputs or outputs needs the shared store and local scratch.
-            "storage_ready": store_status(self.storage_dir) and scratch["ready"],
+            "storage_ready": (self.storage_dir is None or store_status(self.storage_dir))
+            and scratch["ready"],
             "scratch_mb_free": scratch["free_mb"],
             "cpu_cores_total": cores,
             "cpu_cores_free": max(0.0, round(cores - load, 2)),

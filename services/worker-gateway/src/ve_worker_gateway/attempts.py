@@ -21,10 +21,11 @@ from sqlalchemy import Connection, Engine, select, text
 from ve_artifacts import ArtifactStore, Measured, StorageError, StorageUnavailableError
 from ve_orchestrator import artifacts, qc
 from ve_orchestrator.artifacts import StorageSettings
-from ve_orchestrator.errors import ConflictError
+from ve_orchestrator.errors import ConflictError, NotFoundError
 from ve_orchestrator.execution import attempts as core
 from ve_orchestrator.execution.inputs import task_inputs
 from ve_orchestrator.execution.settings import ExecutionSettings
+from ve_orchestrator.execution.transitions import utcnow
 from ve_persistence.schema import artifact
 from ve_worker_gateway.auth import WorkerIdentity
 from ve_worker_gateway.schemas import ArtifactHandoff, InputArtifact
@@ -131,3 +132,65 @@ def hand_off_artifact(
             provenance=body.provenance,
         ),
     )
+
+
+def live_task(
+    conn: Connection, identity: WorkerIdentity, attempt_id: UUID, generation: int, operation: str
+) -> Any:
+    """The task of an attempt this worker holds right now, or the same refusal as any other call."""
+    attempt, task = core.load_attempt(conn, attempt_id)
+    core.require_current(
+        attempt, task, worker_id=identity.worker_id, generation=generation, operation=operation
+    )
+    return task
+
+
+def input_of(
+    conn: Connection, identity: WorkerIdentity, attempt_id: UUID, generation: int, name: str
+) -> InputArtifact:
+    """One declared input of the task this worker holds. Anything else is not found."""
+    task = live_task(conn, identity, attempt_id, generation, "input")
+    declared = {slot["name"] for slot in core.task_spec(conn, task).get("inputs", [])}
+    found = inputs_of(conn, task.id, {name} & declared)
+    if not found:
+        raise NotFoundError("No such input", code="input.not_found")
+    return found[0]
+
+
+def output_slot(
+    conn: Connection, identity: WorkerIdentity, attempt_id: UUID, generation: int, slot: str
+) -> None:
+    """Refuse an upload for a slot the task does not declare, before any byte is read."""
+    task = live_task(conn, identity, attempt_id, generation, "upload")
+    declared = {s["name"] for s in core.task_spec(conn, task).get("outputs", [])}
+    if slot not in declared:
+        raise NotFoundError("No such output slot", code="output.not_found")
+
+
+def next_assignment(
+    conn: Connection, identity: WorkerIdentity, *, now: datetime | None = None
+) -> dict[str, Any] | None:
+    """The oldest attempt placed on this worker that nobody has claimed yet, as a dispatch message.
+
+    It grants nothing: the claim still checks the assignment. A worker that is not accepting
+    work is offered none.
+    """
+    if current_worker_state(conn, identity.worker_id) != "ONLINE":
+        return None
+    row = conn.execute(
+        text(
+            "SELECT a.id, a.task_id FROM task_attempt a "
+            "JOIN task_instance t ON t.id = a.task_id AND t.current_attempt_id = a.id "
+            "WHERE a.worker_id = :w AND a.state = 'DISPATCHED' AND a.lease_expires_at > :now "
+            "ORDER BY a.created_at, a.id LIMIT 1"
+        ),
+        {"w": identity.worker_id, "now": now or utcnow()},
+    ).one_or_none()
+    if row is None:
+        return None
+    return {
+        "schema_version": 1,
+        "task_id": str(row.task_id),
+        "attempt_id": str(row.id),
+        "worker_id": str(identity.worker_id),
+    }

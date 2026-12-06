@@ -231,3 +231,99 @@ def test_the_init_command_marks_a_directory_as_the_store(
     assert "storage.unavailable" in capsys.readouterr().err
     assert main(["init", "--root", root]) == 0
     assert main(["check", "--root", root]) == 0
+
+
+# --- staged uploads from a worker without the store's disk -------------------------------
+
+
+def test_a_staged_upload_becomes_visible_in_one_step_and_is_then_promoted(
+    store: FilesystemStore,
+) -> None:
+    attempt, key = new_ids()
+    upload = store.stage_upload(attempt, "video", len(DATA))
+    upload.write(DATA[:100])
+    assert store.staged_attempts() == [attempt]  # the directory exists, the slot does not
+    with pytest.raises(StagedMissingError):
+        store.promote(attempt, "video", key, EXPECTED)
+    upload.write(DATA[100:])
+    assert upload.seal() == EXPECTED
+    upload.commit()
+    store.promote(attempt, "video", key, EXPECTED)
+    store.verify(key, EXPECTED)
+
+
+def test_an_aborted_or_oversized_staged_upload_leaves_no_slot_and_no_temporary_file(
+    store: FilesystemStore,
+) -> None:
+    attempt, key = new_ids()
+    aborted = store.stage_upload(attempt, "video", len(DATA))
+    aborted.write(DATA[:10])
+    aborted.abort()
+    too_big = store.stage_upload(attempt, "video", 5)
+    with pytest.raises(TooLargeError):
+        too_big.write(DATA)
+    assert list((store.root / "staging" / attempt).iterdir()) == []
+    with pytest.raises(StagedMissingError):
+        store.promote(attempt, "video", key, EXPECTED)
+
+
+def test_a_repeated_staged_upload_replaces_the_slot_atomically(store: FilesystemStore) -> None:
+    attempt, key = new_ids()
+    for data in (b"first", DATA):
+        upload = store.stage_upload(attempt, "video", len(DATA))
+        upload.write(data)
+        upload.seal()
+        upload.commit()
+    store.promote(attempt, "video", key, EXPECTED)  # the last complete upload wins
+
+
+def test_two_staged_uploads_of_one_slot_do_not_share_a_temporary_file(
+    store: FilesystemStore,
+) -> None:
+    attempt, key = new_ids()
+    first = store.stage_upload(attempt, "video", len(DATA))
+    second = store.stage_upload(attempt, "video", len(DATA))
+    first.write(DATA[:50])
+    second.write(DATA)
+    second.seal()
+    second.commit()
+    first.abort()  # the abandoned one must not damage the committed slot
+    store.promote(attempt, "video", key, EXPECTED)
+
+
+def test_a_staged_upload_refuses_names_that_could_leave_the_store(store: FilesystemStore) -> None:
+    with pytest.raises(UnsafeObjectError):
+        store.stage_upload("../x", "video", 10)
+    with pytest.raises(UnsafeObjectError):
+        store.stage_upload(str(uuid.uuid4()), "../video", 10)
+
+
+def test_an_unmounted_store_refuses_a_staged_upload(tmp_path: Path) -> None:
+    with pytest.raises(StorageUnavailableError):
+        FilesystemStore(tmp_path / "missing").stage_upload(str(uuid.uuid4()), "video", 10)
+
+
+def test_a_staged_upload_never_follows_a_planted_link(
+    store: FilesystemStore, tmp_path: Path
+) -> None:
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    attempt, key = new_ids()
+    (store.root / "staging" / attempt).symlink_to(outside, target_is_directory=True)
+    with pytest.raises(UnsafeObjectError):
+        store.stage_upload(attempt, "video", len(DATA))
+    assert list(outside.iterdir()) == []  # nothing was written through the link
+
+    # A link planted in place of the slot is replaced by the rename, not followed.
+    other, key = new_ids()
+    directory = store.root / "staging" / other
+    directory.mkdir()
+    target = tmp_path / "victim"
+    target.write_bytes(b"keep")
+    (directory / "video").symlink_to(target)
+    upload = store.stage_upload(other, "video", len(DATA))
+    upload.write(DATA)
+    upload.seal()
+    upload.commit()
+    assert target.read_bytes() == b"keep"
+    store.promote(other, "video", key, EXPECTED)

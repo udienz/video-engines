@@ -51,3 +51,9 @@ class ExecutionSettings(CommonSettings):
     dispatch_batch: int = Field(default=50, ge=1)
     hold_reminder_seconds: float = Field(default=86400, gt=0)
     dispatch_queue: str = "ve.dispatch"
+    # Remote workers pull their assignments from the Worker Gateway (docs/decisions/
+    # mvp-remote-render-worker.md). A node listed here gets no dispatch message in Redis: nothing
+    # on it consumes one. Like dispatch_queue, it names infrastructure: environment only.
+    pull_nodes: list[str] = Field(default_factory=list)
+    assignment_poll_seconds: float = Field(default=2, gt=0)
+    assignment_wait_max_seconds: float = Field(default=30, gt=0)

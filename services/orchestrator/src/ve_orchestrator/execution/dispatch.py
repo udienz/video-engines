@@ -221,6 +221,8 @@ def _dispatch(
         },
         detail={"worker_id": str(worker.id), "attempt_id": str(attempt_id)},
     )
+    if worker.node_name in settings.pull_nodes:
+        return  # the worker pulls this attempt from the Gateway; no queue consumer exists
     message = DispatchMessageV1(
         schema_version=1,
         task_id=str(task.id),
