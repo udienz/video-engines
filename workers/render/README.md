@@ -1,6 +1,6 @@
 # render
 
-The render worker (`ve_worker_render`): one editorial render bundle in, one vertical MP4 out. Piper reads the narration on the CPU, then Remotion draws the scenes. Part of [M9](../../docs/implementation-roadmap.md#milestone-9-hands-off-production) ([#160](https://github.com/udienz/video-engines/issues/160)).
+The render worker (`ve_worker_render`): one editorial render bundle in, one vertical MP4 out. Piper reads the narration on the CPU, then Remotion draws the scenes (or HyperFrames, when the bundle asks for it and the worker offers it). Part of [M9](../../docs/implementation-roadmap.md#milestone-9-hands-off-production) ([#160](https://github.com/udienz/video-engines/issues/160)).
 
 Start it with `make up-render` in development, or `python -m ve_worker_render` with the [worker settings](../../packages/worker-sdk/README.md).
 
@@ -20,7 +20,7 @@ Start it with `make up-render` in development, or `python -m ve_worker_render` w
 
 | Reason code | Class |
 |---|---|
-| `render.invalid_parameters`, `task.contract_mismatch`, `render.bundle_invalid`, `render.too_long`, `render.failed`, `render.output_invalid` | fatal |
+| `render.invalid_parameters`, `task.contract_mismatch`, `render.bundle_invalid`, `render.renderer_unavailable` (the bundle names a renderer this worker does not offer), `render.too_long`, `render.failed`, `render.output_invalid` | fatal |
 | `render.killed` (stopped by a signal, for example the memory limit), `storage.scratch_full`, `storage.unavailable` | transient |
 
 The workflow [`production-render`](../../config/workflows/production-render.json) runs this task and then `media.qc`. It has no transcode step: the renderer already writes H.264 and AAC at the delivery size.
@@ -32,6 +32,8 @@ The workflow [`production-render`](../../config/workflows/production-render.json
 | `VE_RENDER_CONCURRENCY` | 1 | Browser tabs Remotion renders with |
 | `VE_RENDER_VOICE` | `/opt/voices/id_ID-news_tts-medium.onnx` | Piper voice, with its `.json` beside it |
 | `VE_RENDER_NODE_MODULES` | `node_modules` of the Remotion project | Where `remotion` is installed |
+| `VE_RENDER_RENDERERS` | `remotion` | Renderers this worker offers, comma-separated: `remotion`, `hyperframes`. A bundle's `renderer` field must be one of them |
+| `VE_RENDER_HYPERFRAMES_DIR`, `VE_RENDER_HYPERFRAMES_NODE_MODULES` | `workers/render/hyperframes` in a checkout | The HyperFrames project and its `node_modules`; the image sets the first |
 | `VE_RENDER_REMOTION_DIR` | `workers/render/remotion` in a checkout | The Remotion project; the image sets it |
 | `VE_RENDER_MEMORY_LIMIT` | `1500m` | Compose memory limit of the container |
 
@@ -62,6 +64,8 @@ Not measured on a target host yet. What we know:
 | Same, version 2 bundle of the same handoff (33 shots, 109.6 s) | Finished in 226 s, 14.7 MB, passes the QC checks; cgroup peak 1582 MiB |
 
 The cgroup peak covers the whole process tree (Python, Piper, Node, Chrome, FFmpeg) and counts page cache, so it is an upper bound; the first run started with a cold cache. The target host (Dell 5070) has not been measured yet.
+
+HyperFrames, 2026-12-06, same host: a 21 s version 2 bundle (525 frames) took 53.9 s with HyperFrames and 50.4 s with Remotion, one worker each; see [Render Bundle](../../docs/architecture/render-bundle.md#implementation-status-1). Not measured on the target host.
 
 The image takes about 1.7 GB of disk before FFmpeg, which version 3 clips need and which we added without measuring the new size. The default memory limit of 1500 MiB is the smallest one that finished the 1080x1920 scene; it is not a measured need for a whole video. CI renders a few seconds at 1080x1920 in the image, without a network, and prints the time and peak memory of its runner.
 

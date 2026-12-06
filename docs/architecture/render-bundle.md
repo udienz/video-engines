@@ -135,13 +135,13 @@ A clip is untrusted, so FFmpeg and ffprobe read it as an MP4 file only (`-f mov`
 
 Documents that change at implementation: this note, the [render worker README](../../workers/render/README.md) (reason codes, limits, measurements), and the producer's workflow document.
 
-## Choosing the renderer (proposed)
+## Choosing the renderer
 
-- Status: **Proposed**, not confirmed by us and not implemented. Issue [#175](https://github.com/udienz/video-engines/issues/175)
+- Status: **Implemented in the worker, off by default.** The field, the refusal of an unknown value, `render.renderer_unavailable`, the HyperFrames adapter, and the image build argument exist and are tested with a stand-in browser; one real HyperFrames render of a bundle ran on a development host (see [Implementation status](#implementation-status-1)). Nothing is measured on the target host, so no limit is set and the default renderer stays Remotion. Issue [#175](https://github.com/udienz/video-engines/issues/175)
 
-The `/video` skill in `claude-project` renders with Remotion or HyperFrames ([`heygen-com/hyperframes`](https://github.com/heygen-com/hyperframes), Apache 2.0, pinned there at version 0.10.11). The worker has only Remotion. We decided to bring HyperFrames to the engine as a second renderer. This section proposes how, without changing the contract version.
+The `/video` skill in `claude-project` renders with Remotion or HyperFrames ([`heygen-com/hyperframes`](https://github.com/heygen-com/hyperframes), Apache 2.0, pinned at version 0.10.11). We decided to bring HyperFrames to the engine as a second renderer, without changing the contract version.
 
-### Proposal
+### Design
 
 1. **An optional field `renderer` at the top of `bundle.json`**, with the values `remotion` and `hyperframes`. Without it the value is `remotion`, so every bundle that exists renders as it does today and the contract stays version 1.
 2. **An unknown value is refused** as `render.bundle_invalid` (fatal), like any other value outside the contract.
@@ -153,7 +153,22 @@ The `/video` skill in `claude-project` renders with Remotion or HyperFrames ([`h
    - Captions and scene timing: the same per-sentence cues, computed by the worker and handed to the renderer.
    - Bundle trust: only the files `bundle.json` names are read, images under generated names, no code from the bundle executed, no network route outside the worker.
    - The same bounds: scene count, image count, text length, file size.
-6. **The HyperFrames side lives in this repository** under `workers/render`, as its own folder with its own lockfile, ported from the adapter in `claude-project` (`project/video-engines/renderers/hyperframes`), not imported from it. Telemetry is switched off in the image (`DO_NOT_TRACK`).
+6. **The HyperFrames side lives in this repository** under `workers/render/hyperframes`, as its own folder with its own lockfile, ported from the adapter in `claude-project` (`project/video-engines/renderers/hyperframes`), not imported from it. Telemetry stays off: the image sets `DO_NOT_TRACK=1` and `HYPERFRAMES_NO_TELEMETRY=1`, and the worker sets both for every render (decided with the implementation, 2026-12-06, default of the implementing session).
+
+### Implementation status
+
+- **What it draws.** `workers/render/hyperframes/template.html` and `scene-state.js` port the Remotion layout and timing (headline, picture area, shots with `crossfade`, `dip`, and `slow_push`, captions from the sentence cues). The worker builds a page from the bundle's images and props (as data; a script end tag in a narration cannot break out), has HyperFrames draw the picture, joins the per-scene narration into one WAV, and muxes it as AAC with FFmpeg.
+- **Differences from Remotion.** Bundle version 3 clips are refused (`render.bundle_invalid`: clips need Remotion), and so is a `scale` other than 1.0. The text differs by a pixel or two from Remotion's (font hinting): on a 3-scene version 2 bundle the frames agree at 26 to 27 dB PSNR against Remotion's, and the difference image shows only the headline and caption.
+- **Enabling it.** Build the worker image with `VE_RENDER_WITH_HYPERFRAMES=1` (adds a browser, about 150 MB) and set `VE_RENDER_RENDERERS=remotion,hyperframes`. The capability reports `failed` with the missing parts if an enabled renderer lacks its program or FFmpeg. The image build with the argument was not run (no Docker on the development host), and CI builds the default image only.
+- **Evidence, 2026-12-06, development host (8-core WSL2, not the target).** One version 2 bundle of 3 scenes (525 frames, 21 s, one shot of each transition, synthetic narration), 1080x1920, one worker, run from the command line:
+
+| | HyperFrames | Remotion |
+|---|---|---|
+| Wall time | 53.9 s | 50.4 s |
+| Peak of the largest child process | 628 MiB | 711 MiB |
+| Output | H.264, 1080x1920, 525 frames, AAC; decodes without errors | same |
+
+The memory figure is the largest single process (`ru_maxrss`), not the process group, so it is not the number a container limit needs. The measurement below is still to do.
 
 ### What we know
 

@@ -5,10 +5,11 @@ applies):
 
 - input slot ``bundle`` (a zip, see :mod:`ve_worker_render.bundle`) and output slot ``video``;
 - parameters in :class:`RenderParameters`;
-- capability ``media.render``, reported ``validated`` only when Remotion, the voice file, and
-  Piper are all present;
+- capability ``media.render``, reported ``validated`` only when every enabled renderer (Remotion,
+  and HyperFrames with FFmpeg when ``VE_RENDER_RENDERERS`` lists it), the voice file, and Piper
+  are all present;
 - progress: phases ``stage``, ``narrate``, ``render``; no percentage, none is trustworthy;
-- cancellation: the whole Remotion process group, the browser included, is stopped.
+- cancellation: the whole renderer process group, the browser included, is stopped.
 
 The bundle is untrusted data. It is validated and unpacked by :func:`unpack`; nothing in it
 is executed.
@@ -21,6 +22,7 @@ import importlib.util
 import json
 import logging
 import os
+import shutil
 import signal
 import subprocess
 from pathlib import Path
@@ -31,7 +33,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from ve_worker import OutputObject, TaskContext, TaskFailureError, WorkerSettings
 from ve_worker.profile import Profiler
-from ve_worker_render import bundle
+from ve_worker_render import bundle, hyperframes
 
 log = logging.getLogger("ve_worker_render")
 
@@ -52,6 +54,13 @@ class RenderSettings(BaseSettings):
     voice: Path = Path("/opt/voices/id_ID-news_tts-medium.onnx")
     node_modules: Path = bundle.REMOTION_DIR / "node_modules"
     concurrency: int = Field(default=1, ge=1, le=16)
+    # Comma-separated renderers this worker offers. A bundle that asks for another is refused.
+    renderers: str = "remotion"
+    hyperframes_node_modules: Path = hyperframes.HYPERFRAMES_DIR / "node_modules"
+
+    @property
+    def enabled(self) -> tuple[str, ...]:
+        return tuple(r.strip() for r in self.renderers.split(",") if r.strip())
 
 
 class RenderParameters(BaseModel):
@@ -77,8 +86,19 @@ class RenderAdapter:
 
     def _missing(self) -> list[str]:
         missing = []
-        if not (self._render.node_modules / ".bin" / "remotion").is_file():
+        enabled = self._render.enabled
+        if (
+            "remotion" in enabled
+            and not (self._render.node_modules / ".bin" / "remotion").is_file()
+        ):
             missing.append("remotion")
+        if "hyperframes" in enabled:
+            if not (self._render.hyperframes_node_modules / ".bin" / "hyperframes").is_file():
+                missing.append("hyperframes")
+            if shutil.which("ffmpeg") is None:
+                missing.append("ffmpeg")
+        if not enabled or set(enabled) - set(bundle.RENDERERS):
+            missing.append("renderers")
         if self._speaker is None:
             if not self._render.voice.is_file():
                 missing.append("voice")
@@ -100,7 +120,7 @@ class RenderAdapter:
             "capability": CAPABILITY,
             "version": ADAPTER_VERSION,
             "status": "failed" if missing else "validated",
-            "details": {"path": "cpu", "missing": missing},
+            "details": {"path": "cpu", "missing": missing, "renderers": list(self._render.enabled)},
         }
         if missing:
             report["reason_code"] = "render.tool_missing"
@@ -131,6 +151,15 @@ class RenderAdapter:
         public.mkdir()
         try:
             props = bundle.unpack(source, public, check=ctx.check)
+            renderer = props.pop("renderer")
+            if renderer not in self._render.enabled:
+                raise TaskFailureError(
+                    "render.renderer_unavailable",
+                    failure_class="fatal",
+                    detail={"renderer": renderer, "offered": list(self._render.enabled)},
+                )
+            if renderer == "hyperframes":
+                hyperframes.check(props, params.scale)
             ctx.progress("narrate")
             speak = self._speaker or bundle.piper(self._render.voice)
             seconds = bundle.narrate(props, public, speak, ctx.check)
@@ -142,20 +171,23 @@ class RenderAdapter:
                 "render.too_long", failure_class="fatal", detail={"seconds": round(seconds, 1)}
             )
 
-        props_file = ctx.scratch / "props.json"
-        props_file.write_text(json.dumps(props, ensure_ascii=False))
         target = ctx.scratch / "output.mp4"
-        argv = bundle.command(
-            self._render.node_modules.resolve(),
-            public,
-            props_file,
-            target,
-            params.scale,
-            self._render.concurrency,
-        )
+        errors = ctx.scratch / f"{renderer}.log"
         ctx.progress("render")
-        errors = ctx.scratch / "remotion.log"
-        code = run_renderer(argv, ctx, errors)
+        if renderer == "hyperframes":
+            code = self._render_hyperframes(props, public, target, ctx, errors)
+        else:
+            props_file = ctx.scratch / "props.json"
+            props_file.write_text(json.dumps(props, ensure_ascii=False))
+            argv = bundle.command(
+                self._render.node_modules.resolve(),
+                public,
+                props_file,
+                target,
+                params.scale,
+                self._render.concurrency,
+            )
+            code = run_renderer(argv, ctx, errors)
         if code != 0:
             self._fail(code, errors)
         if not target.is_file() or target.stat().st_size == 0:
@@ -168,6 +200,7 @@ class RenderAdapter:
                 provenance={
                     "adapter": ADAPTER,
                     "adapter_version": ADAPTER_VERSION,
+                    "renderer": renderer,
                     "voice": self._render.voice.stem,
                     "acceleration": "cpu",
                     "parameters": params.model_dump(),
@@ -178,10 +211,44 @@ class RenderAdapter:
             )
         }
 
+    def _render_hyperframes(
+        self, props: dict[str, Any], public: Path, target: Path, ctx: TaskContext, errors: Path
+    ) -> int:
+        """Picture with HyperFrames, narration from the WAV files, muxed with FFmpeg."""
+        page = hyperframes.project(props, public, ctx.scratch / "hf-project")
+        picture = ctx.scratch / "picture.mp4"
+        code = run_renderer(
+            hyperframes.command(
+                self._render.hyperframes_node_modules.resolve(),
+                page,
+                picture,
+                props["fps"],
+                self._render.concurrency,
+            ),
+            ctx,
+            errors,
+            cwd=hyperframes.HYPERFRAMES_DIR,
+            env={"DO_NOT_TRACK": "1", "HYPERFRAMES_NO_TELEMETRY": "1"},
+        )
+        if code != 0:
+            return code
+        try:
+            hyperframes.narration(props, public, ctx.scratch / "narration.wav")
+        except bundle.BundleError as exc:
+            log.error("narration refused: %s", json.dumps(str(exc))[1:-1])
+            raise TaskFailureError("render.bundle_invalid", failure_class="fatal") from None
+        ctx.check()
+        return run_renderer(
+            hyperframes.mux(picture, ctx.scratch / "narration.wav", target),
+            ctx,
+            errors,
+            append=True,
+        )
+
     @staticmethod
     def _fail(code: int, errors: Path) -> None:
         tail = errors.read_text(errors="replace")[-2000:]
-        log.error("remotion failed with exit code %s: %s", code, json.dumps(tail)[1:-1])
+        log.error("the renderer failed with exit code %s: %s", code, json.dumps(tail)[1:-1])
         if "No space left on device" in tail or "ENOSPC" in tail:
             raise TaskFailureError("storage.scratch_full", failure_class="transient")
         if code < 0:  # stopped by a signal, for example the memory limit
@@ -191,15 +258,23 @@ class RenderAdapter:
         raise TaskFailureError("render.failed", failure_class="fatal", detail={"exit_code": code})
 
 
-def run_renderer(argv: list[str], ctx: TaskContext, errors: Path) -> int:
+def run_renderer(
+    argv: list[str],
+    ctx: TaskContext,
+    errors: Path,
+    *,
+    cwd: Path | None = None,
+    env: dict[str, str] | None = None,
+    append: bool = False,
+) -> int:
     """Run to completion. Cancellation or fencing stops the renderer and its browser."""
     # The renderer's temporary files stay in the attempt's scratch directory.
-    env = {**os.environ, "TMPDIR": str(ctx.scratch)}
-    with errors.open("w") as log_file:
+    environment = {**os.environ, "TMPDIR": str(ctx.scratch), **(env or {})}
+    with errors.open("a" if append else "w") as log_file:
         process = subprocess.Popen(  # noqa: S603  fixed argv, no shell
             argv,
-            cwd=bundle.REMOTION_DIR,
-            env=env,
+            cwd=cwd or bundle.REMOTION_DIR,
+            env=environment,
             stdout=log_file,
             stderr=subprocess.STDOUT,
             start_new_session=True,

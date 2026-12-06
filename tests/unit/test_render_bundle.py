@@ -559,3 +559,27 @@ def test_the_fixture_shared_with_video_editorial_is_a_valid_version_3_bundle(
     assert first["clip"] == "clip0.mp4" and "image" not in first
     assert second["image"] == "image0.png" and "clip" not in second
     assert render.MAX_CLIPS == 20 and render.MAX_CLIP_BYTES == 40 * 1024 * 1024
+
+
+# ---- the optional renderer field ----
+
+
+def test_a_bundle_without_a_renderer_asks_for_remotion_and_two_values_are_known(
+    tmp_path: Path,
+) -> None:
+    public = tmp_path / "public"
+    public.mkdir()
+    assert render.unpack(bundle(tmp_path), public)["renderer"] == "remotion"
+    for name in ("remotion", "hyperframes"):
+        other = tmp_path / name
+        other.mkdir()
+        (other / "public").mkdir()
+        assert render.unpack(bundle(other, renderer=name), other / "public")["renderer"] == name
+
+
+@pytest.mark.parametrize("value", ["after-effects", "", None, 1, ["remotion"]])
+def test_an_unknown_renderer_is_refused(tmp_path: Path, value: Any) -> None:
+    public = tmp_path / "public"
+    public.mkdir()
+    with pytest.raises(render.BundleError, match="renderer"):
+        render.unpack(bundle(tmp_path, renderer=value), public)
