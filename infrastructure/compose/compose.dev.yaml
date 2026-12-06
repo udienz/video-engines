@@ -8,7 +8,7 @@
 # The one-shot `migrate` service applies database migrations before the
 # services start; they report not ready while the schema is behind.
 # The artifact store is two volumes, standing in for a share: workers write `staging` and only
-# read `objects`; the API and the Gateway write both. The one-shot `storage-init` marks them.
+# read `objects`; the API, the Gateway, and the footage service write both. The one-shot `storage-init` marks them.
 # On real storage, run `python -m ve_artifacts init` once by hand instead: a missing marker is
 # how an absent mount is detected (docs/architecture/artifact-storage.md).
 # One dev node (`dev-node`) runs the dispatch agent and one echo worker. Networks keep the worker off
@@ -169,6 +169,31 @@ services:
         condition: service_completed_successfully
       redis:
         condition: service_healthy
+
+  # The footage service (docs/architecture/footage-service-contract.md). It writes the artifact
+  # store and holds the provider keys, so it runs apart from the orchestrator, which mounts the
+  # store read-only. It has no Redis and no scheduler.
+  footage:
+    <<: *python-service
+    build:
+      context: ../..
+      dockerfile: infrastructure/docker/python-service.Dockerfile
+      args:
+        SERVICE_PACKAGE: ve-orchestrator
+        SERVICE_MODULE: ve_orchestrator.footage_service
+    image: video-engines/footage:dev
+    environment:
+      <<: *service-env
+      VE_HTTP_PORT: "8210"
+    secrets:
+      - ve_database_url
+      - ve_credential_key
+    volumes: *control-storage
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      storage-init:
+        condition: service_completed_successfully
 
   worker-gateway:
     <<: *python-service

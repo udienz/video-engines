@@ -14,8 +14,7 @@ from ve_orchestrator.artifacts import StorageSettings
 from ve_orchestrator.config import OrchestratorSettings
 from ve_orchestrator.execution.dispatch import DramatiqPublisher
 from ve_orchestrator.execution.settings import ExecutionSettings
-from ve_orchestrator.footage_providers import default_providers
-from ve_orchestrator.loop import run_footage, run_publisher, run_scheduler
+from ve_orchestrator.loop import run_publisher, run_scheduler
 from ve_orchestrator.metrics import REGISTRY, StateCollector
 from ve_orchestrator.notifications import (
     NotificationSettings,
@@ -49,9 +48,7 @@ def create_app(settings: OrchestratorSettings) -> FastAPI:
         return senders_from_settings(current, http), current, running
 
     adapters: dict[str, Adapter] = {"youtube": YouTubeAdapter(http)}
-    storage = load_settings(StorageSettings)
-    store = storage.store()
-    providers = default_providers(http)
+    store = load_settings(StorageSettings).store()
     state = CollectorRegistry()
     state.register(StateCollector(engine))
 
@@ -66,13 +63,11 @@ def create_app(settings: OrchestratorSettings) -> FastAPI:
             else None
         )
         uploads = asyncio.create_task(run_publisher(engine, vault, adapters, store, stop))
-        footage = asyncio.create_task(run_footage(engine, vault, providers, store, storage, stop))
         try:
             yield
         finally:
             stop.set()
             await uploads
-            await footage
             if scheduler is not None:
                 await scheduler
             for close in (http.close, publisher.close, engine.dispose):

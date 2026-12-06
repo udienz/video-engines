@@ -20,10 +20,13 @@ export VE_DEV_SECRETS_DIR=/etc/video-engines/secrets
 compose() { docker compose --env-file .env -f infrastructure/compose/compose.dev.yaml -f infrastructure/compose/compose.oidc.yaml "$@"; }
 compose build api
 compose build orchestrator
+compose build footage
 compose build ingress
-compose up --detach --no-build --wait api orchestrator
+compose up --detach --no-build --wait api orchestrator footage
 compose up --detach --no-build --wait --no-deps ingress
 ```
+
+`footage` is the [footage service](../architecture/footage-service-contract.md): it writes the artifact store and holds the provider keys, so it is a process of its own and the orchestrator keeps its read-only mount.
 
 ## Update
 
@@ -42,8 +45,8 @@ Back this key up apart from the database backup: without it, every credential en
 (umask 077; compose exec -T postgres pg_dump -U video_engines -d video_engines --format=custom > ~/ve-before-update.dump)
 compose exec -T postgres pg_restore --list < ~/ve-before-update.dump > /dev/null && ls -l ~/ve-before-update.dump
 git pull --ff-only
-compose build api && compose build orchestrator && compose build ingress
-compose up --detach --no-build --wait api orchestrator
+compose build api && compose build orchestrator && compose build footage && compose build ingress
+compose up --detach --no-build --wait api orchestrator footage
 compose up --detach --no-build --wait --no-deps ingress
 ```
 
@@ -89,8 +92,9 @@ compose exec -T postgres pg_restore -U video_engines -d video_engines --no-owner
 # 5. Rebuild and start.
 compose build api
 compose build orchestrator
+compose build footage
 compose build ingress
-compose up --detach --no-build --wait api orchestrator
+compose up --detach --no-build --wait api orchestrator footage
 compose up --detach --no-build --wait --no-deps ingress
 ```
 
