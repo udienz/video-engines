@@ -50,7 +50,7 @@ The contract for a render job is the existing set of records and documents. We c
 |---|---|---|
 | Worker identity | `worker` row (`id`, `node_id`, `name`), bearer token per worker (`worker_credential`, SHA-256) | none |
 | Capabilities, render profiles | `worker_capability` (`advertised`, `validated`, `failed`, with details), `media.render` details list the enabled renderers | none |
-| Worker version | `worker.runtime` (`adapter`, `adapter_version`, `voice`, hardware profile) reported at registration | The SDK version is not among the keys the render adapter reports; batch 3 adds it |
+| Worker version | `worker.runtime` (`adapter`, `adapter_version`, `voice`, hardware profile) reported at registration | The SDK version and the transport are added to `runtime` at registration (batch 3) |
 | Job and correlation IDs | `task_instance.id`, `task_attempt.id`, `generation`, `workflow_instance.id`; request ID in logs | none |
 | Input manifest | `ClaimResponse.inputs` (name, artifact ID, type, SHA-256, store, key, size) | none |
 | Output manifest | `ArtifactHandoff` per slot, then `CompleteRequest.outputs` | none |
@@ -104,7 +104,7 @@ Evaluation, not a move. Piper runs inside the render process and needs the voice
 
 ## Observability
 
-Already present: worker state and last heartbeat (`worker`), telemetry (`worker.telemetry`), attempt phase and progress, failure class and code, retry count, and the orchestrator's Prometheus registry, which the Gateway also serves. Added in batch 3: queue wait (`ready_at` to `claimed_at`) and upload duration as owner-visible fields, a worker view with active attempt and last error, and the SDK version in `runtime`. Logs stay structured and carry the attempt and request IDs; the worker never logs tokens or presigned content.
+Already present: worker state and last heartbeat (`worker`), telemetry (`worker.telemetry`), attempt phase and progress, failure class and code, retry count, and the orchestrator's Prometheus registry, which the Gateway also serves. Added in batch 3: queue wait, attempt duration, and heartbeat age as Prometheus series, transfer time, bytes, and failure codes at the Gateway ([Task Execution](task-execution.md#metrics)), and the SDK version and transport in `runtime`. Not added: owner-API fields for queue wait and a worker's last error. They would change the OpenAPI document and the dashboard client, and the Prometheus series answer the same questions for now; the owner view still shows state, last heartbeat, active attempts, capabilities, and resources. Logs stay structured and carry the attempt and request IDs; the worker never logs tokens or presigned content.
 
 ## Security
 
@@ -136,7 +136,7 @@ Checked 2026-12-06. No open pull request or branch of another implementer touche
 
 1. **Batch 1** (this change): decision record, this document, links, and the issue. No code.
 2. **Batch 2**: pull assignment, transfer routes, `RemoteArtifactStore`, worker transport switch, restart recovery, graceful shutdown, resource check, and their tests.
-3. **Batch 3**: intake status distinguishes render completed, QC passed, approved, and published; worker and queue visibility; editorial reads artifact references without hostnames or paths.
+3. **Batch 3** (intake status stages and output, metrics, SDK runtime keys, editorial ledger): the submitter's status keeps render, QC, approval, and publication apart and carries the produced video as an artifact reference, without hostnames or paths.
 4. **Batch 4**: the scenarios not yet covered, benchmark scripts, and the host acceptance checklist.
 
 ## Acceptance levels

@@ -415,3 +415,15 @@ def test_a_gateway_worker_pulls_and_an_agent_worker_does_not(tmp_path: Path) -> 
     fake.assignments = [MESSAGE]
     w = worker(tmp_path, fake, Blocking())
     assert w.agent is None and w._next_message() == MESSAGE and w._next_message() is None
+
+
+def test_registration_reports_the_sdk_version_and_the_transport(tmp_path: Path) -> None:
+    registered: list[dict[str, Any]] = []
+
+    class Recording(FakeGateway):
+        def register(self, concurrency: int, capabilities: Any, runtime: dict[str, Any]) -> Any:
+            registered.append(runtime)
+            return {"worker_id": "w", "heartbeat_interval_seconds": 15}
+
+    worker(tmp_path, Recording(), Quick()).register()
+    assert registered[0]["transport"] == "gateway" and registered[0]["sdk_version"]

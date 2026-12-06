@@ -136,8 +136,14 @@ Every service serves Prometheus text at `/metrics`; it must not be routed throug
 | `ve_tasks{state}` | Tasks by state, which includes HOLD |
 | `ve_attempts_active`, `ve_attempts_lease_overdue` | Executions in flight, and those past their lease |
 | `ve_worker_slots{worker,kind}` | Total and used concurrency slots per worker |
+| `ve_worker_heartbeat_age_seconds{worker}` | Seconds since the worker's last heartbeat; absent before its first |
+| `ve_task_queue_wait_seconds{task_class}` | Histogram: time from ready to claimed, observed at each claim |
+| `ve_artifact_transfer_seconds{direction}`, `ve_artifact_transfer_bytes_total{direction}`, `ve_artifact_transfer_failures_total{direction,code}` | What the Gateway spent receiving uploads (`upload`; the time of a download is not observed on the server), the bytes moved either way, and the stable code of each transfer that did not complete (`client.disconnected` for a cut connection) |
+| `ve_attempt_duration_seconds{task_class,outcome}` | Histogram: time from start to the reported result (`succeeded` or `failed`); attempts that end by lease expiry or cancel are not observed |
 | `ve_notifications_pending` | Notifications not yet delivered |
 | `ve_task_transitions_total{to_state}`, `ve_task_retries_total`, `ve_lease_expiries_total`, `ve_stale_rejections_total{operation}`, `ve_reconcile_actions_total{action}`, `ve_outbox_publish_failures_total`, `ve_notification_failures_total`, `ve_tick_failures_total` | Counters since the process started |
+
+The histograms use starting buckets, not measured ones, and are observed when the call is processed, so a call that is repeated after a rollback counts once more. Worker-visible detail per task stays in the owner API; these series are for trends and alerts.
 
 Which stack collects them is decided after this milestone ([Observability](../decisions/mvp-observability.md)).
 

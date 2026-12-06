@@ -321,3 +321,72 @@ def test_a_task_cannot_download_an_input_it_did_not_declare(
         f"/v1/attempts/{second['attempt_id']}/inputs/a9", headers={**w.headers, **generation()}
     )
     assert r.status_code == 404 and r.json()["error"]["code"] == "input.not_found"
+
+
+# --- what a transfer costs, as metrics -------------------------------------------------------
+
+
+def sample(name: str, **labels: str) -> float:
+    from ve_orchestrator.metrics import REGISTRY
+
+    return REGISTRY.get_sample_value(name, labels) or 0.0
+
+
+def test_transfers_are_counted_with_their_bytes_time_and_failure_codes(
+    client: TestClient, engine: Engine
+) -> None:
+    sent = sample("ve_artifact_transfer_bytes_total", direction="upload")
+    took = sample("ve_artifact_transfer_seconds_count", direction="upload")
+    mismatch = sample(
+        "ve_artifact_transfer_failures_total",
+        direction="upload",
+        code="artifact.integrity_mismatch",
+    )
+    stale = sample("ve_artifact_transfer_failures_total", direction="upload", code="attempt.stale")
+    got = sample("ve_artifact_transfer_bytes_total", direction="download")
+
+    w, t0, t1, _ = first_output_over_http(client, engine)
+    assert sample("ve_artifact_transfer_bytes_total", direction="upload") == sent + len(DATA)
+    assert sample("ve_artifact_transfer_seconds_count", direction="upload") == took + 1
+
+    attempt = str(attempt_of(engine, t0).id)
+    assert upload(w, attempt, sha="0" * 64).status_code == 409  # finished: refused as stale
+    assert (
+        sample("ve_artifact_transfer_failures_total", direction="upload", code="attempt.stale")
+        == stale + 1
+    )
+
+    with engine.begin() as conn:
+        dispatch_ready(conn, settings(timeouts_seconds={"echo": 3600}))
+    second = w.post(f"/attempts/{attempt_of(engine, t1).id}/claim").json()
+    w.post(f"/attempts/{second['attempt_id']}/start", {"generation": 1})
+    client.get(
+        f"/v1/attempts/{second['attempt_id']}/inputs/a0", headers={**w.headers, **generation()}
+    )
+    assert sample("ve_artifact_transfer_bytes_total", direction="download") == got + len(DATA)
+    assert mismatch == sample(
+        "ve_artifact_transfer_failures_total",
+        direction="upload",
+        code="artifact.integrity_mismatch",
+    )  # nothing here was corrupt
+
+
+def test_a_corrupt_upload_is_counted_by_its_code(client: TestClient, engine: Engine) -> None:
+    before = sample(
+        "ve_artifact_transfer_failures_total",
+        direction="upload",
+        code="artifact.integrity_mismatch",
+    )
+    (t0,) = one_task(engine, 2, with_artifacts=True)[:1]
+    w = Worker(client, engine)
+    attempt = claimed(engine, w, t0)["attempt_id"]
+    w.post(f"/attempts/{attempt}/start", {"generation": 1})
+    assert upload(w, attempt, sha="0" * 64).status_code == 422
+    assert (
+        sample(
+            "ve_artifact_transfer_failures_total",
+            direction="upload",
+            code="artifact.integrity_mismatch",
+        )
+        == before + 1
+    )

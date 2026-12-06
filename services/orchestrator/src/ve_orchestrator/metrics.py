@@ -10,7 +10,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Iterable, Iterator
 
-from prometheus_client import CollectorRegistry, Counter
+from prometheus_client import CollectorRegistry, Counter, Histogram
 from prometheus_client.core import GaugeMetricFamily, Metric
 from prometheus_client.registry import Collector
 from sqlalchemy import Engine, text
@@ -47,6 +47,41 @@ NOTIFICATION_FAILURES = Counter(
     "ve_notification_failures_total", "Notification deliveries that failed", registry=REGISTRY
 )
 TICK_FAILURES = Counter("ve_tick_failures_total", "Scheduler passes that raised", registry=REGISTRY)
+# Observed when the call is processed: a call whose transaction later rolls back counts once more
+# when the worker repeats it. Buckets are starting values, not measurements.
+QUEUE_WAIT = Histogram(
+    "ve_task_queue_wait_seconds",
+    "Time a task waited from ready to claimed",
+    ["task_class"],
+    buckets=(1, 5, 15, 30, 60, 120, 300, 600, 1800, 3600),
+    registry=REGISTRY,
+)
+ATTEMPT_SECONDS = Histogram(
+    "ve_attempt_duration_seconds",
+    "Time from start to the result an attempt reported",
+    ["task_class", "outcome"],
+    buckets=(5, 15, 30, 60, 120, 300, 600, 1200, 1800, 3600, 7200),
+    registry=REGISTRY,
+)
+TRANSFER_SECONDS = Histogram(
+    "ve_artifact_transfer_seconds",
+    "Time the Gateway took to receive one artifact from a worker",
+    ["direction"],
+    buckets=(1, 5, 15, 30, 60, 120, 300, 600, 900),
+    registry=REGISTRY,
+)
+TRANSFER_BYTES = Counter(
+    "ve_artifact_transfer_bytes_total",
+    "Artifact bytes moved through the Gateway",
+    ["direction"],
+    registry=REGISTRY,
+)
+TRANSFER_FAILURES = Counter(
+    "ve_artifact_transfer_failures_total",
+    "Artifact transfers through the Gateway that did not complete, by stable code",
+    ["direction", "code"],
+    registry=REGISTRY,
+)
 
 _log = logging.getLogger(__name__)
 
@@ -78,6 +113,7 @@ _ATTEMPTS_SQL = text(
 _WORKERS_SQL = text(
     """
     SELECT w.name, w.max_concurrency,
+           EXTRACT(EPOCH FROM now() - w.last_heartbeat_at) AS heartbeat_age,
            COUNT(a.id) FILTER (WHERE a.state IN ('DISPATCHED','CLAIMED','RUNNING')) AS used
     FROM worker w LEFT JOIN task_attempt a ON a.worker_id = w.id
     GROUP BY w.id
@@ -147,6 +183,15 @@ class StateCollector(Collector):
             slots.add_metric([row.name, "total"], float(row.max_concurrency))
             slots.add_metric([row.name, "used"], float(row.used))
         yield slots
+        beat = GaugeMetricFamily(
+            "ve_worker_heartbeat_age_seconds",
+            "Seconds since a worker's last heartbeat (absent before the first)",
+            labels=["worker"],
+        )
+        for row in workers:
+            if row.heartbeat_age is not None:
+                beat.add_metric([row.name], float(row.heartbeat_age))
+        yield beat
         yield gauge(
             "ve_notifications_pending", "Notifications not yet delivered", pending_notifications
         )
