@@ -148,7 +148,8 @@ Restoring from the real off-site destination has not been done (#42).
 No collection stack is deployed ([Observability](../decisions/mvp-observability.md)). What exists: JSON logs with correlation IDs (`make logs-production`), `/metrics` on every service reached from inside the Compose network, HOLD notifications by Telegram or webhook, and the dashboard **Attention** view. Check by hand until a stack is chosen:
 
 ```bash
-df -h /var/lib/docker /etc/video-engines    # warn at 80 percent; retention does not exist yet
+set -a; . ./.env; set +a
+df -h /var/lib/docker /etc/video-engines "$VE_HOST_ARTIFACTS_DIR"    # warn at 80 percent; retention does not exist yet
 make ps-production
 make logs-production
 ```
@@ -176,7 +177,7 @@ This procedure is written from the design and the restore test; it has not been 
 | `make up-production` stops at `migrate` | Database revision from an older schema | The first release squashed migrations; recreate the database ([Roadmap](../implementation-roadmap.md#penyatuan-migration-2026-12-02)) |
 | `/readyz` 503 `storage.unavailable` | Store not mounted or marker missing | Verify `findmnt`; only then run `make storage-init-production` once. Never initialize an unmounted mountpoint |
 | Intake answers 503 | No intake workflow key | Set it in Pengaturan or `.env` |
-| Intake answers 401 | Submitter token missing or revoked | `make submitter-production SECRETS_MODE=` again, give the new file to editorial |
+| Intake answers 401 | Submitter token missing or revoked | `make submitter-production SECRETS_DIR=/etc/video-engines/secrets SECRETS_MODE=` again, give the new file to editorial |
 | Footage request fails `footage.credential_missing` | Provider key not entered | Enter it in Pengaturan |
 | `footage.rate_limited` | Provider quota | Wait; the service backs off and caches 24 hours |
 | Render task HOLD `render.renderer_unavailable` | Bundle asks for a renderer the worker does not offer | Enable it in `VE_RENDER_RENDERERS` and rebuild, or rebuild the bundle with `remotion` |
