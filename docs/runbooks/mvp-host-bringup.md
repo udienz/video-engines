@@ -20,9 +20,8 @@ One document from an empty host to the first real production, then the MVP accep
 Run the host check before anything else. It is read-only and names every gap:
 
 ```bash
-python3 scripts/preflight.py --render          # development layout
 python3 scripts/preflight.py --production --render \
-  --secrets-dir /etc/video-engines/secrets --env-file /etc/video-engines/.env
+  --secrets-dir /etc/video-engines/secrets --env-file .env
 ```
 
 `FAIL` stops the bring-up; `WARN` is explained on the line. After step 3 run it again.
@@ -34,6 +33,8 @@ git clone https://github.com/udienz/video-engines.git && cd video-engines
 git checkout <release commit>      # never a moving branch on a production host
 make env-production                # creates .env from config/.env.production.example if missing
 ```
+
+If `.env` already exists from development, back it up and replace it with `config/.env.production.example` before continuing; `make env-production` never overwrites an existing file.
 
 Edit `.env` (placeholders only live in the example):
 
