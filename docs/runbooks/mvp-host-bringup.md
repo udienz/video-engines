@@ -32,7 +32,7 @@ python3 scripts/preflight.py --production --render \
 ```bash
 git clone https://github.com/udienz/video-engines.git && cd video-engines
 git checkout <release commit>      # never a moving branch on a production host
-make env-production                # creates .env from config/.env.production.example
+make env-production                # creates .env from config/.env.production.example if missing
 ```
 
 Edit `.env` (placeholders only live in the example):
@@ -66,7 +66,6 @@ Secrets are files, never environment variables ([Secret Handling](../decisions/m
 
 ```bash
 sudo make secrets SECRETS_DIR=/etc/video-engines/secrets NODE_NAMES=video-engine-primary SECRETS_MODE= SECRETS_ARGS=--external
-export VE_DEV_SECRETS_DIR=/etc/video-engines/secrets
 ```
 
 The command generates the internal ones (database password and URL, credential key, Redis ACL and per-node accounts, worker node token) and prompts for the external ones: the OIDC client secret, the Telegram bot token, and the Cloudflare tunnel token. It never overwrites an existing file and never prints a value. **Back up `ve_credential_key` outside the host**: without it every stored credential is unreadable.
@@ -116,8 +115,7 @@ Keep the provider keys to the quota the providers state: Pexels 200 requests per
 ## 5. Add the workers
 
 ```bash
-make probe               # what the media worker can prove on this CPU; honest about no device
-make probe-production SECRETS_DIR=/etc/video-engines/secrets SECRETS_MODE=  # CPU capability probe
+make probe-production SECRETS_DIR=/etc/video-engines/secrets SECRETS_MODE=  # CPU capability probe; honest about no device
 make up-production-media SECRETS_DIR=/etc/video-engines/secrets SECRETS_MODE=  # FFmpeg worker: transcode and QC
 make up-production-render SECRETS_DIR=/etc/video-engines/secrets SECRETS_MODE= # Piper voice + Remotion; about 1.7 GB image
 ```
@@ -138,7 +136,7 @@ Set the intake workflow key if `.env` does not ([Production Workflow and Intake]
 Set it up before the first real production, because artifacts exist once between backups ([Backup](../../infrastructure/backup/README.md)):
 
 1. Install `restic` and `rclone` on the host, write `/etc/video-engines/backup.env` (mode 0600) as the Backup README shows.
-2. Prove the Restic password against the repository, then `make restic-password-production SECRETS_MODE=`.
+2. Prove the Restic password against the repository, then `make restic-password-production SECRETS_DIR=/etc/video-engines/secrets SECRETS_MODE=`.
 3. `VE_BACKUP_ENV_FILE=/etc/video-engines/backup.env infrastructure/backup/host-test.sh` must create a snapshot, restore it, and verify every promoted artifact. At least one promoted artifact must exist, so run it after the first production.
 4. Schedule the daily backup (cron example in the Backup README) and run `verify-restore.sh` on a schedule too.
 
@@ -150,13 +148,13 @@ No collection stack is deployed ([Observability](../decisions/mvp-observability.
 
 ```bash
 df -h /var/lib/docker /etc/video-engines    # warn at 80 percent; retention does not exist yet
-make ps
-make logs
+make ps-production
+make logs-production
 ```
 
 ## 9. Deploy, upgrade, and roll back
 
-Use [Deployment, Upgrade, and Rollback](deployment.md) unchanged. Before an upgrade run `scripts/preflight.py`, take a verified backup, then `git pull --ff-only` and `make up-production SECRETS_MODE=`. A rollback with a new migration restores the database taken before the upgrade. A rollback has not been rehearsed on a host.
+Use [Deployment, Upgrade, and Rollback](deployment.md) unchanged. Before an upgrade run `python3 scripts/preflight.py --production --render --secrets-dir /etc/video-engines/secrets --env-file /etc/video-engines/.env`, take a verified backup, then `git pull --ff-only`, update `VE_IMAGE_TAG` in `.env` to the new commit SHA, and run `make up-production SECRETS_DIR=/etc/video-engines/secrets SECRETS_MODE=`. A rollback with a new migration restores the database taken before the upgrade. A rollback has not been rehearsed on a host.
 
 ## Move to another host
 
@@ -165,7 +163,7 @@ The store and the database are the state; everything else is rebuilt from the re
 1. On the old host stop the writers (`api`, `orchestrator`, `footage`, `worker-gateway`) and run a backup, then `verify-restore.sh`.
 2. On the new host run steps 1 to 3 through secret generation. Copy the secret files, **especially `ve_credential_key`**, from your offline copy; mount the dedicated disk and set `VE_HOST_ARTIFACTS_DIR` in `.env`.
 3. Restore the database and the `objects/` tree from the snapshot ([Backup](../../infrastructure/backup/README.md)). Keep the current filesystem provider until the RustFS adapter is implemented and verified; do not switch `VE_STORAGE_PROVIDER` based on the proposal alone.
-4. Run `make storage-init-production` only after verifying the dedicated mount, then `make up-production SECRETS_MODE=`, `make smoke-production SECRETS_MODE=`, and re-enroll workers (`make up-production-media SECRETS_MODE=`, `make up-production-render SECRETS_MODE=`).
+4. Run `make storage-init-production SECRETS_DIR=/etc/video-engines/secrets SECRETS_MODE=` only after verifying the dedicated mount, then `make up-production SECRETS_DIR=/etc/video-engines/secrets SECRETS_MODE=`, `make smoke-production SECRETS_DIR=/etc/video-engines/secrets SECRETS_MODE=`, and `make up-production-media SECRETS_DIR=/etc/video-engines/secrets SECRETS_MODE=`. Start `make up-production-render` only if the selected workflow uses a render bundle.
 5. Point DNS or the reverse proxy and the editorial scheduler at the new host. Re-trust the ingress root certificate on devices if the CA volume was not carried over.
 
 This procedure is written from the design and the restore test; it has not been run.
