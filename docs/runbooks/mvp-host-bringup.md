@@ -46,7 +46,7 @@ Edit `.env` (placeholders only live in the example):
 | `VE_NOTIFY_TELEGRAM_CHAT_ID` | The chat ID | HOLD notifications; also needs the bot token secret |
 | `VE_RENDER_MEMORY_LIMIT`, `VE_RENDER_CONCURRENCY` | Measured values for the host | Defaults are 1500m and 1 |
 | `VE_RENDER_WITH_HYPERFRAMES`, `VE_RENDER_RENDERERS` | `0` / `remotion` unless the owner chose HyperFrames ([owner decision C1](owner-actions.md#c-decisions)) | A second renderer is opt-in |
-| `VE_STORAGE_*`, `VE_EXEC_*` | Leave the defaults; tune from measurements | [Artifact Storage](../architecture/artifact-storage.md#configuration), [Task Execution](../architecture/task-execution.md) |
+| `VE_STORAGE_*`, `VE_EXEC_*` | Keep the application storage path at its container default for the dev topology; production host-disk binding is not implemented yet | [Artifact Storage](../architecture/artifact-storage.md#configuration), [Storage evolution proposal](../decisions/mvp-storage-evolution-and-retention.md), [Task Execution](../architecture/task-execution.md) |
 
 Secrets are files, never environment variables ([Secret Handling](../decisions/mvp-secret-handling.md)):
 
@@ -112,7 +112,7 @@ Piper and the Indonesian voice are inside the render image, fetched at build tim
 
 ```bash
 make submitter                                   # writes ve_submitter_token to the secrets directory
-make publish-workflow WORKFLOW=production-render # publishes the render workflow as key "production"
+make publish-workflow WORKFLOW=production-master # current editorial scheduler sends a master MP4
 ```
 
 Set the intake workflow key if `.env` does not ([Production Workflow and Intake](production-intake.md)). Give the token to the editorial scheduler through its secret store, and for a cloud scheduler add the nginx forwarding from [Intake Reachable from Outside](../decisions/mvp-public-intake.md). Editorial then sends a package with `scripts/send_handoff.py` ([sending guide](https://github.com/udienz/video-editorial/blob/main/docs/workflows/kirim-intake.md)); the status route `GET /v1/intake/{package_id}/{revision}` shows progress ([Intake Status](../decisions/mvp-intake-status.md)).
@@ -148,7 +148,7 @@ The store and the database are the state; everything else is rebuilt from the re
 
 1. On the old host stop the writers (`api`, `orchestrator`, `footage`, `worker-gateway`) and run a backup, then `verify-restore.sh`.
 2. On the new host run steps 1 to 3 up to `make secrets`. Copy the secret files, **especially `ve_credential_key`**, from your offline copy.
-3. Restore the database and the `objects/` tree from the snapshot ([Backup](../../infrastructure/backup/README.md)). Keep `VE_STORAGE_PROVIDER` unchanged.
+3. Restore the database and the `objects/` tree from the snapshot ([Backup](../../infrastructure/backup/README.md)). Keep the current filesystem provider until the RustFS adapter is implemented and verified; do not switch `VE_STORAGE_PROVIDER` based on the proposal alone.
 4. `make up`, then `make smoke`, then re-enroll workers (`make up-media`, `make up-render`).
 5. Point DNS or the reverse proxy and the editorial scheduler at the new host. Re-trust the ingress root certificate on devices if the CA volume was not carried over.
 
