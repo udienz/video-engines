@@ -27,6 +27,10 @@ python -m ve_artifacts check --root /var/lib/video-engines/artifacts
 
 A missing marker means the mount is absent. Every read and write then fails with `storage.unavailable` instead of filling the local directory left behind. The development Compose file runs `init` on every start because its volumes are the store; do not copy that to a real share.
 
+## Deployment and migration direction (proposal, 2026-12-06)
+
+The current implementation is the filesystem adapter only; no S3/RustFS adapter is present. The initial MVP can use a dedicated local disk mounted at a stable path through `VE_STORAGE_DIR`; no S3 service is required. Keep scratch on local SSD and fail closed if the durable mount is absent. The proposed next step is RustFS on a dedicated data disk, with an S3-compatible adapter behind `ArtifactStore`, so the host can move without changing artifact IDs or task/editorial contracts. See [MVP RustFS Storage Migration](../decisions/mvp-rustfs-storage-migration.md). This is a proposal, not an accepted storage decision or implemented RustFS integration.
+
 ## How a worker output is promoted
 
 1. The adapter writes the output to the worker's local scratch. The SDK copies it to staging, computing size and SHA-256, and calls `POST /v1/attempts/{id}/artifacts` ([Worker Gateway](worker-gateway.md)).
