@@ -29,7 +29,7 @@ Paths are as the API serves them; the ingress adds the `/api` prefix. Every rout
 | `GET /v1/owner/workers`, `GET /v1/owner/artifacts` | Workers with online state, heartbeat times, and fresh CPU and memory telemetry; artifact records |
 | `GET /v1/owner/artifacts/{id}/content` | The bytes of a promoted artifact, with `Range` |
 | `GET /v1/owner/audit` | Audit events, filterable by entity, each traced to its production when it has one |
-| `GET /v1/owner/reviews`, `POST /v1/owner/approvals`, `POST /v1/owner/publications` (may carry `overrides`, what the owner edited, and `publish_at`, a time with a zone; a refused plan undoes the handoff) | [QC review, approval, and handoff](qc-and-approval.md) |
+| `GET /v1/owner/reviews` (each item lists `credits` of stock pictures in the bundle, or `credits_error`), `POST /v1/owner/approvals`, `POST /v1/owner/publications` (may carry `overrides`, what the owner edited, and `publish_at`, a time with a zone; a refused plan undoes the handoff) | [QC review, approval, and handoff](qc-and-approval.md) |
 
 Errors use the shared shape with a stable `code`. Lists are pages of at most 100 items; `next` is the `before` value of the following page. Workflows, productions, tasks, and reviews are limited to the workflows the signed-in owner created. Workers, artifacts, and audit events are installation-wide, which is right for a single owner only.
 

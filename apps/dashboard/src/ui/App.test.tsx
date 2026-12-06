@@ -73,6 +73,7 @@ const review: Schemas["Review"] = {
   brand_id: "science",
   publish_metadata: {},
   has_thumbnail: false,
+  credits: [],
   title: "Judul contoh",
   width: 1080,
   height: 1920,
@@ -477,6 +478,36 @@ describe("destination defaults and the handoff form", () => {
     const body = writes()[0].body as { overrides: unknown; publish_at: string };
     expect(body.overrides).toEqual({ tags: ["fraktal", "matematika"], embeddable: false });
     expect(body.publish_at).toBe(new Date("2030-01-15T19:30").toISOString());
+  });
+
+  it("lists the footage credits of a review, and says when they cannot be read", async () => {
+    replies["GET /api/v1/owner/reviews"] = {
+      items: [
+        {
+          ...review,
+          credits: [
+            {
+              provider: "pexels",
+              author: "Ada Lovelace",
+              license: "Pexels License",
+              source_url: "https://www.pexels.com/photo/1/",
+            },
+          ],
+        },
+        {
+          ...review,
+          artifact: { ...review.artifact, id: "9".repeat(36) },
+          credits_error: "credits.bundle_unreadable",
+        },
+      ],
+      next: null,
+    };
+    window.location.hash = "#/qc";
+    render(<App />);
+
+    expect(await screen.findByText("Ada Lovelace")).toBeTruthy();
+    expect(screen.getByText("Pexels License")).toBeTruthy();
+    expect(screen.getByText("credits.bundle_unreadable")).toBeTruthy();
   });
 
   it("sends no plan when the owner changed nothing", async () => {

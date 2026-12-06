@@ -321,3 +321,69 @@ def test_the_candidate_route_validates_the_hash(service: Service) -> None:
         "/v1/footage/candidates/not-a-hash", headers=service.api.headers
     )
     assert response.status_code == 422
+
+
+# --- credits from the engine's own provenance ---------------------------------------------------
+
+
+def test_credits_come_from_stored_provenance_of_this_submitter_only(service: Service) -> None:
+    import io
+    import zipfile
+
+    from sqlalchemy import text
+
+    from ve_orchestrator import footage_credits
+
+    picture, other = png(8, 8), png(9, 9)
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        archive.writestr("bundle.json", "{}")
+        archive.writestr("S1/a.png", picture)
+        archive.writestr("S1/b.png", other)
+    data = buffer.getvalue()
+    sha = hashlib.sha256(data).hexdigest()
+    upload = service.api.client.put(
+        f"/v1/assets/{sha}",
+        params={"artifact_type": "render.bundle"},
+        content=data,
+        headers={**service.api.headers, "content-type": "application/zip"},
+    )
+    assert upload.status_code == 201, upload.text
+    artifact_id = upload.json()["artifact_id"]
+    with service.api.engine.begin() as conn:
+        mine = conn.execute(
+            text("SELECT id FROM submitter_credential WHERE name = 'video-editorial'")
+        ).scalar_one()
+        foreign = submitters.enroll_submitter(conn, "someone-else")
+        theirs = conn.execute(
+            text("SELECT id FROM submitter_credential WHERE name = 'someone-else'")
+        ).scalar_one()
+        del foreign
+        for owner, digest, author in (
+            (mine, hashlib.sha256(picture).hexdigest(), "Ada"),
+            (theirs, hashlib.sha256(other).hexdigest(), "Not Mine"),
+        ):
+            request_id = conn.execute(
+                text(
+                    "INSERT INTO footage_request (submitter_credential_id, package_id, "
+                    "package_revision, round, content_sha256, request, state) "
+                    "VALUES (:o, 'P', '1', 0, :c, '{}'::jsonb, 'done') RETURNING id"
+                ),
+                {"o": owner, "c": hashlib.sha256(author.encode()).hexdigest()},
+            ).scalar_one()
+            conn.execute(
+                text(
+                    "INSERT INTO footage_candidate (request_id, item_id, rank, artifact_id, "
+                    "sha256, provider, source_url, author, license, mime_type, width, height, "
+                    "size_bytes) VALUES (:r, 'i', 1, :a, :s, 'pexels', "
+                    "'https://www.pexels.com/photo/1/', :u, 'Pexels License', 'image/png', "
+                    "8, 8, 10)"
+                ),
+                {"r": request_id, "a": artifact_id, "s": digest, "u": author},
+            )
+    assets = [{"role": "render-bundle", "artifact_id": artifact_id, "sha256": sha}]
+    with service.api.engine.connect() as conn:
+        found = footage_credits.for_assets(conn, service.api.store, assets, mine)
+        none = footage_credits.for_assets(conn, service.api.store, [], mine)
+    assert [c.author for c in found] == ["Ada"]
+    assert none == []

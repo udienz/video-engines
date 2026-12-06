@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Iterator, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, Protocol
@@ -27,7 +27,13 @@ from sqlalchemy import Connection, Engine, select, text, update
 from sqlalchemy.dialects.postgresql import insert
 
 from ve_artifacts import ArtifactStore
-from ve_orchestrator import app_settings, credentials, notifications, publish_metadata
+from ve_orchestrator import (
+    app_settings,
+    credentials,
+    footage_credits,
+    notifications,
+    publish_metadata,
+)
 from ve_orchestrator.credentials import destination_credential_name
 from ve_orchestrator.errors import ConflictError, NotFoundError, UnprocessableError
 from ve_orchestrator.execution.transitions import utcnow
@@ -287,7 +293,8 @@ _CANDIDATE = text(
     """
     SELECT p.id AS publication_id, p.artifact_id, p.destination, d.platform, x.object_key,
            coalesce(r.package ->> 'title', w.display_name) AS title,
-           r.package AS package, r.assets AS assets, d.defaults AS defaults,
+           r.package AS package, r.assets AS assets, r.submitter_credential_id AS submitter_id,
+           d.defaults AS defaults,
            pl.overrides AS overrides, pl.publish_at AS publish_at,
            t.id AS attempt_id, coalesce(t.attempts, 0) AS attempts
     FROM publication p
@@ -446,13 +453,20 @@ def _upload(
     remote: Remote | None = None
     code = "publish.error"
     try:
-        video = Video(
-            store.readable_path(row.object_key),
-            row.title,
-            publish_metadata.resolve(row.overrides, row.package, row.defaults),
-            row.publish_at,
-        )
+        metadata = publish_metadata.resolve(row.overrides, row.package, row.defaults)
+        if row.platform == "youtube":
+            with engine.connect() as conn:
+                credits = footage_credits.for_assets(conn, store, row.assets, row.submitter_id)
+            metadata = replace(
+                metadata,
+                description=footage_credits.append_to(
+                    metadata.description, credits, publish_metadata.MAX_DESCRIPTION_BYTES
+                ),
+            )
+        video = Video(store.readable_path(row.object_key), row.title, metadata, row.publish_at)
         remote = adapter.upload(video, options, secrets)
+    except footage_credits.CreditsError as exc:
+        failure, code = UploadError(exc.code), exc.code
     except UploadError as exc:
         failure = exc
         code = exc.code

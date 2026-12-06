@@ -183,6 +183,37 @@ function Output({
             </p>
           </div>
         ))}
+        {((item.credits ?? []).length > 0 || item.credits_error) && (
+          <>
+            <h3>Kredit footage</h3>
+            {item.credits_error ? (
+              <p role="alert">
+                Kredit tidak bisa dibaca dari bundel (<Code>{item.credits_error}</Code>). Unggahan
+                ke YouTube akan gagal sampai ini beres.
+              </p>
+            ) : null}
+            <Table
+              caption={`Kredit footage untuk ${item.title}`}
+              columns={["Penyedia", "Fotografer", "Lisensi", "Sumber"]}
+              empty="Tidak ada kredit."
+              rows={(item.credits ?? []).map((c, index) => ({
+                key: index,
+                cells: [
+                  c.provider,
+                  c.author,
+                  c.license,
+                  c.source_url.startsWith("https://") ? (
+                    <a href={c.source_url} rel="noopener noreferrer">
+                      Halaman foto
+                    </a>
+                  ) : (
+                    EMPTY
+                  ),
+                ],
+              }))}
+            />
+          </>
+        )}
         <h3>Keputusan dan penyerahan</h3>
         <Table
           caption={`Keputusan untuk ${item.title}`}
