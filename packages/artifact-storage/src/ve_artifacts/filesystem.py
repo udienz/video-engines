@@ -13,6 +13,7 @@ on the published file.
 
 from __future__ import annotations
 
+import contextlib
 import errno
 import hashlib
 import os
@@ -116,19 +117,53 @@ class FilesystemUpload:
 
 
 class FilesystemStagedUpload:
-    """A staged output received over the network: temporary name first, then one rename."""
+    """A staged output received over the network: temporary name first, then one rename.
 
-    def __init__(self, directory: Path, name: str, max_bytes: int) -> None:
-        self._directory = directory
+    Staging is writable by workers that mount the store, so nothing here follows a link: the
+    attempt directory is opened by descriptor with ``O_NOFOLLOW`` and every name below it is
+    created, renamed, and removed relative to that descriptor.
+    """
+
+    def __init__(self, staging: Path, attempt_id: str, name: str, max_bytes: int) -> None:
         self._name = name
         self._max_bytes = max_bytes
         self._digest = hashlib.sha256()
         self._size = 0
-        with _reachable():
-            directory.mkdir(exist_ok=True)
-            fd, partial = tempfile.mkstemp(dir=directory, prefix=f".{name}.", suffix=".part")
-        self._path = Path(partial)
+        self._partial = f".{name}.{os.urandom(8).hex()}.part"
+        self._dir_fd = self._open_attempt_directory(staging, attempt_id)
+        try:
+            with _reachable():
+                fd = os.open(
+                    self._partial,
+                    os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
+                    0o600,
+                    dir_fd=self._dir_fd,
+                )
+        except BaseException:
+            os.close(self._dir_fd)
+            raise
         self._file = os.fdopen(fd, "wb")
+        self._closed = False
+
+    @staticmethod
+    def _open_attempt_directory(staging: Path, attempt_id: str) -> int:
+        with _reachable():
+            root = os.open(staging, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            with contextlib.suppress(FileExistsError):
+                os.mkdir(attempt_id, 0o755, dir_fd=root)
+            try:
+                return os.open(
+                    attempt_id, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=root
+                )
+            except OSError as exc:
+                if exc.errno in (errno.ELOOP, errno.ENOTDIR):
+                    raise UnsafeObjectError("the attempt directory is not a directory") from None
+                raise StorageUnavailableError(f"storage I/O failed: {type(exc).__name__}") from None
+        except OSError as exc:
+            raise StorageUnavailableError(f"storage I/O failed: {type(exc).__name__}") from None
+        finally:
+            os.close(root)
 
     def write(self, chunk: bytes) -> None:
         self._size += len(chunk)
@@ -147,13 +182,28 @@ class FilesystemStagedUpload:
         return Measured(self._size, self._digest.hexdigest())
 
     def commit(self) -> None:
-        with _reachable():
-            os.replace(self._path, self._directory / self._name)
-            _fsync_directory(self._directory)
+        try:
+            with _reachable():
+                # A rename replaces a link at the destination instead of following it.
+                os.replace(
+                    self._partial, self._name, src_dir_fd=self._dir_fd, dst_dir_fd=self._dir_fd
+                )
+                os.fsync(self._dir_fd)
+        finally:
+            self._release()
 
     def abort(self) -> None:
+        if self._closed:
+            return
         self._file.close()
-        self._path.unlink(missing_ok=True)
+        with contextlib.suppress(OSError):
+            os.unlink(self._partial, dir_fd=self._dir_fd)
+        self._release()
+
+    def _release(self) -> None:
+        if not self._closed:
+            self._closed = True
+            os.close(self._dir_fd)
 
 
 class FilesystemStore:
@@ -288,10 +338,10 @@ class FilesystemStore:
             upload.abort()  # a no-op after commit: the temporary name is gone
 
     def stage_upload(self, attempt_id: str, slot: str, max_bytes: int) -> FilesystemStagedUpload:
-        directory = self._attempt_dir(attempt_id)
+        self._attempt_dir(attempt_id)  # validates the ID
         name = self._slot_name(slot)
         self.check(writable=(STAGING,))
-        return FilesystemStagedUpload(directory, name, max_bytes)
+        return FilesystemStagedUpload(self.root / STAGING, attempt_id, name, max_bytes)
 
     def _already_published(self, key: str, expected: Measured) -> bool:
         try:

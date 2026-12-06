@@ -301,3 +301,29 @@ def test_a_staged_upload_refuses_names_that_could_leave_the_store(store: Filesys
 def test_an_unmounted_store_refuses_a_staged_upload(tmp_path: Path) -> None:
     with pytest.raises(StorageUnavailableError):
         FilesystemStore(tmp_path / "missing").stage_upload(str(uuid.uuid4()), "video", 10)
+
+
+def test_a_staged_upload_never_follows_a_planted_link(
+    store: FilesystemStore, tmp_path: Path
+) -> None:
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    attempt, key = new_ids()
+    (store.root / "staging" / attempt).symlink_to(outside, target_is_directory=True)
+    with pytest.raises(UnsafeObjectError):
+        store.stage_upload(attempt, "video", len(DATA))
+    assert list(outside.iterdir()) == []  # nothing was written through the link
+
+    # A link planted in place of the slot is replaced by the rename, not followed.
+    other, key = new_ids()
+    directory = store.root / "staging" / other
+    directory.mkdir()
+    target = tmp_path / "victim"
+    target.write_bytes(b"keep")
+    (directory / "video").symlink_to(target)
+    upload = store.stage_upload(other, "video", len(DATA))
+    upload.write(DATA)
+    upload.seal()
+    upload.commit()
+    assert target.read_bytes() == b"keep"
+    store.promote(other, "video", key, EXPECTED)
