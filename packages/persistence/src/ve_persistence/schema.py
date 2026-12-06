@@ -629,7 +629,8 @@ service_heartbeat = Table(
 # --- Quality control, approval, and publishing handoff -------------------------
 
 QC_VERDICTS = ("PASS", "FAIL")
-APPROVAL_DECISIONS = ("APPROVED", "REJECTED")
+APPROVAL_DECISIONS = ("APPROVED", "REJECTED", "AUTO_APPROVED")
+AUTO_ACTOR = "system:automatic-private"
 PUBLISHING_PLATFORMS = ("youtube", "instagram", "tiktok")
 PUBLICATION_ATTEMPT_STATES = ("UPLOADING", "RETRY_WAIT", "PUBLISHED", "FAILED")
 
@@ -667,12 +668,31 @@ approval = Table(
     Column("artifact_sha256", Text, nullable=False),
     Column("destination", Text, nullable=False),
     Column("decision", Text, nullable=False),
-    Column("decided_by", Text, nullable=False, comment="OIDC sub of the person who decided"),
+    Column(
+        "decided_by",
+        Text,
+        nullable=False,
+        comment="OIDC sub of the person who decided; the fixed system identity for AUTO_APPROVED",
+    ),
     Column("reason", Text),
     Column("qc_result_ids", JSONB, nullable=False, comment="QC evidence at decision time"),
+    Column(
+        "policy",
+        JSONB,
+        comment="For AUTO_APPROVED only: the conditions as evaluated, private and unscheduled",
+    ),
     _created_at(),
     UniqueConstraint("id", "artifact_id", "destination"),
     CheckConstraint(_in("decision", APPROVAL_DECISIONS), name="decision_valid"),
+    CheckConstraint(
+        "(decision = 'AUTO_APPROVED' AND policy IS NOT NULL "
+        "AND policy ->> 'visibility' = 'private' "
+        "AND policy -> 'publish_at' = 'null'::jsonb "
+        f"AND decided_by = '{AUTO_ACTOR}') "
+        "OR (decision <> 'AUTO_APPROVED' AND policy IS NULL AND decided_by <> "
+        f"'{AUTO_ACTOR}')",
+        name="auto_policy",
+    ),
     CheckConstraint(f"destination {IDENTIFIER_CHECK}", name="destination_format"),
     CheckConstraint(f"artifact_sha256 {SHA256_CHECK}", name="artifact_sha256_format"),
     Index(None, "artifact_id", "destination", "id"),
@@ -707,6 +727,13 @@ publishing_destination = Table(
     Column("brand_id", Text, nullable=False),
     Column("label", Text, nullable=False),
     Column("enabled", Boolean, nullable=False, server_default=text("false")),
+    Column(
+        "auto_private",
+        Boolean,
+        nullable=False,
+        server_default=text("false"),
+        comment="The owner allows an automatic private upload here, without a per-video approval",
+    ),
     Column(
         "defaults",
         JSONB,

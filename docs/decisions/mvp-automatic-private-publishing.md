@@ -1,9 +1,9 @@
 # Automatic Private Publishing
 
-- Status: Accepted, not implemented yet
+- Status: Accepted; implemented in #169, off until the owner turns on `auto_private` for a destination
 - Decision date: 2026-12-04
 - Scope: publishing without a per-video owner approval
-- Design: [Automatic Private Handoff](../architecture/automatic-private-handoff.md) (proposed)
+- Design: [Automatic Private Handoff](../architecture/automatic-private-handoff.md) (implemented)
 - Issues: decided in [#162](https://github.com/udienz/video-engines/issues/162); implementation in [#169](https://github.com/udienz/video-engines/issues/169)
 - Changes: the approval gate of [Quality Control, Approval, and Publishing Handoff](../architecture/qc-and-approval.md), for private uploads only
 
@@ -22,6 +22,6 @@ These are defaults, not confirmed yet. An automatic upload needs all of them:
 
 ## Consequences
 
-- Until [#169](https://github.com/udienz/video-engines/issues/169) is merged, nothing changes: the code and the database refuse a publication without an approval.
+- Nothing changes for a destination until the owner turns on `auto_private` there: the code and the database still refuse a publication without an approval, apart from the automatic private one described in the design.
 - A leaked submitter token ([Intake Reachable from Outside](mvp-public-intake.md)) will be able to put private videos on a connected channel and spend its upload quota. Nobody outside the channel sees them.
 - Publishing adapters must not accept a package field or an override that raises the visibility of an automatic upload.

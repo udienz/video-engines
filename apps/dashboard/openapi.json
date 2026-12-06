@@ -706,6 +706,17 @@
       },
       "DestinationChange": {
         "properties": {
+          "auto_private": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Auto Private"
+          },
           "defaults": {
             "anyOf": [
               {
@@ -797,6 +808,10 @@
       },
       "DestinationOut": {
         "properties": {
+          "auto_private": {
+            "title": "Auto Private",
+            "type": "boolean"
+          },
           "brand_id": {
             "title": "Brand Id",
             "type": "string"
@@ -865,6 +880,7 @@
           "brand_id",
           "label",
           "enabled",
+          "auto_private",
           "readiness",
           "credential_updated_at",
           "defaults"

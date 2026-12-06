@@ -10,7 +10,7 @@ from sqlalchemy import Engine, func
 from sqlalchemy.dialects.postgresql import insert
 
 from ve_artifacts import ArtifactStore
-from ve_orchestrator import SERVICE_NAME, footage, publishing
+from ve_orchestrator import SERVICE_NAME, footage, publication, publishing
 from ve_orchestrator.artifacts import StorageSettings
 from ve_orchestrator.execution.dispatch import Publisher
 from ve_orchestrator.execution.reconcile import tick
@@ -74,6 +74,7 @@ async def run_publisher(
     """Upload approved handoffs. A pass can take minutes, so it runs apart from the scheduler."""
     while not stop.is_set():
         try:
+            await asyncio.to_thread(publication.auto_pass, engine)
             await asyncio.to_thread(publishing.run_pass, engine, vault, adapters, store)
         except Exception:
             log.exception("publisher pass failed")

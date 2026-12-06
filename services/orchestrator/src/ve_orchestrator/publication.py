@@ -3,6 +3,10 @@
 Design: docs/architecture/qc-and-approval.md. This module is the only writer of ``approval``
 and ``publication``; database triggers refuse a handoff without a governing approval even if
 some other code tries. QC passing is necessary and never sufficient.
+
+The one exception is ``auto_hand_off``: an automatic private upload on a destination whose owner
+opted in (docs/architecture/automatic-private-handoff.md). It is the only writer of
+``AUTO_APPROVED``, takes no actor, and records its evaluated conditions in the row.
 """
 
 from __future__ import annotations
@@ -11,12 +15,13 @@ from dataclasses import dataclass
 from typing import Any, Literal
 from uuid import UUID
 
-from sqlalchemy import Connection, insert, select, text
+from sqlalchemy import Connection, Engine, insert, select, text
 
 from ve_orchestrator import destinations
 from ve_orchestrator.errors import ConflictError, NotFoundError
 from ve_persistence import audit
 from ve_persistence.schema import (
+    AUTO_ACTOR,
     approval,
     artifact,
     intake_record,
@@ -247,3 +252,169 @@ def hand_off(
         },
     )
     return Handoff(publication_id, governing.id, created=True)
+
+
+# --- automatic private handoff ---------------------------------------------------------------
+
+AUTO = audit.Actor("system", AUTO_ACTOR)
+# Platforms with an upload that nobody else can see. Elsewhere the owner's approval stays.
+PRIVATE_PLATFORMS = ("youtube",)
+AUTO_BATCH = 50
+
+_AUTO_CANDIDATES = text(
+    """
+    SELECT x.id AS artifact_id, d.id AS destination
+    FROM artifact x
+    JOIN task_attempt a ON a.id = x.produced_by_attempt_id
+    JOIN task_instance t ON t.id = a.task_id
+    JOIN workflow_instance i ON i.id = t.workflow_instance_id
+    JOIN intake_record r ON r.workflow_instance_id = i.id
+    JOIN publishing_destination d
+      ON d.brand_id = r.package ->> 'brand_id'
+     AND d.auto_private AND d.enabled AND d.platform = ANY(:platforms)
+     AND d.platform IN (SELECT jsonb_array_elements_text(r.package -> 'target_platforms'))
+    WHERE i.state = 'SUCCEEDED' AND x.state = 'PROMOTED' AND x.artifact_type = 'media.video'
+      AND jsonb_typeof(r.package -> 'target_platforms') = 'array'
+      AND EXISTS (SELECT 1 FROM qc_result q WHERE q.subject_artifact_id = x.id)
+      AND NOT EXISTS (SELECT 1 FROM approval p
+                      WHERE p.artifact_id = x.id AND p.destination = d.id)
+    ORDER BY x.created_at, x.id
+    LIMIT :limit
+    """
+)
+
+
+def auto_hand_off(conn: Connection, *, artifact_id: UUID, destination: str) -> Handoff:
+    """Approve and hand off one artifact as a private upload, when every condition holds.
+
+    Raises ``ConflictError`` with the code of the first condition that fails, and writes nothing.
+    Any earlier decision, even a rejection, means the owner already acted: nothing is written.
+    """
+    _lock(conn, artifact_id, destination)
+    target = reviewable(conn, artifact_id)
+    if _published(conn, artifact_id, destination) is not None or (
+        _governing(conn, artifact_id, destination) is not None
+    ):
+        raise ConflictError(
+            "A decision already exists for this destination", code="approval.already_decided"
+        )
+    ready = destinations.require_ready(conn, destination)
+    if not ready.auto_private:
+        raise ConflictError("Automatic private upload is off here", code="auto.not_enabled")
+    if ready.platform not in PRIVATE_PLATFORMS:
+        raise ConflictError("This platform has no private upload", code="auto.no_private_upload")
+    _require_brand(conn, target.instance_id, ready)
+    evidence = passing_qc(conn, artifact_id, target.instance_id)
+    record = conn.execute(
+        select(
+            intake_record.c.package_id,
+            intake_record.c.package_revision,
+            intake_record.c.decision_record,
+        ).where(intake_record.c.workflow_instance_id == target.instance_id)
+    ).one_or_none()
+    if record is None:
+        raise ConflictError(
+            "Only an editorial package can go out automatically", code="auto.no_package"
+        )
+    policy = {
+        "visibility": "private",
+        "publish_at": None,
+        "destination": destination,
+        "platform": ready.platform,
+        "brand_id": ready.brand_id,
+        "package_id": record.package_id,
+        "package_revision": record.package_revision,
+        "decision_policy_version": (record.decision_record or {}).get("policy_version"),
+        "qc_result_ids": evidence,
+    }
+    approval_id: int = conn.execute(
+        insert(approval)
+        .values(
+            workflow_instance_id=target.instance_id,
+            artifact_id=artifact_id,
+            artifact_sha256=target.sha256,
+            destination=destination,
+            decision="AUTO_APPROVED",
+            decided_by=AUTO.id,
+            reason="Automatic private upload",
+            qc_result_ids=evidence,
+            policy=policy,
+        )
+        .returning(approval.c.id)
+    ).scalar_one()
+    audit.record(
+        conn,
+        actor=AUTO,
+        action="approval.decided",
+        entity_type="artifact",
+        entity_id=artifact_id,
+        after={
+            "approval_id": approval_id,
+            "decision": "AUTO_APPROVED",
+            "destination": destination,
+            "sha256": target.sha256,
+            "policy": policy,
+        },
+    )
+    publication_id: UUID = conn.execute(
+        insert(publication)
+        .values(
+            approval_id=approval_id,
+            artifact_id=artifact_id,
+            destination=destination,
+            created_by=AUTO.id,
+        )
+        .returning(publication.c.id)
+    ).scalar_one()
+    audit.record(
+        conn,
+        actor=AUTO,
+        action="publication.handoff",
+        entity_type="artifact",
+        entity_id=artifact_id,
+        after={
+            "publication_id": str(publication_id),
+            "approval_id": approval_id,
+            "destination": destination,
+            "visibility": "private",
+        },
+    )
+    return Handoff(publication_id, approval_id, created=True)
+
+
+def _note_skip(conn: Connection, artifact_id: UUID, destination: str, code: str) -> None:
+    """Audit why an artifact did not go out, once per reason, not on every pass."""
+    last = conn.execute(
+        text(
+            "SELECT after ->> 'code' FROM audit_event WHERE action = 'approval.auto_skipped' "
+            "AND entity_id = :e AND after ->> 'destination' = :d ORDER BY id DESC LIMIT 1"
+        ),
+        {"e": str(artifact_id), "d": destination},
+    ).scalar()
+    if last != code:
+        audit.record(
+            conn,
+            actor=AUTO,
+            action="approval.auto_skipped",
+            entity_type="artifact",
+            entity_id=artifact_id,
+            after={"destination": destination, "code": code},
+        )
+
+
+def auto_pass(engine: Engine) -> int:
+    """Hand off every finished production that qualifies. Returns how many went out."""
+    with engine.connect() as conn:
+        candidates = conn.execute(
+            _AUTO_CANDIDATES, {"platforms": list(PRIVATE_PLATFORMS), "limit": AUTO_BATCH}
+        ).all()
+    done = 0
+    for row in candidates:
+        try:
+            with engine.begin() as conn:
+                auto_hand_off(conn, artifact_id=row.artifact_id, destination=row.destination)
+            done += 1
+        except (ConflictError, NotFoundError) as exc:
+            with engine.begin() as conn:
+                _note_skip(conn, row.artifact_id, row.destination, exc.code)
+    return done

@@ -49,6 +49,8 @@ class DestinationOut(BaseModel):
     brand_id: str
     label: str
     enabled: bool
+    # An automatic private upload is allowed here, without a per-video approval.
+    auto_private: bool
     readiness: Readiness
     credential_updated_at: datetime | None
     # Values for fields the handoff leaves empty: license, embeddable, and so on.
@@ -65,6 +67,7 @@ class DestinationCreate(BaseModel):
 class DestinationChange(BaseModel):
     label: Label | None = None
     enabled: bool | None = None
+    auto_private: bool | None = None
     # A name with a null value is removed from the defaults.
     defaults: dict[str, str | bool | None] | None = None
 
@@ -123,6 +126,7 @@ def _destination(d: destinations.Destination) -> DestinationOut:
         brand_id=d.brand_id,
         label=d.label,
         enabled=d.enabled,
+        auto_private=d.auto_private,
         defaults=d.defaults,
         readiness=d.readiness,
         credential_updated_at=(
@@ -164,6 +168,7 @@ def change_destination(
             actor=who.actor,
             label=body.label,
             enabled=body.enabled,
+            auto_private=body.auto_private,
             defaults=body.defaults,
         )
     return _destination(changed)

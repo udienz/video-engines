@@ -94,7 +94,7 @@ Built in issue #184 by migration `0002`. See [Footage Service Contract](footage-
 | Table | Holds | Database rules |
 |---|---|---|
 | `qc_result` | One accepted QC report: task, attempt, report artifact, checked artifact, checker and version, verdict, findings | Unique report artifact; **UPDATE, DELETE, and TRUNCATE rejected by trigger** |
-| `approval` | An owner decision for one artifact (with its SHA-256) and destination, with the QC evidence at that moment | Append-only; no new decision after a handoff (`ve.approval_after_handoff`) |
+| `approval` | An owner decision (or, for an opted-in destination, an `AUTO_APPROVED` one by the fixed system identity with its `policy`: private, unscheduled) for one artifact (with its SHA-256) and destination, with the QC evidence at that moment | Append-only; no new decision after a handoff (`ve.approval_after_handoff`) |
 | `publication` | One handoff per artifact and destination | Refused unless the governing decision is an approval (`ve.publication_not_approved`); immutable |
 
 See [QC and approval](qc-and-approval.md).
@@ -105,7 +105,7 @@ Proposed by [MVP Publishing Destinations](../decisions/mvp-publishing-destinatio
 
 | Table | Holds | Rules the database enforces |
 |---|---|---|
-| `publishing_destination` | Where a deliverable can go: `id`, `platform` (`youtube`, `instagram`, `tiktok`), `brand_id`, label, `enabled` (false when created), and `defaults` (values for fields the handoff leaves empty) | One destination per platform and brand; identifier and label formats |
+| `publishing_destination` | Where a deliverable can go: `id`, `platform` (`youtube`, `instagram`, `tiktok`), `brand_id`, label, `enabled` (false when created), `auto_private` (false when created: allows an automatic private upload), and `defaults` (values for fields the handoff leaves empty) | One destination per platform and brand; identifier and label formats |
 | `credential` | An encrypted service credential by name (`destination:<id>`, `notify.telegram_bot_token`, `notify.webhook_url`, `backup.restic_password`, `footage.pexels_api_key`, `footage.pixabay_api_key`), the ID of the key that sealed it, who set it and when, when its value was last written to a file on the host (`exported_at`), and when the owner last confirmed a copy outside the server (`confirmed_at`) | Name format; ciphertext size. The plain value is never stored, returned, or audited |
 | `app_setting` | A non-secret setting edited in the dashboard (`intake.workflow_key`, `notify.telegram_chat_id`, `notify.dashboard_base_url`, `exec.<field>`, `exec.timeout.<class>`) | Key format. The service accepts only the keys it defines |
 

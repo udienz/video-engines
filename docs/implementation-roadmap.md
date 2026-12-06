@@ -314,7 +314,7 @@ Urutan:
 3. Jalur pengiriman otomatis dari `video-editorial` ([#161](https://github.com/udienz/video-engines/issues/161)); pekerjaan di sisi editorial ada di [milestone Serba otomatis](https://github.com/udienz/video-editorial/milestone/1).
 4. Satu run end-to-end tanpa langkah manual ([#163](https://github.com/udienz/video-engines/issues/163)).
 
-Kami memutuskan pada 2026-12-04 bahwa engine boleh mengunggah tanpa persetujuan per video hanya sebagai private ([Automatic Private Publishing](decisions/mvp-automatic-private-publishing.md), [#162](https://github.com/udienz/video-engines/issues/162)); publik, unlisted, dan terjadwal tetap memerlukan persetujuan. Implementasinya [#169](https://github.com/udienz/video-engines/issues/169). Menyambungkan channel YouTube tetap login Google sekali oleh kami.
+Kami memutuskan pada 2026-12-04 bahwa engine boleh mengunggah tanpa persetujuan per video hanya sebagai private ([Automatic Private Publishing](decisions/mvp-automatic-private-publishing.md), [#162](https://github.com/udienz/video-engines/issues/162)); publik, unlisted, dan terjadwal tetap memerlukan persetujuan. Implementasinya [#169](https://github.com/udienz/video-engines/issues/169) sudah dibangun dan belum dicoba pada channel YouTube sungguhan; fitur ini mati sampai pemilik menyalakan `auto_private` pada sebuah destinasi. Menyambungkan channel YouTube tetap login Google sekali oleh kami.
 
 Dikerjakan pada 2026-12-03:
 

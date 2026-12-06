@@ -32,6 +32,7 @@ class Destination:
     brand_id: str
     label: str
     enabled: bool
+    auto_private: bool
     readiness: Readiness
     credential_updated_at: str | None
     defaults: dict[str, Any]
@@ -54,6 +55,7 @@ def _view(row: Any, credentials: dict[str, str], refused: set[str]) -> Destinati
         brand_id=row.brand_id,
         label=row.label,
         enabled=row.enabled,
+        auto_private=row.auto_private,
         readiness=_readiness(row.enabled, stored is not None, name in refused),
         credential_updated_at=stored,
         defaults=dict(row.defaults or {}),
@@ -66,6 +68,7 @@ def _snapshot(row: Any) -> dict[str, Any]:
         "brand_id": row.brand_id,
         "label": row.label,
         "enabled": row.enabled,
+        "auto_private": row.auto_private,
         "defaults": dict(row.defaults or {}),
     }
 
@@ -125,6 +128,7 @@ def change(
     actor: audit.Actor,
     label: str | None = None,
     enabled: bool | None = None,
+    auto_private: bool | None = None,
     defaults: Mapping[str, Any] | None = None,
 ) -> Destination:
     before = conn.execute(
@@ -137,6 +141,8 @@ def change(
         values["label"] = label
     if enabled is not None:
         values["enabled"] = enabled
+    if auto_private is not None:
+        values["auto_private"] = auto_private
     if defaults is not None:
         # A name with a null value is removed, so the field is not sent again.
         clean = publish_metadata.check_defaults(

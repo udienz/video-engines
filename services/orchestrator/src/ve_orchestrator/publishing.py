@@ -294,11 +294,12 @@ _CANDIDATE = text(
     SELECT p.id AS publication_id, p.artifact_id, p.destination, d.platform, x.object_key,
            coalesce(r.package ->> 'title', w.display_name) AS title,
            r.package AS package, r.assets AS assets, r.submitter_credential_id AS submitter_id,
-           d.defaults AS defaults,
+           d.defaults AS defaults, ap.decision AS approval_decision,
            pl.overrides AS overrides, pl.publish_at AS publish_at,
            t.id AS attempt_id, coalesce(t.attempts, 0) AS attempts
     FROM publication p
     JOIN publishing_destination d ON d.id = p.destination
+    JOIN approval ap ON ap.id = p.approval_id
     JOIN artifact x ON x.id = p.artifact_id
     JOIN task_attempt a ON a.id = x.produced_by_attempt_id
     JOIN task_instance ti ON ti.id = a.task_id
@@ -463,7 +464,13 @@ def _upload(
                     metadata.description, credits, publish_metadata.MAX_DESCRIPTION_BYTES
                 ),
             )
-        video = Video(store.readable_path(row.object_key), row.title, metadata, row.publish_at)
+        publish_at = row.publish_at
+        if row.approval_decision == "AUTO_APPROVED":
+            # An automatic upload is private and unscheduled whatever the plan, the package, or
+            # the global setting say (docs/architecture/automatic-private-handoff.md).
+            options = replace(options, privacy="private")
+            publish_at = None
+        video = Video(store.readable_path(row.object_key), row.title, metadata, publish_at)
         remote = adapter.upload(video, options, secrets)
     except footage_credits.CreditsError as exc:
         failure, code = UploadError(exc.code), exc.code
@@ -776,6 +783,18 @@ def retry(
             details={"state": state},
         )
     if publish_at is not None:
+        automatic = conn.execute(
+            text(
+                "SELECT 1 FROM publication p JOIN approval a ON a.id = p.approval_id "
+                "WHERE p.id = :p AND a.decision = 'AUTO_APPROVED'"
+            ),
+            {"p": publication_id},
+        ).first()
+        if automatic is not None:
+            raise ConflictError(
+                "An automatic private upload cannot be scheduled",
+                code="publication.auto_unschedulable",
+            )
         when = check_schedule(publish_at)
         changed = conn.execute(
             update(publication_plan)
