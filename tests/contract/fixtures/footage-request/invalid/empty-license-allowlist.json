@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "package_id": "PH-FRACTAL-004-001",
+  "package_revision": "r3",
+  "round": 0,
+  "items": [
+    {
+      "id": "shot-007",
+      "media_type": "photo",
+      "queries": [
+        "fractal pattern close up",
+        "mandelbrot zoom"
+      ],
+      "licenses": [],
+      "orientation": "portrait",
+      "providers": [
+        "pixabay",
+        "pexels"
+      ]
+    }
+  ]
+}

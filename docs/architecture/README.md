@@ -21,6 +21,7 @@ Control Plane/Execution Plane, service boundaries, worker communication, artifac
 - [Worker Hardware Profile](worker-hardware-profile.md): what a worker measures and proves about its machine, and the media worker image.
 - [HTTPS Ingress](ingress.md): Caddy with its internal CA in front of the API and the Gateway, the root certificate, and the remote path.
 - [Editorial Integration Boundary](editorial-integration-boundary.md): responsibility split with Video Editorial (accepted; the handoff policy stays a proposal in `video-editorial`).
+- [Footage Service Contract](footage-service-contract.md): request and result documents of the footage service (contract only; the service is built in #184).
 
 ## Key architecture decisions
 

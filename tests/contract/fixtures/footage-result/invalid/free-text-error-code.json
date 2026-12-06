@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "request_id": "0b5f1a1e-6a4c-4d0e-9b57-3f2e8c1d7a90",
+  "package_id": "PH-FRACTAL-004-001",
+  "package_revision": "r3",
+  "round": 0,
+  "status": "done",
+  "items": [
+    {
+      "id": "shot-007",
+      "state": "failed",
+      "error": {
+        "code": "no luck",
+        "message": "x"
+      }
+    }
+  ]
+}

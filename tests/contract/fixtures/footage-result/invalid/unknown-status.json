@@ -1,0 +1,40 @@
+{
+  "schema_version": 1,
+  "request_id": "0b5f1a1e-6a4c-4d0e-9b57-3f2e8c1d7a90",
+  "package_id": "PH-FRACTAL-004-001",
+  "package_revision": "r3",
+  "round": 0,
+  "status": "stuck",
+  "items": [
+    {
+      "id": "shot-007",
+      "state": "found",
+      "candidates": [
+        {
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "provider": "pixabay",
+          "source_url": "https://pixabay.com/photos/fractal-abstract-1234567/",
+          "author": "SomeAuthor",
+          "license": "pixabay-content-license",
+          "media_type": "photo",
+          "mime_type": "image/jpeg",
+          "width": 1080,
+          "height": 1920,
+          "size_bytes": 412345
+        },
+        {
+          "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "provider": "pexels",
+          "source_url": "https://www.pexels.com/photo/abstract-3456/",
+          "author": "Some Photographer",
+          "license": "pexels-license",
+          "media_type": "photo",
+          "mime_type": "image/png",
+          "width": 1920,
+          "height": 1080,
+          "size_bytes": 2048000
+        }
+      ]
+    }
+  ]
+}
