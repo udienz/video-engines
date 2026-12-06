@@ -12,7 +12,7 @@ owner decision (approval, per artifact and destination)
                                      publication (handoff)
 ```
 
-We later decided to allow an automatic private upload without this approval ([Automatic Private Publishing](../decisions/mvp-automatic-private-publishing.md)). It is not implemented: everything below still applies.
+We later decided to allow an automatic private upload without this approval ([Automatic Private Publishing](../decisions/mvp-automatic-private-publishing.md), design in [Automatic Private Handoff](automatic-private-handoff.md)). It is implemented and **off until the owner turns on `auto_private` for a destination**. Everything below still applies to every other upload: a person approves, and only a person can make a video public, unlisted, or scheduled.
 
 ## QC results
 
@@ -43,9 +43,10 @@ A decision is append-only and covers one artifact (with its SHA-256) and one des
 ## Why it cannot be bypassed
 
 - Only the owner API calls the gate, and it requires the owner session, Origin, and CSRF token. Worker and submitter tokens do not authenticate there.
-- The module refuses actors that are not people.
+- The module refuses actors that are not people. The one exception, `auto_hand_off`, takes no actor, writes only `AUTO_APPROVED`, and runs only for a destination with `auto_private` on, a platform with a private upload (YouTube), passing QC, a matching brand, and no earlier decision of any kind. It records its evaluated conditions in `approval.policy`.
+- The database refuses an `AUTO_APPROVED` row unless its policy says private with no publish time and `decided_by` is the fixed `system:automatic-private` (`ck_approval_auto_policy`); no other decision may carry that identity or a policy. An upload with such an approval is forced to private and unscheduled whatever the plan, the package, or the global setting say, and the owner cannot schedule a retry of it (`publication.auto_unschedulable`).
 - The database refuses a `publication` whose governing decision is not an approval (`ve.publication_not_approved`), refuses a decision after a handoff, and refuses any change to `qc_result`, `approval`, and `publication`. The trigger and the application take the same advisory lock, so a rejection and a handoff cannot cross.
-- A test fails if another module inserts into `approval` or `publication`.
+- A test fails if another module inserts into `approval` or `publication`, or mentions `AUTO_APPROVED` outside the gate and the publisher.
 - There is no publishing task type. A publishing adapter must consume `publication` rows; adding one means designing how it proves that it did.
 
 ## Choices not confirmed yet

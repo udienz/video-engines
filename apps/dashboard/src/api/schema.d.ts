@@ -1041,6 +1041,8 @@ export interface components {
         };
         /** DestinationChange */
         DestinationChange: {
+            /** Auto Private */
+            auto_private?: boolean | null;
             /** Defaults */
             defaults?: {
                 [key: string]: string | boolean | null;
@@ -1066,6 +1068,8 @@ export interface components {
         };
         /** DestinationOut */
         DestinationOut: {
+            /** Auto Private */
+            auto_private: boolean;
             /** Brand Id */
             brand_id: string;
             /** Credential Updated At */

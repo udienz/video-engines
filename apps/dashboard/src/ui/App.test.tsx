@@ -106,6 +106,7 @@ const knownDestination = (id: string, brand: string, readiness = "ready"): Schem
   brand_id: brand,
   label: id,
   enabled: true,
+  auto_private: false,
   readiness: readiness as Schemas["DestinationOut"]["readiness"],
   credential_updated_at: readiness === "ready" ? NOW : null,
   defaults: {},
@@ -959,6 +960,7 @@ describe("theme", () => {
         brand_id: "science",
         label: "Science",
         enabled: true,
+        auto_private: false,
         readiness: "credential_missing",
         credential_updated_at: null,
         defaults: {},
@@ -970,6 +972,7 @@ describe("theme", () => {
       brand_id: "science",
       label: "Science",
       enabled: true,
+      auto_private: false,
       readiness: "ready",
       credential_updated_at: NOW,
         defaults: {},
@@ -1471,6 +1474,30 @@ describe("forms", () => {
   it("marks a code as not for translation", async () => {
     await hold();
     expect(screen.getByText("retry.exhausted").getAttribute("translate")).toBe("no");
+  });
+
+  it("turns automatic private upload on for a destination and says what it means", async () => {
+    replies["GET /api/v1/owner/destinations"] = [
+      { ...knownDestination("youtube-science", "science"), auto_private: true },
+    ];
+    replies["PATCH /api/v1/owner/destinations/youtube-science"] = {};
+    window.location.hash = "#/pengaturan/publikasi";
+    render(<App />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Kelola youtube-science" }));
+    expect(screen.getByRole("note").textContent).toContain("otomatis sebagai private");
+    const toggle = screen.getByRole("button", {
+      name: "Matikan unggah otomatis private youtube-science",
+    });
+    expect(toggle.getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(toggle);
+
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    expect(writes()[0]).toMatchObject({
+      method: "PATCH",
+      path: "/api/v1/owner/destinations/youtube-science",
+      body: { auto_private: false },
+    });
   });
 
   it("says that the defaults are saved, and that a destination was added", async () => {

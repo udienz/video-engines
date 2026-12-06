@@ -58,7 +58,7 @@ The owner decides which fields an adapter sends. The list is drawn up and agreed
 |---|---|---|
 | `snippet.title` | the handoff title (the workflow name if there is none), cut to 100 characters | handoff |
 | `snippet.categoryId` | 27 (Education) unless changed | dashboard setting |
-| `status.privacyStatus` | `private` unless changed; always `private` when a time is scheduled | dashboard setting |
+| `status.privacyStatus` | `private` unless changed; always `private` when a time is scheduled, and always `private` for an automatic upload ([Automatic Private Handoff](automatic-private-handoff.md)), whatever the setting says | dashboard setting |
 | `snippet.description` | text, followed by the footage credit block when the bundle holds stock pictures the engine fetched ([rules](../decisions/mvp-footage-service.md)) | edit, then handoff `description`; credits from the engine's own provenance |
 | `snippet.tags` | list | edit, then handoff `tags` |
 | `snippet.defaultLanguage` | language code | edit, then handoff `language` |

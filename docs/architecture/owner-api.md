@@ -14,6 +14,7 @@ Paths are as the API serves them; the ingress adds the `/api` prefix. Every rout
 | `GET /v1/owner/summary` | Counts of active, waiting, and held work and online workers; storage readiness; the last scheduler pass |
 | `GET /v1/owner/settings` | The effective settings, read only |
 | `GET`/`POST /v1/owner/destinations`, `PATCH /v1/owner/destinations/{id}` | Publishing destinations with their readiness (`ready`, `disabled`, `credential_missing`, `credential_rejected`); add one, rename it, enable or disable it |
+| `PATCH /v1/owner/destinations/{id}` with `auto_private` | The opt-in for automatic private uploads on that destination, off when created ([Automatic Private Handoff](automatic-private-handoff.md)) |
 | `PATCH /v1/owner/destinations/{id}` with `defaults` | Values for what the handoff leaves empty (license, embeddable, public statistics, synthetic media, made for kids). A null value removes one |
 | `PUT`/`DELETE /v1/owner/destinations/{id}/credential` | Set or clear the credential of a destination. Write only: no route returns it |
 | `GET /v1/owner/credentials`, `PUT`/`DELETE /v1/owner/credentials/{name}` | The service credentials the owner can set (Telegram bot token, notification webhook URL, restic password, Google OAuth client ID and secret) and whether each is present; for the restic password, whether its file copy and its outside copy are as new as the value |
@@ -29,7 +30,7 @@ Paths are as the API serves them; the ingress adds the `/api` prefix. Every rout
 | `GET /v1/owner/workers`, `GET /v1/owner/artifacts` | Workers with online state, heartbeat times, and fresh CPU and memory telemetry; artifact records |
 | `GET /v1/owner/artifacts/{id}/content` | The bytes of a promoted artifact, with `Range` |
 | `GET /v1/owner/audit` | Audit events, filterable by entity, each traced to its production when it has one |
-| `GET /v1/owner/reviews` (each item lists `credits` of stock pictures in the bundle, or `credits_error`), `POST /v1/owner/approvals`, `POST /v1/owner/publications` (may carry `overrides`, what the owner edited, and `publish_at`, a time with a zone; a refused plan undoes the handoff) | [QC review, approval, and handoff](qc-and-approval.md) |
+| `PATCH /v1/owner/destinations/{id}` takes `auto_private`, the opt-in for automatic private uploads. `GET /v1/owner/reviews` (each item lists `credits` of stock pictures in the bundle, or `credits_error`), `POST /v1/owner/approvals`, `POST /v1/owner/publications` (may carry `overrides`, what the owner edited, and `publish_at`, a time with a zone; a refused plan undoes the handoff) | [QC review, approval, and handoff](qc-and-approval.md) |
 
 Errors use the shared shape with a stable `code`. Lists are pages of at most 100 items; `next` is the `before` value of the following page. Workflows, productions, tasks, and reviews are limited to the workflows the signed-in owner created. Workers, artifacts, and audit events are installation-wide, which is right for a single owner only.
 

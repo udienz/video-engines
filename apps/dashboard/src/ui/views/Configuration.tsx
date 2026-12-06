@@ -439,6 +439,32 @@ function DestinationCard({ item, reload }: { item: Destination; reload: () => vo
             >
               {item.enabled ? "Nonaktifkan" : "Aktifkan"}
             </Button>
+            {item.platform === "youtube" && (
+              <Button
+                variant="outline"
+                aria-pressed={item.auto_private}
+                aria-label={`${item.auto_private ? "Matikan" : "Nyalakan"} unggah otomatis private ${item.id}`}
+                disabled={busy}
+                onClick={() =>
+                  void run(() =>
+                    unwrap(
+                      api.PATCH("/v1/owner/destinations/{destination_id}", {
+                        params: { path: { destination_id: item.id } },
+                        body: { auto_private: !item.auto_private },
+                      }),
+                    ),
+                  )
+                }
+              >
+                {item.auto_private ? "Matikan unggah otomatis" : "Nyalakan unggah otomatis"}
+              </Button>
+            )}
+            {item.auto_private && (
+              <p className="basis-full text-sm" role="note">
+                Video yang lolos pemeriksaan diunggah otomatis sebagai private, tanpa persetujuan
+                per video. Publik, tidak terdaftar, dan terjadwal tetap lewat persetujuan Anda.
+              </p>
+            )}
             <SecretForm
               label={`kredensial ${item.id}`}
               present={item.credential_updated_at != null}
