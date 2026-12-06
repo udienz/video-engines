@@ -66,9 +66,6 @@ services:
     environment:
       VE_ENVIRONMENT: prod
     command:
-      - python
-      - -m
-      - ve_worker_gateway.enroll
       - enroll
       - --node
       - ${VE_PRODUCTION_NODE_NAME:-video-engine-primary}
@@ -94,9 +91,6 @@ services:
     environment:
       VE_ENVIRONMENT: prod
     command:
-      - python
-      - -m
-      - ve_worker_gateway.enroll
       - enroll
       - --node
       - ${VE_PRODUCTION_NODE_NAME:-video-engine-primary}
