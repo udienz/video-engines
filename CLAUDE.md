@@ -1,20 +1,48 @@
-# Claude Code Instructions — Video Engines
+# Agent Instructions — Video Engines
+
+These instructions apply to Claude Code, ChatGPT, and other AI coding agents working in this repository. `AGENTS.md` is a symlink to this file, so there is one source of instructions. Edit `CLAUDE.md`; do not replace `AGENTS.md` with a regular file.
+
+## Git rules for ChatGPT and models running in ChatGPT
+This applies to ChatGPT, Codex, and any model or agent run through ChatGPT.
+
+- **Never commit, push, or force-push directly to `main`.** Do not enable auto-commit, auto-push, or auto-merge that ends on `main`.
+- Work on a branch (for example `chatgpt/<short-topic>`), push that branch, and open a pull request. This holds for small changes such as typos and docs too.
+- Do not merge your own pull request. The owner merges it, after the checks pass.
+- If a tool or mode forces commits onto `main` (for example an auto-commit mode), stop and report it as a fact; do not continue.
+- This rule does not replace GitHub branch protection; use both.
 
 ## Mission
 You are working in **Video Engines**, the production platform for the Video Engine ecosystem. Your responsibility is to implement and maintain the software that accepts approved editorial handoffs, orchestrates production, manages workers and artifacts, performs quality checks, and supports controlled distribution.
 
-This engine must support many kinds of video: short, mid-length, long-form, vertical, horizontal, documentary, explainer, tutorial, and future formats. Never assume Shorts or Reels are the universal target.
+This engine must support many kinds of video: short, mid-length, long-form, vertical, horizontal, documentary, explainer, tutorial, and future formats. Never assume Shorts or Reels are the universal target. Duration, aspect ratio, resolution, codecs, and platform destination stay configurable per deliverable/job.
+
+It owns dashboard/API, orchestration, operational records, node and worker management, media processing, artifact storage, QC, publishing workflows, deployment, and operations.
 
 ## Read first
 Before substantive work, read:
 1. `README.md`
-2. `AGENTS.md`
-3. Relevant architecture documents under `docs/architecture/`
-4. Relevant decision records under `docs/decisions/`
-5. The contract or package README closest to the affected code
-6. Existing tests and implementation before proposing a replacement
+2. Relevant architecture documents under `docs/architecture/`
+3. Relevant decision records under `docs/decisions/`
+4. The contract or package README closest to the affected code
+5. Existing tests and implementation before proposing a replacement
 
 Do not scan the whole repository by default. Follow the domain map and inspect only relevant code.
+
+## Navigation map
+- `apps/`: frontends and user-facing applications
+- `services/api/`: external/internal application API
+- `services/orchestrator/`: workflow and job coordination
+- `services/node-manager/`: node inventory, health, and capability registration
+- `services/worker-gateway/`: authenticated worker communication boundary
+- `workers/`: execution components grouped by responsibility
+- `packages/contracts/`: versioned API, event, task, and artifact contracts
+- `packages/artifact-storage/`: provider-neutral artifact manager and adapters
+- `packages/shared/`: shared utilities that have a clear cross-domain need
+- `infrastructure/`: deployment, networking, monitoring, and backup
+- `config/`: non-secret configuration examples and schemas
+- `docs/`: architecture, decisions, workflows, and runbooks
+- `tests/`: unit, integration, and end-to-end tests
+- `scripts/`: repeatable developer/maintenance commands
 
 ## Coding discipline (always apply)
 Adapted from [andrej-karpathy-skills](https://github.com/multica-ai/andrej-karpathy-skills) (MIT). These rules favor caution over speed; for trivial changes (typos, obvious one-liners) use judgment.
@@ -64,7 +92,7 @@ Do not create a parallel editorial catalog or duplicate editorial policies here.
 - Use stable IDs and provider-neutral artifact references. Never put absolute host paths in cross-node messages or persistent contracts.
 - Model task leases, heartbeat, expiry, generation/fencing, idempotency, retry, and stale-result rejection where distributed execution is involved.
 - Treat PostgreSQL as authoritative; queues and events are delivery mechanisms, not the sole source of truth.
-- Do not assume local storage and Google Drive are interchangeable. Local storage is the working provider; Drive is suitable for backup/archive workflows. Stage remote inputs to worker-local scratch before processing.
+- Do not assume local storage and Google Drive are interchangeable. Local storage is the working provider; Drive is suitable for backup/archive workflows. Stage remote inputs to worker-local scratch before processing. Do not render directly to a mounted Google Drive filesystem.
 - Human approval is required before publishing. The one exception is an automatic private upload ([Automatic Private Publishing](docs/decisions/mvp-automatic-private-publishing.md)).
 - Platform-specific constraints belong to a deliverable/job profile, not global constants.
 
@@ -100,9 +128,13 @@ Before writing any platform adapter (YouTube, Instagram, TikTok, and later ones)
 - Avoid introducing paid services or dependencies without explaining the trade-off and obtaining approval.
 - Keep hardware-specific tuning configurable; do not assume GPU acceleration is available.
 - Do not silently change shared contracts without considering Video Editorial and worker compatibility.
+- Do not delete data, run destructive migrations, expose new network services, or deploy changes without explicit approval.
+- Do not duplicate editorial content or silently edit the Video Editorial repository as a side effect.
+- Do not mark a task, backup, restore, deployment, or test successful unless verified.
+- Keep proposals distinct from accepted decisions.
 
 ## Technology choices
 Previously discussed candidates include React/Vite/TypeScript, FastAPI, PostgreSQL, Redis, n8n, and Docker Compose. Treat any technology not yet recorded as an accepted decision in `docs/decisions/` as a proposal, not an immutable requirement.
 
 ## Output expectations
-Use Indonesian by default when the user communicates in Indonesian. Summarize changed paths, architectural impact, tests run, operational risks, and remaining decisions.
+Use Indonesian by default when the user communicates in Indonesian. Summarize changed paths, architectural impact, tests run, operational risks, and remaining decisions. Keep source identifiers, API fields, schema keys, and filenames stable and machine-readable.
