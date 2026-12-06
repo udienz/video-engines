@@ -1,0 +1,533 @@
+"""The footage service: find, download, and store stock photos for editorial.
+
+Design: docs/decisions/mvp-footage-service.md.
+Contract: docs/architecture/footage-service-contract.md.
+Editorial sends a request, a loop in the control plane works through it with the provider keys
+from the vault (a worker never sees one), and every candidate is stored as an artifact with its
+provenance. The engine never judges whether a picture fits its shot and never substitutes
+another picture for a failure: it reports a stable code per item.
+"""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta
+from typing import Any
+from uuid import UUID
+
+from pydantic import ValidationError
+from sqlalchemy import Connection, Engine, delete, func, select, text, update
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+
+from ve_artifacts import ArtifactStore, StorageError, StorageUnavailableError
+from ve_contracts.canonical import sha256_hex
+from ve_contracts.models import FootageRequestV1, FootageResultV1
+from ve_orchestrator import artifacts, credentials, notifications
+from ve_orchestrator.artifacts import StorageSettings
+from ve_orchestrator.errors import UnavailableError
+from ve_orchestrator.execution.transitions import utcnow
+from ve_orchestrator.footage_providers import (
+    CREDENTIAL_MISSING,
+    MAX_IMAGE_BYTES,
+    Hit,
+    Provider,
+    ProviderError,
+    download,
+    inspect_image,
+)
+from ve_orchestrator.vault import Vault, VaultUnavailableError
+from ve_persistence import audit
+from ve_persistence.schema import footage_cache, footage_candidate, footage_request
+from ve_shared.errors import VideoEnginesError
+
+log = logging.getLogger(__name__)
+
+SYSTEM = audit.Actor("system", "footage-service")
+ARTIFACT_TYPE = "footage.photo"
+CANDIDATES_PER_ITEM = 3
+CACHE_TTL = timedelta(hours=24)  # the Pixabay terms ask for this
+CLAIM_TIMEOUT = timedelta(minutes=10)  # a request taken longer ago than this is taken again
+REQUESTS_PER_PASS = 5
+CREDENTIALS = {"pexels": "footage.pexels_api_key", "pixabay": "footage.pixabay_api_key"}
+
+NO_RESULT = "footage.no_result"
+VIDEO_UNSUPPORTED = "footage.video_unsupported"
+CONTRACT_INVALID = "footage.contract_invalid"
+
+
+# --- requests, for the API --------------------------------------------------------------------
+
+
+def parse(document: Any) -> tuple[FootageRequestV1, str]:
+    """The validated request and the hash of its body, or ValueError naming each problem."""
+    try:
+        request = FootageRequestV1.model_validate(document)
+    except ValidationError as exc:
+        problems = [
+            f"{'.'.join(str(p) for p in e['loc']) or '$'}: {e['msg']}"
+            for e in exc.errors(include_input=False, include_url=False)[:20]
+        ]
+        raise ValueError("; ".join(problems)) from None
+    ids = [item.id for item in request.items]
+    if len(set(ids)) != len(ids):
+        raise ValueError("items: ids must be unique within a request")
+    return request, sha256_hex(document)
+
+
+def create_request(
+    conn: Connection,
+    request: FootageRequestV1,
+    content_sha256: str,
+    *,
+    credential_id: UUID,
+    actor: audit.Actor,
+) -> tuple[UUID, bool]:
+    """Store the request. The same body from the same submitter is the same request."""
+    created = conn.execute(
+        pg_insert(footage_request)
+        .values(
+            submitter_credential_id=credential_id,
+            package_id=request.package_id,
+            package_revision=request.package_revision,
+            round=request.round,
+            content_sha256=content_sha256,
+            request=request.model_dump(mode="json"),
+            items=[{"id": item.id, "state": "pending"} for item in request.items],
+        )
+        .on_conflict_do_nothing(index_elements=["submitter_credential_id", "content_sha256"])
+        .returning(footage_request.c.id)
+    ).scalar_one_or_none()
+    if created is not None:
+        audit.record(
+            conn,
+            actor=actor,
+            action="footage.requested",
+            entity_type="footage_request",
+            entity_id=created,
+            after={
+                "package_id": request.package_id,
+                "package_revision": request.package_revision,
+                "round": request.round,
+                "items": len(request.items),
+            },
+        )
+        return created, True
+    existing = conn.execute(
+        select(footage_request.c.id).where(
+            footage_request.c.submitter_credential_id == credential_id,
+            footage_request.c.content_sha256 == content_sha256,
+        )
+    ).scalar_one()
+    return existing, False
+
+
+def result(conn: Connection, request_id: UUID, credential_id: UUID) -> FootageResultV1 | None:
+    """The state of one request, or None when it is not this submitter's."""
+    row = conn.execute(
+        select(footage_request).where(
+            footage_request.c.id == request_id,
+            footage_request.c.submitter_credential_id == credential_id,
+        )
+    ).one_or_none()
+    if row is None:
+        return None
+    stored = conn.execute(
+        select(footage_candidate)
+        .where(footage_candidate.c.request_id == request_id)
+        .order_by(footage_candidate.c.item_id, footage_candidate.c.rank)
+    ).all()
+    by_item: dict[str, list[dict[str, Any]]] = {}
+    for c in stored:
+        by_item.setdefault(c.item_id, []).append(
+            {
+                "sha256": c.sha256,
+                "provider": c.provider,
+                "source_url": c.source_url,
+                "author": c.author,
+                "license": c.license,
+                "media_type": "photo",
+                "mime_type": c.mime_type,
+                "width": c.width,
+                "height": c.height,
+                "size_bytes": c.size_bytes,
+            }
+        )
+    items = []
+    for item in row.items:
+        shown = dict(item)
+        if item["state"] == "found":
+            shown["candidates"] = by_item.get(item["id"], [])
+        items.append(shown)
+    return FootageResultV1.model_validate(
+        {
+            "schema_version": 1,
+            "request_id": str(row.id),
+            "package_id": row.package_id,
+            "package_revision": row.package_revision,
+            "round": row.round,
+            "status": row.state,
+            "items": items,
+        }
+    )
+
+
+@dataclass(frozen=True)
+class StoredFile:
+    object_key: str
+    mime_type: str
+
+
+def candidate_file(conn: Connection, credential_id: UUID, sha256: str) -> StoredFile | None:
+    """The stored file of a candidate, only for the submitter whose request produced it."""
+    row = conn.execute(
+        text(
+            "SELECT a.object_key, c.mime_type FROM footage_candidate c "
+            "JOIN footage_request r ON r.id = c.request_id "
+            "JOIN artifact a ON a.id = c.artifact_id "
+            "WHERE r.submitter_credential_id = :s AND c.sha256 = :h AND a.state = 'PROMOTED' "
+            "LIMIT 1"
+        ),
+        {"s": credential_id, "h": sha256},
+    ).one_or_none()
+    return None if row is None else StoredFile(row.object_key, row.mime_type)
+
+
+# --- the loop ---------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Stored:
+    artifact_id: UUID
+    hit: Hit
+    sha256: str
+    size_bytes: int
+    mime_type: str
+    width: int
+    height: int
+
+
+@dataclass
+class Outcome:
+    candidates: list[Stored] = field(default_factory=list)
+    error: ProviderError | None = None
+    # Providers asked for whose key is missing or was refused; the owner is told once a day.
+    unusable: set[str] = field(default_factory=set)
+    refused: set[str] = field(default_factory=set)
+
+
+def _search(
+    engine: Engine,
+    provider: Provider,
+    key: str,
+    query: str,
+    orientation: str,
+    now: datetime,
+) -> list[Hit]:
+    """Provider hits for one query, from the 24-hour cache when it holds the answer."""
+    cache_key = provider.cache_key(query, orientation)
+    with engine.connect() as conn:
+        cached = conn.execute(
+            select(footage_cache.c.response).where(
+                footage_cache.c.cache_key == cache_key, footage_cache.c.expires_at > now
+            )
+        ).scalar_one_or_none()
+    if cached is None:
+        cached = provider.fetch(key, query, orientation)
+        with engine.begin() as conn:
+            conn.execute(
+                pg_insert(footage_cache)
+                .values(cache_key=cache_key, response=cached, expires_at=now + CACHE_TTL)
+                .on_conflict_do_update(
+                    index_elements=["cache_key"],
+                    set_={"response": cached, "expires_at": now + CACHE_TTL},
+                )
+            )
+    return provider.hits(cached)
+
+
+def _interleave(lists: Sequence[Sequence[Hit]]) -> list[Hit]:
+    """Best of each provider first. A tie in rank goes to the provider listed first."""
+    longest = max((len(entries) for entries in lists), default=0)
+    return [entries[i] for i in range(longest) for entries in lists if i < len(entries)]
+
+
+def _store(
+    engine: Engine, store: ArtifactStore, settings: StorageSettings, data: bytes, mime_type: str
+) -> artifacts.Asset:
+    upload = store.upload(MAX_IMAGE_BYTES)
+    try:
+        upload.write(data)
+        measured = upload.seal()
+        return artifacts.register_asset(
+            engine,
+            settings,
+            upload,
+            measured,
+            artifact_type=ARTIFACT_TYPE,
+            media_type=mime_type,
+            actor=SYSTEM,
+        )
+    finally:
+        upload.abort()  # a no-op once registered
+
+
+def resolve_item(
+    engine: Engine,
+    providers: Mapping[str, Provider],
+    keys: Mapping[str, str | None],
+    store: ArtifactStore,
+    settings: StorageSettings,
+    item: Mapping[str, Any],
+    now: datetime,
+) -> Outcome:
+    outcome = Outcome()
+    if item["media_type"] != "photo":
+        outcome.error = ProviderError(VIDEO_UNSUPPORTED, "Video clips are not supported yet")
+        return outcome
+    wanted = [name for name in item["providers"] if name in providers]
+    usable = [name for name in wanted if keys.get(name)]
+    outcome.unusable = set(wanted) - set(usable)
+    if not usable:
+        outcome.error = ProviderError(CREDENTIAL_MISSING, "No API key is set for these providers")
+        return outcome
+    allowed = set(item["licenses"])
+    found: dict[str, list[Hit]] = {name: [] for name in usable}
+    for query in item["queries"]:
+        for name in list(usable):
+            try:
+                hits = _search(
+                    engine, providers[name], keys[name] or "", query, item["orientation"], now
+                )
+            except ProviderError as exc:
+                outcome.error = exc
+                if exc.code == CREDENTIAL_MISSING:
+                    usable.remove(name)
+                    outcome.refused.add(name)
+                continue
+            known = {h.id for h in found[name]}
+            found[name] += [h for h in hits if h.license in allowed and h.id not in known]
+        if sum(len(v) for v in found.values()) >= CANDIDATES_PER_ITEM:
+            break
+    seen: set[str] = set()
+    for hit in _interleave([found[name] for name in usable]):
+        if len(outcome.candidates) >= CANDIDATES_PER_ITEM:
+            break
+        provider = providers[hit.provider]
+        try:
+            data = download(provider.http, provider, hit)
+        except ProviderError as exc:
+            outcome.error = exc
+            continue
+        image = None if data is None else inspect_image(data)
+        if data is None or image is None:
+            continue
+        try:
+            asset = _store(engine, store, settings, data, image.mime_type)
+        except (StorageUnavailableError, UnavailableError):
+            raise  # the store is down: the request goes back to the queue, not to a failure
+        except (StorageError, VideoEnginesError):
+            log.warning(
+                "footage candidate not stored", extra={"fields": {"provider": hit.provider}}
+            )
+            continue
+        if asset.sha256 in seen:
+            continue
+        seen.add(asset.sha256)
+        outcome.candidates.append(
+            Stored(
+                asset.artifact_id,
+                hit,
+                asset.sha256,
+                asset.size_bytes,
+                image.mime_type,
+                image.width,
+                image.height,
+            )
+        )
+    if (
+        not outcome.candidates
+        and usable
+        and (outcome.error is None or outcome.error.code == CREDENTIAL_MISSING)
+    ):
+        # Another provider was still usable, so a refused key is not why nothing was found.
+        outcome.error = ProviderError(
+            NO_RESULT, "No result for the queries after the license filter"
+        )
+    return outcome
+
+
+def _claim(engine: Engine, now: datetime) -> Any | None:
+    with engine.begin() as conn:
+        row = conn.execute(
+            select(footage_request)
+            .where(footage_request.c.state == "pending")
+            # A request that failed goes to the back, so one bad request does not block the rest.
+            .order_by(footage_request.c.updated_at)
+            .limit(1)
+            .with_for_update(skip_locked=True)
+        ).one_or_none()
+        if row is None:
+            return None
+        conn.execute(
+            update(footage_request)
+            .where(footage_request.c.id == row.id)
+            .values(state="running", claimed_at=now, updated_at=now)
+        )
+        return row
+
+
+def _reap(engine: Engine, now: datetime) -> None:
+    """A request the loop took and never finished (a restart) goes back to the queue."""
+    with engine.begin() as conn:
+        conn.execute(
+            update(footage_request)
+            .where(
+                footage_request.c.state == "running",
+                footage_request.c.claimed_at < now - CLAIM_TIMEOUT,
+            )
+            .values(state="pending", claimed_at=None, updated_at=now)
+        )
+        conn.execute(delete(footage_cache).where(footage_cache.c.expires_at <= now))
+
+
+def _read_keys(engine: Engine, vault: Vault | None) -> dict[str, str | None]:
+    keys: dict[str, str | None] = {}
+    with engine.connect() as conn:
+        for provider, name in CREDENTIALS.items():
+            try:
+                keys[provider] = credentials.read(conn, vault, name)
+            except VaultUnavailableError:
+                keys[provider] = None
+    return keys
+
+
+def _finish(
+    engine: Engine,
+    row: Any,
+    items: list[dict[str, Any]],
+    outcomes: Mapping[str, Outcome],
+    now: datetime,
+) -> None:
+    states = [i["state"] for i in items]
+    state = (
+        "done"
+        if all(s == "found" for s in states)
+        else "failed"
+        if all(s == "failed" for s in states)
+        else "partial"
+    )
+    unusable: set[str] = set()
+    refused: set[str] = set()
+    for outcome in outcomes.values():
+        unusable |= outcome.unusable | outcome.refused
+        refused |= outcome.refused
+    with engine.begin() as conn:
+        for item_id, outcome in outcomes.items():
+            for rank, c in enumerate(outcome.candidates, start=1):
+                conn.execute(
+                    pg_insert(footage_candidate)
+                    .values(
+                        request_id=row.id,
+                        item_id=item_id,
+                        rank=rank,
+                        artifact_id=c.artifact_id,
+                        sha256=c.sha256,
+                        provider=c.hit.provider,
+                        source_url=c.hit.page_url,
+                        author=c.hit.author,
+                        license=c.hit.license,
+                        mime_type=c.mime_type,
+                        width=c.width,
+                        height=c.height,
+                        size_bytes=c.size_bytes,
+                    )
+                    .on_conflict_do_nothing(index_elements=["request_id", "item_id", "rank"])
+                )
+        conn.execute(
+            update(footage_request)
+            .where(footage_request.c.id == row.id)
+            .values(state=state, items=items, updated_at=now)
+        )
+        for provider in sorted(refused):
+            credentials.mark_rejected(conn, CREDENTIALS[provider], actor=SYSTEM)
+        for provider in sorted(unusable):
+            notifications.enqueue_footage_credential_missing(
+                conn, provider, CREDENTIALS[provider], now=now
+            )
+        audit.record(
+            conn,
+            actor=SYSTEM,
+            action="footage.completed",
+            entity_type="footage_request",
+            entity_id=row.id,
+            after={
+                "state": state,
+                "found": states.count("found"),
+                "failed": states.count("failed"),
+                "codes": sorted({i["error"]["code"] for i in items if "error" in i}),
+            },
+        )
+
+
+def _process(
+    engine: Engine,
+    vault: Vault | None,
+    providers: Mapping[str, Provider],
+    store: ArtifactStore,
+    settings: StorageSettings,
+    row: Any,
+    now: datetime,
+) -> None:
+    keys = _read_keys(engine, vault)
+    items: list[dict[str, Any]] = []
+    outcomes: dict[str, Outcome] = {}
+    for item in row.request["items"]:
+        outcome = resolve_item(engine, providers, keys, store, settings, item, now)
+        outcomes[item["id"]] = outcome
+        if outcome.candidates:
+            items.append({"id": item["id"], "state": "found"})
+        else:
+            error = outcome.error or ProviderError(NO_RESULT, "No result for the queries")
+            items.append(
+                {
+                    "id": item["id"],
+                    "state": "failed",
+                    "error": {"code": error.code, "message": error.message[:500]},
+                }
+            )
+    _finish(engine, row, items, outcomes, now)
+
+
+def run_pass(
+    engine: Engine,
+    vault: Vault | None,
+    providers: Mapping[str, Provider],
+    store: ArtifactStore,
+    settings: StorageSettings,
+    *,
+    now: datetime | None = None,
+) -> int:
+    """Work through pending requests, a few per pass. Returns how many were finished."""
+    now = now or utcnow()
+    _reap(engine, now)
+    finished = 0
+    for _ in range(REQUESTS_PER_PASS):
+        row = _claim(engine, now)
+        if row is None:
+            break
+        try:
+            _process(engine, vault, providers, store, settings, row, now)
+        except Exception:
+            # Back to the queue, behind the others.
+            log.exception("footage request failed", extra={"fields": {"request_id": str(row.id)}})
+            with engine.begin() as conn:
+                conn.execute(
+                    update(footage_request)
+                    .where(footage_request.c.id == row.id)
+                    .values(state="pending", claimed_at=None, updated_at=func.now())
+                )
+            break  # the next pass takes the other requests first
+        finished += 1
+    return finished

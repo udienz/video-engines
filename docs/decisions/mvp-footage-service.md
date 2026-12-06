@@ -3,7 +3,7 @@
 - Status: Accepted
 - Decision date: 2026-12-06
 - Scope: Who finds, downloads, and judges stock photos and video clips for a video, where the provider API keys live, and how the editorial scheduler learns whether the footage fits
-- Issues: decided in #183; implemented in #184 (photos) and #185 (video clips)
+- Issues: decided in #183; implemented in #184 (photos) and #185 (video clips). The credit block (approval page and YouTube description) is a follow-up of #184: it needs the pictures' provenance to travel with the bundle, which the bundle format does not carry yet
 - Amends: [Editorial Integration Boundary](../architecture/editorial-integration-boundary.md) and the sentence "Engines does not plan shots, search footage, or plan animation" in [Render Bundle](../architecture/render-bundle.md#compatibility)
 - Related: [MVP Managed Configuration](mvp-managed-configuration.md), [MVP Secret Handling](mvp-secret-handling.md), [MVP Editorial Intake](mvp-editorial-intake.md)
 

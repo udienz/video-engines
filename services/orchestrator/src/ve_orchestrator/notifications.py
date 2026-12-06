@@ -34,6 +34,7 @@ KIND_HOLD = "task.hold"
 KIND_REMINDER = "task.hold_reminder"
 KIND_PUBLICATION_FAILED = "publication.failed"
 KIND_THUMBNAIL_FAILED = "publication.thumbnail_failed"
+KIND_FOOTAGE_CREDENTIAL = "footage.credential_missing"
 SEND_TIMEOUT_SECONDS = 10.0
 
 
@@ -107,7 +108,29 @@ def enqueue_thumbnail_failed(
     return _insert(conn, KIND_THUMBNAIL_FAILED, key, payload, now)
 
 
+def enqueue_footage_credential_missing(
+    conn: Connection, provider: str, credential_name: str, *, now: datetime
+) -> bool:
+    """Once a day per provider: only the owner can set the key, so one reminder is enough."""
+    key = f"footage-credential:{provider}:{now.date().isoformat()}"
+    return _insert(
+        conn,
+        KIND_FOOTAGE_CREDENTIAL,
+        key,
+        {"provider": provider, "credential": credential_name},
+        now,
+    )
+
+
 def format_message(kind: str, payload: dict[str, Any], dashboard_base_url: str | None) -> str:
+    if kind == KIND_FOOTAGE_CREDENTIAL:
+        return "\n".join(
+            [
+                "Footage needs an API key",
+                f"Provider: {payload['provider']}",
+                f"Credential: {payload['credential']} (set it in the dashboard settings)",
+            ]
+        )
     if kind in (KIND_PUBLICATION_FAILED, KIND_THUMBNAIL_FAILED):
         lines = [
             "Upload failed"

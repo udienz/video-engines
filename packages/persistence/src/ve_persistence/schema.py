@@ -85,6 +85,10 @@ ARTIFACT_ROLES = ("input", "output", "checkpoint")
 ACTOR_TYPES = ("user", "system", "worker")
 
 
+FOOTAGE_REQUEST_STATES = ("pending", "running", "done", "partial", "failed")
+FOOTAGE_PROVIDERS = ("pexels", "pixabay")
+
+
 def _in(column: str, values: tuple[str, ...]) -> str:
     return f"{column} IN ({', '.join(repr(v) for v in values)})"
 
@@ -747,6 +751,89 @@ credential = Table(
     CheckConstraint("name ~ '^[a-z][a-z0-9_.:-]{0,126}$'", name="name_format"),
     CheckConstraint("length(ciphertext) BETWEEN 29 AND 16384", name="ciphertext_size"),
     comment="Encrypted service credentials, entered in the dashboard",
+)
+
+# --- Footage service ----------------------------------------------------------
+# docs/decisions/mvp-footage-service.md and docs/architecture/footage-service-contract.md
+
+footage_request = Table(
+    "footage_request",
+    metadata,
+    _uuid_pk(),
+    Column(
+        "submitter_credential_id",
+        UUID(as_uuid=True),
+        ForeignKey("submitter_credential.id"),
+        nullable=False,
+    ),
+    Column("package_id", Text, nullable=False),
+    Column("package_revision", Text, nullable=False),
+    Column("round", Integer, nullable=False),
+    Column(
+        "content_sha256",
+        Text,
+        nullable=False,
+        comment="Canonical hash of the request body; the same body is the same request",
+    ),
+    Column("request", JSONB, nullable=False, comment="footage-request document as received"),
+    Column("state", Text, nullable=False, server_default=text("'pending'")),
+    Column(
+        "items",
+        JSONB,
+        nullable=False,
+        server_default=text("'[]'::jsonb"),
+        comment="Per item: id, state, and for a failure its code and message",
+    ),
+    Column("claimed_at", DateTime(timezone=True), comment="When the loop took the request"),
+    _created_at(),
+    _updated_at(),
+    UniqueConstraint("submitter_credential_id", "content_sha256"),
+    # The loop looks only at open requests.
+    Index(
+        "ix_footage_request_open",
+        "created_at",
+        postgresql_where=text("state IN ('pending', 'running')"),
+    ),
+    CheckConstraint(_in("state", FOOTAGE_REQUEST_STATES), name="state_valid"),
+    CheckConstraint("content_sha256 " + SHA256_CHECK, name="content_sha256_format"),
+    CheckConstraint("round BETWEEN 0 AND 2", name="round_range"),
+    comment="Footage requests from editorial: which stock pictures a package revision needs",
+)
+
+footage_candidate = Table(
+    "footage_candidate",
+    metadata,
+    _uuid_pk(),
+    Column("request_id", UUID(as_uuid=True), ForeignKey("footage_request.id"), nullable=False),
+    Column("item_id", Text, nullable=False),
+    Column("rank", Integer, nullable=False, comment="1 is the best candidate of the item"),
+    Column("artifact_id", UUID(as_uuid=True), ForeignKey("artifact.id"), nullable=False),
+    Column("sha256", Text, nullable=False),
+    Column("provider", Text, nullable=False),
+    Column("source_url", Text, nullable=False, comment="Page at the provider; never carries a key"),
+    Column("author", Text, nullable=False),
+    Column("license", Text, nullable=False),
+    Column("mime_type", Text, nullable=False),
+    Column("width", Integer, nullable=False),
+    Column("height", Integer, nullable=False),
+    Column("size_bytes", BigInteger, nullable=False),
+    _created_at(),
+    UniqueConstraint("request_id", "item_id", "rank"),
+    Index("ix_footage_candidate_sha256", "sha256"),
+    CheckConstraint("rank BETWEEN 1 AND 3", name="rank_range"),
+    CheckConstraint(_in("provider", FOOTAGE_PROVIDERS), name="provider_valid"),
+    CheckConstraint("sha256 " + SHA256_CHECK, name="sha256_format"),
+    comment="Stored candidates of a footage request, with their provenance",
+)
+
+footage_cache = Table(
+    "footage_cache",
+    metadata,
+    Column("cache_key", Text, primary_key=True, comment="Provider and search; never a key"),
+    Column("response", JSONB, nullable=False, comment="The provider's search answer"),
+    Column("expires_at", DateTime(timezone=True), nullable=False),
+    Index("ix_footage_cache_expires_at", "expires_at"),
+    comment="Provider search answers kept for 24 hours, as the Pixabay terms require",
 )
 
 publication_attempt = Table(
