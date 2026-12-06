@@ -102,9 +102,9 @@ All the defaults are ours and not confirmed by measurement; Milestone 8 sets the
 
 ## Limits
 
-- The NAS, its protocol (SMB or NFS), and its layout are not chosen. Atomic rename, `fsync`, and a hung mount have to be verified on the real share before it is used. Issue #39 stays open for that.
+- No NAS is present or selected. The accepted storage model still describes a NAS target; the proposal in [MVP RustFS Storage Migration](../decisions/mvp-rustfs-storage-migration.md) recommends a dedicated local disk for the initial deployment and RustFS later. The filesystem adapter relies on atomic rename and `fsync`; verify those semantics on the actual mount. NFS behavior remains covered synthetically in CI, not on the target host (#39, #89).
 - The control plane must be able to read and delete what workers stage. In Compose every service runs as uid 10001; a share with other user mappings needs the same access.
 - All workers share the staging area. A worker could overwrite or remove another attempt's staged file; the hash check then rejects it, so the effect is a failed handoff, not wrong published bytes. Every worker can read every promoted object.
 - A handoff and an intake request copy or hash whole files while the caller waits. Their cost on large files has not been measured.
 - Retention and deletion of promoted artifacts are not implemented.
-- Backup and restore are not implemented (issue #42, postponed).
+- Encrypted Restic backup and restore automation are implemented and passed a development-VM restore test with a synthetic artifact (#42). The target-host schedule, Google Drive remote, and restore against the deployed durable store remain unverified under #89.
