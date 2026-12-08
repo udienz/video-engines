@@ -11,6 +11,13 @@ This applies to ChatGPT, Codex, and any model or agent run through ChatGPT.
 - If a tool or mode forces commits onto `main` (for example an auto-commit mode), stop and report it as a fact; do not continue.
 - This rule does not replace GitHub branch protection; use both.
 
+## Git rules for Claude Code
+The ChatGPT section above does not apply to Claude Code. For Claude Code:
+
+- Work on a branch and open a pull request. Do not commit or push directly to `main`.
+- Claude Code may merge its own pull request once the checks pass and the pull request is mergeable and clean. We decided this on 2026-11-21 for the whole workspace and confirmed it for this repository on 2026-12-08.
+- It does not merge pull requests opened by others or by Dependabot, and it does not merge one whose checks failed or are still running.
+
 ## Mission
 You are working in **Video Engines**, the production platform for the Video Engine ecosystem. Your responsibility is to implement and maintain the software that accepts approved editorial handoffs, orchestrates production, manages workers and artifacts, performs quality checks, and supports controlled distribution.
 
