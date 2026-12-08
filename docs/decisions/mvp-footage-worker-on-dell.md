@@ -1,6 +1,6 @@
 # MVP Footage Worker on the Dell Node
 
-- Status: Proposed (direction confirmed 2026-12-08; the open questions below are settled in review)
+- Status: Proposed (direction confirmed 2026-12-08; the three details under "Choices we decided" were left to us and are settled there)
 - Decision date: 2026-12-08
 - Scope: Where the footage loop runs, how it reaches PostgreSQL and the provider keys, and what the Worker Gateway gains to support it
 - Amends: [MVP Footage Service](mvp-footage-service.md) (the "a process of its own" update of 2026-12-06 and the sentence that the loop runs in the control plane)
@@ -32,12 +32,13 @@ The existing rules in [MVP Footage Service](mvp-footage-service.md) do not chang
 
 ### Gateway additions (protocol version 1, additive)
 
-For a worker with the capability `media.footage`:
+For a worker with the capability `media.footage`. Six calls:
 
 | Call | Purpose |
 |---|---|
 | `GET /v1/footage/next?wait=` | Long-poll. Claims one pending request, sets a lease and a generation, and returns the request items and, only for the providers that request names, their keys. `204` when none came in time |
 | `POST /v1/footage/{request_id}/heartbeat` | Renews the lease. Carries the generation |
+| `POST /v1/footage/{request_id}/budget` | Asks for one call slot for a provider. `200` grants it, `429 footage.rate_limited` with a retry time refuses it |
 | `PUT /v1/footage/{request_id}/files/{item_id}/{n}` | Streams one downloaded file. The Gateway checks type, size, and hash while receiving and stores it as a candidate; nothing stays behind on failure |
 | `POST /v1/footage/{request_id}/items/{item_id}` | Reports the item: hit provenance (provider, source URL, author, license) per file, or a failure code |
 | `POST /v1/footage/{request_id}/complete` | Closes the request. The Gateway computes `done`, `partial`, or `failed` from the item reports |
@@ -51,7 +52,7 @@ Every call after the claim carries the generation. A call from an expired lease 
 - **The worker has no store credential.** Files reach the store only through the Gateway, as the render and media workers already do.
 - **One loop at a time.** The VM `footage` process keeps running until the Dell worker is validated. A setting (`VE_FOOTAGE_LOOP`, default on) turns it off; the lease already prevents both from taking the same request, but we switch one off to keep the audit trail clear.
 - **Not a workflow task.** A footage request is not a task in a workflow, so the task and attempt machinery does not apply. It uses its own, smaller lease on the request row, which the loop already has. Mixing the two would add a task type nobody schedules.
-- **Rate limits and the cache stay with the database.** The Gateway answers a claim with the remaining budget per provider and rejects a report that exceeds it, so a second worker cannot bypass the Pexels and Pixabay limits.
+- **Rate limits and the cache stay with the database.** The worker asks the Gateway for a slot before each provider call; the Gateway counts it against the Pexels and Pixabay limits, so no worker can bypass them.
 
 ### Evidence we will write down per step
 
@@ -71,8 +72,10 @@ Implemented, Tested (fake provider), Development validated (Dell worker and VM G
 - The Gateway gains one new route family and one lease. The OpenAPI snapshot and the Gateway tests change.
 - Issue #192 (redeploying the footage process) is closed by the cutover, not before.
 
-## Open questions
+## Choices we decided
 
-1. **Key delivery:** the keys are in the claim response (decided above). Should the worker instead ask for a key per provider call, so the key lives for one call? Safer, but one extra round trip per call.
-2. **Budget model:** a budget returned at claim time (above), or a `POST /v1/footage/budget` the worker calls before each provider request? The second is exact but chattier.
-3. **Candidate size:** the 8 MiB per file limit applies to photos. Clips can be larger; the Gateway needs a limit for `PUT ... /files`. Default proposed: the existing clip limit in [Render Bundle](../architecture/render-bundle.md#limits-and-trust).
+These three were open in the first draft. We decided them here, because each has a clear answer from the numbers and none needs the owner.
+
+1. **Key delivery: once, in the claim response.** The worker is already trusted with the keys for the length of one request, so asking again per call adds a round trip and no protection. A request for one provider carries only that provider's key.
+2. **Budget: asked before every provider call.** Pexels allows 200 calls an hour and Pixabay 100 a minute, and the terms are the risk: breaking them can cost the key. A request makes a handful of calls, so the extra round trip costs nothing, and the Gateway keeps one exact count.
+3. **File size: 8 MiB for a photo, 40 MiB for a clip.** These are the limits the bundle reader already enforces ([Render Bundle](../architecture/render-bundle.md#limits-and-trust) and the credits rule in [MVP Footage Service](mvp-footage-service.md)), so a file the Gateway accepts is one the bundle can carry. A request is capped at 256 MiB in total, the same as the bundle read.
