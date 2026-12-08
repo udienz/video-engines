@@ -45,15 +45,13 @@ The workflow [`production-render`](../../config/workflows/production-render.json
 
 ## F5 narration
 
-F5-TTS Indonesia v2 is the voice of every video ([decision](../../docs/decisions/mvp-f5-in-render-worker.md)). `f5_voice.py` speaks each sentence of a scene, joins them into one WAV, and returns one duration per sentence, so captions are timed as with Piper. Weights are CC-BY-NC and not cleared for commercial use. On the CPU it takes about 30 minutes for 90 s of video (measured 2026-12-08 on the Dell 5070 with the editorial tools: 83 s of voice in 28 min, 93 s in 32 min), and a retry of the render synthesizes again, which is why the `render` timeout is 90 minutes. The synthesis process peaked at 3.3 GB of memory for a short scene (measured 2026-12-08, not yet for the longest scene), so plan 8 GB for the host.
+F5-TTS Indonesia v2 is the voice of every video ([decision](../../docs/decisions/mvp-f5-in-render-worker.md)). `f5_voice.py` speaks each sentence of a scene, joins them into one WAV, and returns one duration per sentence, so captions are timed as with Piper. On the CPU it takes about 30 minutes for 90 s of video (measured 2026-12-08 on the Dell 5070 with the editorial tools: 83 s of voice in 28 min, 93 s in 32 min), and a retry of the render synthesizes again, which is why the `render` timeout is 90 minutes. The synthesis process peaked at 3.3 GB of memory for a short scene (measured 2026-12-08, not yet for the longest scene), so plan 8 GB for the host.
 
 ## Image
 
 [`worker-render.Dockerfile`](../../infrastructure/docker/worker-render.Dockerfile) holds everything a render needs, so the worker runs without a route outside. Python packages come from `uv.lock` (extra `voice`), Node packages from `remotion/package-lock.json`, and the Indonesian voice `id_ID-news_tts-medium` from a pinned revision of [rhasspy/piper-voices](https://huggingface.co/rhasspy/piper-voices) with checksums.
 
 Licences to keep in mind:
-
-- F5-TTS Indonesia v2 weights are CC-BY-NC; commercial use is not cleared with the model owner.
 
 - `piper-tts` 1.8.0 declares GPL-3.0-or-later on PyPI.
 - We checked the voice licence on 2026-11-28. The voice's model card gives its dataset licence only as "See URL", so check it again before relying on it beyond our own videos.

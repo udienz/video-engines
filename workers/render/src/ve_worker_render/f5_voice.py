@@ -1,7 +1,6 @@
 """F5-TTS Indonesia v2 narrator: the same ``Speak`` interface as Piper, run on the CPU.
 
-The model weights are CC-BY-NC and are not cleared for commercial use with the model owner
-(docs/decisions/mvp-f5-in-render-worker.md). torch and f5-tts are imported inside ``f5`` so that
+See docs/decisions/mvp-f5-in-render-worker.md. torch and f5-tts are imported inside ``f5`` so that
 tests and validation do not need them.
 """
 
