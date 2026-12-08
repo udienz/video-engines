@@ -112,7 +112,9 @@ def test_a_searched_request_is_downloaded_by_a_worker_and_closed(world: World) -
     assert claim["download_hosts"]["pixabay"] == ["cdn.pixabay.com", "pixabay.com"]
     # No provider key, and no URL that carries one, reaches the worker.
     assert PIXABAY_KEY not in claimed.text and PEXELS_KEY not in claimed.text
-    assert [h["provider"] for h in item["hits"]] == ["pixabay", "pexels", "pixabay"]
+    providers = [h["provider"] for h in item["hits"]]
+    assert providers[:3] == ["pixabay", "pexels", "pixabay"]
+    assert len(providers) == footage.SEARCH_HITS_PER_ITEM  # the pool keeps reserve hits
     for index in range(3):
         sent = world.put(headers, claim, "shot-7", index, png(index + 3, 3))
         assert sent.status_code == 200, sent.text
@@ -173,10 +175,8 @@ def test_the_gateway_checks_the_bytes_itself(world: World) -> None:
     assert not_a_picture.json()["error"]["code"] == "footage.file_refused"
     too_big = world.put(headers, claim, "shot-7", 0, b"\x00" * (8 * 1024 * 1024 + 1))
     assert too_big.json()["error"]["code"] == "footage.file_too_large"
-    assert (
-        world.put(headers, claim, "shot-7", 9, png(3, 3)).json()["error"]["code"]
-        == "footage.hit_not_found"
-    )
+    beyond_pool = world.put(headers, claim, "shot-7", footage.SEARCH_HITS_PER_ITEM, png(3, 3))
+    assert beyond_pool.json()["error"]["code"] == "footage.hit_not_found"
     assert world.service.api.count("footage_candidate") == 0
 
 
