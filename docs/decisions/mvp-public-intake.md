@@ -19,6 +19,10 @@ We decided to forward exactly two routes through nginx to the API's loopback por
 - Asset bodies are streamed to the API, which checks the token before it reads them.
 - The Worker Gateway, health, metrics, and the Caddy listener stay as they were.
 
+## Update, 2026-12-08: the status route (#226)
+
+[MVP Intake Status](mvp-intake-status.md) says the status route is covered by these forwarding rules, but the snippet did not forward it: `GET /api/v1/intake/{package_id}/{revision}` fell through to the next listener and was answered 404 with an empty body. The editorial sender read that as "no record" for every accepted package. The snippet now forwards that route, `GET` only, with the same token and limits. The footage routes stay opt-in.
+
 ## Alternative we rejected
 
 A sender inside the LAN that pulls approved packages from the editorial repository. It opens nothing, but it adds a second scheduler on the engine host.

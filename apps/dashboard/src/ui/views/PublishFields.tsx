@@ -15,6 +15,9 @@ const hintId = (id: string) => `${id}-from`;
 const YES_NO: Record<string, boolean | undefined> = { "": undefined, ya: true, tidak: false };
 const flagText = (value: boolean | undefined) =>
   value === undefined ? "" : value ? "ya" : "tidak";
+/** The editorial value in full, for a placeholder: the owner sees what is sent when the field stays empty. */
+const sourceText = (value: unknown) =>
+  value === undefined || value === null ? undefined : Array.isArray(value) ? value.join(", ") : String(value);
 const said = (value: unknown) => {
   if (value === undefined || value === null) return "tidak disebut";
   if (typeof value === "boolean") return value ? "ya" : "tidak";
@@ -121,6 +124,7 @@ export function PublishFields({
             aria-describedby={hintId(ids.description)}
             rows={4}
             maxLength={5000}
+            placeholder={sourceText(metadata.description)}
             value={edits.description ?? ""}
             onChange={(e) =>
               setEdits({ ...edits, description: e.target.value === "" ? undefined : e.target.value })
@@ -134,6 +138,7 @@ export function PublishFields({
             autoComplete="off"
             spellCheck={false}
             aria-describedby={hintId(ids.tags)}
+            placeholder={sourceText(metadata.tags)}
             value={tagText}
             onChange={(e) => {
               setTagText(e.target.value);

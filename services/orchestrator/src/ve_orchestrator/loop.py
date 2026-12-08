@@ -94,12 +94,16 @@ async def run_footage(
     store: ArtifactStore,
     storage: StorageSettings,
     stop: asyncio.Event,
+    *,
+    remote: bool = False,
 ) -> None:
     """Work through footage requests. A pass makes provider calls and downloads, so it runs
     apart from the scheduler."""
     while not stop.is_set():
         try:
-            await asyncio.to_thread(footage.run_pass, engine, vault, providers, store, storage)
+            await asyncio.to_thread(
+                footage.run_pass, engine, vault, providers, store, storage, remote=remote
+            )
         except Exception:
             log.exception("footage pass failed")
         try:

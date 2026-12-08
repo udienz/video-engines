@@ -19,6 +19,7 @@ from ve_orchestrator.definitions.projection import check_projection, lock_versio
 from ve_orchestrator.definitions.upgrade import REGISTRY, DefinitionUpgradeError
 from ve_orchestrator.errors import NotFoundError, UnavailableError
 from ve_orchestrator.instance_inputs import InstanceAsset, resolve
+from ve_orchestrator.narration_reuse import reuse_spoken_narrations
 from ve_persistence import audit
 from ve_persistence.schema import (
     task_artifact,
@@ -204,4 +205,6 @@ def create_instance(
             "state": state,
         },
     )
+    # After the instance row is final: reusing a result moves tasks and refreshes the state.
+    reuse_spoken_narrations(conn, upgraded.payload, task_ids, pinned, actor=actor)
     return instance_id

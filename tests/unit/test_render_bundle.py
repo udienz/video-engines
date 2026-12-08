@@ -1,4 +1,4 @@
-"""The render bundle is untrusted input: validation and narration timing, without Node or Piper."""
+"""The render bundle is untrusted input: validation and narration timing, without Node or a voice."""
 
 from __future__ import annotations
 
@@ -10,6 +10,8 @@ from typing import Any
 
 import pytest
 
+from ve_contracts.narration import text_sha256
+from ve_worker_render import audio_archive
 from ve_worker_render import bundle as render
 
 
@@ -28,6 +30,51 @@ def bundle(tmp_path: Path, **changes: Any) -> Path:
         archive.writestr("bundle.json", json.dumps(document))
         archive.writestr("assets/../a.svg", "<svg/>")
     return path
+
+
+def narration_zip(
+    path: Path,
+    texts: list[str],
+    *,
+    seconds: float = 1.0,
+    spoken: list[float] | None = None,
+    rate: int = 8000,
+) -> Path:
+    """An ``audio.narration`` archive of silent scenes, one per text (the stand-in for F5)."""
+    scenes = []
+    for index, text in enumerate(texts):
+        wav = path.parent / f"{path.stem}-scene{index}.wav"
+        with wave.open(str(wav), "wb") as out:
+            out.setnchannels(1)
+            out.setsampwidth(2)
+            out.setframerate(rate)
+            out.writeframes(b"\0\0" * round(rate * seconds))
+        scenes.append(
+            {
+                "id": f"S{index}",
+                "wav": wav,
+                "text_sha256": text_sha256(text),
+                "sentence_seconds": spoken,
+            }
+        )
+    audio_archive.write_archive(
+        path, {"engine": "f5", "model": "test", "nfe": 8, "reuse_key": "k"}, scenes
+    )
+    return path
+
+
+def apply(
+    props: dict[str, Any],
+    tmp_path: Path,
+    *,
+    seconds: float = 1.0,
+    spoken: list[float] | None = None,
+) -> float:
+    """Give ``props`` its audio from a narration of silent scenes of ``seconds`` each."""
+    texts = [scene["narration"] for scene in props["scenes"]]
+    archive = narration_zip(tmp_path / "narration.zip", texts, seconds=seconds, spoken=spoken)
+    total, _ = render.apply_narration(props, tmp_path, archive)
+    return total
 
 
 def test_images_are_written_under_generated_names_only(tmp_path: Path) -> None:
@@ -147,16 +194,23 @@ def test_a_path_outside_the_folder_is_never_written_to(tmp_path: Path) -> None:
 
 
 def test_the_voice_sets_the_length_of_each_scene(tmp_path: Path) -> None:
-    def speak(_: str, target: Path) -> None:
-        with wave.open(str(target), "wb") as out:
-            out.setnchannels(1)
-            out.setsampwidth(2)
-            out.setframerate(8000)
-            out.writeframes(b"\0\0" * 16000)  # two seconds
-
     props = {"fps": 25, "scenes": [{"id": "scene0", "narration": "x"}]}
-    assert render.narrate(props, tmp_path, speak) == pytest.approx(65 / 25)
+    assert apply(props, tmp_path, seconds=2.0) == pytest.approx(65 / 25)
     assert props["scenes"][0]["frames"] == 65
+
+
+def test_audio_spoken_from_other_text_is_refused(tmp_path: Path) -> None:
+    archive = narration_zip(tmp_path / "narration.zip", ["Teks lain."])
+    props = {"fps": 25, "scenes": [{"id": "scene0", "narration": "Teks ini."}]}
+    with pytest.raises(audio_archive.NarrationMismatchError):
+        render.apply_narration(props, tmp_path, archive)
+
+
+def test_a_narration_with_another_number_of_scenes_is_refused(tmp_path: Path) -> None:
+    archive = narration_zip(tmp_path / "narration.zip", ["a", "b"])
+    props = {"fps": 25, "scenes": [{"id": "scene0", "narration": "a"}]}
+    with pytest.raises(audio_archive.NarrationMismatchError):
+        render.apply_narration(props, tmp_path, archive)
 
 
 def test_a_narration_is_split_into_the_sentences_the_voice_speaks() -> None:
@@ -182,16 +236,8 @@ def test_no_cues_when_the_voice_gives_no_matching_timing(spoken: list[float] | N
 
 
 def test_narrate_adds_cues_only_when_the_voice_reports_its_sentences(tmp_path: Path) -> None:
-    def speak(_: str, target: Path) -> list[float]:
-        with wave.open(str(target), "wb") as out:
-            out.setnchannels(1)
-            out.setsampwidth(2)
-            out.setframerate(8000)
-            out.writeframes(b"\0\0" * 24000)  # three seconds
-        return [1.0, 2.0]
-
     props = {"fps": 25, "scenes": [{"id": "scene0", "narration": "Satu. Dua."}]}
-    render.narrate(props, tmp_path, speak)
+    apply(props, tmp_path, seconds=3.0, spoken=[1.0, 2.0])
     assert [c["text"] for c in props["scenes"][0]["cues"]] == ["Satu.", "Dua."]
     assert props["scenes"][0]["frames"] == 90  # 0.25 + 3 + 0.35 seconds at 25 fps
 
@@ -370,17 +416,9 @@ def test_a_shot_shorter_than_a_frame_is_refused() -> None:
 
 
 def test_narrate_places_the_shots_of_a_version_2_scene(tmp_path: Path) -> None:
-    def speak(_: str, target: Path) -> list[float]:
-        with wave.open(str(target), "wb") as out:
-            out.setnchannels(1)
-            out.setsampwidth(2)
-            out.setframerate(8000)
-            out.writeframes(b"\0\0" * 24000)  # three seconds
-        return [1.0, 2.0]
-
     props = v2(tmp_path)
     props["scenes"][0]["narration"] = NARRATION
-    render.narrate(props, tmp_path, speak)
+    apply(props, tmp_path, seconds=3.0, spoken=[1.0, 2.0])
     shots = props["scenes"][0]["shots"]
     assert [s["frames"] for s in shots] == [shots[1]["start"], 90 - shots[1]["start"]]
     assert all("fadeMs" not in s and "fade" in s for s in shots)
@@ -583,3 +621,18 @@ def test_an_unknown_renderer_is_refused(tmp_path: Path, value: Any) -> None:
     public.mkdir()
     with pytest.raises(render.BundleError, match="renderer"):
         render.unpack(bundle(tmp_path, renderer=value), public)
+
+
+def test_the_timeline_gives_start_and_end_seconds_for_scenes_and_sentences() -> None:
+    cues = render.cues("Satu. Dua.", [1.0, 2.0], 25)
+    props = {
+        "fps": 25,
+        "scenes": [{"id": "a", "frames": 100, "cues": cues}, {"id": "b", "frames": 50}],
+    }
+    timeline = render.timeline(props)
+    assert [(t["start_seconds"], t["end_seconds"]) for t in timeline] == [(0.0, 4.0), (4.0, 6.0)]
+    assert [(s["start_seconds"], s["end_seconds"]) for s in timeline[0]["sentences"]] == [
+        (0.24, 1.24),
+        (1.24, 3.24),
+    ]
+    assert "sentences" not in timeline[1]

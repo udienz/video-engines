@@ -255,7 +255,7 @@ services/worker-gateway/    ve_worker_gateway
 services/dispatch-agent/    ve_dispatch_agent
 workers/dev/                worker echo untuk pengembangan
 workers/media/              ve_worker_media: adaptor FFmpeg
-workers/render/             ve_worker_render: Piper dan Remotion; proyek Node di remotion/
+workers/render/             ve_worker_render: worker render (Remotion) dan worker TTS (F5, `VE_RENDER_TASK=tts`); proyek Node di remotion/
 tests/unit/                 tes tanpa layanan luar
 tests/contract/             fixture kontrak: JSON Schema dan Pydantic harus sepakat
 tests/integration/          tes dengan PostgreSQL dan Redis sungguhan (marker integration)

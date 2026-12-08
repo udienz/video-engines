@@ -20,7 +20,7 @@ COMPOSE = docker compose --env-file .env -f infrastructure/compose/compose.dev.y
 COMPOSE_PROD = docker compose --env-file .env -f infrastructure/compose/compose.dev.yaml -f infrastructure/compose/compose.production.yaml $(TELEGRAM) $(OIDC)
 
 .DEFAULT_GOAL := help
-.PHONY: help setup lint format typecheck test test-integration test-integration-ci docs-check check dashboard-setup dashboard-generate-api dashboard-lint dashboard-typecheck dashboard-test dashboard-build dashboard-check db-upgrade db-check db-current db-revision env env-production compose-config compose-production-config secrets up up-media up-render up-production up-production-media up-production-render publish-workflow publish-workflow-production submitter submitter-production restic-password restic-password-production storage-init-production smoke smoke-production probe probe-production probe-igpu ingress-ca ingress-ca-production down down-production logs logs-production ps ps-production
+.PHONY: help setup lint format typecheck test test-integration test-integration-ci docs-check test-local-render check dashboard-setup dashboard-generate-api dashboard-lint dashboard-typecheck dashboard-test dashboard-build dashboard-check db-upgrade db-check db-current db-revision env env-production compose-config compose-production-config secrets up up-media up-render up-production up-production-media up-production-render publish-workflow publish-workflow-production submitter submitter-production restic-password restic-password-production storage-init-production smoke smoke-production probe probe-production probe-igpu ingress-ca ingress-ca-production down down-production logs logs-production ps ps-production
 
 help: ## List commands
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-18s %s\n", $$1, $$2}'
@@ -47,6 +47,10 @@ test-integration: ## All integration tests, FFmpeg ones included: run before a p
 
 test-integration-ci: ## The integration tests CI runs: no FFmpeg (needs VE_TEST_* variables)
 	$(UV) run --locked pytest -m "integration and not ffmpeg"
+
+test-local-render: ## Node tests of the local render tools (frame-state, 3D templates)
+	npm ci --no-audit --no-fund --prefix workers/render/local/remotion
+	node --test workers/render/local/shared/frame-state.test.mjs workers/render/local/remotion/src/three/three.test.mjs
 
 docs-check: ## Broken links, missing anchors, orphan documents, links into docs/archive
 	$(UV) run --locked python scripts/check_docs.py
@@ -107,8 +111,11 @@ compose-production-config: env-production ## Validate the production Compose con
 up-media: env secrets ## Also build and start the FFmpeg worker (after make up)
 	$(COMPOSE) --profile media up --detach --build --wait worker-media
 
-up-render: env secrets ## Also build and start the render worker (after make up; the image is about 1.7 GB)
-	$(COMPOSE) --profile render up --detach --build --wait worker-render
+# The render worker may use at most 90% of the cores of the host, unless VE_RENDER_CPUS says otherwise.
+RENDER_CPUS ?= $(shell python3 -c "import os; print(round(os.cpu_count() * 0.9, 2))")
+
+up-render: env secrets ## Also build and start the render worker (after make up; the image is about 1.7 GB, 7.7 GB with F5)
+	VE_RENDER_CPUS=$${VE_RENDER_CPUS:-$(RENDER_CPUS)} $(COMPOSE) --profile render up --detach --build --wait worker-render worker-tts
 
 up-production: env-production ## Build and start the production control plane (requires strict secrets and mounted artifact disk)
 	@test -z "$(SECRETS_MODE)" || (echo "Production requires SECRETS_MODE= (strict permissions); generate secrets separately with sudo make secrets" && exit 2)
@@ -120,7 +127,7 @@ up-production-media: env-production ## Build and start the production FFmpeg wor
 	$(COMPOSE_PROD) config --quiet
 	$(COMPOSE_PROD) --profile media up --detach --build --wait worker-media
 
-up-production-render: env-production ## Build and start the production Remotion render worker
+up-production-render: env-production ## Build and start the production Remotion render worker (no TTS worker yet, see runbook)
 	@test -z "$(SECRETS_MODE)" || (echo "Production requires SECRETS_MODE=" && exit 2)
 	$(COMPOSE_PROD) config --quiet
 	$(COMPOSE_PROD) --profile render up --detach --build --wait worker-render
@@ -131,7 +138,7 @@ storage-init-production: env-production ## Initialize the dedicated artifact dis
 	@test -d "$(VE_HOST_ARTIFACTS_DIR)/staging" -a -d "$(VE_HOST_ARTIFACTS_DIR)/objects" || (echo "Create and mount VE_HOST_ARTIFACTS_DIR/{staging,objects} before initialization" && exit 2)
 	$(COMPOSE_PROD) run --rm --build --no-deps --entrypoint python storage-init -m ve_artifacts init
 
-WORKFLOW ?= production-master
+WORKFLOW ?= production-render
 publish-workflow: ## Publish config/workflows/$(WORKFLOW).json as workflow "production" (dev topology)
 	$(COMPOSE) exec -T api python -m ve_api.workflows publish --key production --file - \
 		< config/workflows/$(WORKFLOW).json
@@ -143,22 +150,22 @@ publish-workflow-production: ## Publish config/workflows/$(WORKFLOW).json to the
 submitter: ## Write the intake service token for video-editorial to the secrets directory (dev topology)
 	$(COMPOSE) run --rm --no-deps --user 0:0 -v "$(VE_DEV_SECRETS_DIR):/out" api \
 		python -m ve_api.submitters enroll --name video-editorial \
-		--token-file /out/ve_submitter_token --owner-uid $(id -u)
+		--token-file /out/ve_submitter_token --owner-uid $$(id -u)
 
 submitter-production: ## Write the intake service token for video-editorial to production secrets
 	$(COMPOSE_PROD) run --rm --no-deps --user 0:0 -v "$(VE_DEV_SECRETS_DIR):/out" api \
 		python -m ve_api.submitters enroll --name video-editorial \
-		--token-file /out/ve_submitter_token --owner-uid $(id -u)
+		--token-file /out/ve_submitter_token --owner-uid $$(id -u)
 
 restic-password: ## Write the restic password entered in the dashboard to the file the backup scripts read (dev topology)
 	$(COMPOSE) run --rm --no-deps --user 0:0 -v "$(RESTIC_PASSWORD_DIR):/out" api \
 		python -m ve_orchestrator.credential_tool export backup.restic_password \
-		--file /out/restic-password --owner-uid $(id -u)
+		--file /out/restic-password --owner-uid $$(id -u)
 
 restic-password-production: ## Export the production Restic password to the production secrets directory
 	$(COMPOSE_PROD) run --rm --no-deps --user 0:0 -v "$(RESTIC_PASSWORD_DIR):/out" api \
 		python -m ve_orchestrator.credential_tool export backup.restic_password \
-		--file /out/restic-password --owner-uid $(id -u)
+		--file /out/restic-password --owner-uid $$(id -u)
 
 smoke: ## Run one echo task through the running dev topology (make up first)
 	$(COMPOSE) exec -T orchestrator python -m ve_orchestrator.smoke --timeout $(SMOKE_TIMEOUT)

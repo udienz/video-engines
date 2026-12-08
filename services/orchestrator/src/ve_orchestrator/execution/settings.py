@@ -36,9 +36,9 @@ class ExecutionSettings(CommonSettings):
     timeouts_seconds: dict[str, int] = Field(
         default_factory=lambda: {
             "echo": 60,
-            "tts": 900,
+            "tts": 5400,
             "ffmpeg": 1800,
-            "render": 3600,
+            "render": 5400,
             "qc": 900,
             "publishing": 900,
         }

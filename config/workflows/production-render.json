@@ -9,9 +9,47 @@
       },
       "artifact_type": "render.bundle",
       "contract_version": 1
+    },
+    {
+      "id": "narration-script",
+      "asset": {
+        "role": "narration-script"
+      },
+      "artifact_type": "narration.script",
+      "contract_version": 1
     }
   ],
   "tasks": [
+    {
+      "id": "narrate",
+      "task_type": "media.tts",
+      "task_class": "tts",
+      "requires": {
+        "capabilities": [
+          "media.tts"
+        ]
+      },
+      "parameters": {
+        "engine": "f5",
+        "model": "F5-TTS-INDO-FINETUNE-V2",
+        "nfe": 32
+      },
+      "inputs": [
+        {
+          "name": "script",
+          "instance_input": "narration-script",
+          "artifact_type": "narration.script",
+          "contract_version": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "narration",
+          "artifact_type": "audio.narration",
+          "contract_version": 1
+        }
+      ]
+    },
     {
       "id": "render",
       "task_type": "media.render",
@@ -26,6 +64,11 @@
           "name": "bundle",
           "instance_input": "render-bundle",
           "artifact_type": "render.bundle",
+          "contract_version": 1
+        },
+        {
+          "name": "narration",
+          "artifact_type": "audio.narration",
           "contract_version": 1
         }
       ],
@@ -70,6 +113,18 @@
     }
   ],
   "edges": [
+    {
+      "id": "narrated",
+      "from": "narrate",
+      "to": "render",
+      "artifacts": [
+        {
+          "name": "narration",
+          "artifact_type": "audio.narration",
+          "contract_version": 1
+        }
+      ]
+    },
     {
       "id": "rendered",
       "from": "render",

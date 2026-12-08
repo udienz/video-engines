@@ -1,6 +1,8 @@
-"""Render one editorial render bundle (zip) into an MP4: Piper narration, then Remotion.
+"""Render one editorial render bundle (zip) and its narration archive into an MP4 with Remotion.
 
-    python -m ve_worker_render.bundle bundle.zip out.mp4 --voice id_ID-news_tts-medium.onnx
+    python -m ve_worker_render.bundle bundle.zip out.mp4 --narration narration.zip
+
+The narration is spoken once by the TTS task; this module only reads it.
 
 The bundle is untrusted data: only the files its ``bundle.json`` names are extracted, under
 fixed names, with size limits. Nothing from a bundle is executed.
@@ -12,17 +14,24 @@ import argparse
 import json
 import math
 import os
-import re
 import shutil
 import subprocess
 import sys
 import tempfile
 import time
-import wave
 import zipfile
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
+
+from ve_contracts.narration import text_sha256
+from ve_worker_render.audio_archive import (
+    NarrationError,
+    NarrationMismatchError,
+    read_archive,
+    sentences,
+    wav_seconds,
+)
 
 # The Remotion project. An installed package does not hold it, so the worker image names it.
 REMOTION_DIR = Path(
@@ -65,8 +74,6 @@ CLIP_SUFFIXES = (".mp4",)
 SHOT_AREA = (1080, 1180)  # the picture area of a scene, the size a clip is cropped to
 CLIP_TIMEOUT_SECONDS = 120
 
-# Writes the narration to a WAV file. It may return the seconds of each sentence, in order.
-Speak = Callable[[str, Path], list[float] | None]
 # Turns one clip into the bounded format: (source, target, start_ms, fps) -> frames in the target.
 Transcode = Callable[[Path, Path, int, int], int]
 
@@ -394,31 +401,6 @@ def _scene_v2(
     }
 
 
-def piper(voice: Path) -> Speak:
-    from piper import PiperVoice  # imported here so tests and validation do not need it
-
-    model = PiperVoice.load(str(voice))
-
-    def speak(text: str, target: Path) -> list[float]:
-        seconds: list[float] = []
-        with wave.open(str(target), "wb") as out:
-            for chunk in model.synthesize(text):  # one chunk per sentence
-                if not seconds:
-                    out.setframerate(chunk.sample_rate)
-                    out.setsampwidth(chunk.sample_width)
-                    out.setnchannels(chunk.sample_channels)
-                out.writeframes(chunk.audio_int16_bytes)
-                seconds.append(len(chunk.audio_int16_array) / chunk.sample_rate)
-        return seconds
-
-    return speak
-
-
-def sentences(text: str) -> list[str]:
-    """Split a narration the way the voice does: after . ! or ? followed by a space."""
-    return [part for part in re.split(r"(?<=[.!?])\s+", text.strip()) if part]
-
-
 def cues(text: str, spoken: list[float] | None, fps: int) -> list[dict[str, Any]] | None:
     """One cue per sentence, timed by the voice. None when the voice gave no usable timing.
 
@@ -482,26 +464,64 @@ def place_shots(scene: dict[str, Any], timed: list[dict[str, Any]] | None, fps: 
         shot["fade"] = 0 if shot["transition"] == "cut" else min(fade, limit)
 
 
-def narrate(
-    props: dict[str, Any], public: Path, speak: Speak, check: Callable[[], None] = lambda: None
-) -> float:
-    """One WAV per scene; the voice decides how long each scene lasts."""
+def apply_narration(
+    props: dict[str, Any],
+    public: Path,
+    narration: Path,
+    check: Callable[[], None] = lambda: None,
+) -> tuple[float, dict[str, Any]]:
+    """Take the scene audio from the narration archive; the voice decides how long a scene lasts.
+
+    The archive holds the one synthesis of this text. Nothing is spoken here: audio that was
+    spoken from other text than this bundle's narration is refused (``NarrationMismatchError``).
+    Returns the total seconds and the archive's manifest.
+    """
+    manifest = read_archive(narration, public)
+    spoken = manifest["scenes"]
+    if len(spoken) != len(props["scenes"]):
+        raise NarrationMismatchError(
+            f"the narration has {len(spoken)} scenes, the bundle {len(props['scenes'])}"
+        )
     total = 0.0
-    for scene in props["scenes"]:
+    for index, (scene, entry) in enumerate(zip(props["scenes"], spoken, strict=True)):
         check()
-        scene["audio"] = f"{scene['id']}.wav"
-        target = public / scene["audio"]
-        spoken = speak(scene["narration"], target)
-        with wave.open(str(target)) as clip:
-            seconds = clip.getnframes() / clip.getframerate()
+        if entry["text_sha256"] != text_sha256(scene["narration"]):
+            raise NarrationMismatchError(f"scene {index}: the audio was spoken from other text")
+        scene["audio"] = entry["file"]
+        seconds = wav_seconds(public / scene["audio"])
         scene["frames"] = math.ceil((LEAD_SECONDS + seconds + TAIL_SECONDS) * props["fps"])
-        timed = cues(scene["narration"], spoken, props["fps"])
+        timed = cues(scene["narration"], entry.get("sentence_seconds"), props["fps"])
         if timed is not None:
             scene["cues"] = timed
         if "shots" in scene:
             place_shots(scene, timed, props["fps"])
         total += scene["frames"] / props["fps"]
-    return total
+    return total, manifest
+
+
+def timeline(props: dict[str, Any]) -> list[dict[str, Any]]:
+    """Start and end second of every scene and of every timed sentence, on the video clock."""
+    fps = props["fps"]
+    out: list[dict[str, Any]] = []
+    at = 0
+    for scene in props["scenes"]:
+        entry: dict[str, Any] = {
+            "id": scene["id"],
+            "start_seconds": round(at / fps, 3),
+            "end_seconds": round((at + scene["frames"]) / fps, 3),
+        }
+        if "cues" in scene:
+            entry["sentences"] = [
+                {
+                    "text": cue["text"],
+                    "start_seconds": round((at + cue["start"]) / fps, 3),
+                    "end_seconds": round((at + cue["start"] + cue["frames"]) / fps, 3),
+                }
+                for cue in scene["cues"]
+            ]
+        out.append(entry)
+        at += scene["frames"]
+    return out
 
 
 def command(
@@ -525,7 +545,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=(__doc__ or "").split("\n")[0])
     parser.add_argument("bundle", type=Path)
     parser.add_argument("target", type=Path)
-    parser.add_argument("--voice", required=True, type=Path, help="Piper .onnx voice")
+    parser.add_argument("--narration", required=True, type=Path, help="audio.narration zip")
     parser.add_argument("--node-modules", type=Path, default=REMOTION_DIR / "node_modules")
     parser.add_argument("--scale", type=float, default=1.0)
     parser.add_argument("--concurrency", type=int, default=1)
@@ -536,10 +556,10 @@ def main(argv: list[str] | None = None) -> int:
         public.mkdir()
         try:
             props = unpack(args.bundle, public)
-            seconds = narrate(props, public, piper(args.voice))
+            seconds, _ = apply_narration(props, public, args.narration)
             if seconds > args.max_seconds:
                 raise BundleError(f"narration lasts {seconds:.1f}s, over {args.max_seconds}s")
-        except (BundleError, OSError) as exc:
+        except (BundleError, NarrationError, OSError) as exc:
             print(f"failed: {exc}", file=sys.stderr)
             return 1
         print(f"narration and scenes: {seconds:.1f}s", flush=True)

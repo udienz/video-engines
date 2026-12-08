@@ -1,6 +1,6 @@
 # Publishing Adapters
 
-- Status: The YouTube adapter is built and has never run against YouTube. Instagram and TikTok are a design only.
+- Status: The YouTube adapter is built and has run against YouTube: the development database (read on 2026-12-08) holds three `PUBLISHED` uploads to the `youtube-science` destination (2026-12-02, 2026-12-07, 2026-12-08), each approved by the owner's account: `PH-UJI-001` 1.0 (2026-12-02) and `PH-LIGHT-001-001` 1.2 (2026-12-07) are private on YouTube, and `PH-FRACTAL-004-001` 1.5 (2026-12-08) is public (its watch page opened without a login). Matched through the intake record of each approval on 2026-12-08. Resumable continuation, Shorts metadata, and the thumbnail path are not shown by that evidence. Instagram and TikTok are a design only.
 - Decisions: [MVP Publishing Destinations](../decisions/mvp-publishing-destinations.md), [MVP Managed Configuration](../decisions/mvp-managed-configuration.md)
 - Code: [`ve_orchestrator.publishing`](../../services/orchestrator/src/ve_orchestrator/publishing.py), [`ve_api.oauth`](../../services/api/src/ve_api/oauth.py)
 
@@ -27,7 +27,7 @@ Things that disagree or are unclear, to settle before building:
 An approved handoff to a YouTube destination is uploaded by a loop in the Orchestrator, every 10 seconds. It is inert until the owner has entered the Google OAuth client and connected the destination.
 
 - **Connection.** Pengaturan, tab "Publikasi": enter the Google OAuth client ID and secret. Then press "Kelola" and "Sambungkan" on a YouTube destination. The browser goes to Google, the owner picks the channel, and the refresh token goes straight into the vault as the destination's credential. The flow uses a state value and PKCE, is single use, and expires after 10 minutes. It must start from the public address (the `Origin` of the request must be `VE_OWNER_PUBLIC_ORIGIN`), because Google accepts only a public return address (`<public origin>/api/v1/owner/oauth/callback`); register that address in the Google Cloud console. A host behind a plain reverse proxy, without Cloudflare Access, qualifies. Scope: `youtube.upload`.
-- **Upload.** Refresh the access token, start a resumable session with the fields in the table below, then send the bytes in one request. The privacy defaults to `private` and the category to 27 (Education); both are set in Pengaturan, tab "Publikasi".
+- **Upload.** Refresh the access token, start a resumable session with the fields in the table below, then send the bytes in one request. The privacy default is the dashboard setting `publish.youtube.privacy`, which we set to `public` on 2026-12-08 because every video has passed QC before approval (it was `private` before). The category to 27 (Education); both are set in Pengaturan, tab "Publikasi".
 - **Thumbnail.** Set after the upload; a failure leaves the video published, sends its own notification, and can be tried again from QC & Approval ("Ulangi thumbnail"). A 403 is recorded as `publish.thumbnail_forbidden`; the usual cause reported for it is a channel without phone verification, which we have not confirmed.
 - **Schedule.** The owner may pick a time per video on the handoff screen. The video is uploaded as private with `status.publishAt`, and YouTube publishes it at that time. If the time has passed when the upload starts, the upload fails with `publish.schedule_passed` instead of publishing early; a retry can bring a new time.
 - **Thumbnail.** After a successful upload, a handoff that has a `thumbnail` asset gets its thumbnail set in a second step. A refusal soon after the upload (the video is still processing) is tried again after 2 minutes, doubling, up to 5 tries. A thumbnail that fails for good is reported, and the video stays published.
@@ -58,7 +58,7 @@ The owner decides which fields an adapter sends. The list is drawn up and agreed
 |---|---|---|
 | `snippet.title` | the handoff title (the workflow name if there is none), cut to 100 characters | handoff |
 | `snippet.categoryId` | 27 (Education) unless changed | dashboard setting |
-| `status.privacyStatus` | `private` unless changed; always `private` when a time is scheduled, and always `private` for an automatic upload ([Automatic Private Handoff](automatic-private-handoff.md)), whatever the setting says | dashboard setting |
+| `status.privacyStatus` | The dashboard setting `publish.youtube.privacy` (`public` since 2026-12-08), unless changed; always `private` when a time is scheduled, and always `private` for an automatic upload ([Automatic Private Handoff](automatic-private-handoff.md)), whatever the setting says | dashboard setting |
 | `snippet.description` | text, followed by the footage credit block when the bundle holds stock pictures the engine fetched ([rules](../decisions/mvp-footage-service.md)) | edit, then handoff `description`; credits from the engine's own provenance |
 | `snippet.tags` | list | edit, then handoff `tags` |
 | `snippet.defaultLanguage` | language code | edit, then handoff `language` |

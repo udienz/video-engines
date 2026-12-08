@@ -51,7 +51,10 @@ sudo install -m 0644 infrastructure/networking/nginx-intake.conf.example /etc/ng
 # add the ve_intake zone and the include line from nginx-owner-api.conf.example to the site
 sudo nginx -t && sudo systemctl reload nginx
 curl -s -o /dev/null -w '%{http_code}\n' -X POST https://<public-host>/api/v1/intake   # 401
+curl -s -o /dev/null -w '%{http_code}\n' https://<public-host>/api/v1/intake/PH-X/1.0       # 401, never a 404 with an empty body
 ```
+
+The second check matters: a proxy that does not forward the status route answers 404 with an empty body, which a sender can mistake for "the engine has no record" ([#226](https://github.com/udienz/video-engines/issues/226)). The API's own answer for an unknown package is a JSON `intake.not_found`.
 
 The API must listen on `127.0.0.1:8000`. Hand the token to the scheduler as a secret, with `--url https://<public-host>/api`; no `--ca-file` is needed there. To close the path again, remove the include line and reload, and revoke the token.
 

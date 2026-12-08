@@ -10,7 +10,7 @@ One document from an empty host to the first real production, then the MVP accep
 |---|---|---|
 | Host | One x86-64 Linux host. Target: the owner's Dell 5070 mini PC. The temporary VPS is a stand-in for the control plane only | [Worker Hardware Profile](../architecture/worker-hardware-profile.md) |
 | OS | Any Linux that runs Docker Engine. The images use Debian bookworm; CI runs Ubuntu 24.04 | `.github/workflows/ci.yml` |
-| Memory | Control plane about 235 MB (measured on the VPS). A render worker is limited to 1500 MiB by default; the 1080x1920 scene of a bundle needed that much. Plan at least 4 GB for control plane plus one render | [render README](../../workers/render/README.md#resources) |
+| Memory | Control plane about 235 MB (measured on the VPS). A render worker is limited to 1500 MiB by default; the 1080x1920 scene of a bundle needed that much. Plan at least 4 GB for control plane plus one Piper render, and 8 GB when the worker narrates with F5 (the F5 model alone peaked at 3.3 GB) | [render README](../../workers/render/README.md#resources) |
 | Disk | At least 20 GiB free for images (the render image is about 1.7 GB) plus the artifact store. Retention does not exist yet, so the store only grows ([decision](../decisions/mvp-storage-evolution-and-retention.md)) | `scripts/preflight.py` |
 | Docker | Engine 24 or newer with Compose v2, run by a user who can reach the daemon | `scripts/preflight.py` |
 | Tools | `make`, `git`, `python3` 3.11 or newer on the host. `ffmpeg` on the host only to run `make test-integration` | [Development](../development.md) |
@@ -45,7 +45,7 @@ Edit `.env` (placeholders only live in the example):
 | `VE_OWNER_SUBJECT`, `VE_OIDC_*`, `VE_OWNER_PUBLIC_ORIGIN` | Per [Owner Access](owner-access.md#api-configuration) | Owner sign-in |
 | `VE_INTAKE_WORKFLOW_KEY` | `production` (or set it in the dashboard) | Intake answers 503 while empty |
 | `VE_NOTIFY_TELEGRAM_CHAT_ID` | The chat ID | HOLD notifications; also needs the bot token secret |
-| `VE_RENDER_MEMORY_LIMIT`, `VE_RENDER_CONCURRENCY` | Measured values for the host | Defaults are 1500m and 1 |
+| `VE_RENDER_MEMORY_LIMIT`, `VE_RENDER_CONCURRENCY` | Measured values for the host | Compose defaults are 5g (F5; 1500m for Piper only), 1, and `VE_RENDER_CPUS` (`make up-render` sets 0.9 times the host's cores, 5.4 on the 6 cores) |
 | `VE_RENDER_WITH_HYPERFRAMES`, `VE_RENDER_RENDERERS` | `0` / `remotion` unless the owner chose HyperFrames ([owner decision C1](owner-actions.md#c-decisions)) | A second renderer is opt-in |
 | `VE_HOST_ARTIFACTS_DIR` | Absolute path on the dedicated disk, e.g. `/srv/video-engines/artifacts`; keep container `VE_STORAGE_DIR` at its default | Production Compose binds `staging/` and `objects/` here; [Artifact Storage](../architecture/artifact-storage.md#configuration) |
 | `VE_PRODUCTION_NODE_NAME` | `video-engine-primary` | Dedicated production worker/dispatch identity |
@@ -116,12 +116,12 @@ Keep the provider keys to the quota the providers state: Pexels 200 requests per
 ## 5. Add the workers
 
 ```bash
-make probe-production SECRETS_DIR=/etc/video-engines/secrets SECRETS_MODE=  # CPU capability probe; honest about no device
+make probe-production SECRETS_DIR=/etc/video-engines/secrets SECRETS_MODE=  # what the media worker can prove on this CPU; honest about no device
 make up-production-media SECRETS_DIR=/etc/video-engines/secrets SECRETS_MODE=  # FFmpeg worker: transcode and QC
-make up-production-render SECRETS_DIR=/etc/video-engines/secrets SECRETS_MODE= # Piper voice + Remotion; about 1.7 GB image
+make up-production-render SECRETS_DIR=/etc/video-engines/secrets SECRETS_MODE= # render worker (Remotion); the F5 TTS worker is not in the production overlay yet (dev topology only), so narration cannot run here until it is added (about 7.7 GB image with F5, first build is slow)
 ```
 
-Piper and the Indonesian voice are inside the render image, fetched at build time from a pinned Hugging Face revision with checksums, so there is nothing to install on the host. The worker offers `media.render` as `validated` only if Remotion, the voice file, and Piper are all present: check that capability in the dashboard under Workers or `GET /v1/owner/workers`. To add HyperFrames: set `VE_RENDER_WITH_HYPERFRAMES=1` and `VE_RENDER_RENDERERS=remotion,hyperframes`, rebuild, and confirm the capability again. The HyperFrames image build has not been run yet. For a worker on a second host see [Worker Onboarding](workers.md); that has never run on separate hosts.
+The F5 voice (and the Piper fallback files) are inside the render image, fetched at build time from pinned Hugging Face revisions with checksums, so there is nothing to install on the host. The render worker offers `media.render` as `validated` only if its renderers are present, and the TTS worker offers `media.tts` as `validated` only if F5 is present (never Piper instead; see the [narration runbook](narration.md)): check that capability in the dashboard under Workers or `GET /v1/owner/workers`. To add HyperFrames: set `VE_RENDER_WITH_HYPERFRAMES=1` and `VE_RENDER_RENDERERS=remotion,hyperframes`, rebuild, and confirm the capability again. The HyperFrames image build has not been run yet. For a worker on a second host see [Worker Onboarding](workers.md); that has never run on separate hosts.
 
 ## 6. Open intake for editorial
 

@@ -149,7 +149,7 @@ The `/video` skill in `claude-project` renders with Remotion or HyperFrames ([`h
 4. **The worker declares which renderers it has.** A setting lists the enabled renderers (default: only `remotion`). A bundle that asks for one the worker does not have fails with a new fatal code, `render.renderer_unavailable`. The capability `media.render` is `validated` only when every enabled renderer, the voice file, and Piper are present, so a worker never claims what it cannot do.
 5. **What both renderers must guarantee**, so a bundle means the same thing under either:
    - Output: MP4 with H.264 and AAC, 1080x1920 at the bundle's fps, then the same `media.qc` checks.
-   - Narration: Piper in the worker, as today. HyperFrames' own voice is not used (it has no Indonesian voice).
+   - Narration: the `audio.narration` artifact of the TTS task, the same WAV files for both renderers. HyperFrames' own voice is not used (it has no Indonesian voice).
    - Captions and scene timing: the same per-sentence cues, computed by the worker and handed to the renderer.
    - Bundle trust: only the files `bundle.json` names are read, images under generated names, no code from the bundle executed, no network route outside the worker.
    - The same bounds: scene count, image count, text length, file size.

@@ -32,7 +32,7 @@ These are our defaults, not confirmed. Answer in the named record or issue; code
 | # | Question | Our default | Record |
 |---|---|---|---|
 | C1 | Keep HyperFrames as an optional second renderer? | Built and off by default (`VE_RENDER_RENDERERS=remotion`). Its image build and a host measurement are pending, so we do not turn it on for production yet | [Render Bundle](../architecture/render-bundle.md), [#175](https://github.com/udienz/video-engines/issues/175) |
-| C2 | Narration inside the render worker, or a worker of its own? | Inside the render worker | [TTS decision](../decisions/mvp-tts-in-render-worker.md), [#159](https://github.com/udienz/video-engines/issues/159) |
+| C2 | Narration inside the render worker, or a worker of its own? | A task of its own, spoken once (we decided 2026-12-08) | [TTS decision](../decisions/mvp-narration-spoken-once.md), [#159](https://github.com/udienz/video-engines/issues/159) |
 | C3 | Run RustFS? | Your stated preference: yes, later. The filesystem adapter on a dedicated disk now; the RustFS adapter only on a measured need, with no contract change | [Storage decision](../decisions/mvp-storage-evolution-and-retention.md) |
 | C4 | Retention periods | Final videos kept; unchosen footage 30 days; failed outputs 14 days; Restic 7 daily, 4 weekly, 6 monthly. No code deletes anything until you confirm | [Storage decision](../decisions/mvp-storage-evolution-and-retention.md) |
 | C5 | A metrics and alert stack | None; `/metrics`, logs, and Telegram HOLD only | [Observability](../decisions/mvp-observability.md) |

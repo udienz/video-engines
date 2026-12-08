@@ -170,7 +170,7 @@ def test_defaults_match_the_accepted_decision() -> None:
     assert CFG.priority_levels == {"LOW": 10, "NORMAL": 50, "HIGH": 90}
     assert (CFG.aging_per_minute, CFG.aging_cap, CFG.worker_concurrency) == (1, 30, 1)
     assert (CFG.telemetry_stale_seconds, CFG.cancel_grace_seconds) == (90, 30)
-    assert CFG.timeouts_seconds["render"] == 3600
+    assert CFG.timeouts_seconds["render"] == 5400
     assert (CFG.weight_headroom, CFG.weight_load, CFG.weight_locality, CFG.weight_device) == (
         0.35,
         0.25,

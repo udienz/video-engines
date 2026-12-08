@@ -184,13 +184,13 @@ jobs:
             --profile render exec -T worker-render python -c \
             "from ve_worker import WorkerSettings as S; from ve_worker_render.adapter import RenderAdapter as A; \
              r = A(S()).capabilities()[0]; print(r); raise SystemExit(r['status'] != 'validated')"
-      # Piper, Remotion, and the browser for real, on a network-less container. The log keeps the
+      # Remotion and the browser for real, on a network-less container. The log keeps the
       # time and peak memory, which are measurements of this runner and not of a target host.
       - name: The render image renders a bundle offline at 1080x1920
         run: |
           mkdir "$RUNNER_TEMP/render" && chmod 777 "$RUNNER_TEMP/render"
           python3 - "$RUNNER_TEMP/render/bundle.zip" <<'EOF'
-          import json, sys, zipfile
+          import hashlib, io, json, sys, wave, zipfile
           scene = {"narration": "Halo. Ini uji render singkat.", "screen_text": "Uji", "images": ["a.svg"]}
           bundle = {"schema_version": 1, "title": "CI", "fps": 25, "width": 1080, "height": 1920,
                     "scenes": [scene]}
@@ -198,12 +198,25 @@ jobs:
           with zipfile.ZipFile(sys.argv[1], "w") as archive:
               archive.writestr("bundle.json", json.dumps(bundle))
               archive.writestr("a.svg", svg)
+          # The render worker takes audio, it does not speak: two seconds of silence stand in for the
+          # media.tts output, with the hash of the bundle's narration.
+          wav = io.BytesIO()
+          with wave.open(wav, "wb") as out:
+              out.setnchannels(1); out.setsampwidth(2); out.setframerate(24000)
+              out.writeframes(b"\0\0" * 48000)
+          manifest = {"schema_version": 1, "engine": "f5", "model": "ci-stand-in", "nfe": 32, "reuse_key": "ci",
+                      "scenes": [{"id": "S0", "file": "scene0.wav", "seconds": 2.0, "sentence_seconds": None,
+                                  "text_sha256": hashlib.sha256(scene["narration"].encode()).hexdigest()}]}
+          with zipfile.ZipFile(sys.argv[1].replace("bundle", "narration"), "w") as archive:
+              archive.writestr("narration.json", json.dumps(manifest))
+              archive.writestr("scene0.wav", wav.getvalue())
           EOF
+          chmod 644 "$RUNNER_TEMP/render/narration.zip"
           chmod 644 "$RUNNER_TEMP/render/bundle.zip"
           docker run --rm --network none --shm-size 256m -v "$RUNNER_TEMP/render:/work" \
             video-engines/worker-render:dev sh -c 'start=$(date +%s)
               python -m ve_worker_render.bundle /work/bundle.zip /work/out.mp4 \
-                --voice /opt/voices/id_ID-news_tts-medium.onnx || exit 1
+                --narration /work/narration.zip || exit 1
               echo "seconds=$(( $(date +%s) - start )) peak_bytes=$(cat /sys/fs/cgroup/memory.peak)"'
           docker run --rm --network none -v "$RUNNER_TEMP/render:/work:ro" video-engines/worker-media:dev \
             sh -c 'ffprobe -v error -show_entries format=duration:stream=codec_name,width,height \

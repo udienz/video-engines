@@ -4,9 +4,15 @@
 # build time, because the worker runs on a network without a route outside.
 # Python packages come from uv.lock, Node packages from the Remotion project's package-lock.json,
 # and the voice from a pinned revision with checksums.
+# Build argument WITH_F5=1 adds F5-TTS Indonesia v2 (torch for the CPU, pinned packages, and model weights
+# from pinned revisions with checksums) and makes it the narrator. See
+# docs/decisions/mvp-f5-in-render-worker.md. It adds several GB to the image.
 
 ARG PYTHON_IMAGE=python:3.13.18-slim-bookworm
 ARG NODE_IMAGE=node:22-bookworm-slim
+ARG WITH_F5=0
+ARG F5_URL=https://huggingface.co/Eempostor/F5-TTS-INDO-FINETUNE-V2/resolve/ec3e116a9373f83cfc2d53170a72643f596ea6fc
+ARG VOCOS_URL=https://huggingface.co/charactr/vocos-mel-24khz/resolve/0feb3fdd929bcd6649e0e7c5a688cf7dd012ef21
 ARG VOICE_URL=https://huggingface.co/rhasspy/piper-voices/resolve/670c4b326e8dfbdbbe6c14a9c5f56d4bb93dcd05/id/id_ID/news_tts/medium
 
 FROM ${PYTHON_IMAGE} AS build
@@ -22,6 +28,14 @@ COPY packages ./packages
 COPY services ./services
 COPY workers ./workers
 RUN uv sync --locked --no-dev --no-editable --package ve-worker-render --extra voice
+# F5 packages are pinned in one file and installed without dependency resolution, as tested together.
+# torch comes from the CPU index (every version is pinned, so mixing indexes is safe); f5-tts lists packages synthesis does not use, so nothing is resolved.
+ARG WITH_F5
+RUN if [ "$WITH_F5" = "1" ]; then \
+        uv pip install --python /opt/venv/bin/python --no-deps \
+            --extra-index-url https://download.pytorch.org/whl/cpu --index-strategy unsafe-best-match \
+            -r workers/render/requirements-f5.txt; \
+    fi
 
 FROM ${NODE_IMAGE} AS node
 
@@ -55,6 +69,23 @@ RUN if [ "$WITH_HYPERFRAMES" = "1" ]; then \
     fi
 WORKDIR /opt/remotion
 
+# The F5 files: weights only when WITH_F5=1, an empty stage otherwise.
+FROM scratch AS f5-0
+FROM scratch AS f5-1
+ARG F5_URL
+ARG VOCOS_URL
+ADD --checksum=sha256:f3571316034300483757dc14a553720bccae86b41dd90e3cdd2c0547390b5b17 --chmod=0444 \
+    ${F5_URL}/f5_tts_indo_v2.pt /tts/f5_tts_indo_v2.pt
+ADD --checksum=sha256:2a05f992e00af9b0bd3800a8d23e78d520dbd705284ed2eedb5f4bd29398fa3c --chmod=0444 \
+    ${F5_URL}/vocab.txt /tts/vocab.txt
+ADD --checksum=sha256:f1ee6926766abede745f617f3e9c630d10ac10b768e0cfcb9d056cb0c9093b8d --chmod=0444 \
+    ${F5_URL}/ref_reporter.mp3 /tts/ref_reporter.mp3
+ADD --checksum=sha256:da9033922f969a47f0c160010226919e59f27761fd5066f3828d46de6650b0fc --chmod=0444 \
+    ${VOCOS_URL}/config.yaml /vocos/config.yaml
+ADD --checksum=sha256:97ec976ad1fd67a33ab2682d29c0ac7df85234fae875aefcc5fb215681a91b2a --chmod=0444 \
+    ${VOCOS_URL}/pytorch_model.bin /vocos/pytorch_model.bin
+FROM f5-${WITH_F5} AS f5
+
 FROM remotion
 ARG VOICE_URL
 ADD --checksum=sha256:ed8f02aa593f7af6b19acbdb8142e0da0dd72f46194eb33d38e0eb10a52597e8 --chmod=0444 \
@@ -70,6 +101,8 @@ RUN chmod -R a+rX /opt/remotion/package.json /opt/remotion/package-lock.json /op
         /var/lib/video-engines/scratch \
         /opt/remotion/node_modules/.cache
 COPY --from=build /opt/venv /opt/venv
+COPY --from=f5 / /opt/f5/
+RUN chmod -R a+rX /opt/f5
 ENV PATH=/opt/venv/bin:${PATH} \
     HOME=/tmp \
     PYTHONUNBUFFERED=1 \
