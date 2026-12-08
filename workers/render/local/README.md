@@ -13,7 +13,7 @@ Shot renderers that read a `plan.json` written by the editorial skill `/video` (
 
 A scene in `plan.json` may carry `shots` (written by `make_plan.py` from `video.visual_plan`, shots whose `animation_brief.render.mode` is `3d`). Remotion draws them with Three.js through react-three-fiber:
 
-- Templates are in `remotion/src/three/templates/<id>/`: `template.json` (manifest: parameters with ranges, camera default, duration limits) and `index.tsx`. Two exist: `orbit_object@1` and `exploded_assembly@1`. The manifests are a copy of the canonical catalogue in `udienz/video-editorial` (`templates/scene-3d/`); `SHA256SUMS` next to them is checked by the Node test, so change both repos together.
+- Templates are in `remotion/src/three/templates/<id>/`: `template.json` (manifest: parameters with ranges, camera default, duration limits) and `index.tsx`. Three exist: `orbit_object@1`, `exploded_assembly@1`, and `phyllotaxis@1` (leaves or seeds placed one by one around a stem at a fixed angle, 137.5 degrees by default; label `konseptual`). The manifests are a copy of the canonical catalogue in `udienz/video-editorial` (`templates/scene-3d/`); `SHA256SUMS` next to them is checked by the Node test, so change both repos together.
 - A shot names `template@version`, `params`, a `camera`, a `seed`, and an `area` (`full` frame or the `image` box). The adapter refuses unknown or out-of-range parameters and an unknown template, and stops the render when a probe frame comes out black.
 - Everything drawn is a pure function of the frame number, the parameters, and the seed. Templates must not use `Math.random`, `Date.now`, `performance.now`, or `useFrame`; a test checks it.
 - HyperFrames refuses plans with 3D shots (`renderer_unsupported`).

@@ -8,6 +8,7 @@ import { Stage } from "./common/Stage";
 import { MANIFESTS } from "./registry";
 import { ExplodedAssembly } from "./templates/exploded_assembly";
 import { OrbitObject } from "./templates/orbit_object";
+import { Phyllotaxis } from "./templates/phyllotaxis";
 
 type Shot = { template: string; params?: Record<string, unknown>; camera?: any; seed?: number; progress: number };
 
@@ -32,6 +33,7 @@ export const ThreeShot: React.FC<{ shot: Shot; width: number; height: number }> 
       <Stage template={shot.template} pose={pose} background={background} />
       {manifest.id === "orbit_object" && <OrbitObject params={params as any} progress={shot.progress} />}
       {manifest.id === "exploded_assembly" && <ExplodedAssembly params={params as any} progress={shot.progress} seed={shot.seed ?? 0} />}
+      {manifest.id === "phyllotaxis" && <Phyllotaxis params={params as any} progress={shot.progress} />}
     </ThreeCanvas>
   );
 };
