@@ -41,7 +41,7 @@ Remove or rotate as for any worker ([Worker onboarding](workers.md#rotate-or-rem
 
 ```bash
 python scripts/benchmark_render.py --host-class dedicated-worker --label render-1 \
-    --bundle bundle.zip --voice /opt/voices/id_ID-news_tts-medium.onnx --out report.json
+    --bundle bundle.zip --narration narration.zip --out report.json
 ```
 
 | Host class | Means |

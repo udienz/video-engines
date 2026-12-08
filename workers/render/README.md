@@ -101,11 +101,11 @@ The image takes about 1.7 GB of disk before FFmpeg, which version 3 clips need a
 
 ```bash
 (cd workers/render/remotion && npm ci)          # Node 22; Remotion downloads a headless Chrome
-uv sync --locked --all-packages --extra voice
-uv run python -m ve_worker_render.bundle bundle.zip out.mp4 --voice id_ID-news_tts-medium.onnx
+uv sync --locked --all-packages
+uv run python -m ve_worker_render.bundle bundle.zip out.mp4 --narration narration.zip
 ```
 
-`--scale 0.3333333333333333` renders a 360x640 draft.
+`narration.zip` is the `audio.narration` artifact of the `narrate` task; the render does not speak. `--scale 0.3333333333333333` renders a 360x640 draft.
 
 ## Bundle
 
