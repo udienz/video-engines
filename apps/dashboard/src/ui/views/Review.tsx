@@ -139,7 +139,9 @@ function Output({
       <Panel
         icon="shield"
         title={item.title}
-        note={jobRef({ package_id: item.package_id, id: item.workflow_instance_id })}
+        note={`${jobRef({ package_id: item.package_id, id: item.workflow_instance_id })}${
+          item.package_revision ? ` r${item.package_revision}` : ""
+        }`}
         link={{ href: `#/jobs/${item.workflow_instance_id}`, label: "Lihat job" }}
       >
         <p>

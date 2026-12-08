@@ -465,6 +465,8 @@ describe("destination defaults and the handoff form", () => {
     fireEvent.click(screen.getByText("Metadata untuk platform dan jadwal tayang"));
     expect(screen.getByText(/ada di handoff\./)).toBeTruthy();
     expect(screen.getByText("Dari editorial: standard")).toBeTruthy();
+    expect(screen.getByLabelText("Deskripsi").getAttribute("placeholder")).toBe("From editorial");
+    expect(screen.getByText(/\br1\.0\b/)).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Tag (pisahkan dengan koma)"), {
       target: { value: "fraktal, matematika, fraktal" },
     });
