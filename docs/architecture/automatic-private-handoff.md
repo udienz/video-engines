@@ -1,6 +1,6 @@
 # Automatic Private Handoff
 
-- Status: **Implemented** (#169) as proposed below, with the opt-in choice as the default we set (`auto_private`, off); the other choices in "Proposed, not confirmed" are still defaults we have not confirmed. Not run against a real YouTube channel. Written for issue [#169](https://github.com/udienz/video-engines/issues/169)
+- Status: **Implemented** (#169) as proposed below, with the opt-in choice as the default we set (`auto_private`, off); the other choices in "Proposed, not confirmed" are still defaults we have not confirmed. The automatic path has not run against a real YouTube channel (`auto_private` is off on both destinations as of 2026-12-08); owner-approved uploads have. Written for issue [#169](https://github.com/udienz/video-engines/issues/169)
 - Decision it implements: [Automatic Private Publishing](../decisions/mvp-automatic-private-publishing.md) ([#162](https://github.com/udienz/video-engines/issues/162))
 - Code it would change: [`ve_orchestrator.publication`](../../services/orchestrator/src/ve_orchestrator/publication.py), the `approval` and `publication` tables in [`schema.py`](../../packages/persistence/src/ve_persistence/schema.py), migration `0001` trigger `ve.publication_not_approved`
 - Related: [Quality Control, Approval, and Publishing Handoff](qc-and-approval.md), [Publishing Adapters](publishing-adapters.md)
