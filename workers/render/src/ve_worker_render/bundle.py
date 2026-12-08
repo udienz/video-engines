@@ -504,6 +504,31 @@ def narrate(
     return total
 
 
+def timeline(props: dict[str, Any]) -> list[dict[str, Any]]:
+    """Start and end second of every scene and of every timed sentence, on the video clock."""
+    fps = props["fps"]
+    out: list[dict[str, Any]] = []
+    at = 0
+    for scene in props["scenes"]:
+        entry: dict[str, Any] = {
+            "id": scene["id"],
+            "start_seconds": round(at / fps, 3),
+            "end_seconds": round((at + scene["frames"]) / fps, 3),
+        }
+        if "cues" in scene:
+            entry["sentences"] = [
+                {
+                    "text": cue["text"],
+                    "start_seconds": round((at + cue["start"]) / fps, 3),
+                    "end_seconds": round((at + cue["start"] + cue["frames"]) / fps, 3),
+                }
+                for cue in scene["cues"]
+            ]
+        out.append(entry)
+        at += scene["frames"]
+    return out
+
+
 def command(
     node_modules: Path, public: Path, props: Path, target: Path, scale: float, concurrency: int
 ) -> list[str]:

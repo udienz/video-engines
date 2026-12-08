@@ -9,11 +9,11 @@ Start it with `make up-render` in development, or `python -m ve_worker_render` w
 | Item | Value |
 |---|---|
 | Task type and class | `media.render`, `render` |
-| Capability | `media.render` version `1`, `validated` only when every enabled renderer, the voice file, and Piper are present |
+| Capability | `media.render` version `1`, `validated` only when every enabled renderer and the narrator (the Piper voice and Piper, or the F5 files and f5-tts) are present |
 | Input slot | `bundle`: a `render.bundle` artifact |
 | Output slot | `video`: MP4 with H.264 and AAC |
 | Parameters | `scale` (0.25 to 1, default 1, which is 1080x1920), `max_seconds` (longest narration, up to 600, default 180) |
-| Timeout | The central `render` task class timeout (`VE_EXEC_TIMEOUTS_SECONDS`, 60 minutes by default) |
+| Timeout | The central `render` task class timeout (`VE_EXEC_TIMEOUTS_SECONDS`, 90 minutes by default) |
 | Progress | Phases `stage`, `narrate`, `render`. No percentage |
 | Cancellation | The renderer's process group, browser included, is terminated, then killed after 5 seconds |
 | Provenance | Adapter version, voice, parameters, input artifact ID, scene count, duration |
@@ -35,13 +35,25 @@ The workflow [`production-render`](../../config/workflows/production-render.json
 | `VE_RENDER_RENDERERS` | `remotion` | Renderers this worker offers, comma-separated: `remotion`, `hyperframes`. A bundle's `renderer` field must be one of them |
 | `VE_RENDER_HYPERFRAMES_DIR`, `VE_RENDER_HYPERFRAMES_NODE_MODULES` | `workers/render/hyperframes` in a checkout | The HyperFrames project and its `node_modules`; the image sets the first |
 | `VE_RENDER_REMOTION_DIR` | `workers/render/remotion` in a checkout | The Remotion project; the image sets it |
-| `VE_RENDER_MEMORY_LIMIT` | `1500m` | Compose memory limit of the container |
+| `VE_RENDER_VOICE_ENGINE` | `piper` in code, `f5` in compose | `f5` or `piper`. `f5` needs an image built with `VE_RENDER_WITH_F5=1` (compose default); without its files the capability reports `voice` and `f5_tts` missing |
+| `VE_RENDER_F5_DIR`, `VE_RENDER_F5_VOCODER_DIR` | `/opt/f5/tts`, `/opt/f5/vocos` | Where the image keeps the F5 checkpoint, vocab, reference voice, and vocoder |
+| `VE_RENDER_F5_NFE` | 32 | F5 diffusion steps; fewer is faster and rougher |
+| `VE_RENDER_CPU_FRACTION` | 0.9 | Share of the usable cores F5 may use (torch threads) |
+| `VE_RENDER_WITH_F5` | 1 in compose | Build argument: adds torch (CPU), the pinned F5 packages, and the weights |
+| `VE_RENDER_CPUS` | `1` in compose, 0.9 times the cores with `make up-render` | Compose CPU limit (5.4 on the 6-core Dell 5070). Docker refuses a value above the cores of the host |
+| `VE_RENDER_MEMORY_LIMIT` | `5g` in compose, `1500m` for Piper only | Compose memory limit of the container |
+
+## F5 narration
+
+F5-TTS Indonesia v2 is the voice of every video ([decision](../../docs/decisions/mvp-f5-in-render-worker.md)). `f5_voice.py` speaks each sentence of a scene, joins them into one WAV, and returns one duration per sentence, so captions are timed as with Piper. Weights are CC-BY-NC and not cleared for commercial use. On the CPU it takes about 30 minutes for 90 s of video (measured 2026-12-08 on the Dell 5070 with the editorial tools: 83 s of voice in 28 min, 93 s in 32 min), and a retry of the render synthesizes again, which is why the `render` timeout is 90 minutes. The synthesis process peaked at 3.3 GB of memory for a short scene (measured 2026-12-08, not yet for the longest scene), so plan 8 GB for the host.
 
 ## Image
 
 [`worker-render.Dockerfile`](../../infrastructure/docker/worker-render.Dockerfile) holds everything a render needs, so the worker runs without a route outside. Python packages come from `uv.lock` (extra `voice`), Node packages from `remotion/package-lock.json`, and the Indonesian voice `id_ID-news_tts-medium` from a pinned revision of [rhasspy/piper-voices](https://huggingface.co/rhasspy/piper-voices) with checksums.
 
 Licences to keep in mind:
+
+- F5-TTS Indonesia v2 weights are CC-BY-NC; commercial use is not cleared with the model owner.
 
 - `piper-tts` 1.8.0 declares GPL-3.0-or-later on PyPI.
 - We checked the voice licence on 2026-11-28. The voice's model card gives its dataset licence only as "See URL", so check it again before relying on it beyond our own videos.
@@ -94,3 +106,7 @@ Only files that `bundle.json` names are read, images are written under generated
 ## Not done yet
 
 Captions timed per word (sentence timing is done), pictures that change at a chosen sentence instead of sharing the scene's time evenly, and measurements on the target host. A separate TTS task is only a proposal: keep Piper inside `media.render` for MVP unless target-host profiling or audio-reuse requirements justify another worker ([#159](https://github.com/udienz/video-engines/issues/159), [decision proposal](../../docs/decisions/mvp-tts-in-render-worker.md)). HyperFrames is implemented but off by default; its optional image build and target-host measurement remain open (#175). Bundle v3 clips are Remotion-only. The bundle format is in [Render Bundle](../../docs/architecture/render-bundle.md).
+
+## Timeline metadata
+
+The output's provenance carries `timeline`: for every scene its `start_seconds` and `end_seconds` on the video clock, and, when the voice reports per-sentence timing (Piper and F5 both do), each sentence with its own `start_seconds` and `end_seconds`. The values are recorded from the synthesis, not estimated afterwards, so the dashboard can show them directly. Times are rounded to whole frames.

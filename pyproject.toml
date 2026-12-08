@@ -70,7 +70,7 @@ files = [
 plugins = ["pydantic.mypy"]
 
 [[tool.mypy.overrides]]
-module = ["piper"]  # installed only where rendering runs (the "voice" extra)
+module = ["piper", "torch", "f5_tts", "f5_tts.*"]  # installed only in the render image (extra "voice", build argument WITH_F5)
 ignore_missing_imports = true
 
 [tool.pydantic-mypy]

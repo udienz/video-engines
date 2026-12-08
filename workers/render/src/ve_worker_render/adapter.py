@@ -27,14 +27,14 @@ import signal
 import subprocess
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from ve_worker import OutputObject, TaskContext, TaskFailureError, WorkerSettings
 from ve_worker.profile import Profiler
-from ve_worker_render import bundle, hyperframes, output
+from ve_worker_render import bundle, f5_voice, hyperframes, output
 
 log = logging.getLogger("ve_worker_render")
 
@@ -53,6 +53,13 @@ class RenderSettings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="VE_RENDER_", extra="ignore", frozen=True)
 
     voice: Path = Path("/opt/voices/id_ID-news_tts-medium.onnx")
+    # "f5" needs the image built with WITH_F5=1 (docs/decisions/mvp-f5-in-render-worker.md).
+    voice_engine: Literal["piper", "f5"] = "piper"
+    f5_dir: Path = Path("/opt/f5/tts")
+    f5_vocoder_dir: Path = Path("/opt/f5/vocos")
+    f5_nfe: int = Field(default=32, ge=8, le=64)
+    # Share of the cores F5 may use; the rest stays for the host, Remotion, and FFmpeg.
+    cpu_fraction: float = Field(default=0.9, gt=0, le=1)
     node_modules: Path = bundle.REMOTION_DIR / "node_modules"
     concurrency: int = Field(default=1, ge=1, le=16)
     # Comma-separated renderers this worker offers. A bundle that asks for another is refused.
@@ -102,18 +109,39 @@ class RenderAdapter:
                 missing.append("ffmpeg")
         if not enabled or set(enabled) - set(bundle.RENDERERS):
             missing.append("renderers")
-        if self._speaker is None:
+        if self._speaker is None and self._render.voice_engine == "f5":
+            files = f5_voice.model_files(self._render.f5_dir, self._render.f5_vocoder_dir)
+            if not all(path.is_file() for path in files):
+                missing.append("voice")
+            if importlib.util.find_spec("f5_tts") is None:
+                missing.append("f5_tts")
+        elif self._speaker is None:
             if not self._render.voice.is_file():
                 missing.append("voice")
             if importlib.util.find_spec("piper") is None:
                 missing.append("piper")
         return missing
 
+    def _voice_name(self) -> str:
+        if self._render.voice_engine == "f5":
+            return f5_voice.VOICE
+        return self._render.voice.stem
+
+    def _narrator(self) -> bundle.Speak:
+        if self._render.voice_engine == "f5":
+            return f5_voice.f5(
+                self._render.f5_dir,
+                self._render.f5_vocoder_dir,
+                self._render.f5_nfe,
+                self._render.cpu_fraction,
+            )
+        return bundle.piper(self._render.voice)
+
     def runtime(self) -> dict[str, Any]:
         return {
             "adapter": ADAPTER,
             "adapter_version": ADAPTER_VERSION,
-            "voice": self._render.voice.stem,
+            "voice": self._voice_name(),
             **self._profiler.runtime(),
         }
 
@@ -164,7 +192,7 @@ class RenderAdapter:
             if renderer == "hyperframes":
                 hyperframes.check(props, params.scale)
             ctx.progress("narrate")
-            speak = self._speaker or bundle.piper(self._render.voice)
+            speak = self._speaker or self._narrator()
             seconds = bundle.narrate(props, public, speak, ctx.check)
         except bundle.BundleError as exc:
             log.error("bundle refused: %s", json.dumps(str(exc))[1:-1])
@@ -212,12 +240,13 @@ class RenderAdapter:
                     "adapter": ADAPTER,
                     "adapter_version": ADAPTER_VERSION,
                     "renderer": renderer,
-                    "voice": self._render.voice.stem,
+                    "voice": self._voice_name(),
                     "acceleration": "cpu",
                     "parameters": params.model_dump(),
                     "inputs": [i["artifact_id"] for i in ctx.inputs],
                     "scenes": len(props["scenes"]),
                     "duration_seconds": round(seconds, 3),
+                    "timeline": bundle.timeline(props),
                 },
             )
         }

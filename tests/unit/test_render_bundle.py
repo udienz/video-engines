@@ -583,3 +583,18 @@ def test_an_unknown_renderer_is_refused(tmp_path: Path, value: Any) -> None:
     public.mkdir()
     with pytest.raises(render.BundleError, match="renderer"):
         render.unpack(bundle(tmp_path, renderer=value), public)
+
+
+def test_the_timeline_gives_start_and_end_seconds_for_scenes_and_sentences() -> None:
+    cues = render.cues("Satu. Dua.", [1.0, 2.0], 25)
+    props = {
+        "fps": 25,
+        "scenes": [{"id": "a", "frames": 100, "cues": cues}, {"id": "b", "frames": 50}],
+    }
+    timeline = render.timeline(props)
+    assert [(t["start_seconds"], t["end_seconds"]) for t in timeline] == [(0.0, 4.0), (4.0, 6.0)]
+    assert [(s["start_seconds"], s["end_seconds"]) for s in timeline[0]["sentences"]] == [
+        (0.24, 1.24),
+        (1.24, 3.24),
+    ]
+    assert "sentences" not in timeline[1]

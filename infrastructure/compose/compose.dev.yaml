@@ -510,11 +510,15 @@ services:
       dockerfile: infrastructure/docker/worker-render.Dockerfile
       args:
         WITH_HYPERFRAMES: ${VE_RENDER_WITH_HYPERFRAMES:-0}
+        WITH_F5: ${VE_RENDER_WITH_F5:-1}
     image: video-engines/worker-render:dev
     command: ["python", "-m", "ve_worker_render"]
     restart: unless-stopped
-    # Enough for one scene at 1080x1920 on a 2-core host (workers/render/README.md); tune per host.
-    mem_limit: ${VE_RENDER_MEMORY_LIMIT:-1500m}
+    # F5 needs about 3.3 GB for the model plus the render (workers/render/README.md); a Piper-only
+    # worker (VE_RENDER_WITH_F5=0) needs 1500m. Tune per host.
+    mem_limit: ${VE_RENDER_MEMORY_LIMIT:-5g}
+    # At most 90% of all cores: 5.4 is 90% of the 6 cores of the Dell 5070. Set it to 0.9 times the host's cores.
+    cpus: ${VE_RENDER_CPUS:-1}
     shm_size: 256m
     environment:
       VE_LOG_LEVEL: ${VE_LOG_LEVEL:-INFO}
@@ -524,6 +528,8 @@ services:
       VE_HEALTH_FILE: /tmp/worker-alive
       VE_RENDER_CONCURRENCY: ${VE_RENDER_CONCURRENCY:-1}
       VE_RENDER_RENDERERS: ${VE_RENDER_RENDERERS:-remotion}
+      VE_RENDER_VOICE_ENGINE: ${VE_RENDER_VOICE_ENGINE:-f5}
+      VE_RENDER_CPU_FRACTION: ${VE_RENDER_CPU_FRACTION:-0.9}
     secrets:
       - source: ve_node_token_dev-node
         target: ve_node_token
