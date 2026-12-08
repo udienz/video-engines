@@ -48,11 +48,11 @@ For a worker with the capability `media.footage`:
 |---|---|
 | `GET /v1/footage/next?wait=` | Long-poll. Claims one `searched` request, sets a lease and a generation, and returns per item: media type, orientation, clip length range, and the ranked hits (provider, id, page URL, author, license, download URLs). `204` when none came in time |
 | `POST /v1/footage/{request_id}/heartbeat` | Renews the lease. Carries the generation |
-| `PUT /v1/footage/{request_id}/files/{item_id}/{hit_id}` | Streams one downloaded file. The Gateway checks type, size, and hash while receiving; nothing stays behind on failure |
+| `PUT /v1/footage/{request_id}/files/{item_id}/{hit_index}` | Sends one downloaded file, as the hit's position in the claim. The Gateway checks type, size, and (for a clip) length from the bytes, and keeps nothing on failure |
 | `POST /v1/footage/{request_id}/items/{item_id}` | Reports the item as finished: which hits produced a file, and a failure code for the hits that did not |
 | `POST /v1/footage/{request_id}/complete` | Closes the request. The Gateway computes the state from the item reports |
 
-Every call after the claim carries the generation. A call from an expired lease or another worker gets `409 footage.stale`, as with attempts. A request whose lease expires goes back to `searched` and is reaped by the Gateway, as the loop does today.
+Every call needs a worker with the validated capability `media.footage` (`403 footage.not_capable` otherwise). Every call after the claim carries the generation in `X-VE-Generation`. A call from an expired lease or another worker gets `409 footage.stale`, as with attempts. A request whose lease expires goes back to `searched` and is reaped by the Gateway, as the loop does today.
 
 ### Rules we decided
 
@@ -67,6 +67,10 @@ Every call after the claim carries the generation. A call from an expired lease 
 ### Evidence we will write down per step
 
 Implemented, Tested (fake provider and fake worker), Development validated (Dell worker and VM Gateway, a fake provider), Host validated (one real Pexels or Pixabay request through the Dell), Production accepted. The existing note that no live provider request has been made stays true until a real request runs.
+
+## Implementation status (2026-12-08)
+
+Step 2 is built on this branch: migration 0005 (saved hits, a claim generation, the states `searched` and `downloading`), the search phase (`VE_FOOTAGE_MODE=remote`), `ve_orchestrator.footage_remote`, and the Gateway calls above. Tested with a fake provider and a fake worker in `tests/integration/test_footage_worker.py`: the flow, the fencing of a worker that lost its claim, the byte checks, the item and size limits, and that no key reaches the worker. The worker itself, the Dell compose service, and a real provider request are not built or run yet.
 
 ## Alternatives we rejected
 

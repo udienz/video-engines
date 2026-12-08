@@ -23,6 +23,7 @@ from ve_shared.health import postgres_check
 from ve_shared.service import create_service_app
 from ve_worker_gateway import SERVICE_NAME
 from ve_worker_gateway.config import WorkerGatewaySettings
+from ve_worker_gateway.footage import router as footage_router
 from ve_worker_gateway.routes import router
 
 log = logging.getLogger(SERVICE_NAME)
@@ -79,4 +80,5 @@ def create_app(settings: WorkerGatewaySettings, storage: StorageSettings | None 
     app.state.execution = load_settings(ExecutionSettings)
     app.state.execution_view = ExecutionView(app.state.execution)
     app.include_router(router)
+    app.include_router(footage_router)
     return app

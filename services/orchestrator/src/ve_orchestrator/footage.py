@@ -53,8 +53,12 @@ ARTIFACT_TYPES = {"photo": "footage.photo", "video": "footage.video"}
 CANDIDATES_PER_ITEM = 3
 CACHE_TTL = timedelta(hours=24)  # the Pixabay terms ask for this
 CLAIM_TIMEOUT = timedelta(minutes=10)  # a request taken longer ago than this is taken again
+SEARCHED_TTL = timedelta(hours=1)  # a search older than this is made again: a URL can expire
 REQUESTS_PER_PASS = 5
 CREDENTIALS = {"pexels": "footage.pexels_api_key", "pixabay": "footage.pixabay_api_key"}
+
+# What the contract calls the states a footage worker passes through.
+PUBLIC_STATUS = {"searched": "running", "downloading": "running"}
 
 NO_RESULT = "footage.no_result"
 VIDEO_UNSUPPORTED = "footage.video_unsupported"  # kept in the contract; no longer produced
@@ -181,7 +185,7 @@ def result(conn: Connection, request_id: UUID, credential_id: UUID) -> FootageRe
             "package_id": row.package_id,
             "package_revision": row.package_revision,
             "round": row.round,
-            "status": row.state,
+            "status": PUBLIC_STATUS.get(row.state, row.state),
             "items": items,
         }
     )
@@ -303,15 +307,22 @@ def _clip_fits(hit: Hit, orientation: str, low: float, high: float) -> bool:
     return True
 
 
-def resolve_item(
+@dataclass
+class Searched:
+    """What searching one item found: ranked hits, and why a provider was or was not used."""
+
+    hits: list[Hit]
+    usable: list[str]
+    outcome: Outcome
+
+
+def search_item(
     engine: Engine,
     providers: Mapping[str, Provider],
     keys: Mapping[str, str | None],
-    store: ArtifactStore,
-    settings: StorageSettings,
     item: Mapping[str, Any],
     now: datetime,
-) -> Outcome:
+) -> Searched:
     outcome = Outcome()
     media_type = item["media_type"]
     low = item.get("min_seconds") or DEFAULT_MIN_SECONDS
@@ -321,7 +332,7 @@ def resolve_item(
     outcome.unusable = set(wanted) - set(usable)
     if not usable:
         outcome.error = ProviderError(CREDENTIAL_MISSING, "No API key is set for these providers")
-        return outcome
+        return Searched([], usable, outcome)
     allowed = set(item["licenses"])
     found: dict[str, list[Hit]] = {name: [] for name in usable}
     for query in item["queries"]:
@@ -352,8 +363,25 @@ def resolve_item(
             ]
         if sum(len(v) for v in found.values()) >= CANDIDATES_PER_ITEM:
             break
+    return Searched(_interleave([found[name] for name in usable]), usable, outcome)
+
+
+def resolve_item(
+    engine: Engine,
+    providers: Mapping[str, Provider],
+    keys: Mapping[str, str | None],
+    store: ArtifactStore,
+    settings: StorageSettings,
+    item: Mapping[str, Any],
+    now: datetime,
+) -> Outcome:
+    searched = search_item(engine, providers, keys, item, now)
+    outcome, usable = searched.outcome, searched.usable
+    media_type = item["media_type"]
+    low = item.get("min_seconds") or DEFAULT_MIN_SECONDS
+    high = item.get("max_seconds") or DEFAULT_MAX_SECONDS
     seen: set[str] = set()
-    for hit in _interleave([found[name] for name in usable]):
+    for hit in searched.hits:
         if len(outcome.candidates) >= CANDIDATES_PER_ITEM:
             break
         provider = providers[hit.provider]
@@ -447,6 +475,24 @@ def _reap(engine: Engine, now: datetime) -> None:
             )
             .values(state="pending", claimed_at=None, updated_at=now)
         )
+        # A worker that went quiet: the same hits are offered again, with a new generation.
+        conn.execute(
+            update(footage_request)
+            .where(
+                footage_request.c.state == "downloading",
+                footage_request.c.claimed_at < now - CLAIM_TIMEOUT,
+            )
+            .values(state="searched", claimed_at=None)
+        )
+        # Hits too old to trust: search again.
+        conn.execute(
+            update(footage_request)
+            .where(
+                footage_request.c.state == "searched",
+                footage_request.c.updated_at < now - SEARCHED_TTL,
+            )
+            .values(state="pending", hits=None, updated_at=now)
+        )
         conn.execute(delete(footage_cache).where(footage_cache.c.expires_at <= now))
 
 
@@ -461,6 +507,35 @@ def _read_keys(engine: Engine, vault: Vault | None) -> dict[str, str | None]:
     return keys
 
 
+def request_state(items: Sequence[Mapping[str, Any]]) -> str:
+    """done when every item found something, failed when none did, else partial."""
+    states = [i["state"] for i in items]
+    if all(s == "found" for s in states):
+        return "done"
+    return "failed" if all(s == "failed" for s in states) else "partial"
+
+
+def _credential_sets(outcomes: Mapping[str, Outcome]) -> tuple[set[str], set[str]]:
+    unusable: set[str] = set()
+    refused: set[str] = set()
+    for outcome in outcomes.values():
+        unusable |= outcome.unusable | outcome.refused
+        refused |= outcome.refused
+    return unusable, refused
+
+
+def _credential_effects(
+    conn: Connection, unusable: set[str], refused: set[str], now: datetime
+) -> None:
+    """A key a provider refused is marked, and the owner is told once a day about a missing one."""
+    for provider in sorted(refused):
+        credentials.mark_rejected(conn, CREDENTIALS[provider], actor=SYSTEM)
+    for provider in sorted(unusable):
+        notifications.enqueue_footage_credential_missing(
+            conn, provider, CREDENTIALS[provider], now=now
+        )
+
+
 def _finish(
     engine: Engine,
     row: Any,
@@ -469,18 +544,8 @@ def _finish(
     now: datetime,
 ) -> None:
     states = [i["state"] for i in items]
-    state = (
-        "done"
-        if all(s == "found" for s in states)
-        else "failed"
-        if all(s == "failed" for s in states)
-        else "partial"
-    )
-    unusable: set[str] = set()
-    refused: set[str] = set()
-    for outcome in outcomes.values():
-        unusable |= outcome.unusable | outcome.refused
-        refused |= outcome.refused
+    state = request_state(items)
+    unusable, refused = _credential_sets(outcomes)
     with engine.begin() as conn:
         for item_id, outcome in outcomes.items():
             for rank, c in enumerate(outcome.candidates, start=1):
@@ -509,12 +574,7 @@ def _finish(
             .where(footage_request.c.id == row.id)
             .values(state=state, items=items, updated_at=now)
         )
-        for provider in sorted(refused):
-            credentials.mark_rejected(conn, CREDENTIALS[provider], actor=SYSTEM)
-        for provider in sorted(unusable):
-            notifications.enqueue_footage_credential_missing(
-                conn, provider, CREDENTIALS[provider], now=now
-            )
+        _credential_effects(conn, unusable, refused, now)
         audit.record(
             conn,
             actor=SYSTEM,
@@ -559,6 +619,76 @@ def _process(
     _finish(engine, row, items, outcomes, now)
 
 
+def _hit_document(hit: Hit) -> dict[str, Any]:
+    return {
+        "provider": hit.provider,
+        "id": hit.id,
+        "page_url": hit.page_url,
+        "author": hit.author,
+        "license": hit.license,
+        "download_urls": list(hit.download_urls),
+        "media_type": hit.media_type,
+        "duration": hit.duration,
+        "width": hit.width,
+        "height": hit.height,
+    }
+
+
+def _failed_item(item_id: str, error: ProviderError | None) -> dict[str, Any]:
+    error = error or ProviderError(NO_RESULT, "No result for the queries")
+    return {
+        "id": item_id,
+        "state": "failed",
+        "error": {"code": error.code, "message": error.message[:500]},
+    }
+
+
+def _search_only(
+    engine: Engine, vault: Vault | None, providers: Mapping[str, Provider], row: Any, now: datetime
+) -> None:
+    """Search every item and leave the downloads to a footage worker.
+
+    An item with no hit fails here. When no item has a hit the request finishes without a worker;
+    otherwise the hits are saved and the request waits as ``searched``.
+    """
+    keys = _read_keys(engine, vault)
+    failed: list[dict[str, Any]] = []
+    wanted: dict[str, Any] = {}
+    outcomes: dict[str, Outcome] = {}
+    for item in row.request["items"]:
+        searched = search_item(engine, providers, keys, item, now)
+        outcomes[item["id"]] = searched.outcome
+        if searched.hits:
+            wanted[item["id"]] = {
+                "media_type": item["media_type"],
+                "orientation": item["orientation"],
+                "min_seconds": item.get("min_seconds") or DEFAULT_MIN_SECONDS,
+                "max_seconds": item.get("max_seconds") or DEFAULT_MAX_SECONDS,
+                "hits": [_hit_document(h) for h in searched.hits],
+            }
+        else:
+            error = searched.outcome.error
+            if searched.usable and error is not None and error.code == CREDENTIAL_MISSING:
+                error = None  # another provider answered, so a refused key is not the reason
+            failed.append(_failed_item(item["id"], error))
+    if not wanted:
+        _finish(engine, row, failed, outcomes, now)
+        return
+    unusable, refused = _credential_sets(outcomes)
+    with engine.begin() as conn:
+        conn.execute(
+            update(footage_request)
+            .where(footage_request.c.id == row.id)
+            .values(
+                state="searched",
+                claimed_at=None,
+                hits={"failed": failed, "items": wanted, "reported": {}},
+                updated_at=now,
+            )
+        )
+        _credential_effects(conn, unusable, refused, now)
+
+
 def run_pass(
     engine: Engine,
     vault: Vault | None,
@@ -567,8 +697,11 @@ def run_pass(
     settings: StorageSettings,
     *,
     now: datetime | None = None,
+    remote: bool = False,
 ) -> int:
-    """Work through pending requests, a few per pass. Returns how many were finished."""
+    """Work through pending requests, a few per pass. Returns how many were finished.
+
+    With ``remote`` the pass only searches: a footage worker downloads (``footage_remote``)."""
     now = now or utcnow()
     _reap(engine, now)
     finished = 0
@@ -577,7 +710,10 @@ def run_pass(
         if row is None:
             break
         try:
-            _process(engine, vault, providers, store, settings, row, now)
+            if remote:
+                _search_only(engine, vault, providers, row, now)
+            else:
+                _process(engine, vault, providers, store, settings, row, now)
         except Exception:
             # Back to the queue, behind the others.
             log.exception("footage request failed", extra={"fields": {"request_id": str(row.id)}})

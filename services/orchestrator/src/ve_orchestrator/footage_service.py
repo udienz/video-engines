@@ -15,6 +15,7 @@ import sys
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from importlib.metadata import version
+from typing import Literal
 
 import httpx
 from fastapi import FastAPI
@@ -43,6 +44,9 @@ EXIT_CONFIG_ERROR = 2
 
 class FootageSettings(ServiceSettings, DatabaseSettings, CredentialSettings):
     http_port: Port = 8210
+    # "local": this process searches and downloads. "remote": it only searches and a footage
+    # worker on the Worker Gateway downloads (docs/decisions/mvp-footage-worker-on-dell.md).
+    footage_mode: Literal["local", "remote"] = "local"
 
 
 def create_app(settings: FootageSettings) -> FastAPI:
@@ -57,7 +61,17 @@ def create_app(settings: FootageSettings) -> FastAPI:
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         stop = asyncio.Event()
-        loop = asyncio.create_task(run_footage(engine, vault, providers, store, storage, stop))
+        loop = asyncio.create_task(
+            run_footage(
+                engine,
+                vault,
+                providers,
+                store,
+                storage,
+                stop,
+                remote=settings.footage_mode == "remote",
+            )
+        )
         try:
             yield
         finally:

@@ -36,6 +36,20 @@ Attempt calls after `claim` carry the `generation` the worker was given. A call 
 
 A worker that is not `ONLINE` (for example `DRAINING`) cannot claim: `409 worker.not_accepting`. Its dispatched attempt expires and reconciliation places it elsewhere.
 
+## Footage calls
+
+A worker with the validated capability `media.footage` downloads stock footage for requests the control plane has already searched, and holds no provider key. The calls are under `/v1/footage` and use the same bearer token. They are decided in [MVP Footage Worker on the Dell Node](../decisions/mvp-footage-worker-on-dell.md).
+
+| Call | Purpose |
+|---|---|
+| `GET /footage/next?wait=` | Claim the oldest searched request. Returns the generation and, per item, the media type, clip length range, size limit, and ranked hits with their download URLs. `204` when none came in time |
+| `POST /footage/{request_id}/heartbeat` | Renew the lease |
+| `PUT /footage/{request_id}/files/{item_id}/{hit_index}` | Send one downloaded file. The Gateway reads its type and length from the bytes and takes provenance from the saved hit |
+| `POST /footage/{request_id}/items/{item_id}` | Say the worker is done with an item, with a failure code if it found nothing |
+| `POST /footage/{request_id}/complete` | Close the request once every item is reported; answers with the request state |
+
+Calls after the claim carry `X-VE-Generation`; a replaced or closed claim gets `409 footage.stale`.
+
 ## Capabilities
 
 A report lists each capability with a status:

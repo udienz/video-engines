@@ -85,7 +85,15 @@ ARTIFACT_ROLES = ("input", "output", "checkpoint")
 ACTOR_TYPES = ("user", "system", "worker")
 
 
-FOOTAGE_REQUEST_STATES = ("pending", "running", "done", "partial", "failed")
+FOOTAGE_REQUEST_STATES = (
+    "pending",
+    "running",
+    "searched",
+    "downloading",
+    "done",
+    "partial",
+    "failed",
+)
 FOOTAGE_PROVIDERS = ("pexels", "pixabay")
 
 
@@ -811,7 +819,23 @@ footage_request = Table(
         server_default=text("'[]'::jsonb"),
         comment="Per item: id, state, and for a failure its code and message",
     ),
-    Column("claimed_at", DateTime(timezone=True), comment="When the loop took the request"),
+    Column(
+        "claimed_at",
+        DateTime(timezone=True),
+        comment="When the loop or a footage worker took the request; the lease clock",
+    ),
+    Column(
+        "hits",
+        JSONB,
+        comment="Per item: the ranked search hits a footage worker downloads; null until searched",
+    ),
+    Column(
+        "generation",
+        Integer,
+        nullable=False,
+        server_default=text("0"),
+        comment="Counts the claims by a footage worker; a call with another value is stale",
+    ),
     _created_at(),
     _updated_at(),
     UniqueConstraint("submitter_credential_id", "content_sha256"),
