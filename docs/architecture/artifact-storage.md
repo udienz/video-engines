@@ -37,6 +37,7 @@ How it differs from the filesystem adapter:
 - **Uploads spool locally first** (`VE_STORAGE_S3_SPOOL_DIR`, default the system temporary directory) and go out in one PUT on commit. One PUT is limited to 5 GiB; a larger object is refused with `artifact.too_large` until multipart upload exists.
 - **`readable_path` downloads into a cache** (`VE_STORAGE_S3_CACHE_DIR`, default `<spool>/ve-s3-cache`) and reuses a file of the right size, because promoted objects never change. `remove_stale_temporaries` also removes old spool and cache files.
 - **No file mode or link checks apply**; the object store has neither.
+- **The write probe overwrites one fixed key per area** (`staging/.ve-write-check`, `objects/.ve-write-check`) and deletes nothing. A delete took about 1 s on RustFS, which put the readiness check past the 3 s container healthcheck. Listings ignore the key because they match only UUID names.
 - **Workers that mount no store** keep using the Gateway (`VE_TRANSPORT=gateway`); the Gateway holds the S3 credentials, workers do not.
 
 Prepare the bucket once, with the settings below in the environment:

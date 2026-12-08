@@ -149,7 +149,12 @@ def test_a_bucket_without_the_markers_is_not_the_store(server: FakeS3, tmp_path:
         store.check()
     store.initialize()
     store.check(writable=("staging", "objects"))
-    assert not [k for k in server.objects if ".ve-write-check-" in k]
+    assert sorted(k for k in server.objects if ".ve-write-check" in k) == [
+        "objects/.ve-write-check",
+        "staging/.ve-write-check",
+    ]
+    store.check(writable=("staging", "objects"))  # overwrites, adds nothing
+    assert len([k for k in server.objects if ".ve-write-check" in k]) == 2
 
 
 def test_an_unreachable_or_refusing_server_is_unavailable(

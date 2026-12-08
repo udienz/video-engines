@@ -54,6 +54,7 @@ STAGING = "staging"
 OBJECTS = "objects"
 AREAS = (STAGING, OBJECTS)
 MARKER = ".ve-store"
+WRITE_CHECK = ".ve-write-check"
 CHUNK = 1024 * 1024
 MAX_SINGLE_PUT = 5 * 1024**3
 EMPTY_SHA256 = hashlib.sha256(b"").hexdigest()
@@ -352,9 +353,9 @@ class S3Store:
                 if head.status == 404:
                     raise StorageUnavailableError(f"the {area} area has no store marker")
         for area in writable:
-            probe = f"{area}/.ve-write-check-{uuid.uuid4().hex}"
-            self._put_bytes(probe, b"ok")
-            self._client.expect(self._client.request("DELETE", probe), missing_ok=True).close()
+            # One fixed key per area, overwritten each time. A delete is the slow call on some
+            # servers (about 1 s on RustFS), and readiness runs on every probe.
+            self._put_bytes(f"{area}/{WRITE_CHECK}", b"ok")
 
     # --- primitives --------------------------------------------------------------
 
