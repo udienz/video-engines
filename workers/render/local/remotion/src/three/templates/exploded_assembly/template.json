@@ -1,7 +1,7 @@
 {
   "id": "exploded_assembly", "version": 1,
   "title": "Parts of an assembly move apart and rejoin",
-  "keywords": ["mekanisme", "komponen", "bagian", "rakitan", "roda gigi", "mechanism", "component", "parts", "assembly", "gear"],
+  "keywords": ["mekanisme", "komponen", "rakitan", "roda gigi", "mechanism", "component", "assembly", "gear"],
   "kinds": ["animation_scientific", "animation_explanatory"],
   "min_ms": 3000, "max_ms": 20000,
   "cost_class": "low", "concurrency": 2, "deterministic": true,

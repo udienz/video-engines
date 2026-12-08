@@ -1,7 +1,7 @@
 {
   "id": "orbit_object", "version": 1,
   "title": "One object turning in view, camera orbiting",
-  "keywords": ["objek", "bentuk", "putar", "orbit", "object", "shape", "rotate", "model"],
+  "keywords": ["objek", "putar", "orbit", "object", "shape", "rotate"],
   "kinds": ["animation_scientific", "animation_explanatory"],
   "min_ms": 2000, "max_ms": 20000,
   "cost_class": "low", "concurrency": 2, "deterministic": true,
