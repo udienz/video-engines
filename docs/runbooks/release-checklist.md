@@ -35,7 +35,7 @@ On commit `4c6966c` of pull request #114, [CI](https://github.com/udienz/video-e
 
 - Publishing: the YouTube adapter has uploaded three videos from the development host (see [Publishing Adapters](../architecture/publishing-adapters.md)); the automatic private upload is built, off (`auto_private` is false on both destinations), and has not run against YouTube. Production acceptance of publishing is not claimed. Instagram and TikTok do not exist.
 - Only the development Compose topology exists. Multi-node operation is untested on separate hosts.
-- Media work: CPU transcode, technical QC, and a render worker (Piper narration, Remotion, optional HyperFrames) that has not been measured on the target host. No editorial QC.
+- Media work: CPU transcode, technical QC, and a TTS worker (F5, spoken once) and a render worker (Remotion, optional HyperFrames) that has not been measured on the target host. No editorial QC.
 - Single owner. No roles or delegation.
 - Execution defaults (timeouts, leases, weights) are starting values, not measurements.
 - No rate limit on uploads or intake.

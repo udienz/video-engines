@@ -1,24 +1,37 @@
 from __future__ import annotations
 
 import logging
+import os
 import signal
 import sys
 import threading
 
 from ve_worker import Worker, WorkerSettings
 from ve_worker_render.adapter import RenderAdapter
+from ve_worker_render.narration import TtsAdapter
+
+# One image, two workers: the render worker draws pictures, the TTS worker speaks the narration.
+# Speech and pictures never share a task (docs/architecture/narration-lifecycle.md).
+TASKS = {"render": RenderAdapter, "tts": TtsAdapter}
 
 
 def main() -> int:
+    task = os.environ.get("VE_RENDER_TASK", "render")
+    if task not in TASKS:
+        print(f"VE_RENDER_TASK must be one of {sorted(TASKS)}, not {task!r}", file=sys.stderr)
+        return 2
     settings = WorkerSettings()
     logging.basicConfig(
         level=settings.log_level,
-        format='{"ts":"%(asctime)s","level":"%(levelname)s","service":"worker-render","msg":"%(message)s"}',
+        format=(
+            '{"ts":"%(asctime)s","level":"%(levelname)s",'
+            f'"service":"worker-{task}","msg":"%(message)s"}}'
+        ),
     )
     stop = threading.Event()
     signal.signal(signal.SIGTERM, lambda *_: stop.set())
     signal.signal(signal.SIGINT, lambda *_: stop.set())
-    Worker(settings, RenderAdapter(settings)).run_forever(stop)
+    Worker(settings, TASKS[task](settings)).run_forever(stop)
     return 0
 
 

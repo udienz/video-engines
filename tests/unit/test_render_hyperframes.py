@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from test_render_adapter import BASE, adapter, context, speak
+from test_render_adapter import BASE, adapter, context
 from test_render_bundle import bundle
 
 from ve_worker import TaskFailureError, WorkerSettings
@@ -142,16 +142,15 @@ def test_the_capability_names_what_an_enabled_renderer_lacks(tmp_path: Path) -> 
     settings = WorkerSettings(storage_dir=tmp_path, **BASE)
     both = RenderSettings(
         node_modules=tmp_path,
-        voice=tmp_path / "no",
         renderers="remotion,hyperframes",
         hyperframes_node_modules=tmp_path / "none",
     )
-    (report,) = RenderAdapter(settings, both, speaker=speak).capabilities()
+    (report,) = RenderAdapter(settings, both).capabilities()
     assert report["status"] == "failed" and "hyperframes" in report["details"]["missing"]
     assert report["details"]["renderers"] == ["remotion", "hyperframes"]
     only = RenderSettings(node_modules=tmp_path, renderers="hyperframes")
-    (report,) = RenderAdapter(settings, only, speaker=speak).capabilities()
+    (report,) = RenderAdapter(settings, only).capabilities()
     assert "remotion" not in report["details"]["missing"]
     typo = RenderSettings(node_modules=tmp_path, renderers="remotion,hyperframe")
-    (report,) = RenderAdapter(settings, typo, speaker=speak).capabilities()
+    (report,) = RenderAdapter(settings, typo).capabilities()
     assert "renderers" in report["details"]["missing"]

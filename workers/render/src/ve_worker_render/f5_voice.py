@@ -10,7 +10,7 @@ import os
 import wave
 from pathlib import Path
 
-from ve_worker_render.bundle import Speak, sentences
+from ve_worker_render.audio_archive import Speak, sentences
 
 VOICE = "F5-TTS-INDO-FINETUNE-V2"
 CHECKPOINT = "f5_tts_indo_v2.pt"

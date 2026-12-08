@@ -5,13 +5,13 @@ from __future__ import annotations
 import json
 import shutil
 import threading
-import wave
+import zipfile
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 import pytest
-from test_render_bundle import bundle
+from test_render_bundle import bundle, narration_zip
 
 from ve_artifacts import Measured
 from ve_worker import TaskCancelledError, TaskContext, TaskFailureError, WorkerSettings
@@ -26,14 +26,6 @@ BASE: dict[str, Any] = {
 }
 
 
-def speak(_: str, target: Path) -> None:
-    with wave.open(str(target), "wb") as out:
-        out.setnchannels(1)
-        out.setsampwidth(2)
-        out.setframerate(8000)
-        out.writeframes(b"\0\0" * 8000)  # one second
-
-
 def adapter(
     tmp_path: Path, script: str, inspector: Callable[[Path, float], Any] | None = None
 ) -> RenderAdapter:
@@ -46,21 +38,31 @@ def adapter(
     return RenderAdapter(
         settings,
         RenderSettings(node_modules=tmp_path / "node_modules"),
-        speaker=speak,
         inspector=inspector or (lambda *_: None),  # the stand-in writes text, not video
     )
 
 
-class Store:
-    def __init__(self, source: Path) -> None:
-        self.source = source
+def spoken(tmp_path: Path, source: Path) -> Path:
+    """The narration of a bundle: silent scenes of one second each, as the TTS task would write."""
+    with zipfile.ZipFile(source) as archive:
+        scenes = json.loads(archive.read("bundle.json"))["scenes"]
+    return narration_zip(tmp_path / "narration.zip", [x["narration"] for x in scenes])
 
-    def fetch(self, _: str, destination: Path, __: Measured) -> None:
-        shutil.copy(self.source, destination)
+
+class Store:
+    def __init__(self, sources: dict[str, Path]) -> None:
+        self.sources = sources
+
+    def fetch(self, key: str, destination: Path, __: Measured) -> None:
+        shutil.copy(self.sources[key], destination)
 
 
 def context(
-    tmp_path: Path, source: Path, parameters: dict[str, Any], cancel: threading.Event | None = None
+    tmp_path: Path,
+    source: Path,
+    parameters: dict[str, Any],
+    cancel: threading.Event | None = None,
+    narration: Path | None = None,
 ) -> TaskContext:
     scratch = tmp_path / "attempt"
     scratch.mkdir()
@@ -69,9 +71,12 @@ def context(
         attempt_id="a",
         generation=1,
         spec={"parameters": parameters, "outputs": [{"name": "video", "artifact_type": "media.video"}]},
-        inputs=[{"name": "bundle", "artifact_id": "id", "object_key": "k", "size_bytes": 1, "sha256": "0"}],
+        inputs=[
+            {"name": "bundle", "artifact_id": "id", "object_key": "bundle", "size_bytes": 1, "sha256": "0"},
+            {"name": "narration", "artifact_id": "nid", "object_key": "narration", "size_bytes": 1, "sha256": "0"},
+        ],
         scratch=scratch,
-        _store=Store(source),  # type: ignore[arg-type]
+        _store=Store({"bundle": source, "narration": narration or spoken(tmp_path, source)}),  # type: ignore[arg-type]
         _progress=lambda *_: None,
         _cancel=cancel or threading.Event(),
         _fenced=threading.Event(),
@@ -124,7 +129,7 @@ def test_cancelling_stops_the_renderer_and_its_children(tmp_path: Path) -> None:
 
 def test_without_the_tools_the_capability_fails(tmp_path: Path) -> None:
     settings = WorkerSettings(storage_dir=tmp_path, **BASE)
-    render = RenderAdapter(settings, RenderSettings(node_modules=tmp_path, voice=tmp_path / "no"))
+    render = RenderAdapter(settings, RenderSettings(node_modules=tmp_path))
     (report,) = render.capabilities()
     assert report["status"] == "failed" and "remotion" in report["details"]["missing"]
 
@@ -152,3 +157,18 @@ def test_inspection_is_skipped_when_nothing_was_rendered(tmp_path: Path) -> None
     with pytest.raises(TaskFailureError) as failure:
         adapter(tmp_path, "exit 0", never).execute(ctx)
     assert failure.value.detail is None
+
+
+def test_audio_spoken_from_other_text_fails_the_render_for_good(tmp_path: Path) -> None:
+    other = narration_zip(tmp_path / "other.zip", ["Teks lain."])
+    ctx = context(tmp_path, bundle(tmp_path), {}, narration=other)
+    with pytest.raises(TaskFailureError) as failure:
+        adapter(tmp_path, 'printf video > "$4"').execute(ctx)
+    assert failure.value.reason_code == "render.narration_mismatch"
+    assert failure.value.failure_class == "fatal"
+
+
+def test_the_render_worker_has_no_voice() -> None:
+    """Speech is the TTS task's work; a render worker cannot be given a speaker or a voice."""
+    assert "speaker" not in RenderAdapter.__init__.__code__.co_varnames
+    assert not {"voice", "voice_engine", "f5_dir"} & set(RenderSettings.model_fields)

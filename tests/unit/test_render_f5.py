@@ -1,4 +1,5 @@
-"""The F5 narrator with a stand-in for torch and f5-tts: sentence timing, WAV output, CPU share."""
+"""The F5 narrator with a stand-in for torch and f5-tts: sentence timing, WAV output, CPU share,
+and the TTS worker that reports what is missing instead of switching voice."""
 
 from __future__ import annotations
 
@@ -12,7 +13,7 @@ import pytest
 
 from ve_worker import WorkerSettings
 from ve_worker_render import f5_voice
-from ve_worker_render.adapter import RenderAdapter, RenderSettings
+from ve_worker_render.narration import TtsAdapter, TtsSettings
 
 RATE = 24000
 
@@ -90,16 +91,12 @@ def test_a_worker_without_the_f5_files_reports_what_is_missing(tmp_path: Path) -
         worker_token="x",
         node_token="x",
     )
-    render = RenderAdapter(
+    tts = TtsAdapter(
         settings,
-        RenderSettings(
-            node_modules=tmp_path,
-            voice_engine="f5",
-            f5_dir=tmp_path / "tts",
-            f5_vocoder_dir=tmp_path / "vocos",
-        ),
+        TtsSettings(f5_dir=tmp_path / "tts", f5_vocoder_dir=tmp_path / "vocos"),
     )
-    (report,) = render.capabilities()
-    assert report["status"] == "failed"
+    (report,) = tts.capabilities()
+    assert report["status"] == "failed" and report["reason_code"] == "tts.engine_unavailable"
     assert "voice" in report["details"]["missing"]
-    assert render.runtime()["voice"] == f5_voice.VOICE
+    assert report["details"]["engine"] == "f5"  # the default voice; Piper is never the fallback
+    assert tts.runtime()["voice"] == f5_voice.VOICE

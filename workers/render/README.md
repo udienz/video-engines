@@ -1,6 +1,6 @@
 # render
 
-The render worker (`ve_worker_render`): one editorial render bundle in, one vertical MP4 out. Piper reads the narration on the CPU, then Remotion draws the scenes (or HyperFrames, when the bundle asks for it and the worker offers it). Part of [M9](../../docs/implementation-roadmap.md#milestone-9-hands-off-production) ([#160](https://github.com/udienz/video-engines/issues/160)).
+The render worker (`ve_worker_render`): one editorial render bundle in, one vertical MP4 out. Remotion draws the scenes over a narration that was spoken once by the TTS task (or HyperFrames, when the bundle asks for it and the worker offers it). Part of [M9](../../docs/implementation-roadmap.md#milestone-9-hands-off-production) ([#160](https://github.com/udienz/video-engines/issues/160)).
 
 Start it with `make up-render` in development, or `python -m ve_worker_render` with the [worker settings](../../packages/worker-sdk/README.md).
 
@@ -9,43 +9,57 @@ Start it with `make up-render` in development, or `python -m ve_worker_render` w
 | Item | Value |
 |---|---|
 | Task type and class | `media.render`, `render` |
-| Capability | `media.render` version `1`, `validated` only when every enabled renderer and the narrator (the Piper voice and Piper, or the F5 files and f5-tts) are present |
-| Input slot | `bundle`: a `render.bundle` artifact |
+| Capability | `media.render` version `1`, `validated` only when every enabled renderer is present |
+| Input slots | `bundle`: a `render.bundle` artifact; `narration`: the `audio.narration` artifact of the `media.tts` task |
 | Output slot | `video`: MP4 with H.264 and AAC |
 | Parameters | `scale` (0.25 to 1, default 1, which is 1080x1920), `max_seconds` (longest narration, up to 600, default 180) |
 | Timeout | The central `render` task class timeout (`VE_EXEC_TIMEOUTS_SECONDS`, 90 minutes by default) |
-| Progress | Phases `stage`, `narrate`, `render`. No percentage |
+| Progress | Phases `stage`, `narrate` (read the narration), `render`. No percentage |
 | Cancellation | The renderer's process group, browser included, is terminated, then killed after 5 seconds |
-| Provenance | Adapter version, voice, parameters, input artifact ID, scene count, duration |
+| Provenance | Adapter version, narration engine, model and reuse key, parameters, input artifact IDs, scene count, duration, timeline |
+
+This task never speaks. It refuses audio spoken from other text than the bundle's.
 
 | Reason code | Class |
 |---|---|
-| `render.invalid_parameters`, `task.contract_mismatch`, `render.bundle_invalid`, `render.renderer_unavailable` (the bundle names a renderer this worker does not offer), `render.too_long`, `render.failed`, `render.output_invalid` | fatal |
+| `render.invalid_parameters`, `task.contract_mismatch`, `render.bundle_invalid`, `render.narration_mismatch`, `render.renderer_unavailable` (the bundle names a renderer this worker does not offer), `render.too_long`, `render.failed`, `render.output_invalid` | fatal |
 | `render.killed` (stopped by a signal, for example the memory limit), `storage.scratch_full`, `storage.unavailable` | transient |
 
-The workflow [`production-render`](../../config/workflows/production-render.json) runs this task and then `media.qc`. It has no transcode step: the renderer already writes H.264 and AAC at the delivery size.
+The workflow [`production-render`](../../config/workflows/production-render.json) runs `narrate` (`media.tts`), then this task, then `media.qc`. It has no transcode step: the renderer already writes H.264 and AAC at the delivery size.
+
+## `media.tts`
+
+The same image runs a second worker with `VE_RENDER_TASK=tts`: [`narration.py`](src/ve_worker_render/narration.py). One `narration.script` in, one `audio.narration` zip out. F5 is the voice; Piper runs only when the workflow names it and the worker is set to it, and a worker never switches by itself. Contract, reuse, reason codes: [Narration Lifecycle](../../docs/architecture/narration-lifecycle.md). Operation: [Narration runbook](../../docs/runbooks/narration.md).
+
+| Item | Value |
+|---|---|
+| Task type and class | `media.tts`, `tts` (timeout 5400 s by default) |
+| Capability | `media.tts` version `1`, `validated` only when the configured engine is present |
+| Input slot, output slot | `script` (`narration.script`), `narration` (`audio.narration`) |
+| Parameters (all required) | `engine` (`f5` or `piper`), `model`, `nfe` (8 to 64) |
 
 ## Worker settings
 
 | Variable | Default | Meaning |
 |---|---|---|
 | `VE_RENDER_CONCURRENCY` | 1 | Browser tabs Remotion renders with |
-| `VE_RENDER_VOICE` | `/opt/voices/id_ID-news_tts-medium.onnx` | Piper voice, with its `.json` beside it |
+| `VE_RENDER_TASK` | `render` | `render` or `tts`: which worker this container is |
+| `VE_RENDER_VOICE` | `/opt/voices/id_ID-news_tts-medium.onnx` | TTS worker only: the Piper voice, with its `.json` beside it |
 | `VE_RENDER_NODE_MODULES` | `node_modules` of the Remotion project | Where `remotion` is installed |
 | `VE_RENDER_RENDERERS` | `remotion` | Renderers this worker offers, comma-separated: `remotion`, `hyperframes`. A bundle's `renderer` field must be one of them |
 | `VE_RENDER_HYPERFRAMES_DIR`, `VE_RENDER_HYPERFRAMES_NODE_MODULES` | `workers/render/hyperframes` in a checkout | The HyperFrames project and its `node_modules`; the image sets the first |
 | `VE_RENDER_REMOTION_DIR` | `workers/render/remotion` in a checkout | The Remotion project; the image sets it |
-| `VE_RENDER_VOICE_ENGINE` | `piper` in code, `f5` in compose | `f5` or `piper`. `f5` needs an image built with `VE_RENDER_WITH_F5=1` (compose default); without its files the capability reports `voice` and `f5_tts` missing |
+| `VE_RENDER_VOICE_ENGINE` | `f5` | `f5` (default) or `piper`, the last-resort fallback that must be named; it is never chosen when F5 is missing. `f5` needs an image built with `VE_RENDER_WITH_F5=1` (compose default); without its files the capability reports `voice` and `f5_tts` missing |
 | `VE_RENDER_F5_DIR`, `VE_RENDER_F5_VOCODER_DIR` | `/opt/f5/tts`, `/opt/f5/vocos` | Where the image keeps the F5 checkpoint, vocab, reference voice, and vocoder |
-| `VE_RENDER_F5_NFE` | 32 | F5 diffusion steps; fewer is faster and rougher |
 | `VE_RENDER_CPU_FRACTION` | 0.9 | Share of the usable cores F5 may use (torch threads) |
 | `VE_RENDER_WITH_F5` | 1 in compose | Build argument: adds torch (CPU), the pinned F5 packages, and the weights |
 | `VE_RENDER_CPUS` | `1` in compose, 0.9 times the cores with `make up-render` | Compose CPU limit (5.4 on the 6-core Dell 5070). Docker refuses a value above the cores of the host |
-| `VE_RENDER_MEMORY_LIMIT` | `5g` in compose, `1500m` for Piper only | Compose memory limit of the container |
+| `VE_RENDER_MEMORY_LIMIT`, `VE_TTS_MEMORY_LIMIT` | `1500m` render, `5g` TTS in compose | Compose memory limits of the two containers |
+| `VE_TTS_CPUS` | 1 | Compose CPU limit of the TTS worker; `make up-render` sets 0.9 times the host's cores |
 
 ## F5 narration
 
-F5-TTS Indonesia v2 is the voice of every video ([decision](../../docs/decisions/mvp-f5-in-render-worker.md)). `f5_voice.py` speaks each sentence of a scene, joins them into one WAV, and returns one duration per sentence, so captions are timed as with Piper. On the CPU it takes about 30 minutes for 90 s of video (measured 2026-12-08 on the Dell 5070 with the editorial tools: 83 s of voice in 28 min, 93 s in 32 min), and a retry of the render synthesizes again, which is why the `render` timeout is 90 minutes. The synthesis process peaked at 3.3 GB of memory for a short scene (measured 2026-12-08, not yet for the longest scene), so plan 8 GB for the host.
+F5-TTS Indonesia v2 is the voice of every video ([decision](../../docs/decisions/mvp-f5-in-render-worker.md)). `f5_voice.py` speaks each sentence of a scene, joins them into one WAV, and returns one duration per sentence, so captions are timed as with Piper. On the CPU it takes about 30 minutes for 90 s of video (measured 2026-12-08 on the Dell 5070 with the editorial tools: 83 s of voice in 28 min, 93 s in 32 min), and a retry of the render does not synthesize again (the narration is an artifact), and a new revision with the same narration takes the earlier artifact. The number belongs to the TTS worker; it has not been measured with the separate task. The synthesis process peaked at 3.3 GB of memory for a short scene (measured 2026-12-08, not yet for the longest scene), so plan 8 GB for the host.
 
 ## Image
 

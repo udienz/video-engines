@@ -3,7 +3,7 @@
 Merges the proposal of PR #205 (`mvp-tts-render-boundary.md`), which reached the same conclusion; its unique points are folded in below.
 
 - Clarified by: [F5-TTS Narration in the Render Worker](mvp-f5-in-render-worker.md) (2026-12-08): the voice is F5, still inside the render task.
-- Status: default, not confirmed by the owner yet (issue [#159](https://github.com/udienz/video-engines/issues/159))
+- Status: **Superseded on 2026-12-08 by [Narration Is Spoken Once](mvp-narration-spoken-once.md)**; kept as the record of why. Earlier status: default, not confirmed by the owner yet (issue [#159](https://github.com/udienz/video-engines/issues/159))
 - Date: 2026-12-06
 - Scope: where Indonesian narration is synthesized: in the render task, or in a worker of its own
 

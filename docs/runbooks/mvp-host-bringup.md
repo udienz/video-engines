@@ -103,10 +103,10 @@ Keep the provider keys to the quota the providers state: Pexels 200 requests per
 ```bash
 make probe               # what the media worker can prove on this CPU; honest about no device
 make up-media            # FFmpeg worker: transcode and QC
-make up-render           # render worker: Piper voice, Remotion (about 1.7 GB image, first build is slow)
+make up-render           # render worker (Remotion) and TTS worker (F5), one image (about 7.7 GB with F5, first build is slow)
 ```
 
-Piper and the Indonesian voice are inside the render image, fetched at build time from a pinned Hugging Face revision with checksums, so there is nothing to install on the host. The worker offers `media.render` as `validated` only if Remotion, the voice file, and Piper are all present: check that capability in the dashboard under Workers or `GET /v1/owner/workers`. To add HyperFrames: set `VE_RENDER_WITH_HYPERFRAMES=1` and `VE_RENDER_RENDERERS=remotion,hyperframes`, rebuild, and confirm the capability again. The HyperFrames image build has not been run yet. For a worker on a second host see [Worker Onboarding](workers.md); that has never run on separate hosts.
+The F5 voice (and the Piper fallback files) are inside the render image, fetched at build time from pinned Hugging Face revisions with checksums, so there is nothing to install on the host. The render worker offers `media.render` as `validated` only if its renderers are present, and the TTS worker offers `media.tts` as `validated` only if F5 is present (never Piper instead; see the [narration runbook](narration.md)): check that capability in the dashboard under Workers or `GET /v1/owner/workers`. To add HyperFrames: set `VE_RENDER_WITH_HYPERFRAMES=1` and `VE_RENDER_RENDERERS=remotion,hyperframes`, rebuild, and confirm the capability again. The HyperFrames image build has not been run yet. For a worker on a second host see [Worker Onboarding](workers.md); that has never run on separate hosts.
 
 ## 6. Open intake for editorial
 

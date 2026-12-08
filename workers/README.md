@@ -127,6 +127,6 @@ See [MVP Task Dependency and Workflow](../docs/decisions/mvp-task-dependency-wor
 
 - [`ai/`](ai/)
 - [`media/`](media/)
-- [`render/`](render/README.md): the render worker for editorial bundles (Piper and Remotion)
+- [`render/`](render/README.md): the render worker for editorial bundles (Remotion and HyperFrames) and the TTS worker that speaks the narration once (F5)
 - [`quality/`](quality/)
 - [`publishing/`](publishing/)

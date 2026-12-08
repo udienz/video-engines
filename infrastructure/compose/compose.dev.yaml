@@ -510,13 +510,14 @@ services:
       dockerfile: infrastructure/docker/worker-render.Dockerfile
       args:
         WITH_HYPERFRAMES: ${VE_RENDER_WITH_HYPERFRAMES:-0}
+        # One image for both workers, so both services build it with the same arguments.
         WITH_F5: ${VE_RENDER_WITH_F5:-1}
     image: video-engines/worker-render:dev
     command: ["python", "-m", "ve_worker_render"]
     restart: unless-stopped
-    # F5 needs about 3.3 GB for the model plus the render (workers/render/README.md); a Piper-only
-    # worker (VE_RENDER_WITH_F5=0) needs 1500m. Tune per host.
-    mem_limit: ${VE_RENDER_MEMORY_LIMIT:-5g}
+    # The render worker no longer carries a voice; 1500m is the smallest limit that finished a
+    # 1080x1920 scene (workers/render/README.md). Tune per host.
+    mem_limit: ${VE_RENDER_MEMORY_LIMIT:-1500m}
     # At most 90% of all cores: 5.4 is 90% of the 6 cores of the Dell 5070. Set it to 0.9 times the host's cores.
     cpus: ${VE_RENDER_CPUS:-1}
     shm_size: 256m
@@ -528,8 +529,6 @@ services:
       VE_HEALTH_FILE: /tmp/worker-alive
       VE_RENDER_CONCURRENCY: ${VE_RENDER_CONCURRENCY:-1}
       VE_RENDER_RENDERERS: ${VE_RENDER_RENDERERS:-remotion}
-      VE_RENDER_VOICE_ENGINE: ${VE_RENDER_VOICE_ENGINE:-f5}
-      VE_RENDER_CPU_FRACTION: ${VE_RENDER_CPU_FRACTION:-0.9}
     secrets:
       - source: ve_node_token_dev-node
         target: ve_node_token
@@ -558,6 +557,96 @@ services:
       dispatch-agent:
         condition: service_healthy
 
+  # The TTS worker (`make up-render`): speaks the narration once. Its own worker identity, so its
+  # capability does not overwrite the render worker's.
+  enroll-tts-worker:
+    profiles: [render]
+    build:
+      context: ../..
+      dockerfile: infrastructure/docker/python-service.Dockerfile
+      args:
+        SERVICE_PACKAGE: ve-worker-gateway
+        SERVICE_MODULE: ve_worker_gateway
+    image: video-engines/worker-gateway:dev
+    user: "0:0"
+    command:
+      - python
+      - -m
+      - ve_worker_gateway.enroll
+      - enroll
+      - --node
+      - dev-node
+      - --name
+      - tts-worker
+      - --token-file
+      - /worker-token/ve_worker_token
+      - --owner-uid
+      - "10001"
+    restart: "no"
+    environment:
+      <<: *service-env
+    secrets:
+      - ve_database_url
+    volumes:
+      - dev-tts-token:/worker-token
+    networks: [control]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  worker-tts:
+    profiles: [render]
+    build:
+      context: ../..
+      dockerfile: infrastructure/docker/worker-render.Dockerfile
+      args:
+        WITH_HYPERFRAMES: ${VE_RENDER_WITH_HYPERFRAMES:-0}
+        WITH_F5: ${VE_RENDER_WITH_F5:-1}
+    image: video-engines/worker-render:dev
+    command: ["python", "-m", "ve_worker_render"]
+    restart: unless-stopped
+    # F5 needs about 3.3 GB for the model (workers/render/README.md). Tune per host.
+    mem_limit: ${VE_TTS_MEMORY_LIMIT:-5g}
+    # At most 90% of all cores: 5.4 is 90% of the 6 cores of the Dell 5070. Set it to 0.9 times the host's cores.
+    cpus: ${VE_TTS_CPUS:-1}
+    environment:
+      VE_LOG_LEVEL: ${VE_LOG_LEVEL:-INFO}
+      VE_SECRETS_DIR: /run/secrets:/run/worker-token
+      VE_GATEWAY_URL: http://worker-gateway:8100
+      VE_AGENT_URL: http://dispatch-agent:8300
+      VE_HEALTH_FILE: /tmp/worker-alive
+      VE_RENDER_TASK: tts
+      # F5 is the voice. Piper is the last resort and runs only when named here and in the workflow.
+      VE_RENDER_VOICE_ENGINE: ${VE_RENDER_VOICE_ENGINE:-f5}
+      VE_RENDER_CPU_FRACTION: ${VE_RENDER_CPU_FRACTION:-0.9}
+    secrets:
+      - source: ve_node_token_dev-node
+        target: ve_node_token
+    volumes:
+      - dev-tts-token:/run/worker-token:ro
+      - dev-artifacts-staging:/var/lib/video-engines/artifacts/staging
+      - dev-artifacts-objects:/var/lib/video-engines/artifacts/objects:ro
+    networks: [workers, node]
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import os,sys,time; sys.exit(0 if time.time()-os.path.getmtime('/tmp/worker-alive')<60 else 1)"
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
+    depends_on:
+      enroll-tts-worker:
+        condition: service_completed_successfully
+      storage-init:
+        condition: service_completed_successfully
+      worker-gateway:
+        condition: service_healthy
+      dispatch-agent:
+        condition: service_healthy
+
 networks:
   control: {}
   # Worker Gateway and workers. Internal: nothing here reaches the outside or the control network.
@@ -575,6 +664,7 @@ volumes:
   dev-worker-token: {}
   dev-media-token: {}
   dev-render-token: {}
+  dev-tts-token: {}
   # The artifact store of the dev topology (see the comment at the top).
   dev-artifacts-staging: {}
   dev-artifacts-objects: {}
