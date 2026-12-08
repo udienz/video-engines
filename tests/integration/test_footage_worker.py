@@ -14,6 +14,7 @@ from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine
@@ -108,6 +109,7 @@ def test_a_searched_request_is_downloaded_by_a_worker_and_closed(world: World) -
     assert claim["generation"] == 1
     (item,) = claim["items"]
     assert (item["id"], item["max_bytes"]) == ("shot-7", 8 * 1024 * 1024)
+    assert claim["download_hosts"]["pixabay"] == ["cdn.pixabay.com", "pixabay.com"]
     # No provider key, and no URL that carries one, reaches the worker.
     assert PIXABAY_KEY not in claimed.text and PEXELS_KEY not in claimed.text
     assert [h["provider"] for h in item["hits"]] == ["pixabay", "pexels", "pixabay"]
@@ -258,3 +260,53 @@ def test_hits_too_old_are_searched_again(world: World) -> None:
     )
     # The reap sent it back to pending and the same pass searched it again.
     assert rows[0].state == "searched" and rows[0].hits is not None
+
+
+# --- the real worker against this Gateway ------------------------------------------------------
+
+
+class Forward(httpx.BaseTransport):
+    """Sends a worker's requests to the Gateway under test."""
+
+    def __init__(self, client: TestClient) -> None:
+        self.client = client
+
+    def handle_request(self, request: httpx.Request) -> httpx.Response:
+        sent = self.client.request(
+            request.method,
+            str(request.url),
+            headers=dict(request.headers),
+            content=request.read(),
+        )
+        return httpx.Response(sent.status_code, headers=sent.headers, content=sent.content)
+
+
+def test_the_footage_worker_downloads_through_the_gateway(world: World, tmp_path: Path) -> None:
+    from ve_worker_footage.runtime import FootageWorker
+
+    from ve_worker import Gateway, WorkerSettings
+
+    request_id = world.service.post(world.service.body()).json()["request_id"]
+    world.search()
+    headers = world.worker()
+    token = headers["Authorization"].removeprefix("Bearer ")
+    cdn = world.service.http  # the providers' fake transport also serves the CDN downloads
+    worker = FootageWorker(
+        WorkerSettings(
+            gateway_url="http://testserver",
+            worker_token=token,  # type: ignore[arg-type]
+            transport="gateway",
+            scratch_dir=tmp_path / "scratch",
+        ),
+        gateway=Gateway("http://testserver", token, 10, transport=Forward(world.gateway)),
+        http=cdn,
+    )
+    claim = world.gateway.get("/v1/footage/next", params={"wait": 0}, headers=headers).json()
+    assert worker.handle(claim) == "done"
+    answer = world.answer(request_id)
+    assert answer["status"] == "done"
+    assert [c["author"] for c in answer["items"][0]["candidates"]] == [
+        "User1",
+        "Photographer3",
+        "User2",
+    ]

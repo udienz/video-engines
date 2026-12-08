@@ -136,7 +136,7 @@ class Service:
     def __init__(self, api: Api, store: FilesystemStore) -> None:
         self.api, self.store = api, store
         self.fake = Fake()
-        http = httpx.Client(transport=httpx.MockTransport(self.fake))
+        http = self.http = httpx.Client(transport=httpx.MockTransport(self.fake))
         self.providers: dict[str, Provider] = {
             "pexels": Pexels(http, RateLimiter(100, 3600)),
             "pixabay": Pixabay(http, RateLimiter(100, 60)),

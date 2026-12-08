@@ -58,7 +58,7 @@ Every call needs a worker with the validated capability `media.footage` (`403 fo
 
 - **No key reaches the Dell.** The worker has no vault, no key, no database, and no store credential. Search stays where the keys are. A Dell compromise exposes no provider key.
 - **The worker is trusted for bytes only after the Gateway re-checks them.** The Gateway reads the type from the bytes, enforces the size limit, and computes the hash itself; it ignores any type or hash the worker states. Provenance (author, license, page URL) is taken from the saved hit, not from the worker, so the worker cannot misstate it.
-- **Download hosts are checked on the VM too.** The saved hit holds the provider's download URLs; the Gateway refuses a file whose reported source is not one of them, and the worker refuses any URL whose host is not a provider download host or whose scheme is not HTTPS, as the loop does today.
+- **Download hosts come from the control plane.** The claim names, per provider, the hosts a worker may download from. The worker refuses a URL that is not HTTPS or whose host is not on that list, follows no redirect, and stops at the size limit. The Gateway cannot see which URL a worker used, so it relies on its own byte checks, not on the worker's word.
 - **Hits expire.** A download URL can stop working. A `searched` request older than one hour goes back to `pending` and is searched again, which the cache answers quickly.
 - **File size: 8 MiB for a photo, 40 MiB for a clip,** the limits the bundle reader already enforces ([Render Bundle](../architecture/render-bundle.md#limits-and-trust) and the credits rule in [MVP Footage Service](mvp-footage-service.md)). A request is capped at 256 MiB in total, the same as the bundle read.
 - **One mode at a time.** A setting (`VE_FOOTAGE_MODE`) is `local` (default; today's behavior, the process searches and downloads itself) or `remote` (the loop stops at `searched` and a Dell worker downloads). We switch it after the worker is validated. No request is lost by switching: the lease and the states are the same.
@@ -70,7 +70,7 @@ Implemented, Tested (fake provider and fake worker), Development validated (Dell
 
 ## Implementation status (2026-12-08)
 
-Step 2 is built on this branch: migration 0005 (saved hits, a claim generation, the states `searched` and `downloading`), the search phase (`VE_FOOTAGE_MODE=remote`), `ve_orchestrator.footage_remote`, and the Gateway calls above. Tested with a fake provider and a fake worker in `tests/integration/test_footage_worker.py`: the flow, the fencing of a worker that lost its claim, the byte checks, the item and size limits, and that no key reaches the worker. The worker itself, the Dell compose service, and a real provider request are not built or run yet.
+Steps 2 and 3 are built on this branch. Step 2: migration 0005 (saved hits, a claim generation, the states `searched` and `downloading`), the search phase (`VE_FOOTAGE_MODE=remote`), `ve_orchestrator.footage_remote`, and the Gateway calls above. Tested with a fake provider and a fake worker in `tests/integration/test_footage_worker.py`: the flow, the fencing of a worker that lost its claim, the byte checks, the item and size limits, and that no key reaches the worker. The worker (`workers/footage`, package `ve-worker-footage`) is built as step 3 and tested against this Gateway with a fake provider CDN. The Dell compose service, the cutover, and a real provider request are not built or run yet.
 
 ## Alternatives we rejected
 

@@ -42,7 +42,7 @@ A worker with the validated capability `media.footage` downloads stock footage f
 
 | Call | Purpose |
 |---|---|
-| `GET /footage/next?wait=` | Claim the oldest searched request. Returns the generation and, per item, the media type, clip length range, size limit, and ranked hits with their download URLs. `204` when none came in time |
+| `GET /footage/next?wait=` | Claim the oldest searched request. Returns the generation, the download hosts per provider, and, per item, the media type, clip length range, size limit, and ranked hits with their download URLs. `204` when none came in time |
 | `POST /footage/{request_id}/heartbeat` | Renew the lease |
 | `PUT /footage/{request_id}/files/{item_id}/{hit_index}` | Send one downloaded file. The Gateway reads its type and length from the bytes and takes provenance from the saved hit |
 | `POST /footage/{request_id}/items/{item_id}` | Say the worker is done with an item, with a failure code if it found nothing |

@@ -33,6 +33,7 @@ from ve_orchestrator.footage import (
     request_state,
 )
 from ve_orchestrator.footage_providers import (
+    DOWNLOAD_HOSTS,
     MAX_IMAGE_BYTES,
     MAX_VIDEO_BYTES,
     inspect_image,
@@ -101,7 +102,15 @@ def claim(conn: Connection, now: datetime) -> dict[str, Any] | None:
         }
         for item_id, spec in row.hits["items"].items()
     ]
-    return {"request_id": str(row.id), "generation": generation, "items": items}
+    used = {hit["provider"] for item in items for hit in item["hits"]}
+    return {
+        "request_id": str(row.id),
+        "generation": generation,
+        "download_hosts": {
+            p: sorted(DOWNLOAD_HOSTS[p]) for p in sorted(used) if p in DOWNLOAD_HOSTS
+        },
+        "items": items,
+    }
 
 
 def heartbeat(conn: Connection, request_id: UUID, generation: int, now: datetime) -> None:

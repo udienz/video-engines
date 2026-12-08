@@ -12,6 +12,7 @@ members = [
     "ve-persistence",
     "ve-shared",
     "ve-worker-dev",
+    "ve-worker-footage",
     "ve-worker-gateway",
     "ve-worker-media",
     "ve-worker-render",
@@ -1027,6 +1028,21 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [{ name = "ve-worker-sdk", editable = "packages/worker-sdk" }]
+
+[[package]]
+name = "ve-worker-footage"
+version = "0.1.0"
+source = { editable = "workers/footage" }
+dependencies = [
+    { name = "httpx" },
+    { name = "ve-worker-sdk" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "httpx", specifier = ">=0.28" },
+    { name = "ve-worker-sdk", editable = "packages/worker-sdk" },
+]
 
 [[package]]
 name = "ve-worker-gateway"

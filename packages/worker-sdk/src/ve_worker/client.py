@@ -23,7 +23,12 @@ class GatewayError(Exception):
     @property
     def is_stale(self) -> bool:
         """The execution was replaced, fenced, or never belonged to this worker."""
-        return self.code in ("attempt.stale", "attempt.not_assigned", "attempt.lease_expired")
+        return self.code in (
+            "attempt.stale",
+            "attempt.not_assigned",
+            "attempt.lease_expired",
+            "footage.stale",
+        )
 
 
 def _raise_for(response: httpx.Response) -> None:
@@ -138,6 +143,65 @@ class Gateway:
         _raise_for(response)
         result: dict[str, Any] = response.json()
         return result
+
+    # --- footage: a worker downloads what the control plane searched for -------------------
+
+    def next_footage(self, wait_seconds: float) -> dict[str, Any] | None:
+        """Block until a searched request can be claimed. None means none came in time."""
+        response = self._http.get(
+            "/footage/next", params={"wait": wait_seconds}, timeout=wait_seconds + self._timeout
+        )
+        if response.status_code == 204:
+            return None
+        _raise_for(response)
+        claim: dict[str, Any] = response.json()
+        return claim
+
+    def _footage_post(
+        self, request_id: str, generation: int, path: str, body: dict[str, Any] | None = None
+    ) -> Any:
+        response = self._http.post(
+            f"/footage/{request_id}/{path}",
+            json=body or {},
+            headers={"X-VE-Generation": str(generation)},
+        )
+        _raise_for(response)
+        return response.json() if response.content else None
+
+    def footage_heartbeat(self, request_id: str, generation: int) -> None:
+        self._footage_post(request_id, generation, "heartbeat")
+
+    def upload_footage_file(
+        self, request_id: str, generation: int, item_id: str, hit_index: int, data: bytes
+    ) -> dict[str, Any]:
+        """Send one downloaded file. The control plane keeps it only if the bytes check out."""
+        response = self._http.put(
+            f"/footage/{request_id}/files/{item_id}/{hit_index}",
+            content=data,
+            headers={
+                "X-VE-Generation": str(generation),
+                "Content-Type": "application/octet-stream",
+            },
+            timeout=self._handoff_timeout,
+        )
+        _raise_for(response)
+        result: dict[str, Any] = response.json()
+        return result
+
+    def report_footage_item(
+        self,
+        request_id: str,
+        generation: int,
+        item_id: str,
+        code: str | None = None,
+        message: str | None = None,
+    ) -> None:
+        self._footage_post(
+            request_id, generation, f"items/{item_id}", {"code": code, "message": message}
+        )
+
+    def complete_footage(self, request_id: str, generation: int) -> str:
+        return str(self._footage_post(request_id, generation, "complete")["state"])
 
     def claim(self, attempt_id: str) -> dict[str, Any]:
         result: dict[str, Any] = self._post(f"/attempts/{attempt_id}/claim")
