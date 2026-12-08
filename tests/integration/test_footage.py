@@ -231,7 +231,9 @@ def test_a_request_is_resolved_and_its_candidates_can_be_downloaded(service: Ser
     assert len(file.content) == first["size_bytes"]
 
 
-def test_search_keeps_a_reserve_when_early_provider_hits_fail_byte_inspection(service: Service) -> None:
+def test_search_keeps_a_reserve_when_early_provider_hits_fail_byte_inspection(
+    service: Service,
+) -> None:
     service.set_keys(pixabay=True, pexels=True)
     service.fake.broken_images = {1, 3, 2, 4}
     created = service.post(service.body(service.item(orientation="any")))
