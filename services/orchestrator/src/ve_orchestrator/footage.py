@@ -51,6 +51,7 @@ log = logging.getLogger(__name__)
 SYSTEM = audit.Actor("system", "footage-service")
 ARTIFACT_TYPES = {"photo": "footage.photo", "video": "footage.video"}
 CANDIDATES_PER_ITEM = 3
+SEARCH_HITS_PER_ITEM = 10  # reserve candidates that can replace hits failing byte-level inspection
 CACHE_TTL = timedelta(hours=24)  # the Pixabay terms ask for this
 CLAIM_TIMEOUT = timedelta(minutes=10)  # a request taken longer ago than this is taken again
 SEARCHED_TTL = timedelta(hours=1)  # a search older than this is made again: a URL can expire
@@ -298,6 +299,17 @@ def _store(
         upload.abort()  # a no-op once registered
 
 
+def _orientation_matches(width: int, height: int, orientation: str) -> bool:
+    """Check actual downloaded dimensions against the requested shape."""
+    if orientation == "portrait":
+        return height > width
+    if orientation == "landscape":
+        return width > height
+    if orientation == "square":
+        return width == height
+    return orientation == "any"
+
+
 def _clip_fits(hit: Hit, orientation: str, low: float, high: float) -> bool:
     """A clip the provider says is within the asked length and shaped as asked."""
     if hit.duration is None or not low <= hit.duration <= high:
@@ -361,7 +373,7 @@ def search_item(
                 and h.id not in known
                 and (media_type == "photo" or _clip_fits(h, item["orientation"], low, high))
             ]
-        if sum(len(v) for v in found.values()) >= CANDIDATES_PER_ITEM:
+        if sum(len(v) for v in found.values()) >= SEARCH_HITS_PER_ITEM:
             break
     return Searched(_interleave([found[name] for name in usable]), usable, outcome)
 
@@ -402,10 +414,14 @@ def resolve_item(
             # The file's own length decides, not the provider's word.
             if clip is None or not low <= clip.duration <= high:
                 continue
+            if not _orientation_matches(clip.width, clip.height, item["orientation"]):
+                continue
             mime_type, width, height, duration = "video/mp4", clip.width, clip.height, clip.duration
         else:
             image = inspect_image(data)
-            if image is None:
+            if image is None or not _orientation_matches(
+                image.width, image.height, item["orientation"]
+            ):
                 continue
             mime_type, width, height, duration = image.mime_type, image.width, image.height, None
         try:

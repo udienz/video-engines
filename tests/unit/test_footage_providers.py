@@ -454,3 +454,20 @@ def test_a_request_with_inverted_length_bounds_is_refused() -> None:
                 "items": [item],
             }
         )
+
+
+@pytest.mark.parametrize(
+    ("width", "height", "orientation", "expected"),
+    [
+        (1080, 1920, "portrait", True),
+        (1920, 1080, "portrait", False),
+        (1920, 1080, "landscape", True),
+        (1080, 1920, "landscape", False),
+        (1080, 1080, "square", True),
+        (1080, 1920, "any", True),
+    ],
+)
+def test_requested_orientation_is_checked_against_downloaded_dimensions(
+    width: int, height: int, orientation: str, expected: bool
+) -> None:
+    assert footage._orientation_matches(width, height, orientation) is expected
