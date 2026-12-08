@@ -518,7 +518,7 @@ services:
     # worker (VE_RENDER_WITH_F5=0) needs 1500m. Tune per host.
     mem_limit: ${VE_RENDER_MEMORY_LIMIT:-5g}
     # At most 90% of all cores: 5.4 is 90% of the 6 cores of the Dell 5070. Set it to 0.9 times the host's cores.
-    cpus: ${VE_RENDER_CPUS:-5.4}
+    cpus: ${VE_RENDER_CPUS:-1}
     shm_size: 256m
     environment:
       VE_LOG_LEVEL: ${VE_LOG_LEVEL:-INFO}

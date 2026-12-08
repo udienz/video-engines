@@ -12,7 +12,7 @@ F5-TTS Indonesia v2 (`Eempostor/F5-TTS-INDO-FINETUNE-V2`) is the voice of every 
 - `f5_voice.py` speaks each sentence of a scene, joins them into one WAV, and returns one duration per sentence, the same interface as Piper, so the rest of the render is unchanged.
 - `VE_RENDER_VOICE_ENGINE` picks `f5` or `piper`. Piper stays as the fallback and for tests.
 - The image adds F5 only when built with `WITH_F5=1` (compose default): torch for the CPU, pinned packages, and the weights from pinned Hugging Face revisions with checksums.
-- CPU use is capped at 90% of all cores twice: torch uses `VE_RENDER_CPU_FRACTION` (0.9) of the usable cores, and compose limits the container to `VE_RENDER_CPUS` (5.4 on the 6-core Dell 5070; set 0.9 times the host's cores).
+- CPU use is capped at 90% of all cores twice: torch uses `VE_RENDER_CPU_FRACTION` (0.9) of the usable cores, and compose limits the container to `VE_RENDER_CPUS`, which `make up-render` sets to 0.9 times the host's cores (5.4 on the 6-core Dell 5070). Docker refuses a limit above the real cores, which is how a 5.4 default failed on a 4-core CI runner.
 - The `render` task timeout is 90 minutes (`VE_EXEC_TIMEOUTS_SECONDS`, was 60).
 - Memory: plan 8 GB for the host and `VE_RENDER_MEMORY_LIMIT=5g` for the worker.
 

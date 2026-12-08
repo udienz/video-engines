@@ -40,7 +40,7 @@ The workflow [`production-render`](../../config/workflows/production-render.json
 | `VE_RENDER_F5_NFE` | 32 | F5 diffusion steps; fewer is faster and rougher |
 | `VE_RENDER_CPU_FRACTION` | 0.9 | Share of the usable cores F5 may use (torch threads) |
 | `VE_RENDER_WITH_F5` | 1 in compose | Build argument: adds torch (CPU), the pinned F5 packages, and the weights |
-| `VE_RENDER_CPUS` | `5.4` | Compose CPU limit: 0.9 times the cores of the host (5.4 for the 6-core Dell 5070) |
+| `VE_RENDER_CPUS` | `1` in compose, 0.9 times the cores with `make up-render` | Compose CPU limit (5.4 on the 6-core Dell 5070). Docker refuses a value above the cores of the host |
 | `VE_RENDER_MEMORY_LIMIT` | `5g` in compose, `1500m` for Piper only | Compose memory limit of the container |
 
 ## F5 narration

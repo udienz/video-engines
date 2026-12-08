@@ -44,7 +44,7 @@ Edit `.env` (placeholders only live in the example):
 | `VE_OWNER_SUBJECT`, `VE_OIDC_*`, `VE_OWNER_PUBLIC_ORIGIN` | Per [Owner Access](owner-access.md#api-configuration) | Owner sign-in |
 | `VE_INTAKE_WORKFLOW_KEY` | `production` (or set it in the dashboard) | Intake answers 503 while empty |
 | `VE_NOTIFY_TELEGRAM_CHAT_ID` | The chat ID | HOLD notifications; also needs the bot token secret |
-| `VE_RENDER_MEMORY_LIMIT`, `VE_RENDER_CONCURRENCY` | Measured values for the host | Compose defaults are 5g (F5; 1500m for Piper only), 1, and `VE_RENDER_CPUS` 5.4 (90% of the 6 cores; set 0.9 times the host's cores) |
+| `VE_RENDER_MEMORY_LIMIT`, `VE_RENDER_CONCURRENCY` | Measured values for the host | Compose defaults are 5g (F5; 1500m for Piper only), 1, and `VE_RENDER_CPUS` (`make up-render` sets 0.9 times the host's cores, 5.4 on the 6 cores) |
 | `VE_RENDER_WITH_HYPERFRAMES`, `VE_RENDER_RENDERERS` | `0` / `remotion` unless the owner chose HyperFrames ([owner decision C1](owner-actions.md#c-decisions)) | A second renderer is opt-in |
 | `VE_STORAGE_*`, `VE_EXEC_*` | Leave the defaults; tune from measurements | [Artifact Storage](../architecture/artifact-storage.md#configuration), [Task Execution](../architecture/task-execution.md) |
 
