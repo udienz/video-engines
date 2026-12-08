@@ -68,6 +68,7 @@ class Fake:
     def __init__(self) -> None:
         self.searches: list[httpx.Request] = []
         self.broken = False
+        self.broken_images: set[int] = set()
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         if self.broken:
@@ -105,7 +106,7 @@ class Fake:
                     "user": f"User{n}",
                     "largeImageURL": f"https://cdn.pixabay.com/photo/{n}.jpg",
                 }
-                for n in (1, 2)
+                for n in (1, 2, 5, 6, 7)
             ]
             return httpx.Response(200, json={"hits": hits})
         if host == "api.pexels.com":
@@ -117,7 +118,7 @@ class Fake:
                     "photographer": f"Photographer{n}",
                     "src": {"large2x": f"https://images.pexels.com/photos/{n}/big.jpeg"},
                 }
-                for n in (3,)
+                for n in (3, 4, 8, 9, 10)
             ]
             return httpx.Response(200, json={"photos": photos})
         if path.endswith(".mp4"):
@@ -128,6 +129,8 @@ class Fake:
                 if host == "cdn.pixabay.com"
                 else int(path.split("/")[2])
             )
+            if n in self.broken_images:
+                return httpx.Response(200, content=b"not-an-image")
             return httpx.Response(200, content=png(n + 2, 3))
         return httpx.Response(404)
 
@@ -175,7 +178,7 @@ class Service:
             "media_type": "photo",
             "queries": ["fractal"],
             "licenses": ["pixabay-content-license", "pexels-license"],
-            "orientation": "portrait",
+            "orientation": "any",
             "providers": ["pixabay", "pexels"],
             **changes,
         }
@@ -226,6 +229,27 @@ def test_a_request_is_resolved_and_its_candidates_can_be_downloaded(service: Ser
     assert file.headers["content-type"] == "image/png"
     assert hashlib.sha256(file.content).hexdigest() == first["sha256"]
     assert len(file.content) == first["size_bytes"]
+
+
+def test_search_keeps_a_reserve_when_early_provider_hits_fail_byte_inspection(service: Service) -> None:
+    service.set_keys(pixabay=True, pexels=True)
+    service.fake.broken_images = {1, 3, 2, 4}
+    created = service.post(service.body(service.item(orientation="any")))
+    service.run()
+    answer = service.get(created.json()["request_id"]).json()
+    candidates = answer["items"][0]["candidates"]
+    assert len(candidates) == 3
+    assert [candidate["provider"] for candidate in candidates] == ["pixabay", "pexels", "pixabay"]
+    assert candidates[0]["source_url"].endswith("/p-5/")
+
+
+def test_downloaded_dimensions_must_match_the_requested_orientation(service: Service) -> None:
+    service.set_keys(pixabay=True, pexels=True)
+    created = service.post(service.body(service.item(orientation="portrait")))
+    service.run()
+    answer = service.get(created.json()["request_id"]).json()
+    assert answer["items"][0]["state"] == "failed"
+    assert answer["items"][0]["error"]["code"] == "footage.no_result"
 
 
 def test_the_same_body_is_the_same_request(service: Service) -> None:
