@@ -352,6 +352,13 @@ def _cache_key(provider: str, query: str, orientation: str, media_type: str = "p
     return f"{provider}:{hashlib.sha256(text.encode()).hexdigest()}"
 
 
+# Where a footage worker may download from, per provider. The claim hands these to the worker.
+DOWNLOAD_HOSTS = {
+    "pexels": Pexels.download_hosts,
+    "pixabay": Pixabay.download_hosts,
+}
+
+
 def default_providers(http: httpx.Client) -> dict[str, Provider]:
     """Pexels allows 200 calls an hour and Pixabay 100 a minute; each gets a margin."""
     return {

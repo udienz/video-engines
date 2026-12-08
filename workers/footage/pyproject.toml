@@ -1,0 +1,16 @@
+[project]
+name = "ve-worker-footage"
+version = "0.1.0"
+description = "Footage worker: downloads the stock photos and clips the control plane searched for."
+requires-python = ">=3.13,<3.14"
+dependencies = ["httpx>=0.28", "ve-worker-sdk"]
+
+[project.scripts]
+ve-worker-footage = "ve_worker_footage.__main__:main"
+
+[tool.uv.sources]
+ve-worker-sdk = { workspace = true }
+
+[build-system]
+requires = ["uv_build>=0.13.10,<0.14"]
+build-backend = "uv_build"

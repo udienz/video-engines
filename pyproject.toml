@@ -17,6 +17,7 @@ members = [
     "services/orchestrator",
     "services/worker-gateway",
     "workers/dev",
+    "workers/footage",
     "workers/media",
     "workers/render",
 ]
