@@ -86,6 +86,8 @@ def test_a_bundle_becomes_a_video_output(tmp_path: Path) -> None:
     assert output.provenance["duration_seconds"] == 1.6
     assert json.loads((ctx.scratch / "props.json").read_text())["scenes"][0]["frames"] == 40
     assert render.capabilities()[0]["status"] == "validated"
+    scenes = output.provenance["timeline"]
+    assert scenes[0]["start_seconds"] == 0.0 and scenes[0]["end_seconds"] == 1.6
 
 
 @pytest.mark.parametrize(
