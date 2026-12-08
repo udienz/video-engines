@@ -8,6 +8,7 @@ import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { resolveParams } from "./common/params.ts";
 import { poseAt } from "./common/camera.ts";
+import { itemAt, MAX_RADIUS } from "./templates/phyllotaxis/layout.ts";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const templatesDir = path.join(here, "templates");
@@ -74,4 +75,49 @@ test("manifests match SHA256SUMS (canonical copy lives in video-editorial templa
     const actual = createHash("sha256").update(readFileSync(path.join(templatesDir, file))).digest("hex");
     assert.equal(actual, hash, file);
   }
+});
+
+test("phyllotaxis: item n sits at n * angle and radius c * sqrt(n), and the outermost item reaches the maximum radius", () => {
+  const count = 100;
+  const first = itemAt(1, count, 137.5, "all", 0);
+  assert.ok(Math.abs(first.theta - (137.5 * Math.PI) / 180) < 1e-12);
+  assert.ok(Math.abs(first.radius - MAX_RADIUS * Math.sqrt(1 / count)) < 1e-12);
+  const last = itemAt(count, count, 137.5, "all", 0);
+  assert.ok(Math.abs(last.radius - MAX_RADIUS) < 1e-12);
+  assert.ok(Math.abs(Math.hypot(last.x, last.z) - last.radius) < 1e-9);
+  // two steps of 137.5 degrees apart, as angles on the circle
+  const a = itemAt(2, count, 137.5, "all", 0).theta;
+  const b = itemAt(3, count, 137.5, "all", 0).theta;
+  assert.ok(Math.abs(b - a - (137.5 * Math.PI) / 180) < 1e-12);
+});
+
+test("phyllotaxis: sequential reveal shows items in order; all shows every item at once; same input gives the same output", () => {
+  const count = 50;
+  assert.equal(itemAt(1, count, 137.5, "sequential", 0).shown, 0);
+  assert.equal(itemAt(count, count, 137.5, "sequential", 0.5).shown, 0);
+  assert.equal(itemAt(1, count, 137.5, "sequential", 1).shown, 1);
+  assert.equal(itemAt(count, count, 137.5, "sequential", 1).shown, 1);
+  let last = 1;
+  for (let n = 1; n <= count; n++) {
+    const s = itemAt(n, count, 137.5, "sequential", 0.4).shown;
+    assert.ok(s <= last + 1e-12, `item ${n} must not appear before item ${n - 1}`);
+    last = s;
+  }
+  assert.equal(itemAt(count, count, 137.5, "all", 0).shown, 1);
+  assert.deepEqual(itemAt(7, count, 90, "sequential", 0.3), itemAt(7, count, 90, "sequential", 0.3));
+});
+
+test("phyllotaxis: 137.5 degrees and 90 degrees lay the items out differently", () => {
+  const gap = (angle) => {
+    // smallest distance from item 30 to any other item among the first 60: a golden angle spreads items, 90 degrees stacks them in four arms
+    const p = itemAt(30, 60, angle, "all", 0);
+    let best = Infinity;
+    for (let n = 1; n <= 60; n++) {
+      if (n === 30) continue;
+      const q = itemAt(n, 60, angle, "all", 0);
+      best = Math.min(best, Math.hypot(p.x - q.x, p.z - q.z));
+    }
+    return best;
+  };
+  assert.ok(gap(137.5) > gap(90) * 1.2, `${gap(137.5)} vs ${gap(90)}`);
 });
