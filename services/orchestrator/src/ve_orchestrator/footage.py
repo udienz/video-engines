@@ -419,7 +419,9 @@ def resolve_item(
             mime_type, width, height, duration = "video/mp4", clip.width, clip.height, clip.duration
         else:
             image = inspect_image(data)
-            if image is None or not _orientation_matches(image.width, image.height, item["orientation"]):
+            if image is None or not _orientation_matches(
+                image.width, image.height, item["orientation"]
+            ):
                 continue
             mime_type, width, height, duration = image.mime_type, image.width, image.height, None
         try:
