@@ -103,7 +103,7 @@ up-media: env secrets ## Also build and start the FFmpeg worker (after make up)
 RENDER_CPUS ?= $(shell python3 -c "import os; print(round(os.cpu_count() * 0.9, 2))")
 
 up-render: env secrets ## Also build and start the render worker (after make up; the image is about 1.7 GB, 7.7 GB with F5)
-	VE_RENDER_CPUS=$${VE_RENDER_CPUS:-$(RENDER_CPUS)} $(COMPOSE) --profile render up --detach --build --wait worker-render
+	VE_RENDER_CPUS=$${VE_RENDER_CPUS:-$(RENDER_CPUS)} $(COMPOSE) --profile render up --detach --build --wait worker-render worker-tts
 
 WORKFLOW ?= production-render
 publish-workflow: ## Publish config/workflows/$(WORKFLOW).json as workflow "production" (owner access configured)

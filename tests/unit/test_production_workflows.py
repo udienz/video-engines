@@ -13,10 +13,15 @@ WORKFLOWS = Path(__file__).resolve().parents[2] / "config" / "workflows"
 
 
 @pytest.mark.parametrize(
-    ("name", "role"),
-    [("production-master", "master"), ("production-render", "render-bundle")],
+    ("name", "roles"),
+    [
+        ("production-master", ["master"]),
+        ("production-render", ["render-bundle", "narration-script"]),
+    ],
 )
-def test_a_production_workflow_is_valid_and_reads_its_asset_role(name: str, role: str) -> None:
+def test_a_production_workflow_is_valid_and_reads_its_asset_role(
+    name: str, roles: list[str]
+) -> None:
     definition = json.loads((WORKFLOWS / f"{name}.json").read_text())
     assert validate_definition(definition) == []
-    assert [i["asset"] for i in definition["instance_inputs"]] == [{"role": role}]
+    assert [i["asset"] for i in definition["instance_inputs"]] == [{"role": r} for r in roles]

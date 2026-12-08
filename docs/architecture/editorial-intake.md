@@ -58,7 +58,7 @@ python -m ve_api.submitters revoke --name video-editorial
 }
 ```
 
-The sender for rendered packages uploads one `render.bundle` asset with role `render-bundle`; [`production-render`](../../config/workflows/production-render.json) reads it. Its format and limits are in [Render Bundle](render-bundle.md).
+The sender for rendered packages uploads one `render.bundle` asset with role `render-bundle`; [`production-render`](../../config/workflows/production-render.json) reads it. Its format and limits are in [Render Bundle](render-bundle.md). A rendered package carries a second asset, `narration-script` (type `narration.script`), the text the voice reads; the engine speaks it once ([Narration Lifecycle](narration-lifecycle.md)). The package never carries production audio.
 
 `package` must satisfy the editorial [`production-handoff` schema](../../packages/contracts/src/ve_contracts/schemas/external/video-editorial/production-handoff.schema.json), copied from `udienz/video-editorial` at commit `b8cce32`. That schema carries the optional `brand_id` and `target_platforms`, which the engine uses to check the destination ([qc-and-approval](qc-and-approval.md)), and the publishing metadata (`description`, `tags`, `language`, `audio_language`, `license`, `embeddable`, `public_stats_viewable`, `contains_synthetic_media`) and a `thumbnail` asset, which the publisher sends to the platform ([Publishing Adapters](publishing-adapters.md)). A contract test pins the copy's SHA-256. Fields the schema allows and the engine does not read are stored as received. The engine adds bounds: 200 assets, 128 characters for the package ID, and a request of at most `VE_INTAKE_MAX_BODY_BYTES` (1 MiB).
 

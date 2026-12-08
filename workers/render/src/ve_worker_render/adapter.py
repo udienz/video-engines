@@ -3,12 +3,14 @@
 Contract (task type ``media.render``, task class ``render``, so the central ``render`` timeout
 applies):
 
-- input slot ``bundle`` (a zip, see :mod:`ve_worker_render.bundle`) and output slot ``video``;
+- input slots ``bundle`` (a zip, see :mod:`ve_worker_render.bundle`) and ``narration`` (an
+  ``audio.narration`` zip) and output slot ``video``;
 - parameters in :class:`RenderParameters`;
 - capability ``media.render``, reported ``validated`` only when every enabled renderer (Remotion,
-  and HyperFrames with FFmpeg when ``VE_RENDER_RENDERERS`` lists it), the voice file, and Piper
-  are all present;
-- progress: phases ``stage``, ``narrate``, ``render``; no percentage, none is trustworthy;
+  and HyperFrames with FFmpeg when ``VE_RENDER_RENDERERS`` lists it) are present;
+- the voice is not here: the narration arrives as the audio artifact of the ``media.tts`` task
+  (slot ``narration``), spoken once. This task never synthesizes speech;
+- progress: phases ``stage``, ``narrate`` (read the narration), ``render``; no percentage;
 - cancellation: the whole renderer process group, the browser included, is stopped.
 
 The bundle is untrusted data. It is validated and unpacked by :func:`unpack`; nothing in it
@@ -18,7 +20,6 @@ is executed.
 from __future__ import annotations
 
 import contextlib
-import importlib.util
 import json
 import logging
 import os
@@ -27,14 +28,14 @@ import signal
 import subprocess
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from ve_worker import OutputObject, TaskContext, TaskFailureError, WorkerSettings
 from ve_worker.profile import Profiler
-from ve_worker_render import bundle, f5_voice, hyperframes, output
+from ve_worker_render import audio_archive, bundle, hyperframes, output
 
 log = logging.getLogger("ve_worker_render")
 
@@ -42,6 +43,7 @@ CAPABILITY = "media.render"
 ADAPTER = "remotion-bundle"
 ADAPTER_VERSION = "1"
 INPUT_SLOT = "bundle"
+NARRATION_SLOT = "narration"
 OUTPUT_SLOT = "video"
 STOP_GRACE_SECONDS = 5.0
 POLL_SECONDS = 1.0
@@ -52,14 +54,6 @@ class RenderSettings(BaseSettings):
 
     model_config = SettingsConfigDict(env_prefix="VE_RENDER_", extra="ignore", frozen=True)
 
-    voice: Path = Path("/opt/voices/id_ID-news_tts-medium.onnx")
-    # "f5" needs the image built with WITH_F5=1 (docs/decisions/mvp-f5-in-render-worker.md).
-    voice_engine: Literal["piper", "f5"] = "piper"
-    f5_dir: Path = Path("/opt/f5/tts")
-    f5_vocoder_dir: Path = Path("/opt/f5/vocos")
-    f5_nfe: int = Field(default=32, ge=8, le=64)
-    # Share of the cores F5 may use; the rest stays for the host, Remotion, and FFmpeg.
-    cpu_fraction: float = Field(default=0.9, gt=0, le=1)
     node_modules: Path = bundle.REMOTION_DIR / "node_modules"
     concurrency: int = Field(default=1, ge=1, le=16)
     # Comma-separated renderers this worker offers. A bundle that asks for another is refused.
@@ -84,11 +78,9 @@ class RenderAdapter:
         settings: WorkerSettings,
         render: RenderSettings | None = None,
         *,
-        speaker: bundle.Speak | None = None,
         inspector: Callable[[Path, float], Any] = output.inspect,
     ) -> None:
         self._render = render or RenderSettings()
-        self._speaker = speaker
         self._inspect = inspector
         self._profiler = Profiler(
             settings.local_store, scratch_dir=settings.scratch_dir, media=False
@@ -109,39 +101,12 @@ class RenderAdapter:
                 missing.append("ffmpeg")
         if not enabled or set(enabled) - set(bundle.RENDERERS):
             missing.append("renderers")
-        if self._speaker is None and self._render.voice_engine == "f5":
-            files = f5_voice.model_files(self._render.f5_dir, self._render.f5_vocoder_dir)
-            if not all(path.is_file() for path in files):
-                missing.append("voice")
-            if importlib.util.find_spec("f5_tts") is None:
-                missing.append("f5_tts")
-        elif self._speaker is None:
-            if not self._render.voice.is_file():
-                missing.append("voice")
-            if importlib.util.find_spec("piper") is None:
-                missing.append("piper")
         return missing
-
-    def _voice_name(self) -> str:
-        if self._render.voice_engine == "f5":
-            return f5_voice.VOICE
-        return self._render.voice.stem
-
-    def _narrator(self) -> bundle.Speak:
-        if self._render.voice_engine == "f5":
-            return f5_voice.f5(
-                self._render.f5_dir,
-                self._render.f5_vocoder_dir,
-                self._render.f5_nfe,
-                self._render.cpu_fraction,
-            )
-        return bundle.piper(self._render.voice)
 
     def runtime(self) -> dict[str, Any]:
         return {
             "adapter": ADAPTER,
             "adapter_version": ADAPTER_VERSION,
-            "voice": self._voice_name(),
             **self._profiler.runtime(),
         }
 
@@ -169,11 +134,13 @@ class RenderAdapter:
                 "render.invalid_parameters", failure_class="fatal", detail={"fields": problems}
             ) from None
         outputs = {slot["name"]: slot for slot in ctx.spec.get("outputs", [])}
-        if set(outputs) != {OUTPUT_SLOT} or [i["name"] for i in ctx.inputs] != [INPUT_SLOT]:
+        if set(outputs) != {OUTPUT_SLOT} or sorted(i["name"] for i in ctx.inputs) != sorted(
+            [INPUT_SLOT, NARRATION_SLOT]
+        ):
             raise TaskFailureError(
                 "task.contract_mismatch",
                 failure_class="fatal",
-                detail={"inputs": [INPUT_SLOT], "outputs": [OUTPUT_SLOT]},
+                detail={"inputs": [INPUT_SLOT, NARRATION_SLOT], "outputs": [OUTPUT_SLOT]},
             )
 
         ctx.progress("stage")
@@ -192,9 +159,13 @@ class RenderAdapter:
             if renderer == "hyperframes":
                 hyperframes.check(props, params.scale)
             ctx.progress("narrate")
-            speak = self._speaker or self._narrator()
-            seconds = bundle.narrate(props, public, speak, ctx.check)
-        except bundle.BundleError as exc:
+            seconds, spoken = bundle.apply_narration(
+                props, public, ctx.stage_input(NARRATION_SLOT), ctx.check
+            )
+        except audio_archive.NarrationMismatchError as exc:
+            log.error("narration refused: %s", json.dumps(str(exc))[1:-1])
+            raise TaskFailureError("render.narration_mismatch", failure_class="fatal") from None
+        except (bundle.BundleError, audio_archive.NarrationError) as exc:
             log.error("bundle refused: %s", json.dumps(str(exc))[1:-1])
             raise TaskFailureError("render.bundle_invalid", failure_class="fatal") from None
         if seconds > params.max_seconds:
@@ -240,7 +211,9 @@ class RenderAdapter:
                     "adapter": ADAPTER,
                     "adapter_version": ADAPTER_VERSION,
                     "renderer": renderer,
-                    "voice": self._voice_name(),
+                    "narration": {
+                        k: spoken.get(k) for k in ("engine", "model", "nfe", "reuse_key")
+                    },
                     "acceleration": "cpu",
                     "parameters": params.model_dump(),
                     "inputs": [i["artifact_id"] for i in ctx.inputs],

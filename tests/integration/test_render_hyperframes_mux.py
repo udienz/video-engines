@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).parents[1] / "unit"))
-from test_render_adapter import BASE, context, speak
+from test_render_adapter import BASE, context
 from test_render_bundle import bundle
 
 from ve_worker import WorkerSettings
@@ -41,7 +41,6 @@ def test_a_hyperframes_bundle_becomes_h264_with_aac_narration(tmp_path: Path) ->
             hyperframes_node_modules=tmp_path / "hf",
             renderers="hyperframes",
         ),
-        speaker=speak,
     )
     ctx = context(tmp_path, bundle(tmp_path, renderer="hyperframes"), {})
     output = render.execute(ctx)["video"]

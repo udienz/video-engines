@@ -3,7 +3,7 @@
 
 Runbook: docs/runbooks/remote-render-worker.md.
 
-    benchmark_render.py --host-class dedicated-worker --bundle bundle.zip --voice voice.onnx
+    benchmark_render.py --host-class dedicated-worker --bundle bundle.zip --narration narration.zip
     benchmark_render.py --host-class local-dev --stub-renderer --bundle bundle.zip
 
 The report says which kind of host it ran on. A number from `local-dev` or `temporary-vps` is
@@ -37,7 +37,7 @@ from typing import Any
 
 HOST_CLASSES = ("local-dev", "temporary-vps", "dedicated-worker")
 SAMPLE_SECONDS = 0.25
-STUB_WARNING = "stub renderer and voice: this measures the harness, not a render"
+STUB_WARNING = "stub renderer and silent narration: this measures the harness, not a render"
 
 
 def _children_of(parent: int) -> list[int]:
@@ -169,11 +169,14 @@ def measure(run: Callable[[Callable[[str], None]], Path], scratch: Path) -> dict
 
 def run_adapter(args: argparse.Namespace, scratch: Path) -> Callable[..., Path]:
     """The real render adapter, or with ``--stub-renderer`` a shell script that writes a video."""
+    import json
     import wave
+    import zipfile
 
     from ve_artifacts import Measured
+    from ve_contracts.narration import text_sha256
     from ve_worker import TaskContext, WorkerSettings
-    from ve_worker_render import output
+    from ve_worker_render import audio_archive, output
     from ve_worker_render.adapter import RenderAdapter, RenderSettings
 
     base: dict[str, Any] = {
@@ -183,8 +186,8 @@ def run_adapter(args: argparse.Namespace, scratch: Path) -> Callable[..., Path]:
         "scratch_dir": scratch,
     }
     settings = WorkerSettings(**base)
-    speaker = None
     inspector = output.inspect
+    narration = args.narration
     if args.stub_renderer:
         program = scratch / "stub" / "node_modules" / ".bin" / "remotion"
         program.parent.mkdir(parents=True)
@@ -194,22 +197,28 @@ def run_adapter(args: argparse.Namespace, scratch: Path) -> Callable[..., Path]:
         )
         program.chmod(0o755)
 
-        def speak(_: str, target: Path) -> None:
-            with wave.open(str(target), "wb") as out:
+        # The voice is not part of a render: write a silent narration of the bundle's own text.
+        with zipfile.ZipFile(args.bundle) as archive:
+            texts = [x["narration"] for x in json.loads(archive.read("bundle.json"))["scenes"]]
+        narration = scratch / "narration.zip"
+        clips = []
+        for index, text in enumerate(texts):
+            wav = scratch / f"silent{index}.wav"
+            with wave.open(str(wav), "wb") as out:
                 out.setnchannels(1)
                 out.setsampwidth(2)
                 out.setframerate(8000)
                 out.writeframes(b"\0\0" * 8000)
-
-        speaker = speak
+            clips.append({"id": f"S{index}", "wav": wav, "text_sha256": text_sha256(text)})
+        audio_archive.write_archive(narration, {"engine": "stub", "model": "stub", "nfe": 8}, clips)
         render = RenderSettings(node_modules=program.parents[1])
     else:
-        render = RenderSettings(voice=args.voice) if args.voice else RenderSettings()
-    adapter = RenderAdapter(settings, render, speaker=speaker, inspector=inspector)
+        render = RenderSettings()
+    adapter = RenderAdapter(settings, render, inspector=inspector)
 
     class Store:
-        def fetch(self, _: str, destination: Path, __: Measured) -> None:
-            shutil.copy(args.bundle, destination)
+        def fetch(self, key: str, destination: Path, __: Measured) -> None:
+            shutil.copy(narration if key == "narration" else args.bundle, destination)
 
     def run(on_phase: Callable[[str], None]) -> Path:
         attempt = scratch / "attempt"
@@ -226,10 +235,17 @@ def run_adapter(args: argparse.Namespace, scratch: Path) -> Callable[..., Path]:
                 {
                     "name": "bundle",
                     "artifact_id": "x",
-                    "object_key": "k",
+                    "object_key": "bundle",
                     "size_bytes": 1,
                     "sha256": "0",
-                }
+                },
+                {
+                    "name": "narration",
+                    "artifact_id": "y",
+                    "object_key": "narration",
+                    "size_bytes": 1,
+                    "sha256": "0",
+                },
             ],
             scratch=attempt,
             _store=Store(),  # type: ignore[arg-type]
@@ -247,7 +263,11 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--host-class", required=True, choices=HOST_CLASSES)
     parser.add_argument("--bundle", required=True, type=Path)
-    parser.add_argument("--voice", type=Path, help="Piper .onnx voice (default: the worker's)")
+    parser.add_argument(
+        "--narration",
+        type=Path,
+        help="audio.narration zip spoken for this bundle (not with --stub-renderer)",
+    )
     parser.add_argument("--scale", type=float, default=1.0)
     parser.add_argument("--label", default="", help="free text, for example the host's name")
     parser.add_argument("--stub-renderer", action="store_true", help="test the harness only")
@@ -255,6 +275,9 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if not args.bundle.is_file():
         print(f"no such bundle: {args.bundle}", file=sys.stderr)
+        return 2
+    if not args.stub_renderer and not (args.narration and args.narration.is_file()):
+        print("--narration needs the audio.narration zip of this bundle", file=sys.stderr)
         return 2
 
     with tempfile.TemporaryDirectory(prefix="ve-benchmark-") as directory:

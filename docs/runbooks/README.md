@@ -9,6 +9,7 @@ Operational procedures for deployment, health checks, incident response, backup,
 - [Incident response and recovery](incident-response.md)
 - [Worker onboarding and removal](workers.md)
 - [Remote render worker](remote-render-worker.md): run, measure, and accept a render worker on another host; what only that host can prove.
+- [Narration](narration.md): run the TTS worker, check that a production spoke once, recover from `tts.*` and `render.narration_mismatch`, and use Piper only as a named last resort.
 - [Backup and restore](../../infrastructure/backup/README.md)
 - [Release checklist](release-checklist.md): evidence, limitations, and resource needs.
 - [Owner Access](owner-access.md): configure the separate authentik clients and verify LAN and Cloudflare Access login.

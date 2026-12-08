@@ -43,6 +43,8 @@ class Event(StrEnum):
     CANCEL = "cancel"
     REQUEST_CANCEL = "request_cancel"
     CANCEL_CONFIRMED = "cancel_confirmed"
+    # An equal result already exists: the task takes it instead of running (narration_reuse).
+    REUSE = "reuse"
 
 
 S, E = State, Event
@@ -50,6 +52,7 @@ S, E = State, Event
 TRANSITIONS: dict[tuple[State, Event], State] = {
     (S.PENDING, E.DEPENDENCIES_SATISFIED): S.READY,
     (S.READY, E.DISPATCH): S.DISPATCHED,
+    (S.READY, E.REUSE): S.SUCCEEDED,
     (S.READY, E.HOLD): S.HOLD,  # cannot be dispatched (for example no timeout for its class)
     (S.DISPATCHED, E.DISPATCH_EXPIRED): S.READY,  # nobody claimed it in time
     (S.DISPATCHED, E.CLAIM): S.CLAIMED,

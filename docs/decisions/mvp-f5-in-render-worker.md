@@ -1,6 +1,6 @@
 # F5-TTS Narration in the Render Worker
 
-- Status: We decided this on 2026-12-08 (issue [#230](https://github.com/udienz/video-engines/issues/230)); not yet proven on the target host
+- Status: **Superseded on 2026-12-08 by [Narration Is Spoken Once](mvp-narration-spoken-once.md)**; kept as the record of why. Earlier status: We decided this on 2026-12-08 (issue [#230](https://github.com/udienz/video-engines/issues/230)); not yet proven on the target host
 - Date: 2026-12-08
 - Scope: which voice the `media.render` task narrates with
 - Clarifies: [TTS Inside the Render Worker](mvp-tts-in-render-worker.md): narration stays in the render task; this record changes the voice from Piper to F5-TTS.

@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import wave
 import zipfile
 from pathlib import Path
 from typing import Any
@@ -40,14 +39,6 @@ STAND_IN = (
 )
 
 
-def speak(_: str, target: Path) -> None:
-    with wave.open(str(target), "wb") as out:
-        out.setnchannels(1)
-        out.setsampwidth(2)
-        out.setframerate(8000)
-        out.writeframes(b"\0\0" * 8000)
-
-
 def bundle(tmp_path: Path) -> Path:
     scene = {"narration": "Halo.", "screen_text": "Halo", "images": ["a.svg"]}
     document = {"schema_version": 1, "title": "Demo", "fps": 25, "width": 1080, "height": 1920}
@@ -60,10 +51,7 @@ def bundle(tmp_path: Path) -> Path:
 
 @pytest.mark.parametrize(
     ("name", "role", "artifact_type"),
-    [
-        ("production-master", "master", "media.video"),
-        ("production-render", "render-bundle", "render.bundle"),
-    ],
+    [("production-master", "master", "media.video")],
 )
 def test_a_package_passes_quality_control(
     cluster: Cluster,
@@ -97,7 +85,6 @@ def test_a_package_passes_quality_control(
     render = RenderAdapter(
         settings["render"],
         RenderSettings(node_modules=tmp_path / "node_modules"),
-        speaker=speak,
     )
     workers = [
         RunningWorker(Worker(settings["media"], MediaAdapter(settings["media"]))),

@@ -29,7 +29,7 @@ What crosses hosts today: only the HTTP calls of the Worker Gateway protocol. Wh
  control-plane host                                    render host (any network)
  +----------------------------------------------+      +--------------------------+
  | api  orchestrator  postgres  (redis, agent   |      |  render worker           |
- |                     only for local workers)  |      |   Remotion, FFmpeg, Piper|
+ |                     only for local workers)  |      |   Remotion, FFmpeg|
  |  worker-gateway  <---- HTTPS, outbound only -------- |   scratch SSD (disposable)|
  |    GET  /v1/assignments/next   (pull)        |      +--------------------------+
  |    POST /v1/attempts/{id}/claim|start|...    |
@@ -100,7 +100,7 @@ The worker's `max_concurrency` stays 1 for render on the provisional host. Alrea
 
 ## TTS on the remote worker
 
-Evaluation, not a move. Piper runs inside the render process and needs the voice file (`id_ID-news_tts-medium`, tens of MB) in the render image, which the remote host pulls with the image like any other layer. Nothing about the transfer design depends on where narration runs. The benchmark times Piper alone (wall, CPU, peak RSS) so the [revisit triggers](../decisions/mvp-tts-in-render-worker.md#when-to-revisit) can be tested with data. No `media.tts` task type is added.
+The narration is spoken by the separate `media.tts` task ([Narration Lifecycle](narration-lifecycle.md)), so a render host does not need a voice; it stages the `audio.narration` artifact like the bundle. Nothing about the transfer design depends on where narration runs. The older measurements in this document were taken when Piper ran inside the render process.
 
 ## Observability
 
