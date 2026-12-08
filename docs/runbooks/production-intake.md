@@ -2,7 +2,7 @@
 
 From a running engine to packages that arrive on their own. Background: [Editorial Intake](../architecture/editorial-intake.md), [Intake Reachable from Outside](../decisions/mvp-public-intake.md). These steps have not been run on a deployed host yet; the parts were tested separately, as [the roadmap](../implementation-roadmap.md#milestone-9-hands-off-production) records.
 
-Needs: [owner access](owner-access.md) configured, the control plane up (`make up`), the FFmpeg worker (`make up-media`), and for rendered packages the render worker (`make up-render`, [resource needs](../../workers/render/README.md#resources)).
+Needs: [owner access](owner-access.md) configured, the production control plane up (`make up-production SECRETS_DIR=/etc/video-engines/secrets SECRETS_MODE=`), the FFmpeg worker (`make up-production-media SECRETS_DIR=/etc/video-engines/secrets SECRETS_MODE=`), and for render-bundle packages the render worker (`make up-production-render SECRETS_DIR=/etc/video-engines/secrets SECRETS_MODE=`, [resource needs](../../workers/render/README.md#resources)). The production overlay must be configured with a dedicated artifact disk before this step.
 
 ## 1. Publish the production workflow
 
@@ -14,7 +14,7 @@ Intake starts one workflow for every package. Pick the definition that matches w
 | [`production-render`](../../config/workflows/production-render.json) | a render bundle with role `render-bundle` | render, quality check |
 
 ```bash
-make publish-workflow WORKFLOW=production-master
+make publish-workflow-production WORKFLOW=production-master SECRETS_DIR=/etc/video-engines/secrets SECRETS_MODE=
 ```
 
 It publishes the file as the active version of the key `production`, owned by `VE_OWNER_SUBJECT`. Switching to the other definition later publishes a new version; running productions keep theirs.
@@ -25,19 +25,22 @@ In the dashboard settings choose `production` as the intake workflow, or set `VE
 
 ## 3. Issue the submitter token
 
-`make submitter` writes `ve_submitter_token` to the secrets directory. To rotate or revoke it, see [Editorial Intake](../architecture/editorial-intake.md#authentication).
+`make submitter-production SECRETS_DIR=/etc/video-engines/secrets SECRETS_MODE=` writes `ve_submitter_token` to the production secrets directory. To rotate or revoke it, see [Editorial Intake](../architecture/editorial-intake.md#authentication).
 
 ## 4. Prove it with a sample package
 
-With the `production-master` workflow, send one short video from a checkout of `video-editorial`, as its [sending guide](https://github.com/udienz/video-editorial/blob/main/docs/workflows/kirim-intake.md) describes:
+With the `production-master` workflow, send one short video from a checkout of `video-editorial`, as its [sending guide](https://github.com/udienz/video-editorial/blob/main/docs/workflows/kirim-intake.md) describes. Replace `PH-DEMO-001` with an existing handoff ID and `sample.mp4` with the master file. Transfer the submitter token and ingress CA certificate to the editorial runtime through a secure channel; do not commit either file:
 
 ```bash
-python3 scripts/submit_handoff.py --url https://HOST:8443/api --ca-file video-engines-root.crt \
-  --token-file ve_submitter_token --package package.json --decision decision.json \
-  --asset AST-DEMO-MASTER=sample.mp4
+cd /path/to/video-editorial
+python3 scripts/send_handoff.py PH-DEMO-001 --master sample.mp4 \
+  --url https://HOST:8443/api \
+  --ca-file /etc/video-editorial/video-engines-root.crt \
+  --token-file /etc/video-editorial/ve_submitter_token \
+  --root .
 ```
 
-Expect 201, then a production that reaches `SUCCEEDED` and appears under reviews with a passing check. Record the result in [the roadmap](../implementation-roadmap.md#milestone-9-hands-off-production). Then publish `production-render` and send a real handoff with `scripts/send_handoff.py`.
+Expect 201, then a production that reaches `SUCCEEDED` and appears under reviews with a passing check. Record the result in [the roadmap](../implementation-roadmap.md#milestone-9-hands-off-production). The current editorial scheduler sends a master MP4 through `send_handoff.py --master`, so `production-master` is the workflow to publish for the MVP. Publish `production-render` only for a package that contains role `render-bundle`; that path requires the render worker (`make up-production-render SECRETS_MODE=`) and a separately tested editorial handoff.
 
 ## 5. Let the cloud scheduler reach intake
 

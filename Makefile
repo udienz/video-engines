@@ -7,6 +7,9 @@ SMOKE_TIMEOUT ?= 90
 # Where `make restic-password` writes the file the backup scripts read (RESTIC_PASSWORD_FILE).
 RESTIC_PASSWORD_DIR ?= $(VE_DEV_SECRETS_DIR)
 SECRETS_DIR ?= secrets
+NODE_NAMES ?= dev-node
+VE_PRODUCTION_NODE_NAME ?= $(shell sed -n 's/^VE_PRODUCTION_NODE_NAME=//p' .env 2>/dev/null | tail -n 1)
+VE_HOST_ARTIFACTS_DIR ?= $(shell sed -n 's/^VE_HOST_ARTIFACTS_DIR=//p' .env 2>/dev/null | tail -n 1)
 # --dev makes the files readable without root. For a real host: sudo make secrets SECRETS_MODE=
 SECRETS_MODE ?= --dev
 export VE_DEV_SECRETS_DIR := $(abspath $(SECRETS_DIR))
@@ -14,9 +17,10 @@ export VE_DEV_SECRETS_DIR := $(abspath $(SECRETS_DIR))
 TELEGRAM = $(if $(wildcard $(VE_DEV_SECRETS_DIR)/ve_notify_telegram_bot_token),-f infrastructure/compose/compose.telegram.yaml)
 OIDC = $(if $(wildcard $(VE_DEV_SECRETS_DIR)/oidc_client_secret),-f infrastructure/compose/compose.oidc.yaml)
 COMPOSE = docker compose --env-file .env -f infrastructure/compose/compose.dev.yaml $(TELEGRAM) $(OIDC)
+COMPOSE_PROD = docker compose --env-file .env -f infrastructure/compose/compose.dev.yaml -f infrastructure/compose/compose.production.yaml $(TELEGRAM) $(OIDC)
 
 .DEFAULT_GOAL := help
-.PHONY: help setup lint format typecheck test test-integration test-integration-ci docs-check test-local-render check dashboard-setup dashboard-generate-api dashboard-lint dashboard-typecheck dashboard-test dashboard-build dashboard-check db-upgrade db-check db-current db-revision env compose-config secrets up up-media up-render publish-workflow submitter restic-password smoke probe probe-igpu ingress-ca down logs ps
+.PHONY: help setup lint format typecheck test test-integration test-integration-ci docs-check test-local-render check dashboard-setup dashboard-generate-api dashboard-lint dashboard-typecheck dashboard-test dashboard-build dashboard-check db-upgrade db-check db-current db-revision env env-production compose-config compose-production-config secrets up up-media up-render up-production up-production-media up-production-render publish-workflow publish-workflow-production submitter submitter-production restic-password restic-password-production storage-init-production smoke smoke-production probe probe-production probe-igpu ingress-ca ingress-ca-production down down-production logs logs-production ps ps-production
 
 help: ## List commands
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-18s %s\n", $$1, $$2}'
@@ -87,14 +91,22 @@ db-revision: ## Autogenerate a migration: make db-revision MSG="add x"
 	@test -n "$(MSG)" || (echo 'usage: make db-revision MSG="describe the change"' && exit 2)
 	$(UV) run --locked python -m ve_persistence.migrate revision -m "$(MSG)"
 
-env: ## Create .env from config/.env.example if missing
+env: ## Create development .env from config/.env.example if missing
 	@test -f .env || (cp config/.env.example .env && echo "Created .env from config/.env.example")
 
-secrets: ## Generate the internal secret files (idempotent; never overwrites)
-	python3 scripts/make_secrets.py --dir $(SECRETS_DIR) $(SECRETS_MODE) $(SECRETS_ARGS)
+env-production: ## Create production .env from config/.env.production.example if missing
+	@test -f .env || (cp config/.env.production.example .env && echo "Created .env from config/.env.production.example")
 
-compose-config: env secrets ## Validate the Compose file
+secrets: ## Generate the internal secret files (idempotent; never overwrites)
+	python3 scripts/make_secrets.py --dir $(SECRETS_DIR) --nodes $(NODE_NAMES) $(SECRETS_MODE) $(SECRETS_ARGS)
+
+compose-config: env ## Validate both development and production Compose configurations
+	$(MAKE) secrets NODE_NAMES=dev-node,$(VE_PRODUCTION_NODE_NAME)
 	$(COMPOSE) config --quiet
+	$(COMPOSE_PROD) config --quiet
+
+compose-production-config: env-production ## Validate the production Compose configuration (requires production secret files)
+	$(COMPOSE_PROD) config --quiet
 
 up-media: env secrets ## Also build and start the FFmpeg worker (after make up)
 	$(COMPOSE) --profile media up --detach --build --wait worker-media
@@ -105,31 +117,77 @@ RENDER_CPUS ?= $(shell python3 -c "import os; print(round(os.cpu_count() * 0.9, 
 up-render: env secrets ## Also build and start the render worker (after make up; the image is about 1.7 GB, 7.7 GB with F5)
 	VE_RENDER_CPUS=$${VE_RENDER_CPUS:-$(RENDER_CPUS)} $(COMPOSE) --profile render up --detach --build --wait worker-render worker-tts
 
+up-production: env-production ## Build and start the production control plane (requires strict secrets and mounted artifact disk)
+	@test -z "$(SECRETS_MODE)" || (echo "Production requires SECRETS_MODE= (strict permissions); generate secrets separately with sudo make secrets" && exit 2)
+	$(COMPOSE_PROD) config --quiet
+	$(COMPOSE_PROD) up --detach --build --wait
+
+up-production-media: env-production ## Build and start the production FFmpeg worker
+	@test -z "$(SECRETS_MODE)" || (echo "Production requires SECRETS_MODE=" && exit 2)
+	$(COMPOSE_PROD) config --quiet
+	$(COMPOSE_PROD) --profile media up --detach --build --wait worker-media
+
+up-production-render: env-production ## Build and start the production Remotion render worker (no TTS worker yet, see runbook)
+	@test -z "$(SECRETS_MODE)" || (echo "Production requires SECRETS_MODE=" && exit 2)
+	$(COMPOSE_PROD) config --quiet
+	$(COMPOSE_PROD) --profile render up --detach --build --wait worker-render
+
+storage-init-production: env-production ## Initialize the dedicated artifact disk once (run only after verifying the mount)
+	@test -z "$(SECRETS_MODE)" || (echo "Production requires SECRETS_MODE=" && exit 2)
+	@test -n "$(VE_HOST_ARTIFACTS_DIR)" || (echo "VE_HOST_ARTIFACTS_DIR is required" && exit 2)
+	@test -d "$(VE_HOST_ARTIFACTS_DIR)/staging" -a -d "$(VE_HOST_ARTIFACTS_DIR)/objects" || (echo "Create and mount VE_HOST_ARTIFACTS_DIR/{staging,objects} before initialization" && exit 2)
+	$(COMPOSE_PROD) run --rm --build --no-deps --entrypoint python storage-init -m ve_artifacts init
+
 WORKFLOW ?= production-render
-publish-workflow: ## Publish config/workflows/$(WORKFLOW).json as workflow "production" (owner access configured)
+publish-workflow: ## Publish config/workflows/$(WORKFLOW).json as workflow "production" (dev topology)
 	$(COMPOSE) exec -T api python -m ve_api.workflows publish --key production --file - \
 		< config/workflows/$(WORKFLOW).json
 
-submitter: ## Write the intake service token for video-editorial to the secrets directory (after make up)
+publish-workflow-production: ## Publish config/workflows/$(WORKFLOW).json to the production control plane
+	$(COMPOSE_PROD) exec -T api python -m ve_api.workflows publish --key production --file - \
+		< config/workflows/$(WORKFLOW).json
+
+submitter: ## Write the intake service token for video-editorial to the secrets directory (dev topology)
 	$(COMPOSE) run --rm --no-deps --user 0:0 -v "$(VE_DEV_SECRETS_DIR):/out" api \
 		python -m ve_api.submitters enroll --name video-editorial \
 		--token-file /out/ve_submitter_token --owner-uid $$(id -u)
 
-restic-password: ## Write the restic password entered in the dashboard to the file the backup scripts read (after make up)
+submitter-production: ## Write the intake service token for video-editorial to production secrets
+	$(COMPOSE_PROD) run --rm --no-deps --user 0:0 -v "$(VE_DEV_SECRETS_DIR):/out" api \
+		python -m ve_api.submitters enroll --name video-editorial \
+		--token-file /out/ve_submitter_token --owner-uid $$(id -u)
+
+restic-password: ## Write the restic password entered in the dashboard to the file the backup scripts read (dev topology)
 	$(COMPOSE) run --rm --no-deps --user 0:0 -v "$(RESTIC_PASSWORD_DIR):/out" api \
+		python -m ve_orchestrator.credential_tool export backup.restic_password \
+		--file /out/restic-password --owner-uid $$(id -u)
+
+restic-password-production: ## Export the production Restic password to the production secrets directory
+	$(COMPOSE_PROD) run --rm --no-deps --user 0:0 -v "$(RESTIC_PASSWORD_DIR):/out" api \
 		python -m ve_orchestrator.credential_tool export backup.restic_password \
 		--file /out/restic-password --owner-uid $$(id -u)
 
 smoke: ## Run one echo task through the running dev topology (make up first)
 	$(COMPOSE) exec -T orchestrator python -m ve_orchestrator.smoke --timeout $(SMOKE_TIMEOUT)
 
+smoke-production: env-production ## Run an echo smoke task using a temporary dev-only worker on the production node
+	@test -z "$(SECRETS_MODE)" || (echo "Production requires SECRETS_MODE=" && exit 2)
+	@set -e; $(COMPOSE_PROD) --profile dev-only up --detach --build --wait worker-dev; status=0; $(COMPOSE_PROD) exec -T orchestrator python -m ve_orchestrator.smoke --timeout $(SMOKE_TIMEOUT) || status=$?; $(COMPOSE_PROD) --profile dev-only stop worker-dev || true; exit $status
+
 probe: env secrets ## Prove what a media worker can do on this host (CPU path; no device)
 	$(COMPOSE) --profile media run --rm media-probe
+
+probe-production: env-production ## Prove the production media worker capability on this host
+	@test -z "$(SECRETS_MODE)" || (echo "Production requires SECRETS_MODE=" && exit 2)
+	$(COMPOSE_PROD) --profile media run --rm media-probe
 
 probe-igpu: env secrets ## Same, with one render node passed in (set VE_RENDER_GID)
 	$(COMPOSE) -f infrastructure/compose/compose.igpu.yaml --profile media run --rm media-probe
 
 ingress-ca: ## Export the ingress root certificate and print how to trust it on each device
+	python3 scripts/export_ingress_ca.py --out $(SECRETS_DIR)/video-engines-root.crt
+
+ingress-ca-production: ## Export the production ingress root certificate
 	python3 scripts/export_ingress_ca.py --out $(SECRETS_DIR)/video-engines-root.crt
 
 up: env secrets ## Build and start the dev topology, wait until healthy
@@ -138,8 +196,17 @@ up: env secrets ## Build and start the dev topology, wait until healthy
 down: ## Stop the dev topology (keeps the database volume)
 	$(COMPOSE) --profile media --profile render down
 
+down-production: ## Stop all production profiles (keeps named data volumes)
+	$(COMPOSE_PROD) --profile dev-only --profile media --profile render --profile remote down
+
 logs: ## Follow service logs
 	$(COMPOSE) logs --follow
 
+logs-production: ## Follow production service logs
+	$(COMPOSE_PROD) logs --follow
+
 ps: ## Show service status
 	$(COMPOSE) ps
+
+ps-production: ## Show production service status
+	$(COMPOSE_PROD) ps
