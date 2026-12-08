@@ -16,7 +16,7 @@ OIDC = $(if $(wildcard $(VE_DEV_SECRETS_DIR)/oidc_client_secret),-f infrastructu
 COMPOSE = docker compose --env-file .env -f infrastructure/compose/compose.dev.yaml $(TELEGRAM) $(OIDC)
 
 .DEFAULT_GOAL := help
-.PHONY: help setup lint format typecheck test test-integration test-integration-ci docs-check check dashboard-setup dashboard-generate-api dashboard-lint dashboard-typecheck dashboard-test dashboard-build dashboard-check db-upgrade db-check db-current db-revision env compose-config secrets up up-media up-render publish-workflow submitter restic-password smoke probe probe-igpu ingress-ca down logs ps
+.PHONY: help setup lint format typecheck test test-integration test-integration-ci docs-check test-local-render check dashboard-setup dashboard-generate-api dashboard-lint dashboard-typecheck dashboard-test dashboard-build dashboard-check db-upgrade db-check db-current db-revision env compose-config secrets up up-media up-render publish-workflow submitter restic-password smoke probe probe-igpu ingress-ca down logs ps
 
 help: ## List commands
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-18s %s\n", $$1, $$2}'
@@ -43,6 +43,10 @@ test-integration: ## All integration tests, FFmpeg ones included: run before a p
 
 test-integration-ci: ## The integration tests CI runs: no FFmpeg (needs VE_TEST_* variables)
 	$(UV) run --locked pytest -m "integration and not ffmpeg"
+
+test-local-render: ## Node tests of the local render tools (frame-state, 3D templates)
+	npm ci --no-audit --no-fund --prefix workers/render/local/remotion
+	node --test workers/render/local/shared/frame-state.test.mjs workers/render/local/remotion/src/three/three.test.mjs
 
 docs-check: ## Broken links, missing anchors, orphan documents, links into docs/archive
 	$(UV) run --locked python scripts/check_docs.py

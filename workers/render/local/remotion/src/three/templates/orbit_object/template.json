@@ -1,0 +1,15 @@
+{
+  "id": "orbit_object", "version": 1,
+  "title": "One object turning in view, camera orbiting",
+  "keywords": ["objek", "bentuk", "putar", "orbit", "object", "shape", "rotate", "model"],
+  "kinds": ["animation_scientific", "animation_explanatory"],
+  "min_ms": 2000, "max_ms": 20000,
+  "cost_class": "low", "concurrency": 2, "deterministic": true,
+  "params": {
+    "shape": { "type": "string", "enum": ["torus_knot", "icosahedron", "box", "sphere"], "default": "torus_knot" },
+    "color": { "type": "string", "enum": ["teal", "amber", "violet", "slate"], "default": "teal" },
+    "turns": { "type": "number", "min": 0, "max": 4, "default": 1 },
+    "background": { "type": "string", "enum": ["night", "dusk", "paper"], "default": "night" }
+  },
+  "camera": { "move": "orbit", "from": { "angle": -0.5, "dist": 12, "height": 1.8 }, "to": { "angle": 0.5, "dist": 10.5, "height": 1.0 }, "ease": "smooth" }
+}

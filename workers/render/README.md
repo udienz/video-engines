@@ -47,6 +47,10 @@ Licences to keep in mind:
 - We checked the voice licence on 2026-11-28. The voice's model card gives its dataset licence only as "See URL", so check it again before relying on it beyond our own videos.
 - Remotion has its own licence terms for companies; read them before using it beyond our own use.
 
+## Local render tools
+
+[`local/`](local/README.md) holds the renderers that read a `plan.json` from the editorial skill (Remotion with 3D scene templates, HyperFrames, and a Docker runner). They are separate from the `media.render` worker above.
+
 ## Resources
 
 Not measured on a target host yet. What we know:

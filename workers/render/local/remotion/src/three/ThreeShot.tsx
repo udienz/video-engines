@@ -1,0 +1,37 @@
+import React from "react";
+import { ThreeCanvas } from "@remotion/three";
+import { cancelRender } from "remotion";
+import { poseAt } from "./common/camera";
+import { BACKGROUNDS } from "./common/look";
+import { resolveParams } from "./common/params";
+import { Stage } from "./common/Stage";
+import { MANIFESTS } from "./registry";
+import { ExplodedAssembly } from "./templates/exploded_assembly";
+import { OrbitObject } from "./templates/orbit_object";
+
+type Shot = { template: string; params?: Record<string, unknown>; camera?: any; seed?: number; progress: number };
+
+/** The 3D picture of one plan shot. Only the shot (a pure function of the frame) decides what is drawn. */
+export const ThreeShot: React.FC<{ shot: Shot; width: number; height: number }> = ({ shot, width, height }) => {
+  const manifest = MANIFESTS[shot.template];
+  if (!manifest) {
+    cancelRender(new Error(`template_missing: ${shot.template} is not in this adapter (has: ${Object.keys(MANIFESTS).join(", ")})`));
+    return null;
+  }
+  let params: Record<string, any>;
+  try {
+    params = resolveParams(manifest, shot.params);
+  } catch (error) {
+    cancelRender(error as Error);
+    return null;
+  }
+  const pose = poseAt(shot.camera, manifest.camera, shot.progress);
+  const background = BACKGROUNDS[params.background] ?? BACKGROUNDS.night;
+  return (
+    <ThreeCanvas width={Math.round(width)} height={Math.round(height)} dpr={[0.5, 1]} gl={{ antialias: true }} camera={{ position: pose.pos, fov: pose.fov }}>
+      <Stage template={shot.template} pose={pose} background={background} />
+      {manifest.id === "orbit_object" && <OrbitObject params={params as any} progress={shot.progress} />}
+      {manifest.id === "exploded_assembly" && <ExplodedAssembly params={params as any} progress={shot.progress} seed={shot.seed ?? 0} />}
+    </ThreeCanvas>
+  );
+};
