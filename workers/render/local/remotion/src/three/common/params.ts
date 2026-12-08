@@ -3,7 +3,7 @@ export type ParamSpec =
   | { type: "string"; enum: string[]; default: string };
 export type Manifest = {
   id: string; version: number; title: string; keywords: string[]; kinds: string[];
-  min_ms: number; max_ms: number; cost_class: string; concurrency: number; deterministic: boolean;
+  min_ms: number; max_ms: number; priority?: number; cost_class: string; concurrency: number; deterministic: boolean;
   params: Record<string, ParamSpec>;
   camera: { move: "orbit" | "dolly" | "fly" | "static"; from?: Record<string, any>; to?: Record<string, any>; ease?: "linear" | "smooth" };
 };
