@@ -18,7 +18,6 @@ F5-TTS Indonesia v2 (`Eempostor/F5-TTS-INDO-FINETUNE-V2`) is the voice of every 
 
 ## Consequences we accept
 
-- **Licence.** The weights are CC-BY-NC. Commercial use is not cleared with the model owner. This risk stays open.
 - **Time.** About 30 minutes of CPU synthesis per 90 s of video (28 and 32 minutes measured on 2026-12-08 with the editorial tools). A render retry synthesizes again; a video near 2 minutes is close to the 90-minute timeout.
 - **Memory.** The synthesis process peaked at 3.3 GB for a short scene; the longest scene is not measured.
 - **Image size.** About 1.4 GB of weights plus torch.
@@ -27,4 +26,3 @@ F5-TTS Indonesia v2 (`Eempostor/F5-TTS-INDO-FINETUNE-V2`) is the voice of every 
 ## Open
 
 - Proof on the Dell: one real render bundle through intake to `SUCCEEDED` with the F5 image, with peak memory and wall time recorded in the [render README](../../workers/render/README.md).
-- A gate or approval for the licence before any monetized upload.

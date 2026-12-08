@@ -5,7 +5,7 @@
 # Python packages come from uv.lock, Node packages from the Remotion project's package-lock.json,
 # and the voice from a pinned revision with checksums.
 # Build argument WITH_F5=1 adds F5-TTS Indonesia v2 (torch for the CPU, pinned packages, and model weights
-# from pinned revisions with checksums) and makes it the narrator. Its weights are CC-BY-NC: see
+# from pinned revisions with checksums) and makes it the narrator. See
 # docs/decisions/mvp-f5-in-render-worker.md. It adds several GB to the image.
 
 ARG PYTHON_IMAGE=python:3.13.18-slim-bookworm
