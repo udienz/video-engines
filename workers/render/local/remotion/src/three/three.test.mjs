@@ -4,6 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
+import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { resolveParams } from "./common/params.ts";
 import { poseAt } from "./common/camera.ts";
@@ -62,5 +63,15 @@ test("templates never read a clock, a random source, or the live render loop", (
   for (const file of walk(here).filter((f) => /\.(ts|tsx)$/.test(f))) {
     const code = readFileSync(file, "utf8").replace(/\/\/.*$/gm, "").replace(/\/\*[\s\S]*?\*\//g, "");
     assert.ok(!banned.test(code), `${path.relative(here, file)} uses a banned call`);
+  }
+});
+
+test("manifests match SHA256SUMS (canonical copy lives in video-editorial templates/scene-3d)", () => {
+  const sums = readFileSync(path.join(templatesDir, "SHA256SUMS"), "utf8").trim().split("\n");
+  assert.equal(sums.length, manifests.length);
+  for (const line of sums) {
+    const [hash, file] = line.split(/\s+/);
+    const actual = createHash("sha256").update(readFileSync(path.join(templatesDir, file))).digest("hex");
+    assert.equal(actual, hash, file);
   }
 });
