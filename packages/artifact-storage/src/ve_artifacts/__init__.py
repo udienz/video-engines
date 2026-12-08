@@ -1,6 +1,7 @@
 """Provider-neutral artifact storage (decision: docs/decisions/mvp-storage-model.md)."""
 
 from ve_artifacts.filesystem import FilesystemStore
+from ve_artifacts.s3 import S3Config, S3Store
 from ve_artifacts.store import (
     DEFAULT_PROVIDER,
     ArtifactStore,
@@ -22,6 +23,8 @@ __all__ = [
     "FilesystemStore",
     "IntegrityError",
     "Measured",
+    "S3Config",
+    "S3Store",
     "StagedMissingError",
     "StagedUpload",
     "StorageError",

@@ -27,9 +27,26 @@ python -m ve_artifacts check --root /var/lib/video-engines/artifacts
 
 A missing marker means the mount is absent. Every read and write then fails with `storage.unavailable` instead of filling the local directory left behind. The development Compose file runs `init` on every start because its volumes are the store; do not copy that to a real share.
 
-## Deployment and migration direction (proposal, 2026-12-06)
+## S3 backend (2026-12-08)
 
-The current implementation is the filesystem adapter only; no S3/RustFS adapter is present. The initial MVP can use a dedicated local disk mounted at a stable path through `VE_STORAGE_DIR`; no S3 service is required. Keep scratch on local SSD and fail closed if the durable mount is absent. The proposed next step is RustFS on a dedicated data disk, with an S3-compatible adapter behind `ArtifactStore`, so the host can move without changing artifact IDs or task/editorial contracts. See [MVP RustFS Storage Migration](../decisions/mvp-storage-evolution-and-retention.md). This is a proposal, not an accepted storage decision or implemented RustFS integration.
+`VE_STORAGE_BACKEND=s3` selects the S3 adapter (`ve_artifacts.s3.S3Store`, standard library only) instead of a directory. It talks to any S3-compatible server with Signature Version 4 and path-style addressing; the first target is RustFS on the Dell's dedicated disk. One bucket holds the same two areas as prefixes (`staging/<attempt_id>/<slot>`, `objects/<artifact_id>`), each with a `.ve-store` marker object, so a bucket that was recreated empty is reported as `storage.unavailable` like a missing mount.
+
+How it differs from the filesystem adapter:
+
+- **Verified bytes are published.** `promote` reads the staged object into a local spool file while hashing it, compares size and SHA-256, and uploads the spooled bytes. Nothing is copied server-side, so a worker cannot swap the staged object between the check and the publish.
+- **Uploads spool locally first** (`VE_STORAGE_S3_SPOOL_DIR`, default the system temporary directory) and go out in one PUT on commit. One PUT is limited to 5 GiB; a larger object is refused with `artifact.too_large` until multipart upload exists.
+- **`readable_path` downloads into a cache** (`VE_STORAGE_S3_CACHE_DIR`, default `<spool>/ve-s3-cache`) and reuses a file of the right size, because promoted objects never change. `remove_stale_temporaries` also removes old spool and cache files.
+- **No file mode or link checks apply**; the object store has neither.
+- **Workers that mount no store** keep using the Gateway (`VE_TRANSPORT=gateway`); the Gateway holds the S3 credentials, workers do not.
+
+Prepare the bucket once, with the settings below in the environment:
+
+```bash
+python -m ve_artifacts init     # creates the bucket if it is missing and writes both markers
+python -m ve_artifacts check
+```
+
+Not covered yet: the scripts in `infrastructure/backup/` read `VE_STORAGE_DIR` and so do not back up an S3 store; the bucket needs its own backup (for example a bucket-level copy to another disk or Google Drive). Restore and retention are unchanged in intent but untested on S3.
 
 ## How a worker output is promoted
 
@@ -90,7 +107,14 @@ API and Worker Gateway:
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `VE_STORAGE_DIR` | `/var/lib/video-engines/artifacts` | The store |
+| `VE_STORAGE_BACKEND` | `filesystem` | `filesystem` or `s3` |
+| `VE_STORAGE_DIR` | `/var/lib/video-engines/artifacts` | The store, for the filesystem backend |
+| `VE_STORAGE_S3_ENDPOINT` | none | S3 backend: `http(s)://host:port`, required |
+| `VE_STORAGE_S3_ACCESS_KEY`, `VE_STORAGE_S3_SECRET_KEY` | none | S3 backend: credentials, required; read from `VE_SECRETS_DIR` files `ve_storage_s3_access_key` and `ve_storage_s3_secret_key` or the environment |
+| `VE_STORAGE_S3_BUCKET` | `video-engines-artifacts` | S3 backend: bucket |
+| `VE_STORAGE_S3_REGION` | `us-east-1` | S3 backend: signing region |
+| `VE_STORAGE_S3_TIMEOUT_SECONDS` | 30 | S3 backend: per-request timeout |
+| `VE_STORAGE_S3_SPOOL_DIR`, `VE_STORAGE_S3_CACHE_DIR` | system temporary directory | S3 backend: local scratch for uploads and for `readable_path` |
 | `VE_STORAGE_PROVIDER` | `primary` | Logical store name recorded with each artifact |
 | `VE_STORAGE_MAX_ARTIFACT_BYTES` | 50 GiB | Largest output or upload |
 | `VE_STORAGE_MAINTENANCE_INTERVAL_SECONDS` | 60 | Time between recovery passes |
