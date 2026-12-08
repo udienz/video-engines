@@ -21,10 +21,10 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID
 
-from pydantic import Field
+from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import SettingsConfigDict
 from sqlalchemy import Connection, Engine, insert, select, text, update
 
@@ -34,6 +34,8 @@ from ve_artifacts import (
     FilesystemStore,
     IntegrityError,
     Measured,
+    S3Config,
+    S3Store,
     StagedMissingError,
     StorageError,
     StorageUnavailableError,
@@ -63,7 +65,18 @@ class StorageSettings(CommonSettings):
 
     model_config = SettingsConfigDict(env_prefix="VE_STORAGE_", extra="ignore", frozen=True)
 
+    backend: Literal["filesystem", "s3"] = "filesystem"
     dir: Path = Path("/var/lib/video-engines/artifacts")
+    # The S3 backend (any S3-compatible server). The keys come from VE_SECRETS_DIR files
+    # (ve_storage_s3_access_key, ve_storage_s3_secret_key) or the environment.
+    s3_endpoint: str | None = None
+    s3_bucket: str = "video-engines-artifacts"
+    s3_region: str = "us-east-1"
+    s3_access_key: SecretStr | None = None
+    s3_secret_key: SecretStr | None = None
+    s3_timeout_seconds: float = Field(default=30, gt=0)
+    s3_spool_dir: Path | None = None
+    s3_cache_dir: Path | None = None
     provider: str = Field(default=DEFAULT_PROVIDER, min_length=1, max_length=64)
     max_artifact_bytes: int = Field(default=50 * 1024**3, gt=0)
     maintenance_interval_seconds: float = Field(default=60, gt=0)
@@ -72,7 +85,32 @@ class StorageSettings(CommonSettings):
     pending_grace_seconds: float = Field(default=3600, ge=0)
     temporary_max_age_seconds: float = Field(default=3600, ge=0)
 
-    def store(self) -> FilesystemStore:
+    @model_validator(mode="after")
+    def _s3_needs_its_settings(self) -> StorageSettings:
+        if self.backend == "s3" and not (
+            self.s3_endpoint and self.s3_access_key and self.s3_secret_key
+        ):
+            raise ValueError(
+                "VE_STORAGE_BACKEND=s3 needs VE_STORAGE_S3_ENDPOINT, VE_STORAGE_S3_ACCESS_KEY, "
+                "and VE_STORAGE_S3_SECRET_KEY"
+            )
+        return self
+
+    def store(self) -> FilesystemStore | S3Store:
+        if self.backend == "s3":
+            assert self.s3_endpoint and self.s3_access_key and self.s3_secret_key  # noqa: S101
+            return S3Store(
+                S3Config(
+                    endpoint=self.s3_endpoint,
+                    bucket=self.s3_bucket,
+                    access_key=self.s3_access_key.get_secret_value(),
+                    secret_key=self.s3_secret_key.get_secret_value(),
+                    region=self.s3_region,
+                    timeout_seconds=self.s3_timeout_seconds,
+                    spool_dir=self.s3_spool_dir,
+                    cache_dir=self.s3_cache_dir,
+                )
+            )
         return FilesystemStore(self.dir)
 
 

@@ -1,6 +1,6 @@
 # Storage Evolution, Object Storage, and Retention
 
-- Status: default, not confirmed by the owner yet. It merges the proposal of PR #207 (`mvp-rustfs-storage-migration.md`): a dedicated disk now, RustFS later, which that PR records as the owner's stated preference. No NAS is present or selected (issues [#89](https://github.com/udienz/video-engines/issues/89), [#42](https://github.com/udienz/video-engines/issues/42))
+- Status: default, not confirmed by the owner yet, except point 2: on 2026-12-08 we decided to use an S3-compatible store (RustFS on the Dell's dedicated disk) and the adapter was built (see [Artifact Storage](../architecture/artifact-storage.md#s3-backend-2026-12-08)). It merges the proposal of PR #207 (`mvp-rustfs-storage-migration.md`): a dedicated disk now, RustFS later, which that PR records as the owner's stated preference. No NAS is present or selected (issues [#89](https://github.com/udienz/video-engines/issues/89), [#42](https://github.com/udienz/video-engines/issues/42))
 - Date: 2026-12-06
 - Scope: how the artifact store can move to a new server or to object storage without changing contracts, what survives a disk or host loss, and what may be deleted and when
 
