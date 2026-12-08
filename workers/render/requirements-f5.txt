@@ -27,7 +27,7 @@ einx==0.4.3
 ema-pytorch==0.8.3
 encodec==0.1.1
 f5-tts==1.2.0
-filelock==3.32.7
+filelock==4.3.0
 fonttools==4.69.1
 frozendict==2.5.1
 fsspec==2026.9.0
@@ -102,7 +102,7 @@ sympy==1.14.0
 threadpoolctl==3.8.0
 tokenizers==0.23.3
 tomli==2.5.0
-torch==2.8.0+cpu
+torch==2.13.0
 torch-einops-utils==0.2.10
 torchaudio==2.8.0+cpu
 torchdiffeq==0.2.5
