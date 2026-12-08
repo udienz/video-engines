@@ -1,6 +1,6 @@
 # Publishing Adapters
 
-- Status: The YouTube adapter is built and has run against YouTube: the development database (read on 2026-12-08) holds three `PUBLISHED` uploads to the `youtube-science` destination (2026-12-02, 2026-12-07, 2026-12-08), each approved by the owner's account. The first two are private on YouTube; the latest is public (its watch page opened without a login). Resumable continuation, Shorts metadata, and the thumbnail path are not shown by that evidence. Instagram and TikTok are a design only.
+- Status: The YouTube adapter is built and has run against YouTube: the development database (read on 2026-12-08) holds three `PUBLISHED` uploads to the `youtube-science` destination (2026-12-02, 2026-12-07, 2026-12-08), each approved by the owner's account: `PH-UJI-001` 1.0 (2026-12-02) and `PH-LIGHT-001-001` 1.2 (2026-12-07) are private on YouTube, and `PH-FRACTAL-004-001` 1.5 (2026-12-08) is public (its watch page opened without a login). Matched through the intake record of each approval on 2026-12-08. Resumable continuation, Shorts metadata, and the thumbnail path are not shown by that evidence. Instagram and TikTok are a design only.
 - Decisions: [MVP Publishing Destinations](../decisions/mvp-publishing-destinations.md), [MVP Managed Configuration](../decisions/mvp-managed-configuration.md)
 - Code: [`ve_orchestrator.publishing`](../../services/orchestrator/src/ve_orchestrator/publishing.py), [`ve_api.oauth`](../../services/api/src/ve_api/oauth.py)
 
