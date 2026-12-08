@@ -3,7 +3,7 @@
   "title": "Leaves or seeds appear one by one around a stem, each turned by a fixed angle",
   "keywords": ["daun", "filotaksis", "phyllotaxis", "sudut", "spiral", "biji", "bunga matahari", "leaf", "seed", "sunflower", "angle"],
   "kinds": ["animation_scientific", "animation_explanatory"],
-  "min_ms": 3000, "max_ms": 30000,
+  "min_ms": 1500, "max_ms": 30000, "priority": 1,
   "cost_class": "low", "concurrency": 2, "deterministic": true,
   "params": {
     "angle_deg": { "type": "number", "min": 0, "max": 360, "default": 137.5 },
