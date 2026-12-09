@@ -1,9 +1,10 @@
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
-import { useCallback, useId, type FormEvent } from "react";
+import { useCallback, useId, type FormEvent, type MouseEvent } from "react";
+import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { api, unwrap, type Schemas } from "../../api/client";
-import { recent } from "../format";
+import { pageNumbers, recent } from "../format";
 import { useHashQuery, useResource } from "../hooks";
 import {
   EDITORIAL_STATUSES,
@@ -16,17 +17,21 @@ import {
   reasonLabel,
   sourceLabel,
 } from "../labels";
-import { Loaded, Pager, Panel, Table } from "../parts";
+import { Icon } from "../icons";
+import { Loaded } from "../parts";
 
 type Item = Schemas["ItemRow"];
 
-export function EditorialBadge({ status }: { status: string | null }) {
-  if (status === null) return <span className="badge plain">Belum dilaporkan Video Editorial</span>;
+/** `short` is for the list, where a long label would wrap inside its pill. */
+export function EditorialBadge({ status, short = false }: { status: string | null; short?: boolean }) {
+  if (status === null) {
+    return <span className="badge plain">{short ? "Belum dilaporkan" : "Belum dilaporkan Video Editorial"}</span>;
+  }
   return <span className={`badge ${editorialTone(status)}`}>{editorialLabel(status)}</span>;
 }
 
-export function EngineBadge({ engine }: { engine: Item["engine"] }) {
-  if (engine === null) return <span className="badge plain">Belum diterima engine</span>;
+export function EngineBadge({ engine, short = false }: { engine: Item["engine"]; short?: boolean }) {
+  if (engine === null) return <span className="badge plain">{short ? "Belum diterima" : "Belum diterima engine"}</span>;
   return (
     <>
       <span className={`badge ${engineTone(engine.status)}`}>{engineLabel(engine.status)}</span>
@@ -34,6 +39,69 @@ export function EngineBadge({ engine }: { engine: Item["engine"] }) {
     </>
   );
 }
+
+const SOURCE_ICONS: Record<string, string> = {
+  video_editorial: "clapper",
+  git_repository: "folder",
+  engine: "server",
+};
+
+/** Who first saw the package, with a glyph that is also written out beside it. */
+export function SourceBadge({ source }: { source: Item["first_seen_by"] }) {
+  return (
+    <span className="source">
+      <Icon name={SOURCE_ICONS[source] ?? "ring"} size={14} />
+      {sourceLabel(source)}
+    </span>
+  );
+}
+
+const PAGE_SIZE = 25;
+
+function PageNav({ page, pages, onChange }: { page: number; pages: number; onChange: (page: number) => void }) {
+  if (pages <= 1) return null;
+  return (
+    <nav className="pages" aria-label="Halaman">
+      <Button variant="outline" type="button" disabled={page <= 1} onClick={() => onChange(page - 1)}>
+        <Icon name="collapse" size={16} />
+        <span className="visually-hidden">Halaman sebelumnya</span>
+      </Button>
+      {pageNumbers(page, pages).map((n, i) =>
+        n === "gap" ? (
+          <span key={`gap-${i}`} aria-hidden="true">
+            …
+          </span>
+        ) : (
+          <Button
+            key={n}
+            variant={n === page ? "default" : "outline"}
+            type="button"
+            aria-current={n === page ? "page" : undefined}
+            aria-label={`Halaman ${n}`}
+            onClick={() => onChange(n)}
+          >
+            {n}
+          </Button>
+        ),
+      )}
+      <Button variant="outline" type="button" disabled={page >= pages} onClick={() => onChange(page + 1)}>
+        <Icon name="expand" size={16} />
+        <span className="visually-hidden">Halaman berikutnya</span>
+      </Button>
+    </nav>
+  );
+}
+
+const itemHref = (item: Item) =>
+  `#/inventaris/${encodeURIComponent(item.package_id)}/${encodeURIComponent(item.package_revision)}`;
+
+/** The whole row opens the item; the ID link stays the keyboard and screen-reader way in. */
+const openRow = (href: string) => (event: MouseEvent<HTMLElement>) => {
+  if ((event.target as HTMLElement).closest("a, button")) return;
+  window.location.hash = href;
+};
+
+const COLUMNS = ["ID paket", "Revisi", "Judul", "Sumber", "Status editorial", "Status engine", "Terbit", "Diperbarui"];
 
 const pick = <T extends string>(allowed: readonly T[], value: string | null) =>
   allowed.find((candidate) => candidate === value) ?? "";
@@ -44,7 +112,7 @@ export function Inventaris() {
   const engine = pick(["none", ...ENGINE_STATUSES], query.get("engine_status"));
   const producer = pick(SOURCE_KEYS, query.get("producer"));
   const q = query.get("q") ?? "";
-  const before = query.get("before") ?? undefined;
+  const page = Math.max(1, Number.parseInt(query.get("page") ?? "1", 10) || 1);
   const ids = [useId(), useId(), useId(), useId()];
   const filtered = Boolean(editorial || engine || producer || q);
 
@@ -59,110 +127,165 @@ export function Inventaris() {
                 engine_status: (engine || undefined) as never,
                 producer: (producer || undefined) as never,
                 q: q || undefined,
-                before,
+                page,
+                page_size: PAGE_SIZE,
               },
             },
           }),
         ),
-      [editorial, engine, producer, q, before],
+      [editorial, engine, producer, q, page],
     ),
   );
 
   const search = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const text = new FormData(event.currentTarget).get("q");
-    setQuery({ q: typeof text === "string" ? text.trim() : "", before: undefined });
+    setQuery({ q: typeof text === "string" ? text.trim() : "", page: undefined });
   };
 
   return (
-    <Panel
-      icon="inbox"
-      title="Inventaris paket"
-      note="Semua paket dari Video Editorial, repositori, dan engine. Hanya untuk dibaca."
-    >
-      <div className="filter">
-        <label htmlFor={ids[0]}>Status editorial</label>
-        <NativeSelect
-          id={ids[0]}
-          value={editorial}
-          onChange={(e) => setQuery({ editorial_status: e.target.value, before: undefined })}
-        >
-          <option value="">Semua</option>
-          <option value="none">Belum dilaporkan</option>
-          {EDITORIAL_STATUSES.map((value) => (
-            <option key={value} value={value}>
-              {editorialLabel(value)}
-            </option>
-          ))}
-        </NativeSelect>
-        <label htmlFor={ids[1]}>Status engine</label>
-        <NativeSelect
-          id={ids[1]}
-          value={engine}
-          onChange={(e) => setQuery({ engine_status: e.target.value, before: undefined })}
-        >
-          <option value="">Semua</option>
-          <option value="none">Belum diterima</option>
-          {ENGINE_STATUSES.map((value) => (
-            <option key={value} value={value}>
-              {engineLabel(value)}
-            </option>
-          ))}
-        </NativeSelect>
-        <label htmlFor={ids[2]}>Sumber</label>
-        <NativeSelect
-          id={ids[2]}
-          value={producer}
-          onChange={(e) => setQuery({ producer: e.target.value, before: undefined })}
-        >
-          <option value="">Semua</option>
-          {SOURCE_KEYS.map((value) => (
-            <option key={value} value={value}>
-              {sourceLabel(value)}
-            </option>
-          ))}
-        </NativeSelect>
+    <div className="panel inventory">
+      <div className="inventory-tools">
+        <div className="filter">
+          <label htmlFor={ids[0]}>Status editorial</label>
+          <NativeSelect
+            id={ids[0]}
+            value={editorial}
+            onChange={(e) => setQuery({ editorial_status: e.target.value, page: undefined })}
+          >
+            <option value="">Semua</option>
+            <option value="none">Belum dilaporkan</option>
+            {EDITORIAL_STATUSES.map((value) => (
+              <option key={value} value={value}>
+                {editorialLabel(value)}
+              </option>
+            ))}
+          </NativeSelect>
+          <label htmlFor={ids[1]}>Status engine</label>
+          <NativeSelect
+            id={ids[1]}
+            value={engine}
+            onChange={(e) => setQuery({ engine_status: e.target.value, page: undefined })}
+          >
+            <option value="">Semua</option>
+            <option value="none">Belum diterima</option>
+            {ENGINE_STATUSES.map((value) => (
+              <option key={value} value={value}>
+                {engineLabel(value)}
+              </option>
+            ))}
+          </NativeSelect>
+          <label htmlFor={ids[2]}>Sumber</label>
+          <NativeSelect
+            id={ids[2]}
+            value={producer}
+            onChange={(e) => setQuery({ producer: e.target.value, page: undefined })}
+          >
+            <option value="">Semua</option>
+            {SOURCE_KEYS.map((value) => (
+              <option key={value} value={value}>
+                {sourceLabel(value)}
+              </option>
+            ))}
+          </NativeSelect>
+        </div>
+        <form className="filter" role="search" onSubmit={search}>
+          <label className="visually-hidden" htmlFor={ids[3]}>
+            Cari ID atau judul
+          </label>
+          {/* Keyed by the address, so a back navigation shows the text that is being searched. */}
+          <Input
+            id={ids[3]}
+            key={q}
+            name="q"
+            type="search"
+            defaultValue={q}
+            maxLength={200}
+            placeholder="Cari ID atau judul..."
+          />
+          <Button type="submit" variant="outline">
+            Cari
+          </Button>
+        </form>
       </div>
-      <form className="filter" role="search" onSubmit={search}>
-        <label htmlFor={ids[3]}>Cari ID atau judul</label>
-        {/* Keyed by the address, so a back navigation shows the text that is being searched. */}
-        <Input id={ids[3]} key={q} name="q" type="search" defaultValue={q} maxLength={200} />
-        <Button type="submit" variant="outline">
-          Cari
-        </Button>
-      </form>
       <Loaded resource={list} what="inventaris">
-        {(page) => (
-          <>
-            <Table
-              caption="Daftar inventaris"
-              columns={["ID", "Revisi", "Status editorial", "Status engine", "Tanggal terbit", "Sumber"]}
-              empty={
-                filtered
-                  ? "Tidak ada paket yang cocok dengan filter ini."
-                  : "Belum ada paket. Paket muncul di sini setelah Video Editorial atau repositori mendaftarkannya, atau setelah engine menerima handoff."
-              }
-              rows={page.items.map((item) => ({
-                key: `${item.package_id}/${item.package_revision}`,
-                cells: [
-                  <a
-                    key="id"
-                    href={`#/inventaris/${encodeURIComponent(item.package_id)}/${encodeURIComponent(item.package_revision)}`}
-                  >
-                    {item.package_id}
-                  </a>,
-                  item.package_revision,
-                  <EditorialBadge key="editorial" status={item.editorial_status} />,
-                  <EngineBadge key="engine" engine={item.engine} />,
-                  item.published_at ? recent(item.published_at) : "Belum terbit",
-                  sourceLabel(item.first_seen_by),
-                ],
-              }))}
-            />
-            <Pager cursor={before} next={page.next} onChange={(cursor) => setQuery({ before: cursor })} />
-          </>
-        )}
+        {(result) => {
+          const pages = Math.max(1, Math.ceil(result.total / result.page_size));
+          const from = result.items.length === 0 ? 0 : (result.page - 1) * result.page_size + 1;
+          const to = from === 0 ? 0 : from + result.items.length - 1;
+          if (result.items.length === 0) {
+            return (
+              <>
+                <p className="empty">
+                  {result.total > 0
+                    ? "Halaman ini kosong. Daftarnya lebih pendek dari itu."
+                    : filtered
+                      ? "Tidak ada paket yang cocok dengan filter ini."
+                      : "Belum ada paket. Paket muncul di sini setelah Video Editorial atau repositori mendaftarkannya, atau setelah engine menerima handoff."}
+                </p>
+                {result.total > 0 && <PageNav page={result.page} pages={pages} onChange={(n) => setQuery({ page: String(n) })} />}
+              </>
+            );
+          }
+          return (
+            <>
+              <div className="scroll" role="region" aria-label="Daftar inventaris" tabIndex={0}>
+                <table className="w-full text-sm inventory-table">
+                  <caption className="visually-hidden">Daftar inventaris</caption>
+                  <TableHeader>
+                    <TableRow>
+                      {COLUMNS.map((column) => (
+                        <TableHead key={column} scope="col">
+                          {column}
+                        </TableHead>
+                      ))}
+                      <TableHead scope="col">
+                        <span className="visually-hidden">Buka detail</span>
+                      </TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {result.items.map((item) => (
+                      <TableRow
+                        key={`${item.package_id}/${item.package_revision}`}
+                        className="inventory-row"
+                        onClick={openRow(itemHref(item))}
+                      >
+                        <TableCell>
+                          <a href={itemHref(item)}>{item.package_id}</a>
+                        </TableCell>
+                        <TableCell>{item.package_revision}</TableCell>
+                        <TableCell>{item.title ?? <span className="muted">Belum ada judul</span>}</TableCell>
+                        <TableCell>
+                          <SourceBadge source={item.first_seen_by} />
+                        </TableCell>
+                        <TableCell>
+                          <EditorialBadge status={item.editorial_status} short />
+                        </TableCell>
+                        <TableCell>
+                          <EngineBadge engine={item.engine} short />
+                        </TableCell>
+                        <TableCell>{item.published_at ? recent(item.published_at) : "Belum terbit"}</TableCell>
+                        <TableCell>{recent(item.updated_at)}</TableCell>
+                        <TableCell className="row-open">
+                          <Icon name="expand" size={18} />
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </table>
+              </div>
+              <div className="pager-bar">
+                <p>
+                  Menampilkan {from}–{to} dari {result.total} item
+                  {result.total_capped && ". Filter status engine hanya memeriksa paket terbaru, jadi jumlahnya bisa lebih besar"}
+                </p>
+                <PageNav page={result.page} pages={pages} onChange={(n) => setQuery({ page: String(n) })} />
+              </div>
+            </>
+          );
+        }}
       </Loaded>
-    </Panel>
+    </div>
   );
 }

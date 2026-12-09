@@ -76,3 +76,10 @@ export function initials(name: string): string {
   if (words.length === 0) return "";
   return letter(words[0]) + (words.length > 1 ? letter(words[words.length - 1]) : "");
 }
+
+/** Page numbers to show: the first, the last, and two on each side of the current one. */
+export function pageNumbers(page: number, pages: number): (number | "gap")[] {
+  const wanted = new Set([1, pages, page - 2, page - 1, page, page + 1, page + 2]);
+  const shown = [...wanted].filter((n) => n >= 1 && n <= pages).sort((a, b) => a - b);
+  return shown.flatMap((n, i) => (i > 0 && n - shown[i - 1] > 1 ? ["gap" as const, n] : [n]));
+}

@@ -455,7 +455,7 @@ export interface paths {
         };
         /**
          * List Inventory
-         * @description Every package the engine or a producer knows, newest first, in cursor pages.
+         * @description Every package the engine or a producer knows, newest first, in numbered pages.
          */
         get: operations["list_inventory_v1_owner_inventory_get"];
         put?: never;
@@ -1378,8 +1378,14 @@ export interface components {
         ItemPage: {
             /** Items */
             items: components["schemas"]["ItemRow"][];
-            /** Next */
-            next: string | null;
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+            /** Total */
+            total: number;
+            /** Total Capped */
+            total_capped: boolean;
         };
         /** ItemRow */
         ItemRow: {
@@ -1414,6 +1420,11 @@ export interface components {
             repository_synced_at: string | null;
             /** Title */
             title: string | null;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
             /** Workflow Instance Id */
             workflow_instance_id: string | null;
         };
@@ -2931,8 +2942,8 @@ export interface operations {
                 engine_status?: ("accepted" | "in_progress" | "awaiting_approval" | "hold" | "done" | "failed" | "cancelled" | "none") | null;
                 producer?: ("video_editorial" | "git_repository" | "engine") | null;
                 q?: string | null;
-                before?: string | null;
-                limit?: number;
+                page?: number;
+                page_size?: number;
             };
             header?: {
                 origin?: string | null;

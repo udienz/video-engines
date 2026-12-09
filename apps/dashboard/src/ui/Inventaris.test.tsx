@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Schemas } from "../api/client";
 import { App } from "./App";
+import { pageNumbers } from "./format";
 
 const JOB = "22222222-2222-2222-2222-222222222222";
 const ARTIFACT = "33333333-3333-3333-3333-333333333333";
@@ -17,6 +18,7 @@ const published: Schemas["ItemRow"] = {
   repository_synced_at: "2026-12-09T07:00:00Z",
   first_seen_by: "video_editorial",
   created_at: "2026-12-08T10:00:00Z",
+  updated_at: "2026-12-09T08:00:00Z",
   engine: { status: "done", stage: null, reason_code: null, stages: STAGES },
   workflow_instance_id: JOB,
   published_at: "2026-12-08T12:00:00Z",
@@ -92,7 +94,7 @@ beforeEach(() => {
   replies = {
     "GET /api/v1/owner/session": { subject: "sub", display_name: "Operator", csrf_token: "t" },
     "GET /api/v1/owner/summary": { orchestrator_active: true, storage_ready: true },
-    "GET /api/v1/owner/inventory": { items: [published, unreported], next: null },
+    "GET /api/v1/owner/inventory": { items: [published, unreported], total: 2, page: 1, page_size: 25, total_capped: false },
     "GET /api/v1/owner/inventory/PH-FRACTAL-001/1.10": {
       item: published,
       timeline,
@@ -122,24 +124,35 @@ describe("Inventaris", () => {
 
     const table = await screen.findByRole("table", { name: "Daftar inventaris" });
     const headers = within(table).getAllByRole("columnheader").map((h) => h.textContent);
-    expect(headers).toEqual(["ID", "Revisi", "Status editorial", "Status engine", "Tanggal terbit", "Sumber"]);
+    expect(headers).toEqual([
+      "ID paket",
+      "Revisi",
+      "Judul",
+      "Sumber",
+      "Status editorial",
+      "Status engine",
+      "Terbit",
+      "Diperbarui",
+      "Buka detail",
+    ]);
     const row = within(table).getByRole("link", { name: "PH-FRACTAL-001" }).closest("tr") as HTMLElement;
     const cells = within(row).getAllByRole("cell").map((c) => c.textContent);
     expect(cells[1]).toBe("1.10");
-    expect(cells[2]).toContain("Siap");
-    expect(cells[3]).toContain("Selesai");
+    expect(cells[2]).toBe("Fractal");
+    expect(cells[4]).toContain("Siap");
+    expect(cells[5]).toContain("Selesai");
     expect(within(row).getByRole("link", { name: "PH-FRACTAL-001" }).getAttribute("href")).toBe(
       "#/inventaris/PH-FRACTAL-001/1.10",
     );
   });
 
-  it('shows "Belum dilaporkan Video Editorial" for a null editorial status', async () => {
+  it('shows "Belum dilaporkan" for a null editorial status', async () => {
     window.location.hash = "#/inventaris";
     render(<App />);
 
     const table = await screen.findByRole("table", { name: "Daftar inventaris" });
     const row = within(table).getByRole("link", { name: "PH-OLD-002" }).closest("tr") as HTMLElement;
-    expect(within(row).getByText("Belum dilaporkan Video Editorial")).toBeTruthy();
+    expect(within(row).getByText("Belum dilaporkan")).toBeTruthy();
     expect(within(row).getByText("Gagal")).toBeTruthy();
     expect(within(row).getByText("Engine")).toBeTruthy();
   });
@@ -183,6 +196,7 @@ describe("Inventaris", () => {
     render(<App />);
 
     expect(await screen.findByText("Otoritas status editorial: Video Editorial")).toBeTruthy();
+    fireEvent.click(screen.getByRole("tab", { name: "Detail & metadata" }));
     expect(screen.getByText("Sinkronisasi Video Editorial")).toBeTruthy();
     expect(screen.getByText("Sinkronisasi Git Repository")).toBeTruthy();
     expect(screen.getByText("topics/fractal")).toBeTruthy();
@@ -231,7 +245,7 @@ describe("Inventaris", () => {
 
   it("says why the list is empty and what fills it", async () => {
     window.location.hash = "#/inventaris";
-    replies["GET /api/v1/owner/inventory"] = { items: [], next: null };
+    replies["GET /api/v1/owner/inventory"] = { items: [], total: 0, page: 1, page_size: 25, total_capped: false };
     render(<App />);
 
     expect(await screen.findByText(/Belum ada paket/)).toBeTruthy();
@@ -242,5 +256,69 @@ describe("Inventaris", () => {
     render(<App />);
 
     expect(await screen.findByRole("alert")).toBeTruthy();
+  });
+
+  it("opens the item when any part of its row is clicked", async () => {
+    window.location.hash = "#/inventaris";
+    render(<App />);
+
+    const table = await screen.findByRole("table", { name: "Daftar inventaris" });
+    const row = within(table).getByRole("link", { name: "PH-FRACTAL-001" }).closest("tr") as HTMLElement;
+    fireEvent.click(within(row).getByText("Fractal"));
+    expect(window.location.hash).toBe("#/inventaris/PH-FRACTAL-001/1.10");
+  });
+
+  it("shows the range and total and moves between numbered pages", async () => {
+    window.location.hash = "#/inventaris";
+    replies["GET /api/v1/owner/inventory"] = { items: [published], total: 124, page: 1, page_size: 25, total_capped: false };
+    render(<App />);
+
+    expect(await screen.findByText("Menampilkan 1–1 dari 124 item")).toBeTruthy();
+    const nav = screen.getByRole("navigation", { name: "Halaman" });
+    expect(within(nav).getByRole("button", { name: "Halaman 1" }).getAttribute("aria-current")).toBe("page");
+    fireEvent.click(within(nav).getByRole("button", { name: "Halaman 3" }));
+    expect(window.location.hash).toBe("#/inventaris?page=3");
+    await waitFor(() => expect(urls.some((u) => u.includes("page=3") && u.includes("page_size=25"))).toBe(true));
+  });
+
+  it("goes back to page 1 when a filter changes", async () => {
+    window.location.hash = "#/inventaris?page=3";
+    render(<App />);
+
+    fireEvent.change(await screen.findByLabelText("Status editorial"), { target: { value: "ready" } });
+    expect(window.location.hash).toBe("#/inventaris?editorial_status=ready");
+  });
+
+  it("says when the engine-status total is only a lower bound", async () => {
+    window.location.hash = "#/inventaris?engine_status=failed";
+    replies["GET /api/v1/owner/inventory"] = { items: [unreported], total: 7, page: 1, page_size: 25, total_capped: true };
+    render(<App />);
+
+    expect(await screen.findByText(/hanya memeriksa paket terbaru/)).toBeTruthy();
+  });
+
+  it("moves between the tabs with the arrow keys", async () => {
+    window.location.hash = "#/inventaris/PH-FRACTAL-001/1.10";
+    render(<App />);
+
+    const first = await screen.findByRole("tab", { name: "Riwayat pekerjaan" });
+    expect(first.getAttribute("aria-selected")).toBe("true");
+    fireEvent.keyDown(first, { key: "ArrowRight" });
+    const second = screen.getByRole("tab", { name: "Detail & metadata" });
+    expect(second.getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByRole("tabpanel").textContent).toContain("topics/fractal");
+    fireEvent.click(screen.getByRole("tab", { name: "Tautan & artefak" }));
+    const hrefs = within(screen.getByRole("tabpanel")).getAllByRole("link").map((a) => a.getAttribute("href"));
+    expect(hrefs).toContain(`#/jobs/${JOB}`);
+    expect(hrefs).toContain(`#/audit/artifact/${ARTIFACT}`);
+  });
+});
+
+describe("pageNumbers", () => {
+  it("keeps the first, the last, and two pages on each side, with gaps", () => {
+    expect(pageNumbers(1, 3)).toEqual([1, 2, 3]);
+    expect(pageNumbers(1, 25)).toEqual([1, 2, 3, "gap", 25]);
+    expect(pageNumbers(10, 25)).toEqual([1, "gap", 8, 9, 10, 11, 12, "gap", 25]);
+    expect(pageNumbers(25, 25)).toEqual([1, "gap", 23, 24, 25]);
   });
 });

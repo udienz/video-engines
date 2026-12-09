@@ -78,8 +78,8 @@ def listing(engine: Engine, **filters: Any) -> inventory_query.ItemPage:
         "engine_status": None,
         "producer": None,
         "q": None,
-        "before": None,
-        "limit": 50,
+        "page": 1,
+        "page_size": 50,
         **filters,
     }
     with engine.connect() as conn:
@@ -219,19 +219,14 @@ def test_engine_status_filter_pages_correctly(engine: Engine) -> None:
             conn.execute(
                 text("UPDATE workflow_instance SET state = 'FAILED' WHERE id = :i"), {"i": instance}
             )
-    seen: list[str] = []
-    cursor = None
-    pages = 0
-    while True:
-        page = listing(engine, engine_status="failed", limit=3, before=cursor)
-        pages += 1
+    first = listing(engine, engine_status="failed", page_size=3)
+    second = listing(engine, engine_status="failed", page_size=3, page=2)
+    for page in (first, second):
         assert all(r.engine is not None and r.engine.status == "failed" for r in page.items)
-        seen += [r.package_id for r in page.items]
-        cursor = page.next
-        if cursor is None:
-            break
-    assert seen == ["PH-08", "PH-04", "PH-03", "PH-01"] and pages == 2
-    assert len(listing(engine, engine_status="accepted").items) == 6
+        assert page.total == 4 and not page.total_capped
+    assert [r.package_id for r in first.items] == ["PH-08", "PH-04", "PH-03"]
+    assert [r.package_id for r in second.items] == ["PH-01"]
+    assert listing(engine, engine_status="accepted").total == 6
 
 
 def test_search_percent_is_literal(engine: Engine) -> None:
@@ -249,14 +244,12 @@ def test_same_created_at_pages_do_not_overlap(engine: Engine) -> None:
     for i in range(7):
         seed_intake(engine, f"PH-{i}", "1", BASE)  # one created_at for every row
     seen: list[tuple[str, str]] = []
-    cursor = None
-    while True:
-        page = listing(engine, limit=2, before=cursor)
+    for number in range(1, 5):
+        page = listing(engine, page_size=2, page=number)
+        assert page.total == 7 and page.page == number
         seen += [(r.package_id, r.package_revision) for r in page.items]
-        cursor = page.next
-        if cursor is None:
-            break
     assert seen == [(f"PH-{i}", "1") for i in range(7)]
+    assert listing(engine, page_size=2, page=5).items == []  # past the end: empty, not an error
 
 
 def test_published_at_falls_back_to_attempt_update_when_no_audit(engine: Engine) -> None:
@@ -272,28 +265,42 @@ def test_published_at_prefers_the_audit_event(engine: Engine) -> None:
     assert row.published_at is not None and row.published_at != BASE + timedelta(hours=2)
 
 
-def test_a_rare_engine_status_is_scanned_in_bounded_rounds(
-    engine: Engine, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(inventory_query, "CHUNK", 2)
-    monkeypatch.setattr(inventory_query, "MAX_ROUNDS", 2)
+def test_engine_status_scan_is_capped(engine: Engine, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(inventory_query, "SCAN_CAP", 4)
     instances = [
         seed_intake(engine, f"PH-{i:02d}", "1", BASE + timedelta(minutes=i)) for i in range(10)
     ]
     with engine.begin() as conn:
+        for index in (9, 0):  # the newest row is inside the cap, the oldest is beyond it
+            conn.execute(
+                text("UPDATE workflow_instance SET state = 'FAILED' WHERE id = :i"),
+                {"i": instances[index]},
+            )
+    page = listing(engine, engine_status="failed")
+    assert [r.package_id for r in page.items] == ["PH-09"]
+    assert page.total == 1 and page.total_capped
+
+
+def test_total_counts_filtered_rows(engine: Engine) -> None:
+    for i in range(5):
+        seed_intake(engine, f"PH-{i}", "1", BASE + timedelta(minutes=i))
+    with engine.begin() as conn:
+        add(conn, EDITORIAL, package_id="PH-X", title="Only editorial")
+    assert listing(engine, page_size=2).total == 6
+    assert listing(engine, producer="engine", page_size=2).total == 5
+    assert listing(engine, q="editorial").total == 1
+
+
+def test_updated_at_is_the_latest_known_change(engine: Engine) -> None:
+    instance = seed_intake(engine, "PH-ENG", "1", BASE)
+    later = BASE + timedelta(days=3)
+    with engine.begin() as conn:
         conn.execute(
-            text("UPDATE workflow_instance SET state = 'FAILED' WHERE id = :i"),
-            {"i": instances[0]},  # the oldest row, the last one the scan reaches
+            text("UPDATE workflow_instance SET updated_at = :t WHERE id = :i"),
+            {"t": later, "i": instance},
         )
-    seen: list[str] = []
-    cursor = None
-    pages = 0
-    while True:
-        page = listing(engine, engine_status="failed", limit=5, before=cursor)
-        pages += 1
-        seen += [r.package_id for r in page.items]
-        cursor = page.next
-        if cursor is None:
-            break
-    assert seen == ["PH-00"]
-    assert pages == 3  # four rows per request: 10 rows need three requests, the first two empty
+        add(conn, EDITORIAL, package_id="PH-ED", title="Only editorial")
+    rows = {r.package_id: r for r in listing(engine).items}
+    assert rows["PH-ENG"].created_at == BASE and rows["PH-ENG"].updated_at == later
+    ed = rows["PH-ED"]
+    assert ed.editorial_synced_at is not None and ed.updated_at == ed.editorial_synced_at

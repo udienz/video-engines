@@ -10,8 +10,6 @@ uses, so the two cannot disagree. Nothing here writes.
 
 from __future__ import annotations
 
-import base64
-import json
 from collections import defaultdict
 from datetime import datetime
 from typing import Any, Literal
@@ -21,11 +19,12 @@ from pydantic import BaseModel
 from sqlalchemy import Connection, text
 
 from ve_api.intake_status import RENDER_CLASSES, derive, derive_stages
-from ve_shared.errors import VideoEnginesError
 
 FirstSeenBy = Literal["video_editorial", "git_repository", "engine"]
-CHUNK = 200  # candidate rows examined per round while an engine-status filter is applied
-MAX_ROUNDS = 10  # rounds per request; a page may be short, and ``next`` then continues the scan
+CHUNK = (
+    200  # rows whose engine status is derived per query while an engine-status filter is applied
+)
+SCAN_CAP = 2000  # most rows an engine-status filter looks at; beyond it the total is a lower bound
 
 _RESOLVED = """
 WITH resolved AS (
@@ -36,10 +35,13 @@ WITH resolved AS (
            CASE WHEN i.package_id IS NULL OR r.created_at < i.created_at
                 THEN 'engine' ELSE i.created_by_producer END AS first_seen_by,
            least(i.created_at, r.created_at) AS created_at,
+           greatest(i.created_at, r.created_at, i.editorial_synced_at, i.repository_synced_at,
+                    w.updated_at) AS updated_at,
            r.workflow_instance_id
     FROM {item} i
     FULL JOIN {intake} r
       ON r.package_id = i.package_id AND r.package_revision = i.package_revision
+    LEFT JOIN workflow_instance w ON w.id = r.workflow_instance_id
 )
 """
 _ALL = _RESOLVED.replace("{item}", "inventory_item").replace("{intake}", "intake_record")
@@ -72,6 +74,7 @@ class ItemRow(BaseModel):
     repository_synced_at: datetime | None
     first_seen_by: FirstSeenBy
     created_at: datetime
+    updated_at: datetime  # the latest of every time we know: producers' syncs and the workflow
     engine: EngineStatus | None
     workflow_instance_id: UUID | None
     published_at: datetime | None
@@ -80,7 +83,10 @@ class ItemRow(BaseModel):
 
 class ItemPage(BaseModel):
     items: list[ItemRow]
-    next: str | None
+    total: int
+    page: int
+    page_size: int
+    total_capped: bool  # True when an engine-status filter stopped at SCAN_CAP rows
 
 
 def _engine_statuses(conn: Connection, ids: list[UUID]) -> dict[UUID, EngineStatus]:
@@ -196,6 +202,7 @@ def _rows(conn: Connection, found: list[Any]) -> list[ItemRow]:
             repository_synced_at=row.repository_synced_at,
             first_seen_by=row.first_seen_by,
             created_at=row.created_at,
+            updated_at=row.updated_at,
             engine=engine.get(row.workflow_instance_id),
             workflow_instance_id=row.workflow_instance_id,
             published_at=published.get(row.workflow_instance_id, (None, None))[0],
@@ -203,24 +210,6 @@ def _rows(conn: Connection, found: list[Any]) -> list[ItemRow]:
         )
         for row in found
     ]
-
-
-def _encode_key(created_at: datetime, row: Any) -> str:
-    raw = json.dumps([created_at.isoformat(), row.package_id, row.package_revision])
-    return base64.urlsafe_b64encode(raw.encode()).decode()
-
-
-class InvalidCursorError(VideoEnginesError):
-    code = "inventory.invalid_cursor"
-    http_status = 422
-
-
-def _decode(cursor: str) -> tuple[datetime, str, str]:
-    try:
-        created, package_id, revision = json.loads(base64.urlsafe_b64decode(cursor.encode()))
-        return datetime.fromisoformat(created), str(package_id), str(revision)
-    except (ValueError, TypeError):
-        raise InvalidCursorError("The paging cursor is not valid") from None
 
 
 def _like(value: str) -> str:
@@ -235,10 +224,10 @@ def list_items(
     engine_status: str | None,
     producer: str | None,
     q: str | None,
-    before: str | None,
-    limit: int,
+    page: int,
+    page_size: int,
 ) -> ItemPage:
-    """One page, newest first. ``next`` continues after the last row of this page.
+    """One numbered page, newest first, with the number of items that match the filters.
 
     ``editorial_status`` and ``engine_status`` accept ``none`` for items with no report yet.
     ``producer`` matches the one that first saw the item (``engine`` for an old package).
@@ -262,44 +251,44 @@ def list_items(
             "(package_id ILIKE :q ESCAPE '\\' OR coalesce(title, '') ILIKE :q ESCAPE '\\')"
         )
         params["q"] = _like(q)
-    if before:
-        params["c_at"], params["c_id"], params["c_rev"] = _decode(before)
-        where.append(
-            "(created_at < :c_at OR (created_at = :c_at AND (package_id, package_revision) "
-            "> (:c_id, :c_rev)))"
-        )
     # Only fixed fragments are joined; every value travels as a bind parameter.
-    sql = (
-        _ALL  # noqa: S608
-        + "SELECT * FROM resolved "
-        + ("WHERE " + " AND ".join(where) + " " if where else "")
-        + "ORDER BY created_at DESC, package_id, package_revision LIMIT :n OFFSET :skip"
+    condition = "WHERE " + " AND ".join(where) + " " if where else ""
+    order = "ORDER BY created_at DESC, package_id, package_revision "
+    skip = (page - 1) * page_size
+    select = _ALL + "SELECT * FROM resolved " + condition + order  # noqa: S608
+    if engine_status in (None, "none"):
+        count_sql = _ALL + "SELECT count(*) FROM resolved " + condition  # noqa: S608
+        total = conn.execute(text(count_sql), params).scalar_one()
+        found = list(
+            conn.execute(
+                text(select + "LIMIT :n OFFSET :skip"), {**params, "n": page_size, "skip": skip}
+            )
+        )
+        return ItemPage(
+            items=_rows(conn, found),
+            total=total,
+            page=page,
+            page_size=page_size,
+            total_capped=False,
+        )
+    # The engine status is derived in Python, so the filter looks at rows in chunks, newest first.
+    found = list(conn.execute(text(select + "LIMIT :n"), {**params, "n": SCAN_CAP + 1}))
+    capped = len(found) > SCAN_CAP
+    matching: list[ItemRow] = []
+    for start in range(0, min(len(found), SCAN_CAP), CHUNK):
+        chunk = found[start : min(start + CHUNK, SCAN_CAP)]
+        matching += [
+            r
+            for r in _rows(conn, chunk)
+            if r.engine is not None and r.engine.status == engine_status
+        ]
+    return ItemPage(
+        items=matching[skip : skip + page_size],
+        total=len(matching),
+        page=page,
+        page_size=page_size,
+        total_capped=capped,
     )
-    chunk = CHUNK if engine_status not in (None, "none") else limit + 1
-    items: list[ItemRow] = []
-    skip = 0
-    rounds = 0
-    last: Any = None
-    while len(items) <= limit:
-        found = list(conn.execute(text(sql), {**params, "n": chunk, "skip": skip}))
-        rounds += 1
-        last = found[-1] if found else last
-        rows = _rows(conn, found)
-        if engine_status not in (None, "none"):
-            rows = [r for r in rows if r.engine is not None and r.engine.status == engine_status]
-        items += rows
-        if len(found) < chunk:
-            last = None
-            break
-        if rounds == MAX_ROUNDS and len(items) <= limit:
-            break  # stop scanning; the client continues from the last row looked at
-        skip += chunk
-    page = items[:limit]
-    if len(items) > limit:
-        return ItemPage(items=page, next=_encode_key(page[-1].created_at, page[-1]))
-    if last is not None:
-        return ItemPage(items=page, next=_encode_key(last.created_at, last))
-    return ItemPage(items=page, next=None)
 
 
 def get_item(conn: Connection, package_id: str, revision: str) -> ItemRow | None:

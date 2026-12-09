@@ -29,7 +29,7 @@ Paths are as the API serves them; the ingress adds the `/api` prefix. Every rout
 | `POST /v1/owner/tasks/{id}/retry`, `.../cancel`, `POST /v1/owner/instances/{id}/cancel` | [Task execution](task-execution.md) controls. A retry needs a reason |
 | `GET /v1/owner/workers`, `GET /v1/owner/artifacts` | Workers with online state, heartbeat times, and fresh CPU and memory telemetry; artifact records |
 | `GET /v1/owner/artifacts/{id}/content` | The bytes of a promoted artifact, with `Range` |
-| `GET /v1/owner/inventory`, `GET /v1/owner/inventory/{package_id}/{revision}` | Read only. Every package the engine or a producer knows, with its editorial and engine status, filters, and cursor paging; one item with its timeline. See [Inventory](inventory.md) |
+| `GET /v1/owner/inventory`, `GET /v1/owner/inventory/{package_id}/{revision}` | Read only. Every package the engine or a producer knows, with its editorial and engine status, filters, and numbered paging with a total; one item with its timeline. See [Inventory](inventory.md) |
 | `GET /v1/owner/audit` | Audit events, filterable by entity, each traced to its production when it has one |
 | `PATCH /v1/owner/destinations/{id}` takes `auto_private`, the opt-in for automatic private uploads. `GET /v1/owner/reviews` (each item lists `credits` of stock pictures in the bundle, or `credits_error`), `POST /v1/owner/approvals`, `POST /v1/owner/publications` (may carry `overrides`, what the owner edited, and `publish_at`, a time with a zone; a refused plan undoes the handoff) | [QC review, approval, and handoff](qc-and-approval.md) |
 

@@ -76,8 +76,9 @@ def test_detail_has_editorial_authority_and_sync_times(owner: TestClient, engine
     assert item["title"] == "Fractal" and item["repository"]["path"] == "p"
     assert item["editorial_synced_at"] and item["repository_synced_at"]
     assert body["timeline"] == []
-    listed = owner.get("/v1/owner/inventory", params={"limit": 1}).json()
-    assert listed["items"][0]["package_id"] == "PH-1" and listed["next"] is None
+    listed = owner.get("/v1/owner/inventory", params={"page_size": 1}).json()
+    assert listed["items"][0]["package_id"] == "PH-1"
+    assert (listed["total"], listed["page"], listed["page_size"]) == (1, 1, 1)
 
 
 def test_list_filters_and_bad_values(owner: TestClient, engine: Engine) -> None:
@@ -87,7 +88,12 @@ def test_list_filters_and_bad_values(owner: TestClient, engine: Engine) -> None:
     assert len(owner.get("/v1/owner/inventory").json()["items"]) == 2
     only = owner.get("/v1/owner/inventory", params={"producer": "engine"}).json()["items"]
     assert [i["package_id"] for i in only] == ["PH-9"]
-    for params in ({"editorial_status": "published"}, {"limit": 0}, {"before": "not-a-cursor"}):
+    for params in (
+        {"editorial_status": "published"},
+        {"page_size": 0},
+        {"page": 0},
+        {"page_size": 101},
+    ):
         assert owner.get("/v1/owner/inventory", params=params).status_code == 422
 
 

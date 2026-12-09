@@ -39,10 +39,10 @@ def list_inventory(
     engine_status: Annotated[EngineFilter | None, Query()] = None,
     producer: Annotated[ProducerFilter | None, Query()] = None,
     q: Annotated[str | None, Query(max_length=200)] = None,
-    before: Annotated[str | None, Query(max_length=500)] = None,
-    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+    page: Annotated[int, Query(ge=1)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=100)] = 25,
 ) -> ItemPage:
-    """Every package the engine or a producer knows, newest first, in cursor pages."""
+    """Every package the engine or a producer knows, newest first, in numbered pages."""
     with request.app.state.engine.connect() as conn:
         return inventory_query.list_items(
             conn,
@@ -50,8 +50,8 @@ def list_inventory(
             engine_status=engine_status,
             producer=producer,
             q=q,
-            before=before,
-            limit=limit,
+            page=page,
+            page_size=page_size,
         )
 
 

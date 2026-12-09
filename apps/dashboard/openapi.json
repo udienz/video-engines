@@ -1491,21 +1491,29 @@
             "title": "Items",
             "type": "array"
           },
-          "next": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Next"
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "page_size": {
+            "title": "Page Size",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "total_capped": {
+            "title": "Total Capped",
+            "type": "boolean"
           }
         },
         "required": [
           "items",
-          "next"
+          "total",
+          "page",
+          "page_size",
+          "total_capped"
         ],
         "title": "ItemPage",
         "type": "object"
@@ -1625,6 +1633,11 @@
             ],
             "title": "Title"
           },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
           "workflow_instance_id": {
             "anyOf": [
               {
@@ -1648,6 +1661,7 @@
           "repository_synced_at",
           "first_seen_by",
           "created_at",
+          "updated_at",
           "engine",
           "workflow_instance_id",
           "published_at",
@@ -5620,7 +5634,7 @@
     },
     "/v1/owner/inventory": {
       "get": {
-        "description": "Every package the engine or a producer knows, newest first, in cursor pages.",
+        "description": "Every package the engine or a producer knows, newest first, in numbered pages.",
         "operationId": "list_inventory_v1_owner_inventory_get",
         "parameters": [
           {
@@ -5713,30 +5727,24 @@
           },
           {
             "in": "query",
-            "name": "before",
+            "name": "page",
             "required": false,
             "schema": {
-              "anyOf": [
-                {
-                  "maxLength": 500,
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Before"
+              "default": 1,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
             }
           },
           {
             "in": "query",
-            "name": "limit",
+            "name": "page_size",
             "required": false,
             "schema": {
-              "default": 50,
+              "default": 25,
               "maximum": 100,
               "minimum": 1,
-              "title": "Limit",
+              "title": "Page Size",
               "type": "integer"
             }
           },
