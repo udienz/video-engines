@@ -81,12 +81,13 @@ Both were added in Milestone 6. Refused packages create no row; they are recorde
 
 ## Videos
 
-Written by intake for an `intake-request` v2 package (finality by the publisher, [Video Finality](video-finality.md)) ([Editorial Intake](editorial-intake.md#videos-intake-request-v2)), in the transaction that accepts it. A v1 package writes none of them. Added in migration `0007` (issue #250).
+Written by intake for an `intake-request` v2 package (finality by the publisher, [Video Finality](video-finality.md)) ([Editorial Intake](editorial-intake.md#videos-intake-request-v2)), in the transaction that accepts it. A v1 package writes none of them. Added in migrations `0007` (issue #250) and `0009` (aliases, issue #254).
 
 | Table | Holds | Database rules |
 |---|---|---|
 | `video_family` | One episode: `family_id` (`fam_<ULID>`), `family_slug`, `topic_id`, optional `series_id` and `episode_number` | Unique slug; unique `(series_id, episode_number)`; series and episode number come together; **UPDATE, DELETE, and TRUNCATE rejected by trigger** |
 | `video` | One language, format, and edition of an episode: `video_id`, `family_id`, `lang` (primary subtag), `language` (BCP 47), `format` (`short`, `long`), `edition`; once final, `finalized_at`, `final_publication_id`, `final_package_revision` ([Video Finality](video-finality.md)) | Unique `(family_id, lang, format, edition)`; finality columns set together; **identity never changes, finality is written once, DELETE and TRUNCATE rejected by trigger** |
+| `video_alias` | An old package or deliverable ID that names a video: `alias_kind` (`package_id`, `deliverable_id`), `alias_id`, `video_id`. Written by the [backfill](video-finality.md#videos-made-before-video_id) | Primary key `(alias_kind, alias_id)`; **UPDATE, DELETE, and TRUNCATE rejected by trigger** |
 | `video_package` | Which video an accepted package revision belongs to, and its `video_revision` | Primary key and foreign key `(package_id, package_revision)` to `intake_record`; **UPDATE, DELETE, and TRUNCATE rejected by trigger** |
 
 ## Inventory
@@ -163,7 +164,7 @@ All triggers raise SQLSTATE `23000` with a message that starts with a stable cod
 | `ve.derived_immutable` | A projection or normalization row is updated in place |
 | `ve.audit_append_only` | An audit event is updated, deleted, or truncated |
 | `ve.inventory_event_immutable` | An inventory event is updated, deleted, or truncated |
-| `ve.video_identity_immutable` | A `video_family` or `video_package` row is changed, deleted, or truncated, or a video's identity changes or the row is deleted |
+| `ve.video_identity_immutable` | A `video_family`, `video_alias`, or `video_package` row is changed, deleted, or truncated, or a video's identity changes or the row is deleted |
 | `ve.video_final` | A package revision, approval, or handoff for a final video, or a change of a video's finality |
 | `ve.instance_pinned` | A workflow instance's pinned version or normalization identity changes |
 | `ve.qc_result_immutable`, `ve.approval_immutable`, `ve.publication_immutable` | A QC result, decision, or handoff is updated, deleted, or truncated |
