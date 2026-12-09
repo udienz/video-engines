@@ -209,6 +209,69 @@ class EditorialHandoff(EditorialDocument):
     decision: EditorialDecision
 
 
+VideoFormat = Literal["short", "long"]
+
+
+class EditorialHandoffV2(EditorialDocument):
+    """A package that names its video: ``id`` is the ``video_id``.
+
+    ``video_id = <family_slug>_<lang>_<format>_<edition>``, where ``lang`` is the primary subtag
+    of ``language``. The rules that tie fields together are checked here, not in the JSON Schema.
+    """
+
+    id: Annotated[
+        str,
+        Field(
+            max_length=64, pattern=r"^[a-z0-9]+(-[a-z0-9]+)*_[a-z]{2,3}_(short|long)_[a-z0-9]{1,8}$"
+        ),
+    ]
+    revision: str
+    status: str
+    title: str
+    package_revision: Annotated[str, Field(max_length=64, pattern=r"^[0-9]+\.[0-9]+$")]
+    video_revision: Annotated[int, Field(ge=1)]
+    family_id: Annotated[str, Field(pattern=r"^fam_[0-9A-HJKMNP-TV-Z]{26}$")]
+    family_slug: Annotated[str, Field(max_length=40, pattern=r"^[a-z0-9]+(-[a-z0-9]+)*$")]
+    topic_id: Annotated[str, Field(pattern=r"^TOP-")]
+    series_id: Annotated[str, Field(pattern=r"^SER-")] | None = None
+    episode_number: Annotated[int, Field(ge=1)] | None = None
+    language: Annotated[str, Field(pattern=r"^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$")]
+    audio_language: Annotated[str, Field(pattern=r"^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$")] | None = None
+    format: VideoFormat
+    edition: Annotated[str, Field(pattern=r"^[a-z0-9]{1,8}$")]
+    concept_id: Annotated[str, Field(pattern=r"^CON-")] | None = None
+    treatment_id: Annotated[str, Field(pattern=r"^TRT-")] | None = None
+    brand_id: Annotated[str, Field(pattern=r"^[a-z][a-z0-9_-]{0,62}$")] | None = None
+    target_platforms: Annotated[list[TargetPlatform], AfterValidator(_unique)] | None = None
+    description: str | None = None
+    tags: Annotated[list[Annotated[str, Field(min_length=1)]], AfterValidator(_unique)] | None = (
+        None
+    )
+    license: Literal["standard", "creative_commons"] | None = None
+    embeddable: bool | None = None
+    public_stats_viewable: bool | None = None
+    contains_synthetic_media: bool | None = None
+    assets: Annotated[list[EditorialAsset], Field(max_length=200)]
+    decision: EditorialDecision
+
+    @property
+    def lang(self) -> str:
+        return self.language.split("-")[0]
+
+    @model_validator(mode="after")
+    def _identity_holds_together(self) -> Self:
+        expected = f"{self.family_slug}_{self.lang}_{self.format}_{self.edition}"
+        if self.id != expected:
+            raise ValueError(f"id must be {expected}: family_slug, language, format, edition")
+        if int(self.package_revision.split(".")[0]) != self.video_revision:
+            raise ValueError("package_revision must start with video_revision")
+        if (self.series_id is None) != (self.episode_number is None):
+            raise ValueError("series_id and episode_number come together")
+        if self.audio_language is not None and self.audio_language.split("-")[0] != self.lang:
+            raise ValueError("audio_language must be the video's language")
+        return self
+
+
 CorrelationId = Annotated[str, Field(pattern=r"^[A-Za-z0-9._:-]{1,128}$")]
 
 
@@ -236,6 +299,13 @@ class DecisionRecord(Contract):
 class IntakeRequestV1(Contract):
     schema_version: Literal[1]
     package: EditorialHandoff
+    decision_record: DecisionRecord
+    correlation_id: CorrelationId | None = None
+
+
+class IntakeRequestV2(Contract):
+    schema_version: Literal[2]
+    package: EditorialHandoffV2
     decision_record: DecisionRecord
     correlation_id: CorrelationId | None = None
 
@@ -411,6 +481,7 @@ MODELS: dict[tuple[str, int], type[Contract]] = {
     ("dispatch-message", 1): DispatchMessageV1,
     ("artifact-ref", 1): ArtifactRefV1,
     ("intake-request", 1): IntakeRequestV1,
+    ("intake-request", 2): IntakeRequestV2,
     ("intake-result", 1): IntakeResultV1,
     ("qc-report", 1): QcReportV1,
     ("footage-request", 1): FootageRequestV1,

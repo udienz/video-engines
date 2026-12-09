@@ -624,6 +624,61 @@ intake_record = Table(
     comment="Accepted packages only. Immutable: UPDATE, DELETE, and TRUNCATE are rejected",
 )
 
+# --- Videos ------------------------------------------------------------------------
+# The video behind a package (intake contract v2). A family is one episode; a video is one
+# language, format, and edition of it. Written by intake only, never changed afterwards.
+
+VIDEO_FORMATS = ("short", "long")
+
+video_family = Table(
+    "video_family",
+    metadata,
+    Column("family_id", Text, primary_key=True, comment="fam_<ULID>, opaque"),
+    Column("family_slug", Text, nullable=False, comment="First segment of every video_id"),
+    Column("topic_id", Text, nullable=False),
+    Column("series_id", Text),
+    Column("episode_number", Integer),
+    _created_at(),
+    UniqueConstraint("family_slug"),
+    UniqueConstraint("series_id", "episode_number"),
+    CheckConstraint("family_id ~ '^fam_[0-9A-HJKMNP-TV-Z]{26}$'", name="family_id_format"),
+    CheckConstraint("(series_id IS NULL) = (episode_number IS NULL)", name="series_has_episode"),
+    comment="One episode. Immutable: UPDATE, DELETE, and TRUNCATE are rejected",
+)
+
+video = Table(
+    "video",
+    metadata,
+    Column("video_id", Text, primary_key=True, comment="<family_slug>_<lang>_<format>_<edition>"),
+    Column("family_id", Text, ForeignKey("video_family.family_id"), nullable=False),
+    Column("lang", Text, nullable=False, comment="Primary subtag of language; part of video_id"),
+    Column("language", Text, nullable=False, comment="BCP 47, as the first package stated it"),
+    Column("format", Text, nullable=False),
+    Column("edition", Text, nullable=False),
+    _created_at(),
+    UniqueConstraint("family_id", "lang", "format", "edition"),
+    CheckConstraint(_in("format", VIDEO_FORMATS), name="format_valid"),
+    comment="One language, format, and edition of an episode. Immutable like video_family",
+)
+
+video_package = Table(
+    "video_package",
+    metadata,
+    Column("package_id", Text, nullable=False),
+    Column("package_revision", Text, nullable=False),
+    Column("video_id", Text, ForeignKey("video.video_id"), nullable=False),
+    Column("video_revision", Integer, nullable=False, comment="Content version; never goes down"),
+    _created_at(),
+    PrimaryKeyConstraint("package_id", "package_revision"),
+    ForeignKeyConstraint(
+        ["package_id", "package_revision"],
+        ["intake_record.package_id", "intake_record.package_revision"],
+    ),
+    CheckConstraint("video_revision >= 1", name="video_revision_positive"),
+    Index(None, "video_id", "video_revision"),
+    comment="Which video an accepted package revision belongs to. Immutable like video_family",
+)
+
 # --- Inventory ---------------------------------------------------------------------
 # A read-only register of every editorial package and its history, fed by two official
 # producers. Nothing in the production path reads or writes these tables.

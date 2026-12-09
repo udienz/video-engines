@@ -79,6 +79,16 @@ See [Owner Access Runbook](../runbooks/owner-access.md) for provisioning and hos
 
 Both were added in Milestone 6. Refused packages create no row; they are recorded as audit events. See [Editorial Intake](editorial-intake.md).
 
+## Videos
+
+Written by intake for an `intake-request` v2 package ([Editorial Intake](editorial-intake.md#videos-intake-request-v2)), in the transaction that accepts it. A v1 package writes none of them. Added in migration `0007` (issue #250).
+
+| Table | Holds | Database rules |
+|---|---|---|
+| `video_family` | One episode: `family_id` (`fam_<ULID>`), `family_slug`, `topic_id`, optional `series_id` and `episode_number` | Unique slug; unique `(series_id, episode_number)`; series and episode number come together; **UPDATE, DELETE, and TRUNCATE rejected by trigger** |
+| `video` | One language, format, and edition of an episode: `video_id`, `family_id`, `lang` (primary subtag), `language` (BCP 47), `format` (`short`, `long`), `edition` | Unique `(family_id, lang, format, edition)`; **UPDATE, DELETE, and TRUNCATE rejected by trigger** |
+| `video_package` | Which video an accepted package revision belongs to, and its `video_revision` | Primary key and foreign key `(package_id, package_revision)` to `intake_record`; **UPDATE, DELETE, and TRUNCATE rejected by trigger** |
+
 ## Inventory
 
 Built by migration `0006`. A read-only register of every editorial package and its history, fed by two official producers. See [Inventory](inventory.md). Nothing in intake, rendering, QC, approval, or publishing reads or writes these tables.
@@ -153,6 +163,7 @@ All triggers raise SQLSTATE `23000` with a message that starts with a stable cod
 | `ve.derived_immutable` | A projection or normalization row is updated in place |
 | `ve.audit_append_only` | An audit event is updated, deleted, or truncated |
 | `ve.inventory_event_immutable` | An inventory event is updated, deleted, or truncated |
+| `ve.video_identity_immutable` | A `video_family`, `video`, or `video_package` row is updated, deleted, or truncated |
 | `ve.instance_pinned` | A workflow instance's pinned version or normalization identity changes |
 | `ve.qc_result_immutable`, `ve.approval_immutable`, `ve.publication_immutable` | A QC result, decision, or handoff is updated, deleted, or truncated |
 | `ve.publication_not_approved` | A handoff without a governing approval |

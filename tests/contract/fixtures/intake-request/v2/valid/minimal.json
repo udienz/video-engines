@@ -1,0 +1,40 @@
+{
+  "schema_version": 2,
+  "package": {
+    "id": "fractal-pola-alam_id_short_std",
+    "revision": "1",
+    "status": "APPROVED_FOR_HANDOFF",
+    "title": "Apakah alam juga fraktal?",
+    "package_revision": "1.0",
+    "video_revision": 1,
+    "family_id": "fam_01JF9Q3T6Z8M2K4N7P5R1V0WXY",
+    "family_slug": "fractal-pola-alam",
+    "topic_id": "TOP-FRACTAL-001",
+    "language": "id-ID",
+    "format": "short",
+    "edition": "std",
+    "assets": [
+      {
+        "asset_id": "AST-1",
+        "required": true,
+        "artifact_ref": "artifact:00000000-0000-4000-8000-000000000001@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    ],
+    "decision": {
+      "outcome": "AUTO_ACCEPT",
+      "decision_id": "DEC-1",
+      "policy_version": "balanced-0.1"
+    }
+  },
+  "decision_record": {
+    "decision_id": "DEC-1",
+    "package_id": "fractal-pola-alam_id_short_std",
+    "package_revision": "1.0",
+    "contract_version": "0.3.0",
+    "policy_version": "balanced-0.1",
+    "rubric_version": "r1",
+    "outcome": "AUTO_ACCEPT",
+    "decided_at": "2026-12-09T10:00:00Z",
+    "decided_by": "policy-evaluator"
+  }
+}

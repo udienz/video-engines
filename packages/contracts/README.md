@@ -12,6 +12,7 @@ Versioned contracts for data that crosses a process or repository boundary (`ve_
 | `dispatch-message` | 1 | `schemas/dispatch-message.v1.schema.json` | `DispatchMessageV1` | Dramatiq wake-up signal: task ID and attempt ID, plus an optional worker ID that tells the node agent whom to wake |
 | `artifact-ref` | 1 | `schemas/artifact-ref.v1.schema.json` | `ArtifactRefV1` | Provider-neutral reference to a promoted artifact |
 | `intake-request` | 1 | `schemas/intake-request.v1.schema.json` | `IntakeRequestV1` | One approved editorial package and its decision record ([Editorial Intake](../../docs/architecture/editorial-intake.md)) |
+| `intake-request` | 2 | `schemas/intake-request.v2.schema.json` | `IntakeRequestV2` | The same for a package that names its video, family, and video revision ([Editorial Intake](../../docs/architecture/editorial-intake.md#videos-intake-request-v2)) |
 | `intake-result` | 1 | `schemas/intake-result.v1.schema.json` | `IntakeResultV1` | The engine's answer: accepted or rejected, with coded errors and warnings |
 | `footage-request` | 1 | `schemas/footage-request.v1.schema.json` | `FootageRequestV1` | What the editorial scheduler asks the footage service to find ([Footage Service Contract](../../docs/architecture/footage-service-contract.md)) |
 | `footage-result` | 1 | `schemas/footage-result.v1.schema.json` | `FootageResultV1` | The state of a footage request, with stored candidates or a failure code per item |
@@ -22,7 +23,7 @@ The `production-request` contract that Milestone 3 used was internal and tempora
 
 ## The editorial schema we accept
 
-`schemas/external/video-editorial/production-handoff.schema.json` is an exact copy from `udienz/video-editorial`, which owns it. `registry.py` records its source commit and SHA-256, and a contract test fails when the copy and the pin differ. `intake-request` refers to it for the `package` object. Its model allows the extra fields that schema allows.
+`schemas/external/video-editorial/production-handoff.schema.json` is an exact copy from `udienz/video-editorial`, which owns it. `registry.py` records its source commit and SHA-256, and a contract test fails when the copy and the pin differ. `intake-request` v1 refers to it for the `package` object; v2 defines its own `package` until `video-editorial` publishes a v2 schema. Its model allows the extra fields that schema allows.
 
 ## Rules
 

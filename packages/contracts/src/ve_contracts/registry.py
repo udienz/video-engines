@@ -11,7 +11,7 @@ CONTRACTS = {
     "workflow-definition": (1, 2),
     "dispatch-message": (1,),
     "artifact-ref": (1,),
-    "intake-request": (1,),
+    "intake-request": (1, 2),
     "intake-result": (1,),
     "qc-report": (1,),
     "footage-request": (1,),
