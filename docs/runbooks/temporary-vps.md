@@ -1,5 +1,7 @@
 # Temporary VPS deployment
 
+> **Superseded on 2026-12-09:** the control plane moved to the Dell, and the VPS only forwards to it. See [Control plane on the Dell](dell-control-plane.md). The steps below describe the VPS as it was.
+
 Dashboard and owner API only, without Cloudflare Access. Read [the decision](../decisions/mvp-temporary-vps-access.md) first. Run these from a checkout of `main` on the VPS.
 
 ## Secrets and settings
