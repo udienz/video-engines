@@ -57,7 +57,8 @@ def test_there_are_no_write_routes_under_the_owner_inventory(owner: TestClient) 
         assert r.status_code in (401, 403, 404, 405)
     paths = owner.app.openapi()["paths"]  # type: ignore[attr-defined]
     for path, operations in paths.items():
-        if path.startswith("/v1/owner/inventory"):
+        # The Git sources are the one owner setting here; items and events are never written.
+        if path.startswith("/v1/owner/inventory") and "/sources" not in path:
             assert set(operations) == {"get"}
 
 
