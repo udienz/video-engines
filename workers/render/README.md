@@ -2,7 +2,7 @@
 
 The render worker (`ve_worker_render`): one editorial render bundle in, one vertical MP4 out. Remotion draws the scenes over a narration that was spoken once by the TTS task (or HyperFrames, when the bundle asks for it and the worker offers it). Part of [M9](../../docs/implementation-roadmap.md#milestone-9-hands-off-production) ([#160](https://github.com/udienz/video-engines/issues/160)).
 
-Start it with `make up-render` in development, or `python -m ve_worker_render` with the [worker settings](../../packages/worker-sdk/README.md).
+Start it with `make up-render` in development, or `python -m ve_worker_render` with the [worker settings](../../packages/worker-sdk/README.md). CI uses `make up-render-ci` to build only the render worker with `VE_RENDER_WITH_F5=0`; it does not start the TTS worker or install the F5/Torch stack. This does not change the development or production voice configuration.
 
 ## `media.render`
 
@@ -52,7 +52,7 @@ The same image runs a second worker with `VE_RENDER_TASK=tts`: [`narration.py`](
 | `VE_RENDER_VOICE_ENGINE` | `f5` | `f5` (default) or `piper`, the last-resort fallback that must be named; it is never chosen when F5 is missing. `f5` needs an image built with `VE_RENDER_WITH_F5=1` (compose default); without its files the capability reports `voice` and `f5_tts` missing |
 | `VE_RENDER_F5_DIR`, `VE_RENDER_F5_VOCODER_DIR` | `/opt/f5/tts`, `/opt/f5/vocos` | Where the image keeps the F5 checkpoint, vocab, reference voice, and vocoder |
 | `VE_RENDER_CPU_FRACTION` | 0.9 | Share of the usable cores F5 may use (torch threads) |
-| `VE_RENDER_WITH_F5` | 1 in compose | Build argument: adds torch (CPU), the pinned F5 packages, and the weights |
+| `VE_RENDER_WITH_F5` | 1 in compose; 0 in `make up-render-ci` | Build argument: adds torch (CPU), the pinned F5 packages, and the weights; CI omits them because it tests rendering from a prebuilt narration artifact |
 | `VE_RENDER_CPUS` | `1` in compose, 0.9 times the cores with `make up-render` | Compose CPU limit (5.4 on the 6-core Dell 5070). Docker refuses a value above the cores of the host |
 | `VE_RENDER_MEMORY_LIMIT`, `VE_TTS_MEMORY_LIMIT` | `1500m` render, `5g` TTS in compose | Compose memory limits of the two containers |
 | `VE_TTS_CPUS` | 1 | Compose CPU limit of the TTS worker; `make up-render` sets 0.9 times the host's cores |

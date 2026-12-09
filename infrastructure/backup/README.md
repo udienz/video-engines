@@ -1,20 +1,17 @@
 # Backup
 
-Consistent database backup, artifact replication, retention and restore procedures. A backup is not proven until restore-tested.
+Optional Restic utility for deployments using the filesystem artifact adapter. It is not part of the selected S3 storage path or the routine CI test suite.
 
-## MVP storage topology
+## Storage coverage
 
-The accepted [MVP Storage Model](../../docs/decisions/mvp-storage-model.md) describes a NAS as the intended durable repository, but no NAS is present or tested. The current implementation is a filesystem adapter that can use a dedicated local disk. A proposed update describes that initial topology and a later RustFS migration ([MVP RustFS Storage Migration](../../docs/decisions/mvp-storage-evolution-and-retention.md)); it is not accepted until owner confirmation.
+The application supports filesystem and S3-compatible artifact stores. The scripts in this directory (`backup.sh`, `verify-restore.sh`, and `host-test.sh`) are retained as optional utilities for filesystem-backed deployments through `VE_STORAGE_DIR`. They are not used to test or operate the selected S3 storage path.
 
-- The durable artifact repository is the mounted storage path configured by `VE_STORAGE_DIR` (NAS under the current accepted model; dedicated local disk under the pending proposal).
-- Local SSD holds disposable worker workspace, cache, and scratch data; it is not the only copy of persisted artifacts.
-- Google Drive is the off-site backup/archive destination.
-- PostgreSQL contains operational records and artifact metadata; back it up consistently with the metadata needed to resolve artifact references.
-- Use client-side encrypted backup tooling (Restic is the selected approach) with rclone as the Google Drive transport. Keep encryption keys outside Git and document recovery.
+- PostgreSQL contains operational records and artifact metadata; it must be backed up consistently with the artifact bytes those records reference.
+- Restic provides client-side encrypted snapshots; rclone is used for the Google Drive remote.
+- Local SSD holds disposable worker workspace, cache, and scratch data; it is not the durable artifact repository.
 - Do not use a live Google Drive mount as a render workspace.
-- NAS is primary storage, not a backup. Protect against propagated deletion/corruption with versioned backup retention.
 
-See [MVP Storage Model](../../docs/decisions/mvp-storage-model.md). The real NAS validation follow-up is tracked in [issue #89](https://github.com/udienz/video-engines/issues/89); #39 remains open until its acceptance is confirmed.
+**S3 backup and restore are deployment/infrastructure responsibilities and are intentionally outside this repository's application CI.** The filesystem utility below must not be interpreted as an S3 backup mechanism.
 
 ## Backup and restore verification
 

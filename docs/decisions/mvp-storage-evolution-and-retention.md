@@ -1,25 +1,24 @@
 # Storage Evolution, Object Storage, and Retention
 
-- Status: default, not confirmed by the owner yet, except point 2: on 2026-12-08 we decided to use an S3-compatible store (RustFS on the Dell's dedicated disk) and the adapter was built (see [Artifact Storage](../architecture/artifact-storage.md#s3-backend-2026-12-08)). It merges the proposal of PR #207 (`mvp-rustfs-storage-migration.md`): a dedicated disk now, RustFS later, which that PR records as the owner's stated preference. No NAS is present or selected (issues [#89](https://github.com/udienz/video-engines/issues/89), [#42](https://github.com/udienz/video-engines/issues/42))
-- Date: 2026-12-06
-- Scope: how the artifact store can move to a new server or to object storage without changing contracts, what survives a disk or host loss, and what may be deleted and when
+- Status: Accepted current direction (2026-12-08). The durable artifact store is S3-compatible object storage, targeting RustFS on the dedicated disk. The S3 adapter is implemented; live deployment behavior is validated operationally.
+- Supersedes the NAS-primary topology in [MVP Storage Model](mvp-storage-model.md). NAS/NFS is not a deployment target.
+- Scope: artifact storage, host migration, durability, backup, and retention.
 
-Builds on [MVP Storage Model](mvp-storage-model.md) (NAS durable, local SSD scratch, Google Drive off-site) and [Artifact Storage](../architecture/artifact-storage.md). If the owner accepts this record, it supersedes the NAS-primary wording of the storage model: the durable store is whatever `VE_STORAGE_DIR` points at (a dedicated local disk first), and a NAS stays possible. Until then the storage model remains the formal decision.
+## Current implementation
 
-## What exists today
+- **S3 adapter:** `VE_STORAGE_BACKEND=s3` selects `ve_artifacts.s3.S3Store`. It uses S3 Signature Version 4 and path-style addressing. One bucket contains `staging/` and `objects/` prefixes, each with a store marker. The intended deployment target is RustFS.
+- **Filesystem adapter:** `VE_STORAGE_BACKEND=filesystem` uses `VE_STORAGE_DIR`. It remains supported for local development and filesystem-specific tests; it is not the selected durable production backend.
+- **Artifact identity:** references remain provider-neutral: artifact ID, logical store name (`VE_STORAGE_PROVIDER`), SHA-256, and size. No host path or S3 credential leaves the Artifact Storage Manager.
+- **Workers:** workers without direct access to the object store use the Worker Gateway. The Gateway holds S3 credentials; worker containers do not.
+- **Retention:** deletion of promoted artifacts is not implemented. Only abandoned staging and temporary files are removed after `VE_STORAGE_TEMPORARY_MAX_AGE_SECONDS`.
 
-- One adapter: a directory (`VE_STORAGE_DIR`) with `staging/` and `objects/`, a store marker that stops a missing mount from being mistaken for an empty store, SHA-256 on promotion, recovery passes, and readiness checks. The directory can be a local volume or a mounted share; the code does not know which.
-- Artifact references are provider-neutral: an ID, the logical store name (`VE_STORAGE_PROVIDER`), a SHA-256, and a size. No absolute path leaves the Artifact Storage Manager. This is the property that lets storage move.
-- Backup: one encrypted Restic snapshot holding a PostgreSQL dump and the whole `objects/` tree, with 7 daily, 4 weekly, and 6 monthly snapshots kept ([Backup](../../infrastructure/backup/README.md)). `verify-restore.sh` restores it into a temporary database and checks the hash of every promoted artifact. It has been tested in CI against an NFS mount and Restic; it has not been run against Google Drive on the owner's host.
-- Deletion: **none**. Retention of promoted artifacts is not implemented ([Artifact Storage](../architecture/artifact-storage.md#limits)). Only abandoned staging and temporary files are removed, after `VE_STORAGE_TEMPORARY_MAX_AGE_SECONDS`.
+## Decisions
 
-## Decision
-
-1. **Stay on the filesystem adapter for the MVP, on a dedicated disk.** Mount the durable disk at a stable path (for example `/srv/video-engines/artifacts`), point `VE_STORAGE_DIR` at it, run `python -m ve_artifacts init` once on the mounted store and `ve_artifacts check` after, and never run `init` on every boot (the development Compose file does, because its volumes are the store). Do not place the store on the OS disk, and never treat scratch as a fallback when the mount is missing: the marker check fails closed with `storage.unavailable`. This is a single-host filesystem store, not a multi-node object store. A NAS remains a valid target for the same adapter; its checks (#89) apply only if one is used.
-2. **RustFS is the preferred later store, added as a second adapter only when a measured need appears.** It would implement the same `ArtifactStore` interface (write to staging, promote with hash, read by reference, list for recovery) and needs no change to contracts, workflows, workers, or the database schema, because references carry only an ID, a store name, a hash, and a size. Notes for that work: the interface has local-path operations such as `readable_path`, so the S3 adapter needs a bounded temporary-file or streaming path; object keys map to stable bucket and prefix names; RustFS credentials and S3 URLs never reach editorial packages or workers; durability, S3 behavior, lifecycle, and backup semantics are validated against the chosen RustFS release, not assumed from protocol compatibility. The need we would accept: more than one host must write the store at once, the filesystem proves unreliable under the failure tests, or capacity outgrows one disk. Before calling that path production-ready: test restart, disk full, disconnect and reconnect, interrupted upload, integrity check, and restore.
-3. **Moving to a new server means moving the volume, not the code.** Procedure in the [host bring-up runbook](../runbooks/mvp-host-bringup.md#move-to-another-host): stop writers, take a verified backup, restore the database and `objects/` on the new host, point `VE_STORAGE_DIR` at it, start. For a later move to RustFS the same steps apply with a verified object copy: quiesce writes, copy or replicate, compare counts and SHA-256, switch the endpoint, run readiness and representative reads and writes, and keep the old store read-only until the new one passes a restore test. Store name, artifact IDs, and hashes are unchanged, so every existing reference still resolves.
-4. **Disk separation.** On a real host keep three areas apart: PostgreSQL data, the artifact store, and worker scratch. Scratch is disposable: a full scratch disk during a transcode is a transient failure that is retried, and a worker without scratch space gets no work ([fault scenarios](../testing/fault-scenarios.md)). What happens when the artifact store itself fills has no test of its own; the runbook asks the operator to watch free space. The database volume is never shared with workers.
-5. **Durability levels, stated plainly.** A promoted artifact has one copy on the store plus the Restic snapshot. NAS RAID, if the owner has it, is a bonus we do not assume. Between two backups the newest artifacts exist once.
+1. **Use S3-compatible object storage for durable artifacts.** Configure `VE_STORAGE_BACKEND=s3`, endpoint, bucket, region, and credentials. The bucket contains the same staging and object areas as the filesystem adapter. Missing markers or an unreachable endpoint fail closed with `storage.unavailable`. The filesystem adapter remains available for local development and compatibility.
+2. **Validate against the actual RustFS deployment before production.** Current S3 tests use an in-memory fake server; they do not prove compatibility with a real RustFS release. Validate bucket creation and permissions, restart, disk full, disconnect/reconnect, interrupted upload, integrity, pagination, and concurrent access on the target host.
+3. **Keep backup policy outside the application test suite.** The repository's Restic scripts apply only to the optional filesystem adapter. S3 durability and backup are deployment/infrastructure responsibilities; they do not require a dedicated RustFS or bucket-restore CI workflow.
+4. **Move storage by migrating the bucket, not by changing application contracts.** Quiesce writers, copy or replicate objects, compare object counts and SHA-256 values, switch the endpoint, then run readiness and representative read/write checks. Keep the old bucket read-only until the new target passes integrity and restore tests. Artifact IDs and hashes remain unchanged.
+5. **Keep PostgreSQL data, the artifact store, and worker scratch separate.** Scratch is disposable; a full scratch disk during a transcode is a transient failure that is retried. The database volume is never shared with workers. The artifact store's full-capacity behavior still needs a dedicated failure test.
 
 ## Retention (proposed defaults; none are applied by code yet)
 
@@ -29,9 +28,9 @@ Builds on [MVP Storage Model](mvp-storage-model.md) (NAS durable, local SSD scra
 | Render bundles and package assets of a published video | Keep while the video is published | Needed to re-render or audit |
 | Footage candidates that were not chosen (photos, clips) | Expire after 30 days from the request | Largest class, no value once the shot is decided; also limits bulk-use exposure under provider terms |
 | Outputs of failed or cancelled productions | Expire after 14 days | Kept long enough to debug |
-| Backup snapshots | 7 daily, 4 weekly, 6 monthly (already the Restic default) | Existing |
+| Backup snapshots | Defined by deployment infrastructure | Not enforced by application code or CI |
 
-These numbers are our proposal and are not confirmed. They need an owner answer (**C4** in the owner actions) before code deletes anything, because deleting is irreversible. The implementation is tracked as a separate issue; it must:
+These numbers are proposals, not confirmed policy. They need an owner answer (**C4** in the [Owner Actions](../runbooks/owner-actions.md#c-decisions)) before code deletes anything, because deleting is irreversible. The implementation must:
 
 - delete only artifacts that no active production, approval, handoff, or publication references;
 - run in bounded batches with an audit event per deletion (who, what, why, which rule);
@@ -39,23 +38,13 @@ These numbers are our proposal and are not confirmed. They need an owner answer 
 - be off by default until the owner turns it on;
 - never delete the only durable copy when the last verified backup is older than the retention rule it is applying.
 
-## Alternatives
+## Not yet proven
 
-| Option | Benefit | Why not for the MVP |
-|---|---|---|
-| RustFS immediately | S3 API from day one, easier multi-node access later | Adds a service and an adapter that do not exist yet before the MVP needs them |
-| Wait for a NAS | Central shared store | No NAS is present; it would block the MVP |
-| Store on the OS disk | No setup | Couples durable artifacts to the system disk and can fill the host |
-| Dedicated disk with the filesystem adapter (chosen) | Existing hardware, no new dependency, already supported | Single host; moving to RustFS needs an adapter and a verified copy |
-
-## Not decided
-
-- The dedicated disk's mount path and filesystem, once the host is available. [#89](https://github.com/udienz/video-engines/issues/89) stays open until the real store is tested on the host (NAS product, protocol, and RAID only if a NAS is used).
-- When to build the RustFS adapter. This record only guarantees that adding it does not change the application contracts.
-- Off-site destination beyond Google Drive.
+- Live RustFS compatibility and failure behavior on the target host.
+- A full artifact-store disk/bucket capacity failure and recovery.
 
 ## Consequences
 
-- The deployment package needs no object-storage service, which keeps the first host to the Compose services already tested.
-- A host loss costs at most the work since the last backup. The backup schedule is therefore a real availability decision for the owner, not a detail.
-- Until retention ships, disk use only grows. The bring-up runbook tells the operator to watch free space and sets a warning threshold.
+- The deployment requires a reachable S3-compatible service (RustFS target); the fake-server unit tests alone do not prove production readiness.
+- Backup and restore policy for the S3 deployment is owned by the infrastructure layer, outside this repository's application test suite.
+- Until retention ships, durable object usage only grows. Monitor bucket/disk capacity and alert before it becomes critical.

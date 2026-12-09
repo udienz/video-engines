@@ -20,7 +20,7 @@ COMPOSE = docker compose --env-file .env -f infrastructure/compose/compose.dev.y
 COMPOSE_PROD = docker compose --env-file .env -f infrastructure/compose/compose.dev.yaml -f infrastructure/compose/compose.production.yaml $(TELEGRAM) $(OIDC)
 
 .DEFAULT_GOAL := help
-.PHONY: help setup lint format typecheck test test-integration test-integration-ci docs-check test-local-render check dashboard-setup dashboard-generate-api dashboard-lint dashboard-typecheck dashboard-test dashboard-build dashboard-check db-upgrade db-check db-current db-revision env env-production compose-config compose-production-config secrets up up-media up-render up-production up-production-media up-production-render publish-workflow publish-workflow-production submitter submitter-production restic-password restic-password-production storage-init-production smoke smoke-production probe probe-production probe-igpu ingress-ca ingress-ca-production down down-production logs logs-production ps ps-production
+.PHONY: help setup lint format typecheck test test-integration test-integration-ci docs-check test-local-render check dashboard-setup dashboard-generate-api dashboard-lint dashboard-typecheck dashboard-test dashboard-build dashboard-check db-upgrade db-check db-current db-revision env env-production compose-config compose-production-config secrets up up-media up-render up-render-ci up-production up-production-media up-production-render publish-workflow publish-workflow-production submitter submitter-production restic-password restic-password-production storage-init-production smoke smoke-production probe probe-production probe-igpu ingress-ca ingress-ca-production down down-production logs logs-production ps ps-production
 
 help: ## List commands
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-18s %s\n", $$1, $$2}'
@@ -114,8 +114,11 @@ up-media: env secrets ## Also build and start the FFmpeg worker (after make up)
 # The render worker may use at most 90% of the cores of the host, unless VE_RENDER_CPUS says otherwise.
 RENDER_CPUS ?= $(shell python3 -c "import os; print(round(os.cpu_count() * 0.9, 2))")
 
-up-render: env secrets ## Also build and start the render worker (after make up; the image is about 1.7 GB, 7.7 GB with F5)
-	VE_RENDER_CPUS=$${VE_RENDER_CPUS:-$(RENDER_CPUS)} $(COMPOSE) --profile render up --detach --build --wait worker-render worker-tts
+up-render: env secrets ## Also build and start the render worker and F5 TTS worker (after make up; the image is about 1.7 GB, 7.7 GB with F5)
+	VE_RENDER_CPUS=${VE_RENDER_CPUS:-$(RENDER_CPUS)} $(COMPOSE) --profile render up --detach --build --wait worker-render worker-tts
+
+up-render-ci: env secrets ## Build only the render worker without F5/Torch for CI (after make up)
+	VE_RENDER_WITH_F5=0 VE_RENDER_CPUS=${VE_RENDER_CPUS:-$(RENDER_CPUS)} $(COMPOSE) --profile render up --detach --build --wait worker-render
 
 up-production: env-production ## Build and start the production control plane (requires strict secrets and mounted artifact disk)
 	@test -z "$(SECRETS_MODE)" || (echo "Production requires SECRETS_MODE= (strict permissions); generate secrets separately with sudo make secrets" && exit 2)
