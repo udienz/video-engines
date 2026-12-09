@@ -2,12 +2,14 @@
 
 A video is named by intake contract v2 (``ve_api.intake``). Unlike ``GET /v1/intake/...``, this
 read is not limited to the credential that sent a package: an editorial tool that checks whether
-a video was already published must see the packages another credential sent.
+a video was already published must see the packages another credential sent. For that reason
+it shows only where each package stands, never its workflow instance, reason code, or output
+artifact: those stay with ``GET /v1/intake/...`` and the credential that sent the package.
 """
 
 from __future__ import annotations
 
-from pydantic import BaseModel
+from pydantic import AwareDatetime, BaseModel
 from sqlalchemy import Connection, select
 
 from ve_api import intake_status
@@ -26,8 +28,24 @@ class Family(BaseModel):
 
 
 class VideoPackage(BaseModel):
+    package_revision: str
     video_revision: int
-    status: intake_status.IntakeStatus
+    status: intake_status.Status
+    stages: intake_status.Stages
+    accepted_at: AwareDatetime
+
+
+def _package(
+    conn: Connection, package_id: str, package_revision: str, video_revision: int
+) -> VideoPackage:
+    full = intake_status.read(conn, package_id, package_revision, None)
+    return VideoPackage(
+        package_revision=package_revision,
+        video_revision=video_revision,
+        status=full.status,
+        stages=full.stages,
+        accepted_at=full.accepted_at,
+    )
 
 
 class VideoStatus(BaseModel):
@@ -72,10 +90,6 @@ def read(conn: Connection, video_id: str) -> VideoStatus:
         format=found.format,
         edition=found.edition,
         packages=[
-            VideoPackage(
-                video_revision=row.video_revision,
-                status=intake_status.read(conn, row.package_id, row.package_revision, None),
-            )
-            for row in rows
+            _package(conn, row.package_id, row.package_revision, row.video_revision) for row in rows
         ],
     )

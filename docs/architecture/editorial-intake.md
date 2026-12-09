@@ -143,7 +143,7 @@ A timeout or a network error is safe to retry. Intake is idempotent by package I
 
 A package the credential did not send, and a package that does not exist, both return 404 `intake.not_found`: that is the only case where sending again is right. Poll; the engine does not call back. The owner API filters productions with `GET /v1/owner/instances?package_id=`.
 
-`GET /v1/videos/{video_id}` returns a video sent with v2: its family (`family_id`, `family_slug`, `topic_id`, `series_id`, `episode_number`), `language`, `format`, `edition`, and `packages`, one entry per accepted package revision in the order they were accepted, each with `video_revision` and the same `status` object as above. Unlike the package status, any submitter credential may read it, so a sender can see a video's publications whatever token sent its earlier revisions. An unknown video returns 404 `video.not_found`. At most 100 packages are listed.
+`GET /v1/videos/{video_id}` returns a video sent with v2: its family (`family_id`, `family_slug`, `topic_id`, `series_id`, `episode_number`), `language`, `format`, `edition`, and `packages`, one entry per accepted package revision in the order they were accepted, each with `package_revision`, `video_revision`, `status`, `stages`, and `accepted_at` as above. Unlike the package status, any submitter credential may read it, so a sender can see a video's publications whatever token sent its earlier revisions; for that reason it leaves out the workflow instance, reason code, message, and output artifact, which only the sending credential reads. An unknown video returns 404 `video.not_found`. At most 100 packages are listed.
 
 ## What acceptance records
 

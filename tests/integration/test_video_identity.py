@@ -243,11 +243,19 @@ def test_any_submitter_reads_a_video_and_its_revisions(api: Api) -> None:
         "episode_number": 3,
     }
     assert (body["language"], body["format"], body["edition"]) == ("id-ID", "short", "std")
-    assert [(p["video_revision"], p["status"]["package_revision"]) for p in body["packages"]] == [
+    assert [(p["video_revision"], p["package_revision"]) for p in body["packages"]] == [
         (1, "1.0"),
         (2, "2.0"),
     ]
-    assert body["packages"][0]["status"]["stages"]["publication"] == "none"
+    assert body["packages"][0]["stages"]["publication"] == "none"
+    # Only where a package stands; its instance and output stay with the sender.
+    assert set(body["packages"][0]) == {
+        "package_revision",
+        "video_revision",
+        "status",
+        "stages",
+        "accepted_at",
+    }
 
 
 def test_an_unknown_video_is_not_found_and_reading_needs_a_credential(api: Api) -> None:
