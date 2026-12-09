@@ -26,6 +26,12 @@ RUN test -n "${SERVICE_PACKAGE}" \
     && uv sync --locked --no-dev --no-editable --package "${SERVICE_PACKAGE}"
 
 FROM ${PYTHON_IMAGE}
+# The inventory scanner clones Git sources: build it with --build-arg WITH_GIT=1.
+ARG WITH_GIT=
+RUN if [ -n "$WITH_GIT" ]; then \
+        apt-get update && apt-get install -y --no-install-recommends git openssh-client \
+        && rm -rf /var/lib/apt/lists/*; \
+    fi
 # Mount points of the artifact store and local scratch. A new named volume copies their owner.
 RUN useradd --system --uid 10001 --no-create-home --shell /usr/sbin/nologin ve \
     && install -d -o ve /var/lib/video-engines/artifacts \

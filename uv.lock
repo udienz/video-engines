@@ -8,6 +8,7 @@ members = [
     "ve-artifact-storage",
     "ve-contracts",
     "ve-dispatch-agent",
+    "ve-inventory-sync",
     "ve-orchestrator",
     "ve-persistence",
     "ve-shared",
@@ -944,6 +945,25 @@ requires-dist = [
     { name = "dramatiq", extras = ["redis"], specifier = ">=1.17" },
     { name = "prometheus-client", specifier = ">=0.21" },
     { name = "ve-contracts", editable = "packages/contracts" },
+    { name = "ve-shared", editable = "packages/shared" },
+]
+
+[[package]]
+name = "ve-inventory-sync"
+version = "0.1.0"
+source = { editable = "services/inventory-sync" }
+dependencies = [
+    { name = "httpx" },
+    { name = "ve-orchestrator" },
+    { name = "ve-persistence" },
+    { name = "ve-shared" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "httpx", specifier = ">=0.28" },
+    { name = "ve-orchestrator", editable = "services/orchestrator" },
+    { name = "ve-persistence", editable = "packages/persistence" },
     { name = "ve-shared", editable = "packages/shared" },
 ]
 

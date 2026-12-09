@@ -8,5 +8,6 @@ Control Plane services live here. Services should have explicit ownership, API b
 - [`orchestrator/`](orchestrator/): workflow and task lifecycle, scheduling, recovery.
 - [`node-manager/`](node-manager/): node inventory, health, and capabilities.
 - [`worker-gateway/`](worker-gateway/): authenticated worker boundary.
+- [`inventory-sync/`](inventory-sync/): reads the owner's Git sources and registers what they hold in the inventory.
 
 How to run them locally: [docs/development.md](../docs/development.md).

@@ -1,0 +1,35 @@
+# The inventory scanner: reads the owner's Git sources (settings in the dashboard, page "Sumber Git")
+# and registers what they hold through the inventory API. Add it with
+#   docker compose -f compose.dev.yaml -f compose.inventory-sync.yaml up -d inventory-sync
+# It needs the secret file ve_inventory_token: the credential of the git_repository producer, created with
+#   docker compose exec api python -m ve_api.inventory_producers enroll --producer git_repository --token-file /tmp/t
+# Design: docs/architecture/inventory.md, section "Git sources and the scanner".
+services:
+  inventory-sync:
+    build:
+      context: ../..
+      dockerfile: infrastructure/docker/python-service.Dockerfile
+      args:
+        SERVICE_PACKAGE: ve-inventory-sync
+        SERVICE_MODULE: ve_inventory_sync
+        WITH_GIT: "1"
+    image: video-engines/inventory-sync:dev
+    restart: unless-stopped
+    networks: [control]
+    environment:
+      VE_ENVIRONMENT: dev
+      VE_LOG_LEVEL: ${VE_LOG_LEVEL:-INFO}
+      VE_LOG_FORMAT: json
+      VE_SECRETS_DIR: /run/secrets
+      VE_INVENTORY_URL: http://api:8000
+    secrets:
+      - ve_database_url
+      - ve_credential_key
+      - ve_inventory_token
+    depends_on:
+      api:
+        condition: service_healthy
+
+secrets:
+  ve_inventory_token:
+    file: ${VE_DEV_SECRETS_DIR:-../../secrets}/ve_inventory_token

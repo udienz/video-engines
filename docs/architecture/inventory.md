@@ -115,6 +115,12 @@ Same behavior as `ve_api.submitters`: the token file is mode 0400, repeating the
 
 Inventory code is not imported by intake, the orchestrator, QC, approval, or publishing, and a test checks it. If the inventory tables are missing or its queries fail, those flows keep running.
 
+## Git sources and the scanner
+
+The owner lists Git repositories in the dashboard (page "Sumber Git", API `/v1/owner/inventory/sources`). Each source has its own URL, branch, interval (or manual only), and its own credential: an HTTPS token or an SSH key, sealed with the service credential key, write-only, never returned, bound to that source. A public source needs none. There is no global credential. Adding, changing, deleting, and every credential change and sync request is audited.
+
+The [inventory scanner](../../services/inventory-sync/README.md) runs the sources that are due or were asked for ("Sinkronkan sekarang") and registers what it finds as the `git_repository` producer. Because `title` and the editorial status belong to `video_editorial`, an item that only Git has shows no title and "Belum dilaporkan Video Editorial", and its position is "Hanya di Git" until Video Editorial reports it. `revision` is taken from the file when it has one; Topics, research, concepts and treatments usually have none, so they are registered with revision `1`.
+
 ## Not done
 
-The adapters for Video Editorial and the Git Repository scanner, enrolling credentials, and any run on a host.
+The Video Editorial adapter (it lives in the Video Editorial repository and is the only writer of titles and editorial status), enrolling credentials outside the dev stack, and any run on the VM `development`.

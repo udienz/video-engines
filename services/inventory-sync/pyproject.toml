@@ -1,0 +1,23 @@
+[project]
+name = "ve-inventory-sync"
+version = "0.1.0"
+description = "Reads the owner's Git sources and registers what they hold in the inventory."
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "ve-orchestrator",
+    "ve-persistence",
+    "ve-shared",
+    "httpx>=0.28",
+]
+
+[project.scripts]
+ve-inventory-sync = "ve_inventory_sync.__main__:main"
+
+[tool.uv.sources]
+ve-orchestrator = { workspace = true }
+ve-persistence = { workspace = true }
+ve-shared = { workspace = true }
+
+[build-system]
+requires = ["uv_build>=0.13.10,<0.14"]
+build-backend = "uv_build"
