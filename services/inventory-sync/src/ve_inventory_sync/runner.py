@@ -69,7 +69,9 @@ def _credential(engine: Engine, vault: Vault | None, source_id: UUID) -> Credent
         return None
     if vault is None:
         raise VaultUnavailableError("No credential key is configured")
-    return Credential(row.kind, vault.open(f"inventory_source:{source_id}", bytes(row.ciphertext)))
+    # A pasted token often carries a trailing newline; an SSH key is re-terminated when written.
+    value = vault.open(f"inventory_source:{source_id}", bytes(row.ciphertext)).strip()
+    return Credential(row.kind, value)
 
 
 def _body(source: Any, commit: str, item: Found, now: datetime) -> dict[str, object]:
