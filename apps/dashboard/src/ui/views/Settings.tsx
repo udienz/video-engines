@@ -197,7 +197,7 @@ export function Settings() {
       key={item.key}
       item={item}
       value={drafts[item.key] ?? item.stored ?? ""}
-      choices={item.key === "intake.workflow_key" ? workflows : undefined}
+      choices={item.key.startsWith("intake.") ? workflows : undefined}
       busy={busy}
       error={errors[item.key]}
       onChange={(value) => {

@@ -192,6 +192,10 @@ const SETTING_TEXT: Record<string, [string, string]> = {
     "Workflow yang dijalankan paket editorial yang diterima",
     "huruf kecil, angka, - dan _",
   ],
+  "intake.render_workflow_key": [
+    "Workflow untuk paket yang membawa render bundle (kosong: sama dengan di atas)",
+    "huruf kecil, angka, - dan _",
+  ],
   "notify.telegram_chat_id": ["Chat Telegram penerima notifikasi", "angka, atau @nama"],
   "notify.dashboard_base_url": [
     "Alamat dashboard yang ditautkan di notifikasi",

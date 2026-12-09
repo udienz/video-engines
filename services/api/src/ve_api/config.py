@@ -11,6 +11,9 @@ class ApiSettings(ServiceSettings, DatabaseSettings, CredentialSettings):
     http_port: Port = 8000
     # The published workflow an accepted package starts. Intake answers 503 while unset.
     intake_workflow_key: str | None = None
+    # The workflow for a package whose asset has the role render-bundle (the engine renders it).
+    # Unset: such a package starts intake_workflow_key like any other.
+    intake_render_workflow_key: str | None = None
     intake_max_body_bytes: int = Field(default=1024**2, gt=0)
     owner_subject: str | None = None
     # What the dashboard calls the owner when authentik gave no name at sign-in.
@@ -78,7 +81,7 @@ class ApiSettings(ServiceSettings, DatabaseSettings, CredentialSettings):
             raise ValueError("Cloudflare Access issuer and audience must be set together")
         return self
 
-    @field_validator("intake_workflow_key")
+    @field_validator("intake_workflow_key", "intake_render_workflow_key")
     @classmethod
     def _empty_means_unset(cls, value: str | None) -> str | None:
         return value or None

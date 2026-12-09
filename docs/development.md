@@ -237,6 +237,7 @@ Layanan membaca variabel berawalan `VE_`. Tanpa konfigurasi wajib, proses berhen
 | `VE_REDIS_URL` | wajib untuk Orchestrator | `redis://...` atau `rediss://...` |
 | `VE_STORAGE_DIR` | `/var/lib/video-engines/artifacts` | artifact store; variabel `VE_STORAGE_*` lain di [Artifact Storage](architecture/artifact-storage.md#configuration) |
 | `VE_INTAKE_WORKFLOW_KEY` | kosong | workflow yang dimulai intake; kosong berarti intake menjawab 503 |
+| `VE_INTAKE_RENDER_WORKFLOW_KEY` | kosong | workflow untuk paket yang membawa aset berperan `render-bundle`; kosong berarti paket itu memakai workflow di atas |
 | `VE_INTAKE_MAX_BODY_BYTES` | 1048576 | batas ukuran permintaan intake |
 
 ## Tata letak kode
