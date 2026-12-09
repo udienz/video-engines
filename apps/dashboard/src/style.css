@@ -435,3 +435,8 @@ video { max-width: 100%; }
 .video-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.6rem; padding: 0.5rem 0; border-top: 1px solid var(--line); }
 .video-list li:first-child { border-top: 0; }
 .video-list small { flex-basis: 100%; }
+
+/* Metadata of a published video: the form fills the panel, the history lists each change. */
+.metadata-history { list-style: none; margin: 0; padding: 0; }
+.metadata-history li { padding: 0.5rem 0; border-top: 1px solid var(--line); }
+.metadata-history li:first-child { border-top: 0; }

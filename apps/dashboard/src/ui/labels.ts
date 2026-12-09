@@ -66,6 +66,9 @@ const REASONS: Record<string, string> = {
   "publish.upload_interrupted": "Upload terputus; periksa kanal dan catat hasilnya sebelum mengulang",
   "publish.artifact_unreadable": "Berkas video tidak bisa dibaca",
   "publish.schedule_passed": "Waktu tayang yang dipilih sudah lewat; ulangi dengan waktu baru",
+  "publish.scope_insufficient":
+    "Izin YouTube belum cukup untuk mengubah metadata; sambungkan ulang tujuan di Pengaturan > Publikasi",
+  "publish.video_not_found": "Video tidak ditemukan di kanal; mungkin sudah dihapus",
   "publish.thumbnail_not_ready": "Video belum selesai diproses, thumbnail belum bisa dipasang",
   "publish.thumbnail_forbidden":
     "Platform melarang pemasangan thumbnail untuk kanal ini; periksa verifikasi kanal",

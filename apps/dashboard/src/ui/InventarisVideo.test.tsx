@@ -40,6 +40,7 @@ function video(over: Partial<Schemas["VideoRow"]>): Schemas["VideoRow"] {
     format: "short",
     edition: "std",
     finalized_at: null,
+    final_publication_id: null,
     package_count: 1,
     title: "Pola alam",
     latest: item,
@@ -48,7 +49,8 @@ function video(over: Partial<Schemas["VideoRow"]>): Schemas["VideoRow"] {
 }
 
 const english = video({ video_id: "fractal-pola-alam_en_short_std", lang: "en", language: "en-US", latest: null, title: null, package_count: 0 });
-const indonesian = video({ finalized_at: "2026-12-09T09:00:00Z" });
+const PUBLICATION = "11111111-1111-1111-1111-111111111111";
+const indonesian = video({ finalized_at: "2026-12-09T09:00:00Z", final_publication_id: PUBLICATION });
 
 const event: Schemas["VideoTimelineEvent"] = {
   id: "qc.completed:1",
@@ -66,15 +68,36 @@ const event: Schemas["VideoTimelineEvent"] = {
   package_revision: "1.0",
 };
 
+const current = {
+  title: "Judul lama",
+  description: "Deskripsi lama",
+  tags: ["fraktal"],
+  category_id: "27",
+  license: "standard",
+  embeddable: true,
+  public_stats_viewable: true,
+  contains_synthetic_media: true,
+};
+const metadataPath = `/api/v1/owner/publications/${PUBLICATION}/metadata`;
+
 let replies: Record<string, unknown> = {};
 let urls: string[] = [];
+let posted: unknown[] = [];
 
 beforeEach(() => {
   urls = [];
+  posted = [];
   replies = {
     "GET /api/v1/owner/session": { subject: "sub", display_name: "Operator", csrf_token: "t" },
     "GET /api/v1/owner/summary": { orchestrator_active: true, storage_ready: true },
     "GET /api/v1/owner/videos": { items: [english, indonesian], total: 2, page: 1, page_size: 100 },
+    [`GET ${metadataPath}`]: {
+      publication_id: PUBLICATION,
+      remote_url: "https://www.youtube.com/watch?v=abc",
+      current,
+      current_error: null,
+      history: [],
+    },
     "GET /api/v1/owner/videos/fractal-pola-alam_id_short_std": {
       video: indonesian,
       revisions: [{ video_revision: 1, item }],
@@ -83,6 +106,7 @@ beforeEach(() => {
   };
   vi.stubGlobal("fetch", async (request: Request) => {
     urls.push(request.url);
+    if (request.method === "POST") posted.push(JSON.parse(await request.clone().text()));
     const reply = replies[`${request.method} ${new URL(request.url).pathname}`];
     if (reply === undefined) {
       return new Response(JSON.stringify({ error: { code: "x", message: "no" } }), { status: 404 });
@@ -135,5 +159,80 @@ describe("Inventaris per Video", () => {
     expect(await screen.findByText("Terjadi", { exact: false })).toBeTruthy();
     fireEvent.click(screen.getByRole("tab", { name: "Approval" }));
     expect(await screen.findByText("Belum ada keputusan approval.")).toBeTruthy();
+  });
+
+  it("changes only what the owner edited, with one key for the same change", async () => {
+    window.location.hash = "#/inventaris/video/fractal-pola-alam_id_short_std";
+    replies[`POST ${metadataPath}`] = { id: "u1", state: "APPLIED", changes: {}, error_code: null };
+    render(<App />);
+
+    fireEvent.click(await screen.findByRole("tab", { name: "Publikasi" }));
+    const description = (await screen.findByLabelText("Deskripsi")) as HTMLTextAreaElement;
+    expect(description.value).toBe("Deskripsi lama");
+    fireEvent.change(description, { target: { value: "Deskripsi baru" } });
+    fireEvent.change(screen.getByLabelText("Alasan perubahan"), { target: { value: "perbaiki tautan" } });
+    fireEvent.click(screen.getByRole("button", { name: "Ubah di YouTube" }));
+
+    expect(await screen.findByText("Metadata di YouTube sudah diubah.")).toBeTruthy();
+    expect(posted).toHaveLength(1);
+    const sent = posted[0] as { idempotency_key: string; reason: string; changes: Record<string, unknown> };
+    expect(sent.changes).toEqual({ description: "Deskripsi baru" });
+    expect(sent.reason).toBe("perbaiki tautan");
+    expect(sent.idempotency_key.length).toBeGreaterThanOrEqual(8);
+  });
+
+  it("sends nothing when nothing changed, and says why a refusal happened", async () => {
+    window.location.hash = "#/inventaris/video/fractal-pola-alam_id_short_std";
+    render(<App />);
+
+    fireEvent.click(await screen.findByRole("tab", { name: "Publikasi" }));
+    await screen.findByLabelText("Judul");
+    fireEvent.change(screen.getByLabelText("Alasan perubahan"), { target: { value: "x" } });
+    fireEvent.click(screen.getByRole("button", { name: "Ubah di YouTube" }));
+    expect(await screen.findByText("Tidak ada yang berubah.")).toBeTruthy();
+    expect(posted).toHaveLength(0);
+
+    replies[`POST ${metadataPath}`] = {
+      id: "u2",
+      state: "FAILED",
+      changes: { title: "Baru" },
+      error_code: "publish.scope_insufficient",
+    };
+    fireEvent.change(screen.getByLabelText("Judul"), { target: { value: "Baru" } });
+    fireEvent.click(screen.getByRole("button", { name: "Ubah di YouTube" }));
+    expect(await screen.findByText(/sambungkan ulang tujuan di Pengaturan/)).toBeTruthy();
+  });
+
+  it("shows the history and why the platform could not be read", async () => {
+    window.location.hash = "#/inventaris/video/fractal-pola-alam_id_short_std";
+    replies[`GET ${metadataPath}`] = {
+      publication_id: PUBLICATION,
+      remote_url: null,
+      current: null,
+      current_error: "publish.scope_insufficient",
+      history: [
+        {
+          id: "u0",
+          publication_id: PUBLICATION,
+          idempotency_key: "k",
+          requested_by: "owner",
+          requested_at: "2026-12-09T10:00:00Z",
+          state: "APPLIED",
+          changes: { title: "Satu", tags: ["a"] },
+          before: null,
+          after: {},
+          error_code: null,
+          finished_at: "2026-12-09T10:00:01Z",
+          replayed: false,
+        },
+      ],
+    };
+    render(<App />);
+
+    fireEvent.click(await screen.findByRole("tab", { name: "Publikasi" }));
+    expect(await screen.findByText(/YouTube tidak bisa dibaca/)).toBeTruthy();
+    expect(screen.getByText("Judul, Tag")).toBeTruthy();
+    expect(screen.getByText("Berhasil")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Ubah di YouTube" })).toBeNull();
   });
 });

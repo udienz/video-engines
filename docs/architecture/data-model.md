@@ -133,6 +133,7 @@ Proposed by [MVP Publishing Destinations](../decisions/mvp-publishing-destinatio
 
 | `publication_plan` | How the owner wants one handoff published: what they edited (`overrides`) and the time (`publish_at`). Written in the transaction of the handoff | Overrides is an object |
 | `publication_attempt` | How far the upload of a handoff got: `UPLOADING`, `RETRY_WAIT`, `PUBLISHED`, `FAILED`, or `UNCERTAIN` (interrupted; the owner resolves it), the platform's video ID and link, the last error code, and the next try. One row per handoff, with the state of its thumbnail step (`PENDING`, `SET`, `FAILED`, or none) | `PUBLISHED` if and only if there is a video ID; one row per handoff; a video ID appears once |
+| `publication_metadata_update` | A change the owner made to the metadata of a published video: the changes asked for, the agreed fields as the platform showed them before and returned after, the owner, the time, the state (`PENDING`, `APPLIED`, `FAILED`), and a stable error code. See [Publishing Adapters](publishing-adapters.md) | Unique `(publication_id, idempotency_key)`; applied if and only if there is an "after"; failed if and only if there is an error code; a row changes once, from pending, and is never deleted (trigger) |
 | `oauth_flow` | A platform login the owner started: a hash of the state value, the destination, the owner, the PKCE verifier, the return address. Single use, deleted when the browser returns | State hash format |
 
 `credential.rejected_at` records when the platform last refused a credential; a newer value of the credential clears it.
@@ -164,6 +165,7 @@ All triggers raise SQLSTATE `23000` with a message that starts with a stable cod
 | `ve.version_immutable` | A published version is updated, deleted, or truncated |
 | `ve.derived_immutable` | A projection or normalization row is updated in place |
 | `ve.audit_append_only` | An audit event is updated, deleted, or truncated |
+| `ve.metadata_update_immutable` | A metadata update is changed after it left pending, deleted, or truncated |
 | `ve.inventory_event_immutable` | An inventory event is updated, deleted, or truncated |
 | `ve.video_identity_immutable` | A `video_family`, `video_alias`, or `video_package` row is changed, deleted, or truncated, or a video's identity changes or the row is deleted |
 | `ve.video_final` | A package revision, approval, or handoff for a final video, or a change of a video's finality |

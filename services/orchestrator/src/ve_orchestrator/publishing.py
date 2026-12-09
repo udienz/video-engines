@@ -120,6 +120,10 @@ class Adapter(Protocol):
 GOOGLE_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token"  # noqa: S105
 YOUTUBE_UPLOAD_SCOPE = "https://www.googleapis.com/auth/youtube.upload"
+# videos.list and videos.update do not accept the upload scope; a destination connected before the
+# owner could change metadata must be connected again to get this one.
+YOUTUBE_SCOPE = "https://www.googleapis.com/auth/youtube"
+YOUTUBE_VIDEOS_URL = "https://www.googleapis.com/youtube/v3/videos"
 YOUTUBE_UPLOAD_URL = "https://www.googleapis.com/upload/youtube/v3/videos"
 YOUTUBE_THUMBNAIL_URL = "https://www.googleapis.com/upload/youtube/v3/thumbnails/set"
 CHUNK_BYTES = 8 * 1024 * 1024
@@ -173,6 +177,83 @@ def _resource(video: Video, options: Options) -> dict[str, Any]:
         if flag is not None:
             status[name] = flag
     return {"snippet": snippet, "status": status}
+
+
+# The fields the owner may change on a video that is already published (agreed 2026-12-09, see
+# docs/architecture/publishing-adapters.md). The platform's other fields are sent back unchanged.
+METADATA_FIELDS = (
+    "title",
+    "description",
+    "tags",
+    "category_id",
+    "license",
+    "embeddable",
+    "public_stats_viewable",
+    "contains_synthetic_media",
+)
+_SNIPPET_KEEP = (
+    "title",
+    "description",
+    "tags",
+    "categoryId",
+    "defaultLanguage",
+    "defaultAudioLanguage",
+)
+_STATUS_KEEP = (
+    "privacyStatus",
+    "license",
+    "embeddable",
+    "publicStatsViewable",
+    "selfDeclaredMadeForKids",
+    "containsSyntheticMedia",
+    "publishAt",
+)
+_LICENSE_NAMES = {value: key for key, value in LICENSES.items()}
+
+
+def metadata_view(resource: Mapping[str, Any]) -> dict[str, Any]:
+    """The agreed fields of a YouTube video resource, under our own names."""
+    snippet, status = resource.get("snippet") or {}, resource.get("status") or {}
+    return {
+        "title": snippet.get("title"),
+        "description": snippet.get("description"),
+        "tags": list(snippet.get("tags") or []),
+        "category_id": snippet.get("categoryId"),
+        "license": _LICENSE_NAMES.get(str(status.get("license"))),
+        "embeddable": status.get("embeddable"),
+        "public_stats_viewable": status.get("publicStatsViewable"),
+        "contains_synthetic_media": status.get("containsSyntheticMedia"),
+    }
+
+
+def _merged_resource(
+    remote_id: str, current: Mapping[str, Any], changes: Mapping[str, Any]
+) -> dict[str, Any]:
+    """What ``videos.update`` receives: everything it would otherwise erase, plus the changes.
+
+    The API replaces every mutable field of a part that is left out, so the current values of the
+    snippet and status are sent back, and only the agreed fields differ.
+    """
+    snippet = {k: v for k, v in (current.get("snippet") or {}).items() if k in _SNIPPET_KEEP}
+    status = {k: v for k, v in (current.get("status") or {}).items() if k in _STATUS_KEEP}
+    if "title" in changes:
+        snippet["title"] = str(changes["title"])[:100]
+    if "description" in changes:
+        snippet["description"] = changes["description"]
+    if "tags" in changes:
+        snippet["tags"] = list(changes["tags"])
+    if "category_id" in changes:
+        snippet["categoryId"] = changes["category_id"]
+    if "license" in changes:
+        status["license"] = LICENSES[changes["license"]]
+    for ours, theirs in (
+        ("embeddable", "embeddable"),
+        ("public_stats_viewable", "publicStatsViewable"),
+        ("contains_synthetic_media", "containsSyntheticMedia"),
+    ):
+        if ours in changes:
+            status[theirs] = changes[ours]
+    return {"id": remote_id, "snippet": snippet, "status": status}
 
 
 def _chunks(path: Path) -> Iterator[bytes]:
@@ -251,6 +332,71 @@ class YouTubeAdapter:
         if response.status_code == 429 or response.status_code >= 500:
             raise UploadError("publish.platform_unavailable", retry=True)
         raise UploadError("publish.invalid_request")
+
+    def update_metadata(
+        self, remote_id: str, changes: Mapping[str, Any], secrets: Secrets
+    ) -> tuple[dict[str, Any], dict[str, Any]]:
+        """Change the agreed fields of a published video; returns (before, after) of those fields.
+
+        Reads the video, sends it back with the changes, and reports what the platform now holds.
+        Nothing but the agreed fields differs from what was read.
+        """
+        access = self._access_token(secrets)
+        headers = {"Authorization": f"Bearer {access}"}
+        listed = self._request(
+            "GET",
+            YOUTUBE_VIDEOS_URL,
+            params={"part": "snippet,status", "id": remote_id},
+            headers=headers,
+        )
+        self._check_update(listed)
+        items = listed.json().get("items") or []
+        if not items:
+            raise UploadError("publish.video_not_found")
+        current = items[0]
+        sent = self._request(
+            "PUT",
+            YOUTUBE_VIDEOS_URL,
+            params={"part": "snippet,status"},
+            headers=headers,
+            json=_merged_resource(remote_id, current, changes),
+        )
+        self._check_update(sent)
+        return metadata_view(current), metadata_view(sent.json())
+
+    @staticmethod
+    def _check_update(response: httpx.Response) -> None:
+        if response.status_code == 200:
+            return
+        reason = _error_reason(response)
+        if response.status_code == 401:
+            raise UploadError("credential.rejected", rejects_credential=True)
+        if response.status_code == 403 and reason == "insufficientPermissions":
+            raise UploadError("publish.scope_insufficient")
+        if response.status_code == 403 and reason in ("quotaExceeded", "rateLimitExceeded"):
+            raise UploadError("publish.quota_exceeded", retry=True)
+        if response.status_code == 403:
+            raise UploadError("publish.forbidden")
+        if response.status_code == 404:
+            raise UploadError("publish.video_not_found")
+        if response.status_code == 429 or response.status_code >= 500:
+            raise UploadError("publish.platform_unavailable", retry=True)
+        raise UploadError("publish.invalid_request")
+
+    def read_metadata(self, remote_id: str, secrets: Secrets) -> dict[str, Any]:
+        """The agreed fields as the platform shows them now."""
+        access = self._access_token(secrets)
+        listed = self._request(
+            "GET",
+            YOUTUBE_VIDEOS_URL,
+            params={"part": "snippet,status", "id": remote_id},
+            headers={"Authorization": f"Bearer {access}"},
+        )
+        self._check_update(listed)
+        items = listed.json().get("items") or []
+        if not items:
+            raise UploadError("publish.video_not_found")
+        return metadata_view(items[0])
 
     def set_thumbnail(self, remote_id: str, path: Path, media_type: str, secrets: Secrets) -> None:
         access = self._access_token(secrets)
