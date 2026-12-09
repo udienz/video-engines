@@ -1,6 +1,6 @@
 # MVP Storage Model
 
-**Status:** Accepted for MVP  
+**Status:** Superseded on 2026-12-08 by [Storage Evolution, Object Storage, and Retention](mvp-storage-evolution-and-retention.md). This file is retained as the historical 2026-11-30 decision; its NAS-primary guidance is no longer current.  
 **Decision date:** 2026-11-30  
 **Scope:** Artifact and media storage topology for the initial Video Engines deployment
 
@@ -68,5 +68,5 @@ Resolve these during infrastructure sizing and implementation planning. Do not a
 
 ## Status
 
-- 2026-12-01: Milestone 6 built the Artifact Storage Manager with a filesystem adapter on a directory ([Artifact Storage](../architecture/artifact-storage.md)). We decided to postpone the NAS choices: product, protocol, and layout are still open, and nothing has been tested on a NAS. We also postponed backup (issue #42).
+- 2026-12-08: Superseded by the S3-compatible storage direction recorded in [Storage Evolution, Object Storage, and Retention](mvp-storage-evolution-and-retention.md). The NAS-primary topology and protocol discussion above are historical, not current implementation requirements.
 
