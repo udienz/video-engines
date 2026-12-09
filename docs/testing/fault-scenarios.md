@@ -3,7 +3,7 @@
 - Status: Every scenario of [Implementation Guide](../../IMPLEMENTATION_GUIDE.md), Milestone 8, has an automated test (issue [#48](https://github.com/udienz/video-engines/issues/48))
 - `tests/unit/test_fault_scenarios.py` fails when a test named here no longer exists
 
-These tests inject each fault against real PostgreSQL and Redis in CI, and the ones that need FFmpeg run locally (`make test-integration`, see [Development](../development.md#tes-integrasi)). NAS outage and database restore run in the `NFS storage outage` workflow. None of this is evidence about the production host or its NAS.
+These tests inject each fault against real PostgreSQL and Redis in CI, and the ones that need FFmpeg run locally (`make test-integration`, see [Development](../development.md#tes-integrasi)). Filesystem database-and-artifact restore runs in the dedicated `Filesystem backup and restore` workflow. S3 outage behavior is covered by the fake-server unit tests; it is not a live RustFS outage test.
 
 | Scenario | Expected behavior | Test |
 |---|---|---|
@@ -15,7 +15,7 @@ These tests inject each fault against real PostgreSQL and Redis in CI, and the o
 | Lease expiry | A fenced worker cannot report | `tests/integration/test_worker_gateway.py::test_a_fenced_worker_cannot_report_after_the_lease_ran_out` |
 | Duplicate delivery | The task runs once | `tests/integration/conformance/test_worker_conformance.py::test_a_duplicate_wake_up_does_not_run_the_task_twice` |
 | Stale result | Refused, nothing changes | `tests/integration/test_worker_gateway.py::test_a_stale_generation_changes_nothing` |
-| NAS outage | Readiness and admission refuse work | `tests/integration/test_nfs_storage.py::test_nfs_mount_loss_makes_gateway_not_ready` |
+| S3 endpoint outage | Store readiness reports the backend as unavailable | `tests/unit/test_s3_store.py::test_an_unreachable_or_refusing_server_is_unavailable` |
 | Disk pressure | A worker without scratch space gets no work | `tests/unit/test_scheduling.py::test_each_hard_gate_rejects_with_its_own_code` |
 | Disk pressure | A full disk during a transcode is retried | `tests/integration/test_media_transcode.py::test_a_full_scratch_disk_is_a_transient_failure` |
 | Unsupported capability | The task stays ready with a reason | `tests/integration/test_execution_flow.py::test_hard_gates_keep_the_task_ready_with_a_reason` |

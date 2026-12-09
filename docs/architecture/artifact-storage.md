@@ -1,6 +1,6 @@
 # Artifact Storage
 
-- Status: Implemented in Milestone 6 on a directory. No NAS is chosen or tested yet.
+- Status: Filesystem and S3-compatible adapters are implemented. RustFS is the intended S3-compatible deployment target; NFS/NAS mounts are not a deployment requirement.
 - Code: [`packages/artifact-storage`](../../packages/artifact-storage/README.md) (the store) and [`ve_orchestrator.artifacts`](../../services/orchestrator/src/ve_orchestrator/artifacts.py) (records, promotion, recovery)
 - Decision: [MVP Storage Model](../decisions/mvp-storage-model.md)
 
@@ -16,7 +16,7 @@ The store is one directory with two areas. An object key is relative to it and n
 | `objects/<artifact_id>` | Promoted artifacts, mode `0444` | read only | read and write |
 | `<area>/.ve-store` | Marker that says this is the store | read | read |
 
-The directory can be a local volume or a mounted share; the code does not know which. The development Compose file uses two named volumes and mounts `objects` read-only in the workers. The API, the Gateway, and the footage service write both areas; the orchestrator mounts both read-only. The provider name stored with each artifact is the logical name of the store (`VE_STORAGE_PROVIDER`, default `primary`).
+The filesystem adapter is retained for local development and filesystem-backed deployments; it is not required when `VE_STORAGE_BACKEND=s3` is selected. The development Compose file uses two named volumes and mounts `objects` read-only in the workers. The API, the Gateway, and the footage service write both areas; the orchestrator mounts both read-only. The provider name stored with each artifact is the logical name of the store (`VE_STORAGE_PROVIDER`, default `primary`).
 
 Prepare a store once, after it is mounted:
 
@@ -129,9 +129,9 @@ All the defaults are ours and not confirmed by measurement; Milestone 8 sets the
 
 ## Limits
 
-- No NAS is present or selected. The accepted storage model still describes a NAS target; the proposal in [MVP RustFS Storage Migration](../decisions/mvp-storage-evolution-and-retention.md) recommends a dedicated local disk for the initial deployment and RustFS later. The filesystem adapter relies on atomic rename and `fsync`; verify those semantics on the actual mount. NFS behavior remains covered synthetically in CI, not on the target host (#39, #89).
+- The filesystem adapter relies on atomic rename and `fsync`; validate those semantics only when deploying that adapter. NFS/NAS mount behavior is not part of the selected S3 deployment path.
 - The control plane must be able to read and delete what workers stage. In Compose every service runs as uid 10001; a share with other user mappings needs the same access.
 - All workers share the staging area. A worker could overwrite or remove another attempt's staged file; the hash check then rejects it, so the effect is a failed handoff, not wrong published bytes. Every worker can read every promoted object.
 - A handoff and an intake request copy or hash whole files while the caller waits. Their cost on large files has not been measured.
 - Retention and deletion of promoted artifacts are not implemented.
-- Encrypted Restic backup and restore automation are implemented and passed a development-VM restore test with a synthetic artifact (#42). The target-host schedule, Google Drive remote, and restore against the deployed durable store remain unverified under #89.
+- Encrypted Restic backup and restore currently cover only the filesystem adapter (`VE_STORAGE_DIR`). S3 bucket backup, restore, and retention are not implemented; the S3 deployment must not be considered backup-protected until that path is built and restore-tested.

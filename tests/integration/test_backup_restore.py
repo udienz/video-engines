@@ -14,8 +14,8 @@ from sqlalchemy import Engine, text
 pytestmark = [
     pytest.mark.integration,
     pytest.mark.skipif(
-        os.environ.get("VE_RUN_STORAGE_TESTS") != "1",
-        reason="requires the dedicated NFS and Restic workflow",
+        os.environ.get("VE_RUN_BACKUP_TESTS") != "1",
+        reason="requires the dedicated filesystem backup/restore workflow",
     ),
 ]
 
