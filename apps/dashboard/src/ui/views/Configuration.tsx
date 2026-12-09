@@ -547,7 +547,7 @@ const FRESHNESS: Record<string, [string, string]> = {
   never: ["Belum", "warn"],
 };
 
-function Copies({ item, reload }: { item: Schemas["CredentialState"]; reload: () => void }) {
+function Copies({ item, reload }: { item: Schemas["ve_api__managed__CredentialState"]; reload: () => void }) {
   const { run, busy, error } = useAction(reload);
   if (!item.present || item.file_copy == null || item.outside_copy == null) return null;
   const [fileText, fileTone] = FRESHNESS[item.file_copy] ?? ["", "plain"];
@@ -615,7 +615,7 @@ export function CredentialCard({
   item,
   reload,
 }: {
-  item: Schemas["CredentialState"];
+  item: Schemas["ve_api__managed__CredentialState"];
   reload: () => void;
 }) {
   const label = credentialText(item.name, item.label);

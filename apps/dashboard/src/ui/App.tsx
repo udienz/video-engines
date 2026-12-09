@@ -21,6 +21,7 @@ import { Inventaris } from "./views/Inventaris";
 import { InventarisItem } from "./views/InventarisItem";
 import { Review } from "./views/Review";
 import { Ringkasan } from "./views/Ringkasan";
+import { SumberGit } from "./views/SumberGit";
 import { Settings } from "./views/Settings";
 import { Task } from "./views/Task";
 import { Workers } from "./views/Workers";
@@ -43,6 +44,8 @@ function View({ route, summary }: { route: string[]; summary: Resource<Schemas["
       ) : (
         <Inventaris />
       );
+    case "sumber-git":
+      return <SumberGit />;
     case "workers":
       return <Workers />;
     case "artifacts":

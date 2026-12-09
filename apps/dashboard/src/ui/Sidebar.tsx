@@ -15,6 +15,7 @@ const SECTIONS = [
   ["ringkasan", "Ringkasan", "home"],
   ["jobs", "Jobs", "layers"],
   ["inventaris", "Inventaris", "inbox"],
+  ["sumber-git", "Sumber Git", "link"],
   ["graph", "Task Graph", "graph"],
   ["workers", "Workers", "server"],
   ["artifacts", "Artifacts", "folder"],
