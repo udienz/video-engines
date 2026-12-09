@@ -20,7 +20,7 @@ from uuid import UUID
 from pydantic import BaseModel
 from sqlalchemy import Connection, text
 
-from ve_api.intake_status import derive, derive_stages
+from ve_api.intake_status import RENDER_CLASSES, derive, derive_stages
 
 FirstSeenBy = Literal["video_editorial", "git_repository", "engine"]
 CHUNK = 200  # candidate rows examined per round while an engine-status filter is applied
@@ -284,3 +284,266 @@ def get_item(conn: Connection, package_id: str, revision: str) -> ItemRow | None
         )
     )
     return _rows(conn, found)[0] if found else None
+
+
+class TimelineEvent(BaseModel):
+    """One thing that happened to an item, from a producer or from the engine's own records."""
+
+    id: str
+    kind: str
+    source: FirstSeenBy
+    occurred_at: datetime
+    recorded_at: datetime
+    late: bool
+    approximate: bool
+    detail: dict[str, Any]
+    job_id: UUID | None
+    artifact_id: UUID | None
+    url: str | None
+
+
+def _event(
+    id: str,
+    kind: str,
+    source: FirstSeenBy,
+    at: datetime,
+    *,
+    recorded_at: datetime | None = None,
+    late: bool = False,
+    approximate: bool = False,
+    detail: dict[str, Any] | None = None,
+    job_id: UUID | None = None,
+    artifact_id: UUID | None = None,
+    url: str | None = None,
+) -> TimelineEvent:
+    return TimelineEvent(
+        id=id,
+        kind=kind,
+        source=source,
+        occurred_at=at,
+        recorded_at=recorded_at or at,
+        late=late,
+        approximate=approximate,
+        detail=detail or {},
+        job_id=job_id,
+        artifact_id=artifact_id,
+        url=url,
+    )
+
+
+def _external(conn: Connection, package_id: str, revision: str) -> list[TimelineEvent]:
+    return [
+        _event(
+            f"ext:{row.producer}:{row.event_id}",
+            row.kind,
+            row.producer,
+            row.occurred_at,
+            recorded_at=row.recorded_at,
+            late=row.late,
+            detail={
+                **row.detail,
+                **(
+                    {"from_status": row.from_status, "to_status": row.to_status}
+                    if row.to_status
+                    else {}
+                ),
+            },
+        )
+        for row in conn.execute(
+            text(
+                "SELECT producer, event_id, kind, occurred_at, recorded_at, late, from_status, "
+                "to_status, detail FROM inventory_event "
+                "WHERE package_id = :p AND package_revision = :r"
+            ),
+            {"p": package_id, "r": revision},
+        )
+    ]
+
+
+def _engine_events(conn: Connection, package_id: str, revision: str) -> list[TimelineEvent]:
+    record = conn.execute(
+        text(
+            "SELECT r.id, r.created_at, r.decision_id, r.workflow_instance_id AS wid, "
+            "i.state, i.completed_at FROM intake_record r "
+            "JOIN workflow_instance i ON i.id = r.workflow_instance_id "
+            "WHERE r.package_id = :p AND r.package_revision = :r"
+        ),
+        {"p": package_id, "r": revision},
+    ).one_or_none()
+    if record is None:
+        return []
+    wid = record.wid
+    out = [
+        _event(
+            f"intake.accepted:{record.id}",
+            "intake.accepted",
+            "engine",
+            record.created_at,
+            detail={"decision_id": record.decision_id},
+            job_id=wid,
+        )
+    ]
+    if record.completed_at is not None:
+        out.append(
+            _event(
+                f"workflow.finished:{wid}",
+                "workflow.finished",
+                "engine",
+                record.completed_at,
+                detail={"state": record.state},
+                job_id=wid,
+            )
+        )
+    for row in conn.execute(
+        text(
+            "SELECT a.id, a.attempt_number, a.state, a.started_at, a.finished_at, "
+            "a.failure_reason_code, t.task_class, "
+            "(SELECT x.id FROM artifact x WHERE x.produced_by_attempt_id = a.id "
+            " ORDER BY x.created_at LIMIT 1) AS artifact_id "
+            "FROM task_attempt a JOIN task_instance t ON t.id = a.task_id "
+            "WHERE t.workflow_instance_id = :w AND t.task_class = ANY(:classes)"
+        ),
+        {"w": wid, "classes": list(RENDER_CLASSES)},
+    ):
+        base = {"attempt_number": row.attempt_number, "task_class": row.task_class}
+        if row.started_at is not None:
+            out.append(
+                _event(
+                    f"render.attempt_started:{row.id}",
+                    "render.attempt_started",
+                    "engine",
+                    row.started_at,
+                    detail=base,
+                    job_id=wid,
+                )
+            )
+        if row.finished_at is not None:
+            out.append(
+                _event(
+                    f"render.attempt_finished:{row.id}",
+                    "render.attempt_finished",
+                    "engine",
+                    row.finished_at,
+                    detail={
+                        **base,
+                        "state": row.state,
+                        "failure_reason_code": row.failure_reason_code,
+                    },
+                    job_id=wid,
+                    artifact_id=row.artifact_id,
+                )
+            )
+    for row in conn.execute(
+        text(
+            "SELECT q.id, q.created_at, q.verdict, q.checker, q.checker_version, "
+            "q.subject_artifact_id FROM qc_result q JOIN task_instance t ON t.id = q.task_id "
+            "WHERE t.workflow_instance_id = :w"
+        ),
+        {"w": wid},
+    ):
+        out.append(
+            _event(
+                f"qc.completed:{row.id}",
+                "qc.completed",
+                "engine",
+                row.created_at,
+                detail={
+                    "verdict": row.verdict,
+                    "checker": row.checker,
+                    "checker_version": row.checker_version,
+                },
+                job_id=wid,
+                artifact_id=row.subject_artifact_id,
+            )
+        )
+    for row in conn.execute(
+        text(
+            "SELECT id, created_at, decision, destination, artifact_id FROM approval "
+            "WHERE workflow_instance_id = :w"
+        ),
+        {"w": wid},
+    ):
+        out.append(
+            _event(
+                f"approval.decided:{row.id}",
+                "approval.decided",
+                "engine",
+                row.created_at,
+                detail={"decision": row.decision, "destination": row.destination},
+                job_id=wid,
+                artifact_id=row.artifact_id,
+            )
+        )
+    return out + _publication_events(conn, wid)
+
+
+_PUBLICATION_ACTIONS = ("publication.published", "publication.retry_wait", "publication.failed")
+
+
+def _publication_events(conn: Connection, wid: UUID) -> list[TimelineEvent]:
+    out: list[TimelineEvent] = []
+    for pub in conn.execute(
+        text(
+            "SELECT p.id, p.created_at, p.destination, p.artifact_id, pa.state, pa.remote_url, "
+            "pa.updated_at FROM publication p JOIN approval a ON a.id = p.approval_id "
+            "LEFT JOIN publication_attempt pa ON pa.publication_id = p.id "
+            "WHERE a.workflow_instance_id = :w"
+        ),
+        {"w": wid},
+    ):
+        out.append(
+            _event(
+                f"publication.handoff:{pub.id}",
+                "publication.handoff",
+                "engine",
+                pub.created_at,
+                detail={"destination": pub.destination},
+                job_id=wid,
+                artifact_id=pub.artifact_id,
+            )
+        )
+        published = False
+        for audited in conn.execute(
+            text(
+                "SELECT id, action, occurred_at, after FROM audit_event "
+                "WHERE entity_type = 'publication' AND entity_id = :p AND action = ANY(:actions)"
+            ),
+            {"p": str(pub.id), "actions": list(_PUBLICATION_ACTIONS)},
+        ):
+            is_published = audited.action == "publication.published"
+            published = published or is_published
+            out.append(
+                _event(
+                    f"audit:{audited.id}",
+                    audited.action,
+                    "engine",
+                    audited.occurred_at,
+                    detail=audited.after or {},
+                    job_id=wid,
+                    artifact_id=pub.artifact_id,
+                    url=pub.remote_url if is_published else None,
+                )
+            )
+        if pub.state == "PUBLISHED" and not published:
+            out.append(
+                _event(
+                    f"publication.published:{pub.id}",
+                    "publication.published",
+                    "engine",
+                    pub.updated_at,
+                    approximate=True,
+                    detail={"destination": pub.destination},
+                    job_id=wid,
+                    artifact_id=pub.artifact_id,
+                    url=pub.remote_url,
+                )
+            )
+    return out
+
+
+def timeline(conn: Connection, package_id: str, revision: str) -> list[TimelineEvent]:
+    """Every event of one item, oldest first. Read-only: engine events are computed from the
+    operational tables on each call, with ids built from their primary keys, and never copied
+    into ``inventory_event``."""
+    events = _external(conn, package_id, revision) + _engine_events(conn, package_id, revision)
+    return sorted(events, key=lambda e: (e.occurred_at, e.id))

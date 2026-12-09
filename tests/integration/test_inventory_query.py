@@ -69,7 +69,7 @@ def add(conn: Connection, producer: InventoryProducer, **body: Any) -> Any:
     request = RegisterRequest.model_validate(
         {"schema_version": 1, "package_id": "PH-1", "package_revision": "1", **body}
     )
-    return register(conn, producer, request, BASE)
+    return register(conn, producer, request, datetime.now(UTC))
 
 
 def listing(engine: Engine, **filters: Any) -> inventory_query.ItemPage:
