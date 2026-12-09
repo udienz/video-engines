@@ -466,6 +466,97 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/owner/inventory/sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Sources */
+        get: operations["list_sources_v1_owner_inventory_sources_get"];
+        put?: never;
+        /** Create Source */
+        post: operations["create_source_v1_owner_inventory_sources_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/inventory/sources/{source_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Source */
+        delete: operations["delete_source_v1_owner_inventory_sources__source_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update Source */
+        patch: operations["update_source_v1_owner_inventory_sources__source_id__patch"];
+        trace?: never;
+    };
+    "/v1/owner/inventory/sources/{source_id}/credential": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set Credential */
+        put: operations["set_credential_v1_owner_inventory_sources__source_id__credential_put"];
+        post?: never;
+        /** Clear Credential */
+        delete: operations["clear_credential_v1_owner_inventory_sources__source_id__credential_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/inventory/sources/{source_id}/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Runs */
+        get: operations["list_runs_v1_owner_inventory_sources__source_id__runs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/inventory/sources/{source_id}/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Request Sync
+         * @description Ask for a sync now. The scanner picks it up on its next pass.
+         */
+        post: operations["request_sync_v1_owner_inventory_sources__source_id__sync_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/owner/inventory/{package_id}/{revision}": {
         parameters: {
             query?: never;
@@ -1034,29 +1125,6 @@ export interface components {
         ConnectReply: {
             /** Authorization Url */
             authorization_url: string;
-        };
-        /** CredentialIn */
-        CredentialIn: {
-            /**
-             * Value
-             * Format: password
-             */
-            value: string;
-        };
-        /** CredentialState */
-        CredentialState: {
-            /** File Copy */
-            file_copy?: ("current" | "stale" | "never") | null;
-            /** Label */
-            label: string;
-            /** Name */
-            name: string;
-            /** Outside Copy */
-            outside_copy?: ("current" | "stale" | "never") | null;
-            /** Present */
-            present: boolean;
-            /** Updated At */
-            updated_at: string | null;
         };
         /**
          * CurrentTask
@@ -1743,6 +1811,101 @@ export interface components {
             /** Changed */
             changed: boolean;
         };
+        /** RunOut */
+        RunOut: {
+            /** Commit */
+            commit: string | null;
+            /** Finished At */
+            finished_at: string | null;
+            /** Found */
+            found: number | null;
+            /** Id */
+            id: number;
+            /** Reason Code */
+            reason_code: string | null;
+            /** Registered */
+            registered: number | null;
+            /** Result */
+            result: string;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /** Trigger */
+            trigger: string;
+        };
+        /** SourceIn */
+        SourceIn: {
+            /**
+             * Branch
+             * @default main
+             */
+            branch: string;
+            /**
+             * Enabled
+             * @default true
+             */
+            enabled: boolean;
+            /** Host Keys */
+            host_keys?: string | null;
+            /** Interval Seconds */
+            interval_seconds?: number | null;
+            /**
+             * Layout
+             * @default video_editorial
+             * @constant
+             */
+            layout: "video_editorial";
+            /** Name */
+            name: string;
+            /** Url */
+            url: string;
+        };
+        /** SourceOut */
+        SourceOut: {
+            /** Branch */
+            branch: string;
+            credential: components["schemas"]["ve_api__inventory_sources__CredentialState"] | null;
+            /** Enabled */
+            enabled: boolean;
+            /** Host Keys */
+            host_keys: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Interval Seconds */
+            interval_seconds: number | null;
+            last_run: components["schemas"]["RunOut"] | null;
+            /** Layout */
+            layout: string;
+            /** Name */
+            name: string;
+            /** Next Run At */
+            next_run_at: string | null;
+            /** Sync Requested At */
+            sync_requested_at: string | null;
+            /** Url */
+            url: string;
+        };
+        /**
+         * SourcePatch
+         * @description Only what is sent changes. ``interval_seconds`` null makes the source manual only.
+         */
+        SourcePatch: {
+            /** Branch */
+            branch?: string | null;
+            /** Enabled */
+            enabled?: boolean | null;
+            /** Host Keys */
+            host_keys?: string | null;
+            /** Interval Seconds */
+            interval_seconds?: number | null;
+            /** Name */
+            name?: string | null;
+        };
         /** Stages */
         Stages: {
             /**
@@ -2021,6 +2184,59 @@ export interface components {
              * Format: uuid
              */
             workflow_id: string;
+        };
+        /**
+         * CredentialIn
+         * @description Write-only: nothing the API returns contains ``value``.
+         */
+        ve_api__inventory_sources__CredentialIn: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "https_token" | "ssh_key";
+            /** Owner Label */
+            owner_label?: string | null;
+            /**
+             * Value
+             * Format: password
+             */
+            value: string;
+        };
+        /** CredentialState */
+        ve_api__inventory_sources__CredentialState: {
+            /** Kind */
+            kind: string;
+            /** Owner Label */
+            owner_label: string | null;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** CredentialIn */
+        ve_api__managed__CredentialIn: {
+            /**
+             * Value
+             * Format: password
+             */
+            value: string;
+        };
+        /** CredentialState */
+        ve_api__managed__CredentialState: {
+            /** File Copy */
+            file_copy?: ("current" | "stale" | "never") | null;
+            /** Label */
+            label: string;
+            /** Name */
+            name: string;
+            /** Outside Copy */
+            outside_copy?: ("current" | "stale" | "never") | null;
+            /** Present */
+            present: boolean;
+            /** Updated At */
+            updated_at: string | null;
         };
     };
     responses: never;
@@ -2502,7 +2718,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CredentialState"][];
+                    "application/json": components["schemas"]["ve_api__managed__CredentialState"][];
                 };
             };
             /** @description Validation Error */
@@ -2531,7 +2747,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["CredentialIn"];
+                "application/json": components["schemas"]["ve_api__managed__CredentialIn"];
             };
         };
         responses: {
@@ -2778,7 +2994,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["CredentialIn"];
+                "application/json": components["schemas"]["ve_api__managed__CredentialIn"];
             };
         };
         responses: {
@@ -2980,6 +3196,290 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ItemPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_sources_v1_owner_inventory_sources_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SourceOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_source_v1_owner_inventory_sources_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SourceIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SourceOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_source_v1_owner_inventory_sources__source_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                source_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_source_v1_owner_inventory_sources__source_id__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                source_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SourcePatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SourceOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_credential_v1_owner_inventory_sources__source_id__credential_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                source_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ve_api__inventory_sources__CredentialIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    clear_credential_v1_owner_inventory_sources__source_id__credential_delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                source_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_runs_v1_owner_inventory_sources__source_id__runs_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                source_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    request_sync_v1_owner_inventory_sources__source_id__sync_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                source_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SourceOut"];
                 };
             };
             /** @description Validation Error */
