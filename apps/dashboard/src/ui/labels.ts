@@ -223,3 +223,92 @@ const CREDENTIAL_TEXT: Record<string, string> = {
 };
 
 export const credentialText = (name: string, fallback: string) => CREDENTIAL_TEXT[name] ?? fallback;
+
+// --- Inventaris ---------------------------------------------------------------------------
+
+const EDITORIAL: Record<string, [string, Tone]> = {
+  draft: ["Draf", "plain"],
+  in_research: ["Riset", "busy"],
+  in_review: ["Direview", "warn"],
+  revision_required: ["Perlu revisi", "warn"],
+  approved: ["Disetujui", "good"],
+  approved_for_handoff: ["Siap handoff", "good"],
+  on_hold: ["Ditunda", "warn"],
+  rejected: ["Ditolak", "bad"],
+  superseded: ["Digantikan", "plain"],
+};
+
+// The stage of the editorial pipeline an item belongs to.
+const ARTIFACTS: Record<string, string> = {
+  topic: "Topic",
+  research: "Riset",
+  concept: "Konsep",
+  treatment: "Alur cerita",
+  deliverable: "Brief",
+  handoff: "Handoff",
+};
+
+export const ARTIFACT_TYPES = Object.keys(ARTIFACTS);
+export const artifactLabel = (type: string) => ARTIFACTS[type] ?? type;
+
+// Where an item stands, from the engine's facts first and then the editorial status.
+const POSISI: Record<string, [string, Tone]> = {
+  terbit: ["Terbit", "good"],
+  di_engine: ["Di engine", "busy"],
+  siap_ke_engine: ["Siap ke engine", "good"],
+  belum_direview: ["Belum direview", "warn"],
+  ditunda: ["Ditunda", "warn"],
+  disetujui: ["Disetujui", "good"],
+  baru_dimulai: ["Baru dimulai", "plain"],
+  hanya_di_git: ["Hanya di Git", "plain"],
+  belum_dilaporkan: ["Belum dilaporkan", "plain"],
+};
+
+export const POSISI_KEYS = Object.keys(POSISI);
+export const posisiLabel = (value: string) => POSISI[value]?.[0] ?? value;
+export const posisiTone = (value: string): Tone => POSISI[value]?.[1] ?? "plain";
+
+export const EDITORIAL_STATUSES = Object.keys(EDITORIAL);
+export const editorialLabel = (status: string) => EDITORIAL[status]?.[0] ?? status;
+export const editorialTone = (status: string): Tone => EDITORIAL[status]?.[1] ?? "plain";
+
+const ENGINE: Record<string, [string, Tone]> = {
+  accepted: ["Diterima", "plain"],
+  in_progress: ["Diproduksi", "busy"],
+  awaiting_approval: ["Menunggu persetujuan", "warn"],
+  hold: ["Ditahan", "warn"],
+  done: ["Selesai", "good"],
+  failed: ["Gagal", "bad"],
+  cancelled: ["Dibatalkan", "plain"],
+};
+
+export const ENGINE_STATUSES = Object.keys(ENGINE);
+export const engineLabel = (status: string) => ENGINE[status]?.[0] ?? status;
+export const engineTone = (status: string): Tone => ENGINE[status]?.[1] ?? "plain";
+
+const SOURCES: Record<string, string> = {
+  video_editorial: "Video Editorial",
+  git_repository: "Git Repository",
+  engine: "Engine",
+};
+
+export const SOURCE_KEYS = Object.keys(SOURCES);
+export const sourceLabel = (source: string) => SOURCES[source] ?? source;
+
+const EVENT_KINDS: Record<string, string> = {
+  "editorial.status_changed": "Status editorial berubah",
+  "repository.scanned": "Repositori dipindai",
+  "intake.accepted": "Paket diterima intake",
+  "workflow.finished": "Job selesai",
+  "render.attempt_started": "Render dimulai",
+  "render.attempt_finished": "Render berakhir",
+  "qc.completed": "QC selesai",
+  "approval.decided": "Keputusan persetujuan",
+  "publication.handoff": "Diserahkan ke publikasi",
+  "publication.published": "Terbit",
+  "publication.retry_wait": "Unggah menunggu ulang",
+  "publication.failed": "Unggah gagal",
+};
+
+/** Unknown kinds keep their code, so a producer's new kind is visible before it has a label. */
+export const eventKindLabel = (kind: string) => EVENT_KINDS[kind] ?? kind;

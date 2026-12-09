@@ -53,6 +53,7 @@ A color always repeats a word or an icon with a text label.
 |---|---|---|
 | Ringkasan | Counts, active jobs, the pipeline of one job, workers, what needs attention, latest audit events | Retry or cancel a held task |
 | Jobs | Jobs, job detail with its task graph | Cancel a job or a task |
+| Inventaris | Every editorial package in numbered pages, whole rows open the item; the item has a summary, tabs for history, metadata, and links | none |
 | Task Graph | Stages and dependencies of a chosen job | Retry, cancel |
 | Workers | Status, heartbeat age, CPU, memory, capabilities | none |
 | Artifacts | Artifact records and files | none |

@@ -79,6 +79,16 @@ See [Owner Access Runbook](../runbooks/owner-access.md) for provisioning and hos
 
 Both were added in Milestone 6. Refused packages create no row; they are recorded as audit events. See [Editorial Intake](editorial-intake.md).
 
+## Inventory
+
+Built by migration `0006`. A read-only register of every editorial package and its history, fed by two official producers. See [Inventory](inventory.md). Nothing in intake, rendering, QC, approval, or publishing reads or writes these tables.
+
+| Table | Holds | Database rules |
+|---|---|---|
+| `inventory_credential` | Tokens of the two producers (`video_editorial`, `git_repository`), as SHA-256, with revocation time | Unique token hash; `producer` must be one of the two |
+| `inventory_item` | One row per `(package_id, package_revision)`: the stage (`artifact_type`) and Topic link, set once; title and editorial status with the time and event ID that set it and its sync time (written by `video_editorial`), repository metadata and its sync time (written by `git_repository`), the producer that created the row | Primary key is the pair, compared as exact text; status list checked, null until reported |
+| `inventory_event` | What a producer reported: producer, its event ID, kind, `occurred_at`, `recorded_at`, status before and after, `late`, payload hash, detail | Unique `(producer, event_id)`; kind prefix must match the producer; **UPDATE, DELETE, and TRUNCATE rejected by trigger** |
+
 ## Footage service
 
 Built in issue #184 by migration `0002`. See [Footage Service Contract](footage-service-contract.md) and [MVP Footage Service](../decisions/mvp-footage-service.md).
@@ -142,6 +152,7 @@ All triggers raise SQLSTATE `23000` with a message that starts with a stable cod
 | `ve.version_immutable` | A published version is updated, deleted, or truncated |
 | `ve.derived_immutable` | A projection or normalization row is updated in place |
 | `ve.audit_append_only` | An audit event is updated, deleted, or truncated |
+| `ve.inventory_event_immutable` | An inventory event is updated, deleted, or truncated |
 | `ve.instance_pinned` | A workflow instance's pinned version or normalization identity changes |
 | `ve.qc_result_immutable`, `ve.approval_immutable`, `ve.publication_immutable` | A QC result, decision, or handoff is updated, deleted, or truncated |
 | `ve.publication_not_approved` | A handoff without a governing approval |

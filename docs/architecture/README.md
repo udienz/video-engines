@@ -8,6 +8,7 @@ Control Plane/Execution Plane, service boundaries, worker communication, artifac
 - [Workflow Engine](workflow-engine.md): drafts, strict validation, publish, rollback, projections, and instance creation.
 - [Workflow Instance Asset Inputs](workflow-instance-assets.md): task inputs filled from the assets of an accepted package (definition schema 2).
 - [Quality Control, Approval, and Publishing Handoff](qc-and-approval.md): QC results, the human approval gate, and why it cannot be bypassed.
+- [Inventory](inventory.md): the read-only register of editorial packages and their timeline, and the contract the two producers use to register them.
 - [Owner API](owner-api.md): routes for authoring, operations, review, and approval.
 - [Publishing Adapters](publishing-adapters.md): what YouTube, Instagram Reels, and TikTok ask of an uploader, and how an adapter would fit. Proposed; none is built.
 - [Task Execution](task-execution.md): task state machine, attempts with leases and fencing, scheduling, dispatch outbox, recovery, notifications, and metrics.

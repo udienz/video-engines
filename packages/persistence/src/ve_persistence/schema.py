@@ -624,6 +624,126 @@ intake_record = Table(
     comment="Accepted packages only. Immutable: UPDATE, DELETE, and TRUNCATE are rejected",
 )
 
+# --- Inventory ---------------------------------------------------------------------
+# A read-only register of every editorial package and its history, fed by two official
+# producers. Nothing in the production path reads or writes these tables.
+
+INVENTORY_PRODUCERS = ("video_editorial", "git_repository")
+# The lifecycle of Video Editorial (docs/editorial-lifecycle.md), in lower case.
+EDITORIAL_STATUSES = (
+    "draft",
+    "in_research",
+    "in_review",
+    "revision_required",
+    "approved",
+    "approved_for_handoff",
+    "on_hold",
+    "rejected",
+    "superseded",
+)
+# One row per artifact of the editorial pipeline; a handoff is the last stage.
+ARTIFACT_TYPES = ("topic", "research", "concept", "treatment", "deliverable", "handoff")
+
+inventory_credential = Table(
+    "inventory_credential",
+    metadata,
+    _uuid_pk(),
+    Column("producer", Text, nullable=False, comment="The one producer this token speaks for"),
+    Column("token_sha256", Text, nullable=False, comment="SHA-256 of the token; never the token"),
+    _created_at(),
+    Column("revoked_at", DateTime(timezone=True)),
+    UniqueConstraint("token_sha256"),
+    CheckConstraint(_in("producer", INVENTORY_PRODUCERS), name="producer_valid"),
+    CheckConstraint("token_sha256 " + SHA256_CHECK, name="token_sha256_format"),
+    Index(None, "producer"),
+    comment="Separate from submitter_credential: an intake token is not an inventory token",
+)
+
+inventory_item = Table(
+    "inventory_item",
+    metadata,
+    Column("package_id", Text, nullable=False),
+    Column("package_revision", Text, nullable=False, comment="Compared as exact text"),
+    Column(
+        "artifact_type", Text, nullable=False, comment="Pipeline stage; set once, never changed"
+    ),
+    Column("topic_id", Text, comment="The Topic this artifact belongs to; set once when known"),
+    Column("title", Text, comment="Written by video_editorial only"),
+    Column(
+        "title_observed_at",
+        DateTime(timezone=True),
+        comment="observed_at of the request that set the title; an older value is ignored",
+    ),
+    Column("editorial_status", Text, comment="Null until video_editorial reports one"),
+    Column(
+        "editorial_status_at",
+        DateTime(timezone=True),
+        comment="occurred_at of the event that set the status",
+    ),
+    Column("editorial_status_event_id", Text, comment="event_id of that event; breaks ties"),
+    Column("editorial_synced_at", DateTime(timezone=True)),
+    Column("repository", JSONB, comment="url, path, branch, commit; written by git_repository"),
+    Column("repository_synced_at", DateTime(timezone=True)),
+    Column(
+        "repository_observed_at",
+        DateTime(timezone=True),
+        comment="observed_at of the request that set the repository; an older value is ignored",
+    ),
+    Column("created_by_producer", Text, nullable=False),
+    _created_at(),
+    PrimaryKeyConstraint("package_id", "package_revision"),
+    CheckConstraint(
+        f"editorial_status IS NULL OR {_in('editorial_status', EDITORIAL_STATUSES)}",
+        name="editorial_status_valid",
+    ),
+    CheckConstraint(_in("created_by_producer", INVENTORY_PRODUCERS), name="created_by_valid"),
+    CheckConstraint(_in("artifact_type", ARTIFACT_TYPES), name="artifact_type_valid"),
+    comment="One row per (package_id, package_revision); each field has one authoritative producer",
+)
+
+inventory_event = Table(
+    "inventory_event",
+    metadata,
+    Column("id", BigInteger, Identity(always=True), primary_key=True),
+    Column("package_id", Text, nullable=False),
+    Column("package_revision", Text, nullable=False),
+    Column("producer", Text, nullable=False),
+    Column("event_id", Text, nullable=False, comment="Chosen by the producer; stable on replay"),
+    Column("kind", Text, nullable=False, comment="editorial.* or repository.*"),
+    Column("occurred_at", DateTime(timezone=True), nullable=False),
+    Column("recorded_at", DateTime(timezone=True), nullable=False, server_default=text("now()")),
+    Column("from_status", Text, comment="Item status when the event arrived"),
+    Column("to_status", Text),
+    Column(
+        "late",
+        Boolean,
+        nullable=False,
+        server_default=text("false"),
+        comment="Older than the status already held; stored, but the item is unchanged",
+    ),
+    Column("payload_sha256", Text, nullable=False),
+    Column("detail", JSONB, nullable=False, server_default=text("'{}'::jsonb")),
+    ForeignKeyConstraint(
+        ["package_id", "package_revision"],
+        ["inventory_item.package_id", "inventory_item.package_revision"],
+    ),
+    UniqueConstraint("producer", "event_id"),
+    CheckConstraint(_in("producer", INVENTORY_PRODUCERS), name="producer_valid"),
+    CheckConstraint(
+        "(producer = 'video_editorial' AND kind LIKE 'editorial.%') "
+        "OR (producer = 'git_repository' AND kind LIKE 'repository.%')",
+        name="kind_matches_producer",
+    ),
+    CheckConstraint(
+        f"(from_status IS NULL OR {_in('from_status', EDITORIAL_STATUSES)}) "
+        f"AND (to_status IS NULL OR {_in('to_status', EDITORIAL_STATUSES)})",
+        name="status_valid",
+    ),
+    CheckConstraint("payload_sha256 " + SHA256_CHECK, name="payload_sha256_format"),
+    Index(None, "package_id", "package_revision", "occurred_at"),
+    comment="Append-only: UPDATE, DELETE, and TRUNCATE are rejected",
+)
+
 # --- Liveness ------------------------------------------------------------------
 
 service_heartbeat = Table(

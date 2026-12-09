@@ -159,6 +159,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/inventory": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Register Item
+         * @description Register a package revision and any events a producer has about it.
+         */
+        post: operations["register_item_v1_inventory_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/owner/approvals": {
         parameters: {
             query?: never;
@@ -420,6 +440,46 @@ export interface paths {
         put?: never;
         /** Cancel Instance */
         post: operations["cancel_instance_v1_owner_instances__instance_id__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/inventory": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Inventory
+         * @description Every package the engine or a producer knows, newest first, in numbered pages.
+         */
+        get: operations["list_inventory_v1_owner_inventory_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/inventory/{package_id}/{revision}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Inventory Item
+         * @description One item with its timeline. Video Editorial is the authority on its editorial status.
+         */
+        get: operations["inventory_item_v1_owner_inventory__package_id___revision__get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1118,6 +1178,32 @@ export interface components {
             /** Revision */
             revision: number;
         };
+        /**
+         * EngineStatus
+         * @description Same values as ``intake_status.IntakeStatus``.
+         */
+        EngineStatus: {
+            /** Reason Code */
+            reason_code: string | null;
+            /** Stage */
+            stage: string | null;
+            /** Stages */
+            stages: {
+                [key: string]: string;
+            };
+            /** Status */
+            status: string;
+        };
+        /** EventOutcome */
+        EventOutcome: {
+            /** Event Id */
+            event_id: string;
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "recorded" | "late" | "duplicate";
+        };
         /** FootageCredit */
         FootageCredit: {
             /** Author */
@@ -1258,6 +1344,98 @@ export interface components {
              * Format: uuid
              */
             workflow_instance_id: string;
+        };
+        /** InventoryEvent */
+        InventoryEvent: {
+            /** Detail */
+            detail?: {
+                [key: string]: unknown;
+            } | null;
+            /** Event Id */
+            event_id: string;
+            /** Kind */
+            kind: string;
+            /**
+             * Occurred At
+             * Format: date-time
+             */
+            occurred_at: string;
+            /** To Status */
+            to_status?: ("draft" | "in_research" | "in_review" | "revision_required" | "approved" | "approved_for_handoff" | "on_hold" | "rejected" | "superseded") | null;
+        };
+        /** ItemDetail */
+        ItemDetail: {
+            /**
+             * Editorial Authority
+             * @constant
+             */
+            editorial_authority: "video_editorial";
+            item: components["schemas"]["ItemRow"];
+            /** Timeline */
+            timeline: components["schemas"]["TimelineEvent"][];
+        };
+        /** ItemPage */
+        ItemPage: {
+            /** Items */
+            items: components["schemas"]["ItemRow"][];
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+            /** Total */
+            total: number;
+            /** Total Capped */
+            total_capped: boolean;
+        };
+        /** ItemRow */
+        ItemRow: {
+            /** Artifact Type */
+            artifact_type: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Editorial Status */
+            editorial_status: string | null;
+            /** Editorial Synced At */
+            editorial_synced_at: string | null;
+            engine: components["schemas"]["EngineStatus"] | null;
+            /**
+             * First Seen By
+             * @enum {string}
+             */
+            first_seen_by: "video_editorial" | "git_repository" | "engine";
+            /** Package Id */
+            package_id: string;
+            /** Package Revision */
+            package_revision: string;
+            /**
+             * Posisi
+             * @enum {string}
+             */
+            posisi: "terbit" | "di_engine" | "siap_ke_engine" | "belum_direview" | "ditunda" | "disetujui" | "baru_dimulai" | "hanya_di_git" | "belum_dilaporkan";
+            /** Published At */
+            published_at: string | null;
+            /** Published Url */
+            published_url: string | null;
+            /** Repository */
+            repository: {
+                [key: string]: unknown;
+            } | null;
+            /** Repository Synced At */
+            repository_synced_at: string | null;
+            /** Title */
+            title: string | null;
+            /** Topic Id */
+            topic_id: string | null;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Workflow Instance Id */
+            workflow_instance_id: string | null;
         };
         /** ManagedSetting */
         ManagedSetting: {
@@ -1445,6 +1623,57 @@ export interface components {
         ReasonRequired: {
             /** Reason */
             reason: string;
+        };
+        /** RegisterRequest */
+        RegisterRequest: {
+            /** Artifact Type */
+            artifact_type?: ("topic" | "research" | "concept" | "treatment" | "deliverable" | "handoff") | null;
+            /**
+             * Events
+             * @default []
+             */
+            events: components["schemas"]["InventoryEvent"][];
+            /** Observed At */
+            observed_at?: string | null;
+            /** Package Id */
+            package_id: string;
+            /** Package Revision */
+            package_revision: string;
+            repository?: components["schemas"]["RepositoryInfo"] | null;
+            /**
+             * Schema Version
+             * @constant
+             */
+            schema_version: 1;
+            /** Title */
+            title?: string | null;
+            /** Topic Id */
+            topic_id?: string | null;
+        };
+        /** RegisterResult */
+        RegisterResult: {
+            /** Events */
+            events: components["schemas"]["EventOutcome"][];
+            /** Package Id */
+            package_id: string;
+            /** Package Revision */
+            package_revision: string;
+            /**
+             * Result
+             * @enum {string}
+             */
+            result: "created" | "updated" | "unchanged" | "duplicate_event";
+        };
+        /** RepositoryInfo */
+        RepositoryInfo: {
+            /** Branch */
+            branch?: string | null;
+            /** Commit */
+            commit?: string | null;
+            /** Path */
+            path: string;
+            /** Url */
+            url: string;
         };
         /** Review */
         Review: {
@@ -1634,6 +1863,45 @@ export interface components {
         TaskStateReply: {
             /** State */
             state: string;
+        };
+        /**
+         * TimelineEvent
+         * @description One thing that happened to an item, from a producer or from the engine's own records.
+         */
+        TimelineEvent: {
+            /** Approximate */
+            approximate: boolean;
+            /** Artifact Id */
+            artifact_id: string | null;
+            /** Detail */
+            detail: {
+                [key: string]: unknown;
+            };
+            /** Id */
+            id: string;
+            /** Job Id */
+            job_id: string | null;
+            /** Kind */
+            kind: string;
+            /** Late */
+            late: boolean;
+            /**
+             * Occurred At
+             * Format: date-time
+             */
+            occurred_at: string;
+            /**
+             * Recorded At
+             * Format: date-time
+             */
+            recorded_at: string;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "video_editorial" | "git_repository" | "engine";
+            /** Url */
+            url: string | null;
         };
         /** UploadRetry */
         UploadRetry: {
@@ -1992,6 +2260,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["IntakeStatus"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    register_item_v1_inventory_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegisterRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegisterResult"];
                 };
             };
             /** @description Validation Error */
@@ -2634,6 +2937,85 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TaskStateReply"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_inventory_v1_owner_inventory_get: {
+        parameters: {
+            query?: {
+                editorial_status?: ("draft" | "in_research" | "in_review" | "revision_required" | "approved" | "approved_for_handoff" | "on_hold" | "rejected" | "superseded" | "none") | null;
+                engine_status?: ("accepted" | "in_progress" | "awaiting_approval" | "hold" | "done" | "failed" | "cancelled" | "none") | null;
+                producer?: ("video_editorial" | "git_repository" | "engine") | null;
+                artifact_type?: ("topic" | "research" | "concept" | "treatment" | "deliverable" | "handoff") | null;
+                topic_id?: string | null;
+                posisi?: ("terbit" | "di_engine" | "siap_ke_engine" | "belum_direview" | "ditunda" | "disetujui" | "baru_dimulai" | "hanya_di_git" | "belum_dilaporkan") | null;
+                q?: string | null;
+                page?: number;
+                page_size?: number;
+            };
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ItemPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    inventory_item_v1_owner_inventory__package_id___revision__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                package_id: string;
+                revision: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ItemDetail"];
                 };
             };
             /** @description Validation Error */
