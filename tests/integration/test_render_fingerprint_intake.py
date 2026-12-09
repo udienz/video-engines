@@ -55,7 +55,7 @@ def test_only_revisions_of_the_same_video_are_compared(api: Api) -> None:  # noq
     assert "intake.render_input_unchanged" not in warning_codes(elsewhere)
 
 
-def test_the_video_status_shows_the_fingerprint_and_the_revision_it_repeats(
+def test_the_video_status_names_the_revision_it_repeats_but_not_the_hash(
     api: Api,  # noqa: F811
 ) -> None:
     accepted(api, v2(api))
@@ -70,9 +70,7 @@ def test_the_video_status_shows_the_fingerprint_and_the_revision_it_repeats(
     assert first["same_render_input_as"] is None
     assert second["same_render_input_as"] == "1.0"
     assert third["same_render_input_as"] is None
-    assert (
-        first["render_fingerprint"] == second["render_fingerprint"] != third["render_fingerprint"]
-    )
+    assert all("render_fingerprint" not in p for p in (first, second, third))
 
 
 def test_the_inventory_detail_shows_it_per_revision(api: Api) -> None:  # noqa: F811

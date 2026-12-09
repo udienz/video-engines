@@ -9,7 +9,7 @@ artifact: those stay with ``GET /v1/intake/...`` and the credential that sent th
 
 from __future__ import annotations
 
-from pydantic import AwareDatetime, BaseModel
+from pydantic import AwareDatetime, BaseModel, Field
 from sqlalchemy import Connection, select
 
 from ve_api import intake_status
@@ -39,9 +39,11 @@ class VideoPackage(BaseModel):
     status: intake_status.Status
     stages: intake_status.Stages
     accepted_at: AwareDatetime
-    # What this revision asks the engine to render from (null for a package accepted before the
-    # fingerprint existed), and the latest earlier revision of this video with the same inputs.
-    render_fingerprint: str | None = None
+    # The hash of the render inputs stays out of this reply: any submitter reads it, and a plain
+    # hash of asset hashes would let one confirm a guess about another's assets. Only the
+    # match is shown.
+    render_fingerprint: str | None = Field(default=None, exclude=True)
+    # The latest earlier revision of this video with the same render inputs.
     same_render_input_as: str | None = None
 
 

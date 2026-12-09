@@ -3702,17 +3702,6 @@
             "title": "Package Revision",
             "type": "string"
           },
-          "render_fingerprint": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Render Fingerprint"
-          },
           "same_render_input_as": {
             "anyOf": [
               {

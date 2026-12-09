@@ -2200,8 +2200,6 @@ export interface components {
             accepted_at: string;
             /** Package Revision */
             package_revision: string;
-            /** Render Fingerprint */
-            render_fingerprint?: string | null;
             /** Same Render Input As */
             same_render_input_as?: string | null;
             stages: components["schemas"]["Stages"];

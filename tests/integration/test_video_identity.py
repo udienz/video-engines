@@ -259,7 +259,6 @@ def test_any_submitter_reads_a_video_and_its_revisions(api: Api) -> None:
         "status",
         "stages",
         "accepted_at",
-        "render_fingerprint",
         "same_render_input_as",
     }
 
