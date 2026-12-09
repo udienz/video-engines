@@ -126,6 +126,13 @@ def _definitions() -> dict[str, Definition]:
             "Intake",
         ),
         Definition(
+            "intake.render_workflow_key",
+            "The published workflow a package with a render bundle starts; empty: the one above",
+            _identifier,
+            "lowercase letters, digits, - and _",
+            "Intake",
+        ),
+        Definition(
             "notify.telegram_chat_id",
             "Telegram chat that receives HOLD notifications",
             _chat_id,
