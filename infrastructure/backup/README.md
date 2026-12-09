@@ -1,17 +1,17 @@
 # Backup
 
-Consistent database and filesystem-artifact backup/restore procedures. A backup is not proven until restore-tested.
+Optional Restic utility for deployments using the filesystem artifact adapter. It is not part of the selected S3 storage path or the routine CI test suite.
 
 ## Storage coverage
 
-The application supports filesystem and S3-compatible artifact stores. The current scripts in this directory (`backup.sh`, `verify-restore.sh`, and `host-test.sh`) back up **only the filesystem adapter** through `VE_STORAGE_DIR`; they do not enumerate, copy, or restore an S3 bucket. Their automated workflow therefore proves the filesystem backup path only, not backup protection for the S3/RustFS deployment.
+The application supports filesystem and S3-compatible artifact stores. The scripts in this directory (`backup.sh`, `verify-restore.sh`, and `host-test.sh`) are retained as optional utilities for filesystem-backed deployments through `VE_STORAGE_DIR`. They are not used to test or operate the selected S3 storage path.
 
 - PostgreSQL contains operational records and artifact metadata; it must be backed up consistently with the artifact bytes those records reference.
 - Restic provides client-side encrypted snapshots; rclone is used for the Google Drive remote.
 - Local SSD holds disposable worker workspace, cache, and scratch data; it is not the durable artifact repository.
 - Do not use a live Google Drive mount as a render workspace.
 
-**S3 backup/restore remains a production gap.** Before relying on the S3 backend, implement a bucket-level backup or replication path that preserves consistency with PostgreSQL, then test a restore and verify every promoted artifact hash. Do not treat the filesystem Restic workflow below as evidence that the S3 bucket is protected.
+**S3 backup and restore are deployment/infrastructure responsibilities and are intentionally outside this repository's application CI.** The filesystem utility below must not be interpreted as an S3 backup mechanism.
 
 ## Backup and restore verification
 

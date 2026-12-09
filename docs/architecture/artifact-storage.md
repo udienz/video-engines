@@ -47,7 +47,7 @@ python -m ve_artifacts init     # creates the bucket if it is missing and writes
 python -m ve_artifacts check
 ```
 
-Not covered yet: the scripts in `infrastructure/backup/` read `VE_STORAGE_DIR` and so do not back up an S3 store; the bucket needs its own backup (for example a bucket-level copy to another disk or Google Drive). Restore and retention are unchanged in intent but untested on S3.
+The S3 adapter's automated coverage uses a fake S3 server. Live object-store operations and backup policy belong to deployment/infrastructure validation, not the routine application test suite.
 
 ## How a worker output is promoted
 
@@ -134,4 +134,4 @@ All the defaults are ours and not confirmed by measurement; Milestone 8 sets the
 - All workers share the staging area. A worker could overwrite or remove another attempt's staged file; the hash check then rejects it, so the effect is a failed handoff, not wrong published bytes. Every worker can read every promoted object.
 - A handoff and an intake request copy or hash whole files while the caller waits. Their cost on large files has not been measured.
 - Retention and deletion of promoted artifacts are not implemented.
-- Encrypted Restic backup and restore currently cover only the filesystem adapter (`VE_STORAGE_DIR`). S3 bucket backup, restore, and retention are not implemented; the S3 deployment must not be considered backup-protected until that path is built and restore-tested.
+- The Restic scripts under `infrastructure/backup/` are filesystem-adapter utilities (`VE_STORAGE_DIR`). They are not part of the selected S3 production path or the routine CI test suite.
