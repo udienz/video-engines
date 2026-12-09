@@ -1152,3 +1152,83 @@ owner_auth_rate = Table(
     Column("attempts", Integer, nullable=False),
     CheckConstraint("attempts > 0", name="attempts_positive"),
 )
+
+
+# --- Inventory sources ---------------------------------------------------------------
+# Git repositories the scanner reads. Each source has its own credential; there is no global
+# one. The credential is sealed with the service credential key and is never returned.
+
+SOURCE_LAYOUTS = ("video_editorial",)
+SOURCE_CREDENTIAL_KINDS = ("https_token", "ssh_key")
+SYNC_TRIGGERS = ("schedule", "manual")
+SYNC_RESULTS = ("running", "ok", "failed")
+MIN_SYNC_INTERVAL_SECONDS = 300
+
+inventory_source = Table(
+    "inventory_source",
+    metadata,
+    _uuid_pk(),
+    Column("name", Text, nullable=False, comment="Short unique label shown in the dashboard"),
+    Column("url", Text, nullable=False, comment="https:// or ssh git URL, without a credential"),
+    Column("branch", Text, nullable=False, server_default=text("'main'")),
+    Column("layout", Text, nullable=False, comment="Maps folders to artifact types"),
+    Column("enabled", Boolean, nullable=False, server_default=text("true")),
+    Column("interval_seconds", Integer, comment="Null means manual syncs only"),
+    Column("host_keys", Text, comment="known_hosts lines for an ssh source; not secret"),
+    Column("next_run_at", DateTime(timezone=True)),
+    Column("sync_requested_at", DateTime(timezone=True), comment="A manual sync is waiting"),
+    Column("locked_until", DateTime(timezone=True), comment="Lease so one runner takes a source"),
+    _created_at(),
+    _updated_at(),
+    UniqueConstraint("name"),
+    CheckConstraint(_in("layout", SOURCE_LAYOUTS), name="layout_valid"),
+    CheckConstraint(
+        f"interval_seconds IS NULL OR interval_seconds >= {MIN_SYNC_INTERVAL_SECONDS}",
+        name="interval_minimum",
+    ),
+    CheckConstraint("length(name) BETWEEN 1 AND 64", name="name_length"),
+    comment="A Git repository the inventory scanner reads, with its schedule",
+)
+
+inventory_source_credential = Table(
+    "inventory_source_credential",
+    metadata,
+    Column(
+        "source_id",
+        UUID(as_uuid=True),
+        ForeignKey("inventory_source.id", ondelete="CASCADE"),
+        primary_key=True,
+    ),
+    Column("kind", Text, nullable=False),
+    Column("ciphertext", LargeBinary, nullable=False, comment="AES-GCM; never returned by an API"),
+    Column("key_id", Text, nullable=False, comment="Which key sealed it; not secret"),
+    Column("owner_label", Text, comment="The account the credential belongs to; not secret"),
+    _updated_at(),
+    CheckConstraint(_in("kind", SOURCE_CREDENTIAL_KINDS), name="kind_valid"),
+    CheckConstraint("owner_label IS NULL OR length(owner_label) <= 64", name="owner_label_length"),
+    comment="One credential per source; a public source has none",
+)
+
+inventory_source_run = Table(
+    "inventory_source_run",
+    metadata,
+    Column("id", BigInteger, Identity(always=True), primary_key=True),
+    Column(
+        "source_id",
+        UUID(as_uuid=True),
+        ForeignKey("inventory_source.id", ondelete="CASCADE"),
+        nullable=False,
+    ),
+    Column("trigger", Text, nullable=False),
+    Column("started_at", DateTime(timezone=True), nullable=False),
+    Column("finished_at", DateTime(timezone=True)),
+    Column("result", Text, nullable=False),
+    Column("commit", Text, comment="The commit that was read"),
+    Column("found", Integer, comment="Artifacts found in the repository"),
+    Column("registered", Integer, comment="Artifacts sent to the inventory"),
+    Column("reason_code", Text, comment="Stable code when the run failed"),
+    CheckConstraint(_in("trigger", SYNC_TRIGGERS), name="trigger_valid"),
+    CheckConstraint(_in("result", SYNC_RESULTS), name="result_valid"),
+    Index(None, "source_id", "started_at"),
+    comment="One row per sync attempt; the newest rows are what the dashboard shows",
+)
