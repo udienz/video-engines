@@ -676,6 +676,23 @@ video = Table(
     ),
 )
 
+VIDEO_ALIAS_KINDS = ("package_id", "deliverable_id")
+
+video_alias = Table(
+    "video_alias",
+    metadata,
+    Column("alias_kind", Text, nullable=False),
+    Column(
+        "alias_id", Text, nullable=False, comment="An ID editorial used before video_id existed"
+    ),
+    Column("video_id", Text, ForeignKey("video.video_id"), nullable=False),
+    _created_at(),
+    PrimaryKeyConstraint("alias_kind", "alias_id"),
+    CheckConstraint(_in("alias_kind", VIDEO_ALIAS_KINDS), name="alias_kind_valid"),
+    Index(None, "video_id"),
+    comment="Old package and deliverable IDs that name a video. Immutable like video_family",
+)
+
 video_package = Table(
     "video_package",
     metadata,

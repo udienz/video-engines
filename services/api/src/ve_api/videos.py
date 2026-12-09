@@ -14,7 +14,7 @@ from sqlalchemy import Connection, select
 
 from ve_api import intake_status
 from ve_orchestrator.errors import NotFoundError
-from ve_persistence.schema import video, video_family, video_package
+from ve_persistence.schema import video, video_alias, video_family, video_package
 
 MAX_PACKAGES = 100  # a video has a handful; the bound keeps one read cheap
 
@@ -63,6 +63,11 @@ class VideoStatus(BaseModel):
 
 
 def read(conn: Connection, video_id: str) -> VideoStatus:
+    """The video, by its ID or by an old package or deliverable ID that names it."""
+    alias = conn.execute(
+        select(video_alias.c.video_id).where(video_alias.c.alias_id == video_id)
+    ).scalar_one_or_none()
+    video_id = alias or video_id
     found = conn.execute(
         select(video, video_family)
         .join(video_family, video_family.c.family_id == video.c.family_id)

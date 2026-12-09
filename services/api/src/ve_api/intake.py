@@ -34,7 +34,14 @@ from ve_orchestrator.errors import NotFoundError, UnavailableError, Unprocessabl
 from ve_orchestrator.instance_inputs import InstanceAsset
 from ve_orchestrator.instances import create_instance
 from ve_persistence import audit
-from ve_persistence.schema import artifact, intake_record, video, video_family, video_package
+from ve_persistence.schema import (
+    artifact,
+    intake_record,
+    video,
+    video_alias,
+    video_family,
+    video_package,
+)
 from ve_shared.logging import bind_correlation
 
 APPROVED = "APPROVED_FOR_HANDOFF"
@@ -330,6 +337,16 @@ def _mismatch(path: str, message: str) -> list[IntakeIssue]:
     return [_issue("intake.video_identity_mismatch", path, message)]
 
 
+def _legacy_video(conn: Connection, package_id: str) -> Any | None:
+    """The video an old package ID names (``video_alias``), locked, or None for a new ID."""
+    return conn.execute(
+        select(video.c.video_id, video.c.finalized_at)
+        .join(video_alias, video_alias.c.video_id == video.c.video_id)
+        .where(video_alias.c.alias_kind == "package_id", video_alias.c.alias_id == package_id)
+        .with_for_update(of=video)
+    ).one_or_none()
+
+
 def _register_video(conn: Connection, package: EditorialHandoffV2) -> list[IntakeIssue]:
     """Find or create the family and the video this package names; refuse a different identity.
 
@@ -498,6 +515,38 @@ def _accept(
             )
         if isinstance(package, EditorialHandoffV2) and (refused := _register_video(conn, package)):
             return _rejection(conn, actor, refused, http_status=409, **named)
+        legacy = (
+            None if isinstance(package, EditorialHandoffV2) else _legacy_video(conn, package.id)
+        )
+        if legacy is not None and legacy.finalized_at is not None:
+            final = _issue(
+                "intake.video_final",
+                "package.id",
+                "The video is already published and final; a new video needs a new ID",
+            )
+            return _rejection(conn, actor, [final], http_status=409, **named)
+        if legacy is not None:
+            # A revision that cannot join its video would slip past finality, so it is refused.
+            lead = package.package_revision.split(".")[0]
+            if not lead.isdigit() or int(lead) < 1:
+                bad = _issue(
+                    "intake.video_revision_invalid",
+                    "package.package_revision",
+                    "The package revision must start with a video revision of 1 or more",
+                )
+                return _rejection(conn, actor, [bad], **named)
+            latest = conn.execute(
+                select(func.max(video_package.c.video_revision)).where(
+                    video_package.c.video_id == legacy.video_id
+                )
+            ).scalar()
+            if latest is not None and int(lead) < latest:
+                back = _issue(
+                    "intake.revision_regressed",
+                    "package.package_revision",
+                    f"Video revision {latest} was already accepted; a revision never goes down",
+                )
+                return _rejection(conn, actor, [back], http_status=409, **named)
         earlier = conn.execute(
             select(intake_record.c.package_revision)
             .where(intake_record.c.package_id == package.id)
@@ -563,6 +612,17 @@ def _accept(
                     package_revision=package.package_revision,
                     video_id=package.id,
                     video_revision=package.video_revision,
+                )
+            )
+        number = package.package_revision.split(".")[0]
+        if legacy is not None:
+            # An old package ID that names a video (video_alias): the revision joins the video.
+            conn.execute(
+                insert(video_package).values(
+                    package_id=package.id,
+                    package_revision=package.package_revision,
+                    video_id=legacy.video_id,
+                    video_revision=int(number),
                 )
             )
         audit.record(
