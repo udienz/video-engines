@@ -571,6 +571,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/owner/publications/{publication_id}/metadata": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Metadata State
+         * @description The agreed fields as the platform shows them now, and every change made here.
+         */
+        get: operations["metadata_state_v1_owner_publications__publication_id__metadata_get"];
+        put?: never;
+        /**
+         * Change Metadata
+         * @description Change the agreed fields of a published video, once per idempotency key.
+         */
+        post: operations["change_metadata_v1_owner_publications__publication_id__metadata_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/owner/publications/{publication_id}/resolve": {
         parameters: {
             query?: never;
@@ -1567,6 +1591,102 @@ export interface components {
             /** Value */
             value?: string | null;
         };
+        /**
+         * MetadataChanges
+         * @description Only the agreed fields. A field that is left out is not changed.
+         */
+        MetadataChanges: {
+            /** Category Id */
+            category_id?: string | null;
+            /** Contains Synthetic Media */
+            contains_synthetic_media?: boolean | null;
+            /** Description */
+            description?: string | null;
+            /** Embeddable */
+            embeddable?: boolean | null;
+            /** License */
+            license?: ("standard" | "creative_commons") | null;
+            /** Public Stats Viewable */
+            public_stats_viewable?: boolean | null;
+            /** Tags */
+            tags?: string[] | null;
+            /** Title */
+            title?: string | null;
+        };
+        /** MetadataRequest */
+        MetadataRequest: {
+            changes: components["schemas"]["MetadataChanges"];
+            /** Idempotency Key */
+            idempotency_key: string;
+            /** Reason */
+            reason: string;
+        };
+        /** MetadataState */
+        MetadataState: {
+            /** Current */
+            current: {
+                [key: string]: unknown;
+            } | null;
+            /** Current Error */
+            current_error: string | null;
+            /** History */
+            history: components["schemas"]["MetadataUpdate"][];
+            /**
+             * Publication Id
+             * Format: uuid
+             */
+            publication_id: string;
+            /** Remote Url */
+            remote_url: string | null;
+        };
+        /** MetadataUpdate */
+        MetadataUpdate: {
+            /** After */
+            after: {
+                [key: string]: unknown;
+            } | null;
+            /** Before */
+            before: {
+                [key: string]: unknown;
+            } | null;
+            /** Changes */
+            changes: {
+                [key: string]: unknown;
+            };
+            /** Error Code */
+            error_code: string | null;
+            /** Finished At */
+            finished_at: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Idempotency Key */
+            idempotency_key: string;
+            /**
+             * Publication Id
+             * Format: uuid
+             */
+            publication_id: string;
+            /**
+             * Replayed
+             * @default false
+             */
+            replayed: boolean;
+            /**
+             * Requested At
+             * Format: date-time
+             */
+            requested_at: string;
+            /** Requested By */
+            requested_by: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "PENDING" | "APPLIED" | "FAILED";
+        };
         /** NamedArtifact */
         NamedArtifact: {
             artifact: components["schemas"]["Artifact"];
@@ -2116,6 +2236,8 @@ export interface components {
             family_id: string | null;
             /** Family Title */
             family_title: string | null;
+            /** Final Publication Id */
+            final_publication_id: string | null;
             /** Finalized At */
             finalized_at: string | null;
             /** Format */
@@ -3430,6 +3552,80 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PublicationReply"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    metadata_state_v1_owner_publications__publication_id__metadata_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                publication_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MetadataState"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    change_metadata_v1_owner_publications__publication_id__metadata_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                publication_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MetadataRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MetadataUpdate"];
                 };
             };
             /** @description Validation Error */

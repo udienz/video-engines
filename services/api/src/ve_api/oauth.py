@@ -32,6 +32,7 @@ from ve_orchestrator.publishing import (
     GOOGLE_TOKEN_URL,
     YOUTUBE_CLIENT_ID,
     YOUTUBE_CLIENT_SECRET,
+    YOUTUBE_SCOPE,
     YOUTUBE_UPLOAD_SCOPE,
 )
 from ve_persistence.schema import oauth_flow
@@ -109,7 +110,7 @@ def connect(request: Request, destination_id: str, who: CurrentOwner) -> Connect
             "response_type": "code",
             "client_id": client_id,
             "redirect_uri": redirect_uri,
-            "scope": YOUTUBE_UPLOAD_SCOPE,
+            "scope": f"{YOUTUBE_UPLOAD_SCOPE} {YOUTUBE_SCOPE}",
             "access_type": "offline",
             "prompt": "consent",
             "state": state,

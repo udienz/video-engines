@@ -481,7 +481,7 @@ def test_connecting_a_destination_stores_the_refresh_token_without_showing_it(
     prepare_connection(api, engine)
     query = start(api)
     assert query["client_id"] == ["client-1"] and query["access_type"] == ["offline"]
-    assert query["scope"] == [publishing.YOUTUBE_UPLOAD_SCOPE]
+    assert query["scope"] == [f"{publishing.YOUTUBE_UPLOAD_SCOPE} {publishing.YOUTUBE_SCOPE}"]
     assert query["redirect_uri"] == [f"{ORIGIN}/api/v1/owner/oauth/callback"]
     assert query["code_challenge_method"] == ["S256"] and query["prompt"] == ["consent"]
     seen: list[httpx.Request] = []

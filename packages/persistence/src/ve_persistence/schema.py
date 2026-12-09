@@ -1161,6 +1161,39 @@ publication_attempt = Table(
     comment="How far the upload of one handoff got. One row per handoff; the handoff is immutable",
 )
 
+publication_metadata_update = Table(
+    "publication_metadata_update",
+    metadata,
+    _uuid_pk(),
+    Column("publication_id", UUID(as_uuid=True), ForeignKey("publication.id"), nullable=False),
+    Column(
+        "idempotency_key",
+        Text,
+        nullable=False,
+        comment="Chosen by the caller; the same key with the same changes is a replay",
+    ),
+    Column("requested_by", Text, nullable=False, comment="The owner's subject"),
+    Column("requested_at", DateTime(timezone=True), nullable=False, server_default=text("now()")),
+    Column("changes", JSONB, nullable=False, comment="Only the fields the owner asked to change"),
+    Column(
+        "before",
+        JSONB,
+        comment="The agreed fields as the platform showed them before the change",
+    ),
+    Column(
+        "after", JSONB, comment="The same fields as the platform returned them after the change"
+    ),
+    Column("state", Text, nullable=False, server_default=text("'PENDING'")),
+    Column("error_code", Text),
+    Column("finished_at", DateTime(timezone=True)),
+    UniqueConstraint("publication_id", "idempotency_key"),
+    CheckConstraint("state IN ('PENDING', 'APPLIED', 'FAILED')", name="state_valid"),
+    CheckConstraint("(state = 'APPLIED') = (after IS NOT NULL)", name="applied_has_after"),
+    CheckConstraint("(state = 'FAILED') = (error_code IS NOT NULL)", name="failed_has_error"),
+    Index(None, "publication_id", "requested_at"),
+    comment="A pending row becomes applied or failed once; after that it never changes",
+)
+
 publication_plan = Table(
     "publication_plan",
     metadata,

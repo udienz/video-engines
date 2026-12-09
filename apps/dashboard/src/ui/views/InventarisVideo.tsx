@@ -6,6 +6,7 @@ import { useHashQuery, useResource } from "../hooks";
 import { Loaded } from "../parts";
 import { EditorialBadge, EngineBadge, PosisiBadge } from "./Inventaris";
 import { Entry } from "./InventarisItem";
+import { PublicationMetadata } from "./PublicationMetadata";
 
 type Video = Schemas["VideoRow"];
 type Event = Schemas["VideoTimelineEvent"];
@@ -364,7 +365,12 @@ export function InventarisVideo({ videoId }: { videoId: string }) {
                 jobs: <Events events={only("jobs")} empty="Belum ada job untuk Video ini." />,
                 qc: <Events events={only("qc")} empty="Belum ada hasil QC." />,
                 approval: <Events events={only("approval")} empty="Belum ada keputusan approval." />,
-                publikasi: <Events events={only("publikasi")} empty="Belum ada publikasi." />,
+                publikasi: (
+                  <>
+                    <Events events={only("publikasi")} empty="Belum ada publikasi." />
+                    {video.final_publication_id && <PublicationMetadata publicationId={video.final_publication_id} />}
+                  </>
+                ),
                 linimasa: <Events events={timeline} empty="Belum ada peristiwa." />,
               }}
             />

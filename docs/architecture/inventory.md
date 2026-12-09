@@ -97,7 +97,7 @@ Since migration `0010` the inventory can also be read one row per Video. A Video
 
 An artifact belongs to a Video when a producer sent its `video_id`, when intake accepted it as a package of that Video (`video_package`), or when its package ID is an alias of that Video (`video_alias`). The three are merged on `(package_id, package_revision)`, so an artifact two producers know is counted once. Items with no Video stay in the package list.
 
-- `GET /v1/owner/videos`: filters `topic_id`, `series_id`, `family_id` (the Episode), `lang`, `format`, `final`; `page` and `page_size` (default and maximum 100). Sorted by Topic, Series, Episode number, then `video_id`. Each row carries the labels, `finalized_at`, `package_count`, and `latest`, the current artifact: the highest video revision, else the newest.
+- `GET /v1/owner/videos`: filters `topic_id`, `series_id`, `family_id` (the Episode), `lang`, `format`, `final`; `page` and `page_size` (default and maximum 100). Sorted by Topic, Series, Episode number, then `video_id`. Each row carries the labels, `finalized_at`, `final_publication_id` (the upload that made it final; the dashboard offers the metadata panel there), `package_count`, and `latest`, the current artifact: the highest video revision, else the newest.
 - `GET /v1/owner/videos/{video_id}`: the row, `revisions` (one per artifact, newest first), and `timeline`, the events of every artifact in order with the package each came from. 404 `inventory.video_not_found`.
 
 The dashboard shows it under Inventaris, "Per Video": Videos grouped Topic, Series, Episode, and a detail page with the tabs Revisi, Jobs, QC, Approval, Publikasi, and Linimasa.

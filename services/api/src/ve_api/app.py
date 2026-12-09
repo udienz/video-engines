@@ -15,6 +15,7 @@ from ve_api.inventory_owner import videos_router as inventory_videos_router
 from ve_api.managed import router as managed_router
 from ve_api.oauth import router as oauth_router
 from ve_api.operations import router as operations_router
+from ve_api.publication_metadata import router as publication_metadata_router
 from ve_api.routes import router
 from ve_orchestrator.app_settings import ExecutionView
 from ve_orchestrator.artifacts import StorageSettings, storage_check
@@ -61,4 +62,5 @@ def create_app(settings: ApiSettings, storage: StorageSettings | None = None) ->
     app.include_router(operations_router)
     app.include_router(managed_router)
     app.include_router(oauth_router)
+    app.include_router(publication_metadata_router)
     return app

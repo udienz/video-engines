@@ -13,6 +13,7 @@ from __future__ import annotations
 from collections import defaultdict
 from datetime import datetime
 from typing import Any
+from uuid import UUID
 
 from pydantic import BaseModel
 from sqlalchemy import Connection, text
@@ -57,6 +58,7 @@ class VideoRow(BaseModel):
     format: str | None
     edition: str | None
     finalized_at: datetime | None
+    final_publication_id: UUID | None  # the upload that made it final; metadata changes go there
     package_count: int
     title: str | None  # the title of its current artifact
     latest: ItemRow | None  # the current artifact: the highest video revision, else the newest
@@ -96,6 +98,7 @@ class _Base(BaseModel):
     format: str | None = None
     edition: str | None = None
     finalized_at: datetime | None = None
+    final_publication_id: UUID | None = None
 
 
 def _bases(conn: Connection, links: dict[str, list[Any]]) -> dict[str, _Base]:
@@ -104,7 +107,7 @@ def _bases(conn: Connection, links: dict[str, list[Any]]) -> dict[str, _Base]:
     for row in conn.execute(
         text(
             "SELECT v.video_id, v.family_id, f.topic_id, f.series_id, f.episode_number, v.lang, "
-            "v.language, v.format, v.edition, v.finalized_at FROM video v "
+            "v.language, v.format, v.edition, v.finalized_at, v.final_publication_id FROM video v "
             "JOIN video_family f ON f.family_id = v.family_id"
         )
     ):

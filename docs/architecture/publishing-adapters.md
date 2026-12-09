@@ -73,6 +73,25 @@ The owner decides which fields an adapter sends. The list is drawn up and agreed
 
 Defaults are per destination only, edited in Pengaturan next to each destination. The time is entered in the browser's time zone and sent as UTC; it must be at least 15 minutes ahead (our default, not confirmed with YouTube). The language codes are passed as the handoff gives them (for example `id` or `id-ID`); whether YouTube accepts both forms is not verified.
 
+**YouTube metadata change after the upload, agreed on 2026-12-09** (T8 of the video domain model plan). `POST /v1/owner/publications/{id}/metadata` sends these fields with `videos.update`, and only these:
+
+| Our field | YouTube field | Note |
+|---|---|---|
+| `title` | `snippet.title` | up to 100 characters |
+| `description` | `snippet.description` | the owner edits the whole text as shown; the footage credit block is not added again |
+| `tags` | `snippet.tags` | up to 500 characters in all |
+| `category_id` | `snippet.categoryId` | a number |
+| `license` | `status.license` | `standard` or `creative_commons` |
+| `embeddable` | `status.embeddable` | yes or no |
+| `public_stats_viewable` | `status.publicStatsViewable` | yes or no |
+| `contains_synthetic_media` | `status.containsSyntheticMedia` | yes or no |
+
+**Not changed by this operation, so not sent as a change:** privacy, schedule, language (finality), thumbnail, captions, playlists, and made-for-kids. `videos.update` replaces every mutable field of a part that is left out, so the adapter reads the video with `videos.list` (`part=snippet,status`), sends back the mutable fields it read (`title`, `description`, `tags`, `categoryId`, `defaultLanguage`, `defaultAudioLanguage`; `privacyStatus`, `license`, `embeddable`, `publicStatsViewable`, `selfDeclaredMadeForKids`, `containsSyntheticMedia`, `publishAt`) with the owner's changes applied, and returns what YouTube holds afterwards. Read-only fields are not sent. One change costs 51 quota units (a read at 1, an update at 50); the dashboard reads the video once when the panel opens and does not poll.
+
+**Scope.** `videos.list` and `videos.update` do not accept the `youtube.upload` scope. The login now asks for `youtube.upload` and `youtube` together. A destination connected before this change has a token without the second scope: the change fails with `publish.scope_insufficient` until the owner presses "Sambungkan" on the destination again. Uploads keep working meanwhile.
+
+**Record.** Each request is a row in `publication_metadata_update` (changes, the fields before and after, the owner, the time, the state `PENDING`, `APPLIED`, or `FAILED`, and a stable error code), with audit events `publication.metadata_requested`, `publication.metadata_updated`, and `publication.metadata_failed`. The same idempotency key with the same changes is a replay that does not call YouTube again; with other changes it is a 409. A failed row is not retried by itself: a new key tries again. The artifact, the upload attempt, the Video, and its finality are not written.
+
 **Not in the table, so not sent:** caption files, playlists, recording date and location, and any field not listed above. Instagram and TikTok have no agreed table yet; the next step for each is to list the fields the platform accepts and ask the owner.
 
 ## Before the first real upload
