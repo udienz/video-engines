@@ -2026,7 +2026,8 @@
                   "UPLOADING",
                   "RETRY_WAIT",
                   "PUBLISHED",
-                  "FAILED"
+                  "FAILED",
+                  "UNCERTAIN"
                 ],
                 "type": "string"
               },
@@ -2117,17 +2118,6 @@
         "additionalProperties": false,
         "description": "What the owner edited at handoff. A field left out is not changed.",
         "properties": {
-          "audio_language": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Audio Language"
-          },
           "contains_synthetic_media": {
             "anyOf": [
               {
@@ -2160,17 +2150,6 @@
               }
             ],
             "title": "Embeddable"
-          },
-          "language": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Language"
           },
           "license": {
             "anyOf": [
@@ -3178,6 +3157,41 @@
         "title": "TimelineEvent",
         "type": "object"
       },
+      "UploadResolution": {
+        "description": "What the owner found on the channel for an uncertain upload.",
+        "properties": {
+          "reason": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          },
+          "remote_id": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "pattern": "^[A-Za-z0-9_-]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remote Id"
+          },
+          "uploaded": {
+            "title": "Uploaded",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "reason",
+          "uploaded"
+        ],
+        "title": "UploadResolution",
+        "type": "object"
+      },
       "UploadRetry": {
         "properties": {
           "publish_at": {
@@ -3334,6 +3348,29 @@
           },
           "family": {
             "$ref": "#/components/schemas/Family"
+          },
+          "final_package_revision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Final Package Revision"
+          },
+          "finalized_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finalized At"
           },
           "format": {
             "title": "Format",
@@ -6558,6 +6595,101 @@
           }
         },
         "summary": "Create Publication",
+        "tags": [
+          "owner-operations"
+        ]
+      }
+    },
+    "/v1/owner/publications/{publication_id}/resolve": {
+      "post": {
+        "description": "Record what the channel shows for an uncertain upload: not there, or there with its ID.",
+        "operationId": "resolve_upload_v1_owner_publications__publication_id__resolve_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "publication_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Publication Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Origin"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Csrf-Token"
+            }
+          },
+          {
+            "in": "header",
+            "name": "cf-access-jwt-assertion",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cf-Access-Jwt-Assertion"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UploadResolution"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Resolve Upload",
         "tags": [
           "owner-operations"
         ]

@@ -114,6 +114,9 @@ R = "render"
          ("done", "passed", "approved", "retrying")),
         ([(R, "SUCCEEDED", None), ("qc", "SUCCEEDED", None)], "PASS", "APPROVED", ("PUBLISHED",),
          ("done", "passed", "approved", "published")),
+        # The bytes may be on the platform: the sender must not send the video again.
+        ([(R, "SUCCEEDED", None), ("qc", "SUCCEEDED", None)], "PASS", "APPROVED", ("UNCERTAIN",),
+         ("done", "passed", "approved", "uploading")),
         ([(R, "SUCCEEDED", None), ("qc", "SUCCEEDED", None)], "PASS", "APPROVED", ("FAILED",),
          ("done", "passed", "approved", "failed")),
     ],

@@ -242,7 +242,7 @@ def test_an_interrupted_upload_is_not_retried_by_itself(engine: Engine, store: F
     handoff(engine)
     adapter = FakeAdapter(UploadError("publish.upload_interrupted"))
     run(engine, adapter, store)
-    assert attempt(engine).state == "FAILED"
+    assert attempt(engine).state == "UNCERTAIN"
     assert run(engine, adapter, store, NOW + timedelta(days=1)) == 0
     assert len(adapter.calls) == 1
 
@@ -322,7 +322,7 @@ def test_an_upload_that_never_reported_back_is_taken_as_lost(
     adapter = FakeAdapter()
     run(engine, adapter, store)
     row = attempt(engine)
-    assert (row.state, row.error_code) == ("FAILED", "publish.upload_interrupted")
+    assert (row.state, row.error_code) == ("UNCERTAIN", "publish.upload_interrupted")
     assert adapter.calls == []
 
 
@@ -384,7 +384,7 @@ def test_an_upload_that_fails_again_after_each_retry_is_notified_each_time(
     engine: Engine, store: FakeStore
 ) -> None:
     production = handoff(engine)
-    adapter = FakeAdapter(*[UploadError("publish.upload_interrupted")] * 3)
+    adapter = FakeAdapter(*[UploadError("publish.rejected")] * 3)
     run(engine, adapter, store)
     for minute in (1, 2):
         with engine.begin() as conn:
@@ -401,7 +401,7 @@ def test_the_owner_may_retry_only_a_failed_upload_and_it_is_audited(
     engine: Engine, store: FakeStore
 ) -> None:
     production = handoff(engine)
-    adapter = FakeAdapter(UploadError("publish.upload_interrupted"), Remote("v", "https://y/v"))
+    adapter = FakeAdapter(UploadError("publish.rejected"), Remote("v", "https://y/v"))
     with engine.begin() as conn, pytest.raises(NotFoundError):
         publishing.retry(conn, production.publication_id, actor=OWNER, reason="x")
     run(engine, adapter, store)
@@ -610,9 +610,28 @@ def test_the_review_shows_the_upload_and_the_owner_retries_a_failed_one(
     (review,) = api.get("/v1/owner/reviews", headers=REMOTE).json()["items"]
     (published,) = review["publications"]
     assert (published["upload_state"], published["error_code"]) == (
-        "FAILED",
+        "UNCERTAIN",
         "publish.upload_interrupted",
     )
+    early = api.post(
+        f"/v1/owner/publications/{production.publication_id}/retry",
+        json={"reason": "too soon"},
+        headers=WRITE,
+    )
+    assert early.status_code == 409  # the owner says what the channel shows first
+    no_id = api.post(
+        f"/v1/owner/publications/{production.publication_id}/resolve",
+        json={"reason": "found", "uploaded": True},
+        headers=WRITE,
+    )
+    assert no_id.status_code == 422
+    resolved = api.post(
+        f"/v1/owner/publications/{production.publication_id}/resolve",
+        json={"reason": "not on the channel", "uploaded": False},
+        headers=WRITE,
+    )
+    assert resolved.status_code == 204
+    assert attempt(engine).state == "FAILED"
     missing = api.post(
         f"/v1/owner/publications/{production.publication_id}/retry", json={}, headers=WRITE
     )

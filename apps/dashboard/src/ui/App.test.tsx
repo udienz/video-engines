@@ -601,6 +601,43 @@ describe("uploads", () => {
     });
   });
 
+  it("records what the channel shows for an uncertain upload, with the video ID when found", async () => {
+    replies["GET /api/v1/owner/reviews"] = {
+      items: [
+        {
+          ...review,
+          publications: [
+            { ...publication, upload_state: "UNCERTAIN", error_code: "publish.upload_interrupted" },
+          ],
+        },
+      ],
+      next: null,
+    };
+    replies[`POST /api/v1/owner/publications/${publication.id}/resolve`] = new Response(null, {
+      status: 204,
+    });
+    window.location.hash = "#/qc";
+    render(<App />);
+
+    expect(await screen.findByText("Belum pasti")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Ulangi upload youtube-science" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Sudah ada di kanal youtube-science" }));
+    fireEvent.change(screen.getByLabelText("ID video di youtube-science"), {
+      target: { value: "yt-9" },
+    });
+    fireEvent.change(screen.getByLabelText("Alasan untuk sudah ada di kanal youtube-science"), {
+      target: { value: "found it, private" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Konfirmasi sudah ada di kanal" }));
+
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    expect(writes()[0]).toMatchObject({
+      method: "POST",
+      path: `/api/v1/owner/publications/${publication.id}/resolve`,
+      body: { reason: "found it, private", uploaded: true, remote_id: "yt-9" },
+    });
+  });
+
   it("retries a failed thumbnail of an uploaded video with a reason", async () => {
     replies["GET /api/v1/owner/reviews"] = {
       items: [
@@ -1538,15 +1575,17 @@ describe("forms", () => {
     expect(document.activeElement).toBe(screen.getByRole("button", { name: /^Isi Client secret/ }));
   });
 
-  it("gives language fields a pattern and a list of common codes", async () => {
-    replies["GET /api/v1/owner/reviews"] = { items: [review], next: null };
+  it("shows the language from editorial and offers no field to change it", async () => {
+    replies["GET /api/v1/owner/reviews"] = {
+      items: [{ ...review, publish_metadata: { language: "id-ID", audio_language: "id" } }],
+      next: null,
+    };
     window.location.hash = "#/qc";
     render(<App />);
 
-    const language = (await screen.findByLabelText("Bahasa judul dan deskripsi")) as HTMLInputElement;
-    expect(language.pattern).toMatch(/^\[a-z\]\{2,3\}/);
-    expect(language.getAttribute("aria-describedby")).toBeTruthy();
-    const list = document.getElementById(language.getAttribute("list")!);
-    expect(list?.querySelectorAll("option")).toHaveLength(13);
+    expect(await screen.findByText(/Bahasa ikut identitas video/)).toBeTruthy();
+    expect(screen.getByText("id-ID")).toBeTruthy();
+    expect(screen.queryByLabelText("Bahasa judul dan deskripsi")).toBeNull();
+    expect(screen.queryByLabelText("Bahasa audio")).toBeNull();
   });
 });

@@ -275,6 +275,47 @@ function Output({
                 done={done}
               />
             )}
+            {p.upload_state === "UNCERTAIN" && (
+              <>
+                <p className="muted">
+                  Upload terputus saat video sedang dikirim, jadi video mungkin sudah ada di kanal.
+                  Periksa kanal, lalu catat yang Anda temukan. Upload baru menunggu catatan ini.
+                </p>
+                <ReasonAction
+                  label="Tidak ada di kanal"
+                  subject={p.destination}
+                  required
+                  run={(reason) =>
+                    unwrap(
+                      api.POST("/v1/owner/publications/{publication_id}/resolve", {
+                        params: { path: { publication_id: p.id } },
+                        body: { reason, uploaded: false },
+                      }),
+                    )
+                  }
+                  done={done}
+                />{" "}
+                <ReasonAction
+                  label="Sudah ada di kanal"
+                  subject={p.destination}
+                  required
+                  detail={{
+                    label: `ID video di ${p.destination}`,
+                    pattern: "[A-Za-z0-9_\\-]+",
+                    title: "ID video dari alamatnya, misalnya dQw4w9WgXcQ",
+                  }}
+                  run={(reason, remoteId) =>
+                    unwrap(
+                      api.POST("/v1/owner/publications/{publication_id}/resolve", {
+                        params: { path: { publication_id: p.id } },
+                        body: { reason, uploaded: true, remote_id: remoteId },
+                      }),
+                    )
+                  }
+                  done={done}
+                />
+              </>
+            )}
             {p.upload_state === "FAILED" && (
               <ReasonAction
                 label="Ulangi upload"

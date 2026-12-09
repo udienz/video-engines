@@ -571,6 +571,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/owner/publications/{publication_id}/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Resolve Upload
+         * @description Record what the channel shows for an uncertain upload: not there, or there with its ID.
+         */
+        post: operations["resolve_upload_v1_owner_publications__publication_id__resolve_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/owner/publications/{publication_id}/retry": {
         parameters: {
             query?: never;
@@ -1563,7 +1583,7 @@ export interface components {
             /** Thumbnail State */
             thumbnail_state?: ("PENDING" | "SET" | "FAILED") | null;
             /** Upload State */
-            upload_state?: ("UPLOADING" | "RETRY_WAIT" | "PUBLISHED" | "FAILED") | null;
+            upload_state?: ("UPLOADING" | "RETRY_WAIT" | "PUBLISHED" | "FAILED" | "UNCERTAIN") | null;
         };
         /** PublicationReply */
         PublicationReply: {
@@ -1595,16 +1615,12 @@ export interface components {
          * @description What the owner edited at handoff. A field left out is not changed.
          */
         PublishOverrides: {
-            /** Audio Language */
-            audio_language?: string | null;
             /** Contains Synthetic Media */
             contains_synthetic_media?: boolean | null;
             /** Description */
             description?: string | null;
             /** Embeddable */
             embeddable?: boolean | null;
-            /** Language */
-            language?: string | null;
             /** License */
             license?: ("standard" | "creative_commons") | null;
             /** Public Stats Viewable */
@@ -1936,6 +1952,18 @@ export interface components {
             /** Url */
             url: string | null;
         };
+        /**
+         * UploadResolution
+         * @description What the owner found on the channel for an uncertain upload.
+         */
+        UploadResolution: {
+            /** Reason */
+            reason: string;
+            /** Remote Id */
+            remote_id?: string | null;
+            /** Uploaded */
+            uploaded: boolean;
+        };
         /** UploadRetry */
         UploadRetry: {
             /** Publish At */
@@ -2002,6 +2030,10 @@ export interface components {
             /** Edition */
             edition: string;
             family: components["schemas"]["Family"];
+            /** Final Package Revision */
+            final_package_revision?: string | null;
+            /** Finalized At */
+            finalized_at?: string | null;
             /** Format */
             format: string;
             /** Language */
@@ -3241,6 +3273,43 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["PublicationReply"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    resolve_upload_v1_owner_publications__publication_id__resolve_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                publication_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UploadResolution"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

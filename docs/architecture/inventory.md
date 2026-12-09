@@ -73,7 +73,7 @@ An event `outcome` is `recorded`, `late`, or `duplicate`. Every accepted request
 ### Replay and order
 
 - An event is identified by `(producer, event_id)`. The same ID with the same payload is `duplicate` and changes nothing. The same ID with another payload is 409 `inventory.event_conflict`, and the whole request is refused.
-- The editorial status is the status event with the greatest `(occurred_at, event_id)` (text order breaks ties), so the result does not depend on arrival order. An older event is stored with `late = true` and leaves the item as it is. A status may go back (`ready` to `draft`); history is kept.
+- The editorial status is the status event with the greatest `(occurred_at, event_id)` (text order breaks ties), so the result does not depend on arrival order. An older event is stored with `late = true` and leaves the item as it is. A status may go back (`approved` to `draft`); history is kept.
 - Each status event stores `from_status` (the status when it arrived) and `to_status`. `inventory_event` is append-only.
 - The row is locked (`SELECT ... FOR UPDATE`) after an `INSERT ... ON CONFLICT DO NOTHING`, so parallel requests for one key end in one row.
 

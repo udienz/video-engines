@@ -6,7 +6,12 @@ plane and holds the only copy of a platform credential outside the vault; a work
 
 One ``publication_attempt`` row follows each handoff. A failure before the video leaves is retried
 with a wait. A failure while the bytes are on the way is not: the platform may have kept the video,
-and a second upload would publish it twice, so the owner decides.
+and a second upload would publish it twice. The attempt becomes ``UNCERTAIN``, and nothing tries it
+again until the owner records what the channel shows (``resolve``): not uploaded makes it
+``FAILED``, which may be retried; uploaded makes it ``PUBLISHED`` with the platform's video ID.
+
+The transaction that records ``PUBLISHED`` also makes the video final when this is its first
+upload to the brand's YouTube destination (``ve_orchestrator.video_finality``).
 
 The adapter for YouTube follows the documented REST endpoints. It has been tested only against a
 fake HTTP transport, never against YouTube itself.
@@ -33,6 +38,7 @@ from ve_orchestrator import (
     footage_credits,
     notifications,
     publish_metadata,
+    video_finality,
 )
 from ve_orchestrator.credentials import destination_credential_name
 from ve_orchestrator.errors import ConflictError, NotFoundError, UnprocessableError
@@ -340,15 +346,22 @@ def _backoff(attempts: int) -> timedelta:
     return timedelta(seconds=min(BACKOFF_CAP_SECONDS, BACKOFF_BASE_SECONDS * 2 ** (attempts - 1)))
 
 
+# The bytes may have reached the platform: only the owner can say whether they did.
+INTERRUPTED = "publish.upload_interrupted"
+
+
 def _finish_failed(
     conn: Connection, row: Any, code: str, *, rejected: bool = False, attempts: int, now: datetime
 ) -> None:
+    """End an upload as ``FAILED``, or ``UNCERTAIN`` when it was interrupted on the way."""
+    state = "UNCERTAIN" if code == INTERRUPTED else "FAILED"
     conn.execute(
         update(publication_attempt)
         .where(publication_attempt.c.publication_id == row.publication_id)
-        .values(state="FAILED", error_code=code, next_attempt_at=None, updated_at=now)
+        .values(state=state, error_code=code, next_attempt_at=None, updated_at=now)
     )
-    _audit(conn, "publication.failed", row.publication_id, error_code=code, attempts=attempts)
+    action = "publication.uncertain" if state == "UNCERTAIN" else "publication.failed"
+    _audit(conn, action, row.publication_id, error_code=code, attempts=attempts)
     if rejected:
         credentials.mark_rejected(conn, destination_credential_name(row.destination), actor=SYSTEM)
     notifications.enqueue_publication_failed(
@@ -504,6 +517,7 @@ def _upload(
                 destination=row.destination,
                 remote_id=remote.id,
             )
+            video_finality.on_published(conn, row.publication_id, SYSTEM)
         elif failure is not None and failure.retry and attempts < MAX_ATTEMPTS:
             wait = _backoff(attempts)
             conn.execute(
@@ -706,9 +720,7 @@ def _reap(engine: Engine, now: datetime) -> None:
     with engine.begin() as conn:
         lost = conn.execute(_LOST, {"before": now - timedelta(seconds=STALE_UPLOAD_SECONDS)}).all()
         for item in lost:
-            _finish_failed(
-                conn, item, "publish.upload_interrupted", attempts=item.attempts, now=now
-            )
+            _finish_failed(conn, item, INTERRUPTED, attempts=item.attempts, now=now)
 
 
 MIN_SCHEDULE_LEAD = timedelta(minutes=15)  # a default, not confirmed with YouTube
@@ -820,6 +832,91 @@ def retry(
         entity_id=publication_id,
         reason=reason,
     )
+
+
+REMOTE_URLS = {"youtube": "https://www.youtube.com/watch?v={id}"}
+
+
+def resolve(
+    conn: Connection,
+    publication_id: UUID,
+    *,
+    uploaded: bool,
+    remote_id: str | None,
+    actor: audit.Actor,
+    reason: str,
+) -> None:
+    """The owner records what the channel shows for an uncertain upload.
+
+    Not uploaded: the attempt fails and may be retried. Uploaded: it is published with the video
+    ID the owner found, and the video may become final, as after any upload.
+    """
+    if actor.type != "user":
+        raise ConflictError("Only a person can resolve an upload", code="approval.requires_owner")
+    found = conn.execute(
+        text(
+            "SELECT t.state, d.platform, x.assets FROM publication_attempt t "
+            "JOIN publication p ON p.id = t.publication_id "
+            "JOIN publishing_destination d ON d.id = p.destination "
+            "JOIN approval a ON a.id = p.approval_id "
+            "LEFT JOIN intake_record x ON x.workflow_instance_id = a.workflow_instance_id "
+            "WHERE t.publication_id = :p FOR UPDATE OF t"
+        ),
+        {"p": publication_id},
+    ).one_or_none()
+    if found is None:
+        raise NotFoundError("No upload for this handoff", code="publication.not_found")
+    if found.state != "UNCERTAIN":
+        raise ConflictError(
+            "Only an uncertain upload is resolved",
+            code="publication.not_uncertain",
+            details={"state": found.state},
+        )
+    now = utcnow()
+    if not uploaded:
+        conn.execute(
+            update(publication_attempt)
+            .where(publication_attempt.c.publication_id == publication_id)
+            .values(state="FAILED", updated_at=now)
+        )
+        audit.record(
+            conn,
+            actor=actor,
+            action="publication.resolved",
+            entity_type="publication",
+            entity_id=publication_id,
+            after={"uploaded": False},
+            reason=reason,
+        )
+        return
+    if not remote_id:
+        raise UnprocessableError(
+            "Give the platform's ID of the video you found",
+            code="publication.remote_id_required",
+        )
+    url = REMOTE_URLS.get(found.platform, "{id}").format(id=remote_id)
+    conn.execute(
+        update(publication_attempt)
+        .where(publication_attempt.c.publication_id == publication_id)
+        .values(
+            state="PUBLISHED",
+            remote_id=remote_id,
+            remote_url=url,
+            error_code=None,
+            updated_at=now,
+            **_thumbnail_start(found, now),
+        )
+    )
+    audit.record(
+        conn,
+        actor=actor,
+        action="publication.resolved",
+        entity_type="publication",
+        entity_id=publication_id,
+        after={"uploaded": True, "remote_id": remote_id},
+        reason=reason,
+    )
+    video_finality.on_published(conn, publication_id, actor)
 
 
 def retry_thumbnail(

@@ -56,6 +56,9 @@ class VideoStatus(BaseModel):
     language: str
     format: str
     edition: str
+    # Set once, at the first upload to the brand's YouTube destination; then nothing is sent again.
+    finalized_at: AwareDatetime | None = None
+    final_package_revision: str | None = None
     packages: list[VideoPackage]
 
 
@@ -89,6 +92,8 @@ def read(conn: Connection, video_id: str) -> VideoStatus:
         language=found.language,
         format=found.format,
         edition=found.edition,
+        finalized_at=found.finalized_at,
+        final_package_revision=found.final_package_revision,
         packages=[
             _package(conn, row.package_id, row.package_revision, row.video_revision) for row in rows
         ],

@@ -249,7 +249,9 @@ class Publication(BaseModel):
     created_by: str
     created_at: datetime
     # How far the upload got: None while no adapter has picked the handoff up.
-    upload_state: Literal["UPLOADING", "RETRY_WAIT", "PUBLISHED", "FAILED"] | None = None
+    upload_state: Literal["UPLOADING", "RETRY_WAIT", "PUBLISHED", "FAILED", "UNCERTAIN"] | None = (
+        None
+    )
     remote_url: str | None = None
     error_code: str | None = None
     publish_at: datetime | None = None
@@ -342,8 +344,7 @@ class PublishOverrides(BaseModel):
 
     description: str | None = None
     tags: list[str] | None = None
-    language: str | None = None
-    audio_language: str | None = None
+    # language and audio_language are not here: they are fixed at intake (DM12).
     license: Literal["standard", "creative_commons"] | None = None
     embeddable: bool | None = None
     public_stats_viewable: bool | None = None
@@ -361,6 +362,16 @@ class PublicationRequest(BaseModel):
 class UploadRetry(ReasonRequired):
     # A new time, for an upload whose time has passed.
     publish_at: AwareDatetime | None = None
+
+
+class UploadResolution(ReasonRequired):
+    """What the owner found on the channel for an uncertain upload."""
+
+    uploaded: bool
+    # The platform's ID of the video found, when ``uploaded``.
+    remote_id: str | None = Field(
+        default=None, min_length=1, max_length=128, pattern=r"^[A-Za-z0-9_-]+$"
+    )
 
 
 class TaskStateReply(BaseModel):
@@ -1093,6 +1104,26 @@ def retry_upload(
         _owned_artifact(conn, found[0]["artifact_id"], who.subject)
         publishing.retry(
             conn, publication_id, actor=who.actor, reason=body.reason, publish_at=body.publish_at
+        )
+
+
+@router.post("/publications/{publication_id}/resolve", status_code=204)
+def resolve_upload(
+    request: Request, publication_id: UUID, body: UploadResolution, who: CurrentOwner
+) -> None:
+    """Record what the channel shows for an uncertain upload: not there, or there with its ID."""
+    with request.app.state.engine.begin() as conn:
+        found = _rows(conn, "SELECT artifact_id FROM publication WHERE id = :id", id=publication_id)
+        if not found:
+            raise NotFoundError("No handoff with this ID", code="publication.not_found")
+        _owned_artifact(conn, found[0]["artifact_id"], who.subject)
+        publishing.resolve(
+            conn,
+            publication_id,
+            uploaded=body.uploaded,
+            remote_id=body.remote_id,
+            actor=who.actor,
+            reason=body.reason,
         )
 
 

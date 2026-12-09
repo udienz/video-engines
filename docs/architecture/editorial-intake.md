@@ -85,7 +85,8 @@ The [v2 JSON Schema](../../packages/contracts/src/ve_contracts/schemas/intake-re
 In the acceptance transaction, intake creates the family and the video the first time it sees them and adds a `video_package` row ([Data Model](data-model.md#videos)). It refuses with 409:
 
 - `intake.video_identity_mismatch` when a known family is sent with another slug, topic, series, or episode number, when the slug or the series episode belongs to another family, or when a known video is sent with another `language`;
-- `intake.revision_regressed` when `video_revision` is lower than one already accepted for the video.
+- `intake.revision_regressed` when `video_revision` is lower than one already accepted for the video;
+- `intake.video_final` when the video is already on its brand's YouTube channel ([Video Finality](video-finality.md)).
 
 A refused package writes no family, video, or package row.
 
@@ -122,7 +123,7 @@ The engine does not run the editorial policy again. Scores, reviewer independenc
 | 200 | `ACCEPTED`, `replayed: true` | Done: this revision was already accepted |
 | 422 | `REJECTED` with errors | Fix the package or its assets. The same revision may be sent again while it was never accepted |
 | 409 | `REJECTED`, `intake.revision_conflict` | Create a new package revision |
-| 409 | `REJECTED`, `intake.video_identity_mismatch` or `intake.revision_regressed` | Fix the video's identity or its revision; see [Videos](#videos-intake-request-v2) |
+| 409 | `REJECTED`, `intake.video_identity_mismatch`, `intake.revision_regressed`, or `intake.video_final` | Fix the video's identity or its revision; see [Videos](#videos-intake-request-v2) |
 | 401, 413 | error body | Fix the credential or the request size |
 | 503 | error body: `storage.unavailable` or `intake.not_configured` | Retry later. Nothing was decided |
 
@@ -137,13 +138,13 @@ A timeout or a network error is safe to retry. Intake is idempotent by package I
 | `status` | `accepted`, `in_progress`, `awaiting_approval`, `hold`, `done`, `failed`, or `cancelled` |
 | `stage` | `rendering` or `checking` while `in_progress`, else absent |
 | `reason_code`, `message` | On `hold` and `failed`: a stable code and a fixed short text. No secrets, URLs with keys, or stack traces |
-| `stages` | Four steps kept apart: `render` (`pending`, `running`, `done`, `failed`, `held`), `qc` (`pending`, `running`, `passed`, `failed`, `held`), `approval` (`pending`, `approved`, `auto_approved`, `rejected`), `publication` (`none`, `queued`, `uploading`, `retrying`, `published`, `failed`) |
+| `stages` | Four steps kept apart: `render` (`pending`, `running`, `done`, `failed`, `held`), `qc` (`pending`, `running`, `passed`, `failed`, `held`), `approval` (`pending`, `approved`, `auto_approved`, `rejected`), `publication` (`none`, `queued`, `uploading`, `retrying`, `published`, `failed`; an interrupted upload the owner has not resolved shows as `uploading`) |
 | `output` | The video the render produced, as `artifact:<id>@sha256:<hash>`, once it exists. Never a path, a host, or a platform address |
 | `workflow_instance_id`, `accepted_at`, `updated_at`, `completed_at` | Engine identifier and timestamps |
 
 A package the credential did not send, and a package that does not exist, both return 404 `intake.not_found`: that is the only case where sending again is right. Poll; the engine does not call back. The owner API filters productions with `GET /v1/owner/instances?package_id=`.
 
-`GET /v1/videos/{video_id}` returns a video sent with v2: its family (`family_id`, `family_slug`, `topic_id`, `series_id`, `episode_number`), `language`, `format`, `edition`, and `packages`, one entry per accepted package revision in the order they were accepted, each with `package_revision`, `video_revision`, `status`, `stages`, and `accepted_at` as above. Unlike the package status, any submitter credential may read it, so a sender can see a video's publications whatever token sent its earlier revisions; for that reason it leaves out the workflow instance, reason code, message, and output artifact, which only the sending credential reads. An unknown video returns 404 `video.not_found`. At most 100 packages are listed.
+`GET /v1/videos/{video_id}` returns a video sent with v2: its family (`family_id`, `family_slug`, `topic_id`, `series_id`, `episode_number`), `language`, `format`, `edition`, `finalized_at` and `final_package_revision` once the video is final, and `packages`, one entry per accepted package revision in the order they were accepted, each with `package_revision`, `video_revision`, `status`, `stages`, and `accepted_at` as above. Unlike the package status, any submitter credential may read it, so a sender can see a video's publications whatever token sent its earlier revisions; for that reason it leaves out the workflow instance, reason code, message, and output artifact, which only the sending credential reads. An unknown video returns 404 `video.not_found`. At most 100 packages are listed.
 
 ## What acceptance records
 
