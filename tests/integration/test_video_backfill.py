@@ -230,6 +230,11 @@ def test_a_new_revision_under_an_old_id_joins_its_video_until_the_video_is_final
     assert accepted.status_code == 201, accepted.text
     revisions = [r.package_revision for r in api.rows("SELECT * FROM video_package ORDER BY 1")]
     assert revisions == ["1.0", "1.1"]
+    assert api.submit(v1(api, "2.0", "DEC-2B")).status_code == 201
+    back = api.submit(v1(api, "1.2", "DEC-2C"))
+    assert back.status_code == 409 and codes(back) == ["intake.revision_regressed"]
+    zero = api.submit(v1(api, "0.9", "DEC-0"))
+    assert zero.status_code == 422 and codes(zero) == ["intake.video_revision_invalid"]
     with api.engine.begin() as conn:
         conn.execute(
             text(
@@ -238,9 +243,9 @@ def test_a_new_revision_under_an_old_id_joins_its_video_until_the_video_is_final
             ),
             {"p": _any_publication(conn)},
         )
-    again = api.submit(v1(api, "2.0", "DEC-3"))
+    again = api.submit(v1(api, "3.0", "DEC-3"))
     assert again.status_code == 409 and codes(again) == ["intake.video_final"]
-    assert len(api.rows("SELECT * FROM intake_record")) == 2
+    assert len(api.rows("SELECT * FROM intake_record")) == 3
 
 
 def _any_publication(conn: Any) -> Any:

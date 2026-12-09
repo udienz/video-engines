@@ -57,7 +57,7 @@ The map is the output of `scripts/map_legacy_videos.py` in `udienz/video-editori
 
 The whole run is one transaction. Without `--apply` it does the same writes and rolls them back, so triggers and constraints judge a dry run like the real one. Problems (an ID that appears twice in the map, a family or video that exists differently, a revision that cannot be linked) roll the run back even with `--apply` and exit 1. Running it again changes nothing. Published packages whose ID is not in the map are listed, not touched.
 
-After the backfill, intake of a v1 package under a mapped old ID joins its video, and is refused with 409 `intake.video_final` when the video is final. The approval of a waiting revision of a final video is refused by the database. `GET /v1/videos/{id}` also accepts an old package or deliverable ID.
+After the backfill, intake of a v1 package under a mapped old ID joins its video, and is refused with 409 `intake.video_final` when the video is final, with 409 `intake.revision_regressed` when its video revision is lower than one already accepted, and with 422 `intake.video_revision_invalid` when the package revision does not start with a video revision of 1 or more (such a revision could not join its video and would slip past finality). The approval of a waiting revision of a final video is refused by the database. `GET /v1/videos/{id}` also accepts an old package or deliverable ID.
 
 ## Not in this version
 

@@ -525,6 +525,28 @@ def _accept(
                 "The video is already published and final; a new video needs a new ID",
             )
             return _rejection(conn, actor, [final], http_status=409, **named)
+        if legacy is not None:
+            # A revision that cannot join its video would slip past finality, so it is refused.
+            lead = package.package_revision.split(".")[0]
+            if not lead.isdigit() or int(lead) < 1:
+                bad = _issue(
+                    "intake.video_revision_invalid",
+                    "package.package_revision",
+                    "The package revision must start with a video revision of 1 or more",
+                )
+                return _rejection(conn, actor, [bad], **named)
+            latest = conn.execute(
+                select(func.max(video_package.c.video_revision)).where(
+                    video_package.c.video_id == legacy.video_id
+                )
+            ).scalar()
+            if latest is not None and int(lead) < latest:
+                back = _issue(
+                    "intake.revision_regressed",
+                    "package.package_revision",
+                    f"Video revision {latest} was already accepted; a revision never goes down",
+                )
+                return _rejection(conn, actor, [back], http_status=409, **named)
         earlier = conn.execute(
             select(intake_record.c.package_revision)
             .where(intake_record.c.package_id == package.id)
@@ -593,7 +615,7 @@ def _accept(
                 )
             )
         number = package.package_revision.split(".")[0]
-        if legacy is not None and number.isdigit() and int(number) >= 1:
+        if legacy is not None:
             # An old package ID that names a video (video_alias): the revision joins the video.
             conn.execute(
                 insert(video_package).values(
