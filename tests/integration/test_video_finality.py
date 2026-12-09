@@ -16,7 +16,7 @@ from sqlalchemy.exc import DBAPIError, IntegrityError
 from test_publication_gate import CFG, Production, report, running_check
 from test_publishing import VAULT, FakeAdapter, FakeStore
 
-from ve_api import submitters
+from ve_api import inventory_videos, submitters
 from ve_api.intake import _register_video
 from ve_contracts.models import EditorialHandoffV2
 from ve_orchestrator import credentials, publication, publishing, video_finality
@@ -169,6 +169,36 @@ def finalize(engine: Engine, first: Production, store: FakeStore) -> UUID:
 
 
 # --- becoming final ----------------------------------------------------------------------------
+
+
+def test_the_inventory_lists_a_final_video_and_names_the_upload_that_made_it_final(
+    engine: Engine, first: Production, store: FakeStore
+) -> None:
+    def page(final: bool) -> list[str]:
+        with engine.connect() as conn:
+            return [
+                v.video_id
+                for v in inventory_videos.list_videos(
+                    conn,
+                    topic_id=None,
+                    series_id=None,
+                    family_id=None,
+                    lang=None,
+                    format=None,
+                    final=final,
+                    page=1,
+                    page_size=100,
+                ).items
+            ]
+
+    assert page(True) == [] and page(False) == [VIDEO]
+    publication_id = finalize(engine, first, store)
+    assert page(True) == [VIDEO] and page(False) == []
+    with engine.connect() as conn:
+        detail = inventory_videos.get_video(conn, VIDEO)
+    assert detail is not None
+    assert detail.video.final_publication_id == publication_id
+    assert detail.video.finalized_at is not None
 
 
 def test_the_first_youtube_upload_makes_the_video_final(
