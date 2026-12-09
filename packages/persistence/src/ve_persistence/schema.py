@@ -755,6 +755,14 @@ inventory_item = Table(
         "artifact_type", Text, nullable=False, comment="Pipeline stage; set once, never changed"
     ),
     Column("topic_id", Text, comment="The Topic this artifact belongs to; set once when known"),
+    Column(
+        "video_id",
+        Text,
+        comment=(
+            "The Video this artifact belongs to; set once when known. Not a foreign key: "
+            "a producer may know the Video before intake does"
+        ),
+    ),
     Column("title", Text, comment="Written by video_editorial only"),
     Column(
         "title_observed_at",
@@ -785,7 +793,28 @@ inventory_item = Table(
     ),
     CheckConstraint(_in("created_by_producer", INVENTORY_PRODUCERS), name="created_by_valid"),
     CheckConstraint(_in("artifact_type", ARTIFACT_TYPES), name="artifact_type_valid"),
+    Index(None, "video_id"),
     comment="One row per (package_id, package_revision); each field has one authoritative producer",
+)
+
+LABEL_KINDS = ("topic", "series", "family")
+
+inventory_label = Table(
+    "inventory_label",
+    metadata,
+    Column("kind", Text, nullable=False),
+    Column("label_id", Text, nullable=False),
+    Column("title", Text, nullable=False, comment="Written by video_editorial only"),
+    Column(
+        "observed_at",
+        DateTime(timezone=True),
+        nullable=False,
+        comment="observed_at of the request that set the title; an older value is ignored",
+    ),
+    _created_at(),
+    PrimaryKeyConstraint("kind", "label_id"),
+    CheckConstraint(_in("kind", LABEL_KINDS), name="kind_valid"),
+    comment="A readable title for a Topic, Series, or Family id; the id stays the key",
 )
 
 inventory_event = Table(

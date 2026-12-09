@@ -17,7 +17,13 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import Connection, text
 
 from ve_api.inventory_auth import InventoryProducer
-from ve_api.inventory_models import EventOutcome, InventoryEvent, RegisterRequest, RegisterResult
+from ve_api.inventory_models import (
+    EventOutcome,
+    InventoryEvent,
+    Label,
+    RegisterRequest,
+    RegisterResult,
+)
 from ve_contracts.canonical import sha256_hex
 from ve_persistence import audit
 from ve_shared.errors import VideoEnginesError
@@ -60,6 +66,8 @@ def _check_authority(producer: InventoryProducer, req: RegisterRequest) -> None:
     refused: list[str] = []
     if req.title is not None and name != "video_editorial":
         refused.append("title")
+    if req.labels and name != "video_editorial":
+        refused.append("labels")
     if req.repository is not None and name != "git_repository":
         refused.append("repository")
     for event in req.events:
@@ -117,6 +125,25 @@ def _is_newer(observed_at: datetime | None, stored: datetime | None) -> bool:
     return observed_at is not None and (stored is None or observed_at > stored)
 
 
+def _set_label(conn: Connection, label: Label, observed_at: datetime | None) -> bool:
+    """Write one title unless the stored one was observed at the same time or later."""
+    stored = conn.execute(
+        text("SELECT title, observed_at FROM inventory_label WHERE kind = :k AND label_id = :i"),
+        {"k": label.kind, "i": label.id},
+    ).one_or_none()
+    if stored is not None and not _is_newer(observed_at, stored.observed_at):
+        return False
+    conn.execute(
+        text(
+            "INSERT INTO inventory_label (kind, label_id, title, observed_at) "
+            "VALUES (:k, :i, :t, :at) ON CONFLICT (kind, label_id) "
+            "DO UPDATE SET title = :t, observed_at = :at"
+        ),
+        {"k": label.kind, "i": label.id, "t": label.title, "at": observed_at},
+    )
+    return stored is None or stored.title != label.title
+
+
 def register(
     conn: Connection, producer: InventoryProducer, req: RegisterRequest, now: datetime
 ) -> RegisterResult:
@@ -163,6 +190,21 @@ def register(
             {**key, "v": req.topic_id},
         )
         changed = True
+    if req.video_id is not None and req.video_id != item.video_id:
+        if item.video_id is not None:
+            raise LinkConflictError(
+                f"{req.package_id}/{req.package_revision} already belongs to video {item.video_id}"
+            )
+        conn.execute(
+            text(
+                "UPDATE inventory_item SET video_id = :v "
+                "WHERE package_id = :p AND package_revision = :r"
+            ),
+            {**key, "v": req.video_id},
+        )
+        changed = True
+    for label in req.labels:
+        changed = _set_label(conn, label, req.observed_at) or changed
     # A value observed before the stored one is ignored; at the same instant the first one stays.
     if req.title is not None and _is_newer(req.observed_at, item.title_observed_at):
         conn.execute(

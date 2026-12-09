@@ -790,6 +790,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/owner/videos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Videos
+         * @description Every Video, one row each, in Topic, Series, Episode order.
+         */
+        get: operations["list_videos_v1_owner_videos_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/videos/{video_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Inventory Video
+         * @description One Video: its revisions and the timeline of every artifact that belongs to it.
+         */
+        get: operations["inventory_video_v1_owner_videos__video_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/owner/workers": {
         parameters: {
             query?: never;
@@ -1490,6 +1530,18 @@ export interface components {
             /** Workflow Instance Id */
             workflow_instance_id: string | null;
         };
+        /** Label */
+        Label: {
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "topic" | "series" | "family";
+            /** Title */
+            title: string;
+        };
         /** ManagedSetting */
         ManagedSetting: {
             /** Description */
@@ -1682,6 +1734,11 @@ export interface components {
              * @default []
              */
             events: components["schemas"]["InventoryEvent"][];
+            /**
+             * Labels
+             * @default []
+             */
+            labels: components["schemas"]["Label"][];
             /** Observed At */
             observed_at?: string | null;
             /** Package Id */
@@ -1691,13 +1748,15 @@ export interface components {
             repository?: components["schemas"]["RepositoryInfo"] | null;
             /**
              * Schema Version
-             * @constant
+             * @enum {integer}
              */
-            schema_version: 1;
+            schema_version: 1 | 2;
             /** Title */
             title?: string | null;
             /** Topic Id */
             topic_id?: string | null;
+            /** Video Id */
+            video_id?: string | null;
         };
         /** RegisterResult */
         RegisterResult: {
@@ -2004,6 +2063,14 @@ export interface components {
             /** Version Number */
             version_number: number;
         };
+        /** VideoDetail */
+        VideoDetail: {
+            /** Revisions */
+            revisions: components["schemas"]["VideoRevision"][];
+            /** Timeline */
+            timeline: components["schemas"]["VideoTimelineEvent"][];
+            video: components["schemas"]["VideoRow"];
+        };
         /** VideoPackage */
         VideoPackage: {
             /**
@@ -2021,6 +2088,57 @@ export interface components {
             status: "accepted" | "in_progress" | "awaiting_approval" | "hold" | "done" | "failed" | "cancelled";
             /** Video Revision */
             video_revision: number;
+        };
+        /** VideoPage */
+        VideoPage: {
+            /** Items */
+            items: components["schemas"]["VideoRow"][];
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+            /** Total */
+            total: number;
+        };
+        /** VideoRevision */
+        VideoRevision: {
+            item: components["schemas"]["ItemRow"];
+            /** Video Revision */
+            video_revision: number | null;
+        };
+        /** VideoRow */
+        VideoRow: {
+            /** Edition */
+            edition: string | null;
+            /** Episode Number */
+            episode_number: number | null;
+            /** Family Id */
+            family_id: string | null;
+            /** Family Title */
+            family_title: string | null;
+            /** Finalized At */
+            finalized_at: string | null;
+            /** Format */
+            format: string | null;
+            /** Lang */
+            lang: string | null;
+            /** Language */
+            language: string | null;
+            latest: components["schemas"]["ItemRow"] | null;
+            /** Package Count */
+            package_count: number;
+            /** Series Id */
+            series_id: string | null;
+            /** Series Title */
+            series_title: string | null;
+            /** Title */
+            title: string | null;
+            /** Topic Id */
+            topic_id: string | null;
+            /** Topic Title */
+            topic_title: string | null;
+            /** Video Id */
+            video_id: string;
         };
         /**
          * VideoStatus
@@ -2042,6 +2160,46 @@ export interface components {
             packages: components["schemas"]["VideoPackage"][];
             /** Video Id */
             video_id: string;
+        };
+        /** VideoTimelineEvent */
+        VideoTimelineEvent: {
+            /** Approximate */
+            approximate: boolean;
+            /** Artifact Id */
+            artifact_id: string | null;
+            /** Detail */
+            detail: {
+                [key: string]: unknown;
+            };
+            /** Id */
+            id: string;
+            /** Job Id */
+            job_id: string | null;
+            /** Kind */
+            kind: string;
+            /** Late */
+            late: boolean;
+            /**
+             * Occurred At
+             * Format: date-time
+             */
+            occurred_at: string;
+            /** Package Id */
+            package_id: string;
+            /** Package Revision */
+            package_revision: string;
+            /**
+             * Recorded At
+             * Format: date-time
+             */
+            recorded_at: string;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "video_editorial" | "git_repository" | "engine";
+            /** Url */
+            url: string | null;
         };
         /** Worker */
         Worker: {
@@ -3701,6 +3859,83 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["VaultState"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_videos_v1_owner_videos_get: {
+        parameters: {
+            query?: {
+                topic_id?: string | null;
+                series_id?: string | null;
+                family_id?: string | null;
+                lang?: string | null;
+                format?: ("short" | "long") | null;
+                final?: boolean | null;
+                page?: number;
+                page_size?: number;
+            };
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VideoPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    inventory_video_v1_owner_videos__video_id__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                video_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VideoDetail"];
                 };
             };
             /** @description Validation Error */

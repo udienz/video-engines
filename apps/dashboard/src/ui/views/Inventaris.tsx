@@ -24,6 +24,7 @@ import {
 } from "../labels";
 import { Icon } from "../icons";
 import { Loaded } from "../parts";
+import { InventoryModes } from "./InventarisVideo";
 
 type Item = Schemas["ItemRow"];
 
@@ -160,6 +161,7 @@ export function Inventaris() {
 
   return (
     <div className="panel inventory">
+      <InventoryModes current="paket" />
       <div className="inventory-tools">
         <div className="filter">
           <label htmlFor={ids[4]}>Posisi</label>
