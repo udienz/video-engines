@@ -1008,6 +1008,51 @@
         "title": "EventOutcome",
         "type": "object"
       },
+      "Family": {
+        "properties": {
+          "episode_number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Episode Number"
+          },
+          "family_id": {
+            "title": "Family Id",
+            "type": "string"
+          },
+          "family_slug": {
+            "title": "Family Slug",
+            "type": "string"
+          },
+          "series_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Series Id"
+          },
+          "topic_id": {
+            "title": "Topic Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "family_id",
+          "family_slug",
+          "topic_id"
+        ],
+        "title": "Family",
+        "type": "object"
+      },
       "FootageCredit": {
         "properties": {
           "author": {
@@ -3236,6 +3281,89 @@
           "published_at"
         ],
         "title": "Version",
+        "type": "object"
+      },
+      "VideoPackage": {
+        "properties": {
+          "accepted_at": {
+            "format": "date-time",
+            "title": "Accepted At",
+            "type": "string"
+          },
+          "package_revision": {
+            "title": "Package Revision",
+            "type": "string"
+          },
+          "stages": {
+            "$ref": "#/components/schemas/Stages"
+          },
+          "status": {
+            "enum": [
+              "accepted",
+              "in_progress",
+              "awaiting_approval",
+              "hold",
+              "done",
+              "failed",
+              "cancelled"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "video_revision": {
+            "title": "Video Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "package_revision",
+          "video_revision",
+          "status",
+          "stages",
+          "accepted_at"
+        ],
+        "title": "VideoPackage",
+        "type": "object"
+      },
+      "VideoStatus": {
+        "description": "The ``GET /v1/videos/{video_id}`` reply.",
+        "properties": {
+          "edition": {
+            "title": "Edition",
+            "type": "string"
+          },
+          "family": {
+            "$ref": "#/components/schemas/Family"
+          },
+          "format": {
+            "title": "Format",
+            "type": "string"
+          },
+          "language": {
+            "title": "Language",
+            "type": "string"
+          },
+          "packages": {
+            "items": {
+              "$ref": "#/components/schemas/VideoPackage"
+            },
+            "title": "Packages",
+            "type": "array"
+          },
+          "video_id": {
+            "title": "Video Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "video_id",
+          "family",
+          "language",
+          "format",
+          "edition",
+          "packages"
+        ],
+        "title": "VideoStatus",
         "type": "object"
       },
       "Worker": {
@@ -8332,6 +8460,64 @@
           }
         },
         "summary": "List Versions"
+      }
+    },
+    "/v1/videos/{video_id}": {
+      "get": {
+        "description": "A video and every package revision of it, for any submitter.",
+        "operationId": "video_status_v1_videos__video_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "video_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 1,
+              "title": "Video Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VideoStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Video Status"
       }
     }
   }

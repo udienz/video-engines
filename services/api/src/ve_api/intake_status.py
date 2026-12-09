@@ -162,10 +162,13 @@ def derive_stages(
     return Stages(render=render, qc=qc, approval=approval, publication=published)
 
 
-def read(conn: Connection, package_id: str, revision: str, credential_id: UUID) -> IntakeStatus:
+def read(
+    conn: Connection, package_id: str, revision: str, credential_id: UUID | None
+) -> IntakeStatus:
     """The status of one revision, only when this credential sent it.
 
-    Another submitter's package and a missing package give the same answer.
+    Another submitter's package and a missing package give the same answer. ``None`` reads any
+    package: a video's packages are open to every submitter (``ve_api.videos``).
     """
     record = conn.execute(
         text(
@@ -173,7 +176,7 @@ def read(conn: Connection, package_id: str, revision: str, credential_id: UUID) 
             "i.state, i.state_reason_code, i.updated_at, i.completed_at "
             "FROM intake_record r JOIN workflow_instance i ON i.id = r.workflow_instance_id "
             "WHERE r.package_id = :p AND r.package_revision = :r "
-            "AND r.submitter_credential_id = :c"
+            "AND (CAST(:c AS uuid) IS NULL OR r.submitter_credential_id = :c)"
         ),
         {"p": package_id, "r": revision, "c": credential_id},
     ).one_or_none()

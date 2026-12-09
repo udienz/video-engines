@@ -1,0 +1,57 @@
+{
+  "schema_version": 2,
+  "package": {
+    "id": "fractal-pola-alam_en_long_ext",
+    "revision": "1",
+    "status": "APPROVED_FOR_HANDOFF",
+    "title": "Apakah alam juga fraktal?",
+    "package_revision": "2.3",
+    "video_revision": 2,
+    "family_id": "fam_01JF9Q3T6Z8M2K4N7P5R1V0WXY",
+    "family_slug": "fractal-pola-alam",
+    "topic_id": "TOP-FRACTAL-001",
+    "language": "en-US",
+    "format": "long",
+    "edition": "ext",
+    "assets": [
+      {
+        "asset_id": "AST-1",
+        "required": true,
+        "artifact_ref": "artifact:00000000-0000-4000-8000-000000000001@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "role": "render-bundle"
+      }
+    ],
+    "decision": {
+      "outcome": "AUTO_ACCEPT",
+      "decision_id": "DEC-1",
+      "policy_version": "balanced-0.1"
+    },
+    "audio_language": "en",
+    "series_id": "SER-FRACTAL-001",
+    "episode_number": 3,
+    "concept_id": "CON-FRACTAL-001",
+    "brand_id": "science",
+    "target_platforms": [
+      "youtube"
+    ],
+    "tags": [
+      "fraktal"
+    ],
+    "license": "standard",
+    "embeddable": true,
+    "deliverable_id": "fractal-pola-alam_en_long_ext",
+    "campaign": "extra fields are allowed"
+  },
+  "decision_record": {
+    "decision_id": "DEC-1",
+    "package_id": "fractal-pola-alam_en_long_ext",
+    "package_revision": "2.3",
+    "contract_version": "0.3.0",
+    "policy_version": "balanced-0.1",
+    "rubric_version": "r1",
+    "outcome": "AUTO_ACCEPT",
+    "decided_at": "2026-12-09T10:00:00Z",
+    "decided_by": "policy-evaluator"
+  },
+  "correlation_id": "run-2026-12-09:1"
+}

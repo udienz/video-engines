@@ -15,7 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
-from ve_api import intake, intake_status
+from ve_api import intake, intake_status, videos
 from ve_api.auth import CurrentSubmitter
 from ve_api.config import ApiSettings
 from ve_api.owner_auth import CurrentOwner
@@ -419,5 +419,20 @@ async def package_status(
     def read() -> intake_status.IntakeStatus:
         with request.app.state.engine.connect() as conn:
             return intake_status.read(conn, package_id, revision, who.credential_id)
+
+    return await asyncio.to_thread(read)
+
+
+@router.get("/videos/{video_id}")
+async def video_status(
+    request: Request,
+    who: CurrentSubmitter,
+    video_id: Annotated[str, Path(min_length=1, max_length=64)],
+) -> videos.VideoStatus:
+    """A video and every package revision of it, for any submitter."""
+
+    def read() -> videos.VideoStatus:
+        with request.app.state.engine.connect() as conn:
+            return videos.read(conn, video_id)
 
     return await asyncio.to_thread(read)

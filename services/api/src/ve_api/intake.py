@@ -17,14 +17,16 @@ from typing import Any
 from uuid import UUID
 
 from pydantic import ValidationError
-from sqlalchemy import Connection, Engine, insert, select, text
+from sqlalchemy import Connection, Engine, and_, func, insert, or_, select, text
 
 from ve_artifacts import ArtifactStore, Measured, StorageError, StorageUnavailableError
 from ve_contracts.canonical import sha256_hex
 from ve_contracts.models import (
     EditorialAsset,
+    EditorialHandoffV2,
     IntakeIssue,
     IntakeRequestV1,
+    IntakeRequestV2,
     IntakeResultV1,
 )
 from ve_orchestrator import artifacts, instance_inputs
@@ -32,7 +34,7 @@ from ve_orchestrator.errors import NotFoundError, UnavailableError, Unprocessabl
 from ve_orchestrator.instance_inputs import InstanceAsset
 from ve_orchestrator.instances import create_instance
 from ve_persistence import audit
-from ve_persistence.schema import artifact, intake_record
+from ve_persistence.schema import artifact, intake_record, video, video_family, video_package
 from ve_shared.logging import bind_correlation
 
 APPROVED = "APPROVED_FOR_HANDOFF"
@@ -49,6 +51,9 @@ INPUT_REFUSALS = {
     instance_inputs.ASSET_AMBIGUOUS: "intake.workflow_input_ambiguous",
     instance_inputs.ASSET_INVALID: "intake.workflow_input_invalid",
 }
+
+
+IntakeRequest = IntakeRequestV1 | IntakeRequestV2
 
 
 @dataclass(frozen=True)
@@ -126,13 +131,16 @@ def _holds_nul(value: Any) -> bool:
     return isinstance(value, list) and any(_holds_nul(v) for v in value)
 
 
-def parse(body: bytes) -> tuple[IntakeRequestV1, str] | list[IntakeIssue]:
+def parse(body: bytes) -> tuple[IntakeRequest, str] | list[IntakeIssue]:
     """The validated request and the hash of its content, or every contract problem."""
     try:
         document = json.loads(body, parse_constant=_refuse_constant)
         if _holds_nul(document):
             raise ValueError("NUL characters are not accepted")
-        request = IntakeRequestV1.model_validate(document)
+        v2 = isinstance(document, dict) and document.get("schema_version") == 2
+        request: IntakeRequest = (IntakeRequestV2 if v2 else IntakeRequestV1).model_validate(
+            document
+        )
         content = {k: document[k] for k in ("package", "decision_record")}
         return request, sha256_hex(content)
     except ValidationError as exc:
@@ -149,7 +157,7 @@ def parse(body: bytes) -> tuple[IntakeRequestV1, str] | list[IntakeIssue]:
 # --- checks ----------------------------------------------------------------------------------
 
 
-def check_binding(request: IntakeRequestV1) -> list[IntakeIssue]:
+def check_binding(request: IntakeRequest) -> list[IntakeIssue]:
     """The decision must approve exactly this revision of this package."""
     package, record = request.package, request.decision_record
     issues: list[IntakeIssue] = []
@@ -318,6 +326,80 @@ def _lock(conn: Connection, key: str) -> None:
     conn.execute(text("SELECT pg_advisory_xact_lock(hashtextextended(:k, 0))"), {"k": key})
 
 
+def _mismatch(path: str, message: str) -> list[IntakeIssue]:
+    return [_issue("intake.video_identity_mismatch", path, message)]
+
+
+def _register_video(conn: Connection, package: EditorialHandoffV2) -> list[IntakeIssue]:
+    """Find or create the family and the video this package names; refuse a different identity.
+
+    Nothing is written unless every check passes, so a refusal leaves no rows behind.
+    """
+    # One fixed order, so two submissions never wait on each other in a circle.
+    _lock(conn, f"video:family:{package.family_id}")
+    _lock(conn, f"video:slug:{package.family_slug}")
+    if package.series_id is not None:
+        _lock(conn, f"video:episode:{package.series_id}:{package.episode_number}")
+    stated = {
+        "family_slug": package.family_slug,
+        "topic_id": package.topic_id,
+        "series_id": package.series_id,
+        "episode_number": package.episode_number,
+    }
+    family = conn.execute(
+        select(video_family).where(video_family.c.family_id == package.family_id)
+    ).one_or_none()
+    if family is not None:
+        for name, value in stated.items():
+            if getattr(family, name) != value:
+                return _mismatch(f"package.{name}", f"The family was accepted with another {name}")
+    else:
+        taken = video_family.c.family_slug == package.family_slug
+        if package.series_id is not None:
+            taken = or_(
+                taken,
+                and_(
+                    video_family.c.series_id == package.series_id,
+                    video_family.c.episode_number == package.episode_number,
+                ),
+            )
+        if conn.execute(select(video_family.c.family_id).where(taken)).first() is not None:
+            return _mismatch(
+                "package.family_id", "Another family already has this slug or this episode"
+            )
+    known = conn.execute(select(video).where(video.c.video_id == package.id)).one_or_none()
+    if known is not None:
+        if known.language != package.language:
+            return _mismatch("package.language", "The video was accepted with another language")
+        latest = conn.execute(
+            select(func.max(video_package.c.video_revision)).where(
+                video_package.c.video_id == package.id
+            )
+        ).scalar()
+        if latest is not None and package.video_revision < latest:
+            return [
+                _issue(
+                    "intake.revision_regressed",
+                    "package.video_revision",
+                    f"Video revision {latest} was already accepted; a revision never goes down",
+                )
+            ]
+        return []
+    if family is None:
+        conn.execute(insert(video_family).values(family_id=package.family_id, **stated))
+    conn.execute(
+        insert(video).values(
+            video_id=package.id,
+            family_id=package.family_id,
+            lang=package.lang,
+            language=package.language,
+            format=package.format,
+            edition=package.edition,
+        )
+    )
+    return []
+
+
 def submit(intake: Intake, body: bytes, *, actor: audit.Actor, credential_id: UUID) -> Outcome:
     """Synchronous and safe to repeat: the caller retries until it has an answer."""
     parsed = parse(body)
@@ -331,7 +413,7 @@ def submit(intake: Intake, body: bytes, *, actor: audit.Actor, credential_id: UU
 
 def _submit(
     intake: Intake,
-    request: IntakeRequestV1,
+    request: IntakeRequest,
     content_sha256: str,
     actor: audit.Actor,
     credential_id: UUID,
@@ -370,7 +452,7 @@ def _submit(
 
 def _accept(
     intake: Intake,
-    request: IntakeRequestV1,
+    request: IntakeRequest,
     content_sha256: str,
     verified: list[dict[str, Any]],
     errors: list[IntakeIssue],
@@ -403,6 +485,8 @@ def _accept(
             raise UnavailableError(
                 "No production workflow is configured for intake", code="intake.not_configured"
             )
+        if isinstance(package, EditorialHandoffV2) and (refused := _register_video(conn, package)):
+            return _rejection(conn, actor, refused, http_status=409, **named)
         earlier = conn.execute(
             select(intake_record.c.package_revision)
             .where(intake_record.c.package_id == package.id)
@@ -461,6 +545,15 @@ def _accept(
                 workflow_instance_id=instance_id,
             )
         )
+        if isinstance(package, EditorialHandoffV2):
+            conn.execute(
+                insert(video_package).values(
+                    package_id=package.id,
+                    package_revision=package.package_revision,
+                    video_id=package.id,
+                    video_revision=package.video_revision,
+                )
+            )
         audit.record(
             conn,
             actor=actor,

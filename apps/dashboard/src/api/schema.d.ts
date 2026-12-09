@@ -891,6 +891,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/videos/{video_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Video Status
+         * @description A video and every package revision of it, for any submitter.
+         */
+        get: operations["video_status_v1_videos__video_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1203,6 +1223,19 @@ export interface components {
              * @enum {string}
              */
             outcome: "recorded" | "late" | "duplicate";
+        };
+        /** Family */
+        Family: {
+            /** Episode Number */
+            episode_number?: number | null;
+            /** Family Id */
+            family_id: string;
+            /** Family Slug */
+            family_slug: string;
+            /** Series Id */
+            series_id?: string | null;
+            /** Topic Id */
+            topic_id: string;
         };
         /** FootageCredit */
         FootageCredit: {
@@ -1942,6 +1975,41 @@ export interface components {
             published_at: string;
             /** Version Number */
             version_number: number;
+        };
+        /** VideoPackage */
+        VideoPackage: {
+            /**
+             * Accepted At
+             * Format: date-time
+             */
+            accepted_at: string;
+            /** Package Revision */
+            package_revision: string;
+            stages: components["schemas"]["Stages"];
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "accepted" | "in_progress" | "awaiting_approval" | "hold" | "done" | "failed" | "cancelled";
+            /** Video Revision */
+            video_revision: number;
+        };
+        /**
+         * VideoStatus
+         * @description The ``GET /v1/videos/{video_id}`` reply.
+         */
+        VideoStatus: {
+            /** Edition */
+            edition: string;
+            family: components["schemas"]["Family"];
+            /** Format */
+            format: string;
+            /** Language */
+            language: string;
+            /** Packages */
+            packages: components["schemas"]["VideoPackage"][];
+            /** Video Id */
+            video_id: string;
         };
         /** Worker */
         Worker: {
@@ -3891,6 +3959,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Version"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    video_status_v1_videos__video_id__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                video_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VideoStatus"];
                 };
             };
             /** @description Validation Error */
