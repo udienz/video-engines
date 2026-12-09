@@ -179,7 +179,7 @@ jobs:
         run: make up-media
       - name: The render worker registers, and its image holds everything a render needs
         run: |
-          make up-render
+          make up-render-ci
           docker compose --env-file .env -f infrastructure/compose/compose.dev.yaml \
             --profile render exec -T worker-render python -c \
             "from ve_worker import WorkerSettings as S; from ve_worker_render.adapter import RenderAdapter as A; \
