@@ -100,7 +100,9 @@ beforeEach(() => {
     },
     "GET /api/v1/owner/videos/fractal-pola-alam_id_short_std": {
       video: indonesian,
-      revisions: [{ video_revision: 1, item }],
+      revisions: [
+        { video_revision: 1, item, render_fingerprint: "abcdef0123456789", same_render_input_as: "1.0" },
+      ],
       timeline: [event],
     },
   };
@@ -155,6 +157,8 @@ describe("Inventaris per Video", () => {
 
     expect(await screen.findByRole("heading", { name: "fractal-pola-alam_id_short_std" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "fractal-pola-alam_id_short_std / 1.0" })).toBeTruthy();
+    expect(screen.getByText("abcdef01")).toBeTruthy();
+    expect(screen.getByText("sama dengan r1.0")).toBeTruthy();
     fireEvent.click(screen.getByRole("tab", { name: "QC" }));
     expect(await screen.findByText("Terjadi", { exact: false })).toBeTruthy();
     fireEvent.click(screen.getByRole("tab", { name: "Approval" }));

@@ -285,11 +285,12 @@ export function InventarisVideo({ videoId }: { videoId: string }) {
                     <th scope="col">Paket</th>
                     <th scope="col">Status editorial</th>
                     <th scope="col">Status engine</th>
+                    <th scope="col">Input render</th>
                     <th scope="col">Diperbarui</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {revisions.map(({ video_revision, item }) => (
+                  {revisions.map(({ video_revision, item, render_fingerprint, same_render_input_as }) => (
                     <tr key={`${item.package_id}/${item.package_revision}`}>
                       <td>{video_revision ?? "-"}</td>
                       <td>
@@ -304,6 +305,16 @@ export function InventarisVideo({ videoId }: { videoId: string }) {
                       </td>
                       <td>
                         <EngineBadge engine={item.engine} short />
+                      </td>
+                      <td>
+                        {render_fingerprint ? (
+                          <>
+                            <code title={render_fingerprint}>{render_fingerprint.slice(0, 8)}</code>
+                            {same_render_input_as && <small className="block">sama dengan r{same_render_input_as}</small>}
+                          </>
+                        ) : (
+                          <span className="muted">Belum tercatat</span>
+                        )}
                       </td>
                       <td>{recent(item.updated_at)}</td>
                     </tr>

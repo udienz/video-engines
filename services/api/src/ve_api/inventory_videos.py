@@ -74,6 +74,8 @@ class VideoPage(BaseModel):
 class VideoRevision(BaseModel):
     video_revision: int | None
     item: ItemRow
+    render_fingerprint: str | None  # what the revision asks the engine to render from
+    same_render_input_as: str | None  # the latest earlier revision with the same inputs
 
 
 class VideoTimelineEvent(TimelineEvent):
@@ -223,11 +225,28 @@ def get_video(conn: Connection, video_id: str) -> VideoDetail | None:
     rows = links.get(video_id, [])
     revisions: list[VideoRevision] = []
     timeline: list[VideoTimelineEvent] = []
+    seen: dict[str, str] = {}
     for link in rows:
         item = inventory_query.get_item(conn, link.package_id, link.package_revision)
         if item is None:
             continue
-        revisions.append(VideoRevision(video_revision=link.video_revision, item=item))
+        fingerprint = conn.execute(
+            text(
+                "SELECT render_fingerprint FROM intake_record "
+                "WHERE package_id = :p AND package_revision = :r"
+            ),
+            {"p": link.package_id, "r": link.package_revision},
+        ).scalar_one_or_none()
+        revisions.append(
+            VideoRevision(
+                video_revision=link.video_revision,
+                item=item,
+                render_fingerprint=fingerprint,
+                same_render_input_as=seen.get(fingerprint) if fingerprint else None,
+            )
+        )
+        if fingerprint:
+            seen[fingerprint] = link.package_revision
         timeline += [
             VideoTimelineEvent(
                 **event.model_dump(),

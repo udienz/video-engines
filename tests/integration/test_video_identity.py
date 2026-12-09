@@ -106,7 +106,10 @@ def test_languages_and_formats_of_one_family_are_separate_videos(api: Api) -> No
 def test_a_new_package_revision_of_a_video_is_another_row_of_the_same_video(api: Api) -> None:
     accepted(api, v2(api))
     second = accepted(api, v2(api, package_revision="1.1"))
-    assert [w["code"] for w in second["warnings"]] == ["intake.earlier_revision_exists"]
+    assert [w["code"] for w in second["warnings"]] == [
+        "intake.earlier_revision_exists",
+        "intake.render_input_unchanged",
+    ]
     accepted(api, v2(api, video_revision=2, package_revision="2.0"))
     assert api.count("video") == 1
     rows = api.rows(
@@ -256,6 +259,8 @@ def test_any_submitter_reads_a_video_and_its_revisions(api: Api) -> None:
         "status",
         "stages",
         "accepted_at",
+        "render_fingerprint",
+        "same_render_input_as",
     }
 
 

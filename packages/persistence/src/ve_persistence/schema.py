@@ -611,6 +611,14 @@ intake_record = Table(
     ),
     Column("correlation_id", Text),
     Column(
+        "render_fingerprint",
+        Text,
+        comment=(
+            "SHA-256 of the render inputs; null for a package accepted before this column. "
+            "Never rewritten (the table is immutable)"
+        ),
+    ),
+    Column(
         "workflow_instance_id",
         UUID(as_uuid=True),
         ForeignKey("workflow_instance.id"),
@@ -621,6 +629,10 @@ intake_record = Table(
     UniqueConstraint("decision_id"),
     UniqueConstraint("workflow_instance_id"),
     CheckConstraint(f"content_sha256 {SHA256_CHECK}", name="content_sha256_format"),
+    CheckConstraint(
+        f"render_fingerprint IS NULL OR render_fingerprint {SHA256_CHECK}",
+        name="render_fingerprint_format",
+    ),
     comment="Accepted packages only. Immutable: UPDATE, DELETE, and TRUNCATE are rejected",
 )
 
