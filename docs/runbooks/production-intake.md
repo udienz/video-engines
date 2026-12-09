@@ -52,6 +52,7 @@ sudo install -m 0644 infrastructure/networking/nginx-intake.conf.example /etc/ng
 sudo nginx -t && sudo systemctl reload nginx
 curl -s -o /dev/null -w '%{http_code}\n' -X POST https://<public-host>/api/v1/intake   # 401
 curl -s -o /dev/null -w '%{http_code}\n' https://<public-host>/api/v1/intake/PH-X/1.0       # 401, never a 404 with an empty body
+curl -s -o /dev/null -w '%{http_code}\n' https://<public-host>/api/v1/videos/some-video_id_short_std  # 401, never a 404 with an empty body
 ```
 
 The second check matters: a proxy that does not forward the status route answers 404 with an empty body, which a sender can mistake for "the engine has no record" ([#226](https://github.com/udienz/video-engines/issues/226)). The API's own answer for an unknown package is a JSON `intake.not_found`.

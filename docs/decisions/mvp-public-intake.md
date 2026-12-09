@@ -23,6 +23,8 @@ We decided to forward exactly two routes through nginx to the API's loopback por
 
 [MVP Intake Status](mvp-intake-status.md) says the status route is covered by these forwarding rules, but the snippet did not forward it: `GET /api/v1/intake/{package_id}/{revision}` fell through to the next listener and was answered 404 with an empty body. The editorial sender read that as "no record" for every accepted package. The snippet now forwards that route, `GET` only, with the same token and limits. The footage routes stay opt-in.
 
+The snippet also forwards `GET /api/v1/videos/{video_id}` (read only, same token and limits), so a sender can read a video, its final revision, and where each package revision stands. Without it the proxy answers 404 with an empty body, the same trap as the status route. Added on the development VM on 2026-12-09, once the video model was installed there.
+
 ## Alternative we rejected
 
 A sender inside the LAN that pulls approved packages from the editorial repository. It opens nothing, but it adds a second scheduler on the engine host.
