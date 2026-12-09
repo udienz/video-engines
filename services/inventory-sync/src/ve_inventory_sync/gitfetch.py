@@ -73,6 +73,10 @@ def _reason(stderr: str) -> str:
     lowered = stderr.lower()
     if "authentication failed" in lowered or "permission denied" in lowered:
         return "source.auth_failed"
+    if "error: 403" in lowered or "access to repository not granted" in lowered:
+        # A valid credential that may not read this repository (for a GitHub fine-grained token:
+        # no "Contents: Read-only" on it).
+        return "source.access_denied"
     if "not found" in lowered or "could not read from remote" in lowered:
         return "source.not_found"
     if "host key verification failed" in lowered:

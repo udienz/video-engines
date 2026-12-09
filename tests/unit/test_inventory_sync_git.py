@@ -68,3 +68,9 @@ def test_an_ssh_source_without_host_keys_is_refused_before_any_connection() -> N
     ):
         pass
     assert refused.value.reason_code == "source.host_keys_missing"
+
+
+def test_a_refused_read_is_told_apart_from_a_failed_login() -> None:
+    denied = "remote: Write access to repository not granted.\nfatal: ... returned error: 403"
+    assert gitfetch._reason(denied) == "source.access_denied"
+    assert gitfetch._reason("fatal: Authentication failed for 'x'") == "source.auth_failed"
