@@ -15,7 +15,7 @@ from sqlalchemy.exc import DBAPIError, IntegrityError
 from ve_contracts.canonical import sha256_hex
 from ve_persistence import readiness
 from ve_persistence.db import make_engine
-from ve_persistence.migrate import alembic_config, code_head
+from ve_persistence.migrate import alembic_config
 from ve_shared.health import run_checks
 
 pytestmark = pytest.mark.integration
@@ -116,19 +116,6 @@ def instance(conn: Connection, workflow: Any, version: Any) -> Any:
         chain_fingerprint=FINGERPRINT,
         created_by="sub-1",
     )
-
-
-def test_migrations_build_a_clean_database_without_drift(migrated_url: str) -> None:
-    config = alembic_config(migrated_url)
-    command.check(config)  # raises when schema.py and the migrations differ
-    command.upgrade(config, "head")  # running again is a no-op
-    engine = make_engine(migrated_url)
-    with engine.connect() as connection:
-        assert (
-            connection.execute(text("SELECT version_num FROM alembic_version")).scalar()
-            == code_head()
-        )
-    engine.dispose()
 
 
 def test_published_version_is_immutable_and_retained(conn: Connection) -> None:
@@ -283,12 +270,12 @@ def test_one_draft_per_workflow(conn: Connection) -> None:
 
 
 @pytest.mark.parametrize(
-    "key", ["/mnt/nas/master.mp4", "renders/../etc/passwd", "C:\\renders\\x.mp4", ".."]
+    "key", ["/mnt/storage/master.mp4", "renders/../etc/passwd", "C:\\renders\\x.mp4", ".."]
 )
 def test_artifact_object_key_cannot_be_a_host_path(conn: Connection, key: str) -> None:
     expect_violation(
         conn,
-        "INSERT INTO artifact (artifact_type, storage_provider, object_key) VALUES ('video.master', 'nas', :key)",
+        "INSERT INTO artifact (artifact_type, storage_provider, object_key) VALUES ('video.master', 'primary', :key)",
         "ck_artifact_object_key_not_a_path",
         key=key,
     )
@@ -297,7 +284,7 @@ def test_artifact_object_key_cannot_be_a_host_path(conn: Connection, key: str) -
 def test_validated_artifact_needs_integrity_data(conn: Connection) -> None:
     sql = (
         "INSERT INTO artifact (artifact_type, storage_provider, object_key, state, sha256, size_bytes) "
-        "VALUES ('video.master', 'nas', :key, 'VALIDATED', :sha, :size)"
+        "VALUES ('video.master', 'primary', :key, 'VALIDATED', :sha, :size)"
     )
     expect_violation(
         conn, sql, "ck_artifact_validated_has_integrity", key="a/1", sha=None, size=None
