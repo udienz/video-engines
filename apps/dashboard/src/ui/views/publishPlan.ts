@@ -2,8 +2,6 @@
 export type Edits = {
   description?: string;
   tags?: string[];
-  language?: string;
-  audio_language?: string;
   license?: "standard" | "creative_commons";
   embeddable?: boolean;
   public_stats_viewable?: boolean;

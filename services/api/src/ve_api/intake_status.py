@@ -109,7 +109,13 @@ def derive(
 
 
 _ACTIVE = ("DISPATCHED", "CLAIMED", "RUNNING", "RETRY_WAIT", "CANCEL_REQUESTED")
-_UPLOAD = {"UPLOADING": "uploading", "RETRY_WAIT": "retrying", "PUBLISHED": "published"}
+# UNCERTAIN shows as uploading: the video may be on the platform, so nothing is sent again.
+_UPLOAD = {
+    "UPLOADING": "uploading",
+    "UNCERTAIN": "uploading",
+    "RETRY_WAIT": "retrying",
+    "PUBLISHED": "published",
+}
 
 
 def _task_step(states: list[str]) -> Literal["pending", "running", "done", "failed", "held"]:

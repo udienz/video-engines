@@ -170,17 +170,22 @@ export function ReasonAction({
   label,
   subject,
   required,
+  detail,
   run,
   done,
 }: {
   label: string;
   subject: string;
   required: boolean;
-  run: (reason: string) => Promise<unknown>;
+  /** One more value the action needs, asked before the reason. Always required. */
+  detail?: { label: string; pattern: string; title: string };
+  run: (reason: string, detail: string) => Promise<unknown>;
   done: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState("");
+  const [value, setValue] = useState("");
+  const detailField = useId();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<Error>();
   const field = useId();
@@ -192,9 +197,10 @@ export function ReasonAction({
     setBusy(true);
     setError(undefined);
     try {
-      await run(reason.trim());
+      await run(reason.trim(), value.trim());
       setOpen(false);
       setReason("");
+      setValue("");
       done();
     } catch (caught) {
       setError(caught as Error);
@@ -222,6 +228,25 @@ export function ReasonAction({
       onSubmit={submit}
       onKeyDown={(e) => e.key === "Escape" && setOpen(false)}
     >
+      {detail && (
+        <>
+          <label htmlFor={detailField}>{detail.label}</label>
+          <Input
+            id={detailField}
+            name="detail"
+            autoComplete="off"
+            spellCheck={false}
+            translate="no"
+            autoFocus={focusesByItself()}
+            maxLength={128}
+            pattern={detail.pattern}
+            title={detail.title}
+            required
+            value={value}
+            onChange={(e) => setValue(e.target.value)}
+          />
+        </>
+      )}
       <label htmlFor={field}>
         Alasan untuk {label.toLowerCase()} {subject}
         {required ? "" : " (opsional)"}
@@ -230,7 +255,7 @@ export function ReasonAction({
         id={field}
         name="reason"
         autoComplete="off"
-        autoFocus={focusesByItself()}
+        autoFocus={!detail && focusesByItself()}
         maxLength={2000}
         required={required}
         value={reason}

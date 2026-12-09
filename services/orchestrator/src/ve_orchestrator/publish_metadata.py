@@ -3,7 +3,8 @@
 The field set was agreed with the owner (issue #136, docs/architecture/publishing-adapters.md).
 For each field, the first of these that has a value wins:
 
-1. what the owner edited at handoff (``publication_plan.overrides``);
+1. what the owner edited at handoff (``publication_plan.overrides``), except ``language`` and
+   ``audio_language``, which are part of the video's identity and come from the handoff only;
 2. what the editorial handoff says (``intake_record.package``);
 3. the destination's default (``publishing_destination.defaults``), for the fields that have one.
 
@@ -22,12 +23,15 @@ from ve_orchestrator.errors import UnprocessableError
 
 LICENSES = ("standard", "creative_commons")
 
-# What the handoff may carry, and the owner may edit.
+# What the handoff may carry.
 TEXT_FIELDS = ("description", "language", "audio_language")
 LIST_FIELDS = ("tags",)
 CHOICE_FIELDS = {"license": LICENSES}
 FLAG_FIELDS = ("embeddable", "public_stats_viewable", "contains_synthetic_media")
 HANDOFF_FIELDS = (*TEXT_FIELDS, *LIST_FIELDS, *CHOICE_FIELDS, *FLAG_FIELDS)
+# What the owner may edit at handoff: the language a video speaks is fixed at intake.
+LOCKED_FIELDS = ("language", "audio_language")
+EDITABLE_FIELDS = tuple(f for f in HANDOFF_FIELDS if f not in LOCKED_FIELDS)
 
 # What a destination may hold a default for.
 DEFAULT_FIELDS = (*CHOICE_FIELDS, *FLAG_FIELDS, "made_for_kids")
@@ -86,7 +90,7 @@ def check(values: Mapping[str, Any], allowed: tuple[str, ...]) -> dict[str, Any]
 
 
 def check_overrides(values: Mapping[str, Any]) -> dict[str, Any]:
-    return check(values, HANDOFF_FIELDS)
+    return check(values, EDITABLE_FIELDS)
 
 
 def check_defaults(values: Mapping[str, Any]) -> dict[str, Any]:
@@ -117,7 +121,7 @@ def resolve(
 ) -> Metadata:
     """The value of every field, from the owner's edit, the handoff, or the destination."""
     layers = [
-        _usable(overrides, HANDOFF_FIELDS),
+        _usable(overrides, EDITABLE_FIELDS),
         _usable(package, HANDOFF_FIELDS),
         _usable(defaults, DEFAULT_FIELDS),
     ]

@@ -243,6 +243,7 @@ def test_any_submitter_reads_a_video_and_its_revisions(api: Api) -> None:
         "episode_number": 3,
     }
     assert (body["language"], body["format"], body["edition"]) == ("id-ID", "short", "std")
+    assert (body["finalized_at"], body["final_package_revision"]) == (None, None)
     assert [(p["video_revision"], p["package_revision"]) for p in body["packages"]] == [
         (1, "1.0"),
         (2, "2.0"),

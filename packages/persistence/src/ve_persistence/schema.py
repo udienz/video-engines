@@ -656,9 +656,24 @@ video = Table(
     Column("format", Text, nullable=False),
     Column("edition", Text, nullable=False),
     _created_at(),
+    Column(
+        "finalized_at",
+        DateTime(timezone=True),
+        comment="Set once, at the first upload to the brand's YouTube destination",
+    ),
+    Column("final_publication_id", UUID(as_uuid=True), ForeignKey("publication.id")),
+    Column("final_package_revision", Text),
     UniqueConstraint("family_id", "lang", "format", "edition"),
     CheckConstraint(_in("format", VIDEO_FORMATS), name="format_valid"),
-    comment="One language, format, and edition of an episode. Immutable like video_family",
+    CheckConstraint(
+        "(finalized_at IS NULL) = (final_publication_id IS NULL) "
+        "AND (finalized_at IS NULL) = (final_package_revision IS NULL)",
+        name="finality_complete",
+    ),
+    comment=(
+        "One language, format, and edition of an episode. Identity never changes; finality is "
+        "set once (ve.video_final)"
+    ),
 )
 
 video_package = Table(
@@ -815,7 +830,8 @@ QC_VERDICTS = ("PASS", "FAIL")
 APPROVAL_DECISIONS = ("APPROVED", "REJECTED", "AUTO_APPROVED")
 AUTO_ACTOR = "system:automatic-private"
 PUBLISHING_PLATFORMS = ("youtube", "instagram", "tiktok")
-PUBLICATION_ATTEMPT_STATES = ("UPLOADING", "RETRY_WAIT", "PUBLISHED", "FAILED")
+# UNCERTAIN: the bytes may have arrived; only the owner moves it on (ve_orchestrator.publishing).
+PUBLICATION_ATTEMPT_STATES = ("UPLOADING", "RETRY_WAIT", "PUBLISHED", "FAILED", "UNCERTAIN")
 
 qc_result = Table(
     "qc_result",
@@ -1094,6 +1110,8 @@ publication_attempt = Table(
     CheckConstraint(
         "(state = 'PUBLISHED') = (remote_id IS NOT NULL)", name="remote_id_iff_published"
     ),
+    # One platform video is one upload: recording it twice would count one video twice.
+    Index(None, "remote_id", unique=True, postgresql_where=text("remote_id IS NOT NULL")),
     comment="How far the upload of one handoff got. One row per handoff; the handoff is immutable",
 )
 

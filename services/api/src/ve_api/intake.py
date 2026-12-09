@@ -367,8 +367,19 @@ def _register_video(conn: Connection, package: EditorialHandoffV2) -> list[Intak
             return _mismatch(
                 "package.family_id", "Another family already has this slug or this episode"
             )
-    known = conn.execute(select(video).where(video.c.video_id == package.id)).one_or_none()
+    # The lock orders this intake and the upload that would make the video final.
+    known = conn.execute(
+        select(video).where(video.c.video_id == package.id).with_for_update()
+    ).one_or_none()
     if known is not None:
+        if known.finalized_at is not None:
+            return [
+                _issue(
+                    "intake.video_final",
+                    "package.id",
+                    "The video is already published and final; a new video needs a new ID",
+                )
+            ]
         if known.language != package.language:
             return _mismatch("package.language", "The video was accepted with another language")
         latest = conn.execute(

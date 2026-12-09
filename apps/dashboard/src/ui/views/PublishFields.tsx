@@ -6,10 +6,6 @@ import type { Edits } from "./publishPlan";
 
 type Metadata = Record<string, unknown>;
 
-const LANGUAGES = ["id", "en", "ms", "ar", "ja", "ko", "zh", "es", "fr", "de", "pt", "ru", "hi"];
-/** A language tag as the platforms take it: "id", "en-US", "zh-Hant". */
-const LANGUAGE_PATTERN = "[a-z]{2,3}(-[A-Za-z0-9]{2,8})*";
-const LANGUAGE_HINT = "Kode bahasa, misalnya id atau en-US";
 const hintId = (id: string) => `${id}-from`;
 
 const YES_NO: Record<string, boolean | undefined> = { "": undefined, ya: true, tidak: false };
@@ -98,8 +94,7 @@ export function PublishFields({
   publishAt: string;
   setPublishAt: (value: string) => void;
 }) {
-  const ids = { description: useId(), tags: useId(), language: useId(), audio: useId() };
-  const languages = useId();
+  const ids = { description: useId(), tags: useId() };
   const license = useId();
   const schedule = useId();
   const [tagText, setTagText] = useState("");
@@ -111,11 +106,11 @@ export function PublishFields({
         tidak diubah tetap seperti sumbernya. Thumbnail:{" "}
         {hasThumbnail ? "ada di handoff." : "tidak ada di handoff, jadi tidak dikirim."}
       </p>
-      <datalist id={languages}>
-        {LANGUAGES.map((code) => (
-          <option key={code} value={code} />
-        ))}
-      </datalist>
+      <p>
+        Bahasa: <span translate="no">{said(metadata.language)}</span>, bahasa audio:{" "}
+        <span translate="no">{said(metadata.audio_language)}</span>. Bahasa ikut identitas video
+        dari editorial dan tidak diubah di sini.
+      </p>
       <div className="fields">
         <Field id={ids.description} label="Deskripsi" from={metadata.description} wide>
           <Textarea
@@ -148,36 +143,6 @@ export function PublishFields({
                 .filter(Boolean);
               setEdits({ ...edits, tags: tags.length > 0 ? [...new Set(tags)] : undefined });
             }}
-          />
-        </Field>
-        <Field id={ids.language} label="Bahasa judul dan deskripsi" from={metadata.language}>
-          <Input
-            id={ids.language}
-            name="language"
-            autoComplete="off"
-            spellCheck={false}
-            list={languages}
-            pattern={LANGUAGE_PATTERN}
-            title={LANGUAGE_HINT}
-            aria-describedby={hintId(ids.language)}
-            value={edits.language ?? ""}
-            onChange={(e) => setEdits({ ...edits, language: e.target.value.trim() || undefined })}
-          />
-        </Field>
-        <Field id={ids.audio} label="Bahasa audio" from={metadata.audio_language}>
-          <Input
-            id={ids.audio}
-            name="audio_language"
-            autoComplete="off"
-            spellCheck={false}
-            list={languages}
-            pattern={LANGUAGE_PATTERN}
-            title={LANGUAGE_HINT}
-            aria-describedby={hintId(ids.audio)}
-            value={edits.audio_language ?? ""}
-            onChange={(e) =>
-              setEdits({ ...edits, audio_language: e.target.value.trim() || undefined })
-            }
           />
         </Field>
         <Field id={license} label="Lisensi" from={metadata.license}>

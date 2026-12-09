@@ -48,6 +48,16 @@ def test_a_false_value_is_a_value_not_a_gap() -> None:
     assert found.embeddable is False
 
 
+def test_the_language_comes_only_from_the_handoff() -> None:
+    # DM12: the language a video speaks is part of its identity, fixed at intake.
+    found = pm.resolve({"language": "en", "audio_language": "en"}, PACKAGE, {})
+    assert (found.language, found.audio_language) == ("id", None)
+    for name in pm.LOCKED_FIELDS:
+        with pytest.raises(UnprocessableError) as caught:
+            pm.check_overrides({name: "en"})
+        assert caught.value.details["field"] == name
+
+
 def test_made_for_kids_comes_only_from_the_destination() -> None:
     found = pm.resolve({}, {"made_for_kids": True}, {})
     assert found.made_for_kids is None

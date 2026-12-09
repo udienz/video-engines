@@ -17,7 +17,7 @@ from uuid import UUID
 
 from sqlalchemy import Connection, Engine, insert, select, text
 
-from ve_orchestrator import destinations
+from ve_orchestrator import destinations, video_finality
 from ve_orchestrator.errors import ConflictError, NotFoundError
 from ve_persistence import audit
 from ve_persistence.schema import (
@@ -174,6 +174,7 @@ def decide(
             code="approval.already_handed_off",
         )
     if decision == "APPROVED":
+        video_finality.require_open(conn, target.instance_id, prefix="approval")
         # Before the owner approves, the destination must exist, be enabled, and hold a credential.
         ready = destinations.require_ready(conn, destination)
         _require_brand(conn, target.instance_id, ready)
@@ -227,6 +228,9 @@ def hand_off(
             "The artifact is not approved for this destination", code="publication.not_approved"
         )
     target = reviewable(conn, artifact_id)
+    video_finality.require_open(
+        conn, target.instance_id, prefix="publication", destination=destination
+    )
     # A failing check recorded after the approval withdraws its ground.
     passing_qc(conn, artifact_id, target.instance_id)
     publication_id: UUID = conn.execute(
@@ -261,8 +265,7 @@ AUTO = audit.Actor("system", AUTO_ACTOR)
 PRIVATE_PLATFORMS = ("youtube",)
 AUTO_BATCH = 50
 
-_AUTO_CANDIDATES = text(
-    """
+_AUTO_SELECT = """
     SELECT x.id AS artifact_id, d.id AS destination
     FROM artifact x
     JOIN task_attempt a ON a.id = x.produced_by_attempt_id
@@ -278,10 +281,12 @@ _AUTO_CANDIDATES = text(
       AND EXISTS (SELECT 1 FROM qc_result q WHERE q.subject_artifact_id = x.id)
       AND NOT EXISTS (SELECT 1 FROM approval p
                       WHERE p.artifact_id = x.id AND p.destination = d.id)
+      AND NOT """
+_AUTO_ORDER = """
     ORDER BY x.created_at, x.id
     LIMIT :limit
     """
-)
+_AUTO_CANDIDATES = text(_AUTO_SELECT + video_finality.BLOCKED_SQL + _AUTO_ORDER)
 
 
 def auto_hand_off(conn: Connection, *, artifact_id: UUID, destination: str) -> Handoff:
@@ -298,6 +303,9 @@ def auto_hand_off(conn: Connection, *, artifact_id: UUID, destination: str) -> H
         raise ConflictError(
             "A decision already exists for this destination", code="approval.already_decided"
         )
+    video_finality.require_open(
+        conn, target.instance_id, prefix="publication", destination=destination
+    )
     ready = destinations.require_ready(conn, destination)
     if not ready.auto_private:
         raise ConflictError("Automatic private upload is off here", code="auto.not_enabled")
