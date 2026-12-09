@@ -11,7 +11,8 @@ first one (DM11). Nothing in the history is changed: ``intake_record``, ``approv
 ``publication``, and ``audit_event`` are only read.
 
 The whole run is one transaction. A dry run does the same writes and rolls them back, so the
-triggers and constraints judge it as they would the real run. Running it again changes nothing.
+triggers and constraints judge it as they would the real run. Running it again creates no rows
+except one more ``video.backfilled`` audit event, which records that run.
 Design: docs/architecture/video-finality.md. Reads VE_DATABASE_URL.
 """
 
@@ -121,7 +122,7 @@ def run(conn: Connection, rows: list[dict[str, Any]]) -> Report:
     before = {t: _count(conn, t) for t in TABLES}
     seen: dict[str, str] = {}
     for row in rows:
-        for key in ("video_id", "family_slug", "family_id", *row["aliases"]):
+        for key in (row["video_id"], row["family_slug"], row["family_id"], *row["aliases"]):
             if key in seen:
                 report.problems.append(
                     f"{key} appears in the map for {seen[key]} and {row['video_id']}"

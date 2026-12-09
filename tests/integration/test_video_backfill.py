@@ -172,6 +172,23 @@ def test_after_the_backfill_the_waiting_revision_cannot_be_approved(
         )
 
 
+def test_a_map_of_several_distinct_videos_is_accepted(
+    engine: Engine, old: tuple[Production, Production]
+) -> None:
+    other = {
+        **ROW,
+        "video_id": "other_id_short_std",
+        "family_slug": "other",
+        "family_id": FAMILY[:-1] + "Z",
+        "aliases": ["PH-OTHER-001", "DEL-OTHER-001"],
+    }
+    with engine.connect() as conn:
+        found = video_backfill.run(conn, [ROW, other])
+        conn.rollback()
+    assert found.problems == []
+    assert found.created == {"video_family": 2, "video": 2, "video_alias": 4, "video_package": 2}
+
+
 def test_a_map_that_clashes_with_the_data_is_refused_and_nothing_is_written(
     engine: Engine, old: tuple[Production, Production]
 ) -> None:
@@ -184,7 +201,9 @@ def test_a_map_that_clashes_with_the_data_is_refused_and_nothing_is_written(
     with engine.connect() as conn:
         found = video_backfill.run(conn, [ROW, other])  # both claim the same aliases
         conn.rollback()
-    assert any("appears in the map" in p for p in found.problems)
+    assert found.problems == [
+        f"{alias} appears in the map for {VIDEO} and x_id_short_std" for alias in ROW["aliases"]
+    ]
     assert counts(engine) == dict.fromkeys(TABLES, 0)
 
 
