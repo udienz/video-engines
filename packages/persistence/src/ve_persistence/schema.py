@@ -652,6 +652,11 @@ inventory_item = Table(
     Column("package_id", Text, nullable=False),
     Column("package_revision", Text, nullable=False, comment="Compared as exact text"),
     Column("title", Text, comment="Written by video_editorial only"),
+    Column(
+        "title_observed_at",
+        DateTime(timezone=True),
+        comment="observed_at of the request that set the title; an older value is ignored",
+    ),
     Column("editorial_status", Text, comment="Null until video_editorial reports one"),
     Column(
         "editorial_status_at",
@@ -662,6 +667,11 @@ inventory_item = Table(
     Column("editorial_synced_at", DateTime(timezone=True)),
     Column("repository", JSONB, comment="url, path, branch, commit; written by git_repository"),
     Column("repository_synced_at", DateTime(timezone=True)),
+    Column(
+        "repository_observed_at",
+        DateTime(timezone=True),
+        comment="observed_at of the request that set the repository; an older value is ignored",
+    ),
     Column("created_by_producer", Text, nullable=False),
     _created_at(),
     PrimaryKeyConstraint("package_id", "package_revision"),

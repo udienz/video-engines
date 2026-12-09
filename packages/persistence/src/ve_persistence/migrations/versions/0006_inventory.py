@@ -59,6 +59,12 @@ def upgrade() -> None:
         sa.Column("package_revision", sa.Text(), nullable=False, comment="Compared as exact text"),
         sa.Column("title", sa.Text(), nullable=True, comment="Written by video_editorial only"),
         sa.Column(
+            "title_observed_at",
+            sa.DateTime(timezone=True),
+            nullable=True,
+            comment="observed_at of the request that set the title; an older value is ignored",
+        ),
+        sa.Column(
             "editorial_status",
             sa.Text(),
             nullable=True,
@@ -84,6 +90,12 @@ def upgrade() -> None:
             comment="url, path, branch, commit; written by git_repository",
         ),
         sa.Column("repository_synced_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column(
+            "repository_observed_at",
+            sa.DateTime(timezone=True),
+            nullable=True,
+            comment="observed_at of the request that set the repository; an older value is ignored",
+        ),
         sa.Column("created_by_producer", sa.Text(), nullable=False),
         sa.Column(
             "created_at",

@@ -17,6 +17,7 @@ from ve_api.inventory_producers import enroll_producer
 from ve_orchestrator.artifacts import StorageSettings
 
 PRODUCERS = ("video_editorial", "git_repository")
+OBSERVED = "2026-12-01T08:00:00Z"
 
 
 class InventoryApi:
@@ -44,7 +45,10 @@ class InventoryApi:
 
 def request(**changes: Any) -> dict[str, Any]:
     """A minimal registration body for one package revision."""
-    return {"schema_version": 1, "package_id": "PH-1", "package_revision": "1", **changes}
+    body = {"schema_version": 1, "package_id": "PH-1", "package_revision": "1", **changes}
+    if ("title" in changes or "repository" in changes) and "observed_at" not in changes:
+        body["observed_at"] = OBSERVED
+    return body
 
 
 def status_event(event_id: str, status: str, occurred_at: str, **changes: Any) -> dict[str, Any]:

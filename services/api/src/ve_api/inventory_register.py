@@ -61,6 +61,8 @@ def _check_authority(producer: InventoryProducer, req: RegisterRequest) -> None:
 
 
 def _check_shape(req: RegisterRequest, now: datetime) -> None:
+    if req.observed_at is not None and req.observed_at > now + FUTURE_TOLERANCE:
+        raise InvalidRequestError("observed_at is more than 5 minutes in the future")
     for event in req.events:
         if (event.kind == STATUS_KIND) != (event.to_status is not None):
             raise InvalidRequestError(
@@ -84,6 +86,10 @@ def _payload_hash(req: RegisterRequest, event: InventoryEvent) -> str:
             "detail": event.detail or {},
         }
     )
+
+
+def _is_newer(observed_at: datetime | None, stored: datetime | None) -> bool:
+    return observed_at is not None and (stored is None or observed_at > stored)
 
 
 def register(
@@ -111,26 +117,26 @@ def register(
     ).one()
 
     changed = False
-    if req.title is not None and req.title != item.title:
+    # A value observed before the stored one is ignored; at the same instant the first one stays.
+    if req.title is not None and _is_newer(req.observed_at, item.title_observed_at):
         conn.execute(
             text(
-                "UPDATE inventory_item SET title = :v "
+                "UPDATE inventory_item SET title = :v, title_observed_at = :at "
                 "WHERE package_id = :p AND package_revision = :r"
             ),
-            {**key, "v": req.title},
+            {**key, "v": req.title, "at": req.observed_at},
         )
-        changed = True
-    if req.repository is not None:
+        changed = changed or req.title != item.title
+    if req.repository is not None and _is_newer(req.observed_at, item.repository_observed_at):
         repository = req.repository.model_dump()
-        if repository != item.repository:
-            conn.execute(
-                text(
-                    "UPDATE inventory_item SET repository = CAST(:v AS jsonb) "
-                    "WHERE package_id = :p AND package_revision = :r"
-                ),
-                {**key, "v": json.dumps(repository)},
-            )
-            changed = True
+        conn.execute(
+            text(
+                "UPDATE inventory_item SET repository = CAST(:v AS jsonb), "
+                "repository_observed_at = :at WHERE package_id = :p AND package_revision = :r"
+            ),
+            {**key, "v": json.dumps(repository), "at": req.observed_at},
+        )
+        changed = changed or repository != item.repository
 
     status, status_at, status_event_id = (
         item.editorial_status,

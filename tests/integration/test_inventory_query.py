@@ -66,6 +66,8 @@ def seed_intake(
 
 
 def add(conn: Connection, producer: InventoryProducer, **body: Any) -> Any:
+    if ("title" in body and body["title"] is not None) or body.get("repository") is not None:
+        body = {"observed_at": "2026-12-01T08:00:00Z", **body}
     request = RegisterRequest.model_validate(
         {"schema_version": 1, "package_id": "PH-1", "package_revision": "1", **body}
     )

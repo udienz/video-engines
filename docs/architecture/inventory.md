@@ -23,6 +23,10 @@ One row per `(package_id, package_revision)`, compared as exact text (`1.1` and 
 
 A request outside that authority is refused whole with 403 `inventory.field_not_authorized`; nothing is applied. Either producer may create the item. An item created by `git_repository` has a null editorial status, shown as "Belum dilaporkan Video Editorial". The producer is the one the token belongs to; a `source` field in the body is a 422.
 
+`observed_at` is required with `title` or `repository` and allowed only then. It is when the producer saw the value. The item keeps one observed time for the title and one for the repository, and a value observed before (or at the same instant as) the stored one is ignored, so a replayed old request cannot bring back an old title or commit. An ignored value is not an error: the answer is `unchanged`. Like event times, `observed_at` more than 5 minutes ahead is a 422.
+
+For a status event that arrives late, `from_status` is the state the inventory held when the event was recorded, not the state before it in time. Such an event has `late = true` and never changes the item.
+
 ## `POST /v1/inventory`
 
 `Authorization: Bearer vei_...`. One transaction per request.
@@ -33,6 +37,7 @@ A request outside that authority is refused whole with 403 `inventory.field_not_
   "package_id": "PH-FRACTAL-001",
   "package_revision": "1.10",
   "title": "Fractal",
+  "observed_at": "2026-12-09T08:00:00Z",
   "repository": {"url": "...", "path": "...", "branch": null, "commit": "abc1234"},
   "events": [
     {"event_id": "ed-42", "kind": "editorial.status_changed",

@@ -2247,6 +2247,18 @@
             "title": "Events",
             "type": "array"
           },
+          "observed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Observed At"
+          },
           "package_id": {
             "maxLength": 200,
             "minLength": 1,

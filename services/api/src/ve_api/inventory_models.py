@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 from typing import Annotated, Literal
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator, model_validator
 
 EditorialStatus = Literal["draft", "not_ready", "ready", "rejected", "cancelled"]
 
@@ -58,7 +58,18 @@ class RegisterRequest(_Strict):
     package_revision: Identifier
     title: Annotated[str, Field(min_length=1, max_length=500, pattern=r"^[^\x00]+$")] | None = None
     repository: RepositoryInfo | None = None
+    # When the producer saw the title or repository. A value older than the stored one is ignored,
+    # so a replay cannot bring back an old title or commit.
+    observed_at: AwareDatetime | None = None
     events: Annotated[list[InventoryEvent], Field(max_length=MAX_EVENTS)] = []
+
+    @model_validator(mode="after")
+    def _observed_at_goes_with_the_values(self) -> RegisterRequest:
+        if (self.title is not None or self.repository is not None) != (
+            self.observed_at is not None
+        ):
+            raise ValueError("observed_at is required with title or repository, and only then")
+        return self
 
 
 class EventOutcome(BaseModel):

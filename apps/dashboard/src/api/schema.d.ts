@@ -1622,6 +1622,8 @@ export interface components {
              * @default []
              */
             events: components["schemas"]["InventoryEvent"][];
+            /** Observed At */
+            observed_at?: string | null;
             /** Package Id */
             package_id: string;
             /** Package Revision */

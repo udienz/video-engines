@@ -263,14 +263,54 @@ def test_oversized_detail_is_422(inventory_api: InventoryApi) -> None:  # noqa: 
     assert inventory_api.post("video_editorial", long_id).status_code == 422
 
 
+# --- title and repository follow the time they were observed ---------------------------------
+
+
+def test_older_title_does_not_replace_a_newer_one(inventory_api: InventoryApi) -> None:  # noqa: F811
+    ed = lambda **c: inventory_api.post("video_editorial", request(**c))  # noqa: E731
+    accepted(ed(title="New", observed_at="2026-12-01T09:00:00Z"), 201)
+    assert accepted(ed(title="Old", observed_at="2026-12-01T08:00:00Z"))["result"] == "unchanged"
+    assert accepted(ed(title="Tie", observed_at="2026-12-01T09:00:00Z"))["result"] == "unchanged"
+    assert item(inventory_api).title == "New"
+    assert accepted(ed(title="Newer", observed_at="2026-12-01T09:00:01Z"))["result"] == "updated"
+    assert item(inventory_api).title == "Newer"
+
+
+def test_older_repository_does_not_replace_a_newer_one(
+    inventory_api: InventoryApi,  # noqa: F811
+) -> None:
+    git = lambda **c: inventory_api.post("git_repository", request(**c))  # noqa: E731
+    newer = {**REPO, "commit": "new"}
+    accepted(git(repository=newer, observed_at="2026-12-01T09:00:00Z"), 201)
+    result = git(repository={**REPO, "commit": "old"}, observed_at="2026-12-01T08:00:00Z")
+    assert accepted(result)["result"] == "unchanged"
+    assert item(inventory_api).repository["commit"] == "new"
+
+
+def test_observed_at_goes_with_title_or_repository_only(
+    inventory_api: InventoryApi,  # noqa: F811
+) -> None:
+    base = {"schema_version": 1, "package_id": "PH-1", "package_revision": "1"}
+    bad = [
+        {**base, "title": "T"},
+        {**base, "repository": REPO},
+        {**base, "observed_at": "2026-12-01T08:00:00Z"},
+        {**base, "title": "T", "observed_at": "2026-12-01T08:00:00"},
+        {**base, "title": "T", "observed_at": "2099-01-01T00:00:00Z"},
+    ]
+    for body in bad:
+        assert inventory_api.post("video_editorial", body).status_code == 422, body
+    assert inventory_api.rows("SELECT * FROM inventory_item") == []
+
+
 # --- results, audit, and concurrency -----------------------------------------------------------
 
 
 def test_result_values(inventory_api: InventoryApi) -> None:  # noqa: F811
     ed = lambda **c: inventory_api.post("video_editorial", request(**c))  # noqa: E731
     assert accepted(ed(title="A"), 201)["result"] == "created"
-    assert accepted(ed(title="B"))["result"] == "updated"
-    assert accepted(ed(title="B"))["result"] == "unchanged"
+    assert accepted(ed(title="B", observed_at="2026-12-01T09:00:00Z"))["result"] == "updated"
+    assert accepted(ed(title="B", observed_at="2026-12-01T10:00:00Z"))["result"] == "unchanged"
     assert accepted(ed())["result"] == "unchanged"
     event = status_event("e1", "ready", T1)
     assert accepted(ed(events=[event]))["result"] == "updated"
