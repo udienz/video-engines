@@ -629,7 +629,20 @@ intake_record = Table(
 # producers. Nothing in the production path reads or writes these tables.
 
 INVENTORY_PRODUCERS = ("video_editorial", "git_repository")
-EDITORIAL_STATUSES = ("draft", "not_ready", "ready", "rejected", "cancelled")
+# The lifecycle of Video Editorial (docs/editorial-lifecycle.md), in lower case.
+EDITORIAL_STATUSES = (
+    "draft",
+    "in_research",
+    "in_review",
+    "revision_required",
+    "approved",
+    "approved_for_handoff",
+    "on_hold",
+    "rejected",
+    "superseded",
+)
+# One row per artifact of the editorial pipeline; a handoff is the last stage.
+ARTIFACT_TYPES = ("topic", "research", "concept", "treatment", "deliverable", "handoff")
 
 inventory_credential = Table(
     "inventory_credential",
@@ -651,6 +664,10 @@ inventory_item = Table(
     metadata,
     Column("package_id", Text, nullable=False),
     Column("package_revision", Text, nullable=False, comment="Compared as exact text"),
+    Column(
+        "artifact_type", Text, nullable=False, comment="Pipeline stage; set once, never changed"
+    ),
+    Column("topic_id", Text, comment="The Topic this artifact belongs to; set once when known"),
     Column("title", Text, comment="Written by video_editorial only"),
     Column(
         "title_observed_at",
@@ -680,6 +697,7 @@ inventory_item = Table(
         name="editorial_status_valid",
     ),
     CheckConstraint(_in("created_by_producer", INVENTORY_PRODUCERS), name="created_by_valid"),
+    CheckConstraint(_in("artifact_type", ARTIFACT_TYPES), name="artifact_type_valid"),
     comment="One row per (package_id, package_revision); each field has one authoritative producer",
 )
 

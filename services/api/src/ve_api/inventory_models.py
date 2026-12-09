@@ -11,7 +11,18 @@ from typing import Annotated, Literal
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator, model_validator
 
-EditorialStatus = Literal["draft", "not_ready", "ready", "rejected", "cancelled"]
+EditorialStatus = Literal[
+    "draft",
+    "in_research",
+    "in_review",
+    "revision_required",
+    "approved",
+    "approved_for_handoff",
+    "on_hold",
+    "rejected",
+    "superseded",
+]
+ArtifactType = Literal["topic", "research", "concept", "treatment", "deliverable", "handoff"]
 
 MAX_EVENTS = 100
 MAX_DETAIL_BYTES = 8 * 1024
@@ -56,6 +67,10 @@ class RegisterRequest(_Strict):
     schema_version: Literal[1]
     package_id: Identifier
     package_revision: Identifier
+    # Either producer may name the stage and the Topic. Without artifact_type the stage is taken
+    # from the ID prefix (TOP-, RES-, CON-, TRT-, DEL-, PH-) when the item is created.
+    artifact_type: ArtifactType | None = None
+    topic_id: Text200 | None = None
     title: Annotated[str, Field(min_length=1, max_length=500, pattern=r"^[^\x00]+$")] | None = None
     repository: RepositoryInfo | None = None
     # When the producer saw the title or repository. A value older than the stored one is ignored,

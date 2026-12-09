@@ -174,7 +174,7 @@ def test_external_and_engine_events_interleave_by_time(engine: Engine) -> None:
                     "event_id": "e1",
                     "kind": "editorial.status_changed",
                     "occurred_at": datetime(2020, 1, 1, tzinfo=UTC),
-                    "to_status": "ready",
+                    "to_status": "approved",
                     "detail": {"note": "ok"},
                 }
             ],
@@ -194,14 +194,14 @@ def test_external_and_engine_events_interleave_by_time(engine: Engine) -> None:
         )
     events = timeline(engine)
     assert events[0].id == "ext:video_editorial:e1" and events[0].source == "video_editorial"
-    assert events[0].detail["to_status"] == "ready" and events[0].detail["note"] == "ok"
+    assert events[0].detail["to_status"] == "approved" and events[0].detail["note"] == "ok"
     assert events[-1].id == "ext:git_repository:s1" and events[-1].source == "git_repository"
     assert [e.occurred_at for e in events] == sorted(e.occurred_at for e in events)
 
 
 def test_late_external_event_is_marked(engine: Engine) -> None:
     with engine.begin() as conn:
-        for event_id, status, hours in (("e2", "ready", 2), ("e1", "draft", 1)):
+        for event_id, status, hours in (("e2", "approved", 2), ("e1", "draft", 1)):
             add(
                 conn,
                 EDITORIAL,
@@ -222,7 +222,9 @@ def test_late_external_event_is_marked(engine: Engine) -> None:
         ("ext:video_editorial:e2", False),
     ]
     assert all(e.recorded_at != e.occurred_at for e in events)
-    assert events[0].detail["from_status"] == "ready" and events[0].detail["to_status"] == "draft"
+    assert (
+        events[0].detail["from_status"] == "approved" and events[0].detail["to_status"] == "draft"
+    )
 
 
 def test_timeline_does_not_write(engine: Engine) -> None:

@@ -86,7 +86,7 @@ Built by migration `0006`. A read-only register of every editorial package and i
 | Table | Holds | Database rules |
 |---|---|---|
 | `inventory_credential` | Tokens of the two producers (`video_editorial`, `git_repository`), as SHA-256, with revocation time | Unique token hash; `producer` must be one of the two |
-| `inventory_item` | One row per `(package_id, package_revision)`: title and editorial status with the time and event ID that set it and its sync time (written by `video_editorial`), repository metadata and its sync time (written by `git_repository`), the producer that created the row | Primary key is the pair, compared as exact text; status list checked, null until reported |
+| `inventory_item` | One row per `(package_id, package_revision)`: the stage (`artifact_type`) and Topic link, set once; title and editorial status with the time and event ID that set it and its sync time (written by `video_editorial`), repository metadata and its sync time (written by `git_repository`), the producer that created the row | Primary key is the pair, compared as exact text; status list checked, null until reported |
 | `inventory_event` | What a producer reported: producer, its event ID, kind, `occurred_at`, `recorded_at`, status before and after, `late`, payload hash, detail | Unique `(producer, event_id)`; kind prefix must match the producer; **UPDATE, DELETE, and TRUNCATE rejected by trigger** |
 
 ## Footage service

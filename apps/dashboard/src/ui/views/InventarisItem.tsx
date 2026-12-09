@@ -3,9 +3,9 @@ import { api, unwrap, type Schemas } from "../../api/client";
 import { recent, when } from "../format";
 import { Icon } from "../icons";
 import { useResource } from "../hooks";
-import { editorialLabel, eventKindLabel, reasonLabel, sourceLabel } from "../labels";
+import { artifactLabel, editorialLabel, eventKindLabel, reasonLabel, sourceLabel } from "../labels";
 import { Loaded } from "../parts";
-import { EditorialBadge, EngineBadge, SourceBadge } from "./Inventaris";
+import { EditorialBadge, EngineBadge, PosisiBadge, SourceBadge } from "./Inventaris";
 
 type Event = Schemas["TimelineEvent"];
 
@@ -311,6 +311,9 @@ export function InventarisItem({ packageId, revision }: { packageId: string; rev
               </h2>
               <p className="muted">{item.title ?? "Belum ada judul"}</p>
               <dl className="strip">
+                <Stat label="Posisi">
+                  <PosisiBadge posisi={item.posisi} />
+                </Stat>
                 <Stat label="Status editorial">
                   <EditorialBadge status={item.editorial_status} short />
                 </Stat>
@@ -322,6 +325,14 @@ export function InventarisItem({ packageId, revision }: { packageId: string; rev
                 </Stat>
                 <Stat label="Terbit">{item.published_at ? when(item.published_at) : "Belum terbit"}</Stat>
                 <Stat label="Diperbarui">{recent(item.updated_at)}</Stat>
+                <Stat label="Tahap">{artifactLabel(item.artifact_type)}</Stat>
+                <Stat label="Topic">
+                  {item.topic_id ? (
+                    <a href={`#/inventaris?topic_id=${encodeURIComponent(item.topic_id)}`}>{item.topic_id}</a>
+                  ) : (
+                    "-"
+                  )}
+                </Stat>
                 <Stat label="ID paket">{item.package_id}</Stat>
                 <Stat label="Revisi">{item.package_revision}</Stat>
               </dl>

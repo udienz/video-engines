@@ -30,6 +30,7 @@ _RESOLVED = """
 WITH resolved AS (
     SELECT coalesce(i.package_id, r.package_id) AS package_id,
            coalesce(i.package_revision, r.package_revision) AS package_revision,
+           coalesce(i.artifact_type, 'handoff') AS artifact_type, i.topic_id,
            i.title, i.editorial_status, i.editorial_synced_at,
            i.repository, i.repository_synced_at,
            CASE WHEN i.package_id IS NULL OR r.created_at < i.created_at
@@ -64,9 +65,54 @@ class EngineStatus(BaseModel):
     stages: dict[str, str]
 
 
+Posisi = Literal[
+    "terbit",
+    "di_engine",
+    "siap_ke_engine",
+    "belum_direview",
+    "ditunda",
+    "disetujui",
+    "baru_dimulai",
+    "hanya_di_git",
+    "belum_dilaporkan",
+]
+
+
+def posisi(
+    editorial_status: str | None,
+    *,
+    in_engine: bool,
+    published: bool,
+    has_repository: bool,
+) -> Posisi:
+    """Where the item stands in the pipeline, from the first rule that fits.
+
+    It reads the engine's facts first (published, accepted by intake) because they are the
+    furthest along, then the editorial status, then whether only a repository knows the item.
+    """
+    if published:
+        return "terbit"
+    if in_engine:
+        return "di_engine"
+    if editorial_status == "approved_for_handoff":
+        return "siap_ke_engine"
+    if editorial_status in ("in_review", "revision_required"):
+        return "belum_direview"
+    if editorial_status in ("on_hold", "rejected", "superseded"):
+        return "ditunda"
+    if editorial_status == "approved":
+        return "disetujui"
+    if editorial_status in ("draft", "in_research"):
+        return "baru_dimulai"
+    return "hanya_di_git" if has_repository else "belum_dilaporkan"
+
+
 class ItemRow(BaseModel):
     package_id: str
     package_revision: str
+    artifact_type: str
+    topic_id: str | None
+    posisi: Posisi
     title: str | None
     editorial_status: str | None
     editorial_synced_at: datetime | None
@@ -195,6 +241,14 @@ def _rows(conn: Connection, found: list[Any]) -> list[ItemRow]:
         ItemRow(
             package_id=row.package_id,
             package_revision=row.package_revision,
+            artifact_type=row.artifact_type,
+            topic_id=row.topic_id,
+            posisi=posisi(
+                row.editorial_status,
+                in_engine=row.workflow_instance_id is not None,
+                published=published.get(row.workflow_instance_id) is not None,
+                has_repository=row.repository is not None,
+            ),
             title=row.title,
             editorial_status=row.editorial_status,
             editorial_synced_at=row.editorial_synced_at,
@@ -226,6 +280,9 @@ def list_items(
     q: str | None,
     page: int,
     page_size: int,
+    artifact_type: str | None = None,
+    topic_id: str | None = None,
+    posisi_filter: str | None = None,
 ) -> ItemPage:
     """One numbered page, newest first, with the number of items that match the filters.
 
@@ -246,9 +303,16 @@ def list_items(
     if producer is not None:
         where.append("first_seen_by = :producer")
         params["producer"] = producer
+    if artifact_type is not None:
+        where.append("artifact_type = :artifact_type")
+        params["artifact_type"] = artifact_type
+    if topic_id is not None:
+        where.append("topic_id = :topic_id")
+        params["topic_id"] = topic_id
     if q:
         where.append(
-            "(package_id ILIKE :q ESCAPE '\\' OR coalesce(title, '') ILIKE :q ESCAPE '\\')"
+            "(package_id ILIKE :q ESCAPE '\\' OR coalesce(title, '') ILIKE :q ESCAPE '\\' "
+            "OR coalesce(topic_id, '') ILIKE :q ESCAPE '\\')"
         )
         params["q"] = _like(q)
     # Only fixed fragments are joined; every value travels as a bind parameter.
@@ -256,7 +320,7 @@ def list_items(
     order = "ORDER BY created_at DESC, package_id, package_revision "
     skip = (page - 1) * page_size
     select = _ALL + "SELECT * FROM resolved " + condition + order  # noqa: S608
-    if engine_status in (None, "none"):
+    if engine_status in (None, "none") and posisi_filter is None:
         count_sql = _ALL + "SELECT count(*) FROM resolved " + condition  # noqa: S608
         total = conn.execute(text(count_sql), params).scalar_one()
         found = list(
@@ -271,16 +335,15 @@ def list_items(
             page_size=page_size,
             total_capped=False,
         )
-    # The engine status is derived in Python, so the filter looks at rows in chunks, newest first.
+    # The engine status and the position are derived in Python, so the filter looks at rows in
+    # chunks, newest first.
     found = list(conn.execute(text(select + "LIMIT :n"), {**params, "n": SCAN_CAP + 1}))
     capped = len(found) > SCAN_CAP
     matching: list[ItemRow] = []
     for start in range(0, min(len(found), SCAN_CAP), CHUNK):
         chunk = found[start : min(start + CHUNK, SCAN_CAP)]
         matching += [
-            r
-            for r in _rows(conn, chunk)
-            if r.engine is not None and r.engine.status == engine_status
+            r for r in _rows(conn, chunk) if _matches_derived(r, engine_status, posisi_filter)
         ]
     return ItemPage(
         items=matching[skip : skip + page_size],
@@ -289,6 +352,15 @@ def list_items(
         page_size=page_size,
         total_capped=capped,
     )
+
+
+def _matches_derived(row: ItemRow, engine_status: str | None, posisi_filter: str | None) -> bool:
+    if engine_status == "none":
+        if row.engine is not None:
+            return False
+    elif engine_status is not None and (row.engine is None or row.engine.status != engine_status):
+        return False
+    return posisi_filter is None or row.posisi == posisi_filter
 
 
 def get_item(conn: Connection, package_id: str, revision: str) -> ItemRow | None:

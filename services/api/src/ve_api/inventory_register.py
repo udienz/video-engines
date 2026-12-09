@@ -25,6 +25,14 @@ from ve_shared.errors import VideoEnginesError
 STATUS_KIND = "editorial.status_changed"
 FUTURE_TOLERANCE = timedelta(minutes=5)
 KIND_PREFIX = {"video_editorial": "editorial.", "git_repository": "repository."}
+ID_PREFIX_TYPE = {
+    "TOP-": "topic",
+    "RES-": "research",
+    "CON-": "concept",
+    "TRT-": "treatment",
+    "DEL-": "deliverable",
+    "PH-": "handoff",
+}
 
 
 class FieldNotAuthorizedError(VideoEnginesError):
@@ -34,6 +42,11 @@ class FieldNotAuthorizedError(VideoEnginesError):
 
 class EventConflictError(VideoEnginesError):
     code = "inventory.event_conflict"
+    http_status = 409
+
+
+class LinkConflictError(VideoEnginesError):
+    code = "inventory.link_conflict"
     http_status = 409
 
 
@@ -88,6 +101,18 @@ def _payload_hash(req: RegisterRequest, event: InventoryEvent) -> str:
     )
 
 
+def _artifact_type(req: RegisterRequest) -> str:
+    if req.artifact_type is not None:
+        return req.artifact_type
+    for prefix, kind in ID_PREFIX_TYPE.items():
+        if req.package_id.startswith(prefix):
+            return kind
+    raise InvalidRequestError(
+        f"artifact_type is required: {req.package_id} has none of the prefixes "
+        f"{', '.join(ID_PREFIX_TYPE)}"
+    )
+
+
 def _is_newer(observed_at: datetime | None, stored: datetime | None) -> bool:
     return observed_at is not None and (stored is None or observed_at > stored)
 
@@ -97,14 +122,16 @@ def register(
 ) -> RegisterResult:
     _check_authority(producer, req)
     _check_shape(req, now)
+    artifact_type = _artifact_type(req)
     key = {"p": req.package_id, "r": req.package_revision}
     created = (
         conn.execute(
             text(
-                "INSERT INTO inventory_item (package_id, package_revision, created_by_producer) "
-                "VALUES (:p, :r, :by) ON CONFLICT DO NOTHING RETURNING 1"
+                "INSERT INTO inventory_item (package_id, package_revision, artifact_type, "
+                "created_by_producer) VALUES (:p, :r, :type, :by) ON CONFLICT DO NOTHING "
+                "RETURNING 1"
             ),
-            {**key, "by": producer.name},
+            {**key, "type": artifact_type, "by": producer.name},
         ).first()
         is not None
     )
@@ -117,6 +144,25 @@ def register(
     ).one()
 
     changed = False
+    # The stage and the Topic are set once: a different value later is a conflict, not a rewrite.
+    if req.artifact_type is not None and req.artifact_type != item.artifact_type:
+        raise LinkConflictError(
+            f"{req.package_id}/{req.package_revision} is a {item.artifact_type}, not a "
+            f"{req.artifact_type}"
+        )
+    if req.topic_id is not None and req.topic_id != item.topic_id:
+        if item.topic_id is not None:
+            raise LinkConflictError(
+                f"{req.package_id}/{req.package_revision} already belongs to {item.topic_id}"
+            )
+        conn.execute(
+            text(
+                "UPDATE inventory_item SET topic_id = :v "
+                "WHERE package_id = :p AND package_revision = :r"
+            ),
+            {**key, "v": req.topic_id},
+        )
+        changed = True
     # A value observed before the stored one is ignored; at the same instant the first one stays.
     if req.title is not None and _is_newer(req.observed_at, item.title_observed_at):
         conn.execute(

@@ -186,7 +186,7 @@ def test_editorial_and_engine_status_are_separate_fields(engine: Engine) -> None
     (row,) = listing(engine).items
     assert row.editorial_status == "draft"
     assert row.engine is not None and row.engine.status == "accepted"
-    assert [r.package_id for r in listing(engine, editorial_status="ready").items] == []
+    assert [r.package_id for r in listing(engine, editorial_status="approved").items] == []
     assert len(listing(engine, editorial_status="draft").items) == 1
     assert len(listing(engine, editorial_status="none").items) == 0
 
@@ -235,8 +235,8 @@ def test_search_percent_is_literal(engine: Engine) -> None:
     with engine.begin() as conn:
         add(conn, EDITORIAL, package_id="PH-A", title="Half of 100% true")
         add(conn, EDITORIAL, package_id="PH-B", title="Plain title")
-        add(conn, EDITORIAL, package_id="PH_C", title="Another")
-        add(conn, EDITORIAL, package_id="PHXC", title="Another")
+        add(conn, EDITORIAL, package_id="PH_C", artifact_type="handoff", title="Another")
+        add(conn, EDITORIAL, package_id="PHXC", artifact_type="handoff", title="Another")
     assert [r.package_id for r in listing(engine, q="%").items] == ["PH-A"]
     assert [r.package_id for r in listing(engine, q="_C").items] == ["PH_C"]
     assert len(listing(engine, q="ph-").items) == 2

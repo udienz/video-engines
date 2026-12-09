@@ -11,8 +11,11 @@ const STAGES = { render: "done", qc: "passed", approval: "approved", publication
 const published: Schemas["ItemRow"] = {
   package_id: "PH-FRACTAL-001",
   package_revision: "1.10",
+  artifact_type: "handoff",
+  topic_id: "TOP-FRACTAL-001",
+  posisi: "terbit",
   title: "Fractal",
-  editorial_status: "ready",
+  editorial_status: "approved_for_handoff",
   editorial_synced_at: "2026-12-09T08:00:00Z",
   repository: { url: "https://github.com/udienz/video-editorial", path: "topics/fractal", commit: "abc1234" },
   repository_synced_at: "2026-12-09T07:00:00Z",
@@ -28,6 +31,8 @@ const unreported: Schemas["ItemRow"] = {
   ...published,
   package_id: "PH-OLD-002",
   package_revision: "1",
+  topic_id: null,
+  posisi: "di_engine",
   title: null,
   editorial_status: null,
   editorial_synced_at: null,
@@ -65,7 +70,7 @@ const timeline: Schemas["TimelineEvent"][] = [
     recorded_at: "2026-12-09T08:00:00Z",
     late: true,
     job_id: null,
-    detail: { from_status: null, to_status: "ready" },
+    detail: { from_status: null, to_status: "approved_for_handoff" },
   }),
   event({ id: "intake.accepted:1" }),
   event({
@@ -129,6 +134,7 @@ describe("Inventaris", () => {
       "Revisi",
       "Judul",
       "Sumber",
+      "Posisi",
       "Status editorial",
       "Status engine",
       "Terbit",
@@ -138,9 +144,11 @@ describe("Inventaris", () => {
     const row = within(table).getByRole("link", { name: "PH-FRACTAL-001" }).closest("tr") as HTMLElement;
     const cells = within(row).getAllByRole("cell").map((c) => c.textContent);
     expect(cells[1]).toBe("1.10");
-    expect(cells[2]).toBe("Fractal");
-    expect(cells[4]).toContain("Siap");
-    expect(cells[5]).toContain("Selesai");
+    expect(cells[2]).toContain("Fractal");
+    expect(cells[2]).toContain("Handoff");
+    expect(cells[4]).toContain("Terbit");
+    expect(cells[5]).toContain("Siap handoff");
+    expect(cells[6]).toContain("Selesai");
     expect(within(row).getByRole("link", { name: "PH-FRACTAL-001" }).getAttribute("href")).toBe(
       "#/inventaris/PH-FRACTAL-001/1.10",
     );
@@ -162,19 +170,46 @@ describe("Inventaris", () => {
     render(<App />);
 
     const select = await screen.findByLabelText("Status editorial");
-    fireEvent.change(select, { target: { value: "ready" } });
+    fireEvent.change(select, { target: { value: "approved_for_handoff" } });
 
-    expect(window.location.hash).toBe("#/inventaris?editorial_status=ready");
-    await waitFor(() => expect(urls.some((u) => u.includes("editorial_status=ready"))).toBe(true));
+    expect(window.location.hash).toBe("#/inventaris?editorial_status=approved_for_handoff");
+    await waitFor(() => expect(urls.some((u) => u.includes("editorial_status=approved_for_handoff"))).toBe(true));
     fireEvent.change(screen.getByLabelText("Status engine"), { target: { value: "failed" } });
     expect(window.location.hash).toContain("engine_status=failed");
   });
 
-  it("restores filters from the address", async () => {
-    window.location.hash = "#/inventaris?editorial_status=ready&q=fractal";
+  it("filters by position, stage, and Topic", async () => {
+    window.location.hash = "#/inventaris";
     render(<App />);
 
-    expect(((await screen.findByLabelText("Status editorial")) as HTMLSelectElement).value).toBe("ready");
+    fireEvent.change(await screen.findByLabelText("Posisi"), { target: { value: "belum_direview" } });
+    expect(window.location.hash).toBe("#/inventaris?posisi=belum_direview");
+    await waitFor(() => expect(urls.some((u) => u.includes("posisi=belum_direview"))).toBe(true));
+    fireEvent.change(screen.getByLabelText("Tahap"), { target: { value: "topic" } });
+    expect(window.location.hash).toContain("artifact_type=topic");
+
+    window.location.hash = "#/inventaris?topic_id=TOP-FRACTAL-001";
+    expect(await screen.findByText("TOP-FRACTAL-001", { selector: "strong" })).toBeTruthy();
+    await waitFor(() => expect(urls.some((u) => u.includes("topic_id=TOP-FRACTAL-001"))).toBe(true));
+    fireEvent.click(screen.getByRole("button", { name: "Hapus filter Topic" }));
+    expect(window.location.hash).not.toContain("topic_id");
+  });
+
+  it("shows the position, stage, and Topic of an item", async () => {
+    window.location.hash = "#/inventaris/PH-FRACTAL-001/1.10";
+    render(<App />);
+
+    const topic = await screen.findByRole("link", { name: "TOP-FRACTAL-001" });
+    expect(topic.getAttribute("href")).toBe("#/inventaris?topic_id=TOP-FRACTAL-001");
+    expect(screen.getAllByText("Terbit").length).toBeGreaterThan(0);
+    expect(screen.getByText("Tahap")).toBeTruthy();
+  });
+
+  it("restores filters from the address", async () => {
+    window.location.hash = "#/inventaris?editorial_status=approved_for_handoff&q=fractal";
+    render(<App />);
+
+    expect(((await screen.findByLabelText("Status editorial")) as HTMLSelectElement).value).toBe("approved_for_handoff");
     expect((screen.getByLabelText("Cari ID atau judul") as HTMLInputElement).value).toBe("fractal");
   });
 
@@ -285,8 +320,8 @@ describe("Inventaris", () => {
     window.location.hash = "#/inventaris?page=3";
     render(<App />);
 
-    fireEvent.change(await screen.findByLabelText("Status editorial"), { target: { value: "ready" } });
-    expect(window.location.hash).toBe("#/inventaris?editorial_status=ready");
+    fireEvent.change(await screen.findByLabelText("Status editorial"), { target: { value: "approved_for_handoff" } });
+    expect(window.location.hash).toBe("#/inventaris?editorial_status=approved_for_handoff");
   });
 
   it("says when the engine-status total is only a lower bound", async () => {

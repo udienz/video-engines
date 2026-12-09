@@ -228,11 +228,45 @@ export const credentialText = (name: string, fallback: string) => CREDENTIAL_TEX
 
 const EDITORIAL: Record<string, [string, Tone]> = {
   draft: ["Draf", "plain"],
-  not_ready: ["Belum siap", "warn"],
-  ready: ["Siap", "good"],
+  in_research: ["Riset", "busy"],
+  in_review: ["Direview", "warn"],
+  revision_required: ["Perlu revisi", "warn"],
+  approved: ["Disetujui", "good"],
+  approved_for_handoff: ["Siap handoff", "good"],
+  on_hold: ["Ditunda", "warn"],
   rejected: ["Ditolak", "bad"],
-  cancelled: ["Dibatalkan", "plain"],
+  superseded: ["Digantikan", "plain"],
 };
+
+// The stage of the editorial pipeline an item belongs to.
+const ARTIFACTS: Record<string, string> = {
+  topic: "Topic",
+  research: "Riset",
+  concept: "Konsep",
+  treatment: "Alur cerita",
+  deliverable: "Brief",
+  handoff: "Handoff",
+};
+
+export const ARTIFACT_TYPES = Object.keys(ARTIFACTS);
+export const artifactLabel = (type: string) => ARTIFACTS[type] ?? type;
+
+// Where an item stands, from the engine's facts first and then the editorial status.
+const POSISI: Record<string, [string, Tone]> = {
+  terbit: ["Terbit", "good"],
+  di_engine: ["Di engine", "busy"],
+  siap_ke_engine: ["Siap ke engine", "good"],
+  belum_direview: ["Belum direview", "warn"],
+  ditunda: ["Ditunda", "warn"],
+  disetujui: ["Disetujui", "good"],
+  baru_dimulai: ["Baru dimulai", "plain"],
+  hanya_di_git: ["Hanya di Git", "plain"],
+  belum_dilaporkan: ["Belum dilaporkan", "plain"],
+};
+
+export const POSISI_KEYS = Object.keys(POSISI);
+export const posisiLabel = (value: string) => POSISI[value]?.[0] ?? value;
+export const posisiTone = (value: string): Tone => POSISI[value]?.[1] ?? "plain";
 
 export const EDITORIAL_STATUSES = Object.keys(EDITORIAL);
 export const editorialLabel = (status: string) => EDITORIAL[status]?.[0] ?? status;

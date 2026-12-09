@@ -1434,10 +1434,14 @@
               {
                 "enum": [
                   "draft",
-                  "not_ready",
-                  "ready",
+                  "in_research",
+                  "in_review",
+                  "revision_required",
+                  "approved",
+                  "approved_for_handoff",
+                  "on_hold",
                   "rejected",
-                  "cancelled"
+                  "superseded"
                 ],
                 "type": "string"
               },
@@ -1520,6 +1524,10 @@
       },
       "ItemRow": {
         "properties": {
+          "artifact_type": {
+            "title": "Artifact Type",
+            "type": "string"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -1573,6 +1581,21 @@
           },
           "package_revision": {
             "title": "Package Revision",
+            "type": "string"
+          },
+          "posisi": {
+            "enum": [
+              "terbit",
+              "di_engine",
+              "siap_ke_engine",
+              "belum_direview",
+              "ditunda",
+              "disetujui",
+              "baru_dimulai",
+              "hanya_di_git",
+              "belum_dilaporkan"
+            ],
+            "title": "Posisi",
             "type": "string"
           },
           "published_at": {
@@ -1633,6 +1656,17 @@
             ],
             "title": "Title"
           },
+          "topic_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Topic Id"
+          },
           "updated_at": {
             "format": "date-time",
             "title": "Updated At",
@@ -1654,6 +1688,9 @@
         "required": [
           "package_id",
           "package_revision",
+          "artifact_type",
+          "topic_id",
+          "posisi",
           "title",
           "editorial_status",
           "editorial_synced_at",
@@ -2238,6 +2275,25 @@
       "RegisterRequest": {
         "additionalProperties": false,
         "properties": {
+          "artifact_type": {
+            "anyOf": [
+              {
+                "enum": [
+                  "topic",
+                  "research",
+                  "concept",
+                  "treatment",
+                  "deliverable",
+                  "handoff"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Artifact Type"
+          },
           "events": {
             "default": [],
             "items": {
@@ -2301,6 +2357,20 @@
               }
             ],
             "title": "Title"
+          },
+          "topic_id": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "pattern": "^[^\\x00]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Topic Id"
           }
         },
         "required": [
@@ -5658,10 +5728,14 @@
                 {
                   "enum": [
                     "draft",
-                    "not_ready",
-                    "ready",
+                    "in_research",
+                    "in_review",
+                    "revision_required",
+                    "approved",
+                    "approved_for_handoff",
+                    "on_hold",
                     "rejected",
-                    "cancelled",
+                    "superseded",
                     "none"
                   ],
                   "type": "string"
@@ -5718,6 +5792,74 @@
                 }
               ],
               "title": "Producer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "artifact_type",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "topic",
+                    "research",
+                    "concept",
+                    "treatment",
+                    "deliverable",
+                    "handoff"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Artifact Type"
+            }
+          },
+          {
+            "in": "query",
+            "name": "topic_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Topic Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "posisi",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "terbit",
+                    "di_engine",
+                    "siap_ke_engine",
+                    "belum_direview",
+                    "ditunda",
+                    "disetujui",
+                    "baru_dimulai",
+                    "hanya_di_git",
+                    "belum_dilaporkan"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Posisi"
             }
           },
           {

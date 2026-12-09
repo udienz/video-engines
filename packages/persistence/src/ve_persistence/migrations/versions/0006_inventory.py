@@ -57,6 +57,18 @@ def upgrade() -> None:
         "inventory_item",
         sa.Column("package_id", sa.Text(), nullable=False),
         sa.Column("package_revision", sa.Text(), nullable=False, comment="Compared as exact text"),
+        sa.Column(
+            "artifact_type",
+            sa.Text(),
+            nullable=False,
+            comment="Pipeline stage; set once, never changed",
+        ),
+        sa.Column(
+            "topic_id",
+            sa.Text(),
+            nullable=True,
+            comment="The Topic this artifact belongs to; set once when known",
+        ),
         sa.Column("title", sa.Text(), nullable=True, comment="Written by video_editorial only"),
         sa.Column(
             "title_observed_at",
@@ -108,7 +120,11 @@ def upgrade() -> None:
             name=op.f("ck_inventory_item_created_by_valid"),
         ),
         sa.CheckConstraint(
-            "editorial_status IS NULL OR editorial_status IN ('draft', 'not_ready', 'ready', 'rejected', 'cancelled')",
+            "artifact_type IN ('topic', 'research', 'concept', 'treatment', 'deliverable', 'handoff')",
+            name=op.f("ck_inventory_item_artifact_type_valid"),
+        ),
+        sa.CheckConstraint(
+            "editorial_status IS NULL OR editorial_status IN ('draft', 'in_research', 'in_review', 'revision_required', 'approved', 'approved_for_handoff', 'on_hold', 'rejected', 'superseded')",
             name=op.f("ck_inventory_item_editorial_status_valid"),
         ),
         sa.PrimaryKeyConstraint("package_id", "package_revision", name=op.f("pk_inventory_item")),
@@ -153,7 +169,7 @@ def upgrade() -> None:
             nullable=False,
         ),
         sa.CheckConstraint(
-            "(from_status IS NULL OR from_status IN ('draft', 'not_ready', 'ready', 'rejected', 'cancelled')) AND (to_status IS NULL OR to_status IN ('draft', 'not_ready', 'ready', 'rejected', 'cancelled'))",
+            "(from_status IS NULL OR from_status IN ('draft', 'in_research', 'in_review', 'revision_required', 'approved', 'approved_for_handoff', 'on_hold', 'rejected', 'superseded')) AND (to_status IS NULL OR to_status IN ('draft', 'in_research', 'in_review', 'revision_required', 'approved', 'approved_for_handoff', 'on_hold', 'rejected', 'superseded'))",
             name=op.f("ck_inventory_event_status_valid"),
         ),
         sa.CheckConstraint(

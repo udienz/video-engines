@@ -80,14 +80,14 @@ def test_git_cannot_send_title_or_editorial_event(inventory_api: InventoryApi) -
     before = item(inventory_api)
     for changes in (
         {"title": "Changed"},
-        {"events": [status_event("e1", "ready", T1)]},
+        {"events": [status_event("e1", "approved", T1)]},
         {
             "events": [
                 {
                     "event_id": "e2",
                     "kind": "repository.scanned",
                     "occurred_at": T1,
-                    "to_status": "ready",
+                    "to_status": "approved",
                 }
             ]
         },
@@ -113,7 +113,7 @@ def test_editorial_cannot_send_repository_or_repository_event(
 
 def test_status_event_shape_is_validated(inventory_api: InventoryApi) -> None:  # noqa: F811
     missing = {"event_id": "e1", "kind": "editorial.status_changed", "occurred_at": T1}
-    stray = {"event_id": "e2", "kind": "editorial.note", "occurred_at": T1, "to_status": "ready"}
+    stray = {"event_id": "e2", "kind": "editorial.note", "occurred_at": T1, "to_status": "approved"}
     unknown = status_event("e3", "published", T1)
     for event in (missing, stray, unknown):
         r = inventory_api.post("video_editorial", request(events=[event]))
@@ -125,7 +125,7 @@ def test_status_event_shape_is_validated(inventory_api: InventoryApi) -> None:  
 
 
 def test_replayed_event_is_duplicate(inventory_api: InventoryApi) -> None:  # noqa: F811
-    body = request(events=[status_event("e1", "ready", T1)])
+    body = request(events=[status_event("e1", "approved", T1)])
     first = accepted(inventory_api.post("video_editorial", body), 201)
     assert first["events"] == [{"event_id": "e1", "outcome": "recorded"}]
     again = accepted(inventory_api.post("video_editorial", body))
@@ -136,13 +136,14 @@ def test_replayed_event_is_duplicate(inventory_api: InventoryApi) -> None:  # no
 
 def test_same_event_id_other_payload_is_409(inventory_api: InventoryApi) -> None:  # noqa: F811
     accepted(
-        inventory_api.post("video_editorial", request(events=[status_event("e1", "ready", T1)])),
+        inventory_api.post("video_editorial", request(events=[status_event("e1", "approved", T1)])),
         201,
     )
     r = inventory_api.post(
         "video_editorial",
         request(
-            title="New", events=[status_event("e1", "draft", T1), status_event("e9", "ready", T3)]
+            title="New",
+            events=[status_event("e1", "draft", T1), status_event("e9", "approved", T3)],
         ),
     )
     assert r.status_code == 409
@@ -155,7 +156,9 @@ def test_same_event_id_under_other_producer_is_independent(
     inventory_api: InventoryApi,  # noqa: F811
 ) -> None:
     accepted(
-        inventory_api.post("video_editorial", request(events=[status_event("same", "ready", T1)])),
+        inventory_api.post(
+            "video_editorial", request(events=[status_event("same", "approved", T1)])
+        ),
         201,
     )
     scan = {"event_id": "same", "kind": "repository.scanned", "occurred_at": T1}
@@ -165,7 +168,7 @@ def test_same_event_id_under_other_producer_is_independent(
 
 def test_older_event_is_late_and_does_not_override(inventory_api: InventoryApi) -> None:  # noqa: F811
     accepted(
-        inventory_api.post("video_editorial", request(events=[status_event("e2", "ready", T2)])),
+        inventory_api.post("video_editorial", request(events=[status_event("e2", "approved", T2)])),
         201,
     )
     body = accepted(
@@ -173,14 +176,14 @@ def test_older_event_is_late_and_does_not_override(inventory_api: InventoryApi) 
     )
     assert body["events"] == [{"event_id": "e1", "outcome": "late"}]
     row = item(inventory_api)
-    assert (row.editorial_status, row.editorial_status_event_id) == ("ready", "e2")
+    assert (row.editorial_status, row.editorial_status_event_id) == ("approved", "e2")
     late = next(e for e in events(inventory_api) if e.event_id == "e1")
-    assert late.late is True and late.from_status == "ready" and late.to_status == "draft"
+    assert late.late is True and late.from_status == "approved" and late.to_status == "draft"
 
 
 def test_status_can_go_back_and_history_stays(inventory_api: InventoryApi) -> None:  # noqa: F811
     accepted(
-        inventory_api.post("video_editorial", request(events=[status_event("e1", "ready", T1)])),
+        inventory_api.post("video_editorial", request(events=[status_event("e1", "approved", T1)])),
         201,
     )
     accepted(
@@ -188,7 +191,7 @@ def test_status_can_go_back_and_history_stays(inventory_api: InventoryApi) -> No
     )
     assert item(inventory_api).editorial_status == "draft"
     history = [(e.from_status, e.to_status, e.late) for e in events(inventory_api)]
-    assert history == [(None, "ready", False), ("ready", "draft", False)]
+    assert history == [(None, "approved", False), ("approved", "draft", False)]
 
 
 @pytest.mark.parametrize("order", [("a", "b"), ("b", "a")])
@@ -196,7 +199,7 @@ def test_equal_occurred_at_resolves_by_event_id(
     inventory_api: InventoryApi,  # noqa: F811
     order: tuple[str, str],
 ) -> None:
-    sent = {"a": status_event("a", "ready", T1), "b": status_event("b", "draft", T1)}
+    sent = {"a": status_event("a", "approved", T1), "b": status_event("b", "draft", T1)}
     for key in order:
         inventory_api.post("video_editorial", request(events=[sent[key]]))
     assert item(inventory_api).editorial_status == "draft"  # "b" sorts after "a", either order
@@ -206,12 +209,12 @@ def test_events_in_one_request_apply_in_order(inventory_api: InventoryApi) -> No
     body = accepted(
         inventory_api.post(
             "video_editorial",
-            request(events=[status_event("e2", "ready", T2), status_event("e1", "draft", T1)]),
+            request(events=[status_event("e2", "approved", T2), status_event("e1", "draft", T1)]),
         ),
         201,
     )
     assert [e["outcome"] for e in body["events"]] == ["recorded", "late"]
-    assert item(inventory_api).editorial_status == "ready"
+    assert item(inventory_api).editorial_status == "approved"
 
 
 # --- ids, timestamps, and size limits ---------------------------------------------------------
@@ -226,7 +229,7 @@ def test_revision_1_1_and_1_10_are_separate_items(inventory_api: InventoryApi) -
 
 def test_naive_timestamp_is_422(inventory_api: InventoryApi) -> None:  # noqa: F811
     r = inventory_api.post(
-        "video_editorial", request(events=[status_event("e1", "ready", "2026-12-01T10:00:00")])
+        "video_editorial", request(events=[status_event("e1", "approved", "2026-12-01T10:00:00")])
     )
     assert r.status_code == 422
 
@@ -237,18 +240,20 @@ def test_future_event_beyond_5_minutes_is_422(inventory_api: InventoryApi) -> No
     near = (now + timedelta(minutes=2)).isoformat()
     assert (
         inventory_api.post(
-            "video_editorial", request(events=[status_event("e1", "ready", far)])
+            "video_editorial", request(events=[status_event("e1", "approved", far)])
         ).status_code
         == 422
     )
     accepted(
-        inventory_api.post("video_editorial", request(events=[status_event("e2", "ready", near)])),
+        inventory_api.post(
+            "video_editorial", request(events=[status_event("e2", "approved", near)])
+        ),
         201,
     )
 
 
 def test_101_events_is_422_and_nothing_applied(inventory_api: InventoryApi) -> None:  # noqa: F811
-    many = [status_event(f"e{i}", "ready", T1) for i in range(101)]
+    many = [status_event(f"e{i}", "approved", T1) for i in range(101)]
     assert inventory_api.post("video_editorial", request(events=many)).status_code == 422
     assert inventory_api.rows("SELECT * FROM inventory_item") == []
     accepted(inventory_api.post("video_editorial", request(events=many[:100])), 201)
@@ -256,7 +261,7 @@ def test_101_events_is_422_and_nothing_applied(inventory_api: InventoryApi) -> N
 
 
 def test_oversized_detail_is_422(inventory_api: InventoryApi) -> None:  # noqa: F811
-    big = status_event("e1", "ready", T1, detail={"note": "x" * 9000})
+    big = status_event("e1", "approved", T1, detail={"note": "x" * 9000})
     assert inventory_api.post("video_editorial", request(events=[big])).status_code == 422
     assert inventory_api.rows("SELECT * FROM inventory_item") == []
     long_id = request(package_id="P" * 201)
@@ -312,7 +317,7 @@ def test_result_values(inventory_api: InventoryApi) -> None:  # noqa: F811
     assert accepted(ed(title="B", observed_at="2026-12-01T09:00:00Z"))["result"] == "updated"
     assert accepted(ed(title="B", observed_at="2026-12-01T10:00:00Z"))["result"] == "unchanged"
     assert accepted(ed())["result"] == "unchanged"
-    event = status_event("e1", "ready", T1)
+    event = status_event("e1", "approved", T1)
     assert accepted(ed(events=[event]))["result"] == "updated"
     assert accepted(ed(events=[event]))["result"] == "duplicate_event"
     first = item(inventory_api).editorial_synced_at
@@ -338,7 +343,7 @@ def test_concurrent_registration_one_row(inventory_api: InventoryApi) -> None:  
     def send(i: int) -> int:
         producer = ("video_editorial", "git_repository")[i % 2]
         if producer == "video_editorial":
-            body = request(title="T", events=[status_event(f"e{i}", "ready", T1)])
+            body = request(title="T", events=[status_event(f"e{i}", "approved", T1)])
         else:
             scan = {"event_id": f"s{i}", "kind": "repository.scanned", "occurred_at": T1}
             body = request(repository=REPO, events=[scan])
@@ -351,7 +356,7 @@ def test_concurrent_registration_one_row(inventory_api: InventoryApi) -> None:  
     assert count.n == 1
     assert len(events(inventory_api)) == 8
     assert len({(e.producer, e.event_id) for e in events(inventory_api)}) == 8
-    assert item(inventory_api).editorial_status == "ready"
+    assert item(inventory_api).editorial_status == "approved"
 
 
 def test_ids_with_a_slash_or_nul_and_non_json_detail_are_422(inventory_api: InventoryApi) -> None:  # noqa: F811
@@ -360,7 +365,7 @@ def test_ids_with_a_slash_or_nul_and_non_json_detail_are_422(inventory_api: Inve
         request(package_revision="v1/rc"),
         request(package_id="a\u0000b"),
         request(title="a\u0000b"),
-        request(events=[status_event("e1", "ready", T1, detail={"x": "a\u0000b"})]),
+        request(events=[status_event("e1", "approved", T1, detail={"x": "a\u0000b"})]),
     ]
     for body in bad:
         assert inventory_api.post("video_editorial", body).status_code == 422, body
@@ -374,5 +379,5 @@ def test_ids_with_a_slash_or_nul_and_non_json_detail_are_422(inventory_api: Inve
 
 def test_detail_size_counts_characters_as_utf8_bytes(inventory_api: InventoryApi) -> None:  # noqa: F811
     text_in_limit = "é" * 3500  # 7000 bytes as UTF-8, far more as escaped JSON
-    event = status_event("e1", "ready", T1, detail={"note": text_in_limit})
+    event = status_event("e1", "approved", T1, detail={"note": text_in_limit})
     accepted(inventory_api.post("video_editorial", request(events=[event])), 201)

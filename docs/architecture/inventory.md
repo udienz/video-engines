@@ -23,6 +23,10 @@ One row per `(package_id, package_revision)`, compared as exact text (`1.1` and 
 
 A request outside that authority is refused whole with 403 `inventory.field_not_authorized`; nothing is applied. Either producer may create the item. An item created by `git_repository` has a null editorial status, shown as "Belum dilaporkan Video Editorial". The producer is the one the token belongs to; a `source` field in the body is a 422.
 
+Every row is one artifact of the editorial pipeline, not only a handoff. `artifact_type` is `topic`, `research`, `concept`, `treatment`, `deliverable`, or `handoff`. Without it the stage is taken from the ID prefix when the item is created (`TOP-`, `RES-`, `CON-`, `TRT-`, `DEL-`, `PH-`); an ID with none of them and no `artifact_type` is a 422. `topic_id` links the artifact to its Topic so the dashboard can group them. Either producer may send both. They are set once: repeating the same value changes nothing, a different one is a 409 `inventory.link_conflict`, and a `topic_id` can be added to an item that has none.
+
+The editorial status is the lifecycle of Video Editorial in lower case: `draft`, `in_research`, `in_review`, `revision_required`, `approved`, `approved_for_handoff`, `on_hold`, `rejected`, `superseded`.
+
 `observed_at` is required with `title` or `repository` and allowed only then. It is when the producer saw the value. The item keeps one observed time for the title and one for the repository, and a value observed before (or at the same instant as) the stored one is ignored, so a replayed old request cannot bring back an old title or commit. An ignored value is not an error: the answer is `unchanged`. Like event times, `observed_at` more than 5 minutes ahead is a 422.
 
 For a status event that arrives late, `from_status` is the state the inventory held when the event was recorded, not the state before it in time. Such an event has `late = true` and never changes the item.
@@ -36,12 +40,14 @@ For a status event that arrives late, `from_status` is the state the inventory h
   "schema_version": 1,
   "package_id": "PH-FRACTAL-001",
   "package_revision": "1.10",
+  "artifact_type": "handoff",
+  "topic_id": "TOP-FRACTAL-001",
   "title": "Fractal",
   "observed_at": "2026-12-09T08:00:00Z",
   "repository": {"url": "...", "path": "...", "branch": null, "commit": "abc1234"},
   "events": [
     {"event_id": "ed-42", "kind": "editorial.status_changed",
-     "occurred_at": "2026-12-09T08:00:00Z", "to_status": "ready", "detail": {}}
+     "occurred_at": "2026-12-09T08:00:00Z", "to_status": "approved_for_handoff", "detail": {}}
   ]
 }
 ```
@@ -75,7 +81,7 @@ An event `outcome` is `recorded`, `late`, or `duplicate`. Every accepted request
 
 Owner session, both read only ([Owner API](owner-api.md)).
 
-- `GET /v1/owner/inventory`: filters `editorial_status`, `engine_status` (each also accepts `none`), `producer` (who first saw the item, or `engine`), `q` (literal text in ID and title), `page` (from 1) and `page_size` (1 to 100, default 25). Newest first. The answer carries `total` (items matching the filters), `page`, `page_size`, and `total_capped`. Each item also has `updated_at`, the latest of its creation, the two producers' syncs, and its workflow's last change. An `engine_status` filter is derived in Python, so the server looks at the newest 2000 matching rows only; past that `total_capped` is true and `total` is a lower bound. A page past the end is empty, not an error.
+- `GET /v1/owner/inventory`: filters `editorial_status`, `engine_status` (each also accepts `none`), `producer` (who first saw the item, or `engine`), `artifact_type`, `topic_id`, `posisi`, `q` (literal text in ID and title), `page` (from 1) and `page_size` (1 to 100, default 25). Newest first. The answer carries `total` (items matching the filters), `page`, `page_size`, and `total_capped`. Each item also has `updated_at`, the latest of its creation, the two producers' syncs, and its workflow's last change. An `engine_status` or `posisi` filter is derived in Python, so the server looks at the newest 2000 matching rows only; past that `total_capped` is true and `total` is a lower bound. A page past the end is empty, not an error. Each item also carries `artifact_type`, `topic_id`, and `posisi`, where the item stands, taken from the first rule that fits: `terbit` (published), `di_engine` (accepted by intake), `siap_ke_engine` (`approved_for_handoff`, no intake), `belum_direview` (`in_review`, `revision_required`), `ditunda` (`on_hold`, `rejected`, `superseded`), `disetujui` (`approved`), `baru_dimulai` (`draft`, `in_research`), `hanya_di_git` (only a repository knows it), `belum_dilaporkan`. An item created from `intake_record` is a `handoff` with no Topic.
 - `GET /v1/owner/inventory/{package_id}/{revision}`: the item, its timeline, and `editorial_authority: "video_editorial"`. 404 `inventory.not_found` for an unknown key.
 
 One query model serves both. An item exists when a producer registered it, when the engine accepted it (`intake_record`), or both, joined on the key. An old package nobody registered still appears, without a backfill, and registering it later does not add a second row. The engine status is derived with `intake_status.derive`, the same function as the submitter's status.

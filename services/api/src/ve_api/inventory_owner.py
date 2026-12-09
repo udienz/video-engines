@@ -18,11 +18,34 @@ from ve_orchestrator.errors import NotFoundError
 
 router = APIRouter(prefix="/v1/owner/inventory", tags=["owner-inventory"])
 
-EditorialFilter = Literal["draft", "not_ready", "ready", "rejected", "cancelled", "none"]
+EditorialFilter = Literal[
+    "draft",
+    "in_research",
+    "in_review",
+    "revision_required",
+    "approved",
+    "approved_for_handoff",
+    "on_hold",
+    "rejected",
+    "superseded",
+    "none",
+]
+ArtifactFilter = Literal["topic", "research", "concept", "treatment", "deliverable", "handoff"]
 EngineFilter = Literal[
     "accepted", "in_progress", "awaiting_approval", "hold", "done", "failed", "cancelled", "none"
 ]
 ProducerFilter = Literal["video_editorial", "git_repository", "engine"]
+PosisiFilter = Literal[
+    "terbit",
+    "di_engine",
+    "siap_ke_engine",
+    "belum_direview",
+    "ditunda",
+    "disetujui",
+    "baru_dimulai",
+    "hanya_di_git",
+    "belum_dilaporkan",
+]
 
 
 class ItemDetail(BaseModel):
@@ -38,6 +61,9 @@ def list_inventory(
     editorial_status: Annotated[EditorialFilter | None, Query()] = None,
     engine_status: Annotated[EngineFilter | None, Query()] = None,
     producer: Annotated[ProducerFilter | None, Query()] = None,
+    artifact_type: Annotated[ArtifactFilter | None, Query()] = None,
+    topic_id: Annotated[str | None, Query(max_length=200)] = None,
+    posisi: Annotated[PosisiFilter | None, Query()] = None,
     q: Annotated[str | None, Query(max_length=200)] = None,
     page: Annotated[int, Query(ge=1)] = 1,
     page_size: Annotated[int, Query(ge=1, le=100)] = 25,
@@ -49,6 +75,9 @@ def list_inventory(
             editorial_status=editorial_status,
             engine_status=engine_status,
             producer=producer,
+            artifact_type=artifact_type,
+            topic_id=topic_id,
+            posisi_filter=posisi,
             q=q,
             page=page,
             page_size=page_size,

@@ -1361,7 +1361,7 @@ export interface components {
              */
             occurred_at: string;
             /** To Status */
-            to_status?: ("draft" | "not_ready" | "ready" | "rejected" | "cancelled") | null;
+            to_status?: ("draft" | "in_research" | "in_review" | "revision_required" | "approved" | "approved_for_handoff" | "on_hold" | "rejected" | "superseded") | null;
         };
         /** ItemDetail */
         ItemDetail: {
@@ -1389,6 +1389,8 @@ export interface components {
         };
         /** ItemRow */
         ItemRow: {
+            /** Artifact Type */
+            artifact_type: string;
             /**
              * Created At
              * Format: date-time
@@ -1408,6 +1410,11 @@ export interface components {
             package_id: string;
             /** Package Revision */
             package_revision: string;
+            /**
+             * Posisi
+             * @enum {string}
+             */
+            posisi: "terbit" | "di_engine" | "siap_ke_engine" | "belum_direview" | "ditunda" | "disetujui" | "baru_dimulai" | "hanya_di_git" | "belum_dilaporkan";
             /** Published At */
             published_at: string | null;
             /** Published Url */
@@ -1420,6 +1427,8 @@ export interface components {
             repository_synced_at: string | null;
             /** Title */
             title: string | null;
+            /** Topic Id */
+            topic_id: string | null;
             /**
              * Updated At
              * Format: date-time
@@ -1617,6 +1626,8 @@ export interface components {
         };
         /** RegisterRequest */
         RegisterRequest: {
+            /** Artifact Type */
+            artifact_type?: ("topic" | "research" | "concept" | "treatment" | "deliverable" | "handoff") | null;
             /**
              * Events
              * @default []
@@ -1636,6 +1647,8 @@ export interface components {
             schema_version: 1;
             /** Title */
             title?: string | null;
+            /** Topic Id */
+            topic_id?: string | null;
         };
         /** RegisterResult */
         RegisterResult: {
@@ -2940,9 +2953,12 @@ export interface operations {
     list_inventory_v1_owner_inventory_get: {
         parameters: {
             query?: {
-                editorial_status?: ("draft" | "not_ready" | "ready" | "rejected" | "cancelled" | "none") | null;
+                editorial_status?: ("draft" | "in_research" | "in_review" | "revision_required" | "approved" | "approved_for_handoff" | "on_hold" | "rejected" | "superseded" | "none") | null;
                 engine_status?: ("accepted" | "in_progress" | "awaiting_approval" | "hold" | "done" | "failed" | "cancelled" | "none") | null;
                 producer?: ("video_editorial" | "git_repository" | "engine") | null;
+                artifact_type?: ("topic" | "research" | "concept" | "treatment" | "deliverable" | "handoff") | null;
+                topic_id?: string | null;
+                posisi?: ("terbit" | "di_engine" | "siap_ke_engine" | "belum_direview" | "ditunda" | "disetujui" | "baru_dimulai" | "hanya_di_git" | "belum_dilaporkan") | null;
                 q?: string | null;
                 page?: number;
                 page_size?: number;

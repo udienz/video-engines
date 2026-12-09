@@ -19,8 +19,8 @@ def conn(engine: Engine) -> Iterator[Connection]:
     with engine.connect() as connection:
         connection.execute(
             text(
-                "INSERT INTO inventory_item (package_id, package_revision, created_by_producer) "
-                "VALUES ('PH-1', '1', 'video_editorial')"
+                "INSERT INTO inventory_item (package_id, package_revision, artifact_type, "
+                "created_by_producer) VALUES ('PH-1', '1', 'handoff', 'video_editorial')"
             )
         )
         connection.commit()
@@ -107,7 +107,12 @@ def test_status_check_and_item_key(conn: Connection) -> None:
     )
     expect_violation(
         conn,
-        "INSERT INTO inventory_item (package_id, package_revision, created_by_producer) "
-        "VALUES ('PH-1', '1', 'git_repository')",
+        "INSERT INTO inventory_item (package_id, package_revision, artifact_type, "
+        "created_by_producer) VALUES ('PH-1', '1', 'handoff', 'git_repository')",
         "pk_inventory_item",
+    )
+    expect_violation(
+        conn,
+        "UPDATE inventory_item SET artifact_type = 'video'",
+        "artifact_type_valid",
     )

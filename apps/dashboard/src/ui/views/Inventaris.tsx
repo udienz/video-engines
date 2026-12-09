@@ -7,13 +7,18 @@ import { api, unwrap, type Schemas } from "../../api/client";
 import { pageNumbers, recent } from "../format";
 import { useHashQuery, useResource } from "../hooks";
 import {
+  ARTIFACT_TYPES,
   EDITORIAL_STATUSES,
   ENGINE_STATUSES,
+  POSISI_KEYS,
   SOURCE_KEYS,
   editorialLabel,
   editorialTone,
+  artifactLabel,
   engineLabel,
   engineTone,
+  posisiLabel,
+  posisiTone,
   reasonLabel,
   sourceLabel,
 } from "../labels";
@@ -38,6 +43,10 @@ export function EngineBadge({ engine, short = false }: { engine: Item["engine"];
       {engine.reason_code && <small className="block">{reasonLabel(engine.reason_code)}</small>}
     </>
   );
+}
+
+export function PosisiBadge({ posisi }: { posisi: string }) {
+  return <span className={`badge ${posisiTone(posisi)}`}>{posisiLabel(posisi)}</span>;
 }
 
 const SOURCE_ICONS: Record<string, string> = {
@@ -101,7 +110,7 @@ const openRow = (href: string) => (event: MouseEvent<HTMLElement>) => {
   window.location.hash = href;
 };
 
-const COLUMNS = ["ID paket", "Revisi", "Judul", "Sumber", "Status editorial", "Status engine", "Terbit", "Diperbarui"];
+const COLUMNS = ["ID paket", "Revisi", "Judul", "Sumber", "Posisi", "Status editorial", "Status engine", "Terbit", "Diperbarui"];
 
 const pick = <T extends string>(allowed: readonly T[], value: string | null) =>
   allowed.find((candidate) => candidate === value) ?? "";
@@ -111,10 +120,13 @@ export function Inventaris() {
   const editorial = pick(["none", ...EDITORIAL_STATUSES], query.get("editorial_status"));
   const engine = pick(["none", ...ENGINE_STATUSES], query.get("engine_status"));
   const producer = pick(SOURCE_KEYS, query.get("producer"));
+  const artifact = pick(ARTIFACT_TYPES, query.get("artifact_type"));
+  const posisi = pick(POSISI_KEYS, query.get("posisi"));
+  const topic = (query.get("topic_id") ?? "").slice(0, 200);
   const q = query.get("q") ?? "";
   const page = Math.max(1, Number.parseInt(query.get("page") ?? "1", 10) || 1);
-  const ids = [useId(), useId(), useId(), useId()];
-  const filtered = Boolean(editorial || engine || producer || q);
+  const ids = [useId(), useId(), useId(), useId(), useId(), useId()];
+  const filtered = Boolean(editorial || engine || producer || artifact || posisi || topic || q);
 
   const list = useResource(
     useCallback(
@@ -126,6 +138,9 @@ export function Inventaris() {
                 editorial_status: (editorial || undefined) as never,
                 engine_status: (engine || undefined) as never,
                 producer: (producer || undefined) as never,
+                artifact_type: (artifact || undefined) as never,
+                posisi: (posisi || undefined) as never,
+                topic_id: topic || undefined,
                 q: q || undefined,
                 page,
                 page_size: PAGE_SIZE,
@@ -133,7 +148,7 @@ export function Inventaris() {
             },
           }),
         ),
-      [editorial, engine, producer, q, page],
+      [editorial, engine, producer, artifact, posisi, topic, q, page],
     ),
   );
 
@@ -147,6 +162,32 @@ export function Inventaris() {
     <div className="panel inventory">
       <div className="inventory-tools">
         <div className="filter">
+          <label htmlFor={ids[4]}>Posisi</label>
+          <NativeSelect
+            id={ids[4]}
+            value={posisi}
+            onChange={(e) => setQuery({ posisi: e.target.value, page: undefined })}
+          >
+            <option value="">Semua</option>
+            {POSISI_KEYS.map((value) => (
+              <option key={value} value={value}>
+                {posisiLabel(value)}
+              </option>
+            ))}
+          </NativeSelect>
+          <label htmlFor={ids[5]}>Tahap</label>
+          <NativeSelect
+            id={ids[5]}
+            value={artifact}
+            onChange={(e) => setQuery({ artifact_type: e.target.value, page: undefined })}
+          >
+            <option value="">Semua</option>
+            {ARTIFACT_TYPES.map((value) => (
+              <option key={value} value={value}>
+                {artifactLabel(value)}
+              </option>
+            ))}
+          </NativeSelect>
           <label htmlFor={ids[0]}>Status editorial</label>
           <NativeSelect
             id={ids[0]}
@@ -208,6 +249,14 @@ export function Inventaris() {
           </Button>
         </form>
       </div>
+      {topic && (
+        <p className="topic-filter">
+          Topic: <strong>{topic}</strong>{" "}
+          <Button type="button" variant="outline" onClick={() => setQuery({ topic_id: "", page: undefined })}>
+            Hapus filter Topic
+          </Button>
+        </p>
+      )}
       <Loaded resource={list} what="inventaris">
         {(result) => {
           const pages = Math.max(1, Math.ceil(result.total / result.page_size));
@@ -253,11 +302,20 @@ export function Inventaris() {
                       >
                         <TableCell>
                           <a href={itemHref(item)}>{item.package_id}</a>
+                          {item.topic_id && item.topic_id !== item.package_id && (
+                            <small className="block">{item.topic_id}</small>
+                          )}
                         </TableCell>
                         <TableCell>{item.package_revision}</TableCell>
-                        <TableCell>{item.title ?? <span className="muted">Belum ada judul</span>}</TableCell>
+                        <TableCell>
+                          {item.title ?? <span className="muted">Belum ada judul</span>}
+                          <small className="block">{artifactLabel(item.artifact_type)}</small>
+                        </TableCell>
                         <TableCell>
                           <SourceBadge source={item.first_seen_by} />
+                        </TableCell>
+                        <TableCell>
+                          <PosisiBadge posisi={item.posisi} />
                         </TableCell>
                         <TableCell>
                           <EditorialBadge status={item.editorial_status} short />
