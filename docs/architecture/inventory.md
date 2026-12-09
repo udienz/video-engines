@@ -41,7 +41,7 @@ A request outside that authority is refused whole with 403 `inventory.field_not_
 }
 ```
 
-Limits: up to 100 events, ids up to 200 characters, `detail` up to 8 KiB, `occurred_at` with a time zone and at most 5 minutes in the future. Violations are 422 and nothing is applied. Statuses: `draft`, `not_ready`, `ready`, `rejected`, `cancelled`.
+Limits: up to 100 events, ids up to 200 characters (`package_id` and `package_revision` may not contain `/`, and no text may contain NUL), `detail` as JSON without NaN or Infinity, `detail` up to 8 KiB, `occurred_at` with a time zone and at most 5 minutes in the future. Violations are 422 and nothing is applied. Statuses: `draft`, `not_ready`, `ready`, `rejected`, `cancelled`.
 
 Answer: 201 when the item was created, else 200.
 
@@ -70,7 +70,7 @@ An event `outcome` is `recorded`, `late`, or `duplicate`. Every accepted request
 
 Owner session, both read only ([Owner API](owner-api.md)).
 
-- `GET /v1/owner/inventory`: filters `editorial_status`, `engine_status` (each also accepts `none`), `producer` (who first saw the item, or `engine`), `q` (literal text in ID and title), cursor `before`, `limit` 1 to 100. Newest first.
+- `GET /v1/owner/inventory`: filters `editorial_status`, `engine_status` (each also accepts `none`), `producer` (who first saw the item, or `engine`), `q` (literal text in ID and title), cursor `before`, `limit` 1 to 100. Newest first. With an `engine_status` filter the server examines at most 2000 rows per request, so a page can hold fewer than `limit` items (even none) and still carry `next`; follow `next` until it is null.
 - `GET /v1/owner/inventory/{package_id}/{revision}`: the item, its timeline, and `editorial_authority: "video_editorial"`. 404 `inventory.not_found` for an unknown key.
 
 One query model serves both. An item exists when a producer registered it, when the engine accepted it (`intake_record`), or both, joined on the key. An old package nobody registered still appears, without a backfill, and registering it later does not add a second row. The engine status is derived with `intake_status.derive`, the same function as the submitter's status.

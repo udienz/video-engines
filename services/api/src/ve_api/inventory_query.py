@@ -25,6 +25,7 @@ from ve_shared.errors import VideoEnginesError
 
 FirstSeenBy = Literal["video_editorial", "git_repository", "engine"]
 CHUNK = 200  # candidate rows examined per round while an engine-status filter is applied
+MAX_ROUNDS = 10  # rounds per request; a page may be short, and ``next`` then continues the scan
 
 _RESOLVED = """
 WITH resolved AS (
@@ -36,11 +37,20 @@ WITH resolved AS (
                 THEN 'engine' ELSE i.created_by_producer END AS first_seen_by,
            least(i.created_at, r.created_at) AS created_at,
            r.workflow_instance_id
-    FROM inventory_item i
-    FULL JOIN intake_record r
+    FROM {item} i
+    FULL JOIN {intake} r
       ON r.package_id = i.package_id AND r.package_revision = i.package_revision
 )
 """
+_ALL = _RESOLVED.replace("{item}", "inventory_item").replace("{intake}", "intake_record")
+# One key: filter each side by its index before the join, so the cost does not grow with history.
+_ONE = _RESOLVED.replace(
+    "{item}",
+    "(SELECT * FROM inventory_item WHERE package_id = :p AND package_revision = :r)",
+).replace(
+    "{intake}",
+    "(SELECT * FROM intake_record WHERE package_id = :p AND package_revision = :r)",
+)
 
 
 class EngineStatus(BaseModel):
@@ -195,8 +205,8 @@ def _rows(conn: Connection, found: list[Any]) -> list[ItemRow]:
     ]
 
 
-def _encode(row: ItemRow) -> str:
-    raw = json.dumps([row.created_at.isoformat(), row.package_id, row.package_revision])
+def _encode_key(created_at: datetime, row: Any) -> str:
+    raw = json.dumps([created_at.isoformat(), row.package_id, row.package_revision])
     return base64.urlsafe_b64encode(raw.encode()).decode()
 
 
@@ -260,7 +270,7 @@ def list_items(
         )
     # Only fixed fragments are joined; every value travels as a bind parameter.
     sql = (
-        _RESOLVED  # noqa: S608
+        _ALL  # noqa: S608
         + "SELECT * FROM resolved "
         + ("WHERE " + " AND ".join(where) + " " if where else "")
         + "ORDER BY created_at DESC, package_id, package_revision LIMIT :n OFFSET :skip"
@@ -268,26 +278,36 @@ def list_items(
     chunk = CHUNK if engine_status not in (None, "none") else limit + 1
     items: list[ItemRow] = []
     skip = 0
+    rounds = 0
+    last: Any = None
     while len(items) <= limit:
         found = list(conn.execute(text(sql), {**params, "n": chunk, "skip": skip}))
+        rounds += 1
+        last = found[-1] if found else last
         rows = _rows(conn, found)
         if engine_status not in (None, "none"):
             rows = [r for r in rows if r.engine is not None and r.engine.status == engine_status]
         items += rows
         if len(found) < chunk:
+            last = None
             break
+        if rounds == MAX_ROUNDS and len(items) <= limit:
+            break  # stop scanning; the client continues from the last row looked at
         skip += chunk
     page = items[:limit]
-    more = len(items) > limit
-    return ItemPage(items=page, next=_encode(page[-1]) if more and page else None)
+    if len(items) > limit:
+        return ItemPage(items=page, next=_encode_key(page[-1].created_at, page[-1]))
+    if last is not None:
+        return ItemPage(items=page, next=_encode_key(last.created_at, last))
+    return ItemPage(items=page, next=None)
 
 
 def get_item(conn: Connection, package_id: str, revision: str) -> ItemRow | None:
     found = list(
         conn.execute(
             text(
-                _RESOLVED  # noqa: S608
-                + "SELECT * FROM resolved WHERE package_id = :p AND package_revision = :r"
+                _ONE  # noqa: S608
+                + "SELECT * FROM resolved"
             ),
             {"p": package_id, "r": revision},
         )

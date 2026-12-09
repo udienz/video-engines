@@ -312,3 +312,27 @@ def test_concurrent_registration_one_row(inventory_api: InventoryApi) -> None:  
     assert len(events(inventory_api)) == 8
     assert len({(e.producer, e.event_id) for e in events(inventory_api)}) == 8
     assert item(inventory_api).editorial_status == "ready"
+
+
+def test_ids_with_a_slash_or_nul_and_non_json_detail_are_422(inventory_api: InventoryApi) -> None:  # noqa: F811
+    bad: list[dict[str, Any]] = [
+        request(package_id="series/ep-1"),
+        request(package_revision="v1/rc"),
+        request(package_id="a\u0000b"),
+        request(title="a\u0000b"),
+        request(events=[status_event("e1", "ready", T1, detail={"x": "a\u0000b"})]),
+    ]
+    for body in bad:
+        assert inventory_api.post("video_editorial", body).status_code == 422, body
+    raw = (
+        b'{"schema_version":1,"package_id":"P","package_revision":"1","events":[{"event_id":"e1",'
+        b'"kind":"editorial.note","occurred_at":"2026-12-01T10:00:00Z","detail":{"x":NaN}}]}'
+    )
+    assert inventory_api.post("video_editorial", raw).status_code == 422
+    assert inventory_api.rows("SELECT * FROM inventory_item") == []
+
+
+def test_detail_size_counts_characters_as_utf8_bytes(inventory_api: InventoryApi) -> None:  # noqa: F811
+    text_in_limit = "é" * 3500  # 7000 bytes as UTF-8, far more as escaped JSON
+    event = status_event("e1", "ready", T1, detail={"note": text_in_limit})
+    accepted(inventory_api.post("video_editorial", request(events=[event])), 201)

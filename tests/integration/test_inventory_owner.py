@@ -131,3 +131,13 @@ def test_inventory_modules_do_not_write_operational_tables() -> None:
         source = (api / name).read_text()
         for table in forbidden:
             assert f"INSERT INTO {table}" not in source and f"UPDATE {table}" not in source
+
+
+def test_detail_opens_the_item_the_list_links_to(owner: TestClient, engine: Engine) -> None:
+    seed_intake(engine, "PH-1", "1.10")
+    with engine.begin() as conn:
+        add(conn, EDITORIAL, package_id="PH-1", package_revision="1.10", title="Ten")
+        add(conn, EDITORIAL, package_id="PH-1", package_revision="1.1", title="One")
+    for item in owner.get("/v1/owner/inventory").json()["items"]:
+        r = owner.get(f"/v1/owner/inventory/{item['package_id']}/{item['package_revision']}")
+        assert r.status_code == 200 and r.json()["item"] == item

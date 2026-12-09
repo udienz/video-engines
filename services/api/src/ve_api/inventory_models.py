@@ -15,7 +15,10 @@ EditorialStatus = Literal["draft", "not_ready", "ready", "rejected", "cancelled"
 
 MAX_EVENTS = 100
 MAX_DETAIL_BYTES = 8 * 1024
-Identifier = Annotated[str, Field(min_length=1, max_length=200)]
+# PostgreSQL text refuses a NUL.
+Text200 = Annotated[str, Field(min_length=1, max_length=200, pattern=r"^[^\x00]+$")]
+# The owner route carries the package key in its path, so the key may not contain "/".
+Identifier = Annotated[str, Field(min_length=1, max_length=200, pattern=r"^[^/\x00]+$")]
 
 
 class _Strict(BaseModel):
@@ -23,14 +26,14 @@ class _Strict(BaseModel):
 
 
 class RepositoryInfo(_Strict):
-    url: Identifier
-    path: Identifier
-    branch: Identifier | None = None
-    commit: Identifier | None = None
+    url: Text200
+    path: Text200
+    branch: Text200 | None = None
+    commit: Text200 | None = None
 
 
 class InventoryEvent(_Strict):
-    event_id: Identifier
+    event_id: Text200
     kind: Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$", max_length=100)]
     occurred_at: AwareDatetime
     to_status: EditorialStatus | None = None
@@ -39,7 +42,12 @@ class InventoryEvent(_Strict):
     @field_validator("detail")
     @classmethod
     def _detail_is_small(cls, value: dict[str, object] | None) -> dict[str, object] | None:
-        if value is not None and len(json.dumps(value).encode()) > MAX_DETAIL_BYTES:
+        if value is None:
+            return value
+        # NaN and Infinity are not JSON, and PostgreSQL jsonb refuses a NUL in any string.
+        if "\\u0000" in json.dumps(value, allow_nan=False):
+            raise ValueError("detail may not contain a NUL character")
+        if len(json.dumps(value, allow_nan=False, ensure_ascii=False).encode()) > MAX_DETAIL_BYTES:
             raise ValueError(f"detail is larger than {MAX_DETAIL_BYTES} bytes")
         return value
 
@@ -48,7 +56,7 @@ class RegisterRequest(_Strict):
     schema_version: Literal[1]
     package_id: Identifier
     package_revision: Identifier
-    title: Annotated[str, Field(min_length=1, max_length=500)] | None = None
+    title: Annotated[str, Field(min_length=1, max_length=500, pattern=r"^[^\x00]+$")] | None = None
     repository: RepositoryInfo | None = None
     events: Annotated[list[InventoryEvent], Field(max_length=MAX_EVENTS)] = []
 

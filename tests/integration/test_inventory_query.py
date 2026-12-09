@@ -270,3 +270,30 @@ def test_published_at_prefers_the_audit_event(engine: Engine) -> None:
     published_production(engine, audit_event=True)
     (row,) = listing(engine).items
     assert row.published_at is not None and row.published_at != BASE + timedelta(hours=2)
+
+
+def test_a_rare_engine_status_is_scanned_in_bounded_rounds(
+    engine: Engine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(inventory_query, "CHUNK", 2)
+    monkeypatch.setattr(inventory_query, "MAX_ROUNDS", 2)
+    instances = [
+        seed_intake(engine, f"PH-{i:02d}", "1", BASE + timedelta(minutes=i)) for i in range(10)
+    ]
+    with engine.begin() as conn:
+        conn.execute(
+            text("UPDATE workflow_instance SET state = 'FAILED' WHERE id = :i"),
+            {"i": instances[0]},  # the oldest row, the last one the scan reaches
+        )
+    seen: list[str] = []
+    cursor = None
+    pages = 0
+    while True:
+        page = listing(engine, engine_status="failed", limit=5, before=cursor)
+        pages += 1
+        seen += [r.package_id for r in page.items]
+        cursor = page.next
+        if cursor is None:
+            break
+    assert seen == ["PH-00"]
+    assert pages == 3  # four rows per request: 10 rows need three requests, the first two empty
