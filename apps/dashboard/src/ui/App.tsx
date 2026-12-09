@@ -19,6 +19,7 @@ import { Job } from "./views/Job";
 import { Jobs } from "./views/Jobs";
 import { Inventaris } from "./views/Inventaris";
 import { InventarisItem } from "./views/InventarisItem";
+import { InventarisVideo, InventarisVideos } from "./views/InventarisVideo";
 import { Review } from "./views/Review";
 import { Ringkasan } from "./views/Ringkasan";
 import { Settings } from "./views/Settings";
@@ -38,6 +39,9 @@ function View({ route, summary }: { route: string[]; summary: Resource<Schemas["
     case "graph":
       return <Graph id={first} />;
     case "inventaris":
+      if (first === "video") {
+        return second ? <InventarisVideo videoId={decodeURIComponent(second)} /> : <InventarisVideos />;
+      }
       return first && second ? (
         <InventarisItem packageId={decodeURIComponent(first)} revision={decodeURIComponent(second)} />
       ) : (

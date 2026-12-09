@@ -1,6 +1,6 @@
 # Inventory
 
-- Status: Implemented and tested. Not validated on a host; no credential is enrolled and no producer sends yet.
+- Status: Implemented and tested (by Video: Implemented, Tested). Not validated on a host; no credential is enrolled and no producer sends yet.
 - Code: [`ve_api.inventory`](../../services/api/src/ve_api/inventory.py) (producer route), [`ve_api.inventory_register`](../../services/api/src/ve_api/inventory_register.py), [`ve_api.inventory_query`](../../services/api/src/ve_api/inventory_query.py), [`ve_api.inventory_owner`](../../services/api/src/ve_api/inventory_owner.py), [`ve_api.inventory_producers`](../../services/api/src/ve_api/inventory_producers.py)
 - Tables: [Data Model](data-model.md#inventory)
 
@@ -85,6 +85,22 @@ Owner session, both read only ([Owner API](owner-api.md)).
 - `GET /v1/owner/inventory/{package_id}/{revision}`: the item, its timeline, and `editorial_authority: "video_editorial"`. 404 `inventory.not_found` for an unknown key.
 
 One query model serves both. An item exists when a producer registered it, when the engine accepted it (`intake_record`), or both, joined on the key. An old package nobody registered still appears, without a backfill, and registering it later does not add a second row. The engine status is derived with `intake_status.derive`, the same function as the submitter's status.
+
+## By Video
+
+Since migration `0010` the inventory can also be read one row per Video. A Video is known to the engine (`video` with its family, from intake v2 or the backfill) and, before intake, only to a producer. Both end up as one row.
+
+`POST /v1/inventory` accepts `schema_version` 2, which adds:
+
+- `video_id`: the Video the artifact belongs to. Set once like `topic_id`: repeating it changes nothing, another value is a 409 `inventory.link_conflict`. A version 1 body that carries it is a 422.
+- `labels`: up to 20 `{kind, id, title}` with `kind` `topic`, `series`, or `family`, a readable title for that ID. `video_editorial` only (403 `inventory.field_not_authorized` otherwise). Needs `observed_at`; a title observed before or at the stored time is ignored.
+
+An artifact belongs to a Video when a producer sent its `video_id`, when intake accepted it as a package of that Video (`video_package`), or when its package ID is an alias of that Video (`video_alias`). The three are merged on `(package_id, package_revision)`, so an artifact two producers know is counted once. Items with no Video stay in the package list.
+
+- `GET /v1/owner/videos`: filters `topic_id`, `series_id`, `family_id` (the Episode), `lang`, `format`, `final`; `page` and `page_size` (default and maximum 100). Sorted by Topic, Series, Episode number, then `video_id`. Each row carries the labels, `finalized_at`, `package_count`, and `latest`, the current artifact: the highest video revision, else the newest.
+- `GET /v1/owner/videos/{video_id}`: the row, `revisions` (one per artifact, newest first), and `timeline`, the events of every artifact in order with the package each came from. 404 `inventory.video_not_found`.
+
+The dashboard shows it under Inventaris, "Per Video": Videos grouped Topic, Series, Episode, and a detail page with the tabs Revisi, Jobs, QC, Approval, Publikasi, and Linimasa.
 
 ## Timeline
 

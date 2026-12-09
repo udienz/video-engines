@@ -92,12 +92,13 @@ Written by intake for an `intake-request` v2 package (finality by the publisher,
 
 ## Inventory
 
-Built by migration `0006`. A read-only register of every editorial package and its history, fed by two official producers. See [Inventory](inventory.md). Nothing in intake, rendering, QC, approval, or publishing reads or writes these tables.
+Built by migrations `0006` and `0010`. A read-only register of every editorial package and its history, fed by two official producers. See [Inventory](inventory.md). Nothing in intake, rendering, QC, approval, or publishing reads or writes these tables.
 
 | Table | Holds | Database rules |
 |---|---|---|
 | `inventory_credential` | Tokens of the two producers (`video_editorial`, `git_repository`), as SHA-256, with revocation time | Unique token hash; `producer` must be one of the two |
-| `inventory_item` | One row per `(package_id, package_revision)`: the stage (`artifact_type`) and Topic link, set once; title and editorial status with the time and event ID that set it and its sync time (written by `video_editorial`), repository metadata and its sync time (written by `git_repository`), the producer that created the row | Primary key is the pair, compared as exact text; status list checked, null until reported |
+| `inventory_item` | One row per `(package_id, package_revision)`: the stage (`artifact_type`) and Topic link, set once; title and editorial status with the time and event ID that set it and its sync time (written by `video_editorial`), repository metadata and its sync time (written by `git_repository`), the producer that created the row; since `0010` the `video_id` of the Video it belongs to (set once, no foreign key, because a producer may know a Video before intake does) | Primary key is the pair, compared as exact text; status list checked, null until reported |
+| `inventory_label` | A readable title for a Topic, Series, or Family ID (`kind`, `label_id`, `title`, `observed_at`), written by `video_editorial`; an older `observed_at` is ignored | Primary key `(kind, label_id)`; kind list checked |
 | `inventory_event` | What a producer reported: producer, its event ID, kind, `occurred_at`, `recorded_at`, status before and after, `late`, payload hash, detail | Unique `(producer, event_id)`; kind prefix must match the producer; **UPDATE, DELETE, and TRUNCATE rejected by trigger** |
 
 ## Footage service

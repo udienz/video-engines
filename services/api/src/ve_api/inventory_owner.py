@@ -11,8 +11,9 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Path, Query, Request
 from pydantic import BaseModel
 
-from ve_api import inventory_query
+from ve_api import inventory_query, inventory_videos
 from ve_api.inventory_query import ItemPage, ItemRow, TimelineEvent
+from ve_api.inventory_videos import VideoDetail, VideoPage
 from ve_api.owner_auth import CurrentOwner
 from ve_orchestrator.errors import NotFoundError
 
@@ -101,3 +102,46 @@ def inventory_item(
             timeline=inventory_query.timeline(conn, package_id, revision),
             editorial_authority="video_editorial",
         )
+
+
+videos_router = APIRouter(prefix="/v1/owner/videos", tags=["owner-inventory"])
+
+
+@videos_router.get("")
+def list_videos(
+    request: Request,
+    who: CurrentOwner,
+    topic_id: Annotated[str | None, Query(max_length=200)] = None,
+    series_id: Annotated[str | None, Query(max_length=200)] = None,
+    family_id: Annotated[str | None, Query(max_length=200)] = None,
+    lang: Annotated[str | None, Query(max_length=20)] = None,
+    format: Annotated[Literal["short", "long"] | None, Query()] = None,
+    final: Annotated[bool | None, Query()] = None,
+    page: Annotated[int, Query(ge=1)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=100)] = 100,
+) -> VideoPage:
+    """Every Video, one row each, in Topic, Series, Episode order."""
+    with request.app.state.engine.connect() as conn:
+        return inventory_videos.list_videos(
+            conn,
+            topic_id=topic_id,
+            series_id=series_id,
+            family_id=family_id,
+            lang=lang,
+            format=format,
+            final=final,
+            page=page,
+            page_size=page_size,
+        )
+
+
+@videos_router.get("/{video_id}")
+def inventory_video(
+    request: Request, who: CurrentOwner, video_id: Annotated[str, Path(max_length=200)]
+) -> VideoDetail:
+    """One Video: its revisions and the timeline of every artifact that belongs to it."""
+    with request.app.state.engine.connect() as conn:
+        found = inventory_videos.get_video(conn, video_id)
+        if found is None:
+            raise NotFoundError("No such video", code="inventory.video_not_found")
+        return found

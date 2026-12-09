@@ -60,7 +60,7 @@ function eventTone(event: Event): "good" | "warn" | "bad" {
   return "good";
 }
 
-function Entry({ event }: { event: Event }) {
+export function Entry({ event }: { event: Event }) {
   const url = safeUrl(event.url);
   const note = summary(event);
   const tone = eventTone(event);

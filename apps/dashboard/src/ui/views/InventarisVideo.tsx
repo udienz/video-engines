@@ -1,0 +1,376 @@
+import { useCallback, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { NativeSelect } from "@/components/ui/native-select";
+import { api, unwrap, type Schemas } from "../../api/client";
+import { recent, when } from "../format";
+import { useHashQuery, useResource } from "../hooks";
+import { Loaded } from "../parts";
+import { EditorialBadge, EngineBadge, PosisiBadge } from "./Inventaris";
+import { Entry } from "./InventarisItem";
+
+type Video = Schemas["VideoRow"];
+type Event = Schemas["VideoTimelineEvent"];
+
+const videoHref = (id: string) => `#/inventaris/video/${encodeURIComponent(id)}`;
+const FORMATS = ["short", "long"] as const;
+const FINALS = ["true", "false"] as const;
+const pick = <T extends string>(allowed: readonly T[], value: string | null) =>
+  allowed.find((candidate) => candidate === value) ?? "";
+
+/** The two ways into the inventory: by package, or by Video. */
+export function InventoryModes({ current }: { current: "paket" | "video" }) {
+  return (
+    <nav className="crumbs" aria-label="Tampilan inventaris">
+      <a href="#/inventaris" aria-current={current === "paket" ? "page" : undefined}>
+        Per paket
+      </a>
+      <span aria-hidden="true">/</span>
+      <a href="#/inventaris/video" aria-current={current === "video" ? "page" : undefined}>
+        Per Video
+      </a>
+    </nav>
+  );
+}
+
+const FinalBadge = ({ at }: { at: string | null }) =>
+  at ? <span className="badge good">Final</span> : <span className="badge plain">Belum final</span>;
+
+interface Episode {
+  key: string;
+  title: string;
+  videos: Video[];
+}
+interface Series {
+  key: string;
+  title: string;
+  episodes: Episode[];
+}
+interface Topic {
+  key: string;
+  title: string;
+  series: Series[];
+}
+
+/** Topic, then Series, then Episode: the order the server already sorted the Videos in. */
+function group(videos: Video[]): Topic[] {
+  const topics: Topic[] = [];
+  for (const v of videos) {
+    const topicKey = v.topic_id ?? "";
+    let topic = topics.find((t) => t.key === topicKey);
+    if (!topic) {
+      topic = { key: topicKey, title: v.topic_title ?? v.topic_id ?? "Tanpa Topic", series: [] };
+      topics.push(topic);
+    }
+    const seriesKey = v.series_id ?? "";
+    let series = topic.series.find((s) => s.key === seriesKey);
+    if (!series) {
+      series = { key: seriesKey, title: v.series_title ?? v.series_id ?? "Tanpa Series", episodes: [] };
+      topic.series.push(series);
+    }
+    const episodeKey = v.family_id ?? v.video_id;
+    let episode = series.episodes.find((e) => e.key === episodeKey);
+    if (!episode) {
+      const number = v.episode_number === null ? "" : `Episode ${v.episode_number}`;
+      const name = v.family_title ?? (v.family_id ? "" : "Video tanpa Family");
+      episode = { key: episodeKey, title: [number, name].filter(Boolean).join(": ") || episodeKey, videos: [] };
+      series.episodes.push(episode);
+    }
+    episode.videos.push(v);
+  }
+  return topics;
+}
+
+export function InventarisVideos() {
+  const [query, setQuery] = useHashQuery();
+  const lang = (query.get("lang") ?? "").slice(0, 20);
+  const format = pick(FORMATS, query.get("format"));
+  const final = pick(FINALS, query.get("final"));
+  const topic = (query.get("topic_id") ?? "").slice(0, 200);
+  const ids = [useId(), useId(), useId()];
+  const list = useResource(
+    useCallback(
+      () =>
+        unwrap(
+          api.GET("/v1/owner/videos", {
+            params: {
+              query: {
+                lang: lang || undefined,
+                format: (format || undefined) as never,
+                final: final ? final === "true" : undefined,
+                topic_id: topic || undefined,
+              },
+            },
+          }),
+        ),
+      [lang, format, final, topic],
+    ),
+  );
+  return (
+    <div className="panel inventory">
+      <InventoryModes current="video" />
+      <div className="inventory-tools">
+        <div className="filter">
+          <label htmlFor={ids[0]}>Bahasa</label>
+          <NativeSelect id={ids[0]} value={lang} onChange={(e) => setQuery({ lang: e.target.value })}>
+            <option value="">Semua</option>
+            {["id", "en", "ar"].map((code) => (
+              <option key={code} value={code}>
+                {code}
+              </option>
+            ))}
+          </NativeSelect>
+          <label htmlFor={ids[1]}>Format</label>
+          <NativeSelect id={ids[1]} value={format} onChange={(e) => setQuery({ format: e.target.value })}>
+            <option value="">Semua</option>
+            <option value="short">Short</option>
+            <option value="long">Long</option>
+          </NativeSelect>
+          <label htmlFor={ids[2]}>Final</label>
+          <NativeSelect id={ids[2]} value={final} onChange={(e) => setQuery({ final: e.target.value })}>
+            <option value="">Semua</option>
+            <option value="true">Final</option>
+            <option value="false">Belum final</option>
+          </NativeSelect>
+        </div>
+      </div>
+      <Loaded resource={list} what="Video">
+        {(result) =>
+          result.items.length === 0 ? (
+            <p className="empty">
+              Belum ada Video{lang || format || final || topic ? " yang cocok dengan filter ini" : ""}. Video muncul setelah engine
+              menerima paket versi 2 atau Video Editorial mendaftarkan <code>video_id</code>.
+            </p>
+          ) : (
+            <>
+              {group(result.items).map((t) => (
+                <section key={t.key} className="video-group" aria-label={`Topic ${t.title}`}>
+                  <h3>{t.title}</h3>
+                  {t.series.map((s) => (
+                    <div key={s.key}>
+                      <h4>{s.title}</h4>
+                      {s.episodes.map((e) => (
+                        <div key={e.key} className="video-episode">
+                          <h5>{e.title}</h5>
+                          <ul className="video-list">
+                            {e.videos.map((v) => (
+                              <li key={v.video_id}>
+                                <a href={videoHref(v.video_id)}>{v.video_id}</a>
+                                <span className="badge plain">
+                                  {[v.lang, v.format, v.edition].filter(Boolean).join(" · ")}
+                                </span>
+                                <FinalBadge at={v.finalized_at} />
+                                {v.latest && <PosisiBadge posisi={v.latest.posisi} />}
+                                <small className="block">
+                                  {v.title ?? "Belum ada judul"} · {v.package_count} paket
+                                  {v.latest ? ` · ${recent(v.latest.updated_at)}` : ""}
+                                </small>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      ))}
+                    </div>
+                  ))}
+                </section>
+              ))}
+              <p>
+                {result.total} Video
+                {result.total > result.items.length && `, ${result.items.length} pertama ditampilkan`}
+              </p>
+            </>
+          )
+        }
+      </Loaded>
+    </div>
+  );
+}
+
+const TABS = [
+  ["revisi", "Revisi"],
+  ["jobs", "Jobs"],
+  ["qc", "QC"],
+  ["approval", "Approval"],
+  ["publikasi", "Publikasi"],
+  ["linimasa", "Linimasa"],
+] as const;
+type TabKey = (typeof TABS)[number][0];
+
+const KINDS: Record<Exclude<TabKey, "revisi" | "linimasa">, (kind: string) => boolean> = {
+  jobs: (k) => k.startsWith("render.") || k.startsWith("workflow.") || k === "intake.accepted",
+  qc: (k) => k.startsWith("qc."),
+  approval: (k) => k.startsWith("approval."),
+  publikasi: (k) => k.startsWith("publication."),
+};
+
+function Tabs({ panels }: { panels: Record<TabKey, ReactNode> }) {
+  const [open, setOpen] = useState<TabKey>("revisi");
+  const base = useId();
+  const refs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const move = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
+    const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
+    if (!step) return;
+    event.preventDefault();
+    const next = TABS[(index + step + TABS.length) % TABS.length][0];
+    setOpen(next);
+    refs.current[next]?.focus();
+  };
+  return (
+    <div className="tabs">
+      <div role="tablist" aria-label="Isi Video">
+        {TABS.map(([key, label], index) => (
+          <button
+            key={key}
+            ref={(node) => {
+              refs.current[key] = node;
+            }}
+            id={`${base}-tab-${key}`}
+            type="button"
+            role="tab"
+            aria-selected={open === key}
+            aria-controls={`${base}-panel-${key}`}
+            tabIndex={open === key ? 0 : -1}
+            onClick={() => setOpen(key)}
+            onKeyDown={(event) => move(event, index)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      <div role="tabpanel" id={`${base}-panel-${open}`} aria-labelledby={`${base}-tab-${open}`}>
+        {panels[open]}
+      </div>
+    </div>
+  );
+}
+
+function Events({ events, empty }: { events: Event[]; empty: string }) {
+  if (events.length === 0) return <p className="empty">{empty}</p>;
+  return (
+    <ul className="timeline">
+      {events.map((event) => (
+        <li key={event.id}>
+          <small className="muted">
+            {event.package_id} / {event.package_revision}
+          </small>
+          <ol className="timeline">
+            <Entry event={event} />
+          </ol>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export function InventarisVideo({ videoId }: { videoId: string }) {
+  const detail = useResource(
+    useCallback(
+      () => unwrap(api.GET("/v1/owner/videos/{video_id}", { params: { path: { video_id: videoId } } })),
+      [videoId],
+    ),
+  );
+  return (
+    <Loaded resource={detail} what="Video">
+      {({ video, revisions, timeline }) => {
+        const only = (tab: keyof typeof KINDS) => timeline.filter((e) => KINDS[tab](e.kind));
+        const revisi =
+          revisions.length === 0 ? (
+            <p className="empty">Belum ada artefak untuk Video ini.</p>
+          ) : (
+            <div className="scroll" role="region" aria-label="Revisi" tabIndex={0}>
+              <table className="w-full text-sm">
+                <caption className="visually-hidden">Revisi Video</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Revisi Video</th>
+                    <th scope="col">Paket</th>
+                    <th scope="col">Status editorial</th>
+                    <th scope="col">Status engine</th>
+                    <th scope="col">Diperbarui</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {revisions.map(({ video_revision, item }) => (
+                    <tr key={`${item.package_id}/${item.package_revision}`}>
+                      <td>{video_revision ?? "-"}</td>
+                      <td>
+                        <a
+                          href={`#/inventaris/${encodeURIComponent(item.package_id)}/${encodeURIComponent(item.package_revision)}`}
+                        >
+                          {item.package_id} / {item.package_revision}
+                        </a>
+                      </td>
+                      <td>
+                        <EditorialBadge status={item.editorial_status} short />
+                      </td>
+                      <td>
+                        <EngineBadge engine={item.engine} short />
+                      </td>
+                      <td>{recent(item.updated_at)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          );
+        return (
+          <>
+            <nav className="crumbs" aria-label="Lokasi">
+              <a href="#/inventaris/video">Per Video</a>
+              <span aria-hidden="true">/</span>
+              <span aria-current="page">{video.video_id}</span>
+            </nav>
+            <section className="panel item-head" aria-labelledby="video-title">
+              <h2 id="video-title">{video.video_id}</h2>
+              <p className="muted">{video.title ?? "Belum ada judul"}</p>
+              <dl className="strip">
+                <div>
+                  <dt>Topic</dt>
+                  <dd>
+                    {video.topic_id ? (
+                      <a href={`#/inventaris/video?topic_id=${encodeURIComponent(video.topic_id)}`}>
+                        {video.topic_title ?? video.topic_id}
+                      </a>
+                    ) : (
+                      "-"
+                    )}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Series</dt>
+                  <dd>{video.series_title ?? video.series_id ?? "-"}</dd>
+                </div>
+                <div>
+                  <dt>Episode</dt>
+                  <dd>{video.episode_number ?? "-"}</dd>
+                </div>
+                <div>
+                  <dt>Bahasa</dt>
+                  <dd>{video.language ?? video.lang ?? "-"}</dd>
+                </div>
+                <div>
+                  <dt>Format</dt>
+                  <dd>
+                    {video.format ?? "-"} · {video.edition ?? "-"}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Final</dt>
+                  <dd>{video.finalized_at ? when(video.finalized_at) : "Belum final"}</dd>
+                </div>
+              </dl>
+            </section>
+            <Tabs
+              panels={{
+                revisi,
+                jobs: <Events events={only("jobs")} empty="Belum ada job untuk Video ini." />,
+                qc: <Events events={only("qc")} empty="Belum ada hasil QC." />,
+                approval: <Events events={only("approval")} empty="Belum ada keputusan approval." />,
+                publikasi: <Events events={only("publikasi")} empty="Belum ada publikasi." />,
+                linimasa: <Events events={timeline} empty="Belum ada peristiwa." />,
+              }}
+            />
+          </>
+        );
+      }}
+    </Loaded>
+  );
+}
