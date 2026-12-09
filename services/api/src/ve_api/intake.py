@@ -19,6 +19,7 @@ from uuid import UUID
 from pydantic import ValidationError
 from sqlalchemy import Connection, Engine, and_, func, insert, or_, select, text
 
+from ve_api.render_fingerprint import fingerprint
 from ve_artifacts import ArtifactStore, Measured, StorageError, StorageUnavailableError
 from ve_contracts.canonical import sha256_hex
 from ve_contracts.models import (
@@ -548,16 +549,29 @@ def _accept(
                 )
                 return _rejection(conn, actor, [back], http_status=409, **named)
         earlier = conn.execute(
-            select(intake_record.c.package_revision)
+            select(intake_record.c.package_revision, intake_record.c.render_fingerprint)
             .where(intake_record.c.package_id == package.id)
             .order_by(intake_record.c.created_at)
-        ).scalars()
-        if revisions := list(earlier):
+        ).all()
+        stored = request.model_dump(mode="json", exclude_unset=True)
+        render_fingerprint = fingerprint(intake.workflow_key, stored["package"], verified)
+        if revisions := [row.package_revision for row in earlier]:
             warnings.append(
                 _issue(
                     "intake.earlier_revision_exists",
                     "package.package_revision",
                     f"Productions of revision {', '.join(revisions)} are left as they are",
+                )
+            )
+        if same := [
+            r.package_revision for r in earlier if r.render_fingerprint == render_fingerprint
+        ]:
+            warnings.append(
+                _issue(
+                    "intake.render_input_unchanged",
+                    "package.assets",
+                    f"Same render inputs as revision {same[-1]}: only metadata differs, "
+                    "but it is produced again",
                 )
             )
         intake_id = uuid.uuid4()
@@ -588,7 +602,6 @@ def _accept(
                 details={"reason_code": exc.code},
             ) from None
         # The document as validated, including fields the engine does not read.
-        stored = request.model_dump(mode="json", exclude_unset=True)
         conn.execute(
             insert(intake_record).values(
                 id=intake_id,
@@ -602,6 +615,7 @@ def _accept(
                 warnings=[w.model_dump() for w in warnings],
                 submitter_credential_id=credential_id,
                 correlation_id=request.correlation_id,
+                render_fingerprint=render_fingerprint,
                 workflow_instance_id=instance_id,
             )
         )

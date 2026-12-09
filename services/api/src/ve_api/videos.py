@@ -9,12 +9,18 @@ artifact: those stay with ``GET /v1/intake/...`` and the credential that sent th
 
 from __future__ import annotations
 
-from pydantic import AwareDatetime, BaseModel
+from pydantic import AwareDatetime, BaseModel, Field
 from sqlalchemy import Connection, select
 
 from ve_api import intake_status
 from ve_orchestrator.errors import NotFoundError
-from ve_persistence.schema import video, video_alias, video_family, video_package
+from ve_persistence.schema import (
+    intake_record,
+    video,
+    video_alias,
+    video_family,
+    video_package,
+)
 
 MAX_PACKAGES = 100  # a video has a handful; the bound keeps one read cheap
 
@@ -33,6 +39,12 @@ class VideoPackage(BaseModel):
     status: intake_status.Status
     stages: intake_status.Stages
     accepted_at: AwareDatetime
+    # The hash of the render inputs stays out of this reply: any submitter reads it, and a plain
+    # hash of asset hashes would let one confirm a guess about another's assets. Only the
+    # match is shown.
+    render_fingerprint: str | None = Field(default=None, exclude=True)
+    # The latest earlier revision of this video with the same render inputs.
+    same_render_input_as: str | None = None
 
 
 def _package(
@@ -45,6 +57,12 @@ def _package(
         status=full.status,
         stages=full.stages,
         accepted_at=full.accepted_at,
+        render_fingerprint=conn.execute(
+            select(intake_record.c.render_fingerprint).where(
+                intake_record.c.package_id == package_id,
+                intake_record.c.package_revision == package_revision,
+            )
+        ).scalar_one_or_none(),
     )
 
 
@@ -60,6 +78,17 @@ class VideoStatus(BaseModel):
     finalized_at: AwareDatetime | None = None
     final_package_revision: str | None = None
     packages: list[VideoPackage]
+
+
+def same_inputs(packages: list[VideoPackage]) -> list[VideoPackage]:
+    """Name, for each revision, the latest earlier one that asks for the same render."""
+    seen: dict[str, str] = {}
+    for package in packages:
+        fingerprint = package.render_fingerprint
+        if fingerprint is not None:
+            package.same_render_input_as = seen.get(fingerprint)
+            seen[fingerprint] = package.package_revision
+    return packages
 
 
 def read(conn: Connection, video_id: str) -> VideoStatus:
@@ -99,7 +128,10 @@ def read(conn: Connection, video_id: str) -> VideoStatus:
         edition=found.edition,
         finalized_at=found.finalized_at,
         final_package_revision=found.final_package_revision,
-        packages=[
-            _package(conn, row.package_id, row.package_revision, row.video_revision) for row in rows
-        ],
+        packages=same_inputs(
+            [
+                _package(conn, row.package_id, row.package_revision, row.video_revision)
+                for row in rows
+            ]
+        ),
     )

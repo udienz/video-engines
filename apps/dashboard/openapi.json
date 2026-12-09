@@ -3702,6 +3702,17 @@
             "title": "Package Revision",
             "type": "string"
           },
+          "same_render_input_as": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Same Render Input As"
+          },
           "stages": {
             "$ref": "#/components/schemas/Stages"
           },
@@ -3769,6 +3780,28 @@
           "item": {
             "$ref": "#/components/schemas/ItemRow"
           },
+          "render_fingerprint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Render Fingerprint"
+          },
+          "same_render_input_as": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Same Render Input As"
+          },
           "video_revision": {
             "anyOf": [
               {
@@ -3783,7 +3816,9 @@
         },
         "required": [
           "video_revision",
-          "item"
+          "item",
+          "render_fingerprint",
+          "same_render_input_as"
         ],
         "title": "VideoRevision",
         "type": "object"

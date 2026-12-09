@@ -2200,6 +2200,8 @@ export interface components {
             accepted_at: string;
             /** Package Revision */
             package_revision: string;
+            /** Same Render Input As */
+            same_render_input_as?: string | null;
             stages: components["schemas"]["Stages"];
             /**
              * Status
@@ -2223,6 +2225,10 @@ export interface components {
         /** VideoRevision */
         VideoRevision: {
             item: components["schemas"]["ItemRow"];
+            /** Render Fingerprint */
+            render_fingerprint: string | null;
+            /** Same Render Input As */
+            same_render_input_as: string | null;
             /** Video Revision */
             video_revision: number | null;
         };

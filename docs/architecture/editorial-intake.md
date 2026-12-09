@@ -109,7 +109,7 @@ A refused package writes no family, video, or package row.
 | `intake.revision_conflict` | The revision was accepted with other content |
 | `intake.workflow_input_missing`, `intake.workflow_input_ambiguous`, `intake.workflow_input_invalid` | The assets cannot fill an [instance input](workflow-instance-assets.md) of the production workflow |
 
-A broken reference on an optional asset does not refuse the package: it is left out with the warning `intake.optional_asset_omitted`. A new revision of an accepted package carries the warning `intake.earlier_revision_exists`.
+A broken reference on an optional asset does not refuse the package: it is left out with the warning `intake.optional_asset_omitted`. A new revision of an accepted package carries the warning `intake.earlier_revision_exists`, and `intake.render_input_unchanged` when its render inputs are those of an earlier revision of the same package ID ([render fingerprint](#render-fingerprint)).
 
 An asset may state a `role` (an identifier such as `master`), which a workflow can select by. The `artifact_type` chosen at upload must match the declaration that reads the asset, for example `media.video`.
 
@@ -144,7 +144,7 @@ A timeout or a network error is safe to retry. Intake is idempotent by package I
 
 A package the credential did not send, and a package that does not exist, both return 404 `intake.not_found`: that is the only case where sending again is right. Poll; the engine does not call back. The owner API filters productions with `GET /v1/owner/instances?package_id=`.
 
-`GET /v1/videos/{video_id}` returns a video sent with v2: its family (`family_id`, `family_slug`, `topic_id`, `series_id`, `episode_number`), `language`, `format`, `edition`, `finalized_at` and `final_package_revision` once the video is final, and `packages`, one entry per accepted package revision in the order they were accepted, each with `package_revision`, `video_revision`, `status`, `stages`, and `accepted_at` as above. Unlike the package status, any submitter credential may read it, so a sender can see a video's publications whatever token sent its earlier revisions; for that reason it leaves out the workflow instance, reason code, message, and output artifact, which only the sending credential reads. An unknown video returns 404 `video.not_found`. At most 100 packages are listed.
+`GET /v1/videos/{video_id}` returns a video sent with v2: its family (`family_id`, `family_slug`, `topic_id`, `series_id`, `episode_number`), `language`, `format`, `edition`, `finalized_at` and `final_package_revision` once the video is final, and `packages`, one entry per accepted package revision in the order they were accepted, each with `package_revision`, `video_revision`, `status`, `stages`, and `accepted_at` as above, plus `same_render_input_as` ([render fingerprint](#render-fingerprint)). Unlike the package status, any submitter credential may read it, so a sender can see a video's publications whatever token sent its earlier revisions; for that reason it leaves out the workflow instance, reason code, message, and output artifact, which only the sending credential reads. An unknown video returns 404 `video.not_found`. At most 100 packages are listed.
 
 ## What acceptance records
 
@@ -170,3 +170,11 @@ The engine gives every request an `X-Request-ID` (or keeps the caller's) and rec
 - The engine has no rate limit on uploads or intake; a host that [opens intake](../decisions/mvp-public-intake.md) limits both in nginx.
 - The sending side is tracked in [udienz/video-editorial#4](https://github.com/udienz/video-editorial/issues/4).
 - Publishing needs the engine's own [approval gate](qc-and-approval.md).
+
+## Render fingerprint
+
+Since migration `0012` each accepted package records `intake_record.render_fingerprint` (`ve_api.render_fingerprint`): the SHA-256 of the canonical form of the workflow key, `language`, `audio_language`, and every verified asset as (role, content hash), without the thumbnail (the platform takes it after the upload). The asset ID, the title, description, tags, license, flags, taxonomy, and the revision numbers are not inputs, so a revision that only changes them has the same fingerprint as the one before. A package accepted before the column exists has none and is never matched.
+
+When a revision has the fingerprint of an earlier revision of the same package ID, the answer carries the warning `intake.render_input_unchanged` naming the latest such revision. **That is all it does for now: the revision is still accepted as its own workflow instance and rendered again.** Reusing the earlier render and QC (DM8) is not built, because `intake_record` and `workflow_instance` are one to one and the publication, approval, status, and inventory reads find a package's metadata through the artifact, its instance, and that instance's intake record. A revision that shares an instance would need those joins and a mapping from revision to source instance, which is a decision record of its own (owner's choice 2026-12-09: record and show first).
+
+`GET /v1/videos/{video_id}` lists `same_render_input_as` (the latest earlier revision with the same fingerprint) per package, but not the hash itself: any submitter reads that reply, and a plain hash of asset hashes would let one confirm a guess about another's assets. The hash is in the owner's inventory detail, where the dashboard shows it.

@@ -296,7 +296,10 @@ def test_a_new_revision_starts_its_own_production_and_leaves_the_earlier_one(api
     before = api.rows("SELECT * FROM workflow_instance")
     r = api.submit(revise(document, "1.1", "DEC-2"))
     assert r.status_code == 201
-    assert [w["code"] for w in r.json()["warnings"]] == ["intake.earlier_revision_exists"]
+    assert [w["code"] for w in r.json()["warnings"]] == [
+        "intake.earlier_revision_exists",
+        "intake.render_input_unchanged",
+    ]
     assert r.json()["workflow_instance_id"] != first["workflow_instance_id"]
     earlier = api.rows(
         "SELECT * FROM workflow_instance WHERE id = :i", i=first["workflow_instance_id"]
