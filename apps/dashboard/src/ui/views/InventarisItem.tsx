@@ -312,10 +312,10 @@ export function InventarisItem({ packageId, revision }: { packageId: string; rev
               <p className="muted">{item.title ?? "Belum ada judul"}</p>
               <dl className="strip">
                 <Stat label="Status editorial">
-                  <EditorialBadge status={item.editorial_status} />
+                  <EditorialBadge status={item.editorial_status} short />
                 </Stat>
                 <Stat label="Status engine">
-                  <EngineBadge engine={item.engine} />
+                  <EngineBadge engine={item.engine} short />
                 </Stat>
                 <Stat label="Sumber utama">
                   <SourceBadge source={item.first_seen_by} />
