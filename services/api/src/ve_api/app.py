@@ -10,6 +10,7 @@ from ve_api import SERVICE_NAME
 from ve_api.config import ApiSettings
 from ve_api.footage import router as footage_router
 from ve_api.inventory import router as inventory_router
+from ve_api.inventory_owner import router as inventory_owner_router
 from ve_api.managed import router as managed_router
 from ve_api.oauth import router as oauth_router
 from ve_api.operations import router as operations_router
@@ -54,6 +55,7 @@ def create_app(settings: ApiSettings, storage: StorageSettings | None = None) ->
     app.include_router(router)
     app.include_router(footage_router)
     app.include_router(inventory_router)
+    app.include_router(inventory_owner_router)
     app.include_router(operations_router)
     app.include_router(managed_router)
     app.include_router(oauth_router)

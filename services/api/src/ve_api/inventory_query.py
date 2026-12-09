@@ -21,6 +21,7 @@ from pydantic import BaseModel
 from sqlalchemy import Connection, text
 
 from ve_api.intake_status import RENDER_CLASSES, derive, derive_stages
+from ve_shared.errors import VideoEnginesError
 
 FirstSeenBy = Literal["video_editorial", "git_repository", "engine"]
 CHUNK = 200  # candidate rows examined per round while an engine-status filter is applied
@@ -199,9 +200,17 @@ def _encode(row: ItemRow) -> str:
     return base64.urlsafe_b64encode(raw.encode()).decode()
 
 
+class InvalidCursorError(VideoEnginesError):
+    code = "inventory.invalid_cursor"
+    http_status = 422
+
+
 def _decode(cursor: str) -> tuple[datetime, str, str]:
-    created, package_id, revision = json.loads(base64.urlsafe_b64decode(cursor.encode()))
-    return datetime.fromisoformat(created), package_id, revision
+    try:
+        created, package_id, revision = json.loads(base64.urlsafe_b64decode(cursor.encode()))
+        return datetime.fromisoformat(created), str(package_id), str(revision)
+    except (ValueError, TypeError):
+        raise InvalidCursorError("The paging cursor is not valid") from None
 
 
 def _like(value: str) -> str:
