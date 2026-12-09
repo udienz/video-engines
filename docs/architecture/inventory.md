@@ -1,0 +1,109 @@
+# Inventory
+
+- Status: Implemented and tested. Not validated on a host; no credential is enrolled and no producer sends yet.
+- Code: [`ve_api.inventory`](../../services/api/src/ve_api/inventory.py) (producer route), [`ve_api.inventory_register`](../../services/api/src/ve_api/inventory_register.py), [`ve_api.inventory_query`](../../services/api/src/ve_api/inventory_query.py), [`ve_api.inventory_owner`](../../services/api/src/ve_api/inventory_owner.py), [`ve_api.inventory_producers`](../../services/api/src/ve_api/inventory_producers.py)
+- Tables: [Data Model](data-model.md#inventory)
+
+The inventory lists every editorial package and what happened to it, from handoff to the published video. Video Engines only gathers and shows it. The editorial process stays with Video Editorial.
+
+```
+AI agents -> GitHub -> Video Editorial / Git Repository scanner -> POST /v1/inventory -> PostgreSQL -> dashboard
+```
+
+Exactly two producers may register: `video_editorial` and `git_repository`. AI agents have no credential and no path to the route. The inventory is read-only in the dashboard.
+
+## Who writes what
+
+One row per `(package_id, package_revision)`, compared as exact text (`1.1` and `1.10` are two items). Each field has one authority.
+
+| Producer | May write | Event kinds |
+|---|---|---|
+| `video_editorial` | `title`, editorial status | `editorial.*`; `to_status` only on `editorial.status_changed`, where it is required |
+| `git_repository` | `repository` (`url`, `path`, `branch`, `commit`) | `repository.*` |
+
+A request outside that authority is refused whole with 403 `inventory.field_not_authorized`; nothing is applied. Either producer may create the item. An item created by `git_repository` has a null editorial status, shown as "Belum dilaporkan Video Editorial". The producer is the one the token belongs to; a `source` field in the body is a 422.
+
+## `POST /v1/inventory`
+
+`Authorization: Bearer vei_...`. One transaction per request.
+
+```json
+{
+  "schema_version": 1,
+  "package_id": "PH-FRACTAL-001",
+  "package_revision": "1.10",
+  "title": "Fractal",
+  "repository": {"url": "...", "path": "...", "branch": null, "commit": "abc1234"},
+  "events": [
+    {"event_id": "ed-42", "kind": "editorial.status_changed",
+     "occurred_at": "2026-12-09T08:00:00Z", "to_status": "ready", "detail": {}}
+  ]
+}
+```
+
+Limits: up to 100 events, ids up to 200 characters, `detail` up to 8 KiB, `occurred_at` with a time zone and at most 5 minutes in the future. Violations are 422 and nothing is applied. Statuses: `draft`, `not_ready`, `ready`, `rejected`, `cancelled`.
+
+Answer: 201 when the item was created, else 200.
+
+```json
+{"result": "created", "package_id": "...", "package_revision": "...",
+ "events": [{"event_id": "ed-42", "outcome": "recorded"}]}
+```
+
+| `result` | Meaning |
+|---|---|
+| `created` | The item is new |
+| `updated` | A field changed or an event was recorded |
+| `unchanged` | Nothing changed |
+| `duplicate_event` | The request had events and all were already recorded |
+
+An event `outcome` is `recorded`, `late`, or `duplicate`. Every accepted request sets that producer's sync time and writes one `inventory.registered` audit event in the same transaction.
+
+### Replay and order
+
+- An event is identified by `(producer, event_id)`. The same ID with the same payload is `duplicate` and changes nothing. The same ID with another payload is 409 `inventory.event_conflict`, and the whole request is refused.
+- The editorial status is the status event with the greatest `(occurred_at, event_id)` (text order breaks ties), so the result does not depend on arrival order. An older event is stored with `late = true` and leaves the item as it is. A status may go back (`ready` to `draft`); history is kept.
+- Each status event stores `from_status` (the status when it arrived) and `to_status`. `inventory_event` is append-only.
+- The row is locked (`SELECT ... FOR UPDATE`) after an `INSERT ... ON CONFLICT DO NOTHING`, so parallel requests for one key end in one row.
+
+## Reads
+
+Owner session, both read only ([Owner API](owner-api.md)).
+
+- `GET /v1/owner/inventory`: filters `editorial_status`, `engine_status` (each also accepts `none`), `producer` (who first saw the item, or `engine`), `q` (literal text in ID and title), cursor `before`, `limit` 1 to 100. Newest first.
+- `GET /v1/owner/inventory/{package_id}/{revision}`: the item, its timeline, and `editorial_authority: "video_editorial"`. 404 `inventory.not_found` for an unknown key.
+
+One query model serves both. An item exists when a producer registered it, when the engine accepted it (`intake_record`), or both, joined on the key. An old package nobody registered still appears, without a backfill, and registering it later does not add a second row. The engine status is derived with `intake_status.derive`, the same function as the submitter's status.
+
+## Timeline
+
+Producer events come from `inventory_event`. Engine events are read from the operational tables on each request and never copied; their ID is `<kind>:<primary key>` and is stable.
+
+| Kind | Source |
+|---|---|
+| `intake.accepted` | `intake_record` |
+| `workflow.finished` | `workflow_instance.completed_at` |
+| `render.attempt_started`, `render.attempt_finished` | every `task_attempt` of the render and ffmpeg tasks |
+| `qc.completed` | every `qc_result` |
+| `approval.decided` | every `approval` |
+| `publication.handoff` | `publication` |
+| `publication.published`, `publication.retry_wait`, `publication.failed` | `audit_event` of the publication. A published upload with no audit event uses `publication_attempt.updated_at` and is marked `approximate` |
+
+The dashboard shows `occurred_at` and `recorded_at`, the source of each event, and marks late records ("dicatat susulan") and approximate times ("perkiraan").
+
+## Credentials
+
+```bash
+python -m ve_api.inventory_producers enroll --producer video_editorial --token-file /run/secrets/ve_inventory_token
+python -m ve_api.inventory_producers revoke --producer video_editorial
+```
+
+Same behavior as `ve_api.submitters`: the token file is mode 0400, repeating the command changes nothing while the file holds a live token, `--rotate` revokes the older tokens, and only the producer name is printed. An intake token (`ves_`) is refused here, and an inventory token (`vei_`) is refused on intake and asset upload.
+
+## Isolation
+
+Inventory code is not imported by intake, the orchestrator, QC, approval, or publishing, and a test checks it. If the inventory tables are missing or its queries fail, those flows keep running.
+
+## Not done
+
+The adapters for Video Editorial and the Git Repository scanner, enrolling credentials, and any run on a host.
