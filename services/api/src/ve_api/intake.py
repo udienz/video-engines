@@ -11,7 +11,7 @@ from __future__ import annotations
 import json
 import re
 import uuid
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
@@ -76,6 +76,18 @@ class Intake:
     store: ArtifactStore
     provider: str
     workflow_key: str | None
+    # Used instead of workflow_key for a package that carries a render bundle.
+    render_workflow_key: str | None = None
+
+
+RENDER_BUNDLE_ROLE = "render-bundle"
+
+
+def workflow_for(intake: Intake, verified: Sequence[Mapping[str, Any]]) -> str | None:
+    """The workflow a package starts: the render one when it carries a bundle and one is set."""
+    if intake.render_workflow_key and any(a.get("role") == RENDER_BUNDLE_ROLE for a in verified):
+        return intake.render_workflow_key
+    return intake.workflow_key
 
 
 def _issue(code: str, path: str, message: str) -> IntakeIssue:
@@ -510,7 +522,8 @@ def _accept(
                 "This decision already approved another package revision",
             )
             return _rejection(conn, actor, [reused], **named)
-        if intake.workflow_key is None:
+        workflow_key = workflow_for(intake, verified)
+        if workflow_key is None:
             raise UnavailableError(
                 "No production workflow is configured for intake", code="intake.not_configured"
             )
@@ -554,7 +567,7 @@ def _accept(
             .order_by(intake_record.c.created_at)
         ).all()
         stored = request.model_dump(mode="json", exclude_unset=True)
-        render_fingerprint = fingerprint(intake.workflow_key, stored["package"], verified)
+        render_fingerprint = fingerprint(workflow_key, stored["package"], verified)
         if revisions := [row.package_revision for row in earlier]:
             warnings.append(
                 _issue(
@@ -586,7 +599,7 @@ def _accept(
         try:
             instance_id = create_instance(
                 conn,
-                intake.workflow_key,
+                workflow_key,
                 actor=actor,
                 request=source,
                 assets=[

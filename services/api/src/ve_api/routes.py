@@ -389,6 +389,9 @@ async def submit_package(request: Request, who: CurrentSubmitter) -> JSONRespons
         workflow_key = app_settings.effective(
             conn, "intake.workflow_key", settings.intake_workflow_key
         )
+        render_workflow_key = app_settings.effective(
+            conn, "intake.render_workflow_key", settings.intake_render_workflow_key
+        )
     outcome = await asyncio.to_thread(
         intake.submit,
         intake.Intake(
@@ -396,6 +399,7 @@ async def submit_package(request: Request, who: CurrentSubmitter) -> JSONRespons
             store=request.app.state.store,
             provider=request.app.state.storage.provider,
             workflow_key=workflow_key,
+            render_workflow_key=render_workflow_key,
         ),
         bytes(body),
         actor=who.actor,

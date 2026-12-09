@@ -6,7 +6,7 @@ Needs: [owner access](owner-access.md) configured, the production control plane 
 
 ## 1. Publish the production workflow
 
-Intake starts one workflow for every package. Pick the definition that matches what packages carry:
+Intake starts `intake.workflow_key` for a package, and `intake.render_workflow_key` instead when the package carries an asset with the role `render-bundle` and that key is set. So one engine can take finished videos and render bundles at the same time: publish both definitions, put `production-master` in the first and `production-render` in the second. Without the second key, every package starts the first one, and a package of the other kind is refused. Pick the definition that matches what packages carry:
 
 | Definition | Package asset | Steps |
 |---|---|---|
@@ -21,7 +21,7 @@ It publishes the file as the active version of the key `production`, owned by `V
 
 ## 2. Point intake at it
 
-In the dashboard settings choose `production` as the intake workflow, or set `VE_INTAKE_WORKFLOW_KEY=production` in `.env`.
+In the dashboard settings choose `production` as the intake workflow (and the render workflow for bundles), or set `VE_INTAKE_WORKFLOW_KEY=production` (and `VE_INTAKE_RENDER_WORKFLOW_KEY`) in `.env`.
 
 ## 3. Issue the submitter token
 
