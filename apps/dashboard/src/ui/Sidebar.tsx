@@ -14,6 +14,7 @@ import { Icon, TelegramMark, YouTubeMark } from "./icons";
 const SECTIONS = [
   ["ringkasan", "Ringkasan", "home"],
   ["jobs", "Jobs", "layers"],
+  ["inventaris", "Inventaris", "inbox"],
   ["graph", "Task Graph", "graph"],
   ["workers", "Workers", "server"],
   ["artifacts", "Artifacts", "folder"],

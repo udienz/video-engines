@@ -17,6 +17,8 @@ import { Audit } from "./views/Audit";
 import { Graph } from "./views/Graph";
 import { Job } from "./views/Job";
 import { Jobs } from "./views/Jobs";
+import { Inventaris } from "./views/Inventaris";
+import { InventarisItem } from "./views/InventarisItem";
 import { Review } from "./views/Review";
 import { Ringkasan } from "./views/Ringkasan";
 import { Settings } from "./views/Settings";
@@ -35,6 +37,12 @@ function View({ route, summary }: { route: string[]; summary: Resource<Schemas["
       return first ? <Task id={first} /> : null;
     case "graph":
       return <Graph id={first} />;
+    case "inventaris":
+      return first && second ? (
+        <InventarisItem packageId={decodeURIComponent(first)} revision={decodeURIComponent(second)} />
+      ) : (
+        <Inventaris />
+      );
     case "workers":
       return <Workers />;
     case "artifacts":

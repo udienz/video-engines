@@ -223,3 +223,58 @@ const CREDENTIAL_TEXT: Record<string, string> = {
 };
 
 export const credentialText = (name: string, fallback: string) => CREDENTIAL_TEXT[name] ?? fallback;
+
+// --- Inventaris ---------------------------------------------------------------------------
+
+const EDITORIAL: Record<string, [string, Tone]> = {
+  draft: ["Draf", "plain"],
+  not_ready: ["Belum siap", "warn"],
+  ready: ["Siap", "good"],
+  rejected: ["Ditolak", "bad"],
+  cancelled: ["Dibatalkan", "plain"],
+};
+
+export const EDITORIAL_STATUSES = Object.keys(EDITORIAL);
+export const editorialLabel = (status: string) => EDITORIAL[status]?.[0] ?? status;
+export const editorialTone = (status: string): Tone => EDITORIAL[status]?.[1] ?? "plain";
+
+const ENGINE: Record<string, [string, Tone]> = {
+  accepted: ["Diterima", "plain"],
+  in_progress: ["Diproduksi", "busy"],
+  awaiting_approval: ["Menunggu persetujuan", "warn"],
+  hold: ["Ditahan", "warn"],
+  done: ["Selesai", "good"],
+  failed: ["Gagal", "bad"],
+  cancelled: ["Dibatalkan", "plain"],
+};
+
+export const ENGINE_STATUSES = Object.keys(ENGINE);
+export const engineLabel = (status: string) => ENGINE[status]?.[0] ?? status;
+export const engineTone = (status: string): Tone => ENGINE[status]?.[1] ?? "plain";
+
+const SOURCES: Record<string, string> = {
+  video_editorial: "Video Editorial",
+  git_repository: "Git Repository",
+  engine: "Engine",
+};
+
+export const SOURCE_KEYS = Object.keys(SOURCES);
+export const sourceLabel = (source: string) => SOURCES[source] ?? source;
+
+const EVENT_KINDS: Record<string, string> = {
+  "editorial.status_changed": "Status editorial berubah",
+  "repository.scanned": "Repositori dipindai",
+  "intake.accepted": "Paket diterima intake",
+  "workflow.finished": "Job selesai",
+  "render.attempt_started": "Render dimulai",
+  "render.attempt_finished": "Render berakhir",
+  "qc.completed": "QC selesai",
+  "approval.decided": "Keputusan persetujuan",
+  "publication.handoff": "Diserahkan ke publikasi",
+  "publication.published": "Terbit",
+  "publication.retry_wait": "Unggah menunggu ulang",
+  "publication.failed": "Unggah gagal",
+};
+
+/** Unknown kinds keep their code, so a producer's new kind is visible before it has a label. */
+export const eventKindLabel = (kind: string) => EVENT_KINDS[kind] ?? kind;

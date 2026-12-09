@@ -367,3 +367,12 @@ video { max-width: 100%; }
   .graph > li { flex-basis: auto; }
 }
 }
+
+/* --- inventory timeline ----------------------------------------------------------------- */
+.timeline { list-style: none; margin: 0; padding: 0; }
+.timeline-event { padding: 0.7rem 0; border-top: 1px solid var(--line); }
+.timeline-event:first-child { border-top: 0; }
+.timeline-event p { margin: 0.15rem 0; }
+.timeline-head { display: flex; flex-wrap: wrap; gap: 0.4rem 0.6rem; align-items: center; }
+.timeline-times { display: flex; flex-wrap: wrap; gap: 0.2rem 1.2rem; color: var(--muted); font-size: 0.86rem; }
+.timeline-links { display: flex; flex-wrap: wrap; gap: 0.2rem 1.2rem; }

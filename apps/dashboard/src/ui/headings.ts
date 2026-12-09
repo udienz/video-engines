@@ -4,6 +4,7 @@ export const HEADINGS: Record<string, [string, string]> = {
     "Status produksi, workers, QC, dan approval dalam satu tampilan.",
   ],
   jobs: ["Jobs", "Semua job produksi dan fasenya."],
+  inventaris: ["Inventaris", "Semua paket editorial, statusnya, dan riwayat kejadiannya."],
   tasks: ["Task", "Percobaan, input, output, dan tindakan satu task."],
   graph: ["Task Graph", "Urutan dan ketergantungan task per job."],
   workers: ["Workers", "Status worker, heartbeat, dan kapabilitas."],
