@@ -57,19 +57,32 @@ class Roots:
 # --- CPU, memory, devices ---------------------------------------------------------------------
 
 
+def cpu_quota(roots: Roots = Roots()) -> float | None:
+    """The cgroup CPU limit in cores, or None when there is no limit."""
+    try:  # cgroup v2: "max 100000" or "<quota> <period>"
+        quota, period = (roots.cgroup / "cpu.max").read_text().split()
+        return None if quota == "max" else int(quota) / int(period)
+    except (OSError, ValueError):
+        return None
+
+
+def cpu_usage_seconds(roots: Roots = Roots()) -> float | None:
+    """CPU time this cgroup has used since it started."""
+    try:
+        lines = (roots.cgroup / "cpu.stat").read_text().splitlines()
+        return next(int(x.split()[1]) / 1e6 for x in lines if x.startswith("usage_usec "))
+    except (OSError, ValueError, IndexError, StopIteration):
+        return None
+
+
 def cpu_cores(roots: Roots = Roots()) -> float:
     """CPUs this process may use: the affinity mask, capped by a cgroup quota."""
     try:
         cores = float(len(os.sched_getaffinity(0)))
     except (AttributeError, OSError):
         cores = float(os.cpu_count() or 1)
-    try:  # cgroup v2: "max 100000" or "<quota> <period>"
-        quota, period = (roots.cgroup / "cpu.max").read_text().split()
-        if quota != "max":
-            cores = min(cores, int(quota) / int(period))
-    except (OSError, ValueError):
-        pass
-    return cores
+    quota = cpu_quota(roots)
+    return cores if quota is None else min(cores, quota)
 
 
 def _read_int(path: Path) -> int | None:
@@ -251,6 +264,7 @@ class Profiler:
         self.media = media
         self._reports: list[dict[str, Any]] = []
         self._probed_at: float | None = None
+        self._cpu_sample = (clock(), cpu_usage_seconds(roots))
 
     def capabilities(self) -> list[dict[str, Any]]:
         """Probe results, cached until the next scheduled probe. Empty for a non-media worker."""
@@ -272,14 +286,23 @@ class Profiler:
             "render_nodes": [str(n) for n in render_nodes(self.roots)],
         }
 
+    def _cpu_busy(self) -> float:
+        """Cores in use: the container's own since the last call when it has a CPU limit,
+        else the one-minute load of the host it shares."""
+        (then, before), now, used = self._cpu_sample, self.clock(), cpu_usage_seconds(self.roots)
+        self._cpu_sample = (now, used)
+        limited = cpu_quota(self.roots) is not None
+        if limited and before is not None and used is not None and now > then:
+            return (used - before) / (now - then)
+        try:
+            return os.getloadavg()[0]
+        except OSError:
+            return 0.0
+
     def telemetry(self) -> dict[str, Any]:
         """The keys the scheduler reads (execution/scheduling.py)."""
         total, available = memory_mb(self.roots)
         cores = cpu_cores(self.roots)
-        try:
-            load = os.getloadavg()[0]
-        except OSError:
-            load = 0.0
         scratch = storage_status(self.scratch_dir)
         return {
             # Admission of tasks with inputs or outputs needs the shared store and local scratch.
@@ -287,7 +310,7 @@ class Profiler:
             and scratch["ready"],
             "scratch_mb_free": scratch["free_mb"],
             "cpu_cores_total": cores,
-            "cpu_cores_free": max(0.0, round(cores - load, 2)),
+            "cpu_cores_free": max(0.0, round(cores - self._cpu_busy(), 2)),
             "memory_mb_total": total,
             "memory_mb_free": available,
             "devices_free": [str(n) for n in render_nodes(self.roots)],
