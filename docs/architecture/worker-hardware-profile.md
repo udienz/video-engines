@@ -10,7 +10,7 @@ Nobody fills in an inventory. A worker measures its own machine and proves what 
 
 | Measure | How | Reported as |
 |---|---|---|
-| CPU | The affinity mask, capped by a cgroup CPU quota | `cpu_cores_total`, `cpu_cores_free` (cores minus the one-minute load) |
+| CPU | The affinity mask, capped by a cgroup CPU quota | `cpu_cores_total`, `cpu_cores_free` (cores minus the container's own use since the last heartbeat when it has a CPU quota, else minus the one-minute load of the host) |
 | Memory | `/proc/meminfo`, replaced by the cgroup limit and usage when the container has one | `memory_mb_total`, `memory_mb_free` |
 | Devices | Render nodes under `/dev/dri` | `devices_free`, and `render_nodes` in the runtime attributes |
 | Storage | The store's markers and a write in its staging area; a write and free space in local scratch | `storage_ready`, `scratch_mb_free` |

@@ -214,6 +214,21 @@ def test_telemetry_has_the_keys_the_scheduler_reads(tmp_path: Path) -> None:
     assert telemetry["devices_free"] == [str(tmp_path / "m" / "dri" / "renderD128")]
 
 
+def test_a_cpu_limited_worker_counts_its_own_use_not_the_host_load(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(profile.os, "getloadavg", lambda: (64.0, 64.0, 64.0))
+    roots = machine(tmp_path / "m", cpu_max="100000 100000")
+    stat = roots.cgroup / "cpu.stat"
+    stat.write_text("usage_usec 5000000\n")
+    now = [100.0]
+    profiler = Profiler(tmp_path, roots=roots, clock=lambda: now[0], media=False)
+    now[0], _ = 110.0, stat.write_text("usage_usec 7500000\n")  # 2.5 s of CPU in 10 s
+    assert profiler.telemetry()["cpu_cores_free"] == 0.75
+    now[0] = 120.0  # idle since the last heartbeat
+    assert profiler.telemetry()["cpu_cores_free"] == 1.0
+
+
 def test_a_missing_store_marker_makes_storage_not_ready(tmp_path: Path) -> None:
     """A share that is not mounted leaves a writable directory without the markers."""
     (tmp_path / "staging").mkdir()
