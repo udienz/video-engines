@@ -222,3 +222,36 @@ def test_a_huge_image_and_bad_task_names_are_refused(flow: Flow) -> None:
             "media_type": "image/png",
         }
         assert flow.complete(claim, [entry]).status_code == 422, name
+
+
+def test_an_option_from_a_task_is_judged_by_its_bytes_not_its_label(flow: Flow) -> None:
+    start(flow)
+    owner_post(flow, f"/videos/{VIDEO}/scenes/S1/regenerate")
+    claim = flow.claim("scene_visual")
+    good, fake = png("green"), b"this is plain text, not a picture"
+    entries = []
+    for name, data in (("good.png", good), ("fake.png", fake)):
+        path = f"videos/{VIDEO}/assets/candidates/S1/{name}"
+        flow.upload(claim, path, data)
+        # the runner client sends no media type of its own
+        entries.append(
+            {
+                "path": path,
+                "sha256": hashlib.sha256(data).hexdigest(),
+                "media_type": "application/octet-stream",
+            }
+        )
+    assert flow.complete(claim, entries).status_code == 200
+    (scene,) = scenes(flow)
+    by_name = {a["path"].rsplit("/", 1)[1]: a for a in scene["candidates"]}
+    shown = flow.api.get(f"{PREFIX}/assets/{by_name['good.png']['id']}/content")
+    assert shown.headers["content-type"] == "image/png"
+    bad = owner_post(
+        flow, f"/videos/{VIDEO}/scenes/S1/choose", {"asset_id": by_name["fake.png"]["id"]}
+    )
+    assert bad.status_code == 422 and bad.json()["error"]["code"] == "studio.upload_invalid"
+    ok = owner_post(
+        flow, f"/videos/{VIDEO}/scenes/S1/choose", {"asset_id": by_name["good.png"]["id"]}
+    )
+    assert ok.status_code == 200, ok.text
+    assert scenes(flow)[0]["current"][0]["path"].endswith(".png")

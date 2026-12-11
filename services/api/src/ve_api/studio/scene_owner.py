@@ -45,12 +45,6 @@ MAGIC = (
 )
 SAFE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}")
 SCENE_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
-EXTENSIONS = {
-    "image/png": ".png",
-    "image/jpeg": ".jpg",
-    "image/webp": ".webp",
-    "image/svg+xml": ".svg",
-}
 Image.MAX_IMAGE_PIXELS = MAX_PIXELS
 SHOWN_TYPES = {"image/png", "image/jpeg", "image/webp", "image/svg+xml"}
 
@@ -198,9 +192,13 @@ def asset_content(request: Request, asset_id: UUID, _: CurrentOwner) -> Response
         ).one_or_none()
     if row is None:
         raise NotFoundError("No such asset", code="studio.asset_not_found")
-    kind = row.media_type if row.media_type in SHOWN_TYPES else "application/octet-stream"
+    readable = request.app.state.store.readable_path(row.object_key)
+    sniffed = sniff(readable)
+    kind = sniffed[0] if sniffed else row.media_type
+    if kind not in SHOWN_TYPES:
+        kind = "application/octet-stream"
     return FileResponse(
-        request.app.state.store.readable_path(row.object_key),
+        readable,
         media_type=kind,
         headers={
             "X-Content-Type-Options": "nosniff",
@@ -210,6 +208,36 @@ def asset_content(request: Request, asset_id: UUID, _: CurrentOwner) -> Response
             "Content-Disposition": "inline",
         },
     )
+
+
+FORMATS = {
+    "PNG": ("image/png", ".png"),
+    "JPEG": ("image/jpeg", ".jpg"),
+    "WEBP": ("image/webp", ".webp"),
+}
+
+
+def sniff(path: Any) -> tuple[str, str] | None:
+    """The media type and extension of a stored picture, from its bytes; None if it is not one."""
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", Image.DecompressionBombWarning)
+            with Image.open(path, formats=list(FORMATS)) as image:
+                width, height = image.size
+                if width * height > MAX_PIXELS or min(width, height) < MIN_SIDE:
+                    return None
+                image.verify()
+                return FORMATS[image.format or ""]
+    except (
+        UnidentifiedImageError,
+        Image.DecompressionBombError,
+        Image.DecompressionBombWarning,
+        OSError,
+        ValueError,
+        EOFError,
+        KeyError,
+    ):
+        return None
 
 
 def reencode(data: bytes) -> bytes:
@@ -387,7 +415,7 @@ def choose(
         option = conn.execute(
             text(
                 "SELECT a.id, a.artifact_id, a.path, a.candidate_of, a.provenance, x.sha256, "
-                "x.size_bytes, x.media_type FROM studio_asset a "
+                "x.size_bytes, x.object_key FROM studio_asset a "
                 "JOIN artifact x ON x.id = a.artifact_id "
                 "WHERE a.id = :a AND a.scope_type = 'video' AND a.scope_id = :v AND a.scene_id = "
                 ":s "
@@ -410,9 +438,14 @@ def choose(
             raise _refuse("The picture is locked; unlock it first", "studio.asset_locked")
         folder = f"videos/{video_id}/assets/"
         old_file = old.path.removeprefix(folder)
-        suffix = EXTENSIONS.get(option.media_type or "")
+        sniffed = sniff(request.app.state.store.readable_path(option.object_key))
+        if sniffed is None:
+            raise UnprocessableError(
+                "This option is not a usable PNG, JPEG, or WebP image", code="studio.upload_invalid"
+            )
+        suffix = sniffed[1]
         new_file = f"{PurePosixPath(old_file).stem}-{option.sha256[:8]}{suffix}"
-        if suffix is None or not SAFE_NAME.fullmatch(new_file) or not SAFE_NAME.fullmatch(old_file):
+        if not SAFE_NAME.fullmatch(new_file) or not SAFE_NAME.fullmatch(old_file):
             raise _refuse("This picture cannot take a new file name", "studio.asset_name_invalid")
         manifest = conn.execute(
             text(
