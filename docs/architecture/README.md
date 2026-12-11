@@ -25,7 +25,7 @@ Control Plane/Execution Plane, service boundaries, worker communication, artifac
 - [Narration Lifecycle](narration-lifecycle.md): narration is spoken once by a `media.tts` task (F5), stored as the `audio.narration` artifact, and reused by retries and by revisions that change only the pictures; Piper only by name.
 - [HTTPS Ingress](ingress.md): Caddy with its internal CA in front of the API and the Gateway, the root certificate, and the remote path.
 - [Editorial Integration Boundary](editorial-integration-boundary.md): responsibility split with Video Editorial (accepted; the handoff policy stays a proposal in `video-editorial`).
-- [Studio](studio.md): the editorial catalog and queue for Videos with `owner = studio`; requests, presets, and credentials (S1; the runner, gates, and UI follow in later shots).
+- [Studio](studio.md): the editorial catalog and queue for Videos with `owner = studio`; requests, presets, credentials, the editorial queue, and the runner protocol (S1, S2; the Claude runner, gates, and UI follow in later shots).
 - [Footage Service Contract](footage-service-contract.md): request and result documents of the footage service (contract only; the service is built in #184).
 
 ## Key architecture decisions

@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:video-engines:contract:studio-complete:1",
+  "title": "Studio complete, schema version 1",
+  "description": "What a runner sends to finish an attempt: the changed files (documents carry a body, assets were uploaded before) and the usage of the session.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["generation", "files"],
+  "properties": {
+    "generation": {"type": "integer", "minimum": 1},
+    "files": {
+      "type": "array",
+      "maxItems": 2000,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["path", "sha256", "media_type"],
+        "properties": {
+          "path": {"type": "string", "minLength": 1, "maxLength": 300},
+          "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+          "media_type": {"type": "string", "minLength": 1, "maxLength": 128},
+          "body": {"type": "string"}
+        }
+      }
+    },
+    "usage": {"type": "object"},
+    "reports": {"type": "object"}
+  }
+}

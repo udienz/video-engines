@@ -16,14 +16,13 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from ve_api import intake, intake_status, videos
+from ve_api.asset_store import store_asset
 from ve_api.auth import CurrentSubmitter
 from ve_api.config import ApiSettings
 from ve_api.owner_auth import CurrentOwner
 from ve_api.owner_auth import callback as owner_callback
 from ve_api.owner_auth import login as owner_login
-from ve_artifacts import ArtifactStore, StorageError, TooLargeError
-from ve_orchestrator import app_settings, artifacts
-from ve_orchestrator.artifacts import StorageSettings
+from ve_orchestrator import app_settings
 from ve_orchestrator.definitions import authoring
 from ve_orchestrator.errors import ConflictError, UnprocessableError
 from ve_orchestrator.instances import create_instance
@@ -312,56 +311,13 @@ async def register_asset(
     content_type: Annotated[str | None, Header(max_length=128)] = None,
 ) -> dict[str, Any]:
     """Upload one asset as the raw request body. Repeating it returns the same artifact."""
-    engine = request.app.state.engine
-    store: ArtifactStore = request.app.state.store
-    settings: StorageSettings = request.app.state.storage
-
-    def existing() -> artifacts.Asset | None:
-        with engine.connect() as conn:
-            return artifacts.find_asset(conn, settings.provider, sha256, artifact_type)
-
-    asset = await asyncio.to_thread(existing)
-    if asset is not None:
-        digest = hashlib.sha256()
-        received = 0
-        async for chunk in request.stream():
-            received += len(chunk)
-            if received > settings.max_artifact_bytes:
-                raise artifacts.api_error(
-                    TooLargeError(f"the object is larger than {settings.max_artifact_bytes} bytes")
-                )
-            digest.update(chunk)
-        if digest.hexdigest() != sha256:
-            raise UnprocessableError(
-                "The uploaded bytes have another SHA-256",
-                code="artifact.integrity_mismatch",
-            )
-    else:
-        try:
-            upload = await asyncio.to_thread(store.upload, settings.max_artifact_bytes)
-            try:
-                async for chunk in request.stream():
-                    await asyncio.to_thread(upload.write, chunk)
-                measured = await asyncio.to_thread(upload.seal)
-                if measured.sha256 != sha256:
-                    raise UnprocessableError(
-                        "The uploaded bytes have another SHA-256",
-                        code="artifact.integrity_mismatch",
-                    )
-                asset = await asyncio.to_thread(
-                    artifacts.register_asset,
-                    engine,
-                    settings,
-                    upload,
-                    measured,
-                    artifact_type=artifact_type,
-                    media_type=content_type,
-                    actor=who.actor,
-                )
-            finally:
-                upload.abort()  # a no-op once registered
-        except StorageError as exc:
-            raise artifacts.api_error(exc) from None
+    asset = await store_asset(
+        request,
+        sha256=sha256,
+        artifact_type=artifact_type,
+        content_type=content_type,
+        actor=who.actor,
+    )
     response.status_code = 201 if asset.created else 200
     return {
         "artifact_id": str(asset.artifact_id),

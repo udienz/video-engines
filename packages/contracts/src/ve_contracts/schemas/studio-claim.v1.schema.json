@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:video-engines:contract:studio-claim:1",
+  "title": "Studio claim, schema version 1",
+  "description": "What Studio answers a runner that claimed an editorial task: the attempt to report to and the files to place in the workdir.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["attempt_id", "task_id", "kind", "generation", "lease_expires_at", "timeout_seconds", "input", "materialize"],
+  "properties": {
+    "attempt_id": {"type": "string", "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},
+    "task_id": {"type": "string", "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},
+    "kind": {"enum": ["discover", "develop", "revise", "package", "translate", "scene_visual"]},
+    "generation": {"type": "integer", "minimum": 1},
+    "lease_expires_at": {"type": "string", "minLength": 1},
+    "timeout_seconds": {"type": "integer", "minimum": 1},
+    "video_id": {"type": "string", "minLength": 1},
+    "input": {"type": "object"},
+    "materialize": {
+      "type": "array",
+      "maxItems": 2000,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["path", "sha256", "size", "kind"],
+        "properties": {
+          "path": {"type": "string", "minLength": 1, "maxLength": 300},
+          "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+          "size": {"type": "integer", "minimum": 0},
+          "kind": {"type": "string", "minLength": 1, "maxLength": 64}
+        }
+      }
+    }
+  }
+}

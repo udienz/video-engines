@@ -1,0 +1,191 @@
+"""The runner protocol: claim a task, keep the lease, fetch files, upload assets, finish.
+
+Only a token with scope ``runner`` may call these routes. Every call after the claim names the
+attempt and its generation; a stale one is 409 ``attempt.stale`` (see ``queue``).
+"""
+
+from __future__ import annotations
+
+import asyncio
+import re
+import time
+from datetime import datetime
+from typing import Annotated, Any, Literal
+from uuid import UUID
+
+from fastapi import APIRouter, Header, Query, Request, Response
+from fastapi.responses import FileResponse
+from pydantic import BaseModel, ConfigDict, Field
+
+from ve_api.asset_store import store_asset
+from ve_api.studio import ingest, materialize, queue
+from ve_api.studio.credentials import CurrentStudioRunner
+from ve_contracts.models import StudioCompleteV1
+from ve_orchestrator.artifacts import StorageSettings
+from ve_orchestrator.errors import NotFoundError
+from ve_orchestrator.execution.transitions import utcnow
+from ve_persistence import audit
+
+router = APIRouter(prefix="/v1/studio/runner", tags=["studio-runner"])
+
+Kind = Literal["discover", "develop", "revise", "package", "translate", "scene_visual"]
+ALL_KINDS = ["discover", "develop", "revise", "package", "translate", "scene_visual"]
+MAX_WAIT_SECONDS = 30
+POLL_SECONDS = 1.0
+
+
+class HeartbeatBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    generation: Annotated[int, Field(ge=1)]
+
+
+class HeartbeatView(BaseModel):
+    lease_expires_at: datetime
+    cancel_requested: bool
+
+
+class FailBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    generation: Annotated[int, Field(ge=1)]
+    failure_class: Literal["retryable", "input", "fatal"]
+    reason_code: Annotated[str, Field(min_length=1, max_length=100, pattern=r"^[a-z0-9._:-]+$")]
+    detail: Annotated[str, Field(max_length=2000)] | None = None
+
+
+def _claim_view(conn: Any, claimed: queue.Claim) -> dict[str, Any]:
+    files = materialize.build_manifest(conn, claimed.task_id)
+    view: dict[str, Any] = {
+        "attempt_id": str(claimed.attempt_id),
+        "task_id": str(claimed.task_id),
+        "kind": claimed.kind,
+        "generation": claimed.generation,
+        "lease_expires_at": claimed.lease_expires_at.isoformat(),
+        "timeout_seconds": claimed.timeout_seconds,
+        "input": claimed.input,
+        "materialize": [
+            {"path": f.path, "sha256": f.sha256, "size": f.size, "kind": f.kind} for f in files
+        ],
+    }
+    if claimed.video_id:
+        view["video_id"] = claimed.video_id
+    return view
+
+
+@router.post("/claim", response_model=None)
+def claim(
+    request: Request,
+    caller: CurrentStudioRunner,
+    kinds: Annotated[list[Kind] | None, Query()] = None,
+    wait: Annotated[int, Query(ge=0, le=MAX_WAIT_SECONDS)] = 0,
+) -> Response | dict[str, Any]:
+    """Claim the next task. Long-polls for up to ``wait`` seconds; 204 when there is none."""
+    chosen: list[str] = list(kinds) if kinds else list(ALL_KINDS)
+    deadline = time.monotonic() + wait
+    while True:
+        with request.app.state.engine.begin() as conn:
+            claimed = queue.claim(conn, caller.name, chosen, utcnow())
+            if claimed is not None:
+                return _claim_view(conn, claimed)
+        if time.monotonic() >= deadline:
+            return Response(status_code=204)
+        time.sleep(POLL_SECONDS)
+
+
+@router.post("/attempts/{attempt_id}/heartbeat")
+def heartbeat(
+    request: Request, attempt_id: UUID, body: HeartbeatBody, caller: CurrentStudioRunner
+) -> HeartbeatView:
+    with request.app.state.engine.begin() as conn:
+        lease, cancelled = queue.heartbeat(conn, attempt_id, body.generation, utcnow())
+    return HeartbeatView(lease_expires_at=lease, cancel_requested=cancelled)
+
+
+@router.get("/attempts/{attempt_id}/files/{sha256}", response_model=None)
+def get_file(
+    request: Request,
+    attempt_id: UUID,
+    sha256: Annotated[str, Query(pattern=r"^[0-9a-f]{64}$")] | str,
+    generation: Annotated[int, Query(ge=1)],
+    caller: CurrentStudioRunner,
+) -> Response:
+    """The bytes of one file of the claim's ``materialize`` list."""
+    if not re.fullmatch(r"[0-9a-f]{64}", sha256):
+        raise NotFoundError("No such file", code="studio.file_not_found")
+    with request.app.state.engine.begin() as conn:
+        attempt = queue.current_attempt(conn, attempt_id, generation)
+        files = materialize.build_manifest(conn, attempt.task_id)
+    match = next((f for f in files if f.sha256 == sha256), None)
+    if match is None:
+        raise NotFoundError("No such file in this claim", code="studio.file_not_found")
+    if match.body is not None:
+        return Response(match.body, media_type="application/octet-stream")
+    if match.object_key is None:
+        raise NotFoundError("No such file in this claim", code="studio.file_not_found")
+    return FileResponse(request.app.state.store.readable_path(match.object_key))
+
+
+@router.put("/attempts/{attempt_id}/assets/{sha256}")
+async def put_asset(
+    request: Request,
+    response: Response,
+    attempt_id: UUID,
+    sha256: Annotated[str, Query(pattern=r"^[0-9a-f]{64}$")] | str,
+    caller: CurrentStudioRunner,
+    x_ve_generation: Annotated[int, Header(ge=1)],
+    x_ve_path: Annotated[str, Header()],
+    content_type: Annotated[str | None, Header(max_length=128)] = None,
+) -> dict[str, Any]:
+    """Upload one asset before ``complete``. The path must be an asset path of the allowlist."""
+    placed = ingest.place(x_ve_path)
+    if not placed.is_asset:
+        raise ingest.bad_path(x_ve_path, "is not an asset path")
+
+    def check() -> None:
+        with request.app.state.engine.connect() as conn:
+            queue.current_attempt(conn, attempt_id, x_ve_generation)
+
+    await asyncio.to_thread(check)
+    asset = await store_asset(
+        request,
+        sha256=sha256,
+        artifact_type=ingest.ASSET_ARTIFACT_TYPE,
+        content_type=content_type,
+        actor=caller.actor,
+    )
+    response.status_code = 201 if asset.created else 200
+    return {"sha256": asset.sha256, "size_bytes": asset.size_bytes}
+
+
+@router.post("/attempts/{attempt_id}/complete")
+def complete(
+    request: Request, attempt_id: UUID, body: StudioCompleteV1, caller: CurrentStudioRunner
+) -> dict[str, Any]:
+    settings: StorageSettings = request.app.state.storage
+    with request.app.state.engine.begin() as conn:
+        attempt = queue.current_attempt(conn, attempt_id, body.generation)
+        counts = ingest.ingest_files(
+            conn,
+            settings,
+            list(body.files),
+            attempt_id=attempt_id,
+            actor=audit.Actor("system", f"studio-runner:{caller.name}"),
+        )
+        queue.complete(conn, attempt, usage=body.usage or {}, now=utcnow())
+    return {"task_id": str(attempt.task_id), "status": "succeeded", **counts}
+
+
+@router.post("/attempts/{attempt_id}/fail")
+def fail(
+    request: Request, attempt_id: UUID, body: FailBody, caller: CurrentStudioRunner
+) -> dict[str, Any]:
+    with request.app.state.engine.begin() as conn:
+        attempt = queue.current_attempt(conn, attempt_id, body.generation)
+        status = queue.fail(
+            conn,
+            attempt,
+            failure_class=body.failure_class,
+            reason_code=body.reason_code,
+            detail=body.detail,
+            now=utcnow(),
+        )
+    return {"task_id": str(attempt.task_id), "status": status}
