@@ -165,6 +165,7 @@ def complete(
     plan: workflow.SendPlan | None = None
     with request.app.state.engine.begin() as conn:
         attempt = queue.current_attempt(conn, attempt_id, body.generation)
+        queue.refuse_cancelled(attempt)
         if attempt.kind != "package" and any("/package/" in f.path for f in body.files):
             raise ingest.bad_path("package/", "only a package task writes package files")
         counts = ingest.ingest_files(
@@ -178,6 +179,8 @@ def complete(
         now = utcnow()
         if attempt.kind == "develop":
             workflow.after_develop(conn, attempt, now)
+        elif attempt.kind == "revise":
+            workflow.after_revise(conn, attempt, now)
         elif attempt.kind == "package":
             plan = workflow.after_package(conn, attempt, body.reports or {}, now)
         queue.complete(conn, attempt, usage=body.usage or {}, now=now)
@@ -199,6 +202,7 @@ def fail(
 ) -> dict[str, Any]:
     with request.app.state.engine.begin() as conn:
         attempt = queue.current_attempt(conn, attempt_id, body.generation)
+        queue.refuse_cancelled(attempt)
         status = queue.fail(
             conn,
             attempt,

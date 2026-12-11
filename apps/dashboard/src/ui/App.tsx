@@ -23,6 +23,9 @@ import { InventarisVideo, InventarisVideos } from "./views/InventarisVideo";
 import { Review } from "./views/Review";
 import { Ringkasan } from "./views/Ringkasan";
 import { Settings } from "./views/Settings";
+import { StudioCreate } from "./views/StudioCreate";
+import { StudioList } from "./views/StudioList";
+import { StudioVideo } from "./views/StudioVideo";
 import { Task } from "./views/Task";
 import { Workers } from "./views/Workers";
 
@@ -47,6 +50,9 @@ function View({ route, summary }: { route: string[]; summary: Resource<Schemas["
       ) : (
         <Inventaris />
       );
+    case "studio":
+      if (first === "baru") return <StudioCreate />;
+      return first ? <StudioVideo videoId={decodeURIComponent(first)} /> : <StudioList />;
     case "workers":
       return <Workers />;
     case "artifacts":

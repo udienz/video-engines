@@ -6,7 +6,8 @@ Both create requests through the same function; an agent is forced to mode autom
 from __future__ import annotations
 
 import re
-from typing import Annotated
+from datetime import datetime
+from typing import Annotated, Any
 from uuid import UUID
 
 from fastapi import APIRouter, Header, Request, Response
@@ -126,15 +127,84 @@ def agent_read_request(
         return _view(studio_requests.read_request(conn, request_id, caller.actor))
 
 
+class GateRow(BaseModel):
+    gate: str
+    video_revision: int
+    status: str
+    decided_by: str | None
+    reason: str | None
+
+
+class TaskRow(BaseModel):
+    task_id: UUID
+    kind: str
+    status: str
+    attempts: int
+    max_attempts: int
+    hold_reason: str | None
+    created_at: datetime
+    updated_at: datetime
+
+
+class DocumentRow(BaseModel):
+    path: str
+    kind: str
+    version: int
+
+
+class AssetRow(BaseModel):
+    path: str
+    role: str
+    locked: bool
+    created_at: datetime
+
+
+class InputRow(BaseModel):
+    request_id: UUID
+    input_type: str
+    input_text: str
+    created_at: datetime
+
+
+class StudioVideoDetail(BaseModel):
+    video_id: str
+    title: str
+    family_slug: str
+    topic_id: str
+    preset_key: str
+    language: str
+    mode: str
+    editorial_status: str
+    video_revision: int
+    next_package_seq: int
+    input: InputRow | None
+    gates: list[GateRow]
+    tasks: list[TaskRow]
+    documents: list[DocumentRow]
+    assets: list[AssetRow]
+    production: dict[str, Any] | None
+
+
 @owner_router.get("/videos/{video_id}")
-def owner_read_video(request: Request, video_id: str, who: CurrentOwner) -> dict[str, object]:
+def owner_read_video(request: Request, video_id: str, who: CurrentOwner) -> StudioVideoDetail:
     """The Video's Studio state with its gates, tasks, latest documents, and production status."""
     with request.app.state.engine.connect() as conn:
         video = conn.execute(
-            text("SELECT * FROM studio_video WHERE video_id = :v"), {"v": video_id}
+            text(
+                "SELECT v.*, f.title, f.family_slug, f.topic_id FROM studio_video v "
+                "JOIN studio_family f USING (family_id) WHERE v.video_id = :v"
+            ),
+            {"v": video_id},
         ).one_or_none()
         if video is None:
             raise NotFoundError("No such Studio video", code="studio.video_not_found")
+        first = conn.execute(
+            text(
+                "SELECT request_id, input_type, input_text, created_at FROM studio_request "
+                "WHERE video_id = :v ORDER BY created_at LIMIT 1"
+            ),
+            {"v": video_id},
+        ).one_or_none()
         gates = conn.execute(
             text(
                 "SELECT gate, video_revision, status, decided_by, reason FROM studio_gate "
@@ -144,8 +214,8 @@ def owner_read_video(request: Request, video_id: str, who: CurrentOwner) -> dict
         ).all()
         tasks = conn.execute(
             text(
-                "SELECT task_id, kind, status, attempts, hold_reason FROM studio_task "
-                "WHERE video_id = :v ORDER BY created_at"
+                "SELECT task_id, kind, status, attempts, max_attempts, hold_reason, created_at, "
+                "updated_at FROM studio_task WHERE video_id = :v ORDER BY created_at"
             ),
             {"v": video_id},
         ).all()
@@ -156,18 +226,34 @@ def owner_read_video(request: Request, video_id: str, who: CurrentOwner) -> dict
             ),
             {"v": video_id},
         ).all()
+        assets = conn.execute(
+            text(
+                "SELECT path, role, locked, created_at FROM studio_asset "
+                "WHERE scope_type = 'video' AND scope_id = :v AND superseded_by IS NULL "
+                "ORDER BY path"
+            ),
+            {"v": video_id},
+        ).all()
+        production: dict[str, Any] | None
         try:
-            production: object = videos.read(conn, video_id).model_dump(mode="json")
+            production = videos.read(conn, video_id).model_dump(mode="json")
         except NotFoundError:
             production = None
-    return {
-        "video_id": video_id,
-        "editorial_status": video.editorial_status,
-        "mode": video.mode,
-        "video_revision": video.video_revision,
-        "next_package_seq": video.next_package_seq,
-        "gates": [dict(g._mapping) for g in gates],
-        "tasks": [{**dict(t._mapping), "task_id": str(t.task_id)} for t in tasks],
-        "documents": [dict(d._mapping) for d in documents],
-        "production": production,
-    }
+    return StudioVideoDetail(
+        video_id=video_id,
+        title=video.title,
+        family_slug=video.family_slug,
+        topic_id=video.topic_id,
+        preset_key=video.preset_key,
+        language=video.language,
+        mode=video.mode,
+        editorial_status=video.editorial_status,
+        video_revision=video.video_revision,
+        next_package_seq=video.next_package_seq,
+        input=InputRow(**first._mapping) if first else None,
+        gates=[GateRow(**g._mapping) for g in gates],
+        tasks=[TaskRow(**t._mapping) for t in tasks],
+        documents=[DocumentRow(**d._mapping) for d in documents],
+        assets=[AssetRow(**a._mapping) for a in assets],
+        production=production,
+    )

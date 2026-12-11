@@ -167,6 +167,13 @@ def send(
             text("SELECT video_revision FROM studio_video WHERE video_id = :v"),
             {"v": plan.video_id},
         ).scalar_one()
+    with engine.connect() as conn:
+        standing = conn.execute(
+            text("SELECT editorial_status FROM studio_video WHERE video_id = :v"),
+            {"v": plan.video_id},
+        ).scalar_one()
+    if standing != "approved":  # closed by the owner (or already sent) since the gate passed
+        return str(standing)
     if credential is None:
         return _hold(engine, plan, revision_number, "studio.credential_missing", {})
     outcome = intake.submit(

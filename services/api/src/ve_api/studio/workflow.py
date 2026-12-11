@@ -308,12 +308,20 @@ def after_package(
     """The pre-handoff gate. A plan to send when the gate passes by itself, otherwise None."""
     video_id = attempt.video_id
     video = conn.execute(
-        text("SELECT video_revision, mode FROM studio_video WHERE video_id = :v"), {"v": video_id}
+        text(
+            "SELECT video_revision, mode, editorial_status FROM studio_video "
+            "WHERE video_id = :v FOR UPDATE"
+        ),
+        {"v": video_id},
     ).one()
+    if video.editorial_status != "approved":
+        raise ConflictError(
+            "The Video is no longer waiting for its package", code="studio.video_closed"
+        )
     gates: dict[str, Any] = reports["gates"] if isinstance(reports.get("gates"), dict) else {}
     package = reports.get("package") if isinstance(reports.get("package"), dict) else None
     decision = reports.get("decision") if isinstance(reports.get("decision"), dict) else None
-    report = {"editorial": gates, "server": {}}
+    report: dict[str, Any] = {"editorial": gates, "server": {}}
     problems = server_checks(conn, str(video_id))
     report["server"] = {"problems": problems}
     if package is None or decision is None:
@@ -326,6 +334,7 @@ def after_package(
         hold(conn, str(video_id), video.video_revision, "gate.pre_handoff_failed", now, report)
         return None
     if video.mode == "manual":
+        report["package"], report["decision"] = package, decision  # the owner's approval sends them
         conn.execute(
             text(
                 "INSERT INTO studio_gate (video_id, video_revision, gate, status, report) "
@@ -384,3 +393,43 @@ def server_checks(conn: Connection, video_id: str) -> list[str]:
     except (KeyError, UnprocessableError):
         problems.append("narration differs from the deliverable")
     return problems
+
+
+def latest_video_documents(conn: Connection, video_id: str) -> dict[str, str]:
+    return {
+        r.kind: r.body
+        for r in conn.execute(
+            text(
+                "SELECT DISTINCT ON (path) kind, body FROM studio_document WHERE "
+                "scope_type = 'video' AND scope_id = :v AND kind IN ('deliverable', 'scenes') "
+                "ORDER BY path, version DESC"
+            ),
+            {"v": video_id},
+        )
+    }
+
+
+def after_revise(conn: Connection, attempt: Attempt, now: datetime) -> None:
+    """A revise task changed the files: back to review with the same gate pending."""
+    video_id = str(attempt.video_id)
+    docs = latest_video_documents(conn, video_id)
+    if "scenes" not in docs or "deliverable" not in docs:
+        raise _invalid(
+            "The revision left no scenes.json or deliverable", "studio.narration_mismatch"
+        )
+    check_narration(docs["scenes"], docs["deliverable"])
+    moved = conn.execute(
+        text(
+            "UPDATE studio_video SET editorial_status = 'in_review', updated_at = :n "
+            "WHERE video_id = :v AND editorial_status = 'revision_required' RETURNING 1"
+        ),
+        {"v": video_id, "n": now},
+    ).first()
+    if moved is None:  # closed or changed meanwhile: store nothing
+        raise ConflictError(
+            "The Video is no longer waiting for a revision", code="studio.video_closed"
+        )
+    audit.record(
+        conn, actor=SYSTEM, action="studio.revised", entity_type="studio_video", entity_id=video_id
+    )
+    inventory.report_status(conn, video_id, "in_review", now)

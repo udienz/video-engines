@@ -70,14 +70,17 @@ def _settle(
 ) -> str:
     """Move a task after a failed attempt. Returns the new task status."""
     task = conn.execute(
-        text("SELECT attempts, max_attempts FROM studio_task WHERE task_id = :t"), {"t": task_id}
+        text("SELECT attempts, max_attempts, status FROM studio_task WHERE task_id = :t"),
+        {"t": task_id},
     ).one()
+    if task.status != "claimed":  # cancelled by the owner while it ran: it stays cancelled
+        return str(task.status)
     if failure_class == "retryable" and task.attempts < task.max_attempts:
         delay = min(BACKOFF_MAX_SECONDS, BACKOFF_MIN_SECONDS * 2 ** (task.attempts - 1))
         conn.execute(
             text(
                 "UPDATE studio_task SET status = 'queued', not_before = :nb, updated_at = :now "
-                "WHERE task_id = :t"
+                "WHERE task_id = :t AND status = 'claimed'"
             ),
             {"t": task_id, "nb": now + timedelta(seconds=delay), "now": now},
         )
@@ -86,7 +89,7 @@ def _settle(
     conn.execute(
         text(
             "UPDATE studio_task SET status = 'hold', hold_reason = :r, updated_at = :now "
-            "WHERE task_id = :t"
+            "WHERE task_id = :t AND status = 'claimed'"
         ),
         {"t": task_id, "r": detail or reason, "now": now},
     )
@@ -167,13 +170,19 @@ def claim(conn: Connection, runner: str, kinds: list[str], now: datetime) -> Cla
     )
 
 
+def refuse_cancelled(attempt: Attempt) -> None:
+    """A task the owner cancelled while it ran cannot finish or fail: its result is dropped."""
+    if attempt.task_status == "cancelled":
+        raise stale()
+
+
 def current_attempt(conn: Connection, attempt_id: UUID, generation: int) -> Attempt:
     """The open attempt, or 409 ``attempt.stale``. Locks the attempt row."""
     row = conn.execute(
         text(
             "SELECT a.attempt_id, a.task_id, a.generation, a.outcome, t.video_id, t.kind, "
             "t.status AS task_status FROM studio_task_attempt a "
-            "JOIN studio_task t USING (task_id) WHERE a.attempt_id = :a FOR UPDATE OF a"
+            "JOIN studio_task t USING (task_id) WHERE a.attempt_id = :a FOR UPDATE OF a, t"
         ),
         {"a": attempt_id},
     ).one_or_none()
@@ -212,7 +221,10 @@ def complete(conn: Connection, attempt: Attempt, *, usage: dict[str, Any], now: 
         {"a": attempt.attempt_id, "u": json.dumps(usage)},
     )
     conn.execute(
-        text("UPDATE studio_task SET status = 'succeeded', updated_at = :now WHERE task_id = :t"),
+        text(
+            "UPDATE studio_task SET status = 'succeeded', updated_at = :now "
+            "WHERE task_id = :t AND status = 'claimed'"
+        ),
         {"t": attempt.task_id, "now": now},
     )
     audit.record(
