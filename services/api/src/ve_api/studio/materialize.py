@@ -80,7 +80,8 @@ def build_manifest(conn: Connection, task_id: UUID) -> list[MaterialFile]:
             text(
                 "SELECT a.path, x.sha256, x.size_bytes, x.object_key FROM studio_asset a "
                 "JOIN artifact x ON x.id = a.artifact_id WHERE a.scope_type = :t "
-                "AND a.scope_id = :i AND a.superseded_by IS NULL ORDER BY a.path"
+                "AND a.scope_id = :i AND a.superseded_by IS NULL AND a.candidate_of IS NULL "
+                "AND a.path NOT LIKE '%/assets/candidates/%' ORDER BY a.path"
             ),
             {"t": scope.scope_type, "i": scope.scope_id},
         ):
