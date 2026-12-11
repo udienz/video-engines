@@ -54,6 +54,19 @@ What `complete` accepts (`ve_api/studio/ingest.py`):
 - A document gets a new version only when its content differs from its latest version; the same content again changes nothing.
 - Documents of a Video are scoped `video`, of a Family `family` (by slug), and the topic-level folders `topic` (by file name).
 
+## Built in S4: identity, gates, package, and handoff
+
+The path of an automatic Video, from a develop task to intake:
+
+1. **Develop completes** (`workflow.after_develop`). Studio reads `VIDEO.md` and `FAMILY.md` of the task's files and creates the identity in the same transaction: `studio_topic`, `studio_family`, `studio_video` (status `in_review`), and binds the task and the request to the Video. The `video_id` must equal `<family_slug>_<lang>_<format>_<edition>` and the files must sit in the folders of that Video and Family; an existing Video or Family is refused (422 `studio.scope_not_allowed` or 409 `studio.identity_conflict`). Studio also checks that every scene's narration in `scenes.json` appears in `deliverable.md` exactly (422 `studio.narration_mismatch`).
+2. **Script gate.** Mode `automatic`: the gate is `auto` and a `package` task is queued (status `approved`). Other modes: the gate is `pending` and waits for the owner (S5).
+3. **Package completes.** A runner builds the package without AI (editorial `studio_package.py`) and completes with the bundle and the narration script as assets (`package/render-bundle.zip`, `package/narration-script.json`) and `reports` holding `gates` (the editorial `evaluate_gates` result), `package`, and `decision`. Studio repeats its own checks (both assets exist, narration still matches). The pre-handoff gate is `auto` only when the editorial outcome is `AUTO_ACCEPT` and the checks pass; otherwise the Video is `on_hold` (`gate.pre_handoff_failed`) and nothing is sent. In mode `manual` the gate waits for the owner.
+4. **Send** (`handoff.send`, after the transaction commits). Studio sets what it must own: `package_revision` = `<video_revision>.<next_package_seq>`, the artifact references of the two assets, and a decision record decided by `studio-policy`. It then calls `ve_api.intake.submit` in process as `system:studio` with the submitter credential named `studio` (`make studio-credentials`). Accepted: status `approved_for_handoff` and `next_package_seq` + 1. Sending again with the same revision is an intake replay, so a crash between intake and the status update is safe. Rejected: `on_hold` with the intake codes in the gate report.
+
+Every status change is reported to the inventory as producer `studio` (same authority as `video_editorial`; migration `0014`), when an inventory credential named `studio` exists. `GET /v1/owner/studio/videos/{video_id}` shows the Video, its gates, tasks, latest documents, and the production status read from the same function as `GET /v1/videos/{id}`.
+
+Not copied into Studio: files named `.gitkeep` and `topics/README.md`, which come with the editorial checkout.
+
 ## Not built yet
 
-The Claude runner (S3), gates and handoff to intake (S4), the dashboard (S5), and the later shots. The tables for all of them exist since migration `0013` ([Data Model](data-model.md#studio)).
+The dashboard (S5), and the later shots. The tables for all of them exist since migration `0013` ([Data Model](data-model.md#studio)).

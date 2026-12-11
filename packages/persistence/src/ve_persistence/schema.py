@@ -727,7 +727,7 @@ video_package = Table(
 # A read-only register of every editorial package and its history, fed by two official
 # producers. Nothing in the production path reads or writes these tables.
 
-INVENTORY_PRODUCERS = ("video_editorial", "git_repository")
+INVENTORY_PRODUCERS = ("video_editorial", "git_repository", "studio")
 # The lifecycle of Video Editorial (docs/editorial-lifecycle.md), in lower case.
 EDITORIAL_STATUSES = (
     "draft",

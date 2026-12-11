@@ -23,6 +23,12 @@ from ve_persistence import audit
 
 MAX_DOCUMENT_BYTES = 2 * 1024 * 1024
 ASSET_ARTIFACT_TYPE = "studio.asset"
+PACKAGE_ASSETS = {
+    "package/render-bundle.zip": "render-bundle",
+    "package/narration-script.json": "narration-script",
+}
+IGNORED_NAMES = (".gitkeep",)
+IGNORED_PATHS = ("topics/README.md",)
 _SLUG = r"[a-z0-9][a-z0-9_-]{0,127}"
 _VIDEO = re.compile(rf"^videos/({_SLUG})/(.+)$")
 _FAMILY = re.compile(rf"^families/({_SLUG})/(.+)$")
@@ -42,6 +48,9 @@ _KINDS = (
     (re.compile(r"^metadata/review-notes\.md$"), "review_notes"),
     (re.compile(r"^artifacts\.lock\.json$"), "artifacts_lock"),
     (re.compile(r"^assets/src/.+$"), "asset_source"),
+    (re.compile(r"^package/package\.json$"), "package_manifest"),
+    (re.compile(r"^package/decision\.json$"), "decision"),
+    (re.compile(r"^package/gates\.json$"), "gate_report"),
 )
 _TOPIC_KINDS = {
     "topics/": "topic",
@@ -75,9 +84,10 @@ def place(path: str) -> Placed:
         match = pattern.match(path)
         if match:
             scope_id, rel = match.groups()
-            is_asset = rel.startswith("assets/") and not (
-                rel == "assets/ASSET-MANIFEST.md" or rel.startswith("assets/src/")
-            )
+            is_asset = (
+                rel.startswith("assets/")
+                and not (rel == "assets/ASSET-MANIFEST.md" or rel.startswith("assets/src/"))
+            ) or rel in PACKAGE_ASSETS
             kind = "asset" if is_asset else next((k for p, k in _KINDS if p.match(rel)), "other")
             return Placed(scope_type, scope_id, rel, is_asset, kind)
     for prefix, kind in _TOPIC_KINDS.items():
@@ -143,6 +153,8 @@ def ingest_files(
         if entry.path in seen:
             raise bad_path(entry.path, "appears twice")
         seen.add(entry.path)
+        if entry.path.rsplit("/", 1)[-1] in IGNORED_NAMES or entry.path in IGNORED_PATHS:
+            continue  # empty folder markers and the shared topics README are not Studio records
         placed = place(entry.path)
         check_scope(conn, video_id, placed)
         placements.append((entry, placed))
@@ -243,7 +255,7 @@ def _store_asset(
     new_id = conn.execute(
         text(
             "INSERT INTO studio_asset (scope_type, scope_id, asset_id, artifact_id, path, role) "
-            "VALUES (:t, :i, :aid, :art, :p, 'asset') RETURNING id"
+            "VALUES (:t, :i, :aid, :art, :p, :role) RETURNING id"
         ),
         {
             "t": placed.scope_type,
@@ -251,6 +263,7 @@ def _store_asset(
             "aid": f"{entry.path}@{entry.sha256[:12]}",
             "art": found.artifact_id,
             "p": entry.path,
+            "role": PACKAGE_ASSETS.get(placed.rel, "asset"),
         },
     ).scalar_one()
     if current is not None:

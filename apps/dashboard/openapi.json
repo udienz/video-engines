@@ -1694,6 +1694,7 @@
             "enum": [
               "video_editorial",
               "git_repository",
+              "studio",
               "engine"
             ],
             "title": "First Seen By",
@@ -3799,6 +3800,7 @@
             "enum": [
               "video_editorial",
               "git_repository",
+              "studio",
               "engine"
             ],
             "title": "Source",
@@ -4464,6 +4466,7 @@
             "enum": [
               "video_editorial",
               "git_repository",
+              "studio",
               "engine"
             ],
             "title": "Source",
@@ -7044,6 +7047,7 @@
                   "enum": [
                     "video_editorial",
                     "git_repository",
+                    "studio",
                     "engine"
                   ],
                   "type": "string"
@@ -8721,6 +8725,99 @@
           }
         },
         "summary": "Owner Read Request",
+        "tags": [
+          "owner-studio"
+        ]
+      }
+    },
+    "/v1/owner/studio/videos/{video_id}": {
+      "get": {
+        "description": "The Video's Studio state with its gates, tasks, latest documents, and production status.",
+        "operationId": "owner_read_video_v1_owner_studio_videos__video_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "video_id",
+            "required": true,
+            "schema": {
+              "title": "Video Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Origin"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Csrf-Token"
+            }
+          },
+          {
+            "in": "header",
+            "name": "cf-access-jwt-assertion",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cf-Access-Jwt-Assertion"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Owner Read Video V1 Owner Studio Videos  Video Id  Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Owner Read Video",
         "tags": [
           "owner-studio"
         ]

@@ -1,0 +1,156 @@
+"""Send a packaged Video to intake, in process, as the actor ``system:studio``.
+
+The package and the decision record come from the runner's report (built by the editorial
+tooling), and Studio fixes what it must own: the package revision, the artifact references of the
+bundle and the narration script, and the decision (made by ``studio-policy``, not the session).
+Intake then applies every check it applies to any package. Sending again with the same revision
+is a replay, so a crash between intake and the status update is safe.
+"""
+
+from __future__ import annotations
+
+import json
+from datetime import datetime
+from typing import Any
+
+from sqlalchemy import Engine, text
+
+from ve_api import intake
+from ve_api.studio import inventory, workflow
+from ve_artifacts import ArtifactStore
+from ve_orchestrator import app_settings
+from ve_orchestrator.execution.transitions import utcnow
+from ve_persistence import audit
+
+ACTOR = audit.Actor("system", "studio")
+ASSET_PATHS = {
+    "AST-RENDER-BUNDLE": workflow.BUNDLE_PATH,
+    "AST-NARRATION-SCRIPT": workflow.SCRIPT_PATH,
+}
+POLICY_DECIDER = "studio-policy"
+
+
+def _artifact_refs(conn: Any, video_id: str) -> dict[str, str]:
+    rows = conn.execute(
+        text(
+            "SELECT a.path, x.id, x.sha256 FROM studio_asset a "
+            "JOIN artifact x ON x.id = a.artifact_id "
+            "WHERE a.scope_type = 'video' AND a.scope_id = :v AND a.superseded_by IS NULL"
+        ),
+        {"v": video_id},
+    )
+    return {r.path: f"artifact:{r.id}@sha256:{r.sha256}" for r in rows}
+
+
+def build_body(engine: Engine, plan: workflow.SendPlan, now: datetime) -> tuple[bytes, str] | None:
+    """The intake request, or None when the Video's identity is gone. Also the package revision."""
+    with engine.connect() as conn:
+        video = conn.execute(
+            text("SELECT video_revision, next_package_seq FROM studio_video WHERE video_id = :v"),
+            {"v": plan.video_id},
+        ).one_or_none()
+        refs = _artifact_refs(conn, plan.video_id)
+    if video is None:
+        return None
+    revision = f"{video.video_revision}.{video.next_package_seq}"
+    package = json.loads(json.dumps(plan.package))
+    package["revision"] = package["package_revision"] = revision
+    package["video_revision"] = video.video_revision
+    for asset in package.get("assets", []):
+        path = ASSET_PATHS.get(asset.get("asset_id"))
+        if path is not None:
+            asset["artifact_ref"] = refs.get(f"videos/{plan.video_id}/{path}")
+    decision_id = f"DEC-{plan.video_id}-{revision}"
+    package["decision"] = {
+        "outcome": "AUTO_ACCEPT",
+        "decision_id": decision_id,
+        "policy_version": plan.decision.get("policy_version", "studio"),
+    }
+    record = {
+        **plan.decision,
+        "decision_id": decision_id,
+        "package_id": plan.video_id,
+        "package_revision": revision,
+        "policy_version": package["decision"]["policy_version"],
+        "outcome": "AUTO_ACCEPT",
+        "decided_by": POLICY_DECIDER,
+        "decided_at": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
+    }
+    body = {"schema_version": 2, "package": package, "decision_record": record}
+    return json.dumps(body).encode(), revision
+
+
+def send(
+    engine: Engine, store: ArtifactStore, provider: str, plan: workflow.SendPlan, defaults: Any
+) -> str:
+    """Submit the package and record the outcome. Returns the Video's new status."""
+    now = utcnow()
+    built = build_body(engine, plan, now)
+    if built is None:
+        return "missing"
+    body, revision = built
+    with engine.connect() as conn:
+        credential = conn.execute(
+            text(
+                "SELECT id FROM submitter_credential WHERE name = 'studio' AND revoked_at IS NULL "
+                "ORDER BY created_at DESC LIMIT 1"
+            )
+        ).scalar_one_or_none()
+        workflow_key = app_settings.effective(
+            conn, "intake.workflow_key", defaults.intake_workflow_key
+        )
+        render_key = app_settings.effective(
+            conn, "intake.render_workflow_key", defaults.intake_render_workflow_key
+        )
+        revision_number = conn.execute(
+            text("SELECT video_revision FROM studio_video WHERE video_id = :v"),
+            {"v": plan.video_id},
+        ).scalar_one()
+    if credential is None:
+        return _hold(engine, plan, revision_number, "studio.credential_missing", {})
+    outcome = intake.submit(
+        intake.Intake(engine, store, provider, workflow_key, render_key),
+        body,
+        actor=ACTOR,
+        credential_id=credential,
+    )
+    result = outcome.result
+    if outcome.http_status in (200, 201):
+        with engine.begin() as conn:
+            moved = conn.execute(
+                text(
+                    "UPDATE studio_video SET editorial_status = 'approved_for_handoff', "
+                    "next_package_seq = next_package_seq + 1, updated_at = :n WHERE video_id = :v "
+                    "AND next_package_seq = :s RETURNING 1"
+                ),
+                {"v": plan.video_id, "n": now, "s": int(revision.split(".")[1])},
+            ).first()
+            audit.record(
+                conn,
+                actor=ACTOR,
+                action="studio.handed_off",
+                entity_type="studio_video",
+                entity_id=plan.video_id,
+                after={"package_revision": revision, "replay": moved is None},
+            )
+            if moved is not None:
+                inventory.report_status(conn, plan.video_id, "approved_for_handoff", now)
+        return "approved_for_handoff"
+    errors = [getattr(e, "code", str(e)) for e in (getattr(result, "errors", None) or [])][:5]
+    return _hold(
+        engine,
+        plan,
+        revision_number,
+        "intake.rejected",
+        {"http_status": outcome.http_status, "errors": errors},
+    )
+
+
+def _hold(
+    engine: Engine, plan: workflow.SendPlan, revision: int, reason: str, detail: dict[str, Any]
+) -> str:
+    with engine.begin() as conn:
+        workflow.hold(
+            conn, plan.video_id, revision, reason, utcnow(), {**plan.gate_report, "send": detail}
+        )
+    return "on_hold"

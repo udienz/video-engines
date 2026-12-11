@@ -20,7 +20,7 @@ COMPOSE = docker compose --env-file .env -f infrastructure/compose/compose.dev.y
 COMPOSE_PROD = docker compose --env-file .env -f infrastructure/compose/compose.dev.yaml -f infrastructure/compose/compose.production.yaml $(TELEGRAM) $(OIDC)
 
 .DEFAULT_GOAL := help
-.PHONY: help setup lint format typecheck test test-integration test-integration-ci docs-check test-local-render check dashboard-setup dashboard-generate-api dashboard-lint dashboard-typecheck dashboard-test dashboard-build dashboard-check db-upgrade db-check db-current db-revision env env-production compose-config compose-production-config secrets up up-media up-render up-render-ci up-production up-production-media up-production-render publish-workflow publish-workflow-production submitter submitter-production studio-runner restic-password restic-password-production storage-init-production smoke smoke-production probe probe-production probe-igpu ingress-ca ingress-ca-production down down-production logs logs-production ps ps-production
+.PHONY: help setup lint format typecheck test test-integration test-integration-ci docs-check test-local-render check dashboard-setup dashboard-generate-api dashboard-lint dashboard-typecheck dashboard-test dashboard-build dashboard-check db-upgrade db-check db-current db-revision env env-production compose-config compose-production-config secrets up up-media up-render up-render-ci up-production up-production-media up-production-render publish-workflow publish-workflow-production submitter submitter-production studio-runner studio-credentials restic-password restic-password-production storage-init-production smoke smoke-production probe probe-production probe-igpu ingress-ca ingress-ca-production down down-production logs logs-production ps ps-production
 
 help: ## List commands
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-18s %s\n", $$1, $$2}'
@@ -159,6 +159,12 @@ studio-runner: ## Write the Studio runner token to the secrets directory (dev to
 	$(COMPOSE) run --rm --no-deps --user 0:0 -v "$(VE_DEV_SECRETS_DIR):/out" api \
 		python -m ve_api.studio.credentials enroll --name studio-runner --scope runner \
 		--token-file /out/ve_studio_runner_token --owner-uid $$(id -u)
+
+studio-credentials: ## Create the submitter and inventory credentials named studio (tokens are not kept)
+	$(COMPOSE) run --rm --no-deps --user 0:0 -v "$(VE_DEV_SECRETS_DIR):/out" api \
+		python -m ve_api.submitters enroll --name studio --token-file /tmp/ve_studio_submitter_token
+	$(COMPOSE) run --rm --no-deps --user 0:0 api \
+		python -m ve_api.inventory_producers enroll --producer studio --token-file /tmp/ve_studio_inventory_token
 
 submitter-production: ## Write the intake service token for video-editorial to production secrets
 	$(COMPOSE_PROD) run --rm --no-deps --user 0:0 -v "$(VE_DEV_SECRETS_DIR):/out" api \

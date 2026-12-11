@@ -32,7 +32,7 @@ def _sha(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def _task(engine: Engine, kind: str = "develop", **cols: Any) -> str:
+def _task(engine: Engine, kind: str = "discover", **cols: Any) -> str:
     with engine.begin() as conn:
         return str(
             conn.execute(
@@ -47,7 +47,7 @@ def _task(engine: Engine, kind: str = "develop", **cols: Any) -> str:
 
 def _claim(engine: Engine, runner: str = "r1") -> queue.Claim | None:
     with engine.begin() as conn:
-        return queue.claim(conn, runner, ["develop", "package"], utcnow())
+        return queue.claim(conn, runner, ["develop", "discover", "package"], utcnow())
 
 
 @pytest.fixture

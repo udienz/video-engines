@@ -18,7 +18,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from ve_api.asset_store import store_asset
-from ve_api.studio import ingest, materialize, queue
+from ve_api.studio import handoff, ingest, materialize, queue, workflow
 from ve_api.studio.credentials import CurrentStudioRunner
 from ve_contracts.models import StudioCompleteV1
 from ve_orchestrator.artifacts import StorageSettings
@@ -162,8 +162,11 @@ def complete(
     request: Request, attempt_id: UUID, body: StudioCompleteV1, caller: CurrentStudioRunner
 ) -> dict[str, Any]:
     settings: StorageSettings = request.app.state.storage
+    plan: workflow.SendPlan | None = None
     with request.app.state.engine.begin() as conn:
         attempt = queue.current_attempt(conn, attempt_id, body.generation)
+        if attempt.kind != "package" and any("/package/" in f.path for f in body.files):
+            raise ingest.bad_path("package/", "only a package task writes package files")
         counts = ingest.ingest_files(
             conn,
             settings,
@@ -172,8 +175,22 @@ def complete(
             video_id=attempt.video_id,
             actor=audit.Actor("system", f"studio-runner:{caller.name}"),
         )
-        queue.complete(conn, attempt, usage=body.usage or {}, now=utcnow())
-    return {"task_id": str(attempt.task_id), "status": "succeeded", **counts}
+        now = utcnow()
+        if attempt.kind == "develop":
+            workflow.after_develop(conn, attempt, now)
+        elif attempt.kind == "package":
+            plan = workflow.after_package(conn, attempt, body.reports or {}, now)
+        queue.complete(conn, attempt, usage=body.usage or {}, now=now)
+    result: dict[str, Any] = {"task_id": str(attempt.task_id), "status": "succeeded", **counts}
+    if plan is not None:  # intake keeps its own transactions, so it runs after this one commits
+        result["video_status"] = handoff.send(
+            request.app.state.engine,
+            request.app.state.store,
+            request.app.state.storage.provider,
+            plan,
+            request.app.state.settings,
+        )
+    return result
 
 
 @router.post("/attempts/{attempt_id}/fail")

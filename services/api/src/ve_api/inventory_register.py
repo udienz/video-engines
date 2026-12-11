@@ -30,7 +30,13 @@ from ve_shared.errors import VideoEnginesError
 
 STATUS_KIND = "editorial.status_changed"
 FUTURE_TOLERANCE = timedelta(minutes=5)
-KIND_PREFIX = {"video_editorial": "editorial.", "git_repository": "repository."}
+KIND_PREFIX = {
+    "video_editorial": "editorial.",
+    "git_repository": "repository.",
+    "studio": "editorial.",
+}
+# Studio holds the same authority as video_editorial for the Videos it owns.
+EDITORIAL_PRODUCERS = ("video_editorial", "studio")
 ID_PREFIX_TYPE = {
     "TOP-": "topic",
     "RES-": "research",
@@ -64,16 +70,16 @@ class InvalidRequestError(VideoEnginesError):
 def _check_authority(producer: InventoryProducer, req: RegisterRequest) -> None:
     name = producer.name
     refused: list[str] = []
-    if req.title is not None and name != "video_editorial":
+    if req.title is not None and name not in EDITORIAL_PRODUCERS:
         refused.append("title")
-    if req.labels and name != "video_editorial":
+    if req.labels and name not in EDITORIAL_PRODUCERS:
         refused.append("labels")
     if req.repository is not None and name != "git_repository":
         refused.append("repository")
     for event in req.events:
         if not event.kind.startswith(KIND_PREFIX[name]):
             refused.append(f"event {event.event_id}: kind {event.kind}")
-        elif event.to_status is not None and name != "video_editorial":
+        elif event.to_status is not None and name not in EDITORIAL_PRODUCERS:
             refused.append(f"event {event.event_id}: to_status")
     if refused:
         raise FieldNotAuthorizedError(
@@ -285,7 +291,9 @@ def register(
             )
         )
 
-    synced = "editorial_synced_at" if producer.name == "video_editorial" else "repository_synced_at"
+    synced = (
+        "editorial_synced_at" if producer.name in EDITORIAL_PRODUCERS else "repository_synced_at"
+    )
     conn.execute(
         text(
             "UPDATE inventory_item SET editorial_status = :s, editorial_status_at = :at, "

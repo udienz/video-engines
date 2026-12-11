@@ -21,7 +21,7 @@ from ve_shared.tokens import hash_token
 
 TOKEN_PREFIX = "vei_"  # noqa: S105  a label for humans, not a secret
 
-ProducerName = Literal["video_editorial", "git_repository"]
+ProducerName = Literal["video_editorial", "git_repository", "studio"]
 
 
 @dataclass(frozen=True)

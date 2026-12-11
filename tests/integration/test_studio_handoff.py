@@ -1,0 +1,244 @@
+"""Studio from a developed Video to intake: identity, the script gate, the package, and the send."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
+
+import pytest
+from execsupport import chain_definition, publish
+from fastapi.testclient import TestClient
+from sqlalchemy import Engine, text
+from test_owner_api import _register_owner_session, _settings
+from test_studio_requests import BODY, PRESET, _write_presets
+
+from ve_api import submitters
+from ve_api.app import create_app
+from ve_api.studio.credentials import enroll
+from ve_api.studio.presets import sync_presets
+from ve_artifacts import FilesystemStore
+from ve_orchestrator.artifacts import StorageSettings
+
+pytestmark = pytest.mark.integration
+
+ORIGIN = "https://lan.internal:8443"
+SLUG = "api-lilin"
+VIDEO = f"{SLUG}_id_short_std"
+FAMILY_ID = "fam_01M9J3QWCD4WAD6FKB613Q5R90"
+NARRATION = "Api lilin meruncing di Bumi."
+SCENES = {
+    "language": "id-ID",
+    "title": "t",
+    "width": 1080,
+    "height": 1920,
+    "fps": 30,
+    "scenes": [{"id": "S1", "narration": NARRATION}],
+}
+
+
+def _sha(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def _doc(path: str, body: str) -> dict[str, str]:
+    return {
+        "path": path,
+        "sha256": _sha(body.encode()),
+        "media_type": "text/markdown",
+        "body": body,
+    }
+
+
+def develop_files(narration: str = NARRATION) -> list[dict[str, str]]:
+    deliverable = f"# Script\n\n“{narration}”\n"
+    return [
+        _doc(
+            f"videos/{VIDEO}/VIDEO.md",
+            f"---\nvideo_id: {VIDEO}\nfamily_id: {FAMILY_ID}\nlanguage: id-ID\nformat: short\nedition: std\nvideo_revision: 1\n---\n",
+        ),
+        _doc(
+            f"families/{SLUG}/FAMILY.md",
+            f"---\nfamily_id: {FAMILY_ID}\nfamily_slug: {SLUG}\ntitle: Api lilin\ntopic_id: TOP-API-001\n---\n",
+        ),
+        _doc(f"videos/{VIDEO}/deliverable.md", deliverable),
+        _doc(f"videos/{VIDEO}/storyboard.md", "| S1 | api | - |\n"),
+        _doc(f"videos/{VIDEO}/scenes.json", json.dumps(SCENES)),
+        _doc("topics/TOP-API-001-api-lilin.md", "---\ntopic_id: TOP-API-001\n---\n"),
+    ]
+
+
+@pytest.fixture
+def api(fresh_database_url: str, engine: Engine, tmp_path: Path) -> Iterator[TestClient]:
+    publish(engine, "production", chain_definition(1, with_artifacts=False))
+    store = FilesystemStore(tmp_path / "store")
+    store.initialize()
+    settings = _settings(fresh_database_url).model_copy(
+        update={"intake_workflow_key": "production"}
+    )
+    app = create_app(settings, StorageSettings(dir=store.root))
+    with engine.begin() as conn:
+        _write_presets(tmp_path / "presets", PRESET)
+        sync_presets(conn, tmp_path / "presets", "a" * 40)
+        submitters.enroll_submitter(conn, "studio")
+    with TestClient(app, base_url=ORIGIN, raise_server_exceptions=False) as client:
+        yield client
+
+
+class Flow:
+    def __init__(self, api: TestClient, engine: Engine) -> None:
+        self.api, self.engine = api, engine
+        with engine.begin() as conn:
+            self.runner = {"Authorization": f"Bearer {enroll(conn, 'runner', 'runner')}"}
+            self.agent = {"Authorization": f"Bearer {enroll(conn, 'agent', 'request')}"}
+
+    def request(self, key: str = "k1") -> None:
+        r = self.api.post(
+            "/v1/studio/requests", json=BODY, headers={**self.agent, "Idempotency-Key": key}
+        )
+        assert r.status_code == 201, r.text
+
+    def claim(self, kind: str) -> dict[str, Any]:
+        r = self.api.post("/v1/studio/runner/claim", headers=self.runner, params={"kinds": kind})
+        assert r.status_code == 200, r.text
+        return dict(r.json())
+
+    def complete(self, claim: dict[str, Any], files: list[dict[str, Any]], **extra: Any) -> Any:
+        url = f"/v1/studio/runner/attempts/{claim['attempt_id']}/complete"
+        return self.api.post(
+            url,
+            headers=self.runner,
+            json={"generation": claim["generation"], "files": files, **extra},
+        )
+
+    def upload(self, claim: dict[str, Any], path: str, data: bytes) -> None:
+        r = self.api.put(
+            f"/v1/studio/runner/attempts/{claim['attempt_id']}/assets/{_sha(data)}",
+            content=data,
+            headers={**self.runner, "X-VE-Generation": str(claim["generation"]), "X-VE-Path": path},
+        )
+        assert r.status_code in (200, 201), r.text
+
+    def one(self, sql: str) -> Any:
+        with self.engine.connect() as conn:
+            return conn.execute(text(sql)).scalar_one_or_none()
+
+
+@pytest.fixture
+def flow(api: TestClient, engine: Engine) -> Flow:
+    return Flow(api, engine)
+
+
+def package_reports(outcome: str = "AUTO_ACCEPT") -> dict[str, Any]:
+    package = {
+        "id": VIDEO,
+        "revision": "1.0",
+        "status": "APPROVED_FOR_HANDOFF",
+        "title": "t",
+        "package_revision": "1.0",
+        "video_revision": 1,
+        "family_id": FAMILY_ID,
+        "family_slug": SLUG,
+        "topic_id": "TOP-API-001",
+        "language": "id-ID",
+        "format": "short",
+        "edition": "std",
+        "assets": [
+            {
+                "asset_id": "AST-RENDER-BUNDLE",
+                "role": "render-bundle",
+                "required": True,
+                "rights": "own",
+            },
+            {
+                "asset_id": "AST-NARRATION-SCRIPT",
+                "role": "narration-script",
+                "required": True,
+                "rights": "own",
+            },
+        ],
+        "decision": {"outcome": "AUTO_ACCEPT", "decision_id": "x", "policy_version": "light-0.1"},
+    }
+    decision = {
+        "contract_version": "0.2.1-draft",
+        "policy_version": "light-0.1",
+        "rubric_version": "QA-1",
+    }
+    return {"gates": {"outcome": outcome, "gates": []}, "package": package, "decision": decision}
+
+
+def finish_develop(flow: Flow) -> None:
+    flow.request()
+    done = flow.complete(flow.claim("develop"), develop_files())
+    assert done.status_code == 200, done.text
+
+
+def test_a_developed_video_gets_its_identity_and_an_automatic_script_gate(flow: Flow) -> None:
+    finish_develop(flow)
+    assert flow.one("SELECT editorial_status FROM studio_video") == "approved"
+    assert flow.one("SELECT status FROM studio_gate WHERE gate = 'script_review'") == "auto"
+    assert flow.one("SELECT video_id FROM studio_request") == VIDEO
+    assert (
+        flow.one("SELECT count(*) FROM studio_task WHERE kind = 'package' AND status = 'queued'")
+        == 1
+    )
+    assert flow.one("SELECT count(*) FROM studio_document WHERE path LIKE '%.gitkeep'") == 0
+
+
+def test_a_narration_that_differs_from_the_deliverable_is_refused(flow: Flow) -> None:
+    flow.request()
+    files = develop_files()
+    files[4] = _doc(
+        f"videos/{VIDEO}/scenes.json",
+        json.dumps({**SCENES, "scenes": [{"id": "S1", "narration": "Lain."}]}),
+    )
+    r = flow.complete(flow.claim("develop"), files)
+    assert r.status_code == 422 and r.json()["error"]["code"] == "studio.narration_mismatch"
+    assert flow.one("SELECT count(*) FROM studio_video") == 0
+
+
+def test_a_passing_package_is_sent_to_intake_and_a_hold_is_not(flow: Flow) -> None:
+    finish_develop(flow)
+    claim = flow.claim("package")
+    bundle, script = (
+        b"zip-bytes",
+        json.dumps({"scenes": [{"id": "S1", "narration": NARRATION}]}).encode(),
+    )
+    flow.upload(claim, f"videos/{VIDEO}/package/render-bundle.zip", bundle)
+    flow.upload(claim, f"videos/{VIDEO}/package/narration-script.json", script)
+    files = [
+        {
+            "path": f"videos/{VIDEO}/package/render-bundle.zip",
+            "sha256": _sha(bundle),
+            "media_type": "application/zip",
+        },
+        {
+            "path": f"videos/{VIDEO}/package/narration-script.json",
+            "sha256": _sha(script),
+            "media_type": "application/json",
+        },
+    ]
+    done = flow.complete(claim, files, reports=package_reports())
+    assert done.status_code == 200 and done.json()["video_status"] == "approved_for_handoff", (
+        done.text
+    )
+    assert flow.one("SELECT count(*) FROM intake_record") == 1
+    assert flow.one("SELECT editorial_status FROM studio_video") == "approved_for_handoff"
+    assert flow.one("SELECT next_package_seq FROM studio_video") == 2
+    assert flow.one("SELECT status FROM studio_gate WHERE gate = 'pre_handoff'") == "auto"
+    _register_owner_session(flow.engine, "owner-token", "owner-csrf")
+    flow.api.cookies.set("ve_owner_session", "owner-token", domain="lan.internal", path="/")
+    shown = flow.api.get(f"/v1/owner/studio/videos/{VIDEO}")
+    assert shown.status_code == 200
+    assert shown.json()["production"]["video_id"] == VIDEO
+
+
+def test_a_failed_gate_holds_the_video_and_sends_nothing(flow: Flow) -> None:
+    finish_develop(flow)
+    claim = flow.claim("package")
+    done = flow.complete(claim, [], reports=package_reports("HOLD"))
+    assert done.status_code == 200 and "video_status" not in done.json()
+    assert flow.one("SELECT editorial_status FROM studio_video") == "on_hold"
+    assert flow.one("SELECT count(*) FROM intake_record") == 0

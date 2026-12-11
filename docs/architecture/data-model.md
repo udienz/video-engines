@@ -106,6 +106,8 @@ Migration `0013` ([Studio](studio.md), [decision](../decisions/mvp-studio-module
 | `studio_runner_credential` | A `vsr_` token (SHA-256 only) with scope `runner` or `request` | Unique hash |
 | `studio_schedule` | A schedule that makes requests (used from S6) | |
 
+Migration `0014` adds `studio` to the inventory producers (the three `producer` checks of `inventory_credential`, `inventory_item`, and `inventory_event`).
+
 ## Inventory
 
 Built by migrations `0006` and `0010`. A read-only register of every editorial package and its history, fed by two official producers. See [Inventory](inventory.md). Nothing in intake, rendering, QC, approval, or publishing reads or writes these tables.
