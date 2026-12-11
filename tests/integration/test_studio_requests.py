@@ -1,0 +1,184 @@
+"""Studio requests: idempotency, tokens, mode rule, and the immutable record."""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import Engine, text
+from sqlalchemy.exc import DBAPIError
+from test_owner_api import _register_owner_session, _settings
+
+from ve_api.app import create_app
+from ve_api.studio.credentials import enroll, revoke
+from ve_api.studio.presets import sync_presets
+from ve_artifacts import FilesystemStore
+from ve_orchestrator.artifacts import StorageSettings
+
+pytestmark = pytest.mark.integration
+
+ORIGIN = "https://lan.internal:8443"
+PRESET = {
+    "preset_key": "science-short",
+    "title": "Science Short",
+    "brand_id": "sains",
+    "format": "short",
+    "defaults": {
+        "gate_policy": "assisted",
+        "fps": 30,
+        "width": 1080,
+        "height": 1920,
+        "target_seconds": 120,
+        "language": "id",
+    },
+}
+BODY = {"input_type": "brief", "input_text": "Kenapa langit biru?", "preset_key": "science-short"}
+
+
+def _write_presets(directory: Path, *presets: dict[str, Any]) -> None:
+    directory.mkdir(exist_ok=True)
+    for old in directory.glob("*.json"):
+        old.unlink()
+    for preset in presets:
+        (directory / f"{preset['preset_key']}.json").write_text(json.dumps(preset))
+
+
+@pytest.fixture
+def api(fresh_database_url: str, engine: Engine, tmp_path: Path) -> Iterator[TestClient]:
+    store = FilesystemStore(tmp_path / "store")
+    store.initialize()
+    app = create_app(_settings(fresh_database_url), StorageSettings(dir=store.root))
+    with engine.begin() as conn:
+        _write_presets(tmp_path / "presets", PRESET)
+        sync_presets(conn, tmp_path / "presets", "a" * 40)
+    with TestClient(app, base_url=ORIGIN, raise_server_exceptions=False) as client:
+        yield client
+
+
+def _token(engine: Engine, name: str, scope: str) -> dict[str, str]:
+    with engine.begin() as conn:
+        return {"Authorization": f"Bearer {enroll(conn, name, scope)}"}
+
+
+def _post(api: TestClient, headers: dict[str, str], key: str, body: dict[str, Any] = BODY) -> Any:
+    return api.post("/v1/studio/requests", json=body, headers={**headers, "Idempotency-Key": key})
+
+
+def _count(engine: Engine, sql: str) -> int:
+    with engine.connect() as conn:
+        return int(conn.execute(text(sql)).scalar_one())
+
+
+def test_replay_and_conflict(api: TestClient, engine: Engine) -> None:
+    agent = _token(engine, "agent", "request")
+    first = _post(api, agent, "k1")
+    assert first.status_code == 201 and first.json()["replayed"] is False
+    again = _post(api, agent, "k1")
+    assert again.status_code == 200 and again.json()["request_id"] == first.json()["request_id"]
+    assert again.json()["replayed"] is True
+    assert (
+        _count(
+            engine, "SELECT count(*) FROM studio_task WHERE kind = 'develop' AND status = 'queued'"
+        )
+        == 1
+    )
+    other = _post(api, agent, "k1", {**BODY, "input_text": "Lain"})
+    assert (
+        other.status_code == 409 and other.json()["error"]["code"] == "studio.idempotency_conflict"
+    )
+    assert _post(api, agent, "bad key!").status_code == 422
+    assert (
+        _count(engine, "SELECT count(*) FROM audit_event WHERE action = 'studio.request.created'")
+        == 1
+    )
+
+
+def test_agent_reads_only_its_own_request(api: TestClient, engine: Engine) -> None:
+    mine = _token(engine, "agent", "request")
+    other = _token(engine, "other", "request")
+    made = _post(api, mine, "k").json()["request_id"]
+    assert api.get(f"/v1/studio/requests/{made}", headers=mine).status_code == 200
+    assert api.get(f"/v1/studio/requests/{made}", headers=other).status_code == 404
+
+
+def test_tokens(api: TestClient, engine: Engine) -> None:
+    agent = _token(engine, "agent", "request")
+    runner = _token(engine, "runner", "runner")
+    assert _post(api, runner, "k").status_code == 403
+    assert _post(api, {}, "k").status_code == 401
+    with engine.begin() as conn:
+        revoke(conn, "agent")
+    assert _post(api, agent, "k").status_code == 401
+
+
+def test_agent_is_automatic_only(api: TestClient, engine: Engine) -> None:
+    agent = _token(engine, "agent", "request")
+    denied = _post(api, agent, "a", {**BODY, "mode": "assisted"})
+    assert denied.status_code == 422 and denied.json()["error"]["code"] == "studio.mode_not_allowed"
+    assert _post(api, agent, "b").status_code == 201
+    with engine.connect() as conn:
+        assert conn.execute(text("SELECT mode FROM studio_request")).scalar_one() == "automatic"
+
+
+def test_owner_gets_preset_mode_and_lists_presets(api: TestClient, engine: Engine) -> None:
+    _register_owner_session(engine, "owner-token", "owner-csrf")
+    api.cookies.set("ve_owner_session", "owner-token", domain="lan.internal", path="/")
+    api.cookies.set("ve_owner_csrf", "owner-csrf", domain="lan.internal", path="/")
+    headers = {"Origin": ORIGIN, "X-CSRF-Token": "owner-csrf", "Idempotency-Key": "o1"}
+    assert [p["preset_key"] for p in api.get("/v1/owner/studio/presets").json()] == [
+        "science-short"
+    ]
+    made = api.post("/v1/owner/studio/requests", json=BODY, headers=headers)
+    assert made.status_code == 201
+    read = api.get(f"/v1/owner/studio/requests/{made.json()['request_id']}")
+    assert read.status_code == 200 and read.json()["status"] == "accepted"
+    with engine.connect() as conn:
+        assert conn.execute(text("SELECT mode FROM studio_request")).scalar_one() == "assisted"
+    unknown = api.post(
+        "/v1/owner/studio/requests",
+        json={**BODY, "preset_key": "nope"},
+        headers={**headers, "Idempotency-Key": "o2"},
+    )
+    assert (
+        unknown.status_code == 404 and unknown.json()["error"]["code"] == "studio.preset_not_found"
+    )
+
+
+def test_original_input_and_documents_cannot_change(api: TestClient, engine: Engine) -> None:
+    agent = _token(engine, "agent", "request")
+    _post(api, agent, "k")
+    with pytest.raises(DBAPIError, match="studio_request_immutable"), engine.begin() as conn:
+        conn.execute(text("UPDATE studio_request SET input_text = 'changed'"))
+    with engine.begin() as conn:  # the link to the video is allowed to be set later
+        conn.execute(text("UPDATE studio_request SET status = 'accepted'"))
+        conn.execute(
+            text(
+                "INSERT INTO studio_document (scope_type, scope_id, path, version, kind, "
+                "media_type, body, body_sha256, created_by) VALUES ('video', 'v', 'p.md', 1, "
+                "'other', 'text/markdown', 'x', :h, 'test')"
+            ),
+            {"h": "0" * 64},
+        )
+    for sql in ("UPDATE studio_document SET body = 'y'", "DELETE FROM studio_document"):
+        with pytest.raises(DBAPIError, match="studio_document_append_only"), engine.begin() as conn:
+            conn.execute(text(sql))
+
+
+def test_preset_sync_is_idempotent(engine: Engine, tmp_path: Path) -> None:
+    directory = tmp_path / "presets"
+    _write_presets(directory, PRESET)
+    with engine.begin() as conn:
+        assert sync_presets(conn, directory, "a" * 40)["added"] == ["science-short"]
+        assert sync_presets(conn, directory, "b" * 40) == {
+            "added": [],
+            "changed": [],
+            "deactivated": [],
+        }
+    _write_presets(directory, {**PRESET, "preset_key": "other-short"})
+    with engine.begin() as conn:
+        result = sync_presets(conn, directory, "c" * 40)
+        assert result["added"] == ["other-short"] and result["deactivated"] == ["science-short"]

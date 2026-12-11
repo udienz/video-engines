@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:video-engines:contract:studio-request:1",
+  "title": "Studio request, schema version 1",
+  "description": "What the owner or an agent sends to Studio to make a video. The idempotency key is a header, not part of the body. For an agent the mode is forced to automatic.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["input_type", "input_text", "preset_key"],
+  "properties": {
+    "input_type": {"enum": ["brief", "raw_script"]},
+    "input_text": {"type": "string", "minLength": 1, "maxLength": 50000},
+    "preset_key": {"type": "string", "pattern": "^[a-z][a-z0-9_-]{0,62}$"},
+    "mode": {"enum": ["automatic", "assisted", "manual"]},
+    "language": {"type": "string", "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$", "maxLength": 35},
+    "overrides": {"type": "object"}
+  }
+}

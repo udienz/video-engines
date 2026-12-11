@@ -16,6 +16,8 @@ CONTRACTS = {
     "qc-report": (1,),
     "footage-request": (1,),
     "footage-result": (1,),
+    "studio-request": (1,),
+    "studio-preset": (1,),
 }
 
 # The editorial schema intake accepts: an exact copy from udienz/video-editorial. Accepting a

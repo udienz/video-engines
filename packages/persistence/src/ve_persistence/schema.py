@@ -1316,3 +1316,264 @@ owner_auth_rate = Table(
     Column("attempts", Integer, nullable=False),
     CheckConstraint("attempts > 0", name="attempts_positive"),
 )
+
+
+# --- Studio: the editorial catalog and queue for Videos with owner = studio -----------
+# Design: docs/architecture/studio.md. Request input and documents are immutable or
+# append-only (triggers in migration 0013).
+
+STUDIO_INPUT_TYPES = ("brief", "raw_script")
+STUDIO_MODES = ("automatic", "assisted", "manual")
+STUDIO_OWNERS = ("git", "studio")
+STUDIO_SCOPES = ("topic", "family", "video")
+STUDIO_REQUEST_STATUSES = ("accepted", "rejected")
+STUDIO_TASK_KINDS = (
+    "discover",
+    "develop",
+    "revise",
+    "package",
+    "translate",
+    "scene_visual",
+)
+STUDIO_TASK_STATES = ("queued", "claimed", "succeeded", "failed", "hold", "cancelled")
+STUDIO_GATES = ("script_review", "pre_handoff")
+STUDIO_GATE_STATES = ("pending", "approved", "rejected", "auto")
+STUDIO_FAILURE_CLASSES = ("retryable", "input", "fatal")
+STUDIO_CREDENTIAL_SCOPES = ("runner", "request")
+
+studio_preset = Table(
+    "studio_preset",
+    metadata,
+    Column("preset_key", Text, primary_key=True),
+    Column("title", Text, nullable=False),
+    Column("brand_id", Text, nullable=False),
+    Column("format", Text, nullable=False),
+    Column("defaults", JSONB, nullable=False, comment="Duration, fps, aspect, voice, gate policy"),
+    Column("source_sha", Text, nullable=False, comment="video-editorial commit it came from"),
+    Column("active", Boolean, nullable=False, server_default=text("true")),
+    _created_at(),
+    _updated_at(),
+    CheckConstraint(f"preset_key {IDENTIFIER_CHECK}", name="preset_key_format"),
+    CheckConstraint(_in("format", VIDEO_FORMATS), name="format_valid"),
+    comment="Synced from video-editorial config/presets by python -m ve_api.studio.presets",
+)
+
+studio_topic = Table(
+    "studio_topic",
+    metadata,
+    Column("topic_id", Text, primary_key=True),
+    Column("title", Text, nullable=False),
+    Column("brand_id", Text, nullable=False),
+    Column("taxonomy", JSONB, nullable=False, server_default=text("'{}'::jsonb")),
+    Column("owner", Text, nullable=False, server_default=text("'studio'")),
+    _created_at(),
+    CheckConstraint(_in("owner", STUDIO_OWNERS), name="owner_valid"),
+)
+
+studio_family = Table(
+    "studio_family",
+    metadata,
+    Column("family_id", Text, primary_key=True),
+    Column("family_slug", Text, nullable=False, comment="Frozen once created"),
+    Column("title", Text, nullable=False),
+    Column("topic_id", Text, ForeignKey("studio_topic.topic_id")),
+    Column("series_id", Text),
+    Column("episode_number", Integer),
+    Column("owner", Text, nullable=False, server_default=text("'studio'")),
+    _created_at(),
+    UniqueConstraint("family_slug"),
+    CheckConstraint(_in("owner", STUDIO_OWNERS), name="owner_valid"),
+)
+
+studio_video = Table(
+    "studio_video",
+    metadata,
+    Column("video_id", Text, primary_key=True, comment="<family_slug>_<lang>_<format>_<edition>"),
+    Column("family_id", Text, ForeignKey("studio_family.family_id"), nullable=False),
+    Column("language", Text, nullable=False),
+    Column("format", Text, nullable=False),
+    Column("edition", Text, nullable=False),
+    Column("preset_key", Text, ForeignKey("studio_preset.preset_key"), nullable=False),
+    Column("mode", Text, nullable=False),
+    Column("owner", Text, nullable=False, server_default=text("'studio'")),
+    Column("editorial_status", Text, nullable=False, server_default=text("'draft'")),
+    Column("video_revision", Integer, nullable=False, server_default=text("1")),
+    Column("next_package_seq", Integer, nullable=False, server_default=text("1")),
+    Column("gate_policy", JSONB, nullable=False, server_default=text("'{}'::jsonb")),
+    _created_at(),
+    _updated_at(),
+    CheckConstraint(_in("mode", STUDIO_MODES), name="mode_valid"),
+    CheckConstraint(_in("owner", STUDIO_OWNERS), name="owner_valid"),
+    CheckConstraint(_in("format", VIDEO_FORMATS), name="format_valid"),
+    CheckConstraint(_in("editorial_status", EDITORIAL_STATUSES), name="status_valid"),
+    CheckConstraint("video_revision >= 1 AND next_package_seq >= 1", name="counters_positive"),
+    Index(None, "family_id"),
+)
+
+studio_request = Table(
+    "studio_request",
+    metadata,
+    Column(
+        "request_id",
+        UUID(as_uuid=True),
+        primary_key=True,
+        server_default=text("gen_random_uuid()"),
+    ),
+    Column("actor_type", Text, nullable=False),
+    Column("actor", Text, nullable=False),
+    Column("idempotency_key", Text, nullable=False),
+    Column("input_type", Text, nullable=False),
+    Column("input_text", Text, nullable=False, comment="Exactly as given; immutable"),
+    Column("preset_key", Text, ForeignKey("studio_preset.preset_key"), nullable=False),
+    Column("mode", Text, nullable=False),
+    Column("language", Text, nullable=False),
+    Column("overrides", JSONB, nullable=False, server_default=text("'{}'::jsonb")),
+    Column("request_sha256", Text, nullable=False, comment="Of the canonical request body"),
+    Column("status", Text, nullable=False, server_default=text("'accepted'")),
+    Column("video_id", Text, ForeignKey("studio_video.video_id")),
+    _created_at(),
+    UniqueConstraint("actor", "idempotency_key"),
+    CheckConstraint(_in("input_type", STUDIO_INPUT_TYPES), name="input_type_valid"),
+    CheckConstraint(_in("mode", STUDIO_MODES), name="mode_valid"),
+    CheckConstraint(_in("status", STUDIO_REQUEST_STATUSES), name="status_valid"),
+    CheckConstraint("length(input_text) BETWEEN 1 AND 50000", name="input_text_length"),
+    CheckConstraint("request_sha256 " + SHA256_CHECK, name="request_sha256_format"),
+)
+
+studio_task = Table(
+    "studio_task",
+    metadata,
+    Column(
+        "task_id", UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")
+    ),
+    Column("video_id", Text, ForeignKey("studio_video.video_id"), comment="Null for discover"),
+    Column("request_id", UUID(as_uuid=True), ForeignKey("studio_request.request_id")),
+    Column("kind", Text, nullable=False),
+    Column("status", Text, nullable=False, server_default=text("'queued'")),
+    Column("priority", Integer, nullable=False, server_default=text("100")),
+    Column("input", JSONB, nullable=False, server_default=text("'{}'::jsonb")),
+    Column("attempts", Integer, nullable=False, server_default=text("0")),
+    Column("max_attempts", Integer, nullable=False, server_default=text("2")),
+    Column("not_before", DateTime(timezone=True)),
+    Column("hold_reason", Text),
+    _created_at(),
+    _updated_at(),
+    CheckConstraint(_in("kind", STUDIO_TASK_KINDS), name="kind_valid"),
+    CheckConstraint(_in("status", STUDIO_TASK_STATES), name="status_valid"),
+    CheckConstraint("attempts >= 0 AND max_attempts >= 1", name="attempts_valid"),
+    Index(None, "status", "priority", "created_at"),
+    Index(None, "video_id"),
+    comment="The editorial queue; separate from the engine's task_instance",
+)
+
+studio_task_attempt = Table(
+    "studio_task_attempt",
+    metadata,
+    Column(
+        "attempt_id", UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")
+    ),
+    Column("task_id", UUID(as_uuid=True), ForeignKey("studio_task.task_id"), nullable=False),
+    Column("generation", Integer, nullable=False, comment="Fencing: stale calls get 409"),
+    Column("runner", Text, nullable=False),
+    Column("lease_expires_at", DateTime(timezone=True), nullable=False),
+    Column("heartbeat_at", DateTime(timezone=True), nullable=False, server_default=text("now()")),
+    Column("outcome", Text),
+    Column("failure_class", Text),
+    Column("reason_code", Text),
+    Column("usage", JSONB, nullable=False, server_default=text("'{}'::jsonb")),
+    Column("log_artifact_id", UUID(as_uuid=True), ForeignKey("artifact.id")),
+    _created_at(),
+    UniqueConstraint("task_id", "generation"),
+    CheckConstraint(
+        "failure_class IS NULL OR " + _in("failure_class", STUDIO_FAILURE_CLASSES),
+        name="failure_class_valid",
+    ),
+    Index(None, "task_id"),
+)
+
+studio_document = Table(
+    "studio_document",
+    metadata,
+    _uuid_pk(),
+    Column("scope_type", Text, nullable=False),
+    Column("scope_id", Text, nullable=False),
+    Column("path", Text, nullable=False, comment="Relative path in the workdir; the identity"),
+    Column("version", Integer, nullable=False),
+    Column("kind", Text, nullable=False),
+    Column("media_type", Text, nullable=False),
+    Column("body", Text, nullable=False),
+    Column("body_sha256", Text, nullable=False),
+    Column("created_by", Text, nullable=False),
+    Column("attempt_id", UUID(as_uuid=True), ForeignKey("studio_task_attempt.attempt_id")),
+    _created_at(),
+    UniqueConstraint("scope_type", "scope_id", "path", "version"),
+    CheckConstraint(_in("scope_type", STUDIO_SCOPES), name="scope_type_valid"),
+    CheckConstraint("version >= 1", name="version_positive"),
+    CheckConstraint("body_sha256 " + SHA256_CHECK, name="body_sha256_format"),
+    comment="Append-only: the latest version of a path is its highest version",
+)
+
+studio_asset = Table(
+    "studio_asset",
+    metadata,
+    _uuid_pk(),
+    Column("scope_type", Text, nullable=False),
+    Column("scope_id", Text, nullable=False),
+    Column("asset_id", Text, nullable=False),
+    Column("artifact_id", UUID(as_uuid=True), ForeignKey("artifact.id"), nullable=False),
+    Column("path", Text, nullable=False),
+    Column("role", Text, nullable=False),
+    Column("rights", Text),
+    Column("provenance", JSONB, nullable=False, server_default=text("'{}'::jsonb")),
+    Column("locked", Boolean, nullable=False, server_default=text("false")),
+    Column("chosen_by", Text),
+    Column("superseded_by", UUID(as_uuid=True), ForeignKey("studio_asset.id")),
+    _created_at(),
+    UniqueConstraint("scope_type", "scope_id", "asset_id"),
+    CheckConstraint(_in("scope_type", STUDIO_SCOPES), name="scope_type_valid"),
+)
+
+studio_gate = Table(
+    "studio_gate",
+    metadata,
+    _uuid_pk(),
+    Column("video_id", Text, ForeignKey("studio_video.video_id"), nullable=False),
+    Column("video_revision", Integer, nullable=False),
+    Column("gate", Text, nullable=False),
+    Column("status", Text, nullable=False),
+    Column("decided_by", Text),
+    Column("reason", Text),
+    Column("report", JSONB, nullable=False, server_default=text("'{}'::jsonb")),
+    _created_at(),
+    UniqueConstraint("video_id", "video_revision", "gate"),
+    CheckConstraint(_in("gate", STUDIO_GATES), name="gate_valid"),
+    CheckConstraint(_in("status", STUDIO_GATE_STATES), name="status_valid"),
+)
+
+studio_runner_credential = Table(
+    "studio_runner_credential",
+    metadata,
+    _uuid_pk(),
+    Column("name", Text, nullable=False),
+    Column("token_sha256", Text, nullable=False, comment="SHA-256 of the token; never the token"),
+    Column("scopes", Text, nullable=False, comment="One of runner, request"),
+    _created_at(),
+    Column("revoked_at", DateTime(timezone=True)),
+    UniqueConstraint("token_sha256"),
+    CheckConstraint(f"name {IDENTIFIER_CHECK}", name="name_format"),
+    CheckConstraint(_in("scopes", STUDIO_CREDENTIAL_SCOPES), name="scopes_valid"),
+    CheckConstraint("token_sha256 " + SHA256_CHECK, name="token_sha256_format"),
+    Index(None, "name"),
+)
+
+studio_schedule = Table(
+    "studio_schedule",
+    metadata,
+    Column("schedule_key", Text, primary_key=True),
+    Column("cron", Text, nullable=False, comment="Asia/Jakarta"),
+    Column("preset_key", Text, ForeignKey("studio_preset.preset_key"), nullable=False),
+    Column("mode", Text, nullable=False),
+    Column("last_fired_at", DateTime(timezone=True)),
+    Column("active", Boolean, nullable=False, server_default=text("true")),
+    CheckConstraint(_in("mode", STUDIO_MODES), name="mode_valid"),
+)

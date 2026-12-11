@@ -475,6 +475,39 @@ class FootageResultV1(Contract):
     items: Annotated[list[FootageResultItem], Field(min_length=1, max_length=50)]
 
 
+StudioMode = Literal["automatic", "assisted", "manual"]
+StudioLanguage = Annotated[str, Field(max_length=35, pattern=r"^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$")]
+
+
+class StudioRequestV1(Contract):
+    input_type: Literal["brief", "raw_script"]
+    input_text: Annotated[str, Field(min_length=1, max_length=50000)]
+    preset_key: Identifier
+    mode: StudioMode | None = None
+    language: StudioLanguage | None = None
+    overrides: dict[str, Any] | None = None
+
+
+class StudioPresetDefaults(Contract):
+    model_config = ConfigDict(strict=True, extra="allow", frozen=True)
+
+    gate_policy: StudioMode
+    fps: Annotated[int, Field(ge=1, le=120)]
+    width: Annotated[int, Field(ge=16)]
+    height: Annotated[int, Field(ge=16)]
+    target_seconds: Annotated[int, Field(ge=1)]
+    language: StudioLanguage
+    visual_profile: Annotated[str, Field(min_length=1)] | None = None
+
+
+class StudioPresetV1(Contract):
+    preset_key: Identifier
+    title: Annotated[str, Field(min_length=1, max_length=200)]
+    brand_id: Annotated[str, Field(min_length=1, max_length=100)]
+    format: Literal["short", "long"]
+    defaults: StudioPresetDefaults
+
+
 MODELS: dict[tuple[str, int], type[Contract]] = {
     ("workflow-definition", 1): WorkflowDefinitionV1,
     ("workflow-definition", 2): WorkflowDefinitionV2,
@@ -486,4 +519,6 @@ MODELS: dict[tuple[str, int], type[Contract]] = {
     ("qc-report", 1): QcReportV1,
     ("footage-request", 1): FootageRequestV1,
     ("footage-result", 1): FootageResultV1,
+    ("studio-request", 1): StudioRequestV1,
+    ("studio-preset", 1): StudioPresetV1,
 }

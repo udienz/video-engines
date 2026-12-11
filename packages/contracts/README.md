@@ -15,6 +15,8 @@ Versioned contracts for data that crosses a process or repository boundary (`ve_
 | `intake-request` | 2 | `schemas/intake-request.v2.schema.json` | `IntakeRequestV2` | The same for a package that names its video, family, and video revision ([Editorial Intake](../../docs/architecture/editorial-intake.md#videos-intake-request-v2)) |
 | `intake-result` | 1 | `schemas/intake-result.v1.schema.json` | `IntakeResultV1` | The engine's answer: accepted or rejected, with coded errors and warnings |
 | `footage-request` | 1 | `schemas/footage-request.v1.schema.json` | `FootageRequestV1` | What the editorial scheduler asks the footage service to find ([Footage Service Contract](../../docs/architecture/footage-service-contract.md)) |
+| `studio-request` | 1 | `schemas/studio-request.v1.schema.json` | `StudioRequestV1` | The body of a Studio request ([Studio](../../docs/architecture/studio.md)) |
+| `studio-preset` | 1 | `schemas/studio-preset.v1.schema.json` | `StudioPresetV1` | A format preset synced from `video-editorial` |
 | `footage-result` | 1 | `schemas/footage-result.v1.schema.json` | `FootageResultV1` | The state of a footage request, with stored candidates or a failure code per item |
 
 The workflow-definition schema is structural. Unique task IDs, edges that point at existing tasks, acyclicity, and the graph limits (100 nodes, 500 edges, depth 20) are checked by the strict publish validator in Milestone 3, not by the schema.
