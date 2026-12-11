@@ -35,6 +35,7 @@ KIND_REMINDER = "task.hold_reminder"
 KIND_PUBLICATION_FAILED = "publication.failed"
 KIND_THUMBNAIL_FAILED = "publication.thumbnail_failed"
 KIND_FOOTAGE_CREDENTIAL = "footage.credential_missing"
+KIND_STUDIO_COST_LIMIT = "studio.cost_limit"
 SEND_TIMEOUT_SECONDS = 10.0
 
 
@@ -122,7 +123,26 @@ def enqueue_footage_credential_missing(
     )
 
 
+def enqueue_studio_cost_limit(
+    conn: Connection, scope: str, spent: float, limit: float, *, now: datetime
+) -> bool:
+    """Once a day per scope: tasks wait in the queue until the limit is raised or the day ends."""
+    key = f"studio-cost-limit:{scope}:{now.date().isoformat()}"
+    return _insert(
+        conn, KIND_STUDIO_COST_LIMIT, key, {"scope": scope, "spent": spent, "limit": limit}, now
+    )
+
+
 def format_message(kind: str, payload: dict[str, Any], dashboard_base_url: str | None) -> str:
+    if kind == KIND_STUDIO_COST_LIMIT:
+        return "\n".join(
+            [
+                "Studio cost limit reached",
+                f"Scope: {payload['scope']}",
+                f"Spent: ${payload['spent']:.2f} of ${payload['limit']:.2f}",
+                "AI tasks wait in the queue. Raise the limit in the dashboard settings to resume.",
+            ]
+        )
     if kind == KIND_FOOTAGE_CREDENTIAL:
         return "\n".join(
             [

@@ -102,6 +102,8 @@ Migration `0013` ([Studio](studio.md), [decision](../decisions/mvp-studio-module
 | `studio_topic`, `studio_family`, `studio_video` | The editorial identity of a Video, with `owner` (`git` or `studio`) and `editorial_status` | `studio_family.family_slug` unique |
 | `studio_document` | Versioned editorial text; the identity is `(scope_type, scope_id, path)` | Unique with `version`; **append-only** (trigger) |
 | `studio_asset` | A file of a Video or Family that lives in artifact storage (`artifact_id`) | Unique `(scope_type, scope_id, asset_id)` |
+| `studio_scene` | What a scene should show (brief, strategy), per Family | Primary key `(family_id, scene_id)` |
+| `studio_cost` | What a finished attempt cost (`session` or `image`), per task, Video, and preset | Unique `(attempt_id, source)`; **append-only** (trigger) |
 | `studio_gate` | One gate decision per Video revision | Unique `(video_id, video_revision, gate)` |
 | `studio_runner_credential` | A `vsr_` token (SHA-256 only) with scope `runner` or `request` | Unique hash |
 | `studio_schedule` | A schedule that makes requests (used from S6) | |

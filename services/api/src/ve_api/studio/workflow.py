@@ -203,6 +203,96 @@ def after_develop(conn: Connection, attempt: Attempt, now: datetime) -> str:
     return video_id
 
 
+def translation_target(conn: Connection, attempt: Attempt) -> str | None:
+    """The id of the Video a translate task makes, or None for any other task."""
+    if attempt.kind != "translate":
+        return None
+    row = conn.execute(
+        text(
+            "SELECT t.input->>'language' AS language, f.family_slug, v.format, v.edition "
+            "FROM studio_task t JOIN studio_video v USING (video_id) "
+            "JOIN studio_family f USING (family_id) WHERE t.task_id = :t"
+        ),
+        {"t": attempt.task_id},
+    ).one_or_none()
+    if row is None or not row.language:
+        return None  # the owner's form always names a language; without one nothing is translated
+    return f"{row.family_slug}_{row.language.split('-')[0]}_{row.format}_{row.edition}"
+
+
+def after_translate(conn: Connection, attempt: Attempt, now: datetime) -> str:
+    """Create the Video a translate task wrote, in the Family of its source, and open its gate."""
+    new_id = translation_target(conn, attempt)
+    if new_id is None:
+        raise _invalid("This is not a translate task", "studio.identity_invalid")
+    source = conn.execute(
+        text(
+            "SELECT v.video_id, v.family_id, v.format, v.edition, v.preset_key, v.mode, "
+            "v.gate_policy, t.input->>'language' AS language FROM studio_task t "
+            "JOIN studio_video v USING (video_id) WHERE t.task_id = :t"
+        ),
+        {"t": attempt.task_id},
+    ).one()
+    found = _attempt_documents(conn, attempt)
+    video_doc = _one(found, "video_manifest")
+    video = front_matter(video_doc.body)
+    if video.get("video_id") != new_id or video_doc.scope_id != new_id:
+        raise _invalid(f"The new Video must be {new_id}", "studio.identity_invalid")
+    if video.get("language") != source.language:
+        raise _invalid(f"VIDEO.md must say language {source.language}", "studio.identity_invalid")
+    if video.get("family_id") != source.family_id:
+        raise _invalid(
+            "The translation must stay in the source's Family", "studio.identity_invalid"
+        )
+    _check_documents(found)
+    source_scenes = json.loads(latest_video_documents(conn, source.video_id)["scenes"])["scenes"]
+    new_scenes = json.loads(_one(found, "scenes").body)["scenes"]
+    if [s["id"] for s in source_scenes] != [s["id"] for s in new_scenes]:
+        raise _invalid("A translation keeps the scene IDs and their order", "studio.scenes_changed")
+    known = conn.execute(
+        text(
+            "SELECT (SELECT count(*) FROM video WHERE video_id = :v) "
+            "+ (SELECT count(*) FROM video_alias WHERE alias_id = :v) "
+            "+ (SELECT count(*) FROM intake_record WHERE package_id = :v) "
+            "+ (SELECT count(*) FROM inventory_item WHERE package_id = :v) "
+            "+ (SELECT count(*) FROM studio_video WHERE video_id = :v)"
+        ),
+        {"v": new_id},
+    ).scalar_one()
+    if known:
+        raise ConflictError(f"{new_id} already exists", code="studio.identity_conflict")
+    conn.execute(
+        text(
+            "INSERT INTO studio_video (video_id, family_id, language, format, edition, "
+            "preset_key, mode, editorial_status, video_revision, gate_policy) VALUES "
+            "(:v, :f, :l, :fmt, :e, :p, :m, 'in_review', :rev, CAST(:g AS jsonb))"
+        ),
+        {
+            "v": new_id,
+            "f": source.family_id,
+            "l": source.language,
+            "fmt": source.format,
+            "e": source.edition,
+            "p": source.preset_key,
+            "m": source.mode,
+            "rev": int(video.get("video_revision", "1")),
+            "g": json.dumps(source.gate_policy),
+        },
+    )
+    audit.record(
+        conn,
+        actor=SYSTEM,
+        action="studio.video.translated",
+        entity_type="studio_video",
+        entity_id=new_id,
+        after={"source": source.video_id, "language": source.language},
+    )
+    inventory.report_status(conn, new_id, "in_review", now)
+    open_script_review(conn, new_id, source.mode, now)
+    scenes.sync_scenes(conn, new_id, latest_video_documents(conn, new_id))
+    return new_id
+
+
 def _normal(title: str) -> str:
     return " ".join(re.sub(r"[^\w\s]", " ", title.casefold()).split())
 

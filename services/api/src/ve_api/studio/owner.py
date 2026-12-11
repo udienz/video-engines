@@ -17,7 +17,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import Connection, text
 
 from ve_api.owner_auth import CurrentOwner
-from ve_api.studio import handoff, inventory, workflow
+from ve_api.studio import costs, handoff, inventory, workflow
 from ve_orchestrator.errors import ConflictError, NotFoundError, UnprocessableError
 from ve_orchestrator.execution.transitions import utcnow
 from ve_persistence import audit
@@ -146,6 +146,36 @@ def _set_status(conn: Connection, video_id: str, status: str, now: datetime) -> 
         {"s": status, "n": now, "v": video_id},
     )
     inventory.report_status(conn, video_id, status, now)
+
+
+class CostDay(BaseModel):
+    day: str
+    usd: float
+
+
+class CostPreset(BaseModel):
+    preset_key: str
+    usd: float
+
+
+class CostLimits(BaseModel):
+    daily_usd: float | None
+    preset_daily_usd: float | None
+    video_usd: float | None
+
+
+class CostSummary(BaseModel):
+    today_usd: float
+    days: list[CostDay]
+    presets: list[CostPreset]
+    limits: CostLimits
+
+
+@router.get("/costs")
+def cost_summary(request: Request, who: CurrentOwner) -> CostSummary:
+    """What AI tasks cost today and in the last seven days, with the limits that stop them."""
+    with request.app.state.engine.connect() as conn:
+        return CostSummary(**costs.summary(conn, utcnow()))
 
 
 @router.get("/videos")
@@ -452,6 +482,104 @@ def cancel_task(request: Request, task_id: UUID, who: CurrentOwner) -> dict[str,
             entity_id=task_id,
         )
     return {"task_id": str(task_id), "status": "cancelled"}
+
+
+class LanguageBody(BaseModel):
+    language: Annotated[str, Field(max_length=35, pattern=r"^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$")]
+
+
+class FamilyVideo(BaseModel):
+    video_id: str
+    language: str
+    editorial_status: str
+    translating: bool
+
+
+class LanguageList(BaseModel):
+    videos: list[FamilyVideo]
+
+
+class LanguageResult(BaseModel):
+    video_id: str
+    task_id: UUID
+
+
+@router.get("/videos/{video_id}/languages")
+def languages(request: Request, video_id: str, who: CurrentOwner) -> LanguageList:
+    """The Videos of this Video's Family, one per language, and the languages being made."""
+    with request.app.state.engine.connect() as conn:
+        family = conn.execute(
+            text("SELECT family_id FROM studio_video WHERE video_id = :v"), {"v": video_id}
+        ).scalar_one_or_none()
+        if family is None:
+            raise NotFoundError("No such Studio video", code="studio.video_not_found")
+        rows = conn.execute(
+            text(
+                "SELECT v.video_id, v.language, v.editorial_status, FALSE AS translating "
+                "FROM studio_video v WHERE v.family_id = :f UNION ALL "
+                "SELECT NULL, t.input->>'language', 'draft', TRUE FROM studio_task t "
+                "JOIN studio_video s USING (video_id) WHERE s.family_id = :f "
+                "AND t.kind = 'translate' AND t.status IN ('queued', 'claimed', 'hold') "
+                "ORDER BY 2"
+            ),
+            {"f": family},
+        ).all()
+    return LanguageList(
+        videos=[
+            FamilyVideo(
+                video_id=r.video_id or f"({r.language})",
+                language=r.language,
+                editorial_status=r.editorial_status,
+                translating=r.translating,
+            )
+            for r in rows
+        ]
+    )
+
+
+@router.post("/videos/{video_id}/languages", status_code=201)
+def add_language(
+    request: Request, video_id: str, body: LanguageBody, who: CurrentOwner
+) -> LanguageResult:
+    """Queue a translation of a finished Video into another language, as a new Video."""
+    with request.app.state.engine.begin() as conn:
+        video = _video(conn, video_id)
+        if video.owner != "studio":
+            raise _refuse(
+                "This Video is edited in Git; adopt it in Studio first", "studio.git_owned"
+            )
+        if video.editorial_status not in ("approved", "approved_for_handoff"):
+            raise _refuse("Only an approved Video can be translated", "studio.not_translatable")
+        taken = conn.execute(
+            text(
+                "SELECT 1 FROM studio_video WHERE family_id = :f AND language = :l UNION ALL "
+                "SELECT 1 FROM studio_task t JOIN studio_video s USING (video_id) "
+                "WHERE s.family_id = :f AND t.kind = 'translate' AND t.input->>'language' = :l "
+                "AND t.status IN ('queued', 'claimed', 'hold')"
+            ),
+            {"f": video.family_id, "l": body.language},
+        ).first()
+        if taken or body.language.split("-")[0] == video.language.split("-")[0]:
+            raise _refuse("The Family already has this language", "studio.language_exists")
+        task_id = conn.execute(
+            text(
+                "INSERT INTO studio_task (video_id, kind, input) VALUES (:v, 'translate', "
+                "CAST(:i AS jsonb)) RETURNING task_id"
+            ),
+            {
+                "v": video_id,
+                "i": json.dumps({"language": body.language, "source_video_id": video_id}),
+            },
+        ).scalar_one()
+        audit.record(
+            conn,
+            actor=who.actor,
+            action="studio.video.translate_requested",
+            entity_type="studio_video",
+            entity_id=video_id,
+            after={"language": body.language, "task_id": str(task_id)},
+        )
+    return LanguageResult(video_id=video_id, task_id=task_id)
 
 
 @router.post("/videos/{video_id}/abandon")

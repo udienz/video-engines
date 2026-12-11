@@ -1576,6 +1576,33 @@ studio_scene = Table(
     comment="What a scene should show; the Videos of a Family share it",
 )
 
+STUDIO_COST_SOURCES = ("session", "image")
+
+studio_cost = Table(
+    "studio_cost",
+    metadata,
+    _uuid_pk(),
+    Column(
+        "attempt_id",
+        UUID(as_uuid=True),
+        ForeignKey("studio_task_attempt.attempt_id"),
+        nullable=False,
+    ),
+    Column("task_id", UUID(as_uuid=True), ForeignKey("studio_task.task_id"), nullable=False),
+    Column("video_id", Text, ForeignKey("studio_video.video_id")),
+    Column("preset_key", Text),
+    Column("kind", Text, nullable=False),
+    Column("source", Text, nullable=False),
+    Column("usd", Numeric(12, 6), nullable=False),
+    _created_at(),
+    UniqueConstraint("attempt_id", "source"),
+    Index(None, "created_at"),
+    Index(None, "video_id"),
+    CheckConstraint("usd >= 0", name="usd_non_negative"),
+    CheckConstraint(_in("source", STUDIO_COST_SOURCES), name="source_valid"),
+    comment="What a finished attempt cost, as the session or the image generator reported it",
+)
+
 studio_gate = Table(
     "studio_gate",
     metadata,

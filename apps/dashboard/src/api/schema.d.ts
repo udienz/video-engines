@@ -743,6 +743,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/owner/studio/costs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Cost Summary
+         * @description What AI tasks cost today and in the last seven days, with the limits that stop them.
+         */
+        get: operations["cost_summary_v1_owner_studio_costs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/owner/studio/presets": {
         parameters: {
             query?: never;
@@ -936,6 +956,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/owner/studio/videos/{video_id}/languages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Languages
+         * @description The Videos of this Video's Family, one per language, and the languages being made.
+         */
+        get: operations["languages_v1_owner_studio_videos__video_id__languages_get"];
+        put?: never;
+        /**
+         * Add Language
+         * @description Queue a translation of a finished Video into another language, as a new Video.
+         */
+        post: operations["add_language_v1_owner_studio_videos__video_id__languages_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/studio/videos/{video_id}/lexicon": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Lexicon */
+        get: operations["read_lexicon_v1_owner_studio_videos__video_id__lexicon_get"];
+        /** Save Lexicon */
+        put: operations["save_lexicon_v1_owner_studio_videos__video_id__lexicon_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/owner/studio/videos/{video_id}/scenes": {
         parameters: {
             query?: never;
@@ -1018,6 +1080,60 @@ export interface paths {
          * @description Build the package again (after a hold, or after a rejected send).
          */
         post: operations["trigger_task_v1_owner_studio_videos__video_id__tasks_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/studio/videos/{video_id}/voice-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start Preview
+         * @description Speak a short text in the preset's voice, with the Family's lexicon applied.
+         */
+        post: operations["start_preview_v1_owner_studio_videos__video_id__voice_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/studio/voice-previews/{instance_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Preview Status */
+        get: operations["preview_status_v1_owner_studio_voice_previews__instance_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/studio/voice-previews/{instance_id}/audio": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Preview Audio */
+        get: operations["preview_audio_v1_owner_studio_voice_previews__instance_id__audio_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1652,6 +1768,39 @@ export interface components {
             /** Authorization Url */
             authorization_url: string;
         };
+        /** CostDay */
+        CostDay: {
+            /** Day */
+            day: string;
+            /** Usd */
+            usd: number;
+        };
+        /** CostLimits */
+        CostLimits: {
+            /** Daily Usd */
+            daily_usd: number | null;
+            /** Preset Daily Usd */
+            preset_daily_usd: number | null;
+            /** Video Usd */
+            video_usd: number | null;
+        };
+        /** CostPreset */
+        CostPreset: {
+            /** Preset Key */
+            preset_key: string;
+            /** Usd */
+            usd: number;
+        };
+        /** CostSummary */
+        CostSummary: {
+            /** Days */
+            days: components["schemas"]["CostDay"][];
+            limits: components["schemas"]["CostLimits"];
+            /** Presets */
+            presets: components["schemas"]["CostPreset"][];
+            /** Today Usd */
+            today_usd: number;
+        };
         /** CredentialIn */
         CredentialIn: {
             /**
@@ -1845,6 +1994,18 @@ export interface components {
             /** Status */
             status: string;
         };
+        /** Entry */
+        Entry: {
+            /**
+             * Case
+             * @default false
+             */
+            case: boolean;
+            /** From */
+            from: string;
+            /** To */
+            to: string;
+        };
         /** EventOutcome */
         EventOutcome: {
             /** Event Id */
@@ -1881,6 +2042,17 @@ export interface components {
             series_id?: string | null;
             /** Topic Id */
             topic_id: string;
+        };
+        /** FamilyVideo */
+        FamilyVideo: {
+            /** Editorial Status */
+            editorial_status: string;
+            /** Language */
+            language: string;
+            /** Translating */
+            translating: boolean;
+            /** Video Id */
+            video_id: string;
         };
         /** FootageCredit */
         FootageCredit: {
@@ -2180,6 +2352,45 @@ export interface components {
             /** Title */
             title: string;
         };
+        /** LanguageBody */
+        LanguageBody: {
+            /** Language */
+            language: string;
+        };
+        /** LanguageList */
+        LanguageList: {
+            /** Videos */
+            videos: components["schemas"]["FamilyVideo"][];
+        };
+        /** LanguageResult */
+        LanguageResult: {
+            /**
+             * Task Id
+             * Format: uuid
+             */
+            task_id: string;
+            /** Video Id */
+            video_id: string;
+        };
+        /** LexiconBody */
+        LexiconBody: {
+            /** Entries */
+            entries: components["schemas"]["Entry"][];
+        };
+        /** LexiconSaved */
+        LexiconSaved: {
+            /** Repackage */
+            repackage: boolean;
+            /** Version */
+            version: number;
+        };
+        /** LexiconView */
+        LexiconView: {
+            /** Entries */
+            entries: components["schemas"]["Entry"][];
+            /** Version */
+            version: number;
+        };
         /** LockBody */
         LockBody: {
             /** Locked */
@@ -2359,6 +2570,30 @@ export interface components {
             preset_key: string;
             /** Title */
             title: string;
+        };
+        /** PreviewBody */
+        PreviewBody: {
+            /** Text */
+            text: string;
+        };
+        /** PreviewStarted */
+        PreviewStarted: {
+            /**
+             * Instance Id
+             * Format: uuid
+             */
+            instance_id: string;
+        };
+        /** PreviewStatus */
+        PreviewStatus: {
+            /** Ready */
+            ready: boolean;
+            /** Reason */
+            reason?: string | null;
+            /** State */
+            state: string;
+            /** Task State */
+            task_state: string;
         };
         /** Publication */
         Publication: {
@@ -2760,6 +2995,8 @@ export interface components {
         StudioVideoDetail: {
             /** Assets */
             assets: components["schemas"]["AssetRow"][];
+            /** Cost Usd */
+            cost_usd: number;
             /** Documents */
             documents: components["schemas"]["DocumentRow"][];
             /** Editorial Status */
@@ -2791,6 +3028,10 @@ export interface components {
             video_id: string;
             /** Video Revision */
             video_revision: number;
+            /** Voice */
+            voice: {
+                [key: string]: unknown;
+            } | null;
         };
         /** StudioVideoList */
         StudioVideoList: {
@@ -4799,6 +5040,39 @@ export interface operations {
             };
         };
     };
+    cost_summary_v1_owner_studio_costs_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CostSummary"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_presets_v1_owner_studio_presets_get: {
         parameters: {
             query?: never;
@@ -5203,6 +5477,154 @@ export interface operations {
             };
         };
     };
+    languages_v1_owner_studio_videos__video_id__languages_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                video_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LanguageList"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_language_v1_owner_studio_videos__video_id__languages_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                video_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LanguageBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LanguageResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_lexicon_v1_owner_studio_videos__video_id__lexicon_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                video_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LexiconView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_lexicon_v1_owner_studio_videos__video_id__lexicon_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                video_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LexiconBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LexiconSaved"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_scenes_v1_owner_studio_videos__video_id__scenes_get: {
         parameters: {
             query?: never;
@@ -5382,6 +5804,115 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Result"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_preview_v1_owner_studio_videos__video_id__voice_preview_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                video_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PreviewBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreviewStarted"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_status_v1_owner_studio_voice_previews__instance_id__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                instance_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreviewStatus"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_audio_v1_owner_studio_voice_previews__instance_id__audio_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                instance_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */

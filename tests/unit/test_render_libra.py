@@ -134,3 +134,9 @@ def test_a_worker_without_the_libra_files_reports_what_is_missing(tmp_path: Path
     assert report["status"] == "failed" and report["reason_code"] == "tts.engine_unavailable"
     assert "voice" in report["details"]["missing"] and report["details"]["engine"] == "libra"
     assert tts.runtime()["voice"] == libra_voice.VOICE
+
+
+def test_the_voices_of_the_contract_are_the_voices_of_the_adapter() -> None:
+    from ve_contracts.narration import LIBRA_VOICES
+
+    assert LIBRA_VOICES == libra_voice.VOICES

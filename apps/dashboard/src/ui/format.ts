@@ -83,3 +83,6 @@ export function pageNumbers(page: number, pages: number): (number | "gap")[] {
   const shown = [...wanted].filter((n) => n >= 1 && n <= pages).sort((a, b) => a - b);
   return shown.flatMap((n, i) => (i > 0 && n - shown[i - 1] > 1 ? ["gap" as const, n] : [n]));
 }
+
+/** Dollars with cents, for the cost ledger. */
+export const dollars = (value: number) => `$${value.toFixed(2)}`;

@@ -11,13 +11,15 @@ import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { api, unwrap, type Schemas } from "../../api/client";
-import { recent, when } from "../format";
+import { dollars, recent, when } from "../format";
 import { useResource } from "../hooks";
 import { editorialLabel, editorialTone } from "../labels";
 import { Code, Failure, Loaded, Table } from "../parts";
 import { diffLines } from "../studioDiff";
 import { Confirm } from "../studioActions";
 import { useAct } from "../useAct";
+import { Audio } from "./StudioAudio";
+import { Languages } from "./StudioLanguages";
 import { Scenes } from "./StudioScenes";
 import {
   gateLabel,
@@ -120,7 +122,7 @@ function HandoffGate({ video, act }: { video: Detail; act: ReturnType<typeof use
   );
 }
 
-function Summary({ video }: { video: Detail }) {
+function Summary({ video, reload }: { video: Detail; reload: () => void }) {
   return (
     <>
       <dl className="facts">
@@ -134,6 +136,8 @@ function Summary({ video }: { video: Detail }) {
         <dd>{video.video_revision}</dd>
         <dt>Topik</dt>
         <dd translate="no">{video.topic_id}</dd>
+        <dt>Biaya AI</dt>
+        <dd>{dollars(video.cost_usd)}</dd>
       </dl>
       <h3>Gerbang</h3>
       <Table
@@ -153,6 +157,7 @@ function Summary({ video }: { video: Detail }) {
           ],
         }))}
       />
+      <Languages video={video} reloadVideo={reload} />
     </>
   );
 }
@@ -396,6 +401,7 @@ const TABS = [
   ["storyboard", "Storyboard"],
   ["aset", "Aset"],
   ["scene", "Scene"],
+  ["suara", "Suara"],
   ["task", "Task"],
   ["produksi", "Produksi"],
 ] as const;
@@ -460,11 +466,12 @@ function Body({ video, reload }: { video: Detail; reload: () => void }) {
       {pending("pre_handoff") && <HandoffGate video={video} act={act} />}
       <Tabs
         panels={{
-          ringkasan: <Summary video={video} />,
+          ringkasan: <Summary video={video} reload={reload} />,
           naskah: <Script video={video} />,
           storyboard: <Storyboard video={video} />,
           aset: <Assets video={video} />,
           scene: <Scenes videoId={video.video_id} reloadVideo={reload} />,
+          suara: <Audio video={video} reloadVideo={reload} />,
           task: <Tasks video={video} act={act} />,
           produksi: <Production video={video} />,
         }}

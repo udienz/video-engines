@@ -117,6 +117,34 @@ Uploads (`POST .../scenes/{scene}/upload`, raw body, 15 MB) are checked by magic
 
 Known gap: the model and prompt of an AI image made by `generate_image.py` are not kept. The option records the task id, the brief, and the notes.
 
+## Built in S9: the voice profile and the pronunciation lexicon
+
+A preset may name a voice profile in `defaults.voice` (`StudioVoiceProfile`): `engine` (`f5`, `libra`, `piper`), `model`, and `voice` for Libra or `nfe` for F5 and Piper, checked the same way as the render worker's `TtsParameters`. The Video page shows it on the Suara tab. The profile is a record, not a switch: the voice a render speaks still comes from the workflow (`production-render`), because task parameters belong to the workflow definition and an instance cannot override them. It becomes effective when `production-render` is switched to Libra (issue #272).
+
+The Family has a pronunciation lexicon: a Studio document `families/<slug>/lexicon.json` (`kind lexicon`), edited with `PUT /v1/owner/studio/videos/{id}/lexicon` (at most 500 entries of 80 characters; whole-word, case-insensitive unless `case` is true). `video-editorial` `scripts/lexicon.py` applies it, after the language's own `config/lexicon/<lang>.json`, only when it builds `narration.script`. The deliverable, the captions, and the on-screen text keep the original spelling. A changed lexicon changes the script bytes, so the audio is made again and the pictures are not; an approved Video gets a package task at once.
+
+The voice preview (Suara tab, "Dengarkan"): `POST /v1/owner/studio/videos/{id}/voice-preview` takes a text of at most 300 characters, applies the Family's lexicon, and starts a workflow instance with one `media.tts` task. A task's parameters belong to its workflow definition and an instance cannot override them, so each voice profile gets its own published definition, `studio-voice-<hash of the profile>` (publishing the same profile again is the same version). `GET .../voice-previews/{instance}` gives the state and `GET .../audio` streams the first WAV of the `audio.narration` zip. One preview of a Video runs at a time, and the same text and voice are reused (`tts.reused`). Studio does not run a voice: a render worker with the TTS capability must be attached to the stack. The dev stack has none, so the instance was created and queued with the right parameters but no synthesis ran there (see the report in "Menunggu owner").
+
+Not built: background music and sound effects. Bundle versions 1 to 3 carry the narration as their only audio, clips are muted by design, and the renderer muxes one audio stream (`-map 1:a:0`); an audio layer needs bundle `schema_version` 4 in both repositories (decision ST14 in `KEPUTUSAN.md`).
+
+ST4 (narration granularity): the render worker already speaks sentence by sentence and writes one WAV per scene; only the reuse key covers the whole script. See `docs/studio-st4-report-2026-12-12.md` in the workspace for the measurement.
+
+## Built in S10: more languages
+
+`POST /v1/owner/studio/videos/{id}/languages` queues a `translate` task on an approved Studio Video; the task input names the language. The session writes only the new Video (`videos/<family_slug>_<lang>_<format>_<edition>/`): the source and the Family stay as they are, and the API refuses a write anywhere else. `workflow.after_translate` checks the identity (same Family, the requested language, the same scene IDs in the same order), creates the Video with the source's preset and mode, and opens its script gate like any new Video. A translation links its own assets to the scenes but never rewrites a brief.
+
+We did not move the pictures to the Family scope (the plan said we would). Files are stored by hash, so a picture copied unchanged into the new Video is the same artifact and costs no storage and no `scene_visual` task; only an asset with text in it becomes a new file. Moving the scope would have changed the S8 screens and the package of every existing Video for no gain. `GET .../languages` lists the Family's Videos and the translations in progress; the Video page has a "Tambah bahasa" form.
+
+## Built in S11: the cost ledger and its limits
+
+`studio_cost` (migration `0017`, append-only) stores what a finished attempt reported: the session's `total_cost_usd` and the image generator's `image_cost_usd`. `generate_image.py` appends the owner's price per image (`VE_IMAGE_COST_USD`, because the router reports none) to `.studio/image-costs.jsonl` and `studio_client.py` sums it. A failed attempt records nothing, so its cost is missing; amounts must be finite and between 0 and 1000.
+
+Three managed settings (group Studio) hold the limits, all empty by default: `studio.cost.daily_usd` (all AI tasks, per UTC day), `studio.cost.preset_daily_usd` (per preset, per UTC day), and `studio.cost.video_usd` (per Video, in total). A claim skips AI tasks (`discover`, `develop`, `revise`, `translate`, `scene_visual`) that a limit covers; the task stays `queued` and runs when the limit is raised or the day ends. `package` takes no AI and is never held back. The owner gets one notification per scope per day (`studio.cost_limit`). `GET /v1/owner/studio/costs` and the Studio list show today's spend, the last seven days, and the limits; the Video page shows its own cost.
+
+## Built in S12: closing the Git write path (code only)
+
+`video-editorial` `config/studio-only.json` holds `new_videos_via_git` (now `true`). While `true` nothing changes. When it is `false`, the `/video` router sends `write`, `science`, `repurpose`, and `translate` outside a Studio task to `studio_client.py request`. `studio_client.py request` posts a Studio request with a request token. The flag, the old scheduler timer, and the sender that serves Git Videos are the owner's to turn off after 30 days without a new Video in `videos/`; none of that is done.
+
 ## Not built yet
 
-The later shots (audio, usage limits). The tables for them exist since migration `0013` ([Data Model](data-model.md#studio)).
+Background music and sound effects (see S9), and everything that needs the host or production: the old timer and sender switch-off, the 30-day window, and the shadow period of S6.
