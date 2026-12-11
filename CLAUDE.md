@@ -90,7 +90,8 @@ Every feature must hold all three. A design that cannot needs a decision record 
 - Artifact Storage owns media and file bytes; database records hold metadata and references.
 - Git stores source code, schemas, configuration examples, and reviewed technical documentation, not live job state or media outputs.
 
-Do not create a parallel editorial catalog or duplicate editorial policies here.
+Do not duplicate editorial policies here (brand, taxonomy, prompts, skills, schemas, presets stay in `video-editorial`).
+The Studio module (`ve_api.studio`) is the single editorial catalog for Videos with `owner = studio`; the Git catalog in `video-editorial` is only for Videos with `owner = git`. Never both for one Video. See [Studio module](docs/decisions/mvp-studio-module.md).
 
 ## Architectural invariants
 - Start with a modular monolith and explicit domain boundaries; do not introduce microservices or Kubernetes without an approved need.
