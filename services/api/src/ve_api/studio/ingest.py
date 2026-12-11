@@ -86,30 +86,79 @@ def place(path: str) -> Placed:
     raise bad_path(path, "is outside the allowed folders")
 
 
+def _is_fresh(conn: Connection, placed: Placed) -> bool:
+    """True when nothing exists yet in the scope of ``placed``."""
+    return (
+        conn.execute(
+            text(
+                "SELECT 1 FROM studio_document WHERE scope_type = :t AND scope_id = :i UNION ALL "
+                "SELECT 1 FROM studio_asset WHERE scope_type = :t AND scope_id = :i UNION ALL "
+                "SELECT 1 FROM studio_video WHERE :t = 'video' AND video_id = :i UNION ALL "
+                "SELECT 1 FROM studio_family WHERE :t = 'family' AND family_slug = :i LIMIT 1"
+            ),
+            {"t": placed.scope_type, "i": placed.scope_id},
+        ).first()
+        is None
+    )
+
+
+def check_scope(conn: Connection, video_id: str | None, placed: Placed) -> None:
+    """A task writes only to its own Video and Family; a task without a Video only creates new ones.
+
+    Session output is untrusted, so a path must not reach another Video's records.
+    """
+    if video_id is not None:
+        slug = conn.execute(
+            text(
+                "SELECT f.family_slug FROM studio_video v JOIN studio_family f USING (family_id) "
+                "WHERE v.video_id = :v"
+            ),
+            {"v": video_id},
+        ).scalar_one_or_none()
+        allowed = {("video", video_id), ("family", slug)}
+        ok = (placed.scope_type, placed.scope_id) in allowed
+    else:
+        ok = _is_fresh(conn, placed)
+    if not ok:
+        raise UnprocessableError(
+            f"This task may not write to {placed.scope_type} {placed.scope_id!r}",
+            code="studio.scope_not_allowed",
+        )
+
+
 def ingest_files(
     conn: Connection,
     settings: StorageSettings,
     files: list[StudioCompleteFile],
     *,
     attempt_id: UUID,
+    video_id: str | None,
     actor: audit.Actor,
 ) -> dict[str, int]:
     """Store the changed files. Returns how many documents and assets were new."""
     counts = {"documents": 0, "assets": 0, "unchanged": 0}
     seen: set[str] = set()
-    for entry in files:
+    placements: list[tuple[StudioCompleteFile, Placed]] = []
+    for entry in files:  # check everything before storing anything
         if entry.path in seen:
             raise bad_path(entry.path, "appears twice")
         seen.add(entry.path)
         placed = place(entry.path)
+        check_scope(conn, video_id, placed)
+        placements.append((entry, placed))
+    if video_id is None:
+        scopes = {(p.scope_type, p.scope_id) for _, p in placements}
+        if sum(t == "video" for t, _ in scopes) > 1 or sum(t == "family" for t, _ in scopes) > 1:
+            raise UnprocessableError(
+                "A task without a Video creates at most one Video and one Family",
+                code="studio.scope_not_allowed",
+            )
+    for entry, placed in placements:
         if placed.is_asset:
             counts["assets" if _store_asset(conn, settings, entry, placed) else "unchanged"] += 1
         else:
-            counts[
-                "documents"
-                if _store_document(conn, entry, placed, attempt_id, actor)
-                else "unchanged"
-            ] += 1
+            stored = _store_document(conn, entry, placed, attempt_id, actor)
+            counts["documents" if stored else "unchanged"] += 1
     return counts
 
 

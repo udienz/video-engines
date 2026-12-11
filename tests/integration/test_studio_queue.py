@@ -190,8 +190,28 @@ def test_bad_paths_are_refused_and_unchanged_documents_add_no_version(
         ).status_code
         == 200
     )
-    _task(engine)
-    second = api.post("/v1/studio/runner/claim", headers=runner).json()
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO studio_preset (preset_key, title, brand_id, format, defaults, source_sha) VALUES ('p', 't', 'b', 'short', '{}', :s)"
+            ),
+            {"s": "a" * 40},
+        )
+        conn.execute(
+            text(
+                "INSERT INTO studio_family (family_id, family_slug, title) VALUES ('fam_1', 'demo', 't')"
+            )
+        )
+        conn.execute(
+            text(
+                "INSERT INTO studio_video (video_id, family_id, language, format, edition, preset_key, mode) VALUES (:v, 'fam_1', 'id', 'short', 'std', 'p', 'automatic')"
+            ),
+            {"v": VIDEO},
+        )
+        conn.execute(
+            text("INSERT INTO studio_task (kind, video_id) VALUES ('revise', :v)"), {"v": VIDEO}
+        )
+    second = api.post("/v1/studio/runner/claim", headers=runner, params={"kinds": "revise"}).json()
     r = api.post(
         f"/v1/studio/runner/attempts/{second['attempt_id']}/complete",
         headers=runner,
@@ -200,3 +220,42 @@ def test_bad_paths_are_refused_and_unchanged_documents_add_no_version(
     assert r.json()["unchanged"] == 1
     with engine.connect() as conn:
         assert conn.execute(text("SELECT count(*) FROM studio_document")).scalar_one() == 1
+
+
+def test_a_task_cannot_write_to_another_video(
+    api: TestClient, engine: Engine, runner: dict[str, str]
+) -> None:
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO studio_document (scope_type, scope_id, path, version, kind, "
+                "media_type, body, body_sha256, created_by) VALUES ('video', 'other_id_short_std', "
+                "'videos/other_id_short_std/deliverable.md', 1, 'deliverable', 'text/markdown', "
+                "'x', :h, 't')"
+            ),
+            {"h": _sha(b"x")},
+        )
+    _task(engine)
+    claimed = api.post("/v1/studio/runner/claim", headers=runner).json()
+    base = f"/v1/studio/runner/attempts/{claimed['attempt_id']}"
+    hit = [
+        {
+            "path": "videos/other_id_short_std/deliverable.md",
+            "sha256": _sha(b"evil"),
+            "media_type": "text/markdown",
+            "body": "evil",
+        }
+    ]
+    r = api.post(f"{base}/complete", headers=runner, json={"generation": 1, "files": hit})
+    assert r.status_code == 422 and r.json()["error"]["code"] == "studio.scope_not_allowed"
+    two = [
+        {
+            "path": f"videos/{v}/a.md",
+            "sha256": _sha(b"a"),
+            "media_type": "text/markdown",
+            "body": "a",
+        }
+        for v in ("new_one_id_short_std", "new_two_id_short_std")
+    ]
+    r = api.post(f"{base}/complete", headers=runner, json={"generation": 1, "files": two})
+    assert r.status_code == 422 and r.json()["error"]["code"] == "studio.scope_not_allowed"

@@ -142,7 +142,8 @@ async def put_asset(
 
     def check() -> None:
         with request.app.state.engine.connect() as conn:
-            queue.current_attempt(conn, attempt_id, x_ve_generation)
+            attempt = queue.current_attempt(conn, attempt_id, x_ve_generation)
+            ingest.check_scope(conn, attempt.video_id, placed)
 
     await asyncio.to_thread(check)
     asset = await store_asset(
@@ -168,6 +169,7 @@ def complete(
             settings,
             list(body.files),
             attempt_id=attempt_id,
+            video_id=attempt.video_id,
             actor=audit.Actor("system", f"studio-runner:{caller.name}"),
         )
         queue.complete(conn, attempt, usage=body.usage or {}, now=utcnow())

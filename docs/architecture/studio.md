@@ -50,6 +50,7 @@ What `complete` accepts (`ve_api/studio/ingest.py`):
 
 - Paths are relative, use `/`, have no empty, `.` or `..` segment, and start with `videos/<id>/`, `families/<slug>/`, `topics/`, `research/`, `concepts/`, or `story-treatments/`. Anything else is 422 `studio.path_invalid`.
 - A file under `assets/` of a Video or Family (other than `ASSET-MANIFEST.md` and `assets/src/`) is an asset and must have been uploaded; every other file is a document of at most 2 MiB whose `body` matches its `sha256`.
+- A task with a Video writes only to that Video and its Family (422 `studio.scope_not_allowed` otherwise). A task without a Video (`develop`, `discover`) may only create scopes that do not exist yet, at most one Video and one Family. The same rule applies to the path of an asset upload.
 - A document gets a new version only when its content differs from its latest version; the same content again changes nothing.
 - Documents of a Video are scoped `video`, of a Family `family` (by slug), and the topic-level folders `topic` (by file name).
 
