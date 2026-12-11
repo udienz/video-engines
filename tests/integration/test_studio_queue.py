@@ -209,9 +209,11 @@ def test_bad_paths_are_refused_and_unchanged_documents_add_no_version(
             {"v": VIDEO},
         )
         conn.execute(
-            text("INSERT INTO studio_task (kind, video_id) VALUES ('revise', :v)"), {"v": VIDEO}
+            text("INSERT INTO studio_task (kind, video_id) VALUES ('discover', :v)"), {"v": VIDEO}
         )
-    second = api.post("/v1/studio/runner/claim", headers=runner, params={"kinds": "revise"}).json()
+    second = api.post(
+        "/v1/studio/runner/claim", headers=runner, params={"kinds": "discover"}
+    ).json()
     r = api.post(
         f"/v1/studio/runner/attempts/{second['attempt_id']}/complete",
         headers=runner,

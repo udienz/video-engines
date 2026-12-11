@@ -1,0 +1,449 @@
+"""What the owner does to a Video: browse, read versions, decide the gates, and manage tasks.
+
+Every change is one transaction with an audit event. A gate decision only applies to a gate that
+is still ``pending``, so a second click or a second tab cannot decide it twice.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from datetime import datetime
+from typing import Annotated, Any, Literal
+from uuid import UUID
+
+from fastapi import APIRouter, Query, Request
+from pydantic import BaseModel, Field
+from sqlalchemy import Connection, text
+
+from ve_api.owner_auth import CurrentOwner
+from ve_api.studio import handoff, inventory, workflow
+from ve_orchestrator.errors import ConflictError, NotFoundError, UnprocessableError
+from ve_orchestrator.execution.transitions import utcnow
+from ve_persistence import audit
+
+router = APIRouter(prefix="/v1/owner/studio", tags=["owner-studio"])
+
+REVIEW_NOTES = "metadata/review-notes.md"
+PAGE_SIZE = 25
+ACTIVE = ("queued", "claimed")
+
+
+class StudioVideoRow(BaseModel):
+    video_id: str
+    title: str
+    preset_key: str
+    language: str
+    mode: str
+    editorial_status: str
+    active_task: str | None
+    gate_pending: str | None
+    updated_at: datetime
+
+
+class StudioVideoList(BaseModel):
+    items: list[StudioVideoRow]
+    total: int
+    page: int
+
+
+class DocumentVersion(BaseModel):
+    version: int
+    created_by: str
+    created_at: datetime
+
+
+class DocumentView(BaseModel):
+    path: str
+    kind: str
+    version: int
+    body: str
+    versions: list[DocumentVersion]
+
+
+class ScriptDecision(BaseModel):
+    decision: Literal["approve", "request_changes", "reject"]
+    notes: Annotated[str, Field(max_length=20000)] | None = None
+
+
+class HandoffDecision(BaseModel):
+    decision: Literal["approve", "reject"]
+
+
+class TaskTrigger(BaseModel):
+    kind: Literal["package"]
+
+
+class Result(BaseModel):
+    video_id: str
+    editorial_status: str
+
+
+def _video(conn: Connection, video_id: str) -> Any:
+    found = conn.execute(
+        text("SELECT * FROM studio_video WHERE video_id = :v FOR UPDATE"), {"v": video_id}
+    ).one_or_none()
+    if found is None:
+        raise NotFoundError("No such Studio video", code="studio.video_not_found")
+    return found
+
+
+def _refuse(message: str, code: str) -> ConflictError:
+    return ConflictError(message, code=code)
+
+
+def _decide_gate(
+    conn: Connection, video: Any, gate: str, status: str, who: audit.Actor, reason: str | None
+) -> None:
+    moved = conn.execute(
+        text(
+            "UPDATE studio_gate SET status = :s, decided_by = :by, reason = :r WHERE video_id = :v "
+            "AND video_revision = :rev AND gate = :g AND status = 'pending' RETURNING 1"
+        ),
+        {
+            "s": status,
+            "by": f"{who.type}:{who.id}",
+            "r": reason,
+            "v": video.video_id,
+            "rev": video.video_revision,
+            "g": gate,
+        },
+    ).first()
+    if moved is None:
+        raise _refuse(f"The {gate} gate is not waiting for a decision", "studio.gate_not_pending")
+
+
+def _stop(conn: Connection, video_id: str, now: datetime) -> None:
+    conn.execute(
+        text(
+            "UPDATE studio_task SET status = 'cancelled', updated_at = :n "
+            "WHERE video_id = :v AND status IN ('queued', 'hold')"
+        ),
+        {"v": video_id, "n": now},
+    )
+
+
+def _set_status(conn: Connection, video_id: str, status: str, now: datetime) -> None:
+    conn.execute(
+        text("UPDATE studio_video SET editorial_status = :s, updated_at = :n WHERE video_id = :v"),
+        {"s": status, "n": now, "v": video_id},
+    )
+    inventory.report_status(conn, video_id, status, now)
+
+
+@router.get("/videos")
+def list_videos(
+    request: Request,
+    who: CurrentOwner,
+    status: str | None = None,
+    mode: str | None = None,
+    q: Annotated[str | None, Query(max_length=100)] = None,
+    page: Annotated[int, Query(ge=1)] = 1,
+) -> StudioVideoList:
+    where = ["TRUE"]
+    params: dict[str, Any] = {"limit": PAGE_SIZE, "offset": (page - 1) * PAGE_SIZE}
+    if status:
+        where.append("v.editorial_status = :status")
+        params["status"] = status
+    if mode:
+        where.append("v.mode = :mode")
+        params["mode"] = mode
+    if q:
+        where.append("(v.video_id ILIKE :q OR f.title ILIKE :q)")
+        params["q"] = "%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+    clause = " AND ".join(where)
+    with request.app.state.engine.connect() as conn:
+        total = conn.execute(
+            text(
+                "SELECT count(*) FROM studio_video v JOIN studio_family f USING (family_id) "  # noqa: S608
+                f"WHERE {clause}"
+            ),
+            params,
+        ).scalar_one()
+        rows = conn.execute(
+            text(
+                "SELECT v.video_id, f.title, v.preset_key, v.language, v.mode, "  # noqa: S608
+                "v.editorial_status, "
+                "v.updated_at, (SELECT t.kind FROM studio_task t WHERE t.video_id = v.video_id "
+                "AND t.status IN ('queued', 'claimed') ORDER BY t.created_at DESC LIMIT 1) "
+                "AS active_task, (SELECT g.gate FROM studio_gate g WHERE g.video_id = v.video_id "
+                "AND g.video_revision = v.video_revision AND g.status = 'pending' "
+                "ORDER BY g.created_at LIMIT 1) AS gate_pending "
+                f"FROM studio_video v JOIN studio_family f USING (family_id) WHERE {clause} "
+                "ORDER BY v.updated_at DESC LIMIT :limit OFFSET :offset"
+            ),
+            params,
+        ).all()
+    return StudioVideoList(
+        items=[StudioVideoRow(**r._mapping) for r in rows], total=total, page=page
+    )
+
+
+@router.get("/videos/{video_id}/document")
+def read_document(
+    request: Request,
+    video_id: str,
+    who: CurrentOwner,
+    path: Annotated[str, Query(max_length=300)],
+    version: Annotated[int | None, Query(ge=1)] = None,
+) -> DocumentView:
+    """One document of the Video, a given version or the latest, with its version list."""
+    if ".." in path.split("/") or path.startswith("/"):
+        raise UnprocessableError("Invalid path", code="studio.path_invalid")
+    full = path if path.startswith("videos/") else f"videos/{video_id}/{path}"
+    with request.app.state.engine.connect() as conn:
+        versions = conn.execute(
+            text(
+                "SELECT version, created_by, created_at FROM studio_document WHERE "
+                "scope_type = 'video' AND scope_id = :v AND path = :p ORDER BY version DESC"
+            ),
+            {"v": video_id, "p": full},
+        ).all()
+        if not versions:
+            raise NotFoundError("No such document", code="studio.document_not_found")
+        want = version or versions[0].version
+        doc = conn.execute(
+            text(
+                "SELECT path, kind, version, body FROM studio_document WHERE scope_type = 'video' "
+                "AND scope_id = :v AND path = :p AND version = :n"
+            ),
+            {"v": video_id, "p": full, "n": want},
+        ).one_or_none()
+    if doc is None:
+        raise NotFoundError("No such version", code="studio.document_not_found")
+    return DocumentView(**doc._mapping, versions=[DocumentVersion(**v._mapping) for v in versions])
+
+
+@router.post("/videos/{video_id}/gates/script_review")
+def decide_script(
+    request: Request, video_id: str, body: ScriptDecision, who: CurrentOwner
+) -> Result:
+    now = utcnow()
+    notes = (body.notes or "").strip()
+    if body.decision == "request_changes" and not notes:
+        raise UnprocessableError("Say what to change", code="studio.notes_required")
+    with request.app.state.engine.begin() as conn:
+        video = _video(conn, video_id)
+        if video.editorial_status != "in_review":
+            raise _refuse("The script is not waiting for review", "studio.gate_not_pending")
+        if body.decision == "approve":
+            _decide_gate(conn, video, "script_review", "approved", who.actor, None)
+            workflow.enqueue_package(conn, video_id, now)
+            status = "approved"
+        elif body.decision == "reject":
+            _decide_gate(conn, video, "script_review", "rejected", who.actor, notes or None)
+            _stop(conn, video_id, now)
+            _set_status(conn, video_id, "rejected", now)
+            status = "rejected"
+        else:
+            _store_notes(conn, video_id, notes, who.actor, now)
+            conn.execute(
+                text(
+                    "INSERT INTO studio_task (video_id, kind, max_attempts, input) VALUES "
+                    "(:v, 'revise', 3, CAST(:i AS jsonb))"
+                ),
+                {"v": video_id, "i": json.dumps({"video_id": video_id})},
+            )
+            _set_status(conn, video_id, "revision_required", now)
+            status = "revision_required"
+        audit.record(
+            conn,
+            actor=who.actor,
+            action=f"studio.script_review.{body.decision}",
+            entity_type="studio_video",
+            entity_id=video_id,
+            after={"status": status},
+        )
+    return Result(video_id=video_id, editorial_status=status)
+
+
+def _store_notes(
+    conn: Connection, video_id: str, notes: str, who: audit.Actor, now: datetime
+) -> None:
+    path = f"videos/{video_id}/{REVIEW_NOTES}"
+    latest = conn.execute(
+        text(
+            "SELECT max(version) FROM studio_document WHERE scope_type = 'video' "
+            "AND scope_id = :v AND path = :p"
+        ),
+        {"v": video_id, "p": path},
+    ).scalar_one()
+    conn.execute(
+        text(
+            "INSERT INTO studio_document (scope_type, scope_id, path, version, kind, media_type, "
+            "body, body_sha256, created_by) VALUES ('video', :v, :p, :n, 'review_notes', "
+            "'text/markdown', :b, :h, :by)"
+        ),
+        {
+            "v": video_id,
+            "p": path,
+            "n": (latest or 0) + 1,
+            "b": notes,
+            "h": hashlib.sha256(notes.encode()).hexdigest(),
+            "by": f"{who.type}:{who.id}",
+        },
+    )
+
+
+@router.post("/videos/{video_id}/gates/pre_handoff")
+def decide_handoff(
+    request: Request, video_id: str, body: HandoffDecision, who: CurrentOwner
+) -> Result:
+    now = utcnow()
+    plan = None
+    with request.app.state.engine.begin() as conn:
+        video = _video(conn, video_id)
+        gate = conn.execute(
+            text(
+                "SELECT report FROM studio_gate WHERE video_id = :v AND video_revision = :r "
+                "AND gate = 'pre_handoff' AND status = 'pending'"
+            ),
+            {"v": video_id, "r": video.video_revision},
+        ).one_or_none()
+        if gate is None:
+            raise _refuse("The handoff is not waiting for a decision", "studio.gate_not_pending")
+        if body.decision == "approve":
+            report = gate.report or {}
+            if not isinstance(report.get("package"), dict) or not isinstance(
+                report.get("decision"), dict
+            ):
+                raise _refuse(
+                    "The package report is gone; build the package again",
+                    "studio.package_report_missing",
+                )
+            _decide_gate(conn, video, "pre_handoff", "approved", who.actor, None)
+            plan = workflow.SendPlan(video_id, report["package"], report["decision"], report)
+        else:
+            _decide_gate(conn, video, "pre_handoff", "rejected", who.actor, None)
+            _set_status(conn, video_id, "rejected", now)
+        audit.record(
+            conn,
+            actor=who.actor,
+            action=f"studio.pre_handoff.{body.decision}",
+            entity_type="studio_video",
+            entity_id=video_id,
+        )
+    if plan is None:
+        return Result(video_id=video_id, editorial_status="rejected")
+    status = handoff.send(
+        request.app.state.engine,
+        request.app.state.store,
+        request.app.state.storage.provider,
+        plan,
+        request.app.state.settings,
+    )
+    return Result(video_id=video_id, editorial_status=status)
+
+
+@router.post("/videos/{video_id}/tasks")
+def trigger_task(request: Request, video_id: str, body: TaskTrigger, who: CurrentOwner) -> Result:
+    """Build the package again (after a hold, or after a rejected send)."""
+    now = utcnow()
+    with request.app.state.engine.begin() as conn:
+        video = _video(conn, video_id)
+        if video.editorial_status not in ("approved", "on_hold"):
+            raise _refuse("The Video is not ready to package", "studio.not_packageable")
+        approved = conn.execute(
+            text(
+                "SELECT 1 FROM studio_gate WHERE video_id = :v AND video_revision = :r "
+                "AND gate = 'script_review' AND status IN ('approved', 'auto')"
+            ),
+            {"v": video_id, "r": video.video_revision},
+        ).first()
+        busy = conn.execute(
+            text(
+                "SELECT 1 FROM studio_task WHERE video_id = :v AND kind = 'package' "
+                "AND status IN ('queued', 'claimed', 'hold')"
+            ),
+            {"v": video_id},
+        ).first()
+        if approved is None or busy is not None:
+            raise _refuse(
+                "The script is not approved, or a package task is already open",
+                "studio.not_packageable",
+            )
+        conn.execute(
+            text(
+                "DELETE FROM studio_gate WHERE video_id = :v AND video_revision = :r "
+                "AND gate = 'pre_handoff' AND status IN ('rejected', 'pending')"
+            ),
+            {"v": video_id, "r": video.video_revision},
+        )
+        workflow.enqueue_package(conn, video_id, now)
+        audit.record(
+            conn,
+            actor=who.actor,
+            action="studio.task.triggered",
+            entity_type="studio_video",
+            entity_id=video_id,
+            after={"kind": body.kind},
+        )
+    return Result(video_id=video_id, editorial_status="approved")
+
+
+@router.post("/tasks/{task_id}/retry")
+def retry_task(request: Request, task_id: UUID, who: CurrentOwner) -> dict[str, str]:
+    now = utcnow()
+    with request.app.state.engine.begin() as conn:
+        moved = conn.execute(
+            text(
+                "UPDATE studio_task SET status = 'queued', hold_reason = NULL, not_before = NULL, "
+                "max_attempts = GREATEST(max_attempts, attempts + 1), updated_at = :n "
+                "WHERE task_id = :t AND status = 'hold' RETURNING video_id"
+            ),
+            {"t": task_id, "n": now},
+        ).first()
+        if moved is None:
+            raise _refuse("Only a task on hold can be retried", "studio.task_not_retryable")
+        audit.record(
+            conn,
+            actor=who.actor,
+            action="studio.task.retried",
+            entity_type="studio_task",
+            entity_id=task_id,
+        )
+    return {"task_id": str(task_id), "status": "queued"}
+
+
+@router.post("/tasks/{task_id}/cancel")
+def cancel_task(request: Request, task_id: UUID, who: CurrentOwner) -> dict[str, str]:
+    now = utcnow()
+    with request.app.state.engine.begin() as conn:
+        moved = conn.execute(
+            text(
+                "UPDATE studio_task SET status = 'cancelled', updated_at = :n "
+                "WHERE task_id = :t AND status IN ('queued', 'hold') RETURNING 1"
+            ),
+            {"t": task_id, "n": now},
+        ).first()
+        if moved is None:
+            raise _refuse(
+                "Only a queued task or one on hold can be cancelled", "studio.task_not_cancellable"
+            )
+        audit.record(
+            conn,
+            actor=who.actor,
+            action="studio.task.cancelled",
+            entity_type="studio_task",
+            entity_id=task_id,
+        )
+    return {"task_id": str(task_id), "status": "cancelled"}
+
+
+@router.post("/videos/{video_id}/abandon")
+def abandon(request: Request, video_id: str, who: CurrentOwner) -> Result:
+    now = utcnow()
+    with request.app.state.engine.begin() as conn:
+        video = _video(conn, video_id)
+        if video.editorial_status in ("approved_for_handoff", "rejected", "superseded"):
+            raise _refuse("The Video is already sent or closed", "studio.not_abandonable")
+        _stop(conn, video_id, now)
+        _set_status(conn, video_id, "rejected", now)
+        audit.record(
+            conn,
+            actor=who.actor,
+            action="studio.video.abandoned",
+            entity_type="studio_video",
+            entity_id=video_id,
+        )
+    return Result(video_id=video_id, editorial_status="rejected")

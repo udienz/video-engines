@@ -178,6 +178,8 @@ def complete(
         now = utcnow()
         if attempt.kind == "develop":
             workflow.after_develop(conn, attempt, now)
+        elif attempt.kind == "revise":
+            workflow.after_revise(conn, attempt, now)
         elif attempt.kind == "package":
             plan = workflow.after_package(conn, attempt, body.reports or {}, now)
         queue.complete(conn, attempt, usage=body.usage or {}, now=now)

@@ -69,6 +69,24 @@ Every status change is reported to the inventory as producer `studio` (same auth
 
 Not copied into Studio: files named `.gitkeep` and `topics/README.md`, which come with the editorial checkout.
 
+## Built in S5: the owner's screens and actions
+
+The dashboard section `#/studio` has three views: **Buat Video** (`#/studio/baru`; one input-type dropdown changes the label and help text; the form sends an `Idempotency-Key` made once per form, so a double click makes one Video), the **list** (filters by status and mode, search, pages of 25), and the **Video page** with the tabs Ringkasan, Naskah (original input, versions, a line diff between two versions), Storyboard (scenes from `scenes.json`), Aset, Task, and Produksi.
+
+Owner routes under `/v1/owner/studio` (session and CSRF like every owner write; each change is one transaction with an audit event):
+
+| Route | What it does |
+|---|---|
+| `GET /videos`, `GET /videos/{id}` | List with `status`, `mode`, `q`, `page`; detail with gates, tasks, latest documents, assets, and the production status |
+| `GET /videos/{id}/document?path=&version=` | One document version and the list of versions |
+| `POST /videos/{id}/gates/script_review` | `approve` queues the `package` task; `request_changes` (notes required) stores `metadata/review-notes.md` as a new document version, queues a `revise` task, and sets `revision_required`; `reject` closes the Video |
+| `POST /videos/{id}/gates/pre_handoff` | Mode `manual` only: `approve` sends the package kept in the gate report, `reject` closes the Video |
+| `POST /videos/{id}/tasks` | Build the package again (status `approved` or `on_hold`, script approved, no open package task) |
+| `POST /tasks/{id}/retry`, `/cancel` | Retry a task on hold; cancel a queued task or one on hold |
+| `POST /videos/{id}/abandon` | Close an open Video and cancel what is queued |
+
+A gate decision only applies to a gate that is still `pending` (409 `studio.gate_not_pending` otherwise), so a second click or a second tab cannot decide twice. A finished `revise` task checks the narration again and returns the Video to `in_review` with the same gate pending.
+
 ## Not built yet
 
-The dashboard (S5), and the later shots. The tables for all of them exist since migration `0013` ([Data Model](data-model.md#studio)).
+The later shots (scheduler, scene visuals, audio, usage limits). The tables for them exist since migration `0013` ([Data Model](data-model.md#studio)).
