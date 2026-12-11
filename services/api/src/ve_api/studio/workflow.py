@@ -1,0 +1,386 @@
+"""What happens when a task finishes: a developed Video gets its identity and the script gate,
+and a packaged Video goes through the pre-handoff gate (``handoff.py`` then sends it).
+
+Statuses of a Video (``studio_video.editorial_status``, the inventory vocabulary):
+in_review (developed, waiting for the script gate) → approved (packaging) →
+approved_for_handoff (sent) or on_hold.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Any
+from uuid import UUID
+
+from sqlalchemy import Connection, text
+
+from ve_api.studio import inventory
+from ve_api.studio.queue import Attempt
+from ve_orchestrator.errors import ConflictError, UnprocessableError
+from ve_persistence import audit
+
+VIDEO_ID = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*_[a-z]{2,3}_(short|long)_[a-z0-9]{1,8}$")
+PACKAGE_TASK_ATTEMPTS = 3
+BUNDLE_PATH = "package/render-bundle.zip"
+SCRIPT_PATH = "package/narration-script.json"
+SYSTEM = audit.Actor("system", "studio-policy")
+
+
+def front_matter(body: str) -> dict[str, str]:
+    """The ``key: value`` lines between the first two ``---`` lines (flat values only)."""
+    lines = body.splitlines()
+    if not lines or lines[0].strip() != "---":
+        return {}
+    data: dict[str, str] = {}
+    for line in lines[1:]:
+        if line.strip() == "---":
+            return data
+        key, sep, value = line.partition(":")
+        if sep and not key.startswith((" ", "-")):
+            data[key.strip()] = value.strip().strip("\"'")
+    return {}
+
+
+def _invalid(message: str, code: str) -> UnprocessableError:
+    return UnprocessableError(message, code=code)
+
+
+def _attempt_documents(conn: Connection, attempt: Attempt) -> dict[str, Any]:
+    rows = conn.execute(
+        text(
+            "SELECT kind, scope_type, scope_id, path, body FROM studio_document "
+            "WHERE attempt_id = :a ORDER BY path"
+        ),
+        {"a": attempt.attempt_id},
+    ).all()
+    found: dict[str, list[Any]] = {}
+    for row in rows:
+        found.setdefault(row.kind, []).append(row)
+    return found
+
+
+def _one(found: dict[str, list[Any]], kind: str) -> Any:
+    rows = found.get(kind, [])
+    if len(rows) != 1:
+        raise _invalid(
+            f"Expected exactly one {kind} document, found {len(rows)}", "studio.identity_missing"
+        )
+    return rows[0]
+
+
+def check_narration(scenes_body: str, deliverable_body: str) -> None:
+    """Every scene's narration appears in the deliverable exactly as written."""
+    try:
+        scenes = json.loads(scenes_body)["scenes"]
+    except (ValueError, KeyError, TypeError) as exc:
+        raise _invalid("scenes.json is not readable", "studio.narration_mismatch") from exc
+    missing = [s["id"] for s in scenes if s["narration"].strip() not in deliverable_body]
+    if missing:
+        raise _invalid(
+            f"Narration of {', '.join(missing)} differs from the deliverable",
+            "studio.narration_mismatch",
+        )
+
+
+def after_develop(conn: Connection, attempt: Attempt, now: datetime) -> str:
+    """Create the identity of the Video a develop task made and open its script gate."""
+    found = _attempt_documents(conn, attempt)
+    video_doc, family_doc = _one(found, "video_manifest"), _one(found, "family_manifest")
+    video, family = front_matter(video_doc.body), front_matter(family_doc.body)
+    video_id, slug = video.get("video_id", ""), family.get("family_slug", "")
+    language = video.get("language", "")
+    expected = f"{slug}_{language.split('-')[0]}_{video.get('format')}_{video.get('edition')}"
+    if not VIDEO_ID.fullmatch(video_id) or video_id != expected:
+        raise _invalid(
+            f"video_id {video_id!r} does not match its parts ({expected!r})",
+            "studio.identity_invalid",
+        )
+    if video_doc.scope_id != video_id or family_doc.scope_id != slug:
+        raise _invalid(
+            "The files are not in the folders of the Video and Family", "studio.identity_invalid"
+        )
+    if video.get("family_id") != family.get("family_id") or not (
+        family.get("family_id") or ""
+    ).startswith("fam_"):
+        raise _invalid("VIDEO.md and FAMILY.md name different families", "studio.identity_invalid")
+    _check_documents(found)
+    known = conn.execute(
+        text(
+            "SELECT (SELECT count(*) FROM video WHERE video_id = :v) "
+            "+ (SELECT count(*) FROM video_alias WHERE alias_id = :v) "
+            "+ (SELECT count(*) FROM intake_record WHERE package_id = :v) "
+            "+ (SELECT count(*) FROM inventory_item WHERE package_id = :v)"
+        ),
+        {"v": video_id},
+    ).scalar_one()
+    if known:
+        raise ConflictError(
+            f"{video_id} is already known to intake or the inventory",
+            code="studio.identity_conflict",
+        )
+    request = conn.execute(
+        text(
+            "SELECT r.request_id, r.preset_key, r.mode, p.brand_id FROM studio_task t "
+            "JOIN studio_request r USING (request_id) JOIN studio_preset p USING (preset_key) "
+            "WHERE t.task_id = :t"
+        ),
+        {"t": attempt.task_id},
+    ).one_or_none()
+    if request is None:
+        raise _invalid(
+            "This task has no request to take the preset and mode from", "studio.identity_invalid"
+        )
+    topic_id = family.get("topic_id", "")
+    try:
+        conn.execute(
+            text(
+                "INSERT INTO studio_topic (topic_id, title, brand_id) VALUES (:t, :title, :b) "
+                "ON CONFLICT DO NOTHING"
+            ),
+            {"t": topic_id, "title": family.get("title", topic_id), "b": request.brand_id},
+        )
+        conn.execute(
+            text(
+                "INSERT INTO studio_family (family_id, family_slug, title, topic_id) "
+                "VALUES (:i, :s, :title, :t)"
+            ),
+            {
+                "i": family["family_id"],
+                "s": slug,
+                "title": family.get("title", slug),
+                "t": topic_id,
+            },
+        )
+        conn.execute(
+            text(
+                "INSERT INTO studio_video (video_id, family_id, language, format, edition, "
+                "preset_key, mode, editorial_status, video_revision, gate_policy) VALUES "
+                "(:v, :f, :l, :fmt, :e, :p, :m, 'in_review', :rev, CAST(:g AS jsonb))"
+            ),
+            {
+                "v": video_id,
+                "f": family["family_id"],
+                "l": language,
+                "fmt": video["format"],
+                "e": video["edition"],
+                "p": request.preset_key,
+                "m": request.mode,
+                "rev": int(video.get("video_revision", "1")),
+                "g": json.dumps({"mode": request.mode}),
+            },
+        )
+    except Exception as exc:  # unique or foreign key violations are the caller's fault
+        if "unique" in str(exc).lower() or "duplicate" in str(exc).lower():
+            raise ConflictError(
+                f"{video_id} or its family already exists", code="studio.identity_conflict"
+            ) from exc
+        raise
+    conn.execute(
+        text("UPDATE studio_task SET video_id = :v WHERE task_id = :t"),
+        {"v": video_id, "t": attempt.task_id},
+    )
+    conn.execute(
+        text("UPDATE studio_request SET video_id = :v WHERE request_id = :r"),
+        {"v": video_id, "r": request.request_id},
+    )
+    audit.record(
+        conn,
+        actor=SYSTEM,
+        action="studio.video.created",
+        entity_type="studio_video",
+        entity_id=video_id,
+        after={"family_slug": slug, "mode": request.mode, "preset_key": request.preset_key},
+    )
+    inventory.report_status(conn, video_id, "in_review", now)
+    open_script_review(conn, video_id, request.mode, now)
+    return video_id
+
+
+def _check_documents(found: dict[str, list[Any]]) -> None:
+    deliverable, scenes = _one(found, "deliverable"), _one(found, "scenes")
+    _one(found, "storyboard")
+    check_narration(scenes.body, deliverable.body)
+
+
+def open_script_review(conn: Connection, video_id: str, mode: str, now: datetime) -> None:
+    """automatic: the gate passes and packaging starts. Otherwise it waits for the owner."""
+    revision = conn.execute(
+        text("SELECT video_revision FROM studio_video WHERE video_id = :v"), {"v": video_id}
+    ).scalar_one()
+    auto = mode == "automatic"
+    conn.execute(
+        text(
+            "INSERT INTO studio_gate (video_id, video_revision, gate, status, decided_by, reason) "
+            "VALUES (:v, :r, 'script_review', :s, :by, :why) "
+            "ON CONFLICT (video_id, video_revision, gate) DO NOTHING"
+        ),
+        {
+            "v": video_id,
+            "r": revision,
+            "s": "auto" if auto else "pending",
+            "by": "studio-policy" if auto else None,
+            "why": "mode automatic" if auto else None,
+        },
+    )
+    audit.record(
+        conn,
+        actor=SYSTEM,
+        action="studio.gate.script_review",
+        entity_type="studio_video",
+        entity_id=video_id,
+        after={"status": "auto" if auto else "pending", "revision": revision},
+    )
+    if auto:
+        enqueue_package(conn, video_id, now)
+
+
+def enqueue_package(conn: Connection, video_id: str, now: datetime) -> UUID:
+    conn.execute(
+        text(
+            "UPDATE studio_video SET editorial_status = 'approved', "
+            "updated_at = :n WHERE video_id = :v"
+        ),
+        {"v": video_id, "n": now},
+    )
+    inventory.report_status(conn, video_id, "approved", now)
+    task_id: UUID = conn.execute(
+        text(
+            "INSERT INTO studio_task (video_id, kind, max_attempts, input) "
+            "VALUES (:v, 'package', :m, CAST(:i AS jsonb)) RETURNING task_id"
+        ),
+        {"v": video_id, "m": PACKAGE_TASK_ATTEMPTS, "i": json.dumps({"video_id": video_id})},
+    ).scalar_one()
+    return task_id
+
+
+@dataclass(frozen=True)
+class SendPlan:
+    video_id: str
+    package: dict[str, Any]
+    decision: dict[str, Any]
+    gate_report: dict[str, Any]
+
+
+def hold(
+    conn: Connection,
+    video_id: str,
+    revision: int,
+    reason: str,
+    now: datetime,
+    report: dict[str, Any],
+) -> None:
+    conn.execute(
+        text(
+            "INSERT INTO studio_gate (video_id, video_revision, "
+            "gate, status, decided_by, reason, report) "
+            "VALUES (:v, :r, 'pre_handoff', 'rejected', "
+            "'studio-policy', :why, CAST(:rep AS jsonb)) "
+            "ON CONFLICT (video_id, video_revision, gate) DO UPDATE SET status = 'rejected', "
+            "reason = :why, report = CAST(:rep AS jsonb)"
+        ),
+        {"v": video_id, "r": revision, "why": reason, "rep": json.dumps(report)},
+    )
+    conn.execute(
+        text(
+            "UPDATE studio_video SET editorial_status = 'on_hold', "
+            "updated_at = :n WHERE video_id = :v"
+        ),
+        {"v": video_id, "n": now},
+    )
+    audit.record(
+        conn,
+        actor=SYSTEM,
+        action="studio.gate.pre_handoff_hold",
+        entity_type="studio_video",
+        entity_id=video_id,
+        reason_code=reason,
+        after={"revision": revision},
+    )
+    inventory.report_status(conn, video_id, "on_hold", now)
+
+
+def after_package(
+    conn: Connection, attempt: Attempt, reports: dict[str, Any], now: datetime
+) -> SendPlan | None:
+    """The pre-handoff gate. A plan to send when the gate passes by itself, otherwise None."""
+    video_id = attempt.video_id
+    video = conn.execute(
+        text("SELECT video_revision, mode FROM studio_video WHERE video_id = :v"), {"v": video_id}
+    ).one()
+    gates: dict[str, Any] = reports["gates"] if isinstance(reports.get("gates"), dict) else {}
+    package = reports.get("package") if isinstance(reports.get("package"), dict) else None
+    decision = reports.get("decision") if isinstance(reports.get("decision"), dict) else None
+    report = {"editorial": gates, "server": {}}
+    problems = server_checks(conn, str(video_id))
+    report["server"] = {"problems": problems}
+    if package is None or decision is None:
+        problems.append("the package report is missing")
+    if gates.get("outcome") != "AUTO_ACCEPT":
+        problems.append(f"editorial gates: {gates.get('outcome')}")
+    if package is not None and package.get("id") != video_id:
+        problems.append("the package names another Video")
+    if problems:
+        hold(conn, str(video_id), video.video_revision, "gate.pre_handoff_failed", now, report)
+        return None
+    if video.mode == "manual":
+        conn.execute(
+            text(
+                "INSERT INTO studio_gate (video_id, video_revision, gate, status, report) "
+                "VALUES (:v, :r, 'pre_handoff', 'pending', CAST(:rep AS jsonb)) "
+                "ON CONFLICT (video_id, video_revision, gate) DO UPDATE SET status = 'pending', "
+                "report = CAST(:rep AS jsonb)"
+            ),
+            {"v": video_id, "r": video.video_revision, "rep": json.dumps(report)},
+        )
+        return None
+    conn.execute(
+        text(
+            "INSERT INTO studio_gate (video_id, video_revision, "
+            "gate, status, decided_by, reason, report) "
+            "VALUES (:v, :r, 'pre_handoff', 'auto', 'studio-policy', "
+            "'AUTO_ACCEPT', CAST(:rep AS jsonb)) "
+            "ON CONFLICT (video_id, video_revision, gate) DO UPDATE SET status = 'auto', "
+            "reason = 'AUTO_ACCEPT', report = CAST(:rep AS jsonb)"
+        ),
+        {"v": video_id, "r": video.video_revision, "rep": json.dumps(report)},
+    )
+    assert package is not None and decision is not None  # noqa: S101  (checked with the problems)
+    return SendPlan(str(video_id), package, decision, report)
+
+
+def server_checks(conn: Connection, video_id: str) -> list[str]:
+    """What Studio verifies itself instead of trusting the runner's report."""
+    problems: list[str] = []
+    paths = {
+        r.path
+        for r in conn.execute(
+            text(
+                "SELECT path FROM studio_asset WHERE scope_type = 'video' AND scope_id = :v "
+                "AND superseded_by IS NULL"
+            ),
+            {"v": video_id},
+        )
+    }
+    for needed in (BUNDLE_PATH, SCRIPT_PATH):
+        if f"videos/{video_id}/{needed}" not in paths:
+            problems.append(f"missing {needed}")
+    docs = {
+        r.kind: r.body
+        for r in conn.execute(
+            text(
+                "SELECT DISTINCT ON (path) kind, body FROM "
+                "studio_document WHERE scope_type = 'video' "
+                "AND scope_id = :v AND kind IN ('deliverable', "
+                "'scenes') ORDER BY path, version DESC"
+            ),
+            {"v": video_id},
+        )
+    }
+    try:
+        check_narration(docs["scenes"], docs["deliverable"])
+    except (KeyError, UnprocessableError):
+        problems.append("narration differs from the deliverable")
+    return problems

@@ -89,4 +89,23 @@ def build_manifest(conn: Connection, task_id: UUID) -> list[MaterialFile]:
                     asset.path, asset.sha256, asset.size_bytes, "asset", object_key=asset.object_key
                 )
             )
-    return files
+    files += _topic_documents(conn, task.video_id)
+    return [f for f in files if "/package/" not in f.path]  # earlier packages are not needed
+
+
+def _topic_documents(conn: Connection, video_id: str) -> list[MaterialFile]:
+    """The Topic document of the Video's Family (build_bundle reads its taxonomy)."""
+    found = []
+    for doc in conn.execute(
+        text(
+            "SELECT DISTINCT ON (d.path) d.path, d.kind, d.body, d.body_sha256 "
+            "FROM studio_document d "
+            "JOIN studio_family f ON d.scope_type = 'topic' AND d.scope_id LIKE f.topic_id || '%' "
+            "JOIN studio_video v ON v.family_id = f.family_id WHERE v.video_id = :v "
+            "ORDER BY d.path, d.version DESC"
+        ),
+        {"v": video_id},
+    ):
+        raw = doc.body.encode()
+        found.append(MaterialFile(doc.path, doc.body_sha256, len(raw), doc.kind, body=raw))
+    return found

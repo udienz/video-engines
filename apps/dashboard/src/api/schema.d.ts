@@ -760,6 +760,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/owner/studio/videos/{video_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Owner Read Video
+         * @description The Video's Studio state with its gates, tasks, latest documents, and production status.
+         */
+        get: operations["owner_read_video_v1_owner_studio_videos__video_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/owner/summary": {
         parameters: {
             query?: never;
@@ -1747,7 +1767,7 @@ export interface components {
              * First Seen By
              * @enum {string}
              */
-            first_seen_by: "video_editorial" | "git_repository" | "engine";
+            first_seen_by: "video_editorial" | "git_repository" | "studio" | "engine";
             /** Package Id */
             package_id: string;
             /** Package Revision */
@@ -2427,7 +2447,7 @@ export interface components {
              * Source
              * @enum {string}
              */
-            source: "video_editorial" | "git_repository" | "engine";
+            source: "video_editorial" | "git_repository" | "studio" | "engine";
             /** Url */
             url: string | null;
         };
@@ -2625,7 +2645,7 @@ export interface components {
              * Source
              * @enum {string}
              */
-            source: "video_editorial" | "git_repository" | "engine";
+            source: "video_editorial" | "git_repository" | "studio" | "engine";
             /** Url */
             url: string | null;
         };
@@ -3641,7 +3661,7 @@ export interface operations {
             query?: {
                 editorial_status?: ("draft" | "in_research" | "in_review" | "revision_required" | "approved" | "approved_for_handoff" | "on_hold" | "rejected" | "superseded" | "none") | null;
                 engine_status?: ("accepted" | "in_progress" | "awaiting_approval" | "hold" | "done" | "failed" | "cancelled" | "none") | null;
-                producer?: ("video_editorial" | "git_repository" | "engine") | null;
+                producer?: ("video_editorial" | "git_repository" | "studio" | "engine") | null;
                 artifact_type?: ("topic" | "research" | "concept" | "treatment" | "deliverable" | "handoff") | null;
                 topic_id?: string | null;
                 posisi?: ("terbit" | "di_engine" | "siap_ke_engine" | "belum_direview" | "ditunda" | "disetujui" | "baru_dimulai" | "hanya_di_git" | "belum_dilaporkan") | null;
@@ -4251,6 +4271,43 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RequestView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    owner_read_video_v1_owner_studio_videos__video_id__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                video_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
                 };
             };
             /** @description Validation Error */

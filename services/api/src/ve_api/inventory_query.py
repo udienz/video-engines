@@ -20,7 +20,7 @@ from sqlalchemy import Connection, text
 
 from ve_api.intake_status import RENDER_CLASSES, derive, derive_stages
 
-FirstSeenBy = Literal["video_editorial", "git_repository", "engine"]
+FirstSeenBy = Literal["video_editorial", "git_repository", "studio", "engine"]
 CHUNK = (
     200  # rows whose engine status is derived per query while an engine-status filter is applied
 )

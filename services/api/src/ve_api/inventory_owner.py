@@ -35,7 +35,7 @@ ArtifactFilter = Literal["topic", "research", "concept", "treatment", "deliverab
 EngineFilter = Literal[
     "accepted", "in_progress", "awaiting_approval", "hold", "done", "failed", "cancelled", "none"
 ]
-ProducerFilter = Literal["video_editorial", "git_repository", "engine"]
+ProducerFilter = Literal["video_editorial", "git_repository", "studio", "engine"]
 PosisiFilter = Literal[
     "terbit",
     "di_engine",

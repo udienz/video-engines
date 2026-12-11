@@ -10,7 +10,7 @@ The inventory lists every editorial package and what happened to it, from handof
 AI agents -> GitHub -> Video Editorial / Git Repository scanner -> POST /v1/inventory -> PostgreSQL -> dashboard
 ```
 
-Exactly two producers may register: `video_editorial` and `git_repository`. AI agents have no credential and no path to the route. The inventory is read-only in the dashboard.
+Exactly three producers may register: `video_editorial`, `git_repository`, and `studio` (for Videos with `owner = studio`, with the same authority as `video_editorial`; see [Studio](studio.md)). AI agents have no credential and no path to the route. The inventory is read-only in the dashboard.
 
 ## Who writes what
 
