@@ -1,4 +1,4 @@
-import { useCallback, useId, useState } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { api, unwrap, type Schemas } from "../../api/client";
@@ -33,6 +33,60 @@ function VoiceProfile({ voice }: { voice: Detail["voice"] }) {
   );
 }
 
+/** Speaks a short text in the preset's voice, with the lexicon applied, and plays the result. */
+function Preview({ video }: { video: Detail }) {
+  const [text, setText] = useState("Halo, ini contoh suara untuk Video ini.");
+  const [instance, setInstance] = useState<string>();
+  const [status, setStatus] = useState<{ state: string; task_state: string; ready: boolean }>();
+  const [error, setError] = useState<Error>();
+  const id = useId();
+  useEffect(() => {
+    if (!instance || status?.ready || ["FAILED", "CANCELLED"].includes(status?.state ?? "")) return;
+    const timer = window.setTimeout(() => {
+      unwrap(api.GET("/v1/owner/studio/voice-previews/{instance_id}", { params: { path: { instance_id: instance } } }))
+        .then(setStatus)
+        .catch(setError);
+    }, 2000);
+    return () => window.clearTimeout(timer);
+  }, [instance, status]);
+  if (!video.voice) return null;
+  const working = Boolean(instance) && !status?.ready && !["FAILED", "CANCELLED"].includes(status?.state ?? "");
+  return (
+    <>
+      <h3>Dengarkan suara</h3>
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          setError(undefined);
+          setStatus(undefined);
+          unwrap(
+            api.POST("/v1/owner/studio/videos/{video_id}/voice-preview", {
+              params: { path: { video_id: video.video_id } },
+              body: { text },
+            }),
+          )
+            .then((started) => setInstance(started.instance_id))
+            .catch(setError);
+        }}
+      >
+        <label htmlFor={id}>Teks contoh (paling banyak 300 huruf)</label>
+        <Textarea id={id} rows={2} maxLength={300} value={text} onChange={(e) => setText(e.target.value)} />
+        <Button type="submit" disabled={working || !text.trim()}>
+          Dengarkan
+        </Button>
+      </form>
+      {error && <Failure error={error} />}
+      <div role="status" aria-live="polite">
+        {working && <p>Menunggu mesin suara… ({status?.task_state ?? "mengantre"}). Perlu worker TTS yang aktif.</p>}
+        {status && ["FAILED", "CANCELLED"].includes(status.state) && <p>Pratinjau gagal. Cek worker TTS di Operasi.</p>}
+      </div>
+      {instance && status?.ready && (
+        <audio controls aria-label="Contoh suara" src={`/api/v1/owner/studio/voice-previews/${instance}/audio`} />
+      )}
+    </>
+  );
+}
+
 /** The voice profile of the preset, and the pronunciation lexicon of the Family. */
 export function Audio({ video, reloadVideo }: { video: Detail; reloadVideo: () => void }) {
   const lexicon = useResource(
@@ -52,6 +106,7 @@ export function Audio({ video, reloadVideo }: { video: Detail; reloadVideo: () =
     <>
       <h3>Profil suara</h3>
       <VoiceProfile voice={video.voice} />
+      <Preview video={video} />
       <h3>Kamus pengucapan</h3>
       <p>
         Mengubah cara suara membaca sebuah kata. Naskah, teks layar, dan judul tetap memakai ejaan aslinya. Mengubah kamus membuat

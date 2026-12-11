@@ -295,3 +295,28 @@ describe("Suara", () => {
     expect(posts.find((p) => p.path.endsWith("/lexicon"))?.body).toEqual({ entries: [{ from: "NASA", to: "na-sa", case: false }, { from: "LED", to: "el-i-di", case: false }] });
   });
 });
+
+
+describe("Dengarkan suara", () => {
+  it("starts a preview, waits for the voice, then offers the audio", async () => {
+    replies[`GET /api/v1/owner/studio/videos/${VIDEO}`] = detail({ voice: { engine: "libra", model: "Libra-TTS", voice: "nina" } });
+    replies[`GET /api/v1/owner/studio/videos/${VIDEO}/lexicon`] = { version: 0, entries: [] };
+    replies[`POST /api/v1/owner/studio/videos/${VIDEO}/voice-preview`] = { instance_id: "i1" };
+    replies["GET /api/v1/owner/studio/voice-previews/i1"] = { state: "SUCCEEDED", task_state: "SUCCEEDED", ready: true, reason: null };
+    window.location.hash = `#/studio/${VIDEO}`;
+    const { container } = render(<App />);
+    fireEvent.click(await screen.findByRole("tab", { name: "Suara" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Dengarkan" }));
+    await waitFor(() => expect(posts.find((p) => p.path.endsWith("/voice-preview"))?.body).toEqual({ text: "Halo, ini contoh suara untuk Video ini." }));
+    await waitFor(() => expect(container.querySelector("audio")?.getAttribute("src")).toBe("/api/v1/owner/studio/voice-previews/i1/audio"), { timeout: 4000 });
+  });
+
+  it("shows no player when the preset has no voice profile", async () => {
+    replies[`GET /api/v1/owner/studio/videos/${VIDEO}/lexicon`] = { version: 0, entries: [] };
+    window.location.hash = `#/studio/${VIDEO}`;
+    render(<App />);
+    fireEvent.click(await screen.findByRole("tab", { name: "Suara" }));
+    expect(await screen.findByText(/belum menetapkan profil suara/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Dengarkan" })).toBeNull();
+  });
+});
