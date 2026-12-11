@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 import uuid
 from collections.abc import Mapping
 from concurrent.futures import Future, ThreadPoolExecutor
@@ -114,21 +115,33 @@ class StorageSettings(CommonSettings):
         return FilesystemStore(self.dir)
 
 
+# A probe younger than this is shared by any readiness request that arrives while it runs. An
+# older one is treated as hung. A probe takes a fraction of a second, so two requests (the
+# container health check and a person with curl) overlap now and then; failing the second one
+# at once gave a false 503 (engines#273).
+SHARE_PROBE_SECONDS = 2.0
+
+
 def storage_check(store: ArtifactStore) -> DependencyCheck:
     """Readiness: both areas are the real store and writable.
 
     A hung network share blocks the thread that touches it, so at most one probe runs at a
-    time; while it is stuck every later probe reports the store unavailable at once.
+    time. A request that arrives while a recent probe runs waits for that probe's answer; while
+    a probe is stuck for longer, every later request reports the store unavailable at once.
     """
     pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="storage-check")
-    running: list[Future[None]] = []
+    running: list[tuple[Future[None], float]] = []
 
     async def run() -> None:
-        if running and not running[0].done():
-            raise DependencyCheckError(StorageUnavailableError.code)
-        running[:] = [pool.submit(store.check, writable=("staging", "objects"))]
+        if running and not running[0][0].done():
+            if time.monotonic() - running[0][1] > SHARE_PROBE_SECONDS:
+                raise DependencyCheckError(StorageUnavailableError.code)
+        else:
+            future = pool.submit(store.check, writable=("staging", "objects"))
+            running[:] = [(future, time.monotonic())]
         try:
-            await asyncio.wrap_future(running[0])
+            # shield: one caller timing out must not cancel the probe the others wait for
+            await asyncio.shield(asyncio.wrap_future(running[0][0]))
         except StorageError as exc:
             raise DependencyCheckError(exc.code) from None
 
