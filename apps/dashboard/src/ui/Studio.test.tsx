@@ -248,7 +248,7 @@ describe("Bahasa", () => {
     window.location.hash = `#/studio/${VIDEO}`;
     render(<App />);
     const select = (await screen.findByLabelText("Tambah bahasa")) as HTMLSelectElement;
-    expect([...select.options].map((o) => o.value)).not.toContain("id-ID");
+    await waitFor(() => expect([...select.options].map((o) => o.value)).not.toContain("id-ID"));
     expect([...select.options].map((o) => o.value)).toContain("en-US");
     fireEvent.change(select, { target: { value: "en-US" } });
     fireEvent.click(screen.getByRole("button", { name: "Terjemahkan" }));
