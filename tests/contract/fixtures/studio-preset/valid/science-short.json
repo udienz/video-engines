@@ -1,1 +1,1 @@
-{"preset_key":"science-short","title":"Science Short","brand_id":"sains","format":"short","defaults":{"gate_policy":"automatic","fps":30,"width":1080,"height":1920,"target_seconds":120,"language":"id","voice":{"engine":"f5"}}}
+{"preset_key":"science-short","title":"Science Short","brand_id":"sains","format":"short","defaults":{"gate_policy":"automatic","fps":30,"width":1080,"height":1920,"target_seconds":120,"language":"id","voice":{"engine":"f5","model":"F5-TTS-INDO-FINETUNE-V2","nfe":32}}}

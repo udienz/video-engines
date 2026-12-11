@@ -21,7 +21,19 @@
         "height": {"type": "integer", "minimum": 16},
         "target_seconds": {"type": "integer", "minimum": 1},
         "language": {"type": "string", "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$"},
-        "visual_profile": {"type": "string", "minLength": 1}
+        "visual_profile": {"type": "string", "minLength": 1},
+        "voice": {
+          "type": "object", "additionalProperties": false, "required": ["engine", "model"],
+          "properties": {
+            "engine": {"enum": ["f5", "libra", "piper"]},
+            "model": {"type": "string", "minLength": 1, "maxLength": 100},
+            "voice": {"enum": ["nina", "sofia", "aliya", "maya", "omar", "jon", "bob", "sam"]},
+            "nfe": {"type": "integer", "minimum": 8, "maximum": 64}
+          },
+          "if": {"properties": {"engine": {"const": "libra"}}},
+          "then": {"required": ["voice"], "not": {"required": ["nfe"]}},
+          "else": {"required": ["nfe"], "not": {"required": ["voice"]}}
+        }
       }
     }
   }
