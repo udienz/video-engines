@@ -17,7 +17,7 @@ This document records the responsibility boundary between editorial preparation 
 - Video Engines packages/contracts/ will own the technical API, event, job, task, artifact, and intake-decision receipt schemas.
 - Video Editorial schemas/ and its architecture policy documents own editorial entity schemas, package content definitions, reviewer outputs, and handoff policy definitions.
 
-Do not create a second topic catalog, duplicate brand policies, or use Git commits as runtime workflow state.
+Do not duplicate brand policies or keep two catalogs for one Video. For a Video with `owner = git`, Git holds the editorial record and commits are not runtime workflow state. For a Video with `owner = studio`, the Studio module in PostgreSQL holds the topic, deliverable, and handoff records and runs the editorial workflow state ([Studio module](../decisions/mvp-studio-module.md)).
 
 ## Integration unit
 
