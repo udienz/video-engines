@@ -35,6 +35,8 @@ def create_request(
     key: str,
     body: StudioRequestV1,
     forced_mode: str | None = None,
+    schedule_key: str | None = None,
+    shadow: bool = False,
 ) -> RequestOutcome:
     """``forced_mode`` is set for agents: they run automatic only."""
     actor_id = f"{actor.type}:{actor.id}"
@@ -65,8 +67,8 @@ def create_request(
     row = conn.execute(
         text(
             "INSERT INTO studio_request (actor_type, actor, idempotency_key, input_type, "
-            "input_text, preset_key, mode, language, overrides, request_sha256) "
-            "VALUES (:t, :a, :k, :it, :text, :p, :m, :l, CAST(:o AS jsonb), :h) "
+            "input_text, preset_key, mode, language, overrides, request_sha256, schedule_key, "
+            "shadow) VALUES (:t, :a, :k, :it, :text, :p, :m, :l, CAST(:o AS jsonb), :h, :sk, :sh) "
             "ON CONFLICT (actor, idempotency_key) DO NOTHING RETURNING request_id"
         ),
         {
@@ -80,6 +82,8 @@ def create_request(
             "l": language,
             "o": json.dumps(body.overrides or {}),
             "h": digest,
+            "sk": schedule_key,
+            "sh": shadow,
         },
     ).one_or_none()
     if row is None:  # a concurrent call with the same key won the insert

@@ -16,6 +16,7 @@ from uuid import UUID
 from fastapi import APIRouter, Header, Query, Request, Response
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import text
 
 from ve_api.asset_store import store_asset
 from ve_api.studio import handoff, ingest, materialize, queue, workflow
@@ -183,6 +184,26 @@ def complete(
             workflow.after_revise(conn, attempt, now)
         elif attempt.kind == "package":
             plan = workflow.after_package(conn, attempt, body.reports or {}, now)
+        elif attempt.kind == "discover":
+            repeated = workflow.after_discover(conn, attempt, now)
+            if repeated is not None:  # run it once more with this title excluded
+                conn.execute(
+                    text(
+                        "UPDATE studio_task SET input = jsonb_set(input, '{existing_titles}', "
+                        "COALESCE(input->'existing_titles', '[]'::jsonb) "
+                        "|| to_jsonb(CAST(:t AS text))) WHERE task_id = :id"
+                    ),
+                    {"t": repeated, "id": attempt.task_id},
+                )
+                status = queue.fail(
+                    conn,
+                    attempt,
+                    failure_class="retryable",
+                    reason_code="studio.duplicate_topic",
+                    detail=repeated,
+                    now=now,
+                )
+                return {"task_id": str(attempt.task_id), "status": status, **counts}
         queue.complete(conn, attempt, usage=body.usage or {}, now=now)
     result: dict[str, Any] = {"task_id": str(attempt.task_id), "status": "succeeded", **counts}
     if plan is not None:  # intake keeps its own transactions, so it runs after this one commits

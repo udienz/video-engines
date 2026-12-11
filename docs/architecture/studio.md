@@ -87,6 +87,18 @@ Owner routes under `/v1/owner/studio` (session and CSRF like every owner write; 
 
 A gate decision only applies to a gate that is still `pending` (409 `studio.gate_not_pending` otherwise), so a second click or a second tab cannot decide twice. A finished `revise` task checks the narration again and returns the Video to `in_review` with the same gate pending.
 
+## Built in S6: schedules that make Videos on their own
+
+`studio_schedule` rows fire themselves; there is no timer in the engine. Every claim first calls `schedule.fire_due`: for each active schedule whose `next_fire_at` has come, it queues one `discover` task (with the preset, the mode, the `shadow` flag, and `existing_titles`, the titles of every Topic and Family) and moves `next_fire_at` to the next occurrence of its cron (five fields, Asia/Jakarta, `studio/cron.py`). A missed occurrence is not made up, and a schedule does not fire while its previous `discover` task is still open.
+
+A runner session writes one brief to `research/briefs/`. On completion, `workflow.after_discover` takes its `title` (front matter or first heading) and creates a request from it, idempotent per `schedule:<key>:<slot>` (the slot is the occurrence's local time, because a schedule may fire several times a day), with `studio_request.schedule_key` and `shadow` set. The Video then follows the normal path.
+
+A title that equals an existing Topic or Family title (case and punctuation ignored) makes the task fail as `retryable` with `studio.duplicate_topic`; the title is added to `existing_titles` and the task runs once more. A second repeat leaves it in `hold`.
+
+A shadow schedule makes Videos that stop at `script_review` even in `automatic` mode (`gate_policy.shadow`), and the owner's approve returns 409 `studio.shadow_video`: they exist to be compared with the old scheduler, never to be sent.
+
+Create or change a schedule with `python -m ve_api.studio.schedule set --key K --cron "35 3,9,15,21 * * *" --preset P --mode M [--shadow]`; `list` shows them. Migration `0015` adds `studio_schedule.shadow` and `next_fire_at`, and `studio_request.schedule_key` and `shadow`.
+
 ## Not built yet
 
-The later shots (scheduler, scene visuals, audio, usage limits). The tables for them exist since migration `0013` ([Data Model](data-model.md#studio)).
+The later shots (scene visuals, audio, usage limits). The tables for them exist since migration `0013` ([Data Model](data-model.md#studio)).
