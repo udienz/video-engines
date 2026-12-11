@@ -27,6 +27,10 @@ PACKAGE_ASSETS = {
     "package/render-bundle.zip": "render-bundle",
     "package/narration-script.json": "narration-script",
 }
+PACKAGE_ARTIFACT_TYPES = {
+    "package/render-bundle.zip": "render.bundle",
+    "package/narration-script.json": "narration.script",
+}  # the types the render workflow's inputs expect; every other asset is studio.asset
 IGNORED_NAMES = (".gitkeep",)
 IGNORED_PATHS = ("topics/README.md",)
 _SLUG = r"[a-z0-9][a-z0-9_-]{0,127}"
@@ -235,10 +239,14 @@ def _store_document(
     return True
 
 
+def artifact_type_for(placed: Placed) -> str:
+    return PACKAGE_ARTIFACT_TYPES.get(placed.rel, ASSET_ARTIFACT_TYPE)
+
+
 def _store_asset(
     conn: Connection, settings: StorageSettings, entry: StudioCompleteFile, placed: Placed
 ) -> bool:
-    found = artifacts.find_asset(conn, settings.provider, entry.sha256, ASSET_ARTIFACT_TYPE)
+    found = artifacts.find_asset(conn, settings.provider, entry.sha256, artifact_type_for(placed))
     if found is None:
         raise UnprocessableError(
             f"Asset {entry.path!r} was not uploaded", code="studio.asset_missing"

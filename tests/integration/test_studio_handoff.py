@@ -227,6 +227,13 @@ def test_a_passing_package_is_sent_to_intake_and_a_hold_is_not(flow: Flow) -> No
         done.text
     )
     assert flow.one("SELECT count(*) FROM intake_record") == 1
+    assert (
+        flow.one(
+            "SELECT string_agg(x.artifact_type, ',' ORDER BY x.artifact_type) FROM studio_asset a "
+            "JOIN artifact x ON x.id = a.artifact_id WHERE a.path LIKE '%/package/%'"
+        )
+        == "narration.script,render.bundle"
+    )
     assert flow.one("SELECT editorial_status FROM studio_video") == "approved_for_handoff"
     assert flow.one("SELECT next_package_seq FROM studio_video") == 2
     assert flow.one("SELECT status FROM studio_gate WHERE gate = 'pre_handoff'") == "auto"

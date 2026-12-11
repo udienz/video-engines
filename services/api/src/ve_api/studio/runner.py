@@ -149,7 +149,7 @@ async def put_asset(
     asset = await store_asset(
         request,
         sha256=sha256,
-        artifact_type=ingest.ASSET_ARTIFACT_TYPE,
+        artifact_type=ingest.artifact_type_for(placed),
         content_type=content_type,
         actor=caller.actor,
     )
