@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import re
 from datetime import datetime
+from pathlib import PurePosixPath
 from typing import Any
 
 from sqlalchemy import Connection, text
@@ -23,6 +24,7 @@ from ve_persistence import audit
 from ve_persistence.schema import STUDIO_SCENE_STRATEGIES
 
 SYSTEM = audit.Actor("system", "studio-scenes")
+IMAGE_SUFFIXES = (".png", ".jpg", ".jpeg", ".webp")
 SAFE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}")
 SCENE_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
 # | AST-X | `file` | size | `sha256` | role | ...
@@ -176,5 +178,11 @@ def check_scene_files(video_id: str, scene_id: str, paths: list[str]) -> None:
     prefix = candidate_prefix(video_id, scene_id)
     for path in paths:
         name = path.removeprefix(prefix)
-        if not path.startswith(prefix) or not SAFE_NAME.fullmatch(name):
-            raise ingest.bad_path(path, f"a scene task writes plain files directly under {prefix}")
+        if (
+            not path.startswith(prefix)
+            or not SAFE_NAME.fullmatch(name)
+            or PurePosixPath(name).suffix.lower() not in IMAGE_SUFFIXES
+        ):
+            raise ingest.bad_path(
+                path, f"a scene task writes only PNG, JPEG, or WebP files directly under {prefix}"
+            )

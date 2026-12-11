@@ -213,7 +213,7 @@ def test_a_huge_image_and_bad_task_names_are_refused(flow: Flow) -> None:
     owner_post(flow, f"/videos/{VIDEO}/scenes/S1/regenerate")
     claim = flow.claim("scene_visual")
     data = png()
-    for name in ("a b.png", "sub/a.png", "..x.png"):
+    for name in ("a b.png", "sub/a.png", "..x.png", "notes.json", "a.svg"):
         path = f"videos/{VIDEO}/assets/candidates/S1/{name}"
         flow.upload(claim, path, data)
         entry = {
