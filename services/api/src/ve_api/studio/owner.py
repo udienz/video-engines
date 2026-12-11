@@ -117,9 +117,17 @@ def _stop(conn: Connection, video_id: str, now: datetime) -> None:
     conn.execute(
         text(
             "UPDATE studio_task SET status = 'cancelled', updated_at = :n "
-            "WHERE video_id = :v AND status IN ('queued', 'hold')"
+            "WHERE video_id = :v AND status IN ('queued', 'claimed', 'hold')"
         ),
         {"v": video_id, "n": now},
+    )
+    # A gate still waiting for the owner closes with the Video.
+    conn.execute(
+        text(
+            "UPDATE studio_gate SET status = 'rejected', decided_by = 'studio-policy', "
+            "reason = 'video_closed' WHERE video_id = :v AND status = 'pending'"
+        ),
+        {"v": video_id},
     )
 
 
@@ -293,6 +301,8 @@ def decide_handoff(
     plan = None
     with request.app.state.engine.begin() as conn:
         video = _video(conn, video_id)
+        if video.editorial_status != "approved":
+            raise _refuse("The Video is not waiting to be sent", "studio.gate_not_pending")
         gate = conn.execute(
             text(
                 "SELECT report FROM studio_gate WHERE video_id = :v AND video_revision = :r "

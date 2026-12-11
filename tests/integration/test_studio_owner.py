@@ -165,3 +165,36 @@ def test_retry_and_cancel_only_apply_to_the_right_tasks(flow: Flow) -> None:
     assert flow.one("SELECT max_attempts FROM studio_task") == 4
     assert owner_post(flow, f"/tasks/{task}/cancel").json()["status"] == "cancelled"
     assert owner_post(flow, f"/tasks/{task}/cancel").status_code == 409
+
+
+def test_a_closed_video_cannot_be_finished_or_sent_by_a_running_task(flow: Flow) -> None:
+    create(flow, "manual")
+    owner_post(flow, f"/videos/{VIDEO}/gates/script_review", {"decision": "approve"})
+    claim = flow.claim("package")  # running
+    assert owner_post(flow, f"/videos/{VIDEO}/abandon").json()["editorial_status"] == "rejected"
+    assert flow.one("SELECT status FROM studio_task WHERE kind = 'package'") == "cancelled"
+    done = flow.complete(claim, [], reports=package_reports())
+    assert done.status_code == 409 and done.json()["error"]["code"] == "attempt.stale"
+    assert flow.one("SELECT editorial_status FROM studio_video") == "rejected"
+    assert flow.one("SELECT count(*) FROM intake_record") == 0
+
+
+def test_closing_a_video_closes_its_waiting_gate_and_blocks_a_late_approval(flow: Flow) -> None:
+    create(flow, "assisted")
+    owner_post(flow, f"/videos/{VIDEO}/abandon")
+    assert flow.one("SELECT status FROM studio_gate WHERE gate = 'script_review'") == "rejected"
+    late = owner_post(flow, f"/videos/{VIDEO}/gates/pre_handoff", {"decision": "approve"})
+    assert late.status_code == 409
+
+
+def test_a_revision_finishing_after_the_video_closed_stores_nothing(flow: Flow) -> None:
+    create(flow, "assisted")
+    gate = f"/videos/{VIDEO}/gates/script_review"
+    owner_post(flow, gate, {"decision": "request_changes", "notes": "Persingkat."})
+    claim = flow.claim("revise")
+    owner_post(flow, f"/videos/{VIDEO}/abandon")
+    done = flow.complete(claim, revised_files("Api lilin bulat di ruang hampa."))
+    assert done.status_code == 409
+    assert (
+        flow.one("SELECT max(version) FROM studio_document WHERE path LIKE '%deliverable.md'") == 1
+    )

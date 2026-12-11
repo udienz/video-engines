@@ -308,8 +308,16 @@ def after_package(
     """The pre-handoff gate. A plan to send when the gate passes by itself, otherwise None."""
     video_id = attempt.video_id
     video = conn.execute(
-        text("SELECT video_revision, mode FROM studio_video WHERE video_id = :v"), {"v": video_id}
+        text(
+            "SELECT video_revision, mode, editorial_status FROM studio_video "
+            "WHERE video_id = :v FOR UPDATE"
+        ),
+        {"v": video_id},
     ).one()
+    if video.editorial_status != "approved":
+        raise ConflictError(
+            "The Video is no longer waiting for its package", code="studio.video_closed"
+        )
     gates: dict[str, Any] = reports["gates"] if isinstance(reports.get("gates"), dict) else {}
     package = reports.get("package") if isinstance(reports.get("package"), dict) else None
     decision = reports.get("decision") if isinstance(reports.get("decision"), dict) else None
@@ -410,13 +418,17 @@ def after_revise(conn: Connection, attempt: Attempt, now: datetime) -> None:
             "The revision left no scenes.json or deliverable", "studio.narration_mismatch"
         )
     check_narration(docs["scenes"], docs["deliverable"])
-    conn.execute(
+    moved = conn.execute(
         text(
             "UPDATE studio_video SET editorial_status = 'in_review', updated_at = :n "
-            "WHERE video_id = :v AND editorial_status = 'revision_required'"
+            "WHERE video_id = :v AND editorial_status = 'revision_required' RETURNING 1"
         ),
         {"v": video_id, "n": now},
-    )
+    ).first()
+    if moved is None:  # closed or changed meanwhile: store nothing
+        raise ConflictError(
+            "The Video is no longer waiting for a revision", code="studio.video_closed"
+        )
     audit.record(
         conn, actor=SYSTEM, action="studio.revised", entity_type="studio_video", entity_id=video_id
     )

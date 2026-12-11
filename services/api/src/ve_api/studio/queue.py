@@ -167,6 +167,12 @@ def claim(conn: Connection, runner: str, kinds: list[str], now: datetime) -> Cla
     )
 
 
+def refuse_cancelled(attempt: Attempt) -> None:
+    """A task the owner cancelled while it ran cannot finish or fail: its result is dropped."""
+    if attempt.task_status == "cancelled":
+        raise stale()
+
+
 def current_attempt(conn: Connection, attempt_id: UUID, generation: int) -> Attempt:
     """The open attempt, or 409 ``attempt.stale``. Locks the attempt row."""
     row = conn.execute(
