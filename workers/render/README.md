@@ -36,7 +36,8 @@ The same image runs a second worker with `VE_RENDER_TASK=tts`: [`narration.py`](
 | Task type and class | `media.tts`, `tts` (timeout 5400 s by default) |
 | Capability | `media.tts` version `1`, `validated` only when the configured engine is present |
 | Input slot, output slot | `script` (`narration.script`), `narration` (`audio.narration`) |
-| Parameters (all required) | `engine` (`f5` or `piper`), `model`, `nfe` (8 to 64) |
+| Parameters (all required for the engine) | `engine` (`f5`, `libra`, or `piper`), `model`, and `nfe` (8 to 64) for F5 and Piper or `voice` (one of `nina`, `sofia`, `aliya`, `maya`, `omar`, `jon`, `bob`, `sam`) for Libra; another engine's parameter is refused |
+| Libra language | Read from the script's `language`, which must be one of the model's 16 (a script in another language fails with `tts.language_unsupported`) |
 
 ## Worker settings
 

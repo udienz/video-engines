@@ -212,7 +212,7 @@ class RenderAdapter:
                     "adapter_version": ADAPTER_VERSION,
                     "renderer": renderer,
                     "narration": {
-                        k: spoken.get(k) for k in ("engine", "model", "nfe", "reuse_key")
+                        k: spoken.get(k) for k in ("engine", "model", "nfe", "voice", "reuse_key")
                     },
                     "acceleration": "cpu",
                     "parameters": params.model_dump(),

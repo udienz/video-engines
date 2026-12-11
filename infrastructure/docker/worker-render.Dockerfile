@@ -7,10 +7,15 @@
 # Build argument WITH_F5=1 adds F5-TTS Indonesia v2 (torch for the CPU, pinned packages, and model weights
 # from pinned revisions with checksums) and makes it the narrator. See
 # docs/decisions/mvp-f5-in-render-worker.md. It adds several GB to the image.
+# Build argument WITH_LIBRA=1 adds Libra TTS (one model, 16 languages, ONNX on the CPU: pinned packages
+# and weights from a pinned revision with checksums, about 1.7 GB). The worker uses it only when
+# VE_RENDER_VOICE_ENGINE=libra and a workflow names `engine: libra`.
 
 ARG PYTHON_IMAGE=python:3.13.18-slim-bookworm
 ARG NODE_IMAGE=node:22-bookworm-slim
 ARG WITH_F5=0
+ARG WITH_LIBRA=0
+ARG LIBRA_URL=https://huggingface.co/Ekam/Libra-TTS/resolve/a29b9e64155bffd08966f180502ca412cb358c92
 ARG F5_URL=https://huggingface.co/Eempostor/F5-TTS-INDO-FINETUNE-V2/resolve/ec3e116a9373f83cfc2d53170a72643f596ea6fc
 ARG VOCOS_URL=https://huggingface.co/charactr/vocos-mel-24khz/resolve/0feb3fdd929bcd6649e0e7c5a688cf7dd012ef21
 ARG VOICE_URL=https://huggingface.co/rhasspy/piper-voices/resolve/670c4b326e8dfbdbbe6c14a9c5f56d4bb93dcd05/id/id_ID/news_tts/medium
@@ -35,6 +40,12 @@ RUN if [ "$WITH_F5" = "1" ]; then \
         uv pip install --python /opt/venv/bin/python --no-deps \
             --extra-index-url https://download.pytorch.org/whl/cpu --index-strategy unsafe-best-match \
             -r workers/render/requirements-f5.txt; \
+    fi
+
+# Libra's packages: pinned, installed without dependency resolution so numpy and the F5 set stay as they are.
+ARG WITH_LIBRA
+RUN if [ "$WITH_LIBRA" = "1" ]; then \
+        uv pip install --python /opt/venv/bin/python --no-deps -r workers/render/requirements-libra.txt; \
     fi
 
 FROM ${NODE_IMAGE} AS node
@@ -86,6 +97,28 @@ ADD --checksum=sha256:97ec976ad1fd67a33ab2682d29c0ac7df85234fae875aefcc5fb215681
     ${VOCOS_URL}/pytorch_model.bin /vocos/pytorch_model.bin
 FROM f5-${WITH_F5} AS f5
 
+# The Libra files: weights only when WITH_LIBRA=1, an empty stage otherwise.
+FROM scratch AS libra-0
+FROM scratch AS libra-1
+ARG LIBRA_URL
+ADD --checksum=sha256:d303cca62a64645eab90a33701efeb4a8651bcc1f0cb8a9f1938a8d072a27bab --chmod=0444 \
+    ${LIBRA_URL}/config.json /libra/config.json
+ADD --checksum=sha256:21cbba93fc2b3723c68db44ba5a8ff1a22a3f7bed34a5adbd5a165e17fff551c --chmod=0444 \
+    ${LIBRA_URL}/tokenizer.json /libra/tokenizer.json
+ADD --checksum=sha256:b822dfe17a9d52285954a2962a6405805ba8aa24719931e75466c1d5a49bfda5 --chmod=0444 \
+    ${LIBRA_URL}/frontend/en_acronyms.txt /libra/frontend/en_acronyms.txt
+ADD --checksum=sha256:38bef48d028c75d0a2ac140d5411d90ce4efc58ac9f79a9ccb0506e060f749f3 --chmod=0444 \
+    ${LIBRA_URL}/frontend/en_lexicon.tsv /libra/frontend/en_lexicon.tsv
+ADD --checksum=sha256:87edf2f08cdb9db1b3632b5004fcb7dd449d364b7c9766967f790985a9cf2cd3 --chmod=0444 \
+    ${LIBRA_URL}/frontend/zh_rare_tokens.json /libra/frontend/zh_rare_tokens.json
+ADD --checksum=sha256:84dc39a3a7366002b721cc635d0f266dfde9846196f8f95796827b3ca604903e --chmod=0444 \
+    ${LIBRA_URL}/onnx/decoder.onnx /libra/onnx/decoder.onnx
+ADD --checksum=sha256:a4eecb0ec7842075f8d91e2ae32e62b399f220c334a8e3c63491e2d1a3792fc2 --chmod=0444 \
+    ${LIBRA_URL}/onnx/predictor.onnx /libra/onnx/predictor.onnx
+ADD --checksum=sha256:5cf29ea9c9ba21937e01f56be683bb6f6cc0e91cb309dd77b44f3925b9ab5eba --chmod=0444 \
+    ${LIBRA_URL}/onnx/talker.onnx /libra/onnx/talker.onnx
+FROM libra-${WITH_LIBRA} AS libra
+
 FROM remotion
 ARG VOICE_URL
 ADD --checksum=sha256:ed8f02aa593f7af6b19acbdb8142e0da0dd72f46194eb33d38e0eb10a52597e8 --chmod=0444 \
@@ -102,7 +135,8 @@ RUN chmod -R a+rX /opt/remotion/package.json /opt/remotion/package-lock.json /op
         /opt/remotion/node_modules/.cache
 COPY --from=build /opt/venv /opt/venv
 COPY --from=f5 / /opt/f5/
-RUN chmod -R a+rX /opt/f5
+COPY --from=libra / /opt/
+RUN chmod -R a+rX /opt/f5 && if [ -d /opt/libra ]; then chmod -R a+rX /opt/libra; fi
 ENV PATH=/opt/venv/bin:${PATH} \
     HOME=/tmp \
     PYTHONUNBUFFERED=1 \

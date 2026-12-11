@@ -1,0 +1,62 @@
+"""Libra TTS narrator: the same ``Speak`` interface as F5 and Piper, run on the CPU through ONNX.
+
+One model speaks 16 languages, so the language comes from the narration script, not from the
+workflow. The ``libra_tts`` package is imported inside ``libra`` so that tests and validation do not
+need it. The weights are a local folder baked into the image at a pinned revision; the worker has
+no route to the Hub.
+"""
+
+from __future__ import annotations
+
+import wave
+from pathlib import Path
+
+from ve_worker_render.audio_archive import Speak, sentences
+
+VOICE = "Libra-TTS"
+VOICES = ("nina", "sofia", "aliya", "maya", "omar", "jon", "bob", "sam")
+SEED = 0
+PAUSE_SECONDS = 0.25  # silence after each sentence but the last; counted in that sentence
+
+
+def model_files(model_dir: Path) -> list[Path]:
+    return [
+        model_dir / "config.json",
+        model_dir / "tokenizer.json",
+        *(model_dir / "onnx" / f"{name}.onnx" for name in ("talker", "predictor", "decoder")),
+    ]
+
+
+def languages(model_dir: Path) -> set[str]:
+    """The ISO codes this model speaks, read from its own config."""
+    import json
+
+    return set(json.loads((model_dir / "config.json").read_text(encoding="utf-8"))["languages"])
+
+
+def libra(model_dir: Path, voice: str, lang: str, threads: int) -> Speak:
+    from libra_tts import LibraTTS
+
+    model = LibraTTS(str(model_dir), backend="onnx", threads=threads)
+
+    def speak(text: str, target: Path) -> list[float]:
+        """One WAV for the scene; one duration per sentence, so captions can be timed."""
+        seconds: list[float] = []
+        parts = sentences(text)
+        with wave.open(str(target), "wb") as out:
+            out.setsampwidth(2)
+            out.setnchannels(1)
+            out.setframerate(model.sample_rate)
+            for index, sentence in enumerate(parts):
+                audio = model.synthesize(sentence, voice=voice, lang=lang, seed=SEED)
+                # The model returns float samples in [-1, 1] as a numpy array.
+                out.writeframes((audio.clip(-1.0, 1.0) * 32767).astype("<i2").tobytes())
+                length = len(audio)
+                if index < len(parts) - 1:
+                    gap = int(PAUSE_SECONDS * model.sample_rate)
+                    out.writeframes(b"\0\0" * gap)
+                    length += gap
+                seconds.append(length / model.sample_rate)
+        return seconds
+
+    return speak

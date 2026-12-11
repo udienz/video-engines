@@ -512,6 +512,7 @@ services:
         WITH_HYPERFRAMES: ${VE_RENDER_WITH_HYPERFRAMES:-0}
         # One image for both workers, so both services build it with the same arguments.
         WITH_F5: ${VE_RENDER_WITH_F5:-1}
+        WITH_LIBRA: ${VE_RENDER_WITH_LIBRA:-0}
     image: video-engines/worker-render:dev
     command: ["python", "-m", "ve_worker_render"]
     restart: unless-stopped
@@ -602,6 +603,7 @@ services:
       args:
         WITH_HYPERFRAMES: ${VE_RENDER_WITH_HYPERFRAMES:-0}
         WITH_F5: ${VE_RENDER_WITH_F5:-1}
+        WITH_LIBRA: ${VE_RENDER_WITH_LIBRA:-0}
     image: video-engines/worker-render:dev
     command: ["python", "-m", "ve_worker_render"]
     restart: unless-stopped
@@ -616,7 +618,8 @@ services:
       VE_AGENT_URL: http://dispatch-agent:8300
       VE_HEALTH_FILE: /tmp/worker-alive
       VE_RENDER_TASK: tts
-      # F5 is the voice. Piper is the last resort and runs only when named here and in the workflow.
+      # F5 is the voice. Libra (build with VE_RENDER_WITH_LIBRA=1) replaces it once validated on the host;
+      # Piper is the last resort. Each runs only when named here and in the workflow.
       VE_RENDER_VOICE_ENGINE: ${VE_RENDER_VOICE_ENGINE:-f5}
       VE_RENDER_CPU_FRACTION: ${VE_RENDER_CPU_FRACTION:-0.9}
     secrets:

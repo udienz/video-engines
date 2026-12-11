@@ -36,14 +36,14 @@ The package carries the script as a second asset with the role `narration-script
 
 ## When speech is made again
 
-The reuse key is `sha256` of the task type, the script bytes, and the workflow task parameters (`engine`, `model`, `nfe`). All three parameters are required in the workflow, so nothing that shapes the audio hides in a worker default. The worker stores the key in the artifact's provenance, and the orchestrator computes the same key (one function in `ve_contracts.narration`) when an instance is created.
+The reuse key is `sha256` of the task type, the script bytes, and the workflow task parameters (`engine`, `model`, and `nfe` for F5 or `voice` for Libra; the language is in the script bytes). All three parameters are required in the workflow, so nothing that shapes the audio hides in a worker default. The worker stores the key in the artifact's provenance, and the orchestrator computes the same key (one function in `ve_contracts.narration`) when an instance is created.
 
 | Change | Speaks again? |
 |---|---|
 | Render attempt fails and is retried | No: `render` reads the output of `narrate`, which already succeeded |
 | A new revision changes only pictures, layout, or caption style | No: the script bytes are equal, so `narrate` takes the earlier artifact (`READY` to `SUCCEEDED`, reason `tts.reused`, no attempt, audited) |
 | Narration text or pronunciation changes | Yes |
-| `engine`, `model`, or `nfe` changes in the workflow | Yes |
+| `engine`, `model`, `nfe`, or `voice` changes in the workflow | Yes |
 | `narrate` itself fails | It retries like any task; a retry speaks again, because no result existed |
 
 A reused artifact must be `PROMOTED` in the same storage provider. If it is not there, nothing is reused and the task runs.
