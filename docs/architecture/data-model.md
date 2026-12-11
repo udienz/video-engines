@@ -90,6 +90,22 @@ Written by intake for an `intake-request` v2 package (finality by the publisher,
 | `video_alias` | An old package or deliverable ID that names a video: `alias_kind` (`package_id`, `deliverable_id`), `alias_id`, `video_id`. Written by the [backfill](video-finality.md#videos-made-before-video_id) | Primary key `(alias_kind, alias_id)`; **UPDATE, DELETE, and TRUNCATE rejected by trigger** |
 | `video_package` | Which video an accepted package revision belongs to, and its `video_revision` | Primary key and foreign key `(package_id, package_revision)` to `intake_record`; **UPDATE, DELETE, and TRUNCATE rejected by trigger** |
 
+## Studio
+
+Migration `0013` ([Studio](studio.md), [decision](../decisions/mvp-studio-module.md)). All tables start with `studio_`. They are separate from the engine's `video`, `intake_record`, and `task_instance`.
+
+| Table | Holds | Database rules |
+|---|---|---|
+| `studio_preset` | A format preset synced from `video-editorial` `config/presets`: `preset_key`, `format`, `defaults` (fps, size, target seconds, language, gate policy), `source_sha`, `active` | Synced by `python -m ve_api.studio.presets`; a repeat sync changes nothing |
+| `studio_request` | One Buat Video request: actor, `idempotency_key`, `input_type` (`brief`, `raw_script`), `input_text`, `preset_key`, `mode`, `language`, `overrides`, `request_sha256`, `video_id` | Unique `(actor, idempotency_key)`; **the input fields cannot change and the row cannot be deleted** (trigger) |
+| `studio_task`, `studio_task_attempt` | The editorial queue and its attempts (`generation` for fencing, lease columns, `usage`) | Unique `(task_id, generation)`; used from S2 |
+| `studio_topic`, `studio_family`, `studio_video` | The editorial identity of a Video, with `owner` (`git` or `studio`) and `editorial_status` | `studio_family.family_slug` unique |
+| `studio_document` | Versioned editorial text; the identity is `(scope_type, scope_id, path)` | Unique with `version`; **append-only** (trigger) |
+| `studio_asset` | A file of a Video or Family that lives in artifact storage (`artifact_id`) | Unique `(scope_type, scope_id, asset_id)` |
+| `studio_gate` | One gate decision per Video revision | Unique `(video_id, video_revision, gate)` |
+| `studio_runner_credential` | A `vsr_` token (SHA-256 only) with scope `runner` or `request` | Unique hash |
+| `studio_schedule` | A schedule that makes requests (used from S6) | |
+
 ## Inventory
 
 Built by migrations `0006` and `0010`. A read-only register of every editorial package and its history, fed by two official producers. See [Inventory](inventory.md). Nothing in intake, rendering, QC, approval, or publishing reads or writes these tables.
@@ -168,6 +184,8 @@ All triggers raise SQLSTATE `23000` with a message that starts with a stable cod
 | `ve.metadata_update_immutable` | A metadata update is changed after it left pending, deleted, or truncated |
 | `ve.inventory_event_immutable` | An inventory event is updated, deleted, or truncated |
 | `ve.video_identity_immutable` | A `video_family`, `video_alias`, or `video_package` row is changed, deleted, or truncated, or a video's identity changes or the row is deleted |
+| `ve.studio_request_immutable` | The input of a Studio request is changed, or a request is deleted |
+| `ve.studio_document_append_only` | A Studio document is updated, deleted, or truncated |
 | `ve.video_final` | A package revision, approval, or handoff for a final video, or a change of a video's finality |
 | `ve.instance_pinned` | A workflow instance's pinned version or normalization identity changes |
 | `ve.qc_result_immutable`, `ve.approval_immutable`, `ve.publication_immutable` | A QC result, decision, or handoff is updated, deleted, or truncated |
