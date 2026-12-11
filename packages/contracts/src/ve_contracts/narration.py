@@ -26,6 +26,7 @@ MANIFEST_NAME = "narration.json"
 # only when a workflow names it. Nothing picks another engine because one is missing.
 ENGINES = ("f5", "libra", "piper")
 DEFAULT_ENGINE = "f5"
+LIBRA_VOICES = ("nina", "sofia", "aliya", "maya", "omar", "jon", "bob", "sam")
 
 
 def text_sha256(text: str) -> str:

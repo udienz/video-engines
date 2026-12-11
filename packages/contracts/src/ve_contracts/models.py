@@ -11,6 +11,8 @@ from typing import Annotated, Any, Literal, Self
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
 
+from ve_contracts.narration import LIBRA_VOICES
+
 Identifier = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_-]{0,62}$")]
 DottedName = Annotated[
     str, Field(max_length=128, pattern=r"^[a-z][a-z0-9_-]*(\.[a-z0-9][a-z0-9_-]*)+$")
@@ -488,6 +490,26 @@ class StudioRequestV1(Contract):
     overrides: dict[str, Any] | None = None
 
 
+class StudioVoiceProfile(Contract):
+    """The voice a preset asks for. Fits ``TtsParameters`` of the render worker: Libra takes a
+    preset ``voice``; F5 and Piper take ``nfe``."""
+
+    engine: Literal["f5", "libra", "piper"]
+    model: Annotated[str, Field(min_length=1, max_length=100)]
+    voice: str | None = None
+    nfe: Annotated[int, Field(ge=8, le=64)] | None = None
+
+    @model_validator(mode="after")
+    def _fits_engine(self) -> Self:
+        if self.engine == "libra":
+            ok = self.voice in LIBRA_VOICES and self.nfe is None
+        else:
+            ok = self.nfe is not None and self.voice is None
+        if not ok:
+            raise ValueError("the voice profile does not fit the engine")
+        return self
+
+
 class StudioPresetDefaults(Contract):
     model_config = ConfigDict(strict=True, extra="allow", frozen=True)
 
@@ -498,6 +520,7 @@ class StudioPresetDefaults(Contract):
     target_seconds: Annotated[int, Field(ge=1)]
     language: StudioLanguage
     visual_profile: Annotated[str, Field(min_length=1)] | None = None
+    voice: StudioVoiceProfile | None = None
 
 
 class StudioPresetV1(Contract):

@@ -184,6 +184,7 @@ class StudioVideoDetail(BaseModel):
     assets: list[AssetRow]
     production: dict[str, Any] | None
     cost_usd: float
+    voice: dict[str, Any] | None
 
 
 @owner_router.get("/videos/{video_id}")
@@ -239,6 +240,10 @@ def owner_read_video(request: Request, video_id: str, who: CurrentOwner) -> Stud
             text("SELECT COALESCE(sum(usd), 0) FROM studio_cost WHERE video_id = :v"),
             {"v": video_id},
         ).scalar_one()
+        voice = conn.execute(
+            text("SELECT defaults->'voice' FROM studio_preset WHERE preset_key = :p"),
+            {"p": video.preset_key},
+        ).scalar_one_or_none()
         production: dict[str, Any] | None
         try:
             production = videos.read(conn, video_id).model_dump(mode="json")
@@ -262,4 +267,5 @@ def owner_read_video(request: Request, video_id: str, who: CurrentOwner) -> Stud
         assets=[AssetRow(**a._mapping) for a in assets],
         production=production,
         cost_usd=float(cost_usd),
+        voice=voice,
     )

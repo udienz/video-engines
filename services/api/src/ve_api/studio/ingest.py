@@ -49,6 +49,7 @@ _KINDS = (
     (re.compile(r"^FAMILY\.md$"), "family_manifest"),
     (re.compile(r"^assets/ASSET-MANIFEST\.md$"), "asset_manifest"),
     (re.compile(r"^metadata/localization\.json$"), "localization"),
+    (re.compile(r"^lexicon\.json$"), "lexicon"),
     (re.compile(r"^metadata/review-notes\.md$"), "review_notes"),
     (re.compile(r"^artifacts\.lock\.json$"), "artifacts_lock"),
     (re.compile(r"^assets/src/.+$"), "asset_source"),
@@ -116,12 +117,17 @@ def _is_fresh(conn: Connection, placed: Placed) -> bool:
     )
 
 
-def check_scope(conn: Connection, video_id: str | None, placed: Placed) -> None:
+def check_scope(
+    conn: Connection, video_id: str | None, placed: Placed, only_video: str | None = None
+) -> None:
     """A task writes only to its own Video and Family; a task without a Video only creates new ones.
 
-    Session output is untrusted, so a path must not reach another Video's records.
+    Session output is untrusted, so a path must not reach another Video's records. A translation
+    (``only_video``) writes only the new Video: the source and the Family stay as they are.
     """
-    if video_id is not None:
+    if only_video is not None:
+        ok = (placed.scope_type, placed.scope_id) == ("video", only_video)
+    elif video_id is not None:
         slug = conn.execute(
             text(
                 "SELECT f.family_slug FROM studio_video v JOIN studio_family f USING (family_id) "
@@ -148,6 +154,7 @@ def ingest_files(
     attempt_id: UUID,
     video_id: str | None,
     actor: audit.Actor,
+    only_video: str | None = None,
 ) -> dict[str, int]:
     """Store the changed files. Returns how many documents and assets were new."""
     counts = {"documents": 0, "assets": 0, "unchanged": 0}
@@ -160,7 +167,7 @@ def ingest_files(
         if entry.path.rsplit("/", 1)[-1] in IGNORED_NAMES or entry.path in IGNORED_PATHS:
             continue  # empty folder markers and the shared topics README are not Studio records
         placed = place(entry.path)
-        check_scope(conn, video_id, placed)
+        check_scope(conn, video_id, placed, only_video)
         placements.append((entry, placed))
     if video_id is None:
         scopes = {(p.scope_type, p.scope_id) for _, p in placements}

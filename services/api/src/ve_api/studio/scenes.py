@@ -51,7 +51,11 @@ def candidate_prefix(video_id: str, scene_id: str) -> str:
 
 
 def sync_scenes(conn: Connection, video_id: str, docs: dict[str, str]) -> int:
-    """Store the scenes of a Video and link its assets to them. Returns the number of scenes."""
+    """Store the scenes of a Video and link its assets to them. Returns the number of scenes.
+
+    The briefs belong to the Family, written in the language of its first Video: a translation
+    links its own assets to the scenes but never rewrites a brief or marks a picture stale.
+    """
     try:
         plan = json.loads(docs["scenes"])
         scenes = plan["scenes"]
@@ -62,6 +66,11 @@ def sync_scenes(conn: Connection, video_id: str, docs: dict[str, str]) -> int:
     ).scalar_one_or_none()
     if family_id is None or not isinstance(scenes, list):
         return 0
+    first = conn.execute(
+        text("SELECT video_id FROM studio_video WHERE family_id = :f ORDER BY created_at LIMIT 1"),
+        {"f": family_id},
+    ).scalar_one()
+    owns_briefs = first == video_id
     manifest = manifest_rows(docs.get("asset_manifest", ""))
     shots: dict[str, str] = {}
     for item in ((plan.get("video") or {}).get("visual_plan") or {}).get("scenes") or []:
@@ -80,16 +89,29 @@ def sync_scenes(conn: Connection, video_id: str, docs: dict[str, str]) -> int:
             text("SELECT visual_brief FROM studio_scene WHERE family_id = :f AND scene_id = :s"),
             {"f": family_id, "s": scene_id},
         ).one_or_none()
-        conn.execute(
-            text(
-                "INSERT INTO studio_scene (family_id, scene_id, position, visual_brief, strategy) "
-                "VALUES (:f, :s, :p, :b, :k) ON CONFLICT (family_id, scene_id) DO UPDATE SET "
-                "position = :p, visual_brief = COALESCE(:b, studio_scene.visual_brief), "
-                "strategy = COALESCE(:k, studio_scene.strategy), updated_at = now()"
-            ),
-            {"f": family_id, "s": scene_id, "p": position, "b": brief, "k": shots.get(scene_id)},
-        )
-        if old is not None and brief is not None and old.visual_brief not in (None, brief):
+        if owns_briefs or old is None:
+            conn.execute(
+                text(
+                    "INSERT INTO studio_scene (family_id, scene_id, position, visual_brief, "
+                    "strategy) VALUES (:f, :s, :p, :b, :k) ON CONFLICT (family_id, scene_id) "
+                    "DO UPDATE SET position = :p, "
+                    "visual_brief = COALESCE(:b, studio_scene.visual_brief), "
+                    "strategy = COALESCE(:k, studio_scene.strategy), updated_at = now()"
+                ),
+                {
+                    "f": family_id,
+                    "s": scene_id,
+                    "p": position,
+                    "b": brief,
+                    "k": shots.get(scene_id),
+                },
+            )
+        if (
+            owns_briefs
+            and old is not None
+            and brief is not None
+            and old.visual_brief not in (None, brief)
+        ):
             conn.execute(
                 text(
                     "UPDATE studio_asset SET stale_upstream = true WHERE locked "

@@ -17,6 +17,7 @@ from ve_api.oauth import router as oauth_router
 from ve_api.operations import router as operations_router
 from ve_api.publication_metadata import router as publication_metadata_router
 from ve_api.routes import router
+from ve_api.studio.audio_owner import router as studio_audio_router
 from ve_api.studio.owner import router as studio_owner_actions_router
 from ve_api.studio.routes import agent_router as studio_agent_router
 from ve_api.studio.routes import owner_router as studio_owner_router
@@ -71,6 +72,7 @@ def create_app(settings: ApiSettings, storage: StorageSettings | None = None) ->
     app.include_router(studio_owner_router)
     app.include_router(studio_owner_actions_router)
     app.include_router(studio_scene_router)
+    app.include_router(studio_audio_router)
     app.include_router(studio_agent_router)
     app.include_router(studio_runner_router)
     return app

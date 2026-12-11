@@ -144,7 +144,9 @@ async def put_asset(
     def check() -> None:
         with request.app.state.engine.connect() as conn:
             attempt = queue.current_attempt(conn, attempt_id, x_ve_generation)
-            ingest.check_scope(conn, attempt.video_id, placed)
+            ingest.check_scope(
+                conn, attempt.video_id, placed, workflow.translation_target(conn, attempt)
+            )
 
     await asyncio.to_thread(check)
     asset = await store_asset(
@@ -183,12 +185,16 @@ def complete(
             attempt_id=attempt_id,
             video_id=attempt.video_id,
             actor=audit.Actor("system", f"studio-runner:{caller.name}"),
+            only_video=workflow.translation_target(conn, attempt),
         )
         now = utcnow()
         if attempt.kind == "develop":
             workflow.after_develop(conn, attempt, now)
         elif attempt.kind == "revise":
             workflow.after_revise(conn, attempt, now)
+        elif attempt.kind == "translate":
+            workflow.after_translate(conn, attempt, now)
+            counts["video"] = 1
         elif attempt.kind == "package":
             plan = workflow.after_package(conn, attempt, body.reports or {}, now)
         elif attempt.kind == "scene_visual":

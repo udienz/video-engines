@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import { diffLines } from "./studioDiff";
+import { parseLines, toLines } from "./studioLexicon";
 
 const VIDEO = "api-lilin_id_short_std";
 const PRESET = {
@@ -58,7 +59,7 @@ beforeEach(() => {
   };
   vi.stubGlobal("fetch", async (request: Request) => {
     const path = new URL(request.url).pathname;
-    if (request.method === "POST") posts.push({ path, headers: request.headers, body: await request.clone().json() });
+    if (request.method === "POST" || request.method === "PUT") posts.push({ path, headers: request.headers, body: await request.clone().json() });
     const reply = replies[`${request.method} ${path}`];
     if (reply === undefined) {
       return new Response(JSON.stringify({ error: { code: "x", message: "no" } }), { status: 404 });
@@ -233,5 +234,64 @@ describe("Biaya", () => {
     window.location.hash = `#/studio/${VIDEO}`;
     render(<App />);
     expect(await screen.findByText("$0.42")).toBeTruthy();
+  });
+});
+
+
+describe("Bahasa", () => {
+  it("offers only languages the Family lacks, once the Video is approved, and posts the choice", async () => {
+    replies[`GET /api/v1/owner/studio/videos/${VIDEO}`] = detail({ editorial_status: "approved", gates: [] });
+    replies[`GET /api/v1/owner/studio/videos/${VIDEO}/languages`] = {
+      videos: [{ video_id: VIDEO, language: "id-ID", editorial_status: "approved", translating: false }],
+    };
+    replies[`POST /api/v1/owner/studio/videos/${VIDEO}/languages`] = { video_id: VIDEO, task_id: "t1" };
+    window.location.hash = `#/studio/${VIDEO}`;
+    render(<App />);
+    const select = (await screen.findByLabelText("Tambah bahasa")) as HTMLSelectElement;
+    expect([...select.options].map((o) => o.value)).not.toContain("id-ID");
+    expect([...select.options].map((o) => o.value)).toContain("en-US");
+    fireEvent.change(select, { target: { value: "en-US" } });
+    fireEvent.click(screen.getByRole("button", { name: "Terjemahkan" }));
+    await waitFor(() =>
+      expect(posts.find((p) => p.path.endsWith("/languages"))?.body).toEqual({ language: "en-US" }),
+    );
+  });
+
+  it("says why there is no form while the Video is not approved", async () => {
+    replies[`GET /api/v1/owner/studio/videos/${VIDEO}/languages`] = { videos: [] };
+    window.location.hash = `#/studio/${VIDEO}`;
+    render(<App />);
+    expect(await screen.findByText(/setelah Video disetujui/)).toBeTruthy();
+    expect(screen.queryByLabelText("Tambah bahasa")).toBeNull();
+  });
+});
+
+
+describe("Suara", () => {
+  it("reads and writes the lexicon as one line per word", () => {
+    expect(parseLines("NASA = na-sa\nKerak bumi == kerak buumi\n\n")).toEqual({
+      entries: [
+        { from: "NASA", to: "na-sa", case: false },
+        { from: "Kerak bumi", to: "kerak buumi", case: true },
+      ],
+    });
+    expect(parseLines("tanpa tanda sama").error).toMatch(/Baris 1/);
+    expect(toLines(parseLines("a = b\nC == d").entries)).toBe("a = b\nC == d");
+  });
+
+  it("shows the voice profile and saves an edited lexicon", async () => {
+    replies[`GET /api/v1/owner/studio/videos/${VIDEO}`] = detail({ voice: { engine: "libra", model: "Libra-TTS", voice: "nina" } });
+    replies[`GET /api/v1/owner/studio/videos/${VIDEO}/lexicon`] = { version: 1, entries: [{ from: "NASA", to: "na-sa", case: false }] };
+    replies[`PUT /api/v1/owner/studio/videos/${VIDEO}/lexicon`] = { version: 2, repackage: false };
+    window.location.hash = `#/studio/${VIDEO}`;
+    render(<App />);
+    fireEvent.click(await screen.findByRole("tab", { name: "Suara" }));
+    expect(await screen.findByText("nina")).toBeTruthy();
+    const box = (await screen.findByLabelText(/Satu kata per baris/)) as HTMLTextAreaElement;
+    expect(box.value).toBe("NASA = na-sa");
+    fireEvent.change(box, { target: { value: "NASA = na-sa\nLED = el-i-di" } });
+    fireEvent.click(screen.getByRole("button", { name: "Simpan kamus" }));
+    await waitFor(() => expect(posts.some((p) => p.path.endsWith("/lexicon"))).toBe(true));
+    expect(posts.find((p) => p.path.endsWith("/lexicon"))?.body).toEqual({ entries: [{ from: "NASA", to: "na-sa", case: false }, { from: "LED", to: "el-i-di", case: false }] });
   });
 });

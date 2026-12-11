@@ -956,6 +956,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/owner/studio/videos/{video_id}/languages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Languages
+         * @description The Videos of this Video's Family, one per language, and the languages being made.
+         */
+        get: operations["languages_v1_owner_studio_videos__video_id__languages_get"];
+        put?: never;
+        /**
+         * Add Language
+         * @description Queue a translation of a finished Video into another language, as a new Video.
+         */
+        post: operations["add_language_v1_owner_studio_videos__video_id__languages_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/studio/videos/{video_id}/lexicon": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Lexicon */
+        get: operations["read_lexicon_v1_owner_studio_videos__video_id__lexicon_get"];
+        /** Save Lexicon */
+        put: operations["save_lexicon_v1_owner_studio_videos__video_id__lexicon_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/owner/studio/videos/{video_id}/scenes": {
         parameters: {
             query?: never;
@@ -1898,6 +1940,18 @@ export interface components {
             /** Status */
             status: string;
         };
+        /** Entry */
+        Entry: {
+            /**
+             * Case
+             * @default false
+             */
+            case: boolean;
+            /** From */
+            from: string;
+            /** To */
+            to: string;
+        };
         /** EventOutcome */
         EventOutcome: {
             /** Event Id */
@@ -1934,6 +1988,17 @@ export interface components {
             series_id?: string | null;
             /** Topic Id */
             topic_id: string;
+        };
+        /** FamilyVideo */
+        FamilyVideo: {
+            /** Editorial Status */
+            editorial_status: string;
+            /** Language */
+            language: string;
+            /** Translating */
+            translating: boolean;
+            /** Video Id */
+            video_id: string;
         };
         /** FootageCredit */
         FootageCredit: {
@@ -2232,6 +2297,45 @@ export interface components {
             kind: "topic" | "series" | "family";
             /** Title */
             title: string;
+        };
+        /** LanguageBody */
+        LanguageBody: {
+            /** Language */
+            language: string;
+        };
+        /** LanguageList */
+        LanguageList: {
+            /** Videos */
+            videos: components["schemas"]["FamilyVideo"][];
+        };
+        /** LanguageResult */
+        LanguageResult: {
+            /**
+             * Task Id
+             * Format: uuid
+             */
+            task_id: string;
+            /** Video Id */
+            video_id: string;
+        };
+        /** LexiconBody */
+        LexiconBody: {
+            /** Entries */
+            entries: components["schemas"]["Entry"][];
+        };
+        /** LexiconSaved */
+        LexiconSaved: {
+            /** Repackage */
+            repackage: boolean;
+            /** Version */
+            version: number;
+        };
+        /** LexiconView */
+        LexiconView: {
+            /** Entries */
+            entries: components["schemas"]["Entry"][];
+            /** Version */
+            version: number;
         };
         /** LockBody */
         LockBody: {
@@ -2846,6 +2950,10 @@ export interface components {
             video_id: string;
             /** Video Revision */
             video_revision: number;
+            /** Voice */
+            voice: {
+                [key: string]: unknown;
+            } | null;
         };
         /** StudioVideoList */
         StudioVideoList: {
@@ -5278,6 +5386,154 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Result"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    languages_v1_owner_studio_videos__video_id__languages_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                video_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LanguageList"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_language_v1_owner_studio_videos__video_id__languages_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                video_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LanguageBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LanguageResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_lexicon_v1_owner_studio_videos__video_id__lexicon_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                video_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LexiconView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_lexicon_v1_owner_studio_videos__video_id__lexicon_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                video_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LexiconBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LexiconSaved"];
                 };
             };
             /** @description Validation Error */
