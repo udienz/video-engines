@@ -1,0 +1,10 @@
+# Libra TTS packages for the render image (build argument WITH_LIBRA=1), tested together on 2026-12-11
+# (Python 3.13, ONNX Runtime on the CPU). Installed with --no-deps after the locked worker environment
+# and, when WITH_F5=1, after requirements-f5.txt, so Libra never changes a package F5 pinned
+# (numpy 2.2.6 and the rest are already there: the lines below are only what Libra adds).
+# libra-tts is pinned by commit; the weights are a separate pinned download (see the Dockerfile).
+libra-tts @ https://github.com/ekambrar100/Libra-TTS/archive/2642632179db91866041ba1a90d0988705217a09.tar.gz
+onnxruntime==1.32.0
+flatbuffers==25.12.19
+protobuf==7.37.0
+packaging==26.4

@@ -200,3 +200,18 @@ def test_a_malformed_archive_is_refused_by_the_reader(tmp_path: Path) -> None:
         )
     with pytest.raises(audio_archive.NarrationError):
         audio_archive.read_archive(bad, tmp_path)
+
+
+def test_libra_is_spoken_when_named_with_its_voice_and_the_result_carries_no_nfe(
+    tmp_path: Path,
+) -> None:
+    voice = Voice()
+    params = {"engine": "libra", "model": "Libra-TTS", "voice": "nina"}
+    source = script_file(tmp_path)
+    output = adapter(tmp_path, voice, voice_engine="libra").execute(
+        context(tmp_path, source, params)
+    )["narration"]
+    sha = hashlib.sha256(source.read_bytes()).hexdigest()
+    assert output.provenance["reuse_key"] == contract.reuse_key(sha, params)
+    assert output.provenance["voice"] == "nina" and "nfe" not in output.provenance
+    assert len(voice.texts) == 2

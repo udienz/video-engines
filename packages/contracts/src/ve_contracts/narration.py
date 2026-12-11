@@ -21,9 +21,10 @@ SCRIPT_SCHEMA_VERSION = 1
 AUDIO_SCHEMA_VERSION = 1
 MANIFEST_NAME = "narration.json"
 
-# The voice engines. F5 is the voice; Piper is the last-resort fallback and is used only when a
-# workflow names it. Nothing in the platform picks Piper because F5 is missing.
-ENGINES = ("f5", "piper")
+# The voice engines. F5 is the voice today and Libra (one model, 16 languages, the language read
+# from the script) is the engine that replaces it; Piper is the last-resort fallback and is used
+# only when a workflow names it. Nothing picks another engine because one is missing.
+ENGINES = ("f5", "libra", "piper")
 DEFAULT_ENGINE = "f5"
 
 
