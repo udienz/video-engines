@@ -24,11 +24,22 @@ CHECKS = (
 )
 
 
+KIND_CHECK = (
+    "(producer {producers} AND kind LIKE 'editorial.%%') "
+    "OR (producer = 'git_repository' AND kind LIKE 'repository.%%')"
+)
+
+
 def upgrade() -> None:
     for table, name, column in CHECKS:
         constraint = op.f(f"ck_{table}_{name}")
         op.drop_constraint(constraint, table, type_="check")
         op.create_check_constraint(constraint, table, f"{column} IN {NEW}")
+    kind = op.f("ck_inventory_event_kind_matches_producer")
+    op.drop_constraint(kind, "inventory_event", type_="check")
+    op.create_check_constraint(
+        kind, "inventory_event", KIND_CHECK.format(producers="IN ('video_editorial', 'studio')")
+    )
 
 
 def downgrade() -> None:

@@ -17,6 +17,7 @@ from test_studio_requests import BODY, PRESET, _write_presets
 
 from ve_api import submitters
 from ve_api.app import create_app
+from ve_api.inventory_producers import enroll_producer
 from ve_api.studio.credentials import enroll
 from ve_api.studio.presets import sync_presets
 from ve_artifacts import FilesystemStore
@@ -83,6 +84,7 @@ def api(fresh_database_url: str, engine: Engine, tmp_path: Path) -> Iterator[Tes
         _write_presets(tmp_path / "presets", PRESET)
         sync_presets(conn, tmp_path / "presets", "a" * 40)
         submitters.enroll_submitter(conn, "studio")
+        enroll_producer(conn, "studio")
     with TestClient(app, base_url=ORIGIN, raise_server_exceptions=False) as client:
         yield client
 
@@ -228,6 +230,16 @@ def test_a_passing_package_is_sent_to_intake_and_a_hold_is_not(flow: Flow) -> No
     assert flow.one("SELECT editorial_status FROM studio_video") == "approved_for_handoff"
     assert flow.one("SELECT next_package_seq FROM studio_video") == 2
     assert flow.one("SELECT status FROM studio_gate WHERE gate = 'pre_handoff'") == "auto"
+    assert (
+        flow.one("SELECT count(*) FROM inventory_event WHERE producer = 'studio'") >= 3
+    )  # in_review, approved, approved_for_handoff
+    assert (
+        flow.one(
+            "SELECT to_status FROM inventory_event WHERE producer = 'studio' "
+            "ORDER BY recorded_at DESC, id DESC LIMIT 1"
+        )
+        == "approved_for_handoff"
+    )
     _register_owner_session(flow.engine, "owner-token", "owner-csrf")
     flow.api.cookies.set("ve_owner_session", "owner-token", domain="lan.internal", path="/")
     shown = flow.api.get(f"/v1/owner/studio/videos/{VIDEO}")

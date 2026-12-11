@@ -160,11 +160,13 @@ studio-runner: ## Write the Studio runner token to the secrets directory (dev to
 		python -m ve_api.studio.credentials enroll --name studio-runner --scope runner \
 		--token-file /out/ve_studio_runner_token --owner-uid $$(id -u)
 
-studio-credentials: ## Create the submitter and inventory credentials named studio (tokens are not kept)
+studio-credentials: ## Create the submitter and inventory credentials named studio (dev topology)
 	$(COMPOSE) run --rm --no-deps --user 0:0 -v "$(VE_DEV_SECRETS_DIR):/out" api \
-		python -m ve_api.submitters enroll --name studio --token-file /tmp/ve_studio_submitter_token
-	$(COMPOSE) run --rm --no-deps --user 0:0 api \
-		python -m ve_api.inventory_producers enroll --producer studio --token-file /tmp/ve_studio_inventory_token
+		python -m ve_api.submitters enroll --name studio \
+		--token-file /out/ve_studio_submitter_token --owner-uid $$(id -u)
+	$(COMPOSE) run --rm --no-deps --user 0:0 -v "$(VE_DEV_SECRETS_DIR):/out" api \
+		python -m ve_api.inventory_producers enroll --producer studio \
+		--token-file /out/ve_studio_inventory_token --owner-uid $$(id -u)
 
 submitter-production: ## Write the intake service token for video-editorial to production secrets
 	$(COMPOSE_PROD) run --rm --no-deps --user 0:0 -v "$(VE_DEV_SECRETS_DIR):/out" api \

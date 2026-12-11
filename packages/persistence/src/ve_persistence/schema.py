@@ -858,7 +858,7 @@ inventory_event = Table(
     UniqueConstraint("producer", "event_id"),
     CheckConstraint(_in("producer", INVENTORY_PRODUCERS), name="producer_valid"),
     CheckConstraint(
-        "(producer = 'video_editorial' AND kind LIKE 'editorial.%') "
+        "(producer IN ('video_editorial', 'studio') AND kind LIKE 'editorial.%') "
         "OR (producer = 'git_repository' AND kind LIKE 'repository.%')",
         name="kind_matches_producer",
     ),
