@@ -16,6 +16,9 @@ import { useResource } from "../hooks";
 import { editorialLabel, editorialTone } from "../labels";
 import { Code, Failure, Loaded, Table } from "../parts";
 import { diffLines } from "../studioDiff";
+import { Confirm } from "../studioActions";
+import { useAct } from "../useAct";
+import { Scenes } from "./StudioScenes";
 import {
   gateLabel,
   gateStatusLabel,
@@ -27,69 +30,6 @@ import {
 } from "../studioLabels";
 
 type Detail = Schemas["StudioVideoDetail"];
-
-/** Runs one write, shows its failure, and reloads the page data when it succeeds. */
-function useAct(reload: () => void) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<Error>();
-  const run = async (action: () => Promise<unknown>) => {
-    if (busy) return;
-    setBusy(true);
-    setError(undefined);
-    try {
-      await action();
-      reload();
-    } catch (failure) {
-      setError(failure as Error);
-    } finally {
-      setBusy(false);
-    }
-  };
-  return { busy, error, run };
-}
-
-/** A destructive action asks once, in place, and says what it will do. */
-function Confirm({
-  label,
-  question,
-  confirmLabel,
-  disabled,
-  onConfirm,
-}: {
-  label: string;
-  question: string;
-  confirmLabel: string;
-  disabled: boolean;
-  onConfirm: () => void;
-}) {
-  const [asking, setAsking] = useState(false);
-  if (!asking) {
-    return (
-      <Button variant="outline" type="button" disabled={disabled} onClick={() => setAsking(true)}>
-        {label}
-      </Button>
-    );
-  }
-  return (
-    <span role="group" aria-label={question} className="actions">
-      <span>{question}</span>
-      <Button
-        type="button"
-        variant="destructive"
-        disabled={disabled}
-        onClick={() => {
-          setAsking(false);
-          onConfirm();
-        }}
-      >
-        {confirmLabel}
-      </Button>
-      <Button type="button" variant="outline" onClick={() => setAsking(false)}>
-        Batal
-      </Button>
-    </span>
-  );
-}
 
 function ScriptGate({ video, act }: { video: Detail; act: ReturnType<typeof useAct> }) {
   const [asking, setAsking] = useState(false);
@@ -455,6 +395,7 @@ const TABS = [
   ["naskah", "Naskah"],
   ["storyboard", "Storyboard"],
   ["aset", "Aset"],
+  ["scene", "Scene"],
   ["task", "Task"],
   ["produksi", "Produksi"],
 ] as const;
@@ -523,6 +464,7 @@ function Body({ video, reload }: { video: Detail; reload: () => void }) {
           naskah: <Script video={video} />,
           storyboard: <Storyboard video={video} />,
           aset: <Assets video={video} />,
+          scene: <Scenes videoId={video.video_id} reloadVideo={reload} />,
           task: <Tasks video={video} act={act} />,
           produksi: <Production video={video} />,
         }}

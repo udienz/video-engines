@@ -452,3 +452,18 @@ video { max-width: 100%; }
 .script .line { display: block; }
 .script .line.add { background: var(--good-bg); }
 .script .line.del { background: var(--bad-bg); text-decoration: line-through; }
+
+/* Studio scenes */
+.scene-layout { display: grid; gap: 1.5rem; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+.scene-layout .scenes { list-style: none; margin: 0; padding: 0; display: grid; gap: 1.25rem; }
+.scene { border: 1px solid var(--border, #d4d4d8); border-radius: 0.5rem; padding: 1rem; }
+.scene h4 { margin: 0.75rem 0 0.25rem; font-size: 0.95rem; }
+.pictures { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.75rem; }
+.pictures > li { display: grid; gap: 0.35rem; justify-items: start; }
+.thumb-button { display: grid; gap: 0.25rem; justify-items: start; background: none; border: 1px solid var(--border, #d4d4d8); border-radius: 0.375rem; padding: 0.35rem; min-height: 44px; cursor: pointer; }
+.thumb-button[aria-pressed="true"] { outline: 2px solid currentColor; outline-offset: 2px; }
+.scene-thumb { object-fit: cover; border-radius: 0.25rem; background: #f4f4f5; }
+.scene-actions { display: grid; gap: 0.5rem; margin-top: 0.75rem; max-width: 36rem; }
+.scene-panel { position: sticky; top: 1rem; align-self: start; border: 1px solid var(--border, #d4d4d8); border-radius: 0.5rem; padding: 1rem; overflow-wrap: anywhere; }
+.scene-panel pre { overflow-x: auto; font-size: 0.85rem; }
+@media (max-width: 52rem) { .scene-layout { grid-template-columns: minmax(0, 1fr); } .scene-panel { position: static; } }

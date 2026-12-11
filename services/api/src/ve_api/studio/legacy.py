@@ -25,8 +25,8 @@ from typing import Any
 from sqlalchemy import Connection, Engine, text
 
 from ve_api import SERVICE_NAME
-from ve_api.studio import ingest
-from ve_api.studio.workflow import front_matter
+from ve_api.studio import ingest, scenes
+from ve_api.studio.workflow import front_matter, latest_video_documents
 from ve_orchestrator import artifacts
 from ve_orchestrator.artifacts import StorageSettings
 from ve_persistence import audit
@@ -49,6 +49,7 @@ class VideoReport:
     reasons: list[str] = field(default_factory=list)
     documents: int = 0
     assets: int = 0
+    scenes: int = 0
     notes: list[str] = field(default_factory=list)
 
 
@@ -67,6 +68,7 @@ class Report:
             "notes": {v.video_id: v.notes for v in self.videos if v.notes},
             "documents": sum(v.documents for v in self.videos),
             "assets": sum(v.assets for v in self.videos),
+            "scenes": sum(v.scenes for v in self.videos),
         }
 
 
@@ -358,6 +360,9 @@ def _import_one(
             + [(topic["_path"], repo / topic["_path"])]
         )
         _store_files(conn, engine, store, settings, files, report)
+        report.scenes = scenes.sync_scenes(
+            conn, video["video_id"], latest_video_documents(conn, video["video_id"])
+        )
         audit.record(
             conn,
             actor=SYSTEM,

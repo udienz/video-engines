@@ -17,7 +17,7 @@ from uuid import UUID
 
 from sqlalchemy import Connection, text
 
-from ve_api.studio import inventory, requests, schedule
+from ve_api.studio import inventory, requests, scenes, schedule
 from ve_api.studio.queue import Attempt
 from ve_contracts.models import StudioRequestV1
 from ve_orchestrator.errors import ConflictError, UnprocessableError
@@ -199,6 +199,7 @@ def after_develop(conn: Connection, attempt: Attempt, now: datetime) -> str:
     )
     inventory.report_status(conn, video_id, "in_review", now)
     open_script_review(conn, video_id, request.mode, now)
+    scenes.sync_scenes(conn, video_id, latest_video_documents(conn, video_id))
     return video_id
 
 
@@ -451,7 +452,8 @@ def latest_video_documents(conn: Connection, video_id: str) -> dict[str, str]:
         for r in conn.execute(
             text(
                 "SELECT DISTINCT ON (path) kind, body FROM studio_document WHERE "
-                "scope_type = 'video' AND scope_id = :v AND kind IN ('deliverable', 'scenes') "
+                "scope_type = 'video' AND scope_id = :v "
+                "AND kind IN ('deliverable', 'scenes', 'asset_manifest') "
                 "ORDER BY path, version DESC"
             ),
             {"v": video_id},
@@ -482,4 +484,5 @@ def after_revise(conn: Connection, attempt: Attempt, now: datetime) -> None:
     audit.record(
         conn, actor=SYSTEM, action="studio.revised", entity_type="studio_video", entity_id=video_id
     )
+    scenes.sync_scenes(conn, video_id, docs)
     inventory.report_status(conn, video_id, "in_review", now)

@@ -19,7 +19,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import text
 
 from ve_api.asset_store import store_asset
-from ve_api.studio import handoff, ingest, materialize, queue, workflow
+from ve_api.studio import handoff, ingest, materialize, queue, scenes, workflow
 from ve_api.studio.credentials import CurrentStudioRunner
 from ve_contracts.models import StudioCompleteV1
 from ve_orchestrator.artifacts import StorageSettings
@@ -169,6 +169,13 @@ def complete(
         queue.refuse_cancelled(attempt)
         if attempt.kind != "package" and any("/package/" in f.path for f in body.files):
             raise ingest.bad_path("package/", "only a package task writes package files")
+        if attempt.kind == "scene_visual":
+            task_input = conn.execute(
+                text("SELECT input FROM studio_task WHERE task_id = :t"), {"t": attempt.task_id}
+            ).scalar_one()
+            scenes.check_scene_files(
+                str(attempt.video_id), task_input["scene_id"], [f.path for f in body.files]
+            )
         counts = ingest.ingest_files(
             conn,
             settings,
@@ -184,6 +191,8 @@ def complete(
             workflow.after_revise(conn, attempt, now)
         elif attempt.kind == "package":
             plan = workflow.after_package(conn, attempt, body.reports or {}, now)
+        elif attempt.kind == "scene_visual":
+            counts["candidates"] = scenes.after_scene_visual(conn, attempt, now)
         elif attempt.kind == "discover":
             repeated = workflow.after_discover(conn, attempt, now)
             if repeated is not None:  # run it once more with this title excluded

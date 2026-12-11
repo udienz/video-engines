@@ -1,0 +1,257 @@
+# ruff: noqa: F811  (the imported fixtures are used by name)
+"""Scenes: sync from scenes.json, options from a task or an upload, choosing, locking, stale."""
+
+from __future__ import annotations
+
+import hashlib
+import io
+import json
+from typing import Any
+
+import pytest
+from PIL import Image
+from test_studio_handoff import SLUG, VIDEO, Flow, _doc, api, develop_files  # noqa: F401
+from test_studio_owner import PREFIX, flow, owner_post  # noqa: F401
+
+pytestmark = pytest.mark.integration
+
+FILE = "api-hook.svg"
+ASSET_PATH = f"videos/{VIDEO}/assets/{FILE}"
+SVG = b"<svg xmlns='http://www.w3.org/2000/svg' width='10' height='10'/>"
+SHA = hashlib.sha256(SVG).hexdigest()
+MANIFEST = (
+    "# Manifest\n\n| Asset ID | File | Ukuran | SHA-256 | Peran | Factuality | Scene |\n|---|---|---|---|---|---|---|\n"
+    f"| AST-API-HOOK | `{FILE}` | {len(SVG)} | `{SHA}` | Nyala lilin bulat | ilustrasi | S1 |\n"
+)
+
+
+def png(color: str = "red", size: tuple[int, int] = (128, 96)) -> bytes:
+    out = io.BytesIO()
+    Image.new("RGB", size, color).save(out, format="PNG")
+    return out.getvalue()
+
+
+def files(brief: str | None = None) -> list[dict[str, str]]:
+    found = develop_files()
+    plan = json.loads(next(f["body"] for f in found if f["path"].endswith("scenes.json")))
+    plan["scenes"][0]["assets"] = ["AST-API-HOOK"]
+    if brief:
+        plan["scenes"][0]["visual_brief"] = brief
+    found = [f for f in found if not f["path"].endswith("scenes.json")]
+    return [
+        *found,
+        _doc(f"videos/{VIDEO}/scenes.json", json.dumps(plan)),
+        _doc(f"videos/{VIDEO}/assets/ASSET-MANIFEST.md", MANIFEST),
+    ]
+
+
+def start(flow: Flow, mode: str = "assisted") -> None:
+    assert (
+        owner_post(
+            flow, "/requests", {**__import__("test_studio_handoff").BODY, "mode": mode}, key="s8"
+        ).status_code
+        == 201
+    )
+    claim = flow.claim("develop")
+    flow.upload(claim, ASSET_PATH, SVG)
+    entry = {"path": ASSET_PATH, "sha256": SHA, "media_type": "image/svg+xml"}
+    done = flow.complete(claim, [*files(), entry])
+    assert done.status_code == 200, done.text
+
+
+def scenes(flow: Flow) -> list[dict[str, Any]]:
+    got = flow.api.get(f"{PREFIX}/videos/{VIDEO}/scenes")
+    assert got.status_code == 200, got.text
+    return list(got.json()["scenes"])
+
+
+def upload(flow: Flow, data: bytes) -> Any:
+    return flow.api.post(
+        f"{PREFIX}/videos/{VIDEO}/scenes/S1/upload",
+        content=data,
+        headers={"Origin": "https://lan.internal:8443", "X-CSRF-Token": "owner-csrf"},
+    )
+
+
+def test_a_develop_task_stores_the_scene_and_links_its_picture(flow: Flow) -> None:
+    start(flow)
+    (scene,) = scenes(flow)
+    assert scene["scene_id"] == "S1" and scene["visual_brief"] == "Nyala lilin bulat"
+    assert [a["path"] for a in scene["current"]] == [ASSET_PATH] and scene["candidates"] == []
+
+
+def test_regenerate_asks_for_options_and_a_task_only_adds_them(flow: Flow) -> None:
+    start(flow)
+    queued = owner_post(flow, f"/videos/{VIDEO}/scenes/S1/regenerate", {"notes": "lebih terang"})
+    assert queued.status_code == 201, queued.text
+    assert (
+        owner_post(flow, f"/videos/{VIDEO}/scenes/S1/regenerate").status_code == 409
+    )  # one at a time
+    claim = flow.claim("scene_visual")
+    assert claim["input"]["scene_id"] == "S1" and claim["input"]["notes"] == "lebih terang"
+    option = f"videos/{VIDEO}/assets/candidates/S1/a.png"
+    data = png()
+    flow.upload(claim, option, data)
+    other = flow.complete(
+        claim, [{"path": ASSET_PATH, "sha256": SHA, "media_type": "image/svg+xml"}]
+    )
+    assert other.status_code == 422  # a scene task writes only into its own folder
+    done = flow.complete(
+        claim,
+        [{"path": option, "sha256": hashlib.sha256(data).hexdigest(), "media_type": "image/png"}],
+    )
+    assert done.status_code == 200 and done.json()["candidates"] == 1, done.text
+    (scene,) = scenes(flow)
+    assert [a["path"] for a in scene["current"]] == [ASSET_PATH]  # nothing was replaced
+    assert [a["path"] for a in scene["candidates"]] == [option] and scene["task_open"] is False
+
+
+def test_an_upload_is_reencoded_and_bad_files_are_refused(flow: Flow) -> None:
+    start(flow)
+    assert upload(flow, SVG).status_code == 422  # an SVG can carry scripts
+    assert upload(flow, b"\x89PNG\r\n\x1a\nnot really").status_code == 422
+    assert upload(flow, png(size=(8, 8))).status_code == 422  # too small
+    made = upload(flow, png())
+    assert made.status_code == 201, made.text
+    again = upload(flow, png())
+    assert again.json()["asset_id"] == made.json()["asset_id"]  # the same upload is one option
+    (scene,) = scenes(flow)
+    assert len(scene["candidates"]) == 1 and scene["candidates"][0]["media_type"] == "image/png"
+    shown = flow.api.get(f"{PREFIX}/assets/{scene['candidates'][0]['id']}/content")
+    assert shown.status_code == 200 and shown.content.startswith(b"\x89PNG")
+    assert (
+        shown.headers["x-content-type-options"] == "nosniff"
+        and "sandbox" in shown.headers["content-security-policy"]
+    )
+
+
+def test_choosing_swaps_the_picture_edits_the_manifest_and_repackages_an_approved_video(
+    flow: Flow,
+) -> None:
+    start(flow, "automatic")  # approved at once, package queued
+    flow.claim("package")  # take it so no package task is open
+    with flow.engine.begin() as conn:
+        from sqlalchemy import text
+
+        conn.execute(text("UPDATE studio_task SET status = 'cancelled' WHERE kind = 'package'"))
+        conn.execute(text("UPDATE studio_video SET editorial_status = 'approved_for_handoff'"))
+    option_id = upload(flow, png("blue")).json()["asset_id"]
+    chosen = owner_post(flow, f"/videos/{VIDEO}/scenes/S1/choose", {"asset_id": option_id})
+    assert chosen.status_code == 200, chosen.text
+    assert chosen.json()["repackage"] is True and chosen.json()["editorial_status"] == "approved"
+    (scene,) = scenes(flow)
+    (current,) = scene["current"]
+    assert current["path"].startswith(f"videos/{VIDEO}/assets/api-hook-") and current[
+        "path"
+    ].endswith(".png")
+    assert scene["candidates"] == []
+    manifest = flow.one(
+        "SELECT body FROM studio_document WHERE kind = 'asset_manifest' ORDER BY version DESC LIMIT 1"
+    )
+    assert (
+        current["path"].rsplit("/", 1)[1] in manifest
+        and current["sha256"] in manifest
+        and SHA not in manifest
+    )
+    assert (
+        flow.one("SELECT count(*) FROM studio_task WHERE kind = 'package' AND status = 'queued'")
+        == 1
+    )
+    assert (
+        flow.one(
+            f"SELECT count(*) FROM studio_asset WHERE path = '{ASSET_PATH}' AND superseded_by IS NOT NULL"
+        )
+        == 1
+    )
+
+
+def test_a_locked_picture_is_not_replaced_and_a_changed_brief_marks_it_stale(flow: Flow) -> None:
+    start(flow)
+    (scene,) = scenes(flow)
+    current_id = scene["current"][0]["id"]
+    option_id = upload(flow, png()).json()["asset_id"]
+    assert owner_post(flow, f"/assets/{current_id}/lock", {"locked": True}).status_code == 200
+    refused = owner_post(flow, f"/videos/{VIDEO}/scenes/S1/choose", {"asset_id": option_id})
+    assert refused.status_code == 409 and refused.json()["error"]["code"] == "studio.asset_locked"
+    # the brief changes in a revision; the locked picture stays and is flagged
+    owner_post(
+        flow,
+        f"/videos/{VIDEO}/gates/script_review",
+        {"decision": "request_changes", "notes": "ubah"},
+    )
+    claim = flow.claim("revise")
+    revised = [
+        f
+        for f in files("Nyala lilin bulat di ruang hampa, gelap")
+        if f["path"].endswith("scenes.json")
+    ]
+    done = flow.complete(claim, revised)
+    assert done.status_code == 200, done.text
+    (scene,) = scenes(flow)
+    assert scene["visual_brief"].endswith("gelap") and scene["current"][0]["stale_upstream"] is True
+    assert scene["current"][0]["path"] == ASSET_PATH and scene["current"][0]["locked"] is True
+    owner_post(flow, f"/assets/{current_id}/lock", {"locked": False})
+    owner_post(flow, f"/assets/{current_id}/lock", {"locked": True})  # locking again confirms it
+    assert scenes(flow)[0]["current"][0]["stale_upstream"] is False
+
+
+def test_a_git_owned_video_cannot_change(flow: Flow) -> None:
+    start(flow)
+    with flow.engine.begin() as conn:
+        from sqlalchemy import text
+
+        conn.execute(text("UPDATE studio_video SET owner = 'git'"))
+    assert upload(flow, png()).status_code == 409
+    assert owner_post(flow, f"/videos/{VIDEO}/scenes/S1/regenerate").status_code == 409
+
+
+def test_a_huge_image_and_bad_task_names_are_refused(flow: Flow) -> None:
+    start(flow)
+    big = io.BytesIO()
+    Image.new("1", (7000, 7000)).save(big, format="PNG")  # 49 million pixels, small on the wire
+    assert upload(flow, big.getvalue()).status_code == 422
+    owner_post(flow, f"/videos/{VIDEO}/scenes/S1/regenerate")
+    claim = flow.claim("scene_visual")
+    data = png()
+    for name in ("a b.png", "sub/a.png", "..x.png", "notes.json", "a.svg"):
+        path = f"videos/{VIDEO}/assets/candidates/S1/{name}"
+        flow.upload(claim, path, data)
+        entry = {
+            "path": path,
+            "sha256": hashlib.sha256(data).hexdigest(),
+            "media_type": "image/png",
+        }
+        assert flow.complete(claim, [entry]).status_code == 422, name
+
+
+def test_an_option_from_a_task_is_judged_by_its_bytes_not_its_label(flow: Flow) -> None:
+    start(flow)
+    owner_post(flow, f"/videos/{VIDEO}/scenes/S1/regenerate")
+    claim = flow.claim("scene_visual")
+    good, fake = png("green"), b"this is plain text, not a picture"
+    entries = []
+    for name, data in (("good.png", good), ("fake.png", fake)):
+        path = f"videos/{VIDEO}/assets/candidates/S1/{name}"
+        flow.upload(claim, path, data)
+        # the runner client sends no media type of its own
+        entries.append(
+            {
+                "path": path,
+                "sha256": hashlib.sha256(data).hexdigest(),
+                "media_type": "application/octet-stream",
+            }
+        )
+    assert flow.complete(claim, entries).status_code == 200
+    (scene,) = scenes(flow)
+    by_name = {a["path"].rsplit("/", 1)[1]: a for a in scene["candidates"]}
+    shown = flow.api.get(f"{PREFIX}/assets/{by_name['good.png']['id']}/content")
+    assert shown.headers["content-type"] == "image/png"
+    bad = owner_post(
+        flow, f"/videos/{VIDEO}/scenes/S1/choose", {"asset_id": by_name["fake.png"]["id"]}
+    )
+    assert bad.status_code == 422 and bad.json()["error"]["code"] == "studio.upload_invalid"
+    ok = owner_post(
+        flow, f"/videos/{VIDEO}/scenes/S1/choose", {"asset_id": by_name["good.png"]["id"]}
+    )
+    assert ok.status_code == 200, ok.text
+    assert scenes(flow)[0]["current"][0]["path"].endswith(".png")

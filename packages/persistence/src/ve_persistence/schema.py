@@ -1530,9 +1530,50 @@ studio_asset = Table(
     Column("locked", Boolean, nullable=False, server_default=text("false")),
     Column("chosen_by", Text),
     Column("superseded_by", UUID(as_uuid=True), ForeignKey("studio_asset.id")),
+    Column("scene_id", Text, comment="The scene this asset is the picture of, or a candidate for"),
+    Column(
+        "candidate_of",
+        UUID(as_uuid=True),
+        ForeignKey("studio_asset.id"),
+        comment="Set on an option that is not in use; the asset it could replace",
+    ),
+    Column(
+        "stale_upstream",
+        Boolean,
+        nullable=False,
+        server_default=text("false"),
+        comment="The scene's visual brief changed after this asset was locked",
+    ),
     _created_at(),
     UniqueConstraint("scope_type", "scope_id", "asset_id"),
     CheckConstraint(_in("scope_type", STUDIO_SCOPES), name="scope_type_valid"),
+)
+
+STUDIO_SCENE_STRATEGIES = (
+    "footage_evidence",
+    "footage_illustrative",
+    "archival_image",
+    "animation_scientific",
+    "animation_explanatory",
+    "data_viz",
+    "motion_graphic",
+    "still_image",
+)  # the shot kinds of visual-plan.v1
+
+studio_scene = Table(
+    "studio_scene",
+    metadata,
+    Column("family_id", Text, ForeignKey("studio_family.family_id"), primary_key=True),
+    Column("scene_id", Text, primary_key=True),
+    Column("position", Integer, nullable=False),
+    Column("visual_brief", Text),
+    Column("strategy", Text),
+    _created_at(),
+    _updated_at(),
+    CheckConstraint(
+        "strategy IS NULL OR " + _in("strategy", STUDIO_SCENE_STRATEGIES), name="strategy_valid"
+    ),
+    comment="What a scene should show; the Videos of a Family share it",
 )
 
 studio_gate = Table(

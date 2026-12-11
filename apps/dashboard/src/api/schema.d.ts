@@ -709,6 +709,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/owner/studio/assets/{asset_id}/content": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Asset Content */
+        get: operations["asset_content_v1_owner_studio_assets__asset_id__content_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/studio/assets/{asset_id}/lock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Lock */
+        post: operations["lock_v1_owner_studio_assets__asset_id__lock_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/owner/studio/presets": {
         parameters: {
             query?: never;
@@ -896,6 +930,74 @@ export interface paths {
         put?: never;
         /** Decide Script */
         post: operations["decide_script_v1_owner_studio_videos__video_id__gates_script_review_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/studio/videos/{video_id}/scenes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Scenes */
+        get: operations["list_scenes_v1_owner_studio_videos__video_id__scenes_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/studio/videos/{video_id}/scenes/{scene_id}/choose": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Choose */
+        post: operations["choose_v1_owner_studio_videos__video_id__scenes__scene_id__choose_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/studio/videos/{video_id}/scenes/{scene_id}/regenerate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Regenerate */
+        post: operations["regenerate_v1_owner_studio_videos__video_id__scenes__scene_id__regenerate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/studio/videos/{video_id}/scenes/{scene_id}/upload": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Upload */
+        post: operations["upload_v1_owner_studio_videos__video_id__scenes__scene_id__upload_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1425,6 +1527,37 @@ export interface components {
             /** Role */
             role: string;
         };
+        /** AssetView */
+        AssetView: {
+            /** Candidate Of */
+            candidate_of: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Locked */
+            locked: boolean;
+            /** Media Type */
+            media_type: string | null;
+            /** Path */
+            path: string;
+            /** Provenance */
+            provenance: {
+                [key: string]: unknown;
+            };
+            /** Sha256 */
+            sha256: string;
+            /** Size Bytes */
+            size_bytes: number;
+            /** Stale Upstream */
+            stale_upstream: boolean;
+        };
         /** Attempt */
         Attempt: {
             /** Attempt Number */
@@ -1505,6 +1638,14 @@ export interface components {
             capability: string;
             /** Status */
             status: string;
+        };
+        /** ChooseBody */
+        ChooseBody: {
+            /**
+             * Asset Id
+             * Format: uuid
+             */
+            asset_id: string;
         };
         /** ConnectReply */
         ConnectReply: {
@@ -2039,6 +2180,11 @@ export interface components {
             /** Title */
             title: string;
         };
+        /** LockBody */
+        LockBody: {
+            /** Locked */
+            locked: boolean;
+        };
         /** ManagedSetting */
         ManagedSetting: {
             /** Description */
@@ -2333,6 +2479,13 @@ export interface components {
             /** Reason */
             reason: string;
         };
+        /** RegenerateBody */
+        RegenerateBody: {
+            /** Asset Id */
+            asset_id?: string | null;
+            /** Notes */
+            notes?: string | null;
+        };
         /** RegisterRequest */
         RegisterRequest: {
             /** Artifact Type */
@@ -2479,6 +2632,50 @@ export interface components {
         RolledBack: {
             /** Changed */
             changed: boolean;
+        };
+        /** SceneList */
+        SceneList: {
+            /** Owner */
+            owner: string;
+            /** Scenes */
+            scenes: components["schemas"]["SceneView"][];
+            /** Video Id */
+            video_id: string;
+        };
+        /** SceneResult */
+        SceneResult: {
+            /** Asset Id */
+            asset_id?: string | null;
+            /** Editorial Status */
+            editorial_status?: string | null;
+            /**
+             * Repackage
+             * @default false
+             */
+            repackage: boolean;
+            /** Task Id */
+            task_id?: string | null;
+            /** Video Id */
+            video_id: string;
+        };
+        /** SceneView */
+        SceneView: {
+            /** Candidates */
+            candidates: components["schemas"]["AssetView"][];
+            /** Current */
+            current: components["schemas"]["AssetView"][];
+            /** Narration */
+            narration: string | null;
+            /** Position */
+            position: number;
+            /** Scene Id */
+            scene_id: string;
+            /** Strategy */
+            strategy: string | null;
+            /** Task Open */
+            task_open: boolean;
+            /** Visual Brief */
+            visual_brief: string | null;
         };
         /** ScriptDecision */
         ScriptDecision: {
@@ -4528,6 +4725,80 @@ export interface operations {
             };
         };
     };
+    asset_content_v1_owner_studio_assets__asset_id__content_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                asset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    lock_v1_owner_studio_assets__asset_id__lock_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                asset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LockBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SceneResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_presets_v1_owner_studio_presets_get: {
         parameters: {
             query?: never;
@@ -4919,6 +5190,159 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Result"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_scenes_v1_owner_studio_videos__video_id__scenes_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                video_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SceneList"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    choose_v1_owner_studio_videos__video_id__scenes__scene_id__choose_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                video_id: string;
+                scene_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChooseBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SceneResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    regenerate_v1_owner_studio_videos__video_id__scenes__scene_id__regenerate_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                video_id: string;
+                scene_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegenerateBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SceneResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upload_v1_owner_studio_videos__video_id__scenes__scene_id__upload_post: {
+        parameters: {
+            query?: {
+                replaces?: string | null;
+            };
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                video_id: string;
+                scene_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SceneResult"];
                 };
             };
             /** @description Validation Error */
