@@ -98,7 +98,7 @@ Migration `0013` ([Studio](studio.md), [decision](../decisions/mvp-studio-module
 |---|---|---|
 | `studio_preset` | A format preset synced from `video-editorial` `config/presets`: `preset_key`, `format`, `defaults` (fps, size, target seconds, language, gate policy), `source_sha`, `active` | Synced by `python -m ve_api.studio.presets`; a repeat sync changes nothing |
 | `studio_request` | One Buat Video request: actor, `idempotency_key`, `input_type` (`brief`, `raw_script`), `input_text`, `preset_key`, `mode`, `language`, `overrides`, `request_sha256`, `video_id` | Unique `(actor, idempotency_key)`; **the input fields cannot change and the row cannot be deleted** (trigger) |
-| `studio_task`, `studio_task_attempt` | The editorial queue and its attempts (`generation` for fencing, lease columns, `usage`) | Unique `(task_id, generation)`; used from S2 |
+| `studio_task`, `studio_task_attempt` | The editorial queue and its attempts (`generation` for fencing, lease columns, `usage`) | Unique `(task_id, generation)`; see [Studio](studio.md#built-in-s2-the-editorial-queue-and-the-runner-protocol) |
 | `studio_topic`, `studio_family`, `studio_video` | The editorial identity of a Video, with `owner` (`git` or `studio`) and `editorial_status` | `studio_family.family_slug` unique |
 | `studio_document` | Versioned editorial text; the identity is `(scope_type, scope_id, path)` | Unique with `version`; **append-only** (trigger) |
 | `studio_asset` | A file of a Video or Family that lives in artifact storage (`artifact_id`) | Unique `(scope_type, scope_id, asset_id)` |

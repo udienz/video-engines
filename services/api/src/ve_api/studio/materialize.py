@@ -1,0 +1,92 @@
+"""The files a runner must place in its workdir before a session: the latest documents and
+assets of a Video and its Family, the original input, and ``.studio/task.json``.
+
+The list is rebuilt from the database on every call, so a runner can fetch any file of it by
+SHA-256 without Studio keeping a separate copy.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from dataclasses import dataclass
+from uuid import UUID
+
+from sqlalchemy import Connection, text
+
+ORIGINAL_INPUT_PATH = "original-input.md"
+TASK_PATH = ".studio/task.json"
+
+
+@dataclass(frozen=True)
+class MaterialFile:
+    path: str
+    sha256: str
+    size: int
+    kind: str
+    body: bytes | None = None  # a document or generated file
+    object_key: str | None = None  # an asset in artifact storage
+
+
+def _generated(path: str, kind: str, body: bytes) -> MaterialFile:
+    return MaterialFile(path, hashlib.sha256(body).hexdigest(), len(body), kind, body=body)
+
+
+def build_manifest(conn: Connection, task_id: UUID) -> list[MaterialFile]:
+    task = conn.execute(
+        text(
+            "SELECT t.kind, t.video_id, t.input, r.input_text, r.preset_key, r.mode, "
+            "r.language, r.overrides FROM studio_task t "
+            "LEFT JOIN studio_request r ON r.request_id = t.request_id WHERE t.task_id = :t"
+        ),
+        {"t": task_id},
+    ).one()
+    files: list[MaterialFile] = []
+    if task.input_text is not None:
+        files.append(_generated(ORIGINAL_INPUT_PATH, "original_input", task.input_text.encode()))
+    info = {
+        "task_id": str(task_id),
+        "kind": task.kind,
+        "video_id": task.video_id,
+        "input": task.input,
+        "preset_key": task.preset_key,
+        "mode": task.mode,
+        "language": task.language,
+        "overrides": task.overrides,
+    }
+    files.append(_generated(TASK_PATH, "task", json.dumps(info, sort_keys=True, indent=2).encode()))
+    if task.video_id is None:
+        return files
+    scopes = conn.execute(
+        text(
+            "SELECT 'video' AS scope_type, v.video_id AS scope_id FROM studio_video v "
+            "WHERE v.video_id = :v UNION ALL "
+            "SELECT 'family', f.family_slug FROM studio_video v "
+            "JOIN studio_family f USING (family_id) WHERE v.video_id = :v"
+        ),
+        {"v": task.video_id},
+    ).all()
+    for scope in scopes:
+        for doc in conn.execute(
+            text(
+                "SELECT DISTINCT ON (path) path, kind, body, body_sha256 FROM studio_document "
+                "WHERE scope_type = :t AND scope_id = :i ORDER BY path, version DESC"
+            ),
+            {"t": scope.scope_type, "i": scope.scope_id},
+        ):
+            raw = doc.body.encode()
+            files.append(MaterialFile(doc.path, doc.body_sha256, len(raw), doc.kind, body=raw))
+        for asset in conn.execute(
+            text(
+                "SELECT a.path, x.sha256, x.size_bytes, x.object_key FROM studio_asset a "
+                "JOIN artifact x ON x.id = a.artifact_id WHERE a.scope_type = :t "
+                "AND a.scope_id = :i AND a.superseded_by IS NULL ORDER BY a.path"
+            ),
+            {"t": scope.scope_type, "i": scope.scope_id},
+        ):
+            files.append(
+                MaterialFile(
+                    asset.path, asset.sha256, asset.size_bytes, "asset", object_key=asset.object_key
+                )
+            )
+    return files

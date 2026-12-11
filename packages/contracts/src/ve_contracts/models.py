@@ -508,6 +508,42 @@ class StudioPresetV1(Contract):
     defaults: StudioPresetDefaults
 
 
+StudioTaskKind = Literal["discover", "develop", "revise", "package", "translate", "scene_visual"]
+
+
+class StudioMaterialFile(Contract):
+    path: Annotated[str, Field(min_length=1, max_length=300)]
+    sha256: Sha256Hex
+    size: Annotated[int, Field(ge=0)]
+    kind: Annotated[str, Field(min_length=1, max_length=64)]
+
+
+class StudioClaimV1(Contract):
+    attempt_id: UuidText
+    task_id: UuidText
+    kind: StudioTaskKind
+    generation: Annotated[int, Field(ge=1)]
+    lease_expires_at: Annotated[str, Field(min_length=1)]
+    timeout_seconds: Annotated[int, Field(ge=1)]
+    video_id: Annotated[str, Field(min_length=1)] | None = None
+    input: dict[str, Any]
+    materialize: Annotated[list[StudioMaterialFile], Field(max_length=2000)]
+
+
+class StudioCompleteFile(Contract):
+    path: Annotated[str, Field(min_length=1, max_length=300)]
+    sha256: Sha256Hex
+    media_type: Annotated[str, Field(min_length=1, max_length=128)]
+    body: str | None = None
+
+
+class StudioCompleteV1(Contract):
+    generation: Annotated[int, Field(ge=1)]
+    files: Annotated[list[StudioCompleteFile], Field(max_length=2000)]
+    usage: dict[str, Any] | None = None
+    reports: dict[str, Any] | None = None
+
+
 MODELS: dict[tuple[str, int], type[Contract]] = {
     ("workflow-definition", 1): WorkflowDefinitionV1,
     ("workflow-definition", 2): WorkflowDefinitionV2,
@@ -521,4 +557,6 @@ MODELS: dict[tuple[str, int], type[Contract]] = {
     ("footage-result", 1): FootageResultV1,
     ("studio-request", 1): StudioRequestV1,
     ("studio-preset", 1): StudioPresetV1,
+    ("studio-claim", 1): StudioClaimV1,
+    ("studio-complete", 1): StudioCompleteV1,
 }

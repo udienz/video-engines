@@ -81,6 +81,7 @@ def require_scope(scope: str):  # type: ignore[no-untyped-def]
 
 
 CurrentStudioAgent = Annotated[StudioCaller, Depends(require_scope("request"))]
+CurrentStudioRunner = Annotated[StudioCaller, Depends(require_scope("runner"))]
 
 
 def revoke(conn: Connection, name: str) -> int:

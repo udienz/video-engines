@@ -1,0 +1,262 @@
+"""The editorial queue: claim, heartbeat, complete, fail, and lease expiry, with fencing.
+
+A task is claimed by one runner at a time. Each claim is an attempt with a ``generation`` (the
+task's attempt count). Every later call must carry that generation; a call for an attempt that
+expired, failed, or finished is refused with 409 ``attempt.stale``. Expiry runs at the start of
+``claim`` and ``heartbeat``; there is no timer.
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from typing import Any
+from uuid import UUID
+
+from sqlalchemy import Connection, text
+
+from ve_orchestrator.errors import ConflictError, NotFoundError
+from ve_persistence import audit
+
+LEASE_SECONDS = 120
+TIMEOUT_SECONDS = {
+    "develop": 2700,
+    "revise": 1800,
+    "package": 900,
+    "translate": 1800,
+    "discover": 900,
+}
+DEFAULT_TIMEOUT_SECONDS = 1800
+BACKOFF_MIN_SECONDS = 120
+BACKOFF_MAX_SECONDS = 600
+SYSTEM = audit.Actor("system", "studio-queue")
+
+
+@dataclass(frozen=True)
+class Claim:
+    attempt_id: UUID
+    task_id: UUID
+    kind: str
+    generation: int
+    lease_expires_at: datetime
+    timeout_seconds: int
+    video_id: str | None
+    input: dict[str, Any]
+
+
+@dataclass(frozen=True)
+class Attempt:
+    attempt_id: UUID
+    task_id: UUID
+    generation: int
+    video_id: str | None
+    kind: str
+    task_status: str
+
+
+def stale() -> ConflictError:
+    return ConflictError("This attempt is no longer current", code="attempt.stale")
+
+
+def _settle(
+    conn: Connection,
+    task_id: UUID,
+    *,
+    failure_class: str,
+    reason_code: str,
+    now: datetime,
+    detail: str | None = None,
+) -> str:
+    """Move a task after a failed attempt. Returns the new task status."""
+    task = conn.execute(
+        text("SELECT attempts, max_attempts FROM studio_task WHERE task_id = :t"), {"t": task_id}
+    ).one()
+    if failure_class == "retryable" and task.attempts < task.max_attempts:
+        delay = min(BACKOFF_MAX_SECONDS, BACKOFF_MIN_SECONDS * 2 ** (task.attempts - 1))
+        conn.execute(
+            text(
+                "UPDATE studio_task SET status = 'queued', not_before = :nb, updated_at = :now "
+                "WHERE task_id = :t"
+            ),
+            {"t": task_id, "nb": now + timedelta(seconds=delay), "now": now},
+        )
+        return "queued"
+    reason = reason_code if failure_class != "retryable" else f"attempts_exhausted:{reason_code}"
+    conn.execute(
+        text(
+            "UPDATE studio_task SET status = 'hold', hold_reason = :r, updated_at = :now "
+            "WHERE task_id = :t"
+        ),
+        {"t": task_id, "r": detail or reason, "now": now},
+    )
+    return "hold"
+
+
+def expire_leases(conn: Connection, now: datetime) -> int:
+    """Close every attempt whose lease ran out; the task is retried or held."""
+    rows = conn.execute(
+        text(
+            "UPDATE studio_task_attempt SET outcome = 'expired', failure_class = 'retryable', "
+            "reason_code = 'lease.expired' WHERE outcome IS NULL AND lease_expires_at < :now "
+            "RETURNING attempt_id, task_id"
+        ),
+        {"now": now},
+    ).all()
+    for row in rows:
+        status = _settle(
+            conn, row.task_id, failure_class="retryable", reason_code="lease.expired", now=now
+        )
+        audit.record(
+            conn,
+            actor=SYSTEM,
+            action="studio.attempt.expired",
+            entity_type="studio_task",
+            entity_id=row.task_id,
+            after={"attempt_id": str(row.attempt_id), "task_status": status},
+            reason_code="lease.expired",
+        )
+    return len(rows)
+
+
+def claim(conn: Connection, runner: str, kinds: list[str], now: datetime) -> Claim | None:
+    expire_leases(conn, now)
+    task = conn.execute(
+        text(
+            "SELECT task_id, kind, video_id, input FROM studio_task "
+            "WHERE status = 'queued' AND kind = ANY(:kinds) "
+            "AND (not_before IS NULL OR not_before <= :now) "
+            "ORDER BY priority, created_at FOR UPDATE SKIP LOCKED LIMIT 1"
+        ),
+        {"kinds": kinds, "now": now},
+    ).one_or_none()
+    if task is None:
+        return None
+    generation = conn.execute(
+        text(
+            "UPDATE studio_task SET status = 'claimed', attempts = attempts + 1, "
+            "updated_at = :now WHERE task_id = :t RETURNING attempts"
+        ),
+        {"t": task.task_id, "now": now},
+    ).scalar_one()
+    lease = now + timedelta(seconds=LEASE_SECONDS)
+    attempt_id = conn.execute(
+        text(
+            "INSERT INTO studio_task_attempt (task_id, generation, runner, lease_expires_at, "
+            "heartbeat_at) VALUES (:t, :g, :r, :lease, :now) RETURNING attempt_id"
+        ),
+        {"t": task.task_id, "g": generation, "r": runner, "lease": lease, "now": now},
+    ).scalar_one()
+    audit.record(
+        conn,
+        actor=audit.Actor("system", f"studio-runner:{runner}"),
+        action="studio.task.claimed",
+        entity_type="studio_task",
+        entity_id=task.task_id,
+        after={"attempt_id": str(attempt_id), "generation": generation},
+    )
+    return Claim(
+        attempt_id,
+        task.task_id,
+        task.kind,
+        generation,
+        lease,
+        TIMEOUT_SECONDS.get(task.kind, DEFAULT_TIMEOUT_SECONDS),
+        task.video_id,
+        task.input,
+    )
+
+
+def current_attempt(conn: Connection, attempt_id: UUID, generation: int) -> Attempt:
+    """The open attempt, or 409 ``attempt.stale``. Locks the attempt row."""
+    row = conn.execute(
+        text(
+            "SELECT a.attempt_id, a.task_id, a.generation, a.outcome, t.video_id, t.kind, "
+            "t.status AS task_status FROM studio_task_attempt a "
+            "JOIN studio_task t USING (task_id) WHERE a.attempt_id = :a FOR UPDATE OF a"
+        ),
+        {"a": attempt_id},
+    ).one_or_none()
+    if row is None:
+        raise NotFoundError("No such attempt", code="attempt.not_found")
+    if row.outcome is not None or row.generation != generation:
+        raise stale()
+    return Attempt(
+        row.attempt_id, row.task_id, row.generation, row.video_id, row.kind, row.task_status
+    )
+
+
+def heartbeat(
+    conn: Connection, attempt_id: UUID, generation: int, now: datetime
+) -> tuple[datetime, bool]:
+    """Extend the lease. Returns the new expiry and whether the task was cancelled."""
+    expire_leases(conn, now)
+    attempt = current_attempt(conn, attempt_id, generation)
+    lease = now + timedelta(seconds=LEASE_SECONDS)
+    conn.execute(
+        text(
+            "UPDATE studio_task_attempt SET lease_expires_at = :l, heartbeat_at = :now "
+            "WHERE attempt_id = :a"
+        ),
+        {"a": attempt_id, "l": lease, "now": now},
+    )
+    return lease, attempt.task_status == "cancelled"
+
+
+def complete(conn: Connection, attempt: Attempt, *, usage: dict[str, Any], now: datetime) -> None:
+    conn.execute(
+        text(
+            "UPDATE studio_task_attempt SET outcome = 'succeeded', usage = CAST(:u AS jsonb) "
+            "WHERE attempt_id = :a"
+        ),
+        {"a": attempt.attempt_id, "u": json.dumps(usage)},
+    )
+    conn.execute(
+        text("UPDATE studio_task SET status = 'succeeded', updated_at = :now WHERE task_id = :t"),
+        {"t": attempt.task_id, "now": now},
+    )
+    audit.record(
+        conn,
+        actor=SYSTEM,
+        action="studio.task.succeeded",
+        entity_type="studio_task",
+        entity_id=attempt.task_id,
+        after={"attempt_id": str(attempt.attempt_id)},
+    )
+
+
+def fail(
+    conn: Connection,
+    attempt: Attempt,
+    *,
+    failure_class: str,
+    reason_code: str,
+    detail: str | None,
+    now: datetime,
+) -> str:
+    conn.execute(
+        text(
+            "UPDATE studio_task_attempt SET outcome = 'failed', failure_class = :f, "
+            "reason_code = :r WHERE attempt_id = :a"
+        ),
+        {"a": attempt.attempt_id, "f": failure_class, "r": reason_code},
+    )
+    status = _settle(
+        conn,
+        attempt.task_id,
+        failure_class=failure_class,
+        reason_code=reason_code,
+        now=now,
+        detail=detail,
+    )
+    audit.record(
+        conn,
+        actor=SYSTEM,
+        action="studio.task.failed",
+        entity_type="studio_task",
+        entity_id=attempt.task_id,
+        after={"attempt_id": str(attempt.attempt_id), "task_status": status},
+        reason=detail,
+        reason_code=reason_code,
+    )
+    return status
