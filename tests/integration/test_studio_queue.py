@@ -32,7 +32,7 @@ def _sha(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def _task(engine: Engine, kind: str = "discover", **cols: Any) -> str:
+def _task(engine: Engine, kind: str = "translate", **cols: Any) -> str:
     with engine.begin() as conn:
         return str(
             conn.execute(
@@ -47,7 +47,7 @@ def _task(engine: Engine, kind: str = "discover", **cols: Any) -> str:
 
 def _claim(engine: Engine, runner: str = "r1") -> queue.Claim | None:
     with engine.begin() as conn:
-        return queue.claim(conn, runner, ["develop", "discover", "package"], utcnow())
+        return queue.claim(conn, runner, ["develop", "translate", "package"], utcnow())
 
 
 @pytest.fixture
@@ -209,10 +209,10 @@ def test_bad_paths_are_refused_and_unchanged_documents_add_no_version(
             {"v": VIDEO},
         )
         conn.execute(
-            text("INSERT INTO studio_task (kind, video_id) VALUES ('discover', :v)"), {"v": VIDEO}
+            text("INSERT INTO studio_task (kind, video_id) VALUES ('translate', :v)"), {"v": VIDEO}
         )
     second = api.post(
-        "/v1/studio/runner/claim", headers=runner, params={"kinds": "discover"}
+        "/v1/studio/runner/claim", headers=runner, params={"kinds": "translate"}
     ).json()
     r = api.post(
         f"/v1/studio/runner/attempts/{second['attempt_id']}/complete",

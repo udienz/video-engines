@@ -1431,6 +1431,8 @@ studio_request = Table(
     Column("request_sha256", Text, nullable=False, comment="Of the canonical request body"),
     Column("status", Text, nullable=False, server_default=text("'accepted'")),
     Column("video_id", Text, ForeignKey("studio_video.video_id")),
+    Column("schedule_key", Text, ForeignKey("studio_schedule.schedule_key")),
+    Column("shadow", Boolean, nullable=False, server_default=text("false")),
     _created_at(),
     UniqueConstraint("actor", "idempotency_key"),
     CheckConstraint(_in("input_type", STUDIO_INPUT_TYPES), name="input_type_valid"),
@@ -1575,5 +1577,13 @@ studio_schedule = Table(
     Column("mode", Text, nullable=False),
     Column("last_fired_at", DateTime(timezone=True)),
     Column("active", Boolean, nullable=False, server_default=text("true")),
+    Column(
+        "shadow",
+        Boolean,
+        nullable=False,
+        server_default=text("false"),
+        comment="Videos made by a shadow schedule stop at script_review and are never sent",
+    ),
+    Column("next_fire_at", DateTime(timezone=True), comment="The next cron occurrence"),
     CheckConstraint(_in("mode", STUDIO_MODES), name="mode_valid"),
 )

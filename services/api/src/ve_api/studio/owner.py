@@ -244,6 +244,11 @@ def decide_script(
         if video.editorial_status != "in_review":
             raise _refuse("The script is not waiting for review", "studio.gate_not_pending")
         if body.decision == "approve":
+            if (video.gate_policy or {}).get("shadow"):
+                raise _refuse(
+                    "This Video came from a shadow schedule and is never sent",
+                    "studio.shadow_video",
+                )
             _decide_gate(conn, video, "script_review", "approved", who.actor, None)
             workflow.enqueue_package(conn, video_id, now)
             status = "approved"

@@ -16,6 +16,7 @@ from uuid import UUID
 
 from sqlalchemy import Connection, text
 
+from ve_api.studio import schedule
 from ve_orchestrator.errors import ConflictError, NotFoundError
 from ve_persistence import audit
 
@@ -124,6 +125,7 @@ def expire_leases(conn: Connection, now: datetime) -> int:
 
 def claim(conn: Connection, runner: str, kinds: list[str], now: datetime) -> Claim | None:
     expire_leases(conn, now)
+    schedule.fire_due(conn, now)
     task = conn.execute(
         text(
             "SELECT task_id, kind, video_id, input FROM studio_task "

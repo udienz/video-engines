@@ -17,8 +17,9 @@ from uuid import UUID
 
 from sqlalchemy import Connection, text
 
-from ve_api.studio import inventory
+from ve_api.studio import inventory, requests, schedule
 from ve_api.studio.queue import Attempt
+from ve_contracts.models import StudioRequestV1
 from ve_orchestrator.errors import ConflictError, UnprocessableError
 from ve_persistence import audit
 
@@ -123,7 +124,7 @@ def after_develop(conn: Connection, attempt: Attempt, now: datetime) -> str:
         )
     request = conn.execute(
         text(
-            "SELECT r.request_id, r.preset_key, r.mode, p.brand_id FROM studio_task t "
+            "SELECT r.request_id, r.preset_key, r.mode, r.shadow, p.brand_id FROM studio_task t "
             "JOIN studio_request r USING (request_id) JOIN studio_preset p USING (preset_key) "
             "WHERE t.task_id = :t"
         ),
@@ -169,7 +170,9 @@ def after_develop(conn: Connection, attempt: Attempt, now: datetime) -> str:
                 "p": request.preset_key,
                 "m": request.mode,
                 "rev": int(video.get("video_revision", "1")),
-                "g": json.dumps({"mode": request.mode}),
+                "g": json.dumps(
+                    {"mode": request.mode, **({"shadow": True} if request.shadow else {})}
+                ),
             },
         )
     except Exception as exc:  # unique or foreign key violations are the caller's fault
@@ -199,6 +202,50 @@ def after_develop(conn: Connection, attempt: Attempt, now: datetime) -> str:
     return video_id
 
 
+def _normal(title: str) -> str:
+    return " ".join(re.sub(r"[^\w\s]", " ", title.casefold()).split())
+
+
+def after_discover(conn: Connection, attempt: Attempt, now: datetime) -> str | None:
+    """Turn the brief a discover task wrote into a request. Returns the title when it repeats one
+    that exists, so the caller can run the task once more with that title excluded."""
+    task = conn.execute(
+        text("SELECT input FROM studio_task WHERE task_id = :t"), {"t": attempt.task_id}
+    ).scalar_one()
+    briefs = [
+        d
+        for d in _attempt_documents(conn, attempt).get("research", [])
+        if d.path.startswith("research/briefs/")
+    ]
+    if len(briefs) != 1:
+        raise _invalid(
+            f"A discover task writes exactly one brief, found {len(briefs)}", "studio.brief_missing"
+        )
+    body = briefs[0].body
+    title = front_matter(body).get("title") or next(
+        (line.lstrip("# ").strip() for line in body.splitlines() if line.startswith("# ")), ""
+    )
+    if not title:
+        raise _invalid("The brief has no title", "studio.brief_missing")
+    known = {_normal(t) for t in schedule.existing_titles(conn)}
+    if _normal(title) in known:
+        return title
+    requests.create_request(
+        conn,
+        actor=audit.Actor("system", f"schedule:{task['schedule_key']}"),
+        key=f"schedule:{task['schedule_key']}:{task['slot']}",
+        body=StudioRequestV1(
+            input_type="brief",
+            input_text=body,
+            preset_key=task["preset_key"],
+            mode=task["mode"],
+        ),
+        schedule_key=task["schedule_key"],
+        shadow=bool(task.get("shadow")),
+    )
+    return None
+
+
 def _check_documents(found: dict[str, list[Any]]) -> None:
     deliverable, scenes = _one(found, "deliverable"), _one(found, "scenes")
     _one(found, "storyboard")
@@ -207,10 +254,13 @@ def _check_documents(found: dict[str, list[Any]]) -> None:
 
 def open_script_review(conn: Connection, video_id: str, mode: str, now: datetime) -> None:
     """automatic: the gate passes and packaging starts. Otherwise it waits for the owner."""
-    revision = conn.execute(
-        text("SELECT video_revision FROM studio_video WHERE video_id = :v"), {"v": video_id}
-    ).scalar_one()
-    auto = mode == "automatic"
+    video = conn.execute(
+        text("SELECT video_revision, gate_policy FROM studio_video WHERE video_id = :v"),
+        {"v": video_id},
+    ).one()
+    revision = video.video_revision
+    # A shadow Video waits at this gate for good: it exists to be compared, never to be sent.
+    auto = mode == "automatic" and not video.gate_policy.get("shadow")
     conn.execute(
         text(
             "INSERT INTO studio_gate (video_id, video_revision, gate, status, decided_by, reason) "
