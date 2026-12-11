@@ -99,6 +99,12 @@ A shadow schedule makes Videos that stop at `script_review` even in `automatic` 
 
 Create or change a schedule with `python -m ve_api.studio.schedule set --key K --cron "35 3,9,15,21 * * *" --preset P --mode M [--shadow]`; `list` shows them. Migration `0015` adds `studio_schedule.shadow` and `next_fire_at`, and `studio_request.schedule_key` and `shadow`.
 
+## Built in S7: read-only import and adoption of Git Videos
+
+`python -m ve_api.studio.legacy import --repo <checkout> --sha <commit> [--dry-run] [--report <file>]` reads the Videos of a video-editorial checkout into Studio with `owner = git`. It guesses nothing: a Video whose `VIDEO.md` or `FAMILY.md` lacks what Studio needs, whose status has no Studio equivalent (`READY_FOR_HANDOFF` is `approved_for_handoff`, `DRAFT` is `draft`; anything else is refused), or whose topic file or preset (`<brand_id>-<format>`) is missing is skipped and listed with the reason. A topic file that names itself `id:` instead of `topic_id:` is read and noted. Documents become a new version only when their content changed, assets are stored once per content (`studio.asset`), the `handoffs/intake/` receipts stay out, and a Video already owned by Studio is never touched, so repeating the import changes nothing. The JSON report lists what was imported, skipped, and noted.
+
+`python -m ve_api.studio.legacy adopt --repo <checkout> --sha <commit> --video <id>` imports that Video once more (no Git edit is lost) and hands it to Studio: `owner = studio`, mode `assisted`, status `in_review` with the script gate pending. From there the owner can ask for changes (a revise task) and approve. The id is then added to video-editorial's `config/studio-owned.txt`; `scripts/check_studio_owned.py` refuses a change there to anything under `videos/<id>/` (the list is read from the base branch and from the change, so a change cannot unlock what it edits). The adoption is a command run next to the checkout, not an endpoint, because the checkout is not in the API container.
+
 ## Not built yet
 
 The later shots (scene visuals, audio, usage limits). The tables for them exist since migration `0013` ([Data Model](data-model.md#studio)).
