@@ -203,3 +203,22 @@ def test_a_git_owned_video_cannot_change(flow: Flow) -> None:
         conn.execute(text("UPDATE studio_video SET owner = 'git'"))
     assert upload(flow, png()).status_code == 409
     assert owner_post(flow, f"/videos/{VIDEO}/scenes/S1/regenerate").status_code == 409
+
+
+def test_a_huge_image_and_bad_task_names_are_refused(flow: Flow) -> None:
+    start(flow)
+    big = io.BytesIO()
+    Image.new("1", (7000, 7000)).save(big, format="PNG")  # 49 million pixels, small on the wire
+    assert upload(flow, big.getvalue()).status_code == 422
+    owner_post(flow, f"/videos/{VIDEO}/scenes/S1/regenerate")
+    claim = flow.claim("scene_visual")
+    data = png()
+    for name in ("a b.png", "sub/a.png", "..x.png"):
+        path = f"videos/{VIDEO}/assets/candidates/S1/{name}"
+        flow.upload(claim, path, data)
+        entry = {
+            "path": path,
+            "sha256": hashlib.sha256(data).hexdigest(),
+            "media_type": "image/png",
+        }
+        assert flow.complete(claim, [entry]).status_code == 422, name

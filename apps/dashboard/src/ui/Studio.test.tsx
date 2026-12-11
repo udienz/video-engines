@@ -138,3 +138,66 @@ describe("diffLines", () => {
     ]);
   });
 });
+
+
+describe("Scene", () => {
+  const picture = (id: string, path: string, over: Record<string, unknown> = {}) => ({
+    id, path, sha256: "a".repeat(64), size_bytes: 2048, media_type: "image/png", locked: false,
+    stale_upstream: false, candidate_of: null, provenance: { source: "scene_visual" },
+    created_at: "2026-12-11T02:00:00Z", ...over,
+  });
+  const scenesReply = (owner = "studio") => ({
+    video_id: VIDEO,
+    owner,
+    scenes: [
+      {
+        scene_id: "S1", position: 0, narration: "Api lilin bulat.", visual_brief: "Nyala lilin bulat",
+        strategy: "still_image", task_open: false,
+        current: [picture("11111111-1111-1111-1111-111111111111", `videos/${VIDEO}/assets/hook.svg`, { stale_upstream: true, locked: true })],
+        candidates: [picture("22222222-2222-2222-2222-222222222222", `videos/${VIDEO}/assets/candidates/S1/a.png`, { candidate_of: "11111111-1111-1111-1111-111111111111" })],
+      },
+    ],
+  });
+  const open = async () => {
+    window.location.hash = `#/studio/${VIDEO}`;
+    render(<App />);
+    fireEvent.click(await screen.findByRole("tab", { name: "Scene" }));
+  };
+
+  it("shows pictures with text alternatives and says in words that one is locked and stale", async () => {
+    replies[`GET /api/v1/owner/studio/videos/${VIDEO}/scenes`] = scenesReply();
+    await open();
+    expect(await screen.findByAltText(/Gambar yang dipakai untuk scene S1: hook.svg/)).toBeTruthy();
+    expect(screen.getByAltText(/Pilihan gambar untuk scene S1: a.png/)).toBeTruthy();
+    expect(screen.getByText("Terkunci")).toBeTruthy();
+    expect(screen.getByText("Brief berubah sejak dikunci")).toBeTruthy();
+  });
+
+  it("asks once before choosing an option, then posts the choice", async () => {
+    replies[`GET /api/v1/owner/studio/videos/${VIDEO}/scenes`] = scenesReply();
+    replies[`POST /api/v1/owner/studio/videos/${VIDEO}/scenes/S1/choose`] = { video_id: VIDEO, editorial_status: "approved", repackage: true };
+    await open();
+    fireEvent.click(await screen.findByRole("button", { name: "Pilih" }));
+    expect(posts.filter((p) => p.path.endsWith("/choose"))).toHaveLength(0);
+    fireEvent.click(screen.getByRole("button", { name: "Ya, ganti" }));
+    await waitFor(() =>
+      expect(posts.find((p) => p.path.endsWith("/choose"))?.body).toEqual({ asset_id: "22222222-2222-2222-2222-222222222222" }),
+    );
+  });
+
+  it("locks and unlocks the picture in use", async () => {
+    replies[`GET /api/v1/owner/studio/videos/${VIDEO}/scenes`] = scenesReply();
+    replies["POST /api/v1/owner/studio/assets/11111111-1111-1111-1111-111111111111/lock"] = { video_id: VIDEO };
+    await open();
+    fireEvent.click(await screen.findByRole("button", { name: "Buka kunci" }));
+    await waitFor(() => expect(posts.find((p) => p.path.endsWith("/lock"))?.body).toEqual({ locked: false }));
+  });
+
+  it("does not offer changes for a Video that lives in Git", async () => {
+    replies[`GET /api/v1/owner/studio/videos/${VIDEO}/scenes`] = scenesReply("git");
+    await open();
+    expect(await screen.findByText(/diedit di Git/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Pilih" })).toBeNull();
+    expect(screen.queryByLabelText(/Unggah gambar/)).toBeNull();
+  });
+});

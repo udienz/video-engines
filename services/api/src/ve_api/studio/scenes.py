@@ -23,6 +23,8 @@ from ve_persistence import audit
 from ve_persistence.schema import STUDIO_SCENE_STRATEGIES
 
 SYSTEM = audit.Actor("system", "studio-scenes")
+SAFE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}")
+SCENE_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
 # | AST-X | `file` | size | `sha256` | role | ...
 MANIFEST_ROW = re.compile(
     r"^\|\s*(AST-[A-Za-z0-9_-]+)\s*\|\s*`([^`]+)`\s*\|\s*(\d+)\s*\|\s*`([0-9a-f]{64})`\s*\|\s*([^|]*?)\s*\|",
@@ -169,7 +171,10 @@ def after_scene_visual(conn: Connection, attempt: Attempt, now: datetime) -> int
 
 def check_scene_files(video_id: str, scene_id: str, paths: list[str]) -> None:
     """A scene_visual task may write only into its scene's folder of options."""
+    if not SCENE_ID.fullmatch(scene_id):
+        raise ingest.bad_path(scene_id, "is not a scene id")
     prefix = candidate_prefix(video_id, scene_id)
     for path in paths:
-        if not path.startswith(prefix):
-            raise ingest.bad_path(path, f"a scene task writes only under {prefix}")
+        name = path.removeprefix(prefix)
+        if not path.startswith(prefix) or not SAFE_NAME.fullmatch(name):
+            raise ingest.bad_path(path, f"a scene task writes plain files directly under {prefix}")

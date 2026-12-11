@@ -55,4 +55,7 @@ export async function openSession(): Promise<Schemas["OwnerSession"]> {
   return session;
 }
 
+/** The CSRF token, for the few writes that send raw bytes instead of JSON. */
+export const csrf = () => csrfToken;
+
 export const contentUrl = (artifactId: string) => `/api/v1/owner/artifacts/${artifactId}/content`;

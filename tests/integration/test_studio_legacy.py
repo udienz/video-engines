@@ -180,3 +180,23 @@ def test_a_topic_file_that_names_itself_id_is_read_and_noted(env: tuple) -> None
     report = import_repo(engine, store, settings, repo, "a" * 40, dry_run=False).as_dict()
     assert report["imported"] == [vid]
     assert any("`id:`" in n for n in report["notes"][vid])
+
+
+def test_an_import_reads_the_scenes_and_links_their_pictures(env: tuple) -> None:
+    engine, store, settings, repo = env
+    vid = video(repo)
+    write(
+        repo,
+        f"videos/{vid}/scenes.json",
+        '{"scenes": [{"id": "S1", "assets": ["AST-A-1"], "narration": "x"}]}',
+    )
+    sha = "a" * 64
+    write(
+        repo,
+        f"videos/{vid}/assets/ASSET-MANIFEST.md",
+        f"| AST-A-1 | `frame.png` | 8 | `{sha}` | Bingkai uji | x | S1 |\n",
+    )
+    report = import_repo(engine, store, settings, repo, "a" * 40, dry_run=False).as_dict()
+    assert report["scenes"] == 1
+    assert one(engine, "SELECT visual_brief FROM studio_scene") == "Bingkai uji"
+    assert one(engine, "SELECT scene_id FROM studio_asset WHERE path LIKE '%frame.png'") == "S1"

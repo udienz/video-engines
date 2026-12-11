@@ -13,12 +13,14 @@ import asyncio
 import hashlib
 import io
 import json
+import re
+import warnings
 from datetime import datetime
 from pathlib import PurePosixPath
 from typing import Annotated, Any
 from uuid import UUID
 
-from fastapi import APIRouter, Query, Request, Response
+from fastapi import APIRouter, Path, Query, Request, Response
 from fastapi.responses import FileResponse
 from PIL import Image, UnidentifiedImageError
 from pydantic import BaseModel, Field
@@ -41,6 +43,15 @@ MAGIC = (
     (b"\x89PNG\r\n\x1a\n", "png"),
     (b"\xff\xd8\xff", "jpeg"),
 )
+SAFE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}")
+SCENE_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
+EXTENSIONS = {
+    "image/png": ".png",
+    "image/jpeg": ".jpg",
+    "image/webp": ".webp",
+    "image/svg+xml": ".svg",
+}
+Image.MAX_IMAGE_PIXELS = MAX_PIXELS
 SHOWN_TYPES = {"image/png", "image/jpeg", "image/webp", "image/svg+xml"}
 
 
@@ -206,24 +217,32 @@ def reencode(data: bytes) -> bytes:
     kind = next((name for magic, name in MAGIC if data.startswith(magic)), None)
     if kind is None and not (data[:4] == b"RIFF" and data[8:12] == b"WEBP"):
         raise UnprocessableError("Upload a PNG, JPEG, or WebP image", code="studio.upload_type")
-    Image.MAX_IMAGE_PIXELS = MAX_PIXELS
     try:
-        with Image.open(io.BytesIO(data)) as probe:
-            probe.verify()
-        with Image.open(io.BytesIO(data)) as image:
-            image.seek(0)
-            width, height = image.size
-            if min(width, height) < MIN_SIDE or max(width, height) > MAX_SIDE:
-                raise UnprocessableError(
-                    f"The image must be between {MIN_SIDE} and {MAX_SIDE} pixels on each side",
-                    code="studio.upload_size",
-                )
-            frame = image.convert("RGBA" if "A" in image.getbands() else "RGB")
-            out = io.BytesIO()
-            frame.save(out, format="PNG")
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", Image.DecompressionBombWarning)
+            formats = ["PNG", "JPEG", "WEBP"]
+            with Image.open(io.BytesIO(data), formats=formats) as probe:
+                width, height = probe.size  # read from the header, before any decoding
+                if (
+                    width * height > MAX_PIXELS
+                    or min(width, height) < MIN_SIDE
+                    or max(width, height) > MAX_SIDE
+                ):
+                    raise UnprocessableError(
+                        f"The image must be {MIN_SIDE} to {MAX_SIDE} pixels on each side "
+                        f"and at most {MAX_PIXELS} pixels in all",
+                        code="studio.upload_size",
+                    )
+                probe.verify()
+            with Image.open(io.BytesIO(data), formats=formats) as image:
+                image.seek(0)
+                frame = image.convert("RGBA" if "A" in image.getbands() else "RGB")
+                out = io.BytesIO()
+                frame.save(out, format="PNG")
     except (
         UnidentifiedImageError,
         Image.DecompressionBombError,
+        Image.DecompressionBombWarning,
         OSError,
         ValueError,
         EOFError,
@@ -262,7 +281,7 @@ def _current_for(conn: Connection, video_id: str, scene_id: str, asset_id: UUID 
 async def upload(
     request: Request,
     video_id: str,
-    scene_id: str,
+    scene_id: Annotated[str, Path(pattern=SCENE_ID.pattern)],
     who: CurrentOwner,
     replaces: Annotated[UUID | None, Query()] = None,
 ) -> SceneResult:
@@ -368,7 +387,8 @@ def choose(
         option = conn.execute(
             text(
                 "SELECT a.id, a.artifact_id, a.path, a.candidate_of, a.provenance, x.sha256, "
-                "x.size_bytes FROM studio_asset a JOIN artifact x ON x.id = a.artifact_id "
+                "x.size_bytes, x.media_type FROM studio_asset a "
+                "JOIN artifact x ON x.id = a.artifact_id "
                 "WHERE a.id = :a AND a.scope_type = 'video' AND a.scope_id = :v AND a.scene_id = "
                 ":s "
                 "AND a.candidate_of IS NOT NULL AND a.superseded_by IS NULL FOR UPDATE OF a"
@@ -390,8 +410,10 @@ def choose(
             raise _refuse("The picture is locked; unlock it first", "studio.asset_locked")
         folder = f"videos/{video_id}/assets/"
         old_file = old.path.removeprefix(folder)
-        suffix = PurePosixPath(option.path).suffix
+        suffix = EXTENSIONS.get(option.media_type or "")
         new_file = f"{PurePosixPath(old_file).stem}-{option.sha256[:8]}{suffix}"
+        if suffix is None or not SAFE_NAME.fullmatch(new_file) or not SAFE_NAME.fullmatch(old_file):
+            raise _refuse("This picture cannot take a new file name", "studio.asset_name_invalid")
         manifest = conn.execute(
             text(
                 "SELECT version, body FROM studio_document WHERE scope_type = 'video' "
