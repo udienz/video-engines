@@ -97,6 +97,14 @@ def test_replay_and_conflict(api: TestClient, engine: Engine) -> None:
     )
 
 
+def test_agent_reads_only_its_own_request(api: TestClient, engine: Engine) -> None:
+    mine = _token(engine, "agent", "request")
+    other = _token(engine, "other", "request")
+    made = _post(api, mine, "k").json()["request_id"]
+    assert api.get(f"/v1/studio/requests/{made}", headers=mine).status_code == 200
+    assert api.get(f"/v1/studio/requests/{made}", headers=other).status_code == 404
+
+
 def test_tokens(api: TestClient, engine: Engine) -> None:
     agent = _token(engine, "agent", "request")
     runner = _token(engine, "runner", "runner")

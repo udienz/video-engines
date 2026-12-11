@@ -122,4 +122,4 @@ def agent_read_request(
     request: Request, request_id: UUID, caller: CurrentStudioAgent
 ) -> RequestView:
     with request.app.state.engine.connect() as conn:
-        return _view(studio_requests.read_request(conn, request_id))
+        return _view(studio_requests.read_request(conn, request_id, caller.actor))

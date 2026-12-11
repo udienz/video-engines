@@ -120,10 +120,16 @@ def _replay(row: object, digest: str) -> RequestOutcome:
     return RequestOutcome(row.request_id, row.status, row.video_id, replayed=True)  # type: ignore[attr-defined]
 
 
-def read_request(conn: Connection, request_id: UUID) -> RequestOutcome:
+def read_request(
+    conn: Connection, request_id: UUID, actor: audit.Actor | None = None
+) -> RequestOutcome:
+    """An agent reads only its own requests (``actor``); the owner reads any."""
     row = conn.execute(
-        text("SELECT request_id, status, video_id FROM studio_request WHERE request_id = :r"),
-        {"r": request_id},
+        text(
+            "SELECT request_id, status, video_id FROM studio_request "
+            "WHERE request_id = :r AND (CAST(:a AS text) IS NULL OR actor = :a)"
+        ),
+        {"r": request_id, "a": f"{actor.type}:{actor.id}" if actor else None},
     ).one_or_none()
     if row is None:
         raise NotFoundError("No such request", code="studio.request_not_found")
