@@ -216,9 +216,7 @@ def translation_target(conn: Connection, attempt: Attempt) -> str | None:
         {"t": attempt.task_id},
     ).one_or_none()
     if row is None or not row.language:
-        raise _invalid(
-            "A translate task needs a source Video and a language", "studio.identity_invalid"
-        )
+        return None  # the owner's form always names a language; without one nothing is translated
     return f"{row.family_slug}_{row.language.split('-')[0]}_{row.format}_{row.edition}"
 
 

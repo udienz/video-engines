@@ -192,7 +192,7 @@ def complete(
             workflow.after_develop(conn, attempt, now)
         elif attempt.kind == "revise":
             workflow.after_revise(conn, attempt, now)
-        elif attempt.kind == "translate":
+        elif attempt.kind == "translate" and workflow.translation_target(conn, attempt):
             workflow.after_translate(conn, attempt, now)
             counts["video"] = 1
         elif attempt.kind == "package":

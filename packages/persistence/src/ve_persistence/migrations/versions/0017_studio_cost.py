@@ -52,7 +52,7 @@ def upgrade() -> None:
             name=op.f("fk_studio_cost_video_id_studio_video"),
         ),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_studio_cost")),
-        sa.UniqueConstraint("attempt_id", "source", name=op.f("uq_studio_cost_attempt_id")),
+        sa.UniqueConstraint("attempt_id", "source", name=op.f("uq_studio_cost_attempt_id_source")),
         comment="What a finished attempt cost, as the session or the image generator reported it",
     )
     op.create_index("ix_studio_cost_created_at", "studio_cost", ["created_at"])
