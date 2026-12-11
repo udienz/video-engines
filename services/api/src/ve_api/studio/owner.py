@@ -121,6 +121,15 @@ def _stop(conn: Connection, video_id: str, now: datetime) -> None:
         ),
         {"v": video_id, "n": now},
     )
+    # An attempt that was running stays closed: a late lease expiry must not queue the task again.
+    conn.execute(
+        text(
+            "UPDATE studio_task_attempt SET outcome = 'cancelled', reason_code = 'task.cancelled' "
+            "WHERE outcome IS NULL AND task_id IN (SELECT task_id FROM studio_task "
+            "WHERE video_id = :v AND status = 'cancelled')"
+        ),
+        {"v": video_id},
+    )
     # A gate still waiting for the owner closes with the Video.
     conn.execute(
         text(

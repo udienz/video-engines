@@ -198,3 +198,19 @@ def test_a_revision_finishing_after_the_video_closed_stores_nothing(flow: Flow) 
     assert (
         flow.one("SELECT max(version) FROM studio_document WHERE path LIKE '%deliverable.md'") == 1
     )
+
+
+def test_a_cancelled_running_task_is_not_queued_again_by_an_expired_lease(flow: Flow) -> None:
+    create(flow, "manual")
+    owner_post(flow, f"/videos/{VIDEO}/gates/script_review", {"decision": "approve"})
+    flow.claim("package")
+    owner_post(flow, f"/videos/{VIDEO}/abandon")
+    with flow.engine.begin() as conn:
+        conn.execute(
+            text("UPDATE studio_task_attempt SET lease_expires_at = now() - interval '1 hour'")
+        )
+        from ve_api.studio import queue
+        from ve_orchestrator.execution.transitions import utcnow
+
+        queue.expire_leases(conn, utcnow())
+    assert flow.one("SELECT status FROM studio_task WHERE kind = 'package'") == "cancelled"
