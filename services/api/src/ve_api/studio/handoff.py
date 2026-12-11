@@ -28,6 +28,20 @@ ASSET_PATHS = {
     "AST-NARRATION-SCRIPT": workflow.SCRIPT_PATH,
 }
 POLICY_DECIDER = "studio-policy"
+DESCRIPTIVE_FIELDS = (
+    "title",
+    "description",
+    "tags",
+    "audio_language",
+    "concept_id",
+    "treatment_id",
+    "brand_id",
+    "target_platforms",
+    "license",
+    "embeddable",
+    "public_stats_viewable",
+    "contains_synthetic_media",
+)
 
 
 def _artifact_refs(conn: Any, video_id: str) -> dict[str, str]:
@@ -61,8 +75,17 @@ def build_body(engine: Engine, plan: workflow.SendPlan, now: datetime) -> tuple[
     if video is None:
         return None
     revision = f"{video.video_revision}.{video.next_package_seq}"
-    package = json.loads(json.dumps(plan.package))
-    # Who the package is about comes from Studio's own records, not from the runner's report.
+    reported = plan.package
+    reported_assets = {a.get("asset_id"): a for a in reported.get("assets", [])}
+    if set(reported_assets) != set(ASSET_PATHS) or len(reported.get("assets", [])) != len(
+        ASSET_PATHS
+    ):
+        raise UnexpectedAssetsError
+    # An allowlist: who the package is about comes from Studio's records; only descriptive
+    # fields are taken from the runner's report. Studio has no series, so none is sent.
+    package: dict[str, Any] = {
+        key: reported[key] for key in DESCRIPTIVE_FIELDS if reported.get(key) is not None
+    }
     package.update(
         id=plan.video_id,
         revision=revision,
@@ -75,16 +98,21 @@ def build_body(engine: Engine, plan: workflow.SendPlan, now: datetime) -> tuple[
         format=video.format,
         edition=video.edition,
         status="APPROVED_FOR_HANDOFF",
+        assets=[],
     )
-    # Only the two assets Studio stored are sent, each by the reference Studio registered.
-    assets = package.get("assets", [])
-    if {a.get("asset_id") for a in assets} != set(ASSET_PATHS) or len(assets) != len(ASSET_PATHS):
-        raise UnexpectedAssetsError
-    for asset in assets:
-        ref = refs.get(f"videos/{plan.video_id}/{ASSET_PATHS[asset['asset_id']]}")
+    for asset_id, path in ASSET_PATHS.items():
+        ref = refs.get(f"videos/{plan.video_id}/{path}")
         if ref is None:
             raise UnexpectedAssetsError
-        asset["artifact_ref"] = ref
+        source = reported_assets[asset_id]
+        package["assets"].append(
+            {"asset_id": asset_id, "required": True, "artifact_ref": ref}
+            | {
+                k: source[k]
+                for k in ("role", "provenance", "rights")
+                if isinstance(source.get(k), str)
+            }
+        )
     decision_id = f"DEC-{plan.video_id}-{revision}"
     package["decision"] = {
         "outcome": "AUTO_ACCEPT",

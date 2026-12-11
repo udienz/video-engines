@@ -289,3 +289,29 @@ def test_the_package_sent_is_built_from_studio_records_not_the_runner_report(flo
     done = flow.complete(claim, files, reports=reports)
     assert done.json()["video_status"] == "on_hold"
     assert flow.one("SELECT count(*) FROM intake_record") == 0
+
+
+def test_identity_and_series_fields_of_the_report_are_not_sent(flow: Flow) -> None:
+    finish_develop(flow)
+    claim = flow.claim("package")
+    bundle, script = b"zip-bytes", b'{"scenes": []}'
+    flow.upload(claim, f"videos/{VIDEO}/package/render-bundle.zip", bundle)
+    flow.upload(claim, f"videos/{VIDEO}/package/narration-script.json", script)
+    files = [
+        {
+            "path": f"videos/{VIDEO}/package/render-bundle.zip",
+            "sha256": _sha(bundle),
+            "media_type": "application/zip",
+        },
+        {
+            "path": f"videos/{VIDEO}/package/narration-script.json",
+            "sha256": _sha(script),
+            "media_type": "application/json",
+        },
+    ]
+    reports = package_reports()
+    reports["package"].update(topic_id="TOP-OTHER-999", series_id="SER-X", episode_number=4)
+    done = flow.complete(claim, files, reports=reports)
+    assert done.json()["video_status"] == "approved_for_handoff", done.text
+    assert flow.one("SELECT topic_id FROM video_family") == "TOP-API-001"
+    assert flow.one("SELECT series_id FROM video_family") is None
