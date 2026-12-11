@@ -29,6 +29,7 @@ const detail = (over: Record<string, unknown> = {}) => ({
   documents: [{ path: `videos/${VIDEO}/deliverable.md`, kind: "deliverable", version: 2 }],
   assets: [],
   production: null,
+  cost_usd: 0.42,
   ...over,
 });
 
@@ -199,5 +200,38 @@ describe("Scene", () => {
     expect(await screen.findByText(/diedit di Git/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Pilih" })).toBeNull();
     expect(screen.queryByLabelText(/Unggah gambar/)).toBeNull();
+  });
+});
+
+
+describe("Biaya", () => {
+  const costs = (today: number, limit: number | null) => ({
+    today_usd: today,
+    days: [{ day: "2026-12-11", usd: today }],
+    presets: [{ preset_key: "science-short", usd: today }],
+    limits: { daily_usd: limit, preset_daily_usd: null, video_usd: null },
+  });
+
+  it("shows today's spend against the limit and warns in words when it is reached", async () => {
+    replies["GET /api/v1/owner/studio/videos"] = { items: [], total: 0, page: 1 };
+    replies["GET /api/v1/owner/studio/costs"] = costs(5, 5);
+    window.location.hash = "#/studio";
+    render(<App />);
+    expect(await screen.findByText(/dari batas \$5.00/)).toBeTruthy();
+    expect(screen.getByRole("alert").textContent).toMatch(/Batas tercapai/);
+    expect(screen.getByText("science-short")).toBeTruthy();
+  });
+
+  it("says there is no limit when none is set, and shows a Video's cost", async () => {
+    replies["GET /api/v1/owner/studio/videos"] = { items: [], total: 0, page: 1 };
+    replies["GET /api/v1/owner/studio/costs"] = costs(0.5, null);
+    window.location.hash = "#/studio";
+    render(<App />);
+    expect(await screen.findByText(/tanpa batas harian/)).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+    cleanup();
+    window.location.hash = `#/studio/${VIDEO}`;
+    render(<App />);
+    expect(await screen.findByText("$0.42")).toBeTruthy();
   });
 });

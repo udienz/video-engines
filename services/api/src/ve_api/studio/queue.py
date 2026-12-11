@@ -16,7 +16,7 @@ from uuid import UUID
 
 from sqlalchemy import Connection, text
 
-from ve_api.studio import schedule
+from ve_api.studio import costs, schedule
 from ve_orchestrator.errors import ConflictError, NotFoundError
 from ve_persistence import audit
 
@@ -126,14 +126,26 @@ def expire_leases(conn: Connection, now: datetime) -> int:
 def claim(conn: Connection, runner: str, kinds: list[str], now: datetime) -> Claim | None:
     expire_leases(conn, now)
     schedule.fire_due(conn, now)
+    held = costs.blocked(conn, now)
+    if held["all"]:
+        kinds = [k for k in kinds if k not in costs.AI_KINDS]
     task = conn.execute(
         text(
-            "SELECT task_id, kind, video_id, input FROM studio_task "
-            "WHERE status = 'queued' AND kind = ANY(:kinds) "
-            "AND (not_before IS NULL OR not_before <= :now) "
-            "ORDER BY priority, created_at FOR UPDATE SKIP LOCKED LIMIT 1"
+            "SELECT t.task_id, t.kind, t.video_id, t.input FROM studio_task t "
+            "LEFT JOIN studio_video v USING (video_id) "
+            "WHERE t.status = 'queued' AND t.kind = ANY(:kinds) "
+            "AND (t.not_before IS NULL OR t.not_before <= :now) "
+            "AND NOT (t.kind = ANY(:ai) AND (v.preset_key = ANY(:presets) "
+            "OR t.video_id = ANY(:videos))) "
+            "ORDER BY t.priority, t.created_at FOR UPDATE OF t SKIP LOCKED LIMIT 1"
         ),
-        {"kinds": kinds, "now": now},
+        {
+            "kinds": kinds,
+            "now": now,
+            "ai": list(costs.AI_KINDS),
+            "presets": held["presets"],
+            "videos": held["videos"],
+        },
     ).one_or_none()
     if task is None:
         return None
@@ -222,6 +234,7 @@ def complete(conn: Connection, attempt: Attempt, *, usage: dict[str, Any], now: 
         ),
         {"a": attempt.attempt_id, "u": json.dumps(usage)},
     )
+    costs.record(conn, attempt.attempt_id, attempt.task_id, usage, now)
     conn.execute(
         text(
             "UPDATE studio_task SET status = 'succeeded', updated_at = :now "

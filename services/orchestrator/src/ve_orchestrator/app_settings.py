@@ -149,6 +149,30 @@ def _definitions() -> dict[str, Definition]:
     ]
     found += [
         Definition(
+            "studio.cost.daily_usd",
+            "Most Studio may spend on AI tasks in one day (UTC), in US dollars; empty: no limit",
+            _positive,
+            "a number of dollars, more than 0",
+            "Studio",
+            "number",
+        ),
+        Definition(
+            "studio.cost.preset_daily_usd",
+            "Most one Studio preset may spend on AI tasks in one day (UTC); empty: no limit",
+            _positive,
+            "a number of dollars, more than 0",
+            "Studio",
+            "number",
+        ),
+        Definition(
+            "studio.cost.video_usd",
+            "Most one Video may cost in all its AI tasks; empty: no limit",
+            _positive,
+            "a number of dollars, more than 0",
+            "Studio",
+            "number",
+        ),
+        Definition(
             "publish.youtube.privacy",
             "Who can see a video right after it is uploaded to YouTube",
             _privacy,

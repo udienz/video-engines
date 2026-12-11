@@ -9,6 +9,7 @@ import { useHashQuery, useResource } from "../hooks";
 import { EDITORIAL_STATUSES, editorialLabel, editorialTone } from "../labels";
 import { Loaded } from "../parts";
 import { MODE_KEYS, gateLabel, kindLabel, modeLabel } from "../studioLabels";
+import { StudioCosts } from "./StudioCosts";
 
 const PAGE_SIZE = 25;
 const COLUMNS = ["Video", "Preset", "Bahasa", "Mode", "Status", "Sedang berjalan", "Diperbarui"];
@@ -153,6 +154,7 @@ export function StudioList() {
           )
         }
       </Loaded>
+      <StudioCosts />
     </div>
   );
 }

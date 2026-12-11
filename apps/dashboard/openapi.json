@@ -628,6 +628,119 @@
         "title": "ConnectReply",
         "type": "object"
       },
+      "CostDay": {
+        "properties": {
+          "day": {
+            "title": "Day",
+            "type": "string"
+          },
+          "usd": {
+            "title": "Usd",
+            "type": "number"
+          }
+        },
+        "required": [
+          "day",
+          "usd"
+        ],
+        "title": "CostDay",
+        "type": "object"
+      },
+      "CostLimits": {
+        "properties": {
+          "daily_usd": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Daily Usd"
+          },
+          "preset_daily_usd": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preset Daily Usd"
+          },
+          "video_usd": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Video Usd"
+          }
+        },
+        "required": [
+          "daily_usd",
+          "preset_daily_usd",
+          "video_usd"
+        ],
+        "title": "CostLimits",
+        "type": "object"
+      },
+      "CostPreset": {
+        "properties": {
+          "preset_key": {
+            "title": "Preset Key",
+            "type": "string"
+          },
+          "usd": {
+            "title": "Usd",
+            "type": "number"
+          }
+        },
+        "required": [
+          "preset_key",
+          "usd"
+        ],
+        "title": "CostPreset",
+        "type": "object"
+      },
+      "CostSummary": {
+        "properties": {
+          "days": {
+            "items": {
+              "$ref": "#/components/schemas/CostDay"
+            },
+            "title": "Days",
+            "type": "array"
+          },
+          "limits": {
+            "$ref": "#/components/schemas/CostLimits"
+          },
+          "presets": {
+            "items": {
+              "$ref": "#/components/schemas/CostPreset"
+            },
+            "title": "Presets",
+            "type": "array"
+          },
+          "today_usd": {
+            "title": "Today Usd",
+            "type": "number"
+          }
+        },
+        "required": [
+          "today_usd",
+          "days",
+          "presets",
+          "limits"
+        ],
+        "title": "CostSummary",
+        "type": "object"
+      },
       "CredentialIn": {
         "properties": {
           "value": {
@@ -4003,6 +4116,10 @@
             "title": "Assets",
             "type": "array"
           },
+          "cost_usd": {
+            "title": "Cost Usd",
+            "type": "number"
+          },
           "documents": {
             "items": {
               "$ref": "#/components/schemas/DocumentRow"
@@ -4103,7 +4220,8 @@
           "tasks",
           "documents",
           "assets",
-          "production"
+          "production",
+          "cost_usd"
         ],
         "title": "StudioVideoDetail",
         "type": "object"
@@ -9455,6 +9573,88 @@
         "summary": "Lock",
         "tags": [
           "owner-studio-scenes"
+        ]
+      }
+    },
+    "/v1/owner/studio/costs": {
+      "get": {
+        "description": "What AI tasks cost today and in the last seven days, with the limits that stop them.",
+        "operationId": "cost_summary_v1_owner_studio_costs_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Origin"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Csrf-Token"
+            }
+          },
+          {
+            "in": "header",
+            "name": "cf-access-jwt-assertion",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cf-Access-Jwt-Assertion"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CostSummary"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Cost Summary",
+        "tags": [
+          "owner-studio"
         ]
       }
     },

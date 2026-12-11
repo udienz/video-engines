@@ -17,7 +17,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import Connection, text
 
 from ve_api.owner_auth import CurrentOwner
-from ve_api.studio import handoff, inventory, workflow
+from ve_api.studio import costs, handoff, inventory, workflow
 from ve_orchestrator.errors import ConflictError, NotFoundError, UnprocessableError
 from ve_orchestrator.execution.transitions import utcnow
 from ve_persistence import audit
@@ -146,6 +146,36 @@ def _set_status(conn: Connection, video_id: str, status: str, now: datetime) -> 
         {"s": status, "n": now, "v": video_id},
     )
     inventory.report_status(conn, video_id, status, now)
+
+
+class CostDay(BaseModel):
+    day: str
+    usd: float
+
+
+class CostPreset(BaseModel):
+    preset_key: str
+    usd: float
+
+
+class CostLimits(BaseModel):
+    daily_usd: float | None
+    preset_daily_usd: float | None
+    video_usd: float | None
+
+
+class CostSummary(BaseModel):
+    today_usd: float
+    days: list[CostDay]
+    presets: list[CostPreset]
+    limits: CostLimits
+
+
+@router.get("/costs")
+def cost_summary(request: Request, who: CurrentOwner) -> CostSummary:
+    """What AI tasks cost today and in the last seven days, with the limits that stop them."""
+    with request.app.state.engine.connect() as conn:
+        return CostSummary(**costs.summary(conn, utcnow()))
 
 
 @router.get("/videos")

@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { api, unwrap, type Schemas } from "../../api/client";
-import { recent, when } from "../format";
+import { dollars, recent, when } from "../format";
 import { useResource } from "../hooks";
 import { editorialLabel, editorialTone } from "../labels";
 import { Code, Failure, Loaded, Table } from "../parts";
@@ -134,6 +134,8 @@ function Summary({ video }: { video: Detail }) {
         <dd>{video.video_revision}</dd>
         <dt>Topik</dt>
         <dd translate="no">{video.topic_id}</dd>
+        <dt>Biaya AI</dt>
+        <dd>{dollars(video.cost_usd)}</dd>
       </dl>
       <h3>Gerbang</h3>
       <Table

@@ -743,6 +743,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/owner/studio/costs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Cost Summary
+         * @description What AI tasks cost today and in the last seven days, with the limits that stop them.
+         */
+        get: operations["cost_summary_v1_owner_studio_costs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/owner/studio/presets": {
         parameters: {
             query?: never;
@@ -1651,6 +1671,39 @@ export interface components {
         ConnectReply: {
             /** Authorization Url */
             authorization_url: string;
+        };
+        /** CostDay */
+        CostDay: {
+            /** Day */
+            day: string;
+            /** Usd */
+            usd: number;
+        };
+        /** CostLimits */
+        CostLimits: {
+            /** Daily Usd */
+            daily_usd: number | null;
+            /** Preset Daily Usd */
+            preset_daily_usd: number | null;
+            /** Video Usd */
+            video_usd: number | null;
+        };
+        /** CostPreset */
+        CostPreset: {
+            /** Preset Key */
+            preset_key: string;
+            /** Usd */
+            usd: number;
+        };
+        /** CostSummary */
+        CostSummary: {
+            /** Days */
+            days: components["schemas"]["CostDay"][];
+            limits: components["schemas"]["CostLimits"];
+            /** Presets */
+            presets: components["schemas"]["CostPreset"][];
+            /** Today Usd */
+            today_usd: number;
         };
         /** CredentialIn */
         CredentialIn: {
@@ -2760,6 +2813,8 @@ export interface components {
         StudioVideoDetail: {
             /** Assets */
             assets: components["schemas"]["AssetRow"][];
+            /** Cost Usd */
+            cost_usd: number;
             /** Documents */
             documents: components["schemas"]["DocumentRow"][];
             /** Editorial Status */
@@ -4786,6 +4841,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SceneResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cost_summary_v1_owner_studio_costs_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CostSummary"];
                 };
             };
             /** @description Validation Error */
