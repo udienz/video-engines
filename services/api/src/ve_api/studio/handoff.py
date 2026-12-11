@@ -42,11 +42,19 @@ def _artifact_refs(conn: Any, video_id: str) -> dict[str, str]:
     return {r.path: f"artifact:{r.id}@sha256:{r.sha256}" for r in rows}
 
 
+class UnexpectedAssetsError(Exception):
+    """The reported package does not list exactly the render bundle and the narration script."""
+
+
 def build_body(engine: Engine, plan: workflow.SendPlan, now: datetime) -> tuple[bytes, str] | None:
     """The intake request, or None when the Video's identity is gone. Also the package revision."""
     with engine.connect() as conn:
         video = conn.execute(
-            text("SELECT video_revision, next_package_seq FROM studio_video WHERE video_id = :v"),
+            text(
+                "SELECT v.video_revision, v.next_package_seq, v.language, v.format, v.edition, "
+                "f.family_id, f.family_slug, f.topic_id FROM studio_video v "
+                "JOIN studio_family f USING (family_id) WHERE v.video_id = :v"
+            ),
             {"v": plan.video_id},
         ).one_or_none()
         refs = _artifact_refs(conn, plan.video_id)
@@ -54,12 +62,29 @@ def build_body(engine: Engine, plan: workflow.SendPlan, now: datetime) -> tuple[
         return None
     revision = f"{video.video_revision}.{video.next_package_seq}"
     package = json.loads(json.dumps(plan.package))
-    package["revision"] = package["package_revision"] = revision
-    package["video_revision"] = video.video_revision
-    for asset in package.get("assets", []):
-        path = ASSET_PATHS.get(asset.get("asset_id"))
-        if path is not None:
-            asset["artifact_ref"] = refs.get(f"videos/{plan.video_id}/{path}")
+    # Who the package is about comes from Studio's own records, not from the runner's report.
+    package.update(
+        id=plan.video_id,
+        revision=revision,
+        package_revision=revision,
+        video_revision=video.video_revision,
+        family_id=video.family_id,
+        family_slug=video.family_slug,
+        topic_id=video.topic_id,
+        language=video.language,
+        format=video.format,
+        edition=video.edition,
+        status="APPROVED_FOR_HANDOFF",
+    )
+    # Only the two assets Studio stored are sent, each by the reference Studio registered.
+    assets = package.get("assets", [])
+    if {a.get("asset_id") for a in assets} != set(ASSET_PATHS) or len(assets) != len(ASSET_PATHS):
+        raise UnexpectedAssetsError
+    for asset in assets:
+        ref = refs.get(f"videos/{plan.video_id}/{ASSET_PATHS[asset['asset_id']]}")
+        if ref is None:
+            raise UnexpectedAssetsError
+        asset["artifact_ref"] = ref
     decision_id = f"DEC-{plan.video_id}-{revision}"
     package["decision"] = {
         "outcome": "AUTO_ACCEPT",
@@ -85,7 +110,15 @@ def send(
 ) -> str:
     """Submit the package and record the outcome. Returns the Video's new status."""
     now = utcnow()
-    built = build_body(engine, plan, now)
+    try:
+        built = build_body(engine, plan, now)
+    except UnexpectedAssetsError:
+        with engine.connect() as conn:
+            revision_number = conn.execute(
+                text("SELECT video_revision FROM studio_video WHERE video_id = :v"),
+                {"v": plan.video_id},
+            ).scalar_one()
+        return _hold(engine, plan, revision_number, "studio.package_assets_invalid", {})
     if built is None:
         return "missing"
     body, revision = built

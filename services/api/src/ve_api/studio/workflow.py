@@ -107,6 +107,20 @@ def after_develop(conn: Connection, attempt: Attempt, now: datetime) -> str:
     ).startswith("fam_"):
         raise _invalid("VIDEO.md and FAMILY.md name different families", "studio.identity_invalid")
     _check_documents(found)
+    known = conn.execute(
+        text(
+            "SELECT (SELECT count(*) FROM video WHERE video_id = :v) "
+            "+ (SELECT count(*) FROM video_alias WHERE alias_id = :v) "
+            "+ (SELECT count(*) FROM intake_record WHERE package_id = :v) "
+            "+ (SELECT count(*) FROM inventory_item WHERE package_id = :v)"
+        ),
+        {"v": video_id},
+    ).scalar_one()
+    if known:
+        raise ConflictError(
+            f"{video_id} is already known to intake or the inventory",
+            code="studio.identity_conflict",
+        )
     request = conn.execute(
         text(
             "SELECT r.request_id, r.preset_key, r.mode, p.brand_id FROM studio_task t "

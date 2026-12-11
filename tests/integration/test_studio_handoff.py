@@ -242,3 +242,50 @@ def test_a_failed_gate_holds_the_video_and_sends_nothing(flow: Flow) -> None:
     assert done.status_code == 200 and "video_status" not in done.json()
     assert flow.one("SELECT editorial_status FROM studio_video") == "on_hold"
     assert flow.one("SELECT count(*) FROM intake_record") == 0
+
+
+def test_a_video_id_already_known_to_intake_is_refused(flow: Flow) -> None:
+    with flow.engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO inventory_item (package_id, package_revision, artifact_type, "
+                "created_by_producer) VALUES (:v, '1.0', 'handoff', 'video_editorial')"
+            ),
+            {"v": VIDEO},
+        )
+    flow.request()
+    done = flow.complete(flow.claim("develop"), develop_files())
+    assert done.status_code == 409 and done.json()["error"]["code"] == "studio.identity_conflict"
+    assert flow.one("SELECT count(*) FROM studio_video") == 0
+
+
+def test_the_package_sent_is_built_from_studio_records_not_the_runner_report(flow: Flow) -> None:
+    finish_develop(flow)
+    claim = flow.claim("package")
+    bundle, script = b"zip-bytes", b'{"scenes": []}'
+    flow.upload(claim, f"videos/{VIDEO}/package/render-bundle.zip", bundle)
+    flow.upload(claim, f"videos/{VIDEO}/package/narration-script.json", script)
+    files = [
+        {
+            "path": f"videos/{VIDEO}/package/render-bundle.zip",
+            "sha256": _sha(bundle),
+            "media_type": "application/zip",
+        },
+        {
+            "path": f"videos/{VIDEO}/package/narration-script.json",
+            "sha256": _sha(script),
+            "media_type": "application/json",
+        },
+    ]
+    reports = package_reports()
+    reports["package"]["assets"].append(
+        {
+            "asset_id": "AST-EXTRA",
+            "required": False,
+            "artifact_ref": "artifact:x@sha256:" + "0" * 64,
+        }
+    )
+    reports["package"]["topic_id"] = "TOP-OTHER-999"
+    done = flow.complete(claim, files, reports=reports)
+    assert done.json()["video_status"] == "on_hold"
+    assert flow.one("SELECT count(*) FROM intake_record") == 0

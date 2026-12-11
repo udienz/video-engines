@@ -32,6 +32,15 @@ def report_status(
     ).one_or_none()
     if credential is None or video is None:
         return
+    other = conn.execute(
+        text(
+            "SELECT 1 FROM inventory_item WHERE package_id = :v "
+            "AND created_by_producer <> 'studio' LIMIT 1"
+        ),
+        {"v": video_id},
+    ).first()
+    if other is not None:  # an item another producer started stays theirs
+        return
     request = RegisterRequest(
         schema_version=2,
         package_id=video_id,
