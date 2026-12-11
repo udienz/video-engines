@@ -105,6 +105,18 @@ Create or change a schedule with `python -m ve_api.studio.schedule set --key K -
 
 `python -m ve_api.studio.legacy adopt --repo <checkout> --sha <commit> --video <id>` imports that Video once more (no Git edit is lost) and hands it to Studio: `owner = studio`, mode `assisted`, status `in_review` with the script gate pending. From there the owner can ask for changes (a revise task) and approve. The id is then added to video-editorial's `config/studio-owned.txt`; `scripts/check_studio_owned.py` refuses a change there to anything under `videos/<id>/` (the list is read from the base branch and from the change, so a change cannot unlock what it edits). The adoption is a command run next to the checkout, not an endpoint, because the checkout is not in the API container.
 
+## Built in S8: scene-level pictures
+
+`studio_scene` keeps one row per scene of a Family (brief, strategy, position). `sync_scenes` fills it from `scenes.json` and `ASSET-MANIFEST.md` after every develop, revise, and import: the brief is the scene's `visual_brief`, or the role text of its first manifest row; the strategy is the first shot kind of `video.visual_plan`. A changed brief marks a locked picture `stale_upstream`; the picture stays and the owner decides.
+
+A `studio_asset` row with `candidate_of` set is an option for the picture in use, not part of the Video. Materialize and the package skip options. Two things add options: a `scene_visual` task (the owner's "regenerate", with optional notes) and an upload. A `scene_visual` task may write only plain PNG, JPEG, or WebP files directly under `videos/<id>/assets/candidates/<scene>/`; anything else fails the task (`studio.scope_not_allowed`).
+
+The owner's screen is the Scene tab (`GET /v1/owner/studio/videos/{id}/scenes`). Choosing an option (`POST .../scenes/{scene}/choose`) writes the picture under a new name (`<stem>-<sha8><ext from the media type>`), supersedes the old one, replaces that asset's row in `ASSET-MANIFEST.md` as a new document version, and queues a package task when the Video was already `approved` or `approved_for_handoff`. The narration is reused (`tts.reused`). A locked picture is never replaced (409 `studio.asset_locked`); only Studio-owned Videos change (409 `studio.git_owned`).
+
+Uploads (`POST .../scenes/{scene}/upload`, raw body, 15 MB) are checked by magic bytes, sized from the header before decoding (at most 40 million pixels, 64 to 8192 on a side), and re-encoded to PNG without metadata with Pillow. SVG and video are refused. We used Pillow because the API image has no ffmpeg; the plan said ffmpeg. `GET /v1/owner/studio/assets/{id}/content` serves a picture with `nosniff` and `Content-Security-Policy: sandbox; default-src 'none'`.
+
+Known gap: the model and prompt of an AI image made by `generate_image.py` are not kept. The option records the task id, the brief, and the notes.
+
 ## Not built yet
 
-The later shots (scene visuals, audio, usage limits). The tables for them exist since migration `0013` ([Data Model](data-model.md#studio)).
+The later shots (audio, usage limits). The tables for them exist since migration `0013` ([Data Model](data-model.md#studio)).
