@@ -4,8 +4,9 @@ UV ?= uv
 PNPM ?= corepack pnpm
 PNPM_STORE_DIR ?= .pnpm-store
 SMOKE_TIMEOUT ?= 90
-# pytest-xdist workers for the test targets (CI sets 4 for its 4 vCPUs); PYTEST_WORKERS=0 runs serially.
-PYTEST_WORKERS ?= 3
+# pytest-xdist workers for the test targets: one fewer than the cores here, 4 in CI (its 4 vCPUs);
+# PYTEST_WORKERS=0 runs serially.
+PYTEST_WORKERS ?= $(shell n=$$(nproc 2>/dev/null || echo 2); echo $$((n > 1 ? n - 1 : 0)))
 PYTEST_PARALLEL = -n $(PYTEST_WORKERS) --dist loadfile
 # Where `make restic-password` writes the file the backup scripts read (RESTIC_PASSWORD_FILE).
 RESTIC_PASSWORD_DIR ?= $(VE_DEV_SECRETS_DIR)

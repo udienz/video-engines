@@ -117,7 +117,8 @@ def migrated_template(dropper: Dropper) -> Iterator[str]:
     far cheaper and gives the same schema.
     """
     database_url = require_env("VE_TEST_DATABASE_URL")
-    name = f"ve_tmpl_{uuid.uuid4().hex[:12]}"
+    worker = os.environ.get("PYTEST_XDIST_WORKER", "main")
+    name = f"ve_tmpl_{worker}_{uuid.uuid4().hex[:12]}"
     with psycopg.connect(database_url, autocommit=True) as admin:
         admin.execute(f'CREATE DATABASE "{name}"')
     try:
