@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from dataclasses import dataclass
 from uuid import UUID
 
@@ -32,6 +33,15 @@ def _generated(path: str, kind: str, body: bytes) -> MaterialFile:
     return MaterialFile(path, hashlib.sha256(body).hexdigest(), len(body), kind, body=body)
 
 
+# `/skill-name` in the request text asks the session to use that skill (e.g. /cartoon-3d-short).
+_SKILL_MENTION = re.compile(r"(?<![\w/.:-])/([a-z][a-z0-9-]{1,62})(?![\w/.-])")
+
+
+def mentioned_skills(input_text: str | None) -> list[str]:
+    """Skill names mentioned as `/name` in the request text, in order, without repeats."""
+    return list(dict.fromkeys(_SKILL_MENTION.findall(input_text or "")))
+
+
 def build_manifest(conn: Connection, task_id: UUID) -> list[MaterialFile]:
     task = conn.execute(
         text(
@@ -53,6 +63,7 @@ def build_manifest(conn: Connection, task_id: UUID) -> list[MaterialFile]:
         "mode": task.mode,
         "language": task.language,
         "overrides": task.overrides,
+        "requested_skills": mentioned_skills(task.input_text),
     }
     files.append(_generated(TASK_PATH, "task", json.dumps(info, sort_keys=True, indent=2).encode()))
     if task.video_id is None:

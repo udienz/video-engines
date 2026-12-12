@@ -90,8 +90,18 @@ def create_service_app(
             {"loc": list(err.get("loc", ())), "type": err.get("type"), "message": err.get("msg")}
             for err in exc.errors()
         ]
+
+        # Name the first problems in the message itself: clients show only the message.
+        def _where(problem: dict[str, Any]) -> str:
+            return ".".join(str(part) for part in problem["loc"] if part != "body") or "request"
+
+        shown = "; ".join(f"{_where(p)}: {p['message']}" for p in problems[:3])
+        more = f" (+{len(problems) - 3} more)" if len(problems) > 3 else ""
         return error_response(
-            422, "request.invalid", "Request validation failed", {"problems": problems}
+            422,
+            "request.invalid",
+            f"Request validation failed: {shown}{more}" if shown else "Request validation failed",
+            {"problems": problems},
         )
 
     @app.exception_handler(StarletteHTTPException)

@@ -192,7 +192,13 @@ def send(
         return _hold(engine, plan, revision_number, "studio.credential_missing", {})
     # The owner's voice profile (managed settings studio.tts.*) as a copy of the render workflow.
     base_key = render_key or workflow_key
-    voiced = production.render_workflow(engine, base_key, getattr(defaults, "owner_subject", None))
+    with engine.connect() as conn:
+        override = conn.execute(
+            text("SELECT tts_override FROM studio_video WHERE video_id = :v"), {"v": plan.video_id}
+        ).scalar_one()
+    voiced = production.render_workflow(
+        engine, base_key, getattr(defaults, "owner_subject", None), override
+    )
     if voiced != base_key:
         render_key = voiced
     outcome = intake.submit(

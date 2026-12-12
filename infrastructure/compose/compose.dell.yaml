@@ -1,0 +1,20 @@
+# Dell 5070 overlay for the control plane that moved here from the development VM (2026-12-09).
+# Tracked in Git since the 2026-12-12 consolidation; apply with scripts/dell-stack.sh. Use with: compose.dev.yaml, compose.oidc.yaml, compose.production.yaml,
+# compose.s3.yaml, compose.dell.yaml. Artifacts stay in RustFS (compose.s3.yaml); the filesystem
+# volumes that compose.production.yaml defines are unused with the S3 backend.
+# Ports are different from the review stack (project video-engines-dev) that also runs on this host.
+# The API, ingress, and Gateway are also published on the WireGuard address so the VM's nginx can
+# forward to them and so the worker containers can reach the Gateway.
+services:
+  api:
+    ports:
+      - "10.77.0.2:18000:8000"
+  worker-gateway:
+    ports:
+      - "10.77.0.2:18100:8100"
+  ingress:
+    ports:
+      - "10.77.0.2:18080:8080"
+  orchestrator:
+    environment:
+      VE_EXEC_PULL_NODES: "[\"dell-node\"]"
