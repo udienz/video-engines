@@ -161,6 +161,25 @@ Both are owner decisions we then built (ST4 and ST14 in `KEPUTUSAN.md`, 2026-12-
 
 **ST14, background music.** One track per Video, no sound effects, no music library on the platform. The Suara tab uploads the track with its license (`PUT /v1/owner/studio/videos/{id}/music`, raw bytes, license and levels in the query; `GET` and `DELETE` too). The audio is the Studio asset `videos/<id>/assets/music/<name>` and `music.json` is a versioned document that names it by SHA-256; replacing or removing the track supersedes the old asset and repackages an approved Video. `studio_package.py` builds a render bundle of version 4 from them, and the render worker mixes the track under the narration after the render ([render bundle, version 4](render-bundle.md)). Removing the music writes `{}`, which the producer reads as "none".
 
+## Telegram messages about Studio Videos
+
+The `notification` table and the senders of [HOLD notifications](../decisions/mvp-hold-notifications.md) also carry these kinds (Indonesian text, ids and reason codes only, never content; the link is `<VE_NOTIFY_DASHBOARD_BASE_URL>/#/studio/<video_id>`). Each row is written in the transaction of the event and has a `dedupe_key`, so a scheduler cycle or a replay never repeats a message.
+
+| Kind | Written when | `dedupe_key` |
+|------|--------------|--------------|
+| `studio.video_accepted` | `handoff.send` moves the Video to `approved_for_handoff` (intake accepted the package; a replay writes nothing) | `studio-accepted:<video>:<package revision>` |
+| `studio.video_failed`, source `task` | `queue._settle` puts a Studio task on `hold`: a fatal failure, or the last attempt failed or its lease expired. Only the reason code is sent, never the runner's detail | `studio-failed:task:<task>:<attempts>` |
+| `studio.video_failed`, source `gate` | `workflow.hold`: the pre-handoff gate or the send to intake put the Video on hold | `studio-failed:gate:<video>:<revision>:<time>` |
+| `studio.video_failed`, source `render` | A task of the render workflow of a Studio Video goes to HOLD. It replaces the plain `task.hold` message for that task (one message per event, now with the Video and its page); the 24-hour reminder stays `task.hold_reminder` and gains a `Video:` line. Task state `FAILED` has no transition into it, so HOLD is the only way a render fails | `hold:<task>:<time>` |
+| `studio.video_published` | The upload of a Studio Video becomes `PUBLISHED`, by the publisher pass or by the owner resolving an uncertain upload. Other Videos send nothing | `studio-published:<publication>` |
+| `studio.schedule_ran` | `schedule.fire_due` queues a `discover` task. It is sent at fire time (the topic is not known yet); one per occurrence | `schedule-ran:<schedule>:<slot>` |
+| `studio.schedule_missed` | The orchestrator pass finds an active schedule whose `next_fire_at` is more than `VE_NOTIFY_SCHEDULE_MISSED_MINUTES` (default 30) in the past. A schedule fires only inside a runner claim, so this means no runner claimed. One per occurrence | `schedule-missed:<schedule>:<slot>` |
+| `notify.test` | The owner pressed "Kirim pesan uji" | one random key per press |
+
+`POST /v1/owner/notifications/test` (owner session and CSRF) builds the senders from the saved settings, writes a `notify.test` row, and delivers that row at once, so the owner sees the outcome (`sent`, `failed` with the error code, or `no_channel`, which writes no row). A failed test is not retried by the orchestrator. The audit event `notification.test` records the outcome and the channel names only, never the token or the chat id.
+
+Defaults we chose, not confirmed yet: one message per event for failures, publications, and schedules. A daily summary that replaces the per-event schedule messages is not built.
+
 ## Not built yet
 
 Sound effects, music that changes per scene, a loudness check of the final mix, and everything that needs the host or production: the old timer and sender switch-off, the 30-day window, and the shadow period of S6. Nothing in S9 to S12 or ST4 and ST14 has been heard on the target host.

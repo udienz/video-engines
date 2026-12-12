@@ -669,6 +669,7 @@ def _upload(
                 remote_id=remote.id,
             )
             video_finality.on_published(conn, row.publication_id, SYSTEM)
+            notifications.enqueue_studio_published(conn, row.publication_id, now=now)
         elif failure is not None and failure.retry and attempts < MAX_ATTEMPTS:
             wait = _backoff(attempts)
             conn.execute(
@@ -1068,6 +1069,7 @@ def resolve(
         reason=reason,
     )
     video_finality.on_published(conn, publication_id, actor)
+    notifications.enqueue_studio_published(conn, publication_id, now=now)
 
 
 def retry_thumbnail(

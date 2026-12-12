@@ -163,7 +163,7 @@ Intake memulai workflow yang disebut `VE_INTAKE_WORKFLOW_KEY` di `.env`. Selama 
 
 Layanan Orchestrator menjalankan penjadwal di dalam prosesnya: tiap `VE_EXEC_TICK_INTERVAL_SECONDS` (bawaan 5 detik) ia merekonsiliasi, mendispatch, menerbitkan pesan outbox ke Redis (Dramatiq), dan mengirim notifikasi. Matikan dengan `VE_SCHEDULER_ENABLED=false`. Semua angka eksekusi adalah konfigurasi `VE_EXEC_*` dan daftar lengkapnya ada di [Task Execution](architecture/task-execution.md#configuration).
 
-Notifikasi HOLD terkirim hanya jika salah satu saluran diisi di `.env`: `VE_NOTIFY_WEBHOOK_URL`, atau `VE_NOTIFY_TELEGRAM_BOT_TOKEN` bersama `VE_NOTIFY_TELEGRAM_CHAT_ID`. Tanpa itu, notifikasi tetap tersimpan di tabel `notification` dan tidak ada yang rusak. `VE_NOTIFY_DASHBOARD_BASE_URL` menambahkan tautan ke pesan.
+Notifikasi HOLD terkirim hanya jika salah satu saluran diisi di `.env`: `VE_NOTIFY_WEBHOOK_URL`, atau `VE_NOTIFY_TELEGRAM_BOT_TOKEN` bersama `VE_NOTIFY_TELEGRAM_CHAT_ID`. Tanpa itu, notifikasi tetap tersimpan di tabel `notification` dan tidak ada yang rusak. `VE_NOTIFY_DASHBOARD_BASE_URL` menambahkan tautan ke pesan. Selain HOLD, saluran yang sama membawa pesan Studio (video diterima, gagal, terbit, jadwal berjalan, jadwal terlewat); `VE_NOTIFY_SCHEDULE_MISSED_MINUTES` (bawaan 30) menentukan keterlambatan jadwal sebelum dianggap terlewat. Tombol "Kirim pesan uji" di Pengaturan, tab Notifikasi, mengirim satu pesan lewat setelan yang sudah tersimpan.
 
 Metrik Prometheus ada di `/metrics` tiap layanan. Jangan diteruskan lewat ingress publik.
 

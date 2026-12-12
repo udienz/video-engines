@@ -15,9 +15,11 @@ from fastapi import APIRouter, Request
 from pydantic import BaseModel, Field, SecretStr, StringConstraints, field_validator
 
 from ve_api.owner_auth import CurrentOwner
-from ve_orchestrator import app_settings, credentials, destinations
+from ve_orchestrator import app_settings, credentials, destinations, notifications
 from ve_orchestrator.app_settings import DEFINITIONS
 from ve_orchestrator.errors import NotFoundError
+from ve_orchestrator.execution.transitions import utcnow
+from ve_persistence import audit
 from ve_persistence.schema import PUBLISHING_PLATFORMS
 
 router = APIRouter(prefix="/v1/owner", tags=["owner-configuration"])
@@ -304,3 +306,43 @@ def set_managed_setting(
     value = body.value.strip() if body.value is not None else None
     with request.app.state.engine.begin() as conn:
         app_settings.put(conn, key, value or None, actor=who.actor)
+
+
+class NotificationTestResult(BaseModel):
+    outcome: Literal["sent", "failed", "no_channel"]
+    # The senders that were tried ("telegram", "webhook"); empty when nothing is configured.
+    channels: list[str]
+    notification_id: int | None
+    error_code: str | None
+
+
+@router.post("/notifications/test")
+def send_test_notification(request: Request, who: CurrentOwner) -> NotificationTestResult:
+    """Send one test message through the same senders as every other notification."""
+    now = utcnow()
+    with request.app.state.engine.begin() as conn:
+        settings = notifications.resolved_settings(
+            conn, request.app.state.notify_environment, request.app.state.vault
+        )
+        with request.app.state.http_factory() as http:
+            senders = notifications.senders_from_settings(settings, http)
+            channels = [sender.name for sender in senders]
+            notification_id: int | None = None
+            error: str | None = None
+            if senders:  # with no channel there is nothing to test, and no row to leave pending
+                notification_id = notifications.enqueue_test(conn, now=now)
+                error = notifications.send_now(conn, notification_id, senders, settings, now=now)
+        outcome: Literal["sent", "failed", "no_channel"] = (
+            "no_channel" if not senders else "failed" if error else "sent"
+        )
+        audit.record(
+            conn,
+            actor=who.actor,
+            action="notification.test",
+            entity_type="notification",
+            entity_id=str(notification_id) if notification_id else "none",
+            after={"outcome": outcome, "channels": channels, "error_code": error},
+        )
+    return NotificationTestResult(
+        outcome=outcome, channels=channels, notification_id=notification_id, error_code=error
+    )

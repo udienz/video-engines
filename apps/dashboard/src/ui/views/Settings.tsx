@@ -8,6 +8,7 @@ import { Icon } from "../icons";
 import { Failure, Loaded } from "../parts";
 import { applyTheme, THEMES, useTheme, type Theme } from "../theme";
 import { CredentialCard, Destinations, SETTINGS_FORM, SettingField } from "./Configuration";
+import { NotificationTest } from "./NotificationTest";
 import { SectionCard } from "./SectionCard";
 
 const TABS = [
@@ -283,6 +284,7 @@ export function Settings() {
         </>
       )}
       {tab === "notifikasi" && cards}
+      {tab === "notifikasi" && <NotificationTest />}
       {tab === "lanjutan" && <Appearance />}
       {groups.map(group)}
       {tab === "cadangan" && (

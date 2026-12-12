@@ -30,5 +30,6 @@ We chose **a notification table with pluggable senders, Telegram first**.
 
 - 2026-12-01: the Telegram bot exists. Notifications still stay pending until its token and the chat ID are entered: the token as the secret file `ve_notify_telegram_bot_token` (`make secrets SECRETS_ARGS=--external` prompts for it) and the chat ID as `VE_NOTIFY_TELEGRAM_CHAT_ID`. The Compose topology does not mount that secret into the Orchestrator yet, so the first delivery also needs that wiring.
 - Telegram sees the message text, so the message stays free of content.
+- 2026-12-12: the same table and senders now also carry Studio messages (video accepted, failed, published, schedule ran, schedule missed) and the owner's test message. The policy above holds: a row in the transaction of the event, a `dedupe_key`, ids and reason codes only. Studio messages are in Indonesian. A HOLD in the render workflow of a Studio Video is sent as `studio.video_failed` instead of `task.hold`, so one event is one message. The list and the dedupe keys are in [Studio](../architecture/studio.md#telegram-messages-about-studio-videos).
 - 2026-12-01: the Compose topology now passes the token to the Orchestrator when the secret file exists (the Makefile adds `compose.telegram.yaml`), and `VE_NOTIFY_TELEGRAM_CHAT_ID` from `.env` (issue #83). No message has been delivered on the owner's host yet.
 

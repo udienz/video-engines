@@ -1,11 +1,12 @@
-"""HOLD notifications (decision: docs/decisions/mvp-hold-notifications.md).
+"""HOLD and Studio notifications (decision: docs/decisions/mvp-hold-notifications.md).
 
-A notification row is written in the same transaction as the HOLD transition, so
-it cannot be lost and is auditable. Senders deliver pending rows later. With no
-sender configured the rows simply stay pending.
+A notification row is written in the same transaction as the event, so it cannot be lost and is
+auditable. Senders deliver pending rows later. With no sender configured the rows simply stay
+pending.
 
-The message carries the workflow key, task ID, reason code, and a dashboard
-link. It never carries media names or content.
+A message carries ids, a reason code, and a dashboard link. It never carries media names or
+content. Messages about Studio Videos (accepted, failed, published, schedules) are in Indonesian;
+the older ones are in English.
 """
 
 from __future__ import annotations
@@ -15,6 +16,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any, Protocol
+from uuid import uuid4
+from zoneinfo import ZoneInfo
 
 import httpx
 from pydantic import SecretStr
@@ -36,7 +39,15 @@ KIND_PUBLICATION_FAILED = "publication.failed"
 KIND_THUMBNAIL_FAILED = "publication.thumbnail_failed"
 KIND_FOOTAGE_CREDENTIAL = "footage.credential_missing"
 KIND_STUDIO_COST_LIMIT = "studio.cost_limit"
+KIND_STUDIO_ACCEPTED = "studio.video_accepted"
+KIND_STUDIO_FAILED = "studio.video_failed"
+KIND_STUDIO_PUBLISHED = "studio.video_published"
+KIND_SCHEDULE_RAN = "studio.schedule_ran"
+KIND_SCHEDULE_MISSED = "studio.schedule_missed"
+KIND_TEST = "notify.test"
 SEND_TIMEOUT_SECONDS = 10.0
+SCHEDULE_ZONE = ZoneInfo("Asia/Jakarta")  # the zone of the schedules' cron (ve_api.studio.cron)
+REASON_LIMIT = 80
 
 
 class NotificationSettings(CommonSettings):
@@ -47,8 +58,22 @@ class NotificationSettings(CommonSettings):
     telegram_chat_id: str | None = None
     dashboard_base_url: str | None = None
     max_attempts: int = 10  # default, not confirmed yet
+    schedule_missed_minutes: int = 30  # default, not confirmed yet
     retry_base_seconds: float = 30
     retry_cap_seconds: float = 600
+
+
+def studio_video_of_instance(conn: Connection, instance_id: Any) -> str | None:
+    """The Studio Video a render workflow instance belongs to, or None for any other workflow."""
+    found: str | None = conn.execute(
+        text(
+            "SELECT r.package_id FROM intake_record r "
+            "JOIN studio_video v ON v.video_id = r.package_id "
+            "WHERE r.workflow_instance_id = :i LIMIT 1"
+        ),
+        {"i": instance_id},
+    ).scalar_one_or_none()
+    return found
 
 
 def _context(conn: Connection, task: Any) -> dict[str, Any]:
@@ -60,31 +85,46 @@ def _context(conn: Connection, task: Any) -> dict[str, Any]:
         ),
         {"i": task.workflow_instance_id},
     ).scalar_one()
-    return {
+    context = {
         "workflow_key": key,
         "workflow_instance_id": str(task.workflow_instance_id),
         "task_id": str(task.id),
         "node_id": task.node_id,
         "reason_code": task.state_reason_code,
     }
+    video_id = studio_video_of_instance(conn, task.workflow_instance_id)
+    return {**context, "video_id": video_id} if video_id else context
 
 
-def _insert(
+def _insert_row(
     conn: Connection, kind: str, dedupe_key: str, payload: dict[str, Any], now: datetime
-) -> bool:
-    inserted = conn.execute(
+) -> int | None:
+    inserted: int | None = conn.execute(
         pg_insert(notification)
         .values(kind=kind, dedupe_key=dedupe_key, payload=payload, next_attempt_at=now)
         .on_conflict_do_nothing(index_elements=["dedupe_key"])
         .returning(notification.c.id)
     ).scalar_one_or_none()
-    return inserted is not None
+    return inserted
+
+
+def _insert(
+    conn: Connection, kind: str, dedupe_key: str, payload: dict[str, Any], now: datetime
+) -> bool:
+    return _insert_row(conn, kind, dedupe_key, payload, now) is not None
 
 
 def enqueue_hold(conn: Connection, task: Any, *, now: datetime) -> bool:
-    """One notification per HOLD episode; the task generation and entry time identify it."""
+    """One notification per HOLD episode; the task generation and entry time identify it.
+
+    A HOLD in the render workflow of a Studio Video is the Video failing: it is sent as
+    ``studio.video_failed`` (with the Video and its page) instead of a second, plain message.
+    """
     key = f"hold:{task.id}:{task.state_changed_at.isoformat()}"
-    return _insert(conn, KIND_HOLD, key, _context(conn, task), now)
+    context = _context(conn, task)
+    if "video_id" in context:
+        return _insert(conn, KIND_STUDIO_FAILED, key, {"source": "render", **context}, now)
+    return _insert(conn, KIND_HOLD, key, context, now)
 
 
 def enqueue_reminder(conn: Connection, task: Any, *, now: datetime) -> bool:
@@ -133,7 +173,197 @@ def enqueue_studio_cost_limit(
     )
 
 
+def enqueue_studio_accepted(
+    conn: Connection, video_id: str, package_revision: str, *, now: datetime
+) -> bool:
+    """Studio's package was accepted by intake; one per package revision."""
+    key = f"studio-accepted:{video_id}:{package_revision}"
+    payload = {"video_id": video_id, "package_revision": package_revision}
+    return _insert(conn, KIND_STUDIO_ACCEPTED, key, payload, now)
+
+
+def enqueue_studio_task_failed(
+    conn: Connection,
+    *,
+    task_id: Any,
+    task_kind: str,
+    video_id: str | None,
+    reason_code: str,
+    attempts: int,
+    now: datetime,
+) -> bool:
+    """A Studio task went to HOLD for good; one per HOLD (the attempt count names the episode)."""
+    key = f"studio-failed:task:{task_id}:{attempts}"
+    payload = {
+        "source": "task",
+        "video_id": video_id,
+        "task_id": str(task_id),
+        "task_kind": task_kind,
+        "reason_code": reason_code[:REASON_LIMIT],
+    }
+    return _insert(conn, KIND_STUDIO_FAILED, key, payload, now)
+
+
+def enqueue_studio_gate_held(
+    conn: Connection, video_id: str, revision: int, reason_code: str, *, now: datetime
+) -> bool:
+    """The pre-handoff gate or the send to intake put a Video on hold."""
+    key = f"studio-failed:gate:{video_id}:{revision}:{now.isoformat()}"
+    payload = {"source": "gate", "video_id": video_id, "reason_code": reason_code[:REASON_LIMIT]}
+    return _insert(conn, KIND_STUDIO_FAILED, key, payload, now)
+
+
+def enqueue_studio_published(conn: Connection, publication_id: Any, *, now: datetime) -> bool:
+    """A Studio Video's upload became PUBLISHED; one per publication, nothing for other Videos."""
+    found = conn.execute(
+        text(
+            "SELECT r.package_id AS video_id, p.destination, "
+            "coalesce(r.package ->> 'title', r.package_id) AS title, t.remote_url "
+            "FROM publication p JOIN publication_attempt t ON t.publication_id = p.id "
+            "JOIN approval a ON a.id = p.approval_id "
+            "JOIN intake_record r ON r.workflow_instance_id = a.workflow_instance_id "
+            "JOIN studio_video v ON v.video_id = r.package_id WHERE p.id = :p LIMIT 1"
+        ),
+        {"p": publication_id},
+    ).one_or_none()
+    if found is None:
+        return False
+    payload = {
+        "video_id": found.video_id,
+        "title": found.title,
+        "destination": found.destination,
+        "remote_url": found.remote_url,
+    }
+    return _insert(conn, KIND_STUDIO_PUBLISHED, f"studio-published:{publication_id}", payload, now)
+
+
+def enqueue_schedule_ran(
+    conn: Connection, schedule: dict[str, Any], slot: str, *, now: datetime
+) -> bool:
+    """A schedule fired for ``slot`` (Jakarta time, minute precision); one per slot."""
+    key = f"schedule-ran:{schedule['schedule_key']}:{slot}"
+    return _insert(conn, KIND_SCHEDULE_RAN, key, {**schedule, "slot": slot}, now)
+
+
+def enqueue_missed_schedules(
+    conn: Connection, settings: NotificationSettings, *, now: datetime
+) -> int:
+    """One notification per active schedule whose occurrence passed with no runner claiming.
+
+    A schedule fires only inside a runner's claim, which moves ``next_fire_at`` on. While it stays
+    in the past, the same slot is the same dedupe key, so the owner hears about it once.
+    """
+    late = now - timedelta(minutes=settings.schedule_missed_minutes)
+    rows = conn.execute(
+        text(
+            "SELECT schedule_key, next_fire_at FROM studio_schedule "
+            "WHERE active AND next_fire_at IS NOT NULL AND next_fire_at < :late ORDER BY 1"
+        ),
+        {"late": late},
+    ).all()
+    queued = 0
+    for row in rows:
+        slot = row.next_fire_at.astimezone(SCHEDULE_ZONE).strftime("%Y-%m-%dT%H:%M")
+        payload = {
+            "schedule_key": row.schedule_key,
+            "slot": slot,
+            "late_minutes": int((now - row.next_fire_at).total_seconds() // 60),
+        }
+        queued += _insert(
+            conn, KIND_SCHEDULE_MISSED, f"schedule-missed:{row.schedule_key}:{slot}", payload, now
+        )
+    return queued
+
+
+def enqueue_test(conn: Connection, *, now: datetime) -> int:
+    """A test message the owner asked for; every request is its own message."""
+    row_id = _insert_row(conn, KIND_TEST, f"test:{uuid4()}", {"requested_at": now.isoformat()}, now)
+    assert row_id is not None  # noqa: S101  (a fresh UUID cannot collide)
+    return row_id
+
+
+def _studio_link(base: str | None, video_id: str | None) -> list[str]:
+    if not base:
+        return []
+    page = f"/#/studio/{video_id}" if video_id else "/#/studio"
+    return [f"{base.rstrip('/')}{page}"]
+
+
+def _studio_message(kind: str, payload: dict[str, Any], base: str | None) -> str:
+    if kind == KIND_TEST:
+        return "\n".join(
+            [
+                "Pesan uji dari Video Engines",
+                "Kalau pesan ini sampai, saluran notifikasi bekerja.",
+                *([base.rstrip("/")] if base else []),
+            ]
+        )
+    if kind == KIND_STUDIO_ACCEPTED:
+        lines = [
+            "Video diterima intake",
+            f"Video: {payload['video_id']}",
+            f"Revisi paket: {payload['package_revision']}",
+        ]
+        return "\n".join([*lines, *_studio_link(base, payload["video_id"])])
+    if kind == KIND_STUDIO_FAILED:
+        stage = {
+            "render": f"render ({payload.get('node_id')})",
+            "gate": "gerbang sebelum diserahkan ke intake",
+            "task": f"tugas {payload.get('task_kind')}",
+        }[payload["source"]]
+        lines = ["Video gagal"]
+        if payload.get("video_id"):
+            lines.append(f"Video: {payload['video_id']}")
+        lines += [
+            f"Tahap: {stage}",
+            f"Alasan: {payload.get('reason_code') or 'tidak diketahui'}",
+            "Video tertahan menunggu tindakan Anda.",
+        ]
+        return "\n".join([*lines, *_studio_link(base, payload.get("video_id"))])
+    if kind == KIND_STUDIO_PUBLISHED:
+        lines = [
+            "Video terbit",
+            f"Video: {payload['video_id']}",
+            f"Judul: {payload['title']}",
+            f"Tujuan: {payload['destination']}",
+        ]
+        if payload.get("remote_url"):
+            lines.append(payload["remote_url"])
+        return "\n".join([*lines, *_studio_link(base, payload["video_id"])])
+    if kind == KIND_SCHEDULE_RAN:
+        shadow = " (shadow, hanya untuk perbandingan)" if payload.get("shadow") else ""
+        lines = [
+            "Jadwal berjalan",
+            f"Jadwal: {payload['schedule_key']}{shadow}",
+            f"Slot: {payload['slot']} WIB",
+            f"Preset: {payload['preset_key']}, mode {payload['mode']}",
+            "Tugas pencarian topik masuk antrean.",
+        ]
+        return "\n".join([*lines, *_studio_link(base, None)])
+    lines = [
+        "Jadwal terlewat",
+        f"Jadwal: {payload['schedule_key']}",
+        f"Seharusnya berjalan: {payload['slot']} WIB ({payload['late_minutes']} menit lalu)",
+        "Belum ada runner Studio yang mengambil tugas, jadi jadwal belum menembak.",
+    ]
+    return "\n".join([*lines, *_studio_link(base, None)])
+
+
+STUDIO_KINDS = frozenset(
+    {
+        KIND_TEST,
+        KIND_STUDIO_ACCEPTED,
+        KIND_STUDIO_FAILED,
+        KIND_STUDIO_PUBLISHED,
+        KIND_SCHEDULE_RAN,
+        KIND_SCHEDULE_MISSED,
+    }
+)
+
+
 def format_message(kind: str, payload: dict[str, Any], dashboard_base_url: str | None) -> str:
+    if kind in STUDIO_KINDS:
+        return _studio_message(kind, payload, dashboard_base_url)
     if kind == KIND_STUDIO_COST_LIMIT:
         return "\n".join(
             [
@@ -170,6 +400,8 @@ def format_message(kind: str, payload: dict[str, Any], dashboard_base_url: str |
         f"Task: {payload['task_id']} ({payload['node_id']})",
         f"Reason: {payload.get('reason_code') or 'unknown'}",
     ]
+    if payload.get("video_id"):
+        lines.insert(1, f"Video: {payload['video_id']}")
     if dashboard_base_url:
         lines.append(f"{dashboard_base_url.rstrip('/')}/tasks/{payload['task_id']}")
     return "\n".join(lines)
@@ -278,39 +510,73 @@ def deliver_pending(
         .limit(limit)
         .with_for_update(skip_locked=True)
     ).all()
-    delivered = 0
-    for row in rows:
-        message = format_message(row.kind, row.payload, settings.dashboard_base_url)
-        error: str | None = None
-        for sender in senders:
-            try:
-                sender.send(message, row.payload)
-            except (
-                Exception
-            ) as exc:  # any failure means retry later; the code names the sender and error
-                error = f"{sender.name}.{type(exc).__name__}"
-                log.warning(
-                    "notification failed",
-                    extra={"fields": {"notification_id": row.id, "error": error}},
-                )
-                break
-        if error is None:
-            conn.execute(
-                update(notification)
-                .where(notification.c.id == row.id)
-                .values(sent_at=now, last_error_code=None)
+    return sum(_deliver_row(conn, row, senders, settings, now) is None for row in rows)
+
+
+def _deliver_row(
+    conn: Connection,
+    row: Any,
+    senders: Sequence[Sender],
+    settings: NotificationSettings,
+    now: datetime,
+) -> str | None:
+    """Send one row to every sender. Returns None when all accepted it, else the error code."""
+    message = format_message(row.kind, row.payload, settings.dashboard_base_url)
+    error: str | None = None
+    for sender in senders:
+        try:
+            sender.send(message, row.payload)
+        except (
+            Exception
+        ) as exc:  # any failure means retry later; the code names the sender and error
+            error = f"{sender.name}.{type(exc).__name__}"
+            log.warning(
+                "notification failed",
+                extra={"fields": {"notification_id": row.id, "error": error}},
             )
-            delivered += 1
-            continue
-        NOTIFICATION_FAILURES.inc()
-        wait = min(settings.retry_cap_seconds, settings.retry_base_seconds * 2**row.attempts)
+            break
+    if error is None:
         conn.execute(
             update(notification)
             .where(notification.c.id == row.id)
-            .values(
-                attempts=notification.c.attempts + 1,
-                last_error_code=error,
-                next_attempt_at=now + timedelta(seconds=wait),
-            )
+            .values(sent_at=now, last_error_code=None)
         )
-    return delivered
+        return None
+    NOTIFICATION_FAILURES.inc()
+    wait = min(settings.retry_cap_seconds, settings.retry_base_seconds * 2**row.attempts)
+    conn.execute(
+        update(notification)
+        .where(notification.c.id == row.id)
+        .values(
+            attempts=notification.c.attempts + 1,
+            last_error_code=error,
+            next_attempt_at=now + timedelta(seconds=wait),
+        )
+    )
+    return error
+
+
+def send_now(
+    conn: Connection,
+    notification_id: int,
+    senders: Sequence[Sender],
+    settings: NotificationSettings,
+    *,
+    now: datetime,
+) -> str | None:
+    """Deliver one row at once (the owner's test message). Returns None, or the error code.
+
+    A test message that failed is not retried later: the owner has the answer already, and a
+    "test" arriving minutes afterwards would only confuse. The row stays visible with its error.
+    """
+    row = conn.execute(
+        select(notification).where(notification.c.id == notification_id).with_for_update()
+    ).one()
+    error = _deliver_row(conn, row, senders, settings, now)
+    if error is not None:
+        conn.execute(
+            update(notification)
+            .where(notification.c.id == notification_id)
+            .values(attempts=settings.max_attempts)
+        )
+    return error

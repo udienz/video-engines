@@ -121,7 +121,7 @@ Telemetry fields the scheduler reads: `cpu_cores_free`, `cpu_cores_total`, `memo
 
 ## HOLD notifications
 
-A notification row is written in the same transaction as the move to `HOLD`, with a de-duplication key per HOLD episode. `deliver_pending` sends due rows to every configured sender: a generic webhook (`VE_NOTIFY_WEBHOOK_URL`) and Telegram (`VE_NOTIFY_TELEGRAM_BOT_TOKEN` and `VE_NOTIFY_TELEGRAM_CHAT_ID`). The message holds the workflow key, task ID, reason code, and, if `VE_NOTIFY_DASHBOARD_BASE_URL` is set, a link. A failed delivery is retried with doubling backoff (30 seconds, capped at 10 minutes) up to 10 attempts; then the row stays visible as pending with its last error code. With no sender configured nothing is sent and nothing breaks.
+A notification row is written in the same transaction as the move to `HOLD` (for a render workflow of a Studio Video it is a `studio.video_failed` row, see [Studio](studio.md#telegram-messages-about-studio-videos)), with a de-duplication key per HOLD episode. `deliver_pending` sends due rows to every configured sender: a generic webhook (`VE_NOTIFY_WEBHOOK_URL`) and Telegram (`VE_NOTIFY_TELEGRAM_BOT_TOKEN` and `VE_NOTIFY_TELEGRAM_CHAT_ID`). The message holds the workflow key, task ID, reason code, and, if `VE_NOTIFY_DASHBOARD_BASE_URL` is set, a link. A failed delivery is retried with doubling backoff (30 seconds, capped at 10 minutes) up to 10 attempts; then the row stays visible as pending with its last error code. With no sender configured nothing is sent and nothing breaks.
 
 If more than one sender is configured and one fails, the row is retried as a whole, so the sender that already succeeded may deliver it again.
 

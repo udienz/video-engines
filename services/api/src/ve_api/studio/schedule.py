@@ -22,6 +22,7 @@ from sqlalchemy import Connection, text
 
 from ve_api import SERVICE_NAME
 from ve_api.studio import cron
+from ve_orchestrator import notifications
 from ve_orchestrator.execution.transitions import utcnow
 from ve_persistence import audit
 from ve_persistence.db import make_engine
@@ -83,6 +84,17 @@ def fire_due(conn: Connection, now: datetime) -> int:
                 entity_type="studio_schedule",
                 entity_id=row.schedule_key,
                 after={"task_id": str(task_id), "slot": slot, "shadow": row.shadow},
+            )
+            notifications.enqueue_schedule_ran(
+                conn,
+                {
+                    "schedule_key": row.schedule_key,
+                    "preset_key": row.preset_key,
+                    "mode": row.mode,
+                    "shadow": row.shadow,
+                },
+                slot,
+                now=now,
             )
             fired += 1
         conn.execute(
