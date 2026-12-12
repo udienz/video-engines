@@ -86,11 +86,15 @@ These rules sit alongside the core principles and documentation rules below; whe
 - **Protect working workflows.** Trace affected automatic and manual paths before changing them. Preserve existing contracts, valid artifacts, retry/resume behavior and compatible configurations. Do not regenerate valid artifacts or rerun completed stages unless a relevant dependency changed.
 - **Keep changes surgical.** Fix the root cause using existing mechanisms. No unrelated refactors, speculative gates, new services, abstractions, dependencies or documents. Follow the existing coding discipline and test policy.
 
+- **Actionable UI.** Every operational state requiring user action must expose an authorized, context-specific action in the UI, or a direct link to the responsible interface. Do not leave users with status-only messages or CLI-only instructions for supported dashboard workflows. For Git-owned videos, expose Studio adoption where supported and a link to the editorial source; preserve ownership and require confirmation for transfers. If an action is unavailable, explain why and provide the next viable step. Derive action availability from the server; do not invent capabilities or bypass permissions.
+- **Prove recovery.** A Retry/Unblock button is not proof. Verify that resolving the cause clears the block, updates authoritative state and allows the next stage to execute while preserving valid artifacts. Prefer existing UI/API recovery mechanisms over manual database edits, job recreation or service restarts. Report unverified recovery explicitly.
+
 ### Before declaring completion
 
 - [ ] Server-derived validation and values verified; no contradictory UI rules or unverified hardcoding.
 - [ ] Every affected denial has a reason, diagnostic log and actionable recovery or escalation.
 - [ ] Existing automatic/manual success paths, valid rejection, server failure and recovery covered by relevant regression checks; test alternate server configurations where applicable.
+- [ ] Every affected actionable state exposes a working authorized UI action or direct next step; recovery is verified through actual state transition and downstream execution.
 - [ ] Diff limited to necessary changes; existing contracts and valid artifacts preserved.
 - [ ] Report actual test commands/results, blockers and remaining risks. Never claim unverified success.
 
