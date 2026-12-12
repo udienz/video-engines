@@ -40,6 +40,7 @@ class Event(StrEnum):
     HOLD = "hold"
     BACKOFF_ELAPSED = "backoff_elapsed"
     RETRY_HELD = "retry_held"
+    RESTART_CANCELLED = "restart_cancelled"
     CANCEL = "cancel"
     REQUEST_CANCEL = "request_cancel"
     CANCEL_CONFIRMED = "cancel_confirmed"
@@ -64,6 +65,7 @@ TRANSITIONS: dict[tuple[State, Event], State] = {
     (S.RUNNING, E.HOLD): S.HOLD,
     (S.RETRY_WAIT, E.BACKOFF_ELAPSED): S.READY,
     (S.HOLD, E.RETRY_HELD): S.READY,
+    (S.CANCELLED, E.RESTART_CANCELLED): S.READY,
     # Cancellation: work that has not started stops at once; started work asks the worker.
     (S.PENDING, E.CANCEL): S.CANCELLED,
     (S.READY, E.CANCEL): S.CANCELLED,

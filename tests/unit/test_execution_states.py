@@ -24,8 +24,10 @@ def test_every_pair_is_either_allowed_or_refused(state: State, event: Event) -> 
         assert isinstance(target, State)
 
 
-def test_terminal_states_have_no_way_out() -> None:
-    assert not [(s, e) for (s, e) in TRANSITIONS if s in TERMINAL]
+def test_only_explicit_restart_can_leave_a_terminal_state() -> None:
+    assert {key: dst for key, dst in TRANSITIONS.items() if key[0] in TERMINAL} == {
+        (State.CANCELLED, Event.RESTART_CANCELLED): State.READY
+    }
 
 
 def test_nothing_transitions_into_failed() -> None:

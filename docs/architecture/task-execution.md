@@ -15,7 +15,7 @@ Like the [workflow engine](workflow-engine.md), every function takes a SQLAlchem
 | `execution/states.py` | The state and event names and the table of allowed transitions |
 | `execution/transitions.py` | `transition_task`, the only code that changes a task's state; dependency evaluation; workflow state refresh |
 | `execution/attempts.py` | What a worker may do to an attempt, each call fenced by generation; the failure policy |
-| `execution/control.py` | What the owner may do: cancel a task, cancel a workflow, retry a held task |
+| `execution/control.py` | What the owner may do: cancel a task, cancel a workflow, retry a held task, restart an individually cancelled task |
 | `execution/scheduling.py` | Hard eligibility, priority with aging, worker ranking |
 | `execution/dispatch.py` | Placing ready tasks, the outbox, the relay, the Dramatiq publisher |
 | `execution/reconcile.py` | Recovery passes and `tick`, one scheduler pass |
@@ -35,9 +35,10 @@ PENDING --deps satisfied--> READY --dispatch--> DISPATCHED --claim--> CLAIMED --
 CLAIMED / RUNNING --request cancel--> CANCEL_REQUESTED --confirmed--> CANCELLED   (timeout stop: --> HOLD)
 CANCEL_REQUESTED --valid result arrived first--> SUCCEEDED
 PENDING / READY / DISPATCHED / RETRY_WAIT / HOLD --cancel--> CANCELLED
+CANCELLED --explicit owner restart (eligible tasks only)--> READY
 ```
 
-`TRANSITIONS` in `states.py` is the single policy; a test checks every state and event pair, that terminal states have no way out, and that no other module writes `task_instance.state`. Every transition writes an audit event with the actor, the old and new state, and a reason code.
+`TRANSITIONS` in `states.py` is the single policy; a test checks every state and event pair, that only an explicit owner restart can leave a terminal state, and that no other module writes `task_instance.state`. Every transition writes an audit event with the actor, the old and new state, and a reason code.
 
 **`FAILED` has no transition into it.** The accepted decisions send every unrecoverable outcome (fatal, unknown, exhausted retries, timeout) to HOLD for a person, and none says when a task becomes `FAILED` instead. The state stays in the schema for a later decision.
 
@@ -75,6 +76,8 @@ A result that arrives while a cancellation is pending wins: the validated artifa
 - **Unknown**: `HOLD`. The decision allows a bounded retry for unknown failures only when it is safe, and no worker can mark one safe yet, so we hold.
 
 The budget counts executions that were claimed. A dispatch nobody claimed does not use it. When the owner retries a held task (`retry_held_task`), the budget starts again and a new attempt is made.
+
+For an individually cancelled task, choose **Ulangi** in the task graph and enter a reason. The owner retry endpoint accepts a restart only for `cancel.owner` in a `BLOCKED` or `RUNNING` workflow once all incoming dependencies are satisfied. A workflow cancellation stays final. The task gets a fresh retry budget. Earlier attempts and audit events remain available. The next dispatch assigns a new generation, and downstream tasks still wait for success.
 
 ## Recovery
 

@@ -2,6 +2,10 @@
 
 Update this file after every finished task. A new session should be able to continue from here alone.
 
+## Owner restart for blocked jobs ([#328](https://github.com/udienz/video-engines/issues/328))
+
+Implemented on `fix/restart-cancelled-task` (2026-12-13). The existing **Ulangi** action restarts an individually cancelled task after its prerequisites succeed. See [task execution](docs/architecture/task-execution.md). 209 focused tests passed. No production job was restarted.
+
 ## P0 — OWNER-MANDATED: Studio failure recovery (Issue #325)
 
 Implemented and tested on `fix/studio-325` (2026-12-12). See [Issue #325](https://github.com/udienz/video-engines/issues/325) and [recovery steps](docs/runbooks/studio-production.md#recover-a-studio-video). No deployment or production data changes.
