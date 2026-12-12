@@ -2,6 +2,14 @@
 
 Update this file after every finished task. A new session should be able to continue from here alone.
 
+## Applied (2026-12-12 ~19:40 WIB, Host validated)
+
+- engines#317 (`25de717`) and editorial#181 merged; `~/ve-prod` at `25de717`, `VE_IMAGE_TAG=25de717343d5`, schema `0019`, all `video-engines-prod` services healthy, API and Gateway `/healthz` 200. Rollback: `VE_IMAGE_TAG=d69bb0432349`, restore `~/studio-work/prod-backup/pre-25de717-*.dump`.
+- `video-engines-node` and `-store` now managed by `scripts/dell-stack.sh` (store untouched, node render/tts workers recreated and healthy, same image).
+- `/opt/ve-studio-runner/run-runner.sh` updated (baseline prompt check); claude-project main has `install-skills.sh` and `project/video-studio/skills.md`.
+- Simulated as `ve-editor`: `prompts/scheduler-daily.md` from merged main readable, `video` and `cartoon-3d-short` skills visible. Not run: a full scheduler run or a Studio request with `/skill` mention.
+- Old compose copies `~/ve-node` can be removed once you are happy (backup in `~/studio-work/compose-backup-20261212T190538`).
+
 ## Status
 
 | Task | State | Where |
