@@ -90,11 +90,12 @@ def create_service_app(
             {"loc": list(err.get("loc", ())), "type": err.get("type"), "message": err.get("msg")}
             for err in exc.errors()
         ]
+
         # Name the first problems in the message itself: clients show only the message.
-        shown = "; ".join(
-            f"{'.'.join(str(part) for part in p['loc'] if part != 'body') or 'request'}: {p['message']}"
-            for p in problems[:3]
-        )
+        def _where(problem: dict[str, Any]) -> str:
+            return ".".join(str(part) for part in problem["loc"] if part != "body") or "request"
+
+        shown = "; ".join(f"{_where(p)}: {p['message']}" for p in problems[:3])
         more = f" (+{len(problems) - 3} more)" if len(problems) > 3 else ""
         return error_response(
             422,
