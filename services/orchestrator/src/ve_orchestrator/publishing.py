@@ -445,7 +445,8 @@ _CANDIDATE = text(
     """
     SELECT p.id AS publication_id, p.artifact_id, p.destination, d.platform, x.object_key,
            coalesce(r.package ->> 'title', w.display_name) AS title,
-           r.package AS package, r.assets AS assets, r.submitter_credential_id AS submitter_id,
+           r.package || coalesce(um.metadata, '{}'::jsonb) AS package, r.assets AS assets,
+           r.submitter_credential_id AS submitter_id,
            d.defaults AS defaults, ap.decision AS approval_decision,
            pl.overrides AS overrides, pl.publish_at AS publish_at,
            t.id AS attempt_id, coalesce(t.attempts, 0) AS attempts
@@ -458,6 +459,10 @@ _CANDIDATE = text(
     JOIN workflow_instance i ON i.id = ti.workflow_instance_id
     JOIN workflow_definition w ON w.id = i.workflow_id
     LEFT JOIN intake_record r ON r.workflow_instance_id = i.id
+    LEFT JOIN LATERAL (
+        SELECT u.metadata FROM intake_metadata_update u
+        WHERE u.intake_record_id = r.id ORDER BY u.id DESC LIMIT 1
+    ) um ON true
     LEFT JOIN publication_plan pl ON pl.publication_id = p.id
     LEFT JOIN publication_attempt t ON t.publication_id = p.id
     WHERE d.platform = ANY(:platforms)

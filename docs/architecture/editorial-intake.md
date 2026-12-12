@@ -106,7 +106,8 @@ A refused package writes no family, video, or package row.
 | `intake.asset_unregistered` | No promoted artifact has that ID |
 | `intake.asset_identity_mismatch` | The artifact has another SHA-256 |
 | `intake.asset_integrity_failed` | The stored bytes are missing or do not match the record |
-| `intake.revision_conflict` | The revision was accepted with other content |
+| `intake.revision_conflict` | The revision was accepted with other content (other than its publication metadata, see below) |
+| `intake.metadata_final` | Only the publication metadata changed, but the revision was already handed off to a destination |
 | `intake.workflow_input_missing`, `intake.workflow_input_ambiguous`, `intake.workflow_input_invalid` | The assets cannot fill an [instance input](workflow-instance-assets.md) of the production workflow |
 
 A broken reference on an optional asset does not refuse the package: it is left out with the warning `intake.optional_asset_omitted`. A new revision of an accepted package carries the warning `intake.earlier_revision_exists`, and `intake.render_input_unchanged` when its render inputs are those of an earlier revision of the same package ID ([render fingerprint](#render-fingerprint)).
@@ -122,7 +123,9 @@ The engine does not run the editorial policy again. Scores, reviewer independenc
 | 201 | `intake-result`, `ACCEPTED` | Done |
 | 200 | `ACCEPTED`, `replayed: true` | Done: this revision was already accepted |
 | 422 | `REJECTED` with errors | Fix the package or its assets. The same revision may be sent again while it was never accepted |
+| 200 | `ACCEPTED`, `replayed: false`, warning `intake.metadata_updated` | Done: only the publication metadata of an accepted revision changed, and it was updated without a new production |
 | 409 | `REJECTED`, `intake.revision_conflict` | Create a new package revision |
+| 409 | `REJECTED`, `intake.metadata_final` | The revision was already handed off; send a new revision, or edit the video on the platform |
 | 409 | `REJECTED`, `intake.video_identity_mismatch`, `intake.revision_regressed`, or `intake.video_final` | Fix the video's identity or its revision; see [Videos](#videos-intake-request-v2) |
 | 401, 413 | error body | Fix the credential or the request size |
 | 503 | error body: `storage.unavailable` or `intake.not_configured` | Retry later. Nothing was decided |
@@ -159,6 +162,12 @@ A package the credential did not send, and a package that does not exist, both r
 | The submitter | `intake_record.submitter_credential_id`, and the instance's `created_by` |
 
 `intake_record` cannot be updated or deleted. The workflow instance is created in the same transaction, pinned to the active version of the workflow named by `VE_INTAKE_WORKFLOW_KEY`. While that variable is empty or names a workflow without a published version, intake answers 503.
+
+## Changing the publication metadata of an accepted revision
+
+Publication metadata does not change the video: `description`, `tags`, `license`, `embeddable`, `public_stats_viewable`, and `contains_synthetic_media` of the package. Sending an accepted revision again with only these fields changed does not start a new production. Until the revision is handed off to a destination, the engine records the new values as a row of `intake_metadata_update` (append-only, one row per change, audited as `intake.metadata_updated`) and answers `200` with the warning `intake.metadata_updated`. The record itself stays as it was received, because `intake_record` cannot change.
+
+What publication reads, field by field: the owner's edit at handoff (`publication_plan.overrides`), then the newest value from `intake_metadata_update`, then the package as received, then the destination's default. A field the resubmission leaves out keeps its value, so metadata can be changed but not removed this way. Any other difference (title, assets, decision, language) is still `intake.revision_conflict`. Once a handoff to any destination exists, a metadata change is refused as `intake.metadata_final`; a repeat of what is already recorded stays a `200` replay. Changing the metadata of a video that is already published is a different path ([publication metadata](publishing-adapters.md)).
 
 ## Correlation and audit
 

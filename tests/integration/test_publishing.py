@@ -878,6 +878,39 @@ def owned(engine: Engine) -> None:
         conn.exec_driver_sql("UPDATE workflow_definition SET owner_subject = 'owner-sub'")
 
 
+def _update_metadata(engine: Engine, **fields: Any) -> None:
+    """What intake records when editorial resubmits a revision with other publication metadata."""
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO intake_metadata_update (intake_record_id, metadata, content_sha256, "
+                "submitted_by) SELECT id, CAST(:m AS jsonb), :h, 'service:test' FROM intake_record"
+            ),
+            {"m": json.dumps(fields), "h": "0" * 64},
+        )
+
+
+def test_the_newest_metadata_change_reaches_the_adapter_and_the_review_but_the_owner_still_wins(
+    api: TestClient, engine: Engine, store: FakeStore
+) -> None:
+    production = approved(engine, package=PACKAGE, hand_off=False)
+    owned(engine)
+    _update_metadata(engine, description="First correction", tags=["one"])
+    _update_metadata(engine, description="Second correction")  # the latest row wins, per field
+    reply = api.post(
+        "/v1/owner/publications",
+        json=hand_off_body(production, overrides={"tags": ["owner"]}),
+        headers=WRITE,
+    )
+    assert reply.status_code == 201, reply.text
+    (review,) = api.get("/v1/owner/reviews", headers=REMOTE).json()["items"]
+    assert review["publish_metadata"]["description"] == "Second correction"
+    metadata = sent_to_adapter(engine, store).metadata
+    assert metadata.description == "Second correction"  # the newest change over the package
+    assert metadata.tags == ("owner",)  # the owner's edit over both
+    assert metadata.license == "standard"  # untouched fields keep the package's value
+
+
 def test_the_handoff_carries_the_owners_edits_and_a_schedule(
     api: TestClient, engine: Engine
 ) -> None:
