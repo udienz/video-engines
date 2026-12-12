@@ -240,3 +240,43 @@ describe("Inventaris per Video", () => {
     expect(screen.queryByRole("button", { name: "Ubah di YouTube" })).toBeNull();
   });
 });
+
+describe("Langkah berikutnya di Inventaris", () => {
+  const draft = { ...item, package_id: "matahari-lenyap_id_short_std", editorial_status: "draft", engine: null };
+
+  it("tells a Git draft where its next step happens", async () => {
+    replies["GET /api/v1/owner/inventory/matahari-lenyap_id_short_std/1.0"] = { item: draft, timeline: [] };
+    window.location.hash = "#/inventaris/matahari-lenyap_id_short_std/1.0";
+    render(<App />);
+    expect(await screen.findByRole("heading", { name: "Langkah berikutnya" })).toBeTruthy();
+    expect(screen.getByText(/dikerjakan di repositori video-editorial/)).toBeTruthy();
+    expect(screen.getByText("Video Editorial (Git)")).toBeTruthy();
+  });
+
+  it("links a Studio Video to its Studio page with the step Studio computes", async () => {
+    replies["GET /api/v1/owner/inventory/matahari-lenyap_id_short_std/1.0"] = { item: draft, timeline: [] };
+    replies["GET /api/v1/owner/studio/videos/matahari-lenyap_id_short_std"] = {
+      video_id: "matahari-lenyap_id_short_std",
+      owner: "studio",
+      shadow: true,
+      editorial_status: "in_review",
+      video_revision: 1,
+      gates: [{ gate: "script_review", video_revision: 1, status: "pending", decided_by: null, reason: null }],
+      tasks: [],
+      production: null,
+    };
+    window.location.hash = "#/inventaris/matahari-lenyap_id_short_std/1.0";
+    render(<App />);
+    expect(await screen.findByText(/Video shadow/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Buka di Studio" }).getAttribute("href")).toBe(
+      "#/studio/matahari-lenyap_id_short_std",
+    );
+  });
+
+  it("follows a Git Video's production on the Video page", async () => {
+    window.location.hash = "#/inventaris/video/fractal-pola-alam_id_short_std";
+    render(<App />);
+    expect(await screen.findByText(/Video sudah terbit/)).toBeTruthy();
+    expect(screen.getByText(/menu QC & Approval/)).toBeTruthy();
+  });
+});

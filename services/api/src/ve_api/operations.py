@@ -273,6 +273,8 @@ class Review(BaseModel):
     package_id: str | None
     package_revision: str | None
     brand_id: str | None
+    # The Studio Video this output belongs to, when Studio owns it; its page has the Terbit tab.
+    studio_video_id: str | None = None
     # What the editorial handoff says about publishing, for the owner to read and edit.
     publish_metadata: dict[str, Any]
     has_thumbnail: bool
@@ -893,22 +895,49 @@ def list_audit(
     return AuditPage(items=[AuditEvent(**r) for r in items], next=following)
 
 
+# The Studio Video that owns an intake record: Studio sends its packages under the Video's ID.
+_STUDIO_OWNED = (
+    "SELECT sv.video_id FROM studio_video sv WHERE sv.video_id = r.package_id "
+    "AND sv.owner = 'studio'"
+)
+
+
 @router.get("/reviews")
 def list_reviews(
-    request: Request, who: CurrentOwner, limit: PageSize = 25, before: UUID | None = None
+    request: Request,
+    who: CurrentOwner,
+    limit: PageSize = 25,
+    before: UUID | None = None,
+    video_id: Annotated[str | None, Query(max_length=200)] = None,
+    studio: bool | None = None,
+    artifact_id: UUID | None = None,
 ) -> ReviewPage:
-    """Outputs of succeeded workflows that a checker looked at, newest first."""
-    cursor = (
+    """Outputs of succeeded workflows that a checker looked at, newest first.
+
+    ``video_id`` keeps the outputs of one Video; ``studio`` keeps only the outputs of Studio-owned
+    Videos (true) or only the others (false); ``artifact_id`` keeps one output.
+    """
+    filters = (
         "AND (x.created_at, x.id) < (SELECT created_at, id FROM artifact WHERE id = :before)"
         if before is not None
         else ""
     )
+    if video_id is not None:
+        filters += (
+            " AND EXISTS (SELECT 1 FROM video_package vp WHERE vp.video_id = :video_id "
+            "AND vp.package_id = r.package_id AND vp.package_revision = r.package_revision)"
+        )
+    if studio is not None:
+        filters += f" AND {'' if studio else 'NOT '}EXISTS ({_STUDIO_OWNED})"
+    if artifact_id is not None:
+        filters += " AND x.id = :artifact_id"
     with request.app.state.engine.connect() as conn:
         rows = _rows(
             conn,
             f"SELECT {_ARTIFACT_COLUMNS}, i.id AS workflow_instance_id, "  # noqa: S608
             "w.key AS workflow_key, r.package_id, r.package_revision, "
             "r.package ->> 'brand_id' AS brand_id, "
+            f"({_STUDIO_OWNED}) AS studio_video_id, "
             "r.package || coalesce(um.metadata, '{}'::jsonb) AS package, r.assets AS assets, "
             "r.submitter_credential_id AS submitter_id, "
             "coalesce(r.package ->> 'title', w.display_name) AS title, "
@@ -930,9 +959,11 @@ def list_reviews(
             "WHERE w.owner_subject = :owner AND i.state = 'SUCCEEDED' AND x.state = 'PROMOTED' "
             "AND EXISTS (SELECT 1 FROM qc_result q JOIN task_instance qt ON qt.id = q.task_id "
             " WHERE q.subject_artifact_id = x.id AND qt.workflow_instance_id = i.id) "
-            f"{cursor} ORDER BY x.created_at DESC, x.id DESC LIMIT :limit",
+            f"{filters} ORDER BY x.created_at DESC, x.id DESC LIMIT :limit",
             owner=who.subject,
             before=before,
+            video_id=video_id,
+            artifact_id=artifact_id,
             limit=limit + 1,
         )
         items, following = _page(rows, limit)
@@ -981,6 +1012,7 @@ def list_reviews(
                 package_id=row["package_id"],
                 package_revision=row["package_revision"],
                 brand_id=row["brand_id"],
+                studio_video_id=row["studio_video_id"],
                 publish_metadata={
                     k: v
                     for k, v in (row["package"] or {}).items()

@@ -21,6 +21,8 @@ const detail = (over: Record<string, unknown> = {}) => ({
   preset_key: "science-short",
   language: "id-ID",
   mode: "assisted",
+  owner: "studio",
+  shadow: false,
   editorial_status: "in_review",
   video_revision: 1,
   next_package_seq: 1,
@@ -36,9 +38,11 @@ const detail = (over: Record<string, unknown> = {}) => ({
 
 let replies: Record<string, unknown> = {};
 let posts: { path: string; headers: Headers; body: unknown }[] = [];
+let urls: string[] = [];
 
 beforeEach(() => {
   posts = [];
+  urls = [];
   replies = {
     "GET /api/v1/owner/session": { subject: "sub", display_name: "Operator", csrf_token: "t" },
     "GET /api/v1/owner/summary": { orchestrator_active: true, storage_ready: true },
@@ -67,8 +71,10 @@ beforeEach(() => {
       headers: new Headers(raw ? init?.headers : input.headers),
     };
     const path = url.pathname;
+    urls.push(url.toString());
     if (request.method === "POST" || request.method === "PUT") {
-      const body = raw ? { raw: request.url } : await (input as Request).clone().json();
+      const text = raw ? "" : await (input as Request).clone().text();
+      const body = raw ? { raw: request.url } : text ? JSON.parse(text) : null;
       posts.push({ path, headers: request.headers, body });
     }
     const reply = replies[`${request.method} ${path}`];
@@ -138,6 +144,61 @@ describe("Detail Video", () => {
     render(<App />);
     await screen.findByRole("heading", { name: "Api lilin" });
     expect(screen.queryByRole("button", { name: "Setujui naskah" })).toBeNull();
+  });
+});
+
+describe("Langkah berikutnya", () => {
+  it("explains a shadow Video and promotes it instead of offering a failing approval", async () => {
+    replies[`GET /api/v1/owner/studio/videos/${VIDEO}`] = detail({ shadow: true });
+    replies[`POST /api/v1/owner/studio/videos/${VIDEO}/promote`] = { video_id: VIDEO, editorial_status: "in_review" };
+    window.location.hash = `#/studio/${VIDEO}`;
+    render(<App />);
+    expect(await screen.findByText(/hanya untuk perbandingan dengan scheduler lama/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Setujui naskah" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Jadikan video nyata" }));
+    await waitFor(() => expect(posts.some((p) => p.path.endsWith("/promote"))).toBe(true));
+  });
+
+  it("says who the Video waits for while a task runs", async () => {
+    replies[`GET /api/v1/owner/studio/videos/${VIDEO}`] = detail({
+      editorial_status: "approved",
+      gates: [],
+      tasks: [
+        {
+          task_id: "t1", kind: "package", status: "claimed", attempts: 1, max_attempts: 3, hold_reason: null,
+          created_at: "2026-12-11T01:00:00Z", updated_at: "2026-12-11T01:00:00Z",
+        },
+      ],
+    });
+    window.location.hash = `#/studio/${VIDEO}`;
+    render(<App />);
+    expect(await screen.findByText(/sedang dikerjakan runner Studio/)).toBeTruthy();
+    expect(screen.getByText("Runner Studio")).toBeTruthy();
+  });
+
+  it("opens the Terbit tab from the address and shows this Video's outputs only", async () => {
+    replies[`GET /api/v1/owner/studio/videos/${VIDEO}`] = detail({ editorial_status: "approved_for_handoff", gates: [] });
+    replies["GET /api/v1/owner/reviews"] = { items: [], next: null };
+    window.location.hash = `#/studio/${VIDEO}?tab=terbit`;
+    render(<App />);
+    expect(await screen.findByText(/Belum ada hasil render untuk Video ini/)).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "Terbit" }).getAttribute("aria-selected")).toBe("true");
+    expect(urls.some((u) => u.includes("/owner/reviews?") && u.includes(`video_id=${VIDEO}`))).toBe(true);
+  });
+
+  it("names the voice and renderer on the Produksi tab and says the picture model is not recorded", async () => {
+    replies[`GET /api/v1/owner/studio/videos/${VIDEO}/production-info`] = {
+      workflow_key: "production-render",
+      tts: { engine: "f5", model: "F5-TTS-INDO", voice: null, nfe: 32, source: "workflow" },
+      renderer: { name: "hyperframes", source: "bundle" },
+    };
+    window.location.hash = `#/studio/${VIDEO}`;
+    render(<App />);
+    fireEvent.click(await screen.findByRole("tab", { name: "Produksi" }));
+    expect(await screen.findByText("f5 · F5-TTS-INDO · nfe 32")).toBeTruthy();
+    expect(screen.getByText("hyperframes")).toBeTruthy();
+    expect(screen.getByText(/diminta paket; belum dirender/)).toBeTruthy();
+    expect(screen.getByText(/belum menyimpan model dan prompt gambar AI/)).toBeTruthy();
   });
 });
 

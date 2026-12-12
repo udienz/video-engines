@@ -449,17 +449,40 @@ function Output({
   );
 }
 
-export function Review({ chosen }: { chosen?: string }) {
+/**
+ * The outputs to review. `videoId` keeps one Video's (the Studio Terbit tab); `studio` keeps only
+ * Studio-owned (true) or only other (false) Videos. An output of a Studio Video opened here by its
+ * ID moves to that Video's Terbit tab, where the Studio's outputs are decided.
+ */
+export function Review({ chosen, videoId, studio }: { chosen?: string; videoId?: string; studio?: boolean }) {
   const [query, setQuery] = useHashQuery();
   const before = query.get("before") ?? undefined;
   const list = useResource(
     useCallback(
-      () => unwrap(api.GET("/v1/owner/reviews", { params: { query: { limit: 10, before } } })),
-      [before],
+      () =>
+        unwrap(
+          api.GET("/v1/owner/reviews", { params: { query: { limit: 10, before, video_id: videoId, studio } } }),
+        ),
+      [before, videoId, studio],
     ),
     // A page being decided on should not move under the owner.
     false,
   );
+
+  useEffect(() => {
+    if (!chosen || videoId) return;
+    let current = true;
+    unwrap(api.GET("/v1/owner/reviews", { params: { query: { limit: 1, artifact_id: chosen } } })).then(
+      (page) => {
+        const owner = page.items[0]?.studio_video_id;
+        if (current && owner) window.location.replace(`#/studio/${encodeURIComponent(owner)}?tab=terbit`);
+      },
+      () => undefined, // the list below shows the failure
+    );
+    return () => {
+      current = false;
+    };
+  }, [chosen, videoId]);
 
   const destinations = useResource(
     useCallback(() => unwrap(api.GET("/v1/owner/destinations")), []),
@@ -493,8 +516,10 @@ export function Review({ chosen }: { chosen?: string }) {
           <>
             {page.items.length === 0 && (
               <p className="empty">
-                Belum ada yang perlu ditinjau. Output muncul di sini setelah produksinya selesai
-                dan diperiksa QC.
+                {videoId
+                  ? "Belum ada hasil render untuk Video ini. Hasilnya muncul di sini setelah video dirender dan diperiksa QC."
+                  : "Belum ada yang perlu ditinjau. Output muncul di sini setelah produksinya selesai dan diperiksa QC."}
+                {studio === false && " Output Video Studio ditinjau di tab Terbit halaman Studio-nya."}
               </p>
             )}
             {page.items.map((item) => (

@@ -685,6 +685,9 @@ export interface paths {
         /**
          * List Reviews
          * @description Outputs of succeeded workflows that a checker looked at, newest first.
+         *
+         *     ``video_id`` keeps the outputs of one Video; ``studio`` keeps only the outputs of Studio-owned
+         *     Videos (true) or only the others (false); ``artifact_id`` keeps one output.
          */
         get: operations["list_reviews_v1_owner_reviews_get"];
         put?: never;
@@ -1038,6 +1041,49 @@ export interface paths {
          * @description No music: ``music.json`` becomes ``{}``, which the producer reads as "none".
          */
         delete: operations["remove_music_v1_owner_studio_videos__video_id__music_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/studio/videos/{video_id}/production-info": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Owner Production Info
+         * @description The voice and renderer of the latest production, or of the one the Video would start.
+         */
+        get: operations["owner_production_info_v1_owner_studio_videos__video_id__production_info_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/studio/videos/{video_id}/promote": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Promote
+         * @description Turn a shadow Video into a real one: its script can then be approved and sent.
+         *
+         *     Only the shadow flag changes; the script gate stays pending, so the owner still approves
+         *     the script, and the cost limits and every later gate apply as for any other Video.
+         */
+        post: operations["promote_v1_owner_studio_videos__video_id__promote_post"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -2670,6 +2716,16 @@ export interface components {
             /** Task State */
             task_state: string;
         };
+        /**
+         * ProductionInfo
+         * @description Which voice and renderer make the Video. The model of AI pictures is not recorded yet.
+         */
+        ProductionInfo: {
+            renderer: components["schemas"]["RendererUsed"] | null;
+            tts: components["schemas"]["VoiceUsed"] | null;
+            /** Workflow Key */
+            workflow_key: string | null;
+        };
         /** Publication */
         Publication: {
             /** Approval Id */
@@ -2843,6 +2899,16 @@ export interface components {
              */
             result: "created" | "updated" | "unchanged" | "duplicate_event";
         };
+        /** RendererUsed */
+        RendererUsed: {
+            /** Name */
+            name: string;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "render" | "bundle";
+        };
         /** RepositoryInfo */
         RepositoryInfo: {
             /** Branch */
@@ -2909,6 +2975,8 @@ export interface components {
             qc: components["schemas"]["QcResult"][];
             /** Qc Passed */
             qc_passed: boolean;
+            /** Studio Video Id */
+            studio_video_id?: string | null;
             /** Title */
             title: string;
             /** Width */
@@ -3087,12 +3155,16 @@ export interface components {
             mode: string;
             /** Next Package Seq */
             next_package_seq: number;
+            /** Owner */
+            owner: string;
             /** Preset Key */
             preset_key: string;
             /** Production */
             production: {
                 [key: string]: unknown;
             } | null;
+            /** Shadow */
+            shadow: boolean;
             /** Tasks */
             tasks: components["schemas"]["TaskRow"][];
             /** Title */
@@ -3511,6 +3583,22 @@ export interface components {
             source: "video_editorial" | "git_repository" | "studio" | "engine";
             /** Url */
             url: string | null;
+        };
+        /** VoiceUsed */
+        VoiceUsed: {
+            /** Engine */
+            engine: string | null;
+            /** Model */
+            model: string | null;
+            /** Nfe */
+            nfe: number | null;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "render" | "workflow";
+            /** Voice */
+            voice: string | null;
         };
         /** Worker */
         Worker: {
@@ -4977,6 +5065,9 @@ export interface operations {
             query?: {
                 limit?: number;
                 before?: string | null;
+                video_id?: string | null;
+                studio?: boolean | null;
+                artifact_id?: string | null;
             };
             header?: {
                 origin?: string | null;
@@ -5833,6 +5924,76 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MusicSaved"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    owner_production_info_v1_owner_studio_videos__video_id__production_info_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                video_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductionInfo"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    promote_v1_owner_studio_videos__video_id__promote_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                video_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Result"];
                 };
             };
             /** @description Validation Error */

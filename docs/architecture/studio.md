@@ -71,7 +71,13 @@ Not copied into Studio: files named `.gitkeep` and `topics/README.md`, which com
 
 ## Built in S5: the owner's screens and actions
 
-The dashboard section `#/studio` has three views: **Buat Video** (`#/studio/baru`; one input-type dropdown changes the label and help text; the form sends an `Idempotency-Key` made once per form, so a double click makes one Video), the **list** (filters by status and mode, search, pages of 25), and the **Video page** with the tabs Ringkasan, Naskah (original input, versions, a line diff between two versions), Storyboard (scenes from `scenes.json`), Aset, Task, and Produksi.
+The dashboard section `#/studio` has three views: **Buat Video** (`#/studio/baru`; one input-type dropdown changes the label and help text; the form sends an `Idempotency-Key` made once per form, so a double click makes one Video), the **list** (filters by status and mode, search, pages of 25), and the **Video page** with the tabs Ringkasan, Naskah (original input, versions, a line diff between two versions), Storyboard (scenes from `scenes.json`), Aset, Scene, Suara, Task, Produksi, and Terbit. `#/studio/<id>?tab=<key>` opens a tab directly.
+
+Above the tabs, the **Langkah berikutnya** panel says in one sentence what is happening, who the Video waits for (Anda, Runner Studio, Video Engines, Video Editorial (Git), or nobody), and shows only the actions that apply. One pure function computes it from the editorial status, the pending gate of the current revision, the open and held tasks, the shadow flag, the owner, and the latest package's production status (`apps/dashboard/src/ui/nextStep.ts`, tested per status). The inventory pages of a Video and of a package show the same panel; for a Studio Video they link to its Studio page, and for a Git Video they say that the work happens in video-editorial until its package reaches the engine.
+
+**Produksi** shows the TTS engine, model, and voice and the renderer, from `GET /v1/owner/studio/videos/{id}/production-info`: what the latest render recorded in its output's provenance (`renderer`, `narration`), otherwise the `media.tts` task parameters of the production's workflow version (or, before any package was sent, of the active version of the workflow intake would start: `intake.render_workflow_key`, else `intake.workflow_key`) and the `renderer` field of the Video's current `render-bundle.zip` (`bundle.json`, default `remotion`). The model of AI pictures is shown as not recorded (S8, "Known gap").
+
+**Terbit** gathers what used to need the QC menu: the QC result, the publication decision, the handoff, the upload state with its YouTube link, and the published metadata. It reuses the QC view filtered to the Video (`GET /v1/owner/reviews?video_id=`) and the publication metadata view. The QC menu (`#/qc`) asks only for outputs of Videos Studio does not own (`studio=false`), is left out of the sidebar while it has none, and moves a `#/qc/<artifact>` link of a Studio Video to that Video's Terbit tab.
 
 Owner routes under `/v1/owner/studio` (session and CSRF like every owner write; each change is one transaction with an audit event):
 
@@ -84,6 +90,8 @@ Owner routes under `/v1/owner/studio` (session and CSRF like every owner write; 
 | `POST /videos/{id}/tasks` | Build the package again (status `approved` or `on_hold`, script approved, no open package task) |
 | `POST /tasks/{id}/retry`, `/cancel` | Retry a task on hold; cancel a queued task or one on hold |
 | `POST /videos/{id}/abandon` | Close an open Video and cancel what is queued |
+| `POST /videos/{id}/promote` | Turn a shadow Video in review into a real one (removes `gate_policy.shadow`, audit event `studio.video.promoted`); 409 `studio.not_shadow` or `studio.not_promotable` otherwise. The script gate stays pending |
+| `GET /videos/{id}/production-info` | The TTS voice and renderer of the latest production (Produksi tab) |
 
 A gate decision only applies to a gate that is still `pending` (409 `studio.gate_not_pending` otherwise), so a second click or a second tab cannot decide twice. A finished `revise` task checks the narration again and returns the Video to `in_review` with the same gate pending.
 
@@ -95,7 +103,7 @@ A runner session writes one brief to `research/briefs/`. On completion, `workflo
 
 A title that equals an existing Topic or Family title (case and punctuation ignored) makes the task fail as `retryable` with `studio.duplicate_topic`; the title is added to `existing_titles` and the task runs once more. A second repeat leaves it in `hold`.
 
-A shadow schedule makes Videos that stop at `script_review` even in `automatic` mode (`gate_policy.shadow`), and the owner's approve returns 409 `studio.shadow_video`: they exist to be compared with the old scheduler, never to be sent.
+A shadow schedule makes Videos that stop at `script_review` even in `automatic` mode (`gate_policy.shadow`), and the owner's approve returns 409 `studio.shadow_video`: they exist to be compared with the old scheduler, never to be sent. The Video page says so in a banner and offers "Jadikan video nyata" instead of the approval: `POST .../promote` removes the shadow flag in one transaction with an audit event, and the owner then approves the script like any other Video, under the same cost limits and gates. The guard on approve stays.
 
 Create or change a schedule with `python -m ve_api.studio.schedule set --key K --cron "35 3,9,15,21 * * *" --preset P --mode M [--shadow]`; `list` shows them. Migration `0015` adds `studio_schedule.shadow` and `next_fire_at`, and `studio_request.schedule_key` and `shadow`.
 
@@ -115,7 +123,7 @@ The owner's screen is the Scene tab (`GET /v1/owner/studio/videos/{id}/scenes`).
 
 Uploads (`POST .../scenes/{scene}/upload`, raw body, 15 MB) are checked by magic bytes, sized from the header before decoding (at most 40 million pixels, 64 to 8192 on a side), and re-encoded to PNG without metadata with Pillow. SVG and video are refused. We used Pillow because the API image has no ffmpeg; the plan said ffmpeg. `GET /v1/owner/studio/assets/{id}/content` serves a picture with `nosniff` and `Content-Security-Policy: sandbox; default-src 'none'`.
 
-Known gap: the model and prompt of an AI image made by `generate_image.py` are not kept. The option records the task id, the brief, and the notes.
+Known gap: the model and prompt of an AI image made by `generate_image.py` are not kept. The option records the task id, the brief, and the notes. The Produksi tab says "Tidak tercatat" for the picture model until this is stored.
 
 ## Built in S9: the voice profile and the pronunciation lexicon
 

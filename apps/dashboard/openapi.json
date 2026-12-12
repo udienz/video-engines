@@ -3128,6 +3128,49 @@
         "title": "PreviewStatus",
         "type": "object"
       },
+      "ProductionInfo": {
+        "description": "Which voice and renderer make the Video. The model of AI pictures is not recorded yet.",
+        "properties": {
+          "renderer": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RendererUsed"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tts": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VoiceUsed"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "workflow_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workflow Key"
+          }
+        },
+        "required": [
+          "workflow_key",
+          "tts",
+          "renderer"
+        ],
+        "title": "ProductionInfo",
+        "type": "object"
+      },
       "Publication": {
         "properties": {
           "approval_id": {
@@ -3692,6 +3735,28 @@
         "title": "RegisterResult",
         "type": "object"
       },
+      "RendererUsed": {
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "render",
+              "bundle"
+            ],
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "source"
+        ],
+        "title": "RendererUsed",
+        "type": "object"
+      },
       "RepositoryInfo": {
         "additionalProperties": false,
         "properties": {
@@ -3911,6 +3976,17 @@
           "qc_passed": {
             "title": "Qc Passed",
             "type": "boolean"
+          },
+          "studio_video_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Studio Video Id"
           },
           "title": {
             "title": "Title",
@@ -4482,6 +4558,10 @@
             "title": "Next Package Seq",
             "type": "integer"
           },
+          "owner": {
+            "title": "Owner",
+            "type": "string"
+          },
           "preset_key": {
             "title": "Preset Key",
             "type": "string"
@@ -4497,6 +4577,10 @@
               }
             ],
             "title": "Production"
+          },
+          "shadow": {
+            "title": "Shadow",
+            "type": "boolean"
           },
           "tasks": {
             "items": {
@@ -4542,6 +4626,8 @@
           "preset_key",
           "language",
           "mode",
+          "owner",
+          "shadow",
           "editorial_status",
           "video_revision",
           "next_package_seq",
@@ -5770,6 +5856,71 @@
           "package_revision"
         ],
         "title": "VideoTimelineEvent",
+        "type": "object"
+      },
+      "VoiceUsed": {
+        "properties": {
+          "engine": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Engine"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "nfe": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nfe"
+          },
+          "source": {
+            "enum": [
+              "render",
+              "workflow"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "voice": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Voice"
+          }
+        },
+        "required": [
+          "engine",
+          "model",
+          "voice",
+          "nfe",
+          "source"
+        ],
+        "title": "VoiceUsed",
         "type": "object"
       },
       "Worker": {
@@ -9531,7 +9682,7 @@
     },
     "/v1/owner/reviews": {
       "get": {
-        "description": "Outputs of succeeded workflows that a checker looked at, newest first.",
+        "description": "Outputs of succeeded workflows that a checker looked at, newest first.\n\n``video_id`` keeps the outputs of one Video; ``studio`` keeps only the outputs of Studio-owned\nVideos (true) or only the others (false); ``artifact_id`` keeps one output.",
         "operationId": "list_reviews_v1_owner_reviews_get",
         "parameters": [
           {
@@ -9561,6 +9712,56 @@
                 }
               ],
               "title": "Before"
+            }
+          },
+          {
+            "in": "query",
+            "name": "video_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Video Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "studio",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Studio"
+            }
+          },
+          {
+            "in": "query",
+            "name": "artifact_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Artifact Id"
             }
           },
           {
@@ -11925,6 +12126,188 @@
         "summary": "Save Music",
         "tags": [
           "owner-studio-music"
+        ]
+      }
+    },
+    "/v1/owner/studio/videos/{video_id}/production-info": {
+      "get": {
+        "description": "The voice and renderer of the latest production, or of the one the Video would start.",
+        "operationId": "owner_production_info_v1_owner_studio_videos__video_id__production_info_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "video_id",
+            "required": true,
+            "schema": {
+              "title": "Video Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Origin"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Csrf-Token"
+            }
+          },
+          {
+            "in": "header",
+            "name": "cf-access-jwt-assertion",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cf-Access-Jwt-Assertion"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductionInfo"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Owner Production Info",
+        "tags": [
+          "owner-studio"
+        ]
+      }
+    },
+    "/v1/owner/studio/videos/{video_id}/promote": {
+      "post": {
+        "description": "Turn a shadow Video into a real one: its script can then be approved and sent.\n\nOnly the shadow flag changes; the script gate stays pending, so the owner still approves\nthe script, and the cost limits and every later gate apply as for any other Video.",
+        "operationId": "promote_v1_owner_studio_videos__video_id__promote_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "video_id",
+            "required": true,
+            "schema": {
+              "title": "Video Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Origin"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Csrf-Token"
+            }
+          },
+          {
+            "in": "header",
+            "name": "cf-access-jwt-assertion",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cf-Access-Jwt-Assertion"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Promote",
+        "tags": [
+          "owner-studio"
         ]
       }
     },

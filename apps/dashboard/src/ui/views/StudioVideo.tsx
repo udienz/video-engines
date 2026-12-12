@@ -12,12 +12,16 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { api, unwrap, type Schemas } from "../../api/client";
 import { dollars, recent, when } from "../format";
-import { useResource } from "../hooks";
+import { useHashQuery, useResource } from "../hooks";
 import { editorialLabel, editorialTone } from "../labels";
 import { Code, Failure, Loaded, Table } from "../parts";
+import { fromStudio, nextStep, type Action } from "../nextStep";
 import { diffLines } from "../studioDiff";
 import { Confirm } from "../studioActions";
 import { useAct } from "../useAct";
+import { NextStepPanel } from "./NextStep";
+import { PublicationMetadata } from "./PublicationMetadata";
+import { Review } from "./Review";
 import { Audio } from "./StudioAudio";
 import { Languages } from "./StudioLanguages";
 import { Scenes } from "./StudioScenes";
@@ -33,6 +37,7 @@ import {
 
 type Detail = Schemas["StudioVideoDetail"];
 
+/** The script decision: approve, ask for changes with notes, or reject. */
 function ScriptGate({ video, act }: { video: Detail; act: ReturnType<typeof useAct> }) {
   const [asking, setAsking] = useState(false);
   const notes = useId();
@@ -46,9 +51,7 @@ function ScriptGate({ video, act }: { video: Detail; act: ReturnType<typeof useA
       ),
     );
   return (
-    <section className="panel" aria-labelledby={`${notes}-title`}>
-      <h2 id={`${notes}-title`}>Naskah menunggu persetujuan</h2>
-      <p>Baca tab Naskah dan Storyboard, lalu putuskan. Menyetujui langsung menyusun paket.</p>
+    <>
       {asking ? (
         <form
           onSubmit={(event) => {
@@ -88,7 +91,7 @@ function ScriptGate({ video, act }: { video: Detail; act: ReturnType<typeof useA
           />
         </div>
       )}
-    </section>
+    </>
   );
 }
 
@@ -103,22 +106,18 @@ function HandoffGate({ video, act }: { video: Detail; act: ReturnType<typeof use
       ),
     );
   return (
-    <section className="panel">
-      <h2>Paket menunggu pengiriman</h2>
-      <p>Paket sudah lolos gerbang editorial. Menyetujui mengirimnya ke Video Engines.</p>
-      <div className="actions">
-        <Button type="button" disabled={act.busy} onClick={() => void decide("approve")}>
-          Setujui pengiriman
-        </Button>
-        <Confirm
-          label="Tolak"
-          question="Tolak dan tutup Video ini?"
-          confirmLabel="Ya, tolak"
-          disabled={act.busy}
-          onConfirm={() => void decide("reject")}
-        />
-      </div>
-    </section>
+    <div className="actions">
+      <Button type="button" disabled={act.busy} onClick={() => void decide("approve")}>
+        Setujui pengiriman
+      </Button>
+      <Confirm
+        label="Tolak"
+        question="Tolak dan tutup Video ini?"
+        confirmLabel="Ya, tolak"
+        disabled={act.busy}
+        onConfirm={() => void decide("reject")}
+      />
+    </div>
   );
 }
 
@@ -350,27 +349,86 @@ function Tasks({ video, act }: { video: Detail; act: ReturnType<typeof useAct> }
           ],
         }))}
       />
-      {canPackage && (
-        <div className="actions">
-          <Button
-            type="button"
-            disabled={act.busy}
-            onClick={() =>
-              void act.run(() =>
-                unwrap(
-                  api.POST("/v1/owner/studio/videos/{video_id}/tasks", {
-                    params: { path: { video_id: video.video_id } },
-                    body: { kind: "package" },
-                  }),
-                ),
-              )
-            }
-          >
-            Susun paket ulang
-          </Button>
-        </div>
-      )}
+      {canPackage && <Repackage video={video} act={act} />}
     </>
+  );
+}
+
+function Repackage({ video, act }: { video: Detail; act: ReturnType<typeof useAct> }) {
+  return (
+    <div className="actions">
+      <Button
+        type="button"
+        disabled={act.busy}
+        onClick={() =>
+          void act.run(() =>
+            unwrap(
+              api.POST("/v1/owner/studio/videos/{video_id}/tasks", {
+                params: { path: { video_id: video.video_id } },
+                body: { kind: "package" },
+              }),
+            ),
+          )
+        }
+      >
+        Susun paket ulang
+      </Button>
+    </div>
+  );
+}
+
+const TTS_SOURCE = {
+  render: "dipakai render terakhir",
+  workflow: "pengaturan task suara di alur produksi",
+} as const;
+
+/** The voice, renderer, and picture model that make the Video, and where each fact comes from. */
+function Made({ videoId }: { videoId: string }) {
+  const info = useResource(
+    useCallback(
+      () =>
+        unwrap(api.GET("/v1/owner/studio/videos/{video_id}/production-info", { params: { path: { video_id: videoId } } })),
+      [videoId],
+    ),
+    false,
+  );
+  return (
+    <Loaded resource={info} what="info produksi">
+      {({ workflow_key, tts, renderer }) => (
+        <dl className="facts">
+          <dt>Alur produksi</dt>
+          <dd translate="no">{workflow_key ?? "Belum diatur (intake.render_workflow_key kosong)"}</dd>
+          <dt>Suara (TTS)</dt>
+          <dd>
+            {tts ? (
+              <>
+                <span translate="no">
+                  {[tts.engine, tts.model, tts.voice ?? (tts.nfe ? `nfe ${tts.nfe}` : null)].filter(Boolean).join(" · ")}
+                </span>{" "}
+                <small className="muted">({TTS_SOURCE[tts.source]})</small>
+              </>
+            ) : (
+              "Tidak tercatat: alur produksi ini tidak punya task suara."
+            )}
+          </dd>
+          <dt>Renderer</dt>
+          <dd>
+            {renderer ? (
+              <>
+                <span translate="no">{renderer.name}</span>{" "}
+                <small className="muted">
+                  ({renderer.source === "render" ? "dipakai render terakhir" : "diminta paket; belum dirender"})
+                </small>
+              </>
+            ) : (
+              "Belum diketahui: paket render belum disusun."
+            )}
+          </dd>
+          <dt>Model gambar AI</dt>
+          <dd>Tidak tercatat. Studio belum menyimpan model dan prompt gambar AI.</dd>
+        </dl>
+      )}
+    </Loaded>
   );
 }
 
@@ -378,6 +436,7 @@ function Production({ video }: { video: Detail }) {
   const packages = (video.production?.packages ?? []) as { package_revision: string; status: string }[];
   return (
     <>
+      <Made videoId={video.video_id} />
       {packages.length === 0 ? (
         <p className="empty">Belum ada paket yang diterima Video Engines.</p>
       ) : (
@@ -395,6 +454,21 @@ function Production({ video }: { video: Detail }) {
   );
 }
 
+/** QC result, the publication decision, the upload and its link, and the published metadata. */
+function Publish({ videoId }: { videoId: string }) {
+  const inventory = useResource(
+    useCallback(() => unwrap(api.GET("/v1/owner/videos/{video_id}", { params: { path: { video_id: videoId } } })), [videoId]),
+    false,
+  );
+  const published = inventory.data?.video.final_publication_id;
+  return (
+    <>
+      <Review videoId={videoId} />
+      {published && <PublicationMetadata publicationId={published} />}
+    </>
+  );
+}
+
 const TABS = [
   ["ringkasan", "Ringkasan"],
   ["naskah", "Naskah"],
@@ -404,11 +478,21 @@ const TABS = [
   ["suara", "Suara"],
   ["task", "Task"],
   ["produksi", "Produksi"],
+  ["terbit", "Terbit"],
 ] as const;
 type TabKey = (typeof TABS)[number][0];
 
-function Tabs({ panels }: { panels: Record<TabKey, ReactNode> }) {
-  const [open, setOpen] = useState<TabKey>("ringkasan");
+const isTab = (value: string | null): value is TabKey => TABS.some(([key]) => key === value);
+
+function Tabs({
+  panels,
+  open,
+  setOpen,
+}: {
+  panels: Record<TabKey, ReactNode>;
+  open: TabKey;
+  setOpen: (tab: TabKey) => void;
+}) {
   const base = useId();
   const refs = useRef<Record<string, HTMLButtonElement | null>>({});
   const move = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
@@ -450,21 +534,72 @@ function Tabs({ panels }: { panels: Record<TabKey, ReactNode> }) {
 
 function Body({ video, reload }: { video: Detail; reload: () => void }) {
   const act = useAct(reload);
-  const pending = (gate: string) => video.gates.some((g) => g.gate === gate && g.status === "pending" && g.video_revision === video.video_revision);
+  const [query] = useHashQuery();
+  const asked = query.get("tab");
+  const [open, setOpen] = useState<TabKey>(isTab(asked) ? asked : "ringkasan");
+  const step = nextStep(fromStudio(video));
   const abandonable = !["approved_for_handoff", "rejected", "superseded"].includes(video.editorial_status);
+  const has = (action: Action) => step.actions.includes(action);
+  const go = (tab: TabKey, label: string) => (
+    <Button type="button" variant="outline" onClick={() => setOpen(tab)}>
+      {label}
+    </Button>
+  );
   return (
     <div className="panel">
       <header>
         <h2>{video.title}</h2>
         <p>
           <span className={`badge ${editorialTone(video.editorial_status)}`}>{editorialLabel(video.editorial_status)}</span>{" "}
-          <Code>{video.video_id}</Code>
+          {video.shadow && <span className="badge warn">Shadow</span>} <Code>{video.video_id}</Code>
         </p>
       </header>
+      {video.shadow && (
+        <p className="panel" role="note">
+          <strong>Video shadow, hanya untuk perbandingan dengan scheduler lama.</strong> Video ini dibuat oleh jadwal
+          uji dan berhenti di persetujuan naskah, jadi tidak dikirim atau diterbitkan. Tekan &ldquo;Jadikan video
+          nyata&rdquo; bila Anda ingin memproduksinya; setelah itu naskahnya bisa disetujui seperti Video lain.
+        </p>
+      )}
       {act.error && <Failure error={act.error} />}
-      {video.editorial_status === "in_review" && pending("script_review") && <ScriptGate video={video} act={act} />}
-      {pending("pre_handoff") && <HandoffGate video={video} act={act} />}
+      <NextStepPanel step={step}>
+        {has("promote") && (
+          <div className="actions">
+            <Button
+              type="button"
+              disabled={act.busy}
+              onClick={() =>
+                void act.run(() =>
+                  unwrap(
+                    api.POST("/v1/owner/studio/videos/{video_id}/promote", {
+                      params: { path: { video_id: video.video_id } },
+                    }),
+                  ),
+                )
+              }
+            >
+              Jadikan video nyata
+            </Button>
+          </div>
+        )}
+        {has("approve_script") && <ScriptGate video={video} act={act} />}
+        {has("approve_handoff") && <HandoffGate video={video} act={act} />}
+        {has("repackage") && <Repackage video={video} act={act} />}
+        {(has("open_tasks") || has("retry_task") || has("open_publish") || has("open_job")) && (
+          <div className="actions">
+            {(has("open_tasks") || has("retry_task")) && go("task", "Buka tab Task")}
+            {has("open_publish") && go("terbit", "Buka tab Terbit")}
+            {has("open_job") && (
+              <Button asChild variant="outline" className="no-underline">
+                <a href={`#/inventaris/video/${encodeURIComponent(video.video_id)}`}>Lihat job di Inventaris</a>
+              </Button>
+            )}
+          </div>
+        )}
+      </NextStepPanel>
       <Tabs
+        open={open}
+        setOpen={setOpen}
         panels={{
           ringkasan: <Summary video={video} reload={reload} />,
           naskah: <Script video={video} />,
@@ -474,6 +609,7 @@ function Body({ video, reload }: { video: Detail; reload: () => void }) {
           suara: <Audio video={video} reloadVideo={reload} />,
           task: <Tasks video={video} act={act} />,
           produksi: <Production video={video} />,
+          terbit: <Publish videoId={video.video_id} />,
         }}
       />
       {abandonable && (

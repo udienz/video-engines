@@ -6,6 +6,7 @@ import { useResource } from "../hooks";
 import { artifactLabel, editorialLabel, eventKindLabel, reasonLabel, sourceLabel } from "../labels";
 import { Loaded } from "../parts";
 import { EditorialBadge, EngineBadge, PosisiBadge, SourceBadge } from "./Inventaris";
+import { VideoNextStep } from "./NextStep";
 
 type Event = Schemas["TimelineEvent"];
 
@@ -337,6 +338,18 @@ export function InventarisItem({ packageId, revision }: { packageId: string; rev
                 <Stat label="Revisi">{item.package_revision}</Stat>
               </dl>
             </section>
+            {/* A Studio package carries its Video's ID as the package ID. */}
+            <VideoNextStep
+              videoId={item.package_id}
+              fallback={{
+                studio: false,
+                editorialStatus: item.editorial_status,
+                shadow: false,
+                pendingGate: null,
+                tasks: [],
+                engine: item.engine,
+              }}
+            />
             <Tabs panels={{ riwayat, detail: detailTab, tautan }} />
           </>
         );
