@@ -158,7 +158,7 @@ Not done: sound effects per scene, music that changes with the scene, loudness n
 
 ## Choosing the renderer
 
-- Status: **Implemented in the worker, off by default.** The field, the refusal of an unknown value, `render.renderer_unavailable`, the HyperFrames adapter, and the image build argument exist and are tested with a stand-in browser; one real HyperFrames render of a bundle ran on a development host (see [Implementation status](#implementation-status-1)). Nothing is measured on the target host, so no limit is set and the default renderer stays Remotion. Issue [#175](https://github.com/udienz/video-engines/issues/175)
+- Status: **Implemented in the worker, off by default.** The field, the refusal of an unknown value, `render.renderer_unavailable`, the HyperFrames adapter, and the image build argument exist and are tested with a stand-in browser; one real HyperFrames render of a bundle ran on a development host (see [Implementation status](#implementation-status-1)). Measured on the target host on 2026-12-12 (one bundle, one run per cell; see the [worker README](../../workers/render/README.md#resources)): HyperFrames took 311 s against Remotion's 265 s at 6 CPUs and 431 s against 382 s at 1 CPU, with about 40 % less memory (1.3 GB against 2.3 GB). No limit is set yet and the default renderer stays Remotion. Issue [#175](https://github.com/udienz/video-engines/issues/175)
 
 The `/video` skill in `claude-project` renders with Remotion or HyperFrames ([`heygen-com/hyperframes`](https://github.com/heygen-com/hyperframes), Apache 2.0, pinned at version 0.10.11). We decided to bring HyperFrames to the engine as a second renderer, without changing the contract version.
 

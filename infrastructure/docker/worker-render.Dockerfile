@@ -72,10 +72,17 @@ ARG WITH_HYPERFRAMES=0
 WORKDIR /opt/hyperframes
 COPY workers/render/hyperframes/package.json workers/render/hyperframes/package-lock.json ./
 COPY workers/render/hyperframes/template.html workers/render/hyperframes/scene-state.js ./
+# HYPERFRAMES_CACHE_DIR decides where the browser goes; PUPPETEER_CACHE_DIR does not (without it the
+# browser lands in /root/.cache, which the worker user cannot read). The build fails if the browser
+# is not under /opt/hyperframes, and the folder is made readable for that user.
 RUN if [ "$WITH_HYPERFRAMES" = "1" ]; then \
         npm ci --no-audit --no-fund \
-        && DO_NOT_TRACK=1 PUPPETEER_CACHE_DIR=/opt/hyperframes/chrome node_modules/.bin/hyperframes browser ensure \
-        && ln -s "$(DO_NOT_TRACK=1 PUPPETEER_CACHE_DIR=/opt/hyperframes/chrome node_modules/.bin/hyperframes browser path)" /opt/hyperframes/chrome-bin \
+        && export DO_NOT_TRACK=1 HYPERFRAMES_CACHE_DIR=/opt/hyperframes/chrome \
+        && node_modules/.bin/hyperframes browser ensure \
+        && ln -s "$(node_modules/.bin/hyperframes browser path)" /opt/hyperframes/chrome-bin \
+        && case "$(readlink -f /opt/hyperframes/chrome-bin)" in /opt/hyperframes/chrome/*) ;; *) echo "the HyperFrames browser is outside /opt/hyperframes/chrome" >&2; exit 1 ;; esac \
+        && test -x /opt/hyperframes/chrome-bin \
+        && chmod -R a+rX /opt/hyperframes/chrome \
         && npm cache clean --force; \
     fi
 WORKDIR /opt/remotion
