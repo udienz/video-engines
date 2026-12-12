@@ -314,7 +314,8 @@ class RendererUsed(BaseModel):
     name: str
     # ``render``: the renderer that made the video; ``bundle``: the one the package asks for.
     source: Literal["render", "bundle"]
-    # Why Remotion drew it although HyperFrames was asked for: ``clips``, ``size``, or ``scale``.
+    # Why Remotion drew it although HyperFrames was asked for: ``clips``, ``size``, ``scale``, or
+    # ``unavailable`` (the worker does not offer HyperFrames).
     reason: str | None = None
 
 

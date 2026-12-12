@@ -152,12 +152,18 @@ class RenderAdapter:
             renderer = props.pop("renderer")
             fallback = props.pop("renderer_reason")
             track = props.pop("music")
+            requested = renderer
             if renderer not in self._render.enabled:
-                raise TaskFailureError(
-                    "render.renderer_unavailable",
-                    failure_class="fatal",
-                    detail={"renderer": renderer, "offered": list(self._render.enabled)},
-                )
+                if renderer == "hyperframes" and "remotion" in self._render.enabled:
+                    # The same props draw in both; never a stuck render. Not the other way round:
+                    # a bundle with clips needs Remotion.
+                    renderer, fallback = "remotion", "unavailable"
+                else:
+                    raise TaskFailureError(
+                        "render.renderer_unavailable",
+                        failure_class="fatal",
+                        detail={"renderer": renderer, "offered": list(self._render.enabled)},
+                    )
             if renderer == "hyperframes" and "remotion" in self._render.enabled:
                 # What HyperFrames cannot draw goes to Remotion; the reason is kept (D5).
                 cannot = hyperframes.unsupported(props, params.scale)
@@ -220,6 +226,7 @@ class RenderAdapter:
                     "adapter": ADAPTER,
                     "adapter_version": ADAPTER_VERSION,
                     "renderer": renderer,
+                    **({"renderer_requested": requested} if requested != renderer else {}),
                     "renderer_fallback": fallback,
                     "narration": {
                         k: spoken.get(k) for k in ("engine", "model", "nfe", "voice", "reuse_key")

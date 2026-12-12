@@ -121,7 +121,7 @@ Grup "Studio: Produksi" (tab Pengaturan, Produksi) hanya ada di database, tanpa 
 | `studio.image.price_usd` | kosong (biaya gambar tidak dicatat) | harga satu gambar, 0 sampai 100 USD, untuk buku biaya |
 | `studio.image.strategy` | `ai_first` | `ai_first` atau `stock_first` |
 | `studio.render.renderer` | `hyperframes` | `hyperframes` atau `remotion`; bundel berklip atau selain 1080x1920 memakai `remotion` |
-| `studio.tts.engine`, `studio.tts.model`, `studio.tts.voice`, `studio.tts.nfe` | kosong (suara workflow produksi) | profil suara. Mesin `f5`, `libra`, atau `piper`; model hanya milik mesinnya (`F5-TTS-INDO-FINETUNE-V2`, `Libra-TTS`, `id_ID-news_tts-medium`); `voice` hanya untuk Libra dan wajib; `nfe` 8 sampai 64 hanya untuk F5 (bawaan 32). Nilai di luar daftar ditolak (`setting.invalid`), nilai yang tidak cocok dengan mesin tersimpan juga (`studio.tts_combination_invalid`) |
+| `studio.tts.engine`, `studio.tts.model`, `studio.tts.voice`, `studio.tts.nfe` | kosong (suara workflow produksi) | profil suara: `voice` untuk Libra, `nfe` untuk F5 dan Piper |
 
 Kunci router gambar adalah kredensial `studio.image_api_key`, diisi di tab yang sama dan butuh `ve_credential_key`.
 
