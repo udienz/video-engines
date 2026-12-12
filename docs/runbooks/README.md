@@ -16,3 +16,4 @@ Operational procedures for deployment, health checks, incident response, backup,
 - [Temporary VPS deployment](temporary-vps.md): publish the owner API without Cloudflare Access until the mini PC is ready.
 - [Control plane on the Dell](dell-control-plane.md): the production overlay with the S3 store and the workers on the Dell, how it was moved from the VPS, and its backup.
 - [Footage worker on the Dell node](footage-worker.md): move the footage downloads to the Dell, turn them on, switch back, and what to watch.
+- [Studio in production](studio-production.md): upgrade the control plane to the Studio schema, install the runner with two users, adopt Videos from Git, and recover a package that did not upload.
