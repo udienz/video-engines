@@ -14,6 +14,9 @@ from pathlib import Path
 from ve_worker_render.audio_archive import Speak, sentences
 
 VOICE = "Libra-TTS"
+# The Hub revision of the weights in the image (the ARG in worker-render.Dockerfile). A scene cached
+# under another revision is never reused; a test keeps this equal to the Dockerfile.
+REVISION = "a29b9e64155bffd08966f180502ca412cb358c92"
 VOICES = ("nina", "sofia", "aliya", "maya", "omar", "jon", "bob", "sam")
 SEED = 0
 PAUSE_SECONDS = 0.25  # silence after each sentence but the last; counted in that sentence
