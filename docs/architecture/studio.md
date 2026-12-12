@@ -127,7 +127,7 @@ The option records the task id, the brief, and the notes, and since the [product
 
 ## Built in S9: the voice profile and the pronunciation lexicon
 
-A preset may name a voice profile in `defaults.voice` (`StudioVoiceProfile`): `engine` (`f5`, `libra`, `piper`), `model`, and `voice` for Libra or `nfe` for F5 and Piper (a Piper profile carries the lowest `nfe`, which its parameter model requires and Piper ignores), checked the same way as the render worker's `TtsParameters`. The Video page shows it on the Suara tab. The preset's profile is a record, not a switch: the voice a render speaks comes from the workflow (`production-render`), because task parameters belong to the workflow definition and an instance cannot override them (issue #272). The owner's voice profile in the [production settings](#production-settings) is applied, for all presets, by publishing a copy of the render workflow.
+A preset may name a voice profile in `defaults.voice` (`StudioVoiceProfile`): `engine` (`f5`, `libra`, `piper`), `model`, and `voice` for Libra or `nfe` for F5 and Piper (a Piper profile carries the lowest `nfe`, which its parameter model requires and Piper ignores), checked the same way as the render worker's `TtsParameters`. The Video page shows it on the Suara tab. The preset's profile is a record, not a switch: the voice a render speaks comes from the workflow (`production-render`, Libra voice `nina` by default), because task parameters belong to the workflow definition and an instance cannot override them (issue #272). The owner's voice profile in the [production settings](#production-settings) is applied, for all presets, by publishing a copy of the render workflow.
 
 The Family has a pronunciation lexicon: a Studio document `families/<slug>/lexicon.json` (`kind lexicon`), edited with `PUT /v1/owner/studio/videos/{id}/lexicon` (at most 500 entries of 80 characters; whole-word, case-insensitive unless `case` is true). `video-editorial` `scripts/lexicon.py` applies it, after the language's own `config/lexicon/<lang>.json`, only when it builds `narration.script`. The deliverable, the captions, and the on-screen text keep the original spelling. A changed lexicon changes the script bytes, so the audio is made again and the pictures are not; an approved Video gets a package task at once.
 
@@ -187,7 +187,7 @@ We set the default to `hyperframes` because its path for a bundle without clips 
 
 | Engine | Model (the only one) | Voice | `nfe` |
 |---|---|---|---|
-| `f5` | `F5-TTS-INDO-FINETUNE-V2` | none | 8 to 64, default 32 (`production-render`) |
+| `f5` | `F5-TTS-INDO-FINETUNE-V2` | none | 8 to 64, default 32 |
 | `libra` | `Libra-TTS` | required: `nina`, `sofia`, `aliya`, `maya`, `omar`, `jon`, `bob`, `sam` | none |
 | `piper` | `id_ID-news_tts-medium` | none | none (the parameter model needs a count; the profile carries 8) |
 

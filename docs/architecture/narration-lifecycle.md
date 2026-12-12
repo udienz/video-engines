@@ -13,14 +13,14 @@ One production speaks its narration one time. The result is an artifact, and eve
 ```text
 editorial                      engines
 ---------                      -------
-narration.script  ──────────►  narrate (media.tts, F5) ──► audio.narration ─┐
+narration.script  ──────────►  narrate (media.tts, Libra) ──► audio.narration ─┐
 render.bundle     ───────────────────────────────────────►  render (media.render) ──► check (media.qc)
 ```
 
 | Step | Reads | Writes | Speaks? |
 |---|---|---|---|
 | Editorial | the approved deliverable | `narration.script` and `render.bundle` | never |
-| `narrate` (`media.tts`, class `tts`) | `narration.script` | `audio.narration` | **once**, with F5 |
+| `narrate` (`media.tts`, class `tts`) | `narration.script` | `audio.narration` | **once**, with the workflow's voice (Libra) |
 | `render` (`media.render`) | `render.bundle` and `audio.narration` | the MP4 | never |
 | captions, alignment | the WAV files of `audio.narration` | timing | never |
 
@@ -56,7 +56,7 @@ Decision ST4 (2026-12-12): we chose this over a per-scene `reuse_key` and a `nar
 
 ## Voice rules
 
-- **F5 is the voice** and the default everywhere. The workflow names it (`engine: f5`, `model: F5-TTS-INDO-FINETUNE-V2`).
+- **Libra is the voice** of the shipped workflows (2026-12-12, we decided narration is Libra everywhere). `production-render` names it (`engine: libra`, `model: Libra-TTS`, `voice: nina`, a default, not confirmed). F5 stays a supported engine for a workflow that names it and a worker set to it.
 - **Piper is the last-resort fallback.** It runs only when the workflow names `engine: piper` and the worker is configured with `VE_RENDER_VOICE_ENGINE=piper`. A worker never switches to it: with F5 missing, the capability `media.tts` is `failed` (`tts.engine_unavailable`) and a task fails for good; the request is never spoken by another voice.
 - The model name is checked (`tts.model_mismatch`), so the audio cannot come from a model the workflow did not name.
 

@@ -111,7 +111,7 @@ def voice_profile(stored: dict[str, Any]) -> dict[str, Any] | None:
     None: no engine is set, or the profile is incomplete (Libra without a voice) or invalid (a
     model that is not the engine's, which no worker would accept: ``tts.model_mismatch``).
     The model of an engine is one value, so an unset model is that value; F5 without steps uses
-    ``F5_NFE_DEFAULT`` (what ``production-render`` names); Piper takes the lowest step count that
+    ``F5_NFE_DEFAULT``; Piper takes the lowest step count that
     its parameter model requires and ignores.
     """
     engine = stored.get("studio.tts.engine")

@@ -163,4 +163,4 @@ def test_the_voice_options_of_the_settings_are_what_the_workers_and_the_workflow
         (Path(__file__).parents[2] / "config/workflows/production-render.json").read_text()
     )
     (tts,) = [t for t in workflow["tasks"] if t["task_type"] == "media.tts"]
-    assert tts["parameters"] == {**F5, "nfe": contract.F5_NFE_DEFAULT}
+    assert tts["parameters"] == {**PARAMS, "voice": "nina"}
