@@ -259,7 +259,9 @@ _READY = text(
       AND NOT EXISTS (SELECT 1 FROM approval p WHERE p.artifact_id = x.id)
       AND (s.gate_policy ->> 'stop_at' IS DISTINCT FROM 'publish' OR NOT EXISTS (
           SELECT 1 FROM publishing_destination d
-          WHERE d.brand_id = r.package ->> 'brand_id' AND d.enabled AND d.auto_private))
+          WHERE d.brand_id = r.package ->> 'brand_id' AND d.enabled AND d.auto_private
+            AND jsonb_typeof(r.package -> 'target_platforms') = 'array'
+            AND d.platform IN (SELECT jsonb_array_elements_text(r.package -> 'target_platforms'))))
       AND NOT EXISTS (SELECT 1 FROM notification n
                       WHERE n.dedupe_key = 'studio-ready:' || s.video_id || ':' || x.id)
     ORDER BY x.created_at, x.id

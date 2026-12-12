@@ -350,8 +350,17 @@ def test_a_ready_video_waits_for_the_owner_and_is_told_once(
         )
 
 
-def test_a_publish_video_without_automatic_upload_waits_and_says_why(engine: Engine) -> None:
-    production(engine, auto=False)
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"auto": False},  # the owner has not turned the automatic upload on
+        {"package": {"brand_id": "science", "target_platforms": []}},  # no platform to go to
+    ],
+)
+def test_a_publish_video_without_automatic_upload_waits_and_says_why(
+    engine: Engine, changes: dict[str, Any]
+) -> None:
+    production(engine, **changes)
     studio_video(engine, "PH-X-001", {"mode": "automatic", "stop_at": "publish"})
     assert publication.auto_pass(engine) == 0
     assert count(engine, "approval") == 0 and count(engine, "publication") == 0
