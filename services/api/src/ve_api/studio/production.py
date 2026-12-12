@@ -178,13 +178,13 @@ def override_profile(raw: dict[str, Any]) -> dict[str, Any]:
         raise ValueError("voice") from None
 
 
-def derived_key(base_key: str, profile: dict[str, Any]) -> str:
+def derived_key(base_key: str, profile: dict[str, Any] | None) -> str:
     canonical = json.dumps({"base": base_key, "voice": profile}, sort_keys=True)
     return DERIVED_PREFIX + hashlib.sha256(canonical.encode()).hexdigest()[:12]
 
 
 def derived_definition(
-    base: dict[str, Any], profile: dict[str, Any], key: str
+    base: dict[str, Any], profile: dict[str, Any] | None, key: str, *, long_form: bool
 ) -> dict[str, Any] | None:
     """The base workflow with the profile as the parameters of its ``media.tts`` tasks."""
     tasks = base.get("tasks")
@@ -195,8 +195,10 @@ def derived_definition(
     derived = copy.deepcopy(base)
     derived["name"] = key
     for task in derived["tasks"]:
-        if task.get("task_type") == "media.tts":
+        if profile and task.get("task_type") == "media.tts":
             task["parameters"] = dict(profile)
+        if long_form and task.get("task_type") == "media.render":
+            task.setdefault("parameters", {}).setdefault("max_seconds", 600)
     return derived
 
 
@@ -205,13 +207,16 @@ def render_workflow(
     base_key: str | None,
     owner: str | None,
     override: dict[str, Any] | None = None,
+    *,
+    long_form: bool = False,
 ) -> str | None:
     """The workflow a Studio package starts: the base one, or its copy with the owner's voice.
 
     ``override`` is the Video's own voice choice (``studio_video.tts_override``); it wins over the
     global ``studio.tts.*`` profile.
 
-    Without a complete profile, an owner subject, or a base with a voice task, the base key is
+    Long videos also need their own render budget, even without a voice override.
+    Without an owner subject or a base with a voice task, the base key is
     returned unchanged. A copy that cannot be published is logged and the base is used, so a
     voice setting never stops a package; the Produksi tab then shows the voice the render used.
     """
@@ -219,7 +224,7 @@ def render_workflow(
         return base_key
     with engine.connect() as conn:
         profile = override or voice_profile(app_settings.stored(conn))
-        if profile is None:
+        if profile is None and not long_form:
             return base_key
         payload = conn.execute(
             text(
@@ -230,8 +235,8 @@ def render_workflow(
         ).scalar_one_or_none()
     if not isinstance(payload, dict):
         return base_key
-    key = derived_key(base_key, profile)
-    definition = derived_definition(payload, profile, key)
+    key = derived_key(base_key, profile) + ("-long" if long_form else "")
+    definition = derived_definition(payload, profile, key, long_form=long_form)
     if definition is None:
         return base_key
     from ve_api import workflows
