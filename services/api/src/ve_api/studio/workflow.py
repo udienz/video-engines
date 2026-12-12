@@ -4,6 +4,10 @@ and a packaged Video goes through the pre-handoff gate (``handoff.py`` then send
 Statuses of a Video (``studio_video.editorial_status``, the inventory vocabulary):
 in_review (developed, waiting for the script gate) → approved (packaging) →
 approved_for_handoff (sent) or on_hold.
+
+Where an automatic Video stops (``gate_policy.stop_at``, set once when the Video is created):
+``publish`` lets the orchestrator's automatic private upload take it (``publication.auto_pass``),
+``ready`` stops it at the publish approval, where the owner decides. See ``stop_at_for``.
 """
 
 from __future__ import annotations
@@ -12,7 +16,7 @@ import json
 import re
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID
 
 from sqlalchemy import Connection, text
@@ -29,6 +33,24 @@ PACKAGE_TASK_ATTEMPTS = 3
 BUNDLE_PATH = "package/render-bundle.zip"
 SCRIPT_PATH = "package/narration-script.json"
 SYSTEM = audit.Actor("system", "studio-policy")
+StopAt = Literal["ready", "publish"]
+STOP_READY: StopAt = "ready"
+STOP_PUBLISH: StopAt = "publish"
+
+
+def stop_at_for(*, mode: str, shadow: bool, actor_type: str) -> StopAt:
+    """``publish`` only for an automatic, non-shadow Video that no person asked for: a schedule
+    (``system:schedule:<key>``) or a request token (``system:studio-request:<name>``). A Video the
+    owner asked for in the dashboard, or one in mode assisted or manual, stops at ``ready``."""
+    if mode == "automatic" and not shadow and actor_type == "system":
+        return STOP_PUBLISH
+    return STOP_READY
+
+
+def script_auto(mode: str, gate_policy: dict[str, Any]) -> bool:
+    """The script gate passes by itself: mode automatic, and never for a shadow Video, which
+    exists to be compared and is never sent."""
+    return mode == "automatic" and not gate_policy.get("shadow")
 
 
 def front_matter(body: str) -> dict[str, str]:
@@ -125,7 +147,8 @@ def after_develop(conn: Connection, attempt: Attempt, now: datetime) -> str:
         )
     request = conn.execute(
         text(
-            "SELECT r.request_id, r.preset_key, r.mode, r.shadow, p.brand_id FROM studio_task t "
+            "SELECT r.request_id, r.preset_key, r.mode, r.shadow, r.actor_type, p.brand_id "
+            "FROM studio_task t "
             "JOIN studio_request r USING (request_id) JOIN studio_preset p USING (preset_key) "
             "WHERE t.task_id = :t"
         ),
@@ -172,7 +195,15 @@ def after_develop(conn: Connection, attempt: Attempt, now: datetime) -> str:
                 "m": request.mode,
                 "rev": int(video.get("video_revision", "1")),
                 "g": json.dumps(
-                    {"mode": request.mode, **({"shadow": True} if request.shadow else {})}
+                    {
+                        "mode": request.mode,
+                        "stop_at": stop_at_for(
+                            mode=request.mode,
+                            shadow=request.shadow,
+                            actor_type=request.actor_type,
+                        ),
+                        **({"shadow": True} if request.shadow else {}),
+                    }
                 ),
             },
         )
@@ -196,7 +227,14 @@ def after_develop(conn: Connection, attempt: Attempt, now: datetime) -> str:
         action="studio.video.created",
         entity_type="studio_video",
         entity_id=video_id,
-        after={"family_slug": slug, "mode": request.mode, "preset_key": request.preset_key},
+        after={
+            "family_slug": slug,
+            "mode": request.mode,
+            "preset_key": request.preset_key,
+            "stop_at": stop_at_for(
+                mode=request.mode, shadow=request.shadow, actor_type=request.actor_type
+            ),
+        },
     )
     inventory.report_status(conn, video_id, "in_review", now)
     open_script_review(conn, video_id, request.mode, now)
@@ -351,8 +389,7 @@ def open_script_review(conn: Connection, video_id: str, mode: str, now: datetime
         {"v": video_id},
     ).one()
     revision = video.video_revision
-    # A shadow Video waits at this gate for good: it exists to be compared, never to be sent.
-    auto = mode == "automatic" and not video.gate_policy.get("shadow")
+    auto = script_auto(mode, video.gate_policy)
     conn.execute(
         text(
             "INSERT INTO studio_gate (video_id, video_revision, gate, status, decided_by, reason) "
@@ -554,7 +591,8 @@ def latest_video_documents(conn: Connection, video_id: str) -> dict[str, str]:
 
 
 def after_revise(conn: Connection, attempt: Attempt, now: datetime) -> None:
-    """A revise task changed the files: back to review with the same gate pending."""
+    """A revise task changed the files: back to review with the same gate pending, or, when the
+    script gate of this revision passed by itself, straight on to a new package."""
     video_id = str(attempt.video_id)
     docs = latest_video_documents(conn, video_id)
     if "scenes" not in docs or "deliverable" not in docs:
@@ -578,3 +616,25 @@ def after_revise(conn: Connection, attempt: Attempt, now: datetime) -> None:
     )
     scenes.sync_scenes(conn, video_id, docs)
     inventory.report_status(conn, video_id, "in_review", now)
+    video = conn.execute(
+        text(
+            "SELECT v.mode, v.gate_policy, g.status AS gate FROM studio_video v "
+            "LEFT JOIN studio_gate g ON g.video_id = v.video_id "
+            "AND g.video_revision = v.video_revision AND g.gate = 'script_review' "
+            "WHERE v.video_id = :v"
+        ),
+        {"v": video_id},
+    ).one()
+    if video.gate == "auto" and script_auto(video.mode, video.gate_policy):
+        # The owner asked for changes after the script passed by itself: the revised script
+        # passes the same way and becomes a new package revision. A gate that waits for the
+        # owner (assisted, manual, a promoted shadow Video) keeps waiting.
+        audit.record(
+            conn,
+            actor=SYSTEM,
+            action="studio.gate.script_review",
+            entity_type="studio_video",
+            entity_id=video_id,
+            after={"status": "auto", "after": "revise"},
+        )
+        enqueue_package(conn, video_id, now)

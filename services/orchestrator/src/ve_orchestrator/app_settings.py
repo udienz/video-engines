@@ -61,6 +61,10 @@ def _category(value: Any) -> bool:
     )
 
 
+def _private_only(value: Any) -> bool:
+    return bool(value == STUDIO_PUBLISH_PRIVACY)
+
+
 def _always(_: Any) -> bool:
     return True
 
@@ -77,6 +81,9 @@ class Definition:
     hint: str
     group: str
     kind: Kind = "text"
+    # The 422 code of a refused value; a setting may name its own when a plain "invalid" would
+    # hide why (``studio.publish.privacy`` refuses anything but private on purpose).
+    invalid_code: str = "setting.invalid"
 
 
 # The scalar execution values the owner may change. The bounds come from ExecutionSettings
@@ -106,6 +113,9 @@ _EXEC_NUMBERS: dict[str, tuple[Kind, str]] = {
     "hold_reminder_seconds": ("number", "Time before a reminder for a held task (seconds)"),
 }
 PRIVACY_DEFAULT = "private"
+# Studio's automatic uploads are private and nothing else (docs/decisions/
+# studio-automatic-private-only.md); a public or unlisted video needs a person.
+STUDIO_PUBLISH_PRIVACY = "private"
 CATEGORY_DEFAULT = "27"  # Education on YouTube
 EXEC_PREFIX = "exec."
 TIMEOUT_PREFIX = "exec.timeout."
@@ -171,6 +181,15 @@ def _definitions() -> dict[str, Definition]:
             "a number of dollars, more than 0",
             "Studio",
             "number",
+        ),
+        Definition(
+            "studio.publish.privacy",
+            "Who can see a Studio video that goes out without your approval; only private "
+            "is allowed, a public or unlisted video needs your approval",
+            _private_only,
+            "private only: a public or unlisted video needs your approval in the Terbit tab",
+            "Studio",
+            invalid_code="studio.publish_privacy_not_allowed",
         ),
         Definition(
             "publish.youtube.privacy",
@@ -249,7 +268,7 @@ def parse(definition: Definition, raw: str) -> Any:
     if not definition.valid(value):
         raise UnprocessableError(
             f"Not a valid value: {definition.hint}",
-            code="setting.invalid",
+            code=definition.invalid_code,
             details={"key": definition.key},
         )
     return value

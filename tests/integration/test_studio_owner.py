@@ -71,6 +71,7 @@ def test_assisted_review_asks_for_changes_then_approves(flow: Flow) -> None:
     create(flow, "assisted")
     assert flow.one("SELECT editorial_status FROM studio_video") == "in_review"
     assert flow.one("SELECT status FROM studio_gate WHERE gate = 'script_review'") == "pending"
+    assert flow.one("SELECT gate_policy->>'stop_at' FROM studio_video") == "ready"
     assert flow.one("SELECT count(*) FROM studio_task WHERE kind = 'package'") == 0
     listed = flow.api.get(f"{PREFIX}/videos", params={"status": "in_review"}).json()
     assert [(i["video_id"], i["gate_pending"]) for i in listed["items"]] == [
@@ -109,6 +110,95 @@ def test_assisted_review_asks_for_changes_then_approves(flow: Flow) -> None:
         == 1
     )
     assert owner_post(flow, gate, {"decision": "approve"}).status_code == 409
+
+
+def send_package(flow: Flow) -> Any:
+    claim = flow.claim("package")
+    bundle = b"zip-bytes"
+    script = json.dumps({"scenes": [{"id": "S1", "narration": NARRATION}]}).encode()
+    flow.upload(claim, f"videos/{VIDEO}/package/render-bundle.zip", bundle)
+    flow.upload(claim, f"videos/{VIDEO}/package/narration-script.json", script)
+    files = [
+        {
+            "path": f"videos/{VIDEO}/package/render-bundle.zip",
+            "sha256": _sha(bundle),
+            "media_type": "application/zip",
+        },
+        {
+            "path": f"videos/{VIDEO}/package/narration-script.json",
+            "sha256": _sha(script),
+            "media_type": "application/json",
+        },
+    ]
+    return flow.complete(claim, files, reports=package_reports())
+
+
+def test_changes_after_an_automatic_script_make_a_new_package_revision(flow: Flow) -> None:
+    """New: "Minta perubahan" after the script passed by itself (D3)."""
+    create(flow, "automatic")  # the dashboard form's default: no gate, stops at "siap terbit"
+    assert flow.one("SELECT gate_policy->>'stop_at' FROM studio_video") == "ready"
+    assert flow.one("SELECT status FROM studio_gate WHERE gate = 'script_review'") == "auto"
+    gate = f"/videos/{VIDEO}/gates/script_review"
+    running = flow.claim("package")  # a package already running when the owner asks
+    asked = owner_post(flow, gate, {"decision": "request_changes", "notes": "Persingkat."})
+    assert asked.json()["editorial_status"] == "revision_required", asked.text
+    assert flow.one("SELECT status FROM studio_task WHERE kind = 'package'") == "cancelled"
+    assert owner_post(flow, gate, {"decision": "request_changes", "notes": "x"}).status_code == 409
+    done = flow.complete(flow.claim("revise"), revised_files("Api lilin bulat di ruang hampa."))
+    assert done.status_code == 200, done.text
+    # The revised script passes the same way: no owner step, a new package.
+    assert flow.one("SELECT editorial_status FROM studio_video") == "approved"
+    late = flow.complete(running, [], reports=package_reports())  # the old bundle, too late
+    assert late.status_code == 409 and late.json()["error"]["code"] == "attempt.stale"
+    assert flow.one("SELECT count(*) FROM intake_record") == 0
+    assert send_package(flow).json()["video_status"] == "approved_for_handoff"
+    # After the send: one more revision becomes the next package revision.
+    owner_post(flow, gate, {"decision": "request_changes", "notes": "Lagi."})
+    flow.complete(flow.claim("revise"), revised_files("Api lilin bulat."))
+    assert send_package(flow).json()["video_status"] == "approved_for_handoff"
+    with flow.engine.connect() as conn:
+        revisions = conn.execute(
+            text("SELECT package_revision FROM intake_record ORDER BY package_revision")
+        ).scalars()
+        assert list(revisions) == ["1.1", "1.2"]
+    # A Video already final on YouTube takes no new package. Only the Studio check is under
+    # test: a real final upload needs a publication row, so this copy lets the date stand alone.
+    with flow.engine.begin() as conn:
+        conn.execute(text("ALTER TABLE video DROP CONSTRAINT ck_video_finality_complete"))
+        conn.execute(
+            text("UPDATE video SET finalized_at = now() WHERE video_id = :v"), {"v": VIDEO}
+        )
+    final = owner_post(flow, gate, {"decision": "request_changes", "notes": "x"})
+    assert final.status_code == 409 and final.json()["error"]["code"] == "studio.video_final"
+    # A Video under revision (as after the changes above) that is abandoned: its engine
+    # productions still running are cancelled, so nothing of it is uploaded later.
+    with flow.engine.begin() as conn:
+        conn.execute(text("UPDATE studio_video SET editorial_status = 'revision_required'"))
+    assert owner_post(flow, f"/videos/{VIDEO}/abandon").json()["editorial_status"] == "rejected"
+    assert (
+        flow.one(
+            "SELECT count(*) FROM workflow_instance "
+            "WHERE state NOT IN ('CANCEL_REQUESTED', 'CANCELLED')"
+        )
+        == 0
+    )
+
+
+def test_a_video_waiting_for_the_owner_holds_back_no_other_video(flow: Flow) -> None:
+    """New: asked for by the rollout (two Videos, one waiting); the claim skips the waiting one."""
+    create(flow, "assisted")  # waits at its script gate
+    with flow.engine.begin() as conn:  # and has a task on hold
+        conn.execute(
+            text("INSERT INTO studio_task (video_id, kind, status) VALUES (:v, 'package', 'hold')"),
+            {"v": VIDEO},
+        )
+    flow.request("k-other")
+    claimed = flow.api.post(
+        "/v1/studio/runner/claim",
+        headers=flow.runner,
+        params={"kinds": ["develop", "package", "revise"]},
+    ).json()
+    assert claimed["kind"] == "develop" and claimed.get("video_id") is None
 
 
 def test_reject_closes_the_video_and_abandon_stops_an_open_one(flow: Flow) -> None:

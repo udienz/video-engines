@@ -837,6 +837,63 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/owner/studio/schedules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Schedules */
+        get: operations["list_schedules_v1_owner_studio_schedules_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/studio/schedules/{key}/activate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Activate Schedule
+         * @description Clear the shadow flag: the schedule's next automatic Video runs to the private upload.
+         */
+        post: operations["activate_schedule_v1_owner_studio_schedules__key__activate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/studio/schedules/{key}/shadow": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Shadow Schedule
+         * @description Back to shadow: the schedule's next Videos stop at the script gate and are never sent.
+         */
+        post: operations["shadow_schedule_v1_owner_studio_schedules__key__shadow_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/owner/studio/tasks/{task_id}/cancel": {
         parameters: {
             query?: never;
@@ -3134,10 +3191,38 @@ export interface components {
             /** Preset Key */
             preset_key: string;
         };
+        /** StudioScheduleList */
+        StudioScheduleList: {
+            /** Items */
+            items: components["schemas"]["StudioScheduleView"][];
+        };
+        /** StudioScheduleView */
+        StudioScheduleView: {
+            /** Active */
+            active: boolean;
+            /** Cron */
+            cron: string;
+            /** Last Fired At */
+            last_fired_at: string | null;
+            /** Mode */
+            mode: string;
+            /** Next Fire At */
+            next_fire_at: string | null;
+            /** Preset Key */
+            preset_key: string;
+            /** Schedule Key */
+            schedule_key: string;
+            /** Shadow */
+            shadow: boolean;
+            /** Stop At */
+            stop_at: ("ready" | "publish") | null;
+        };
         /** StudioVideoDetail */
         StudioVideoDetail: {
             /** Assets */
             assets: components["schemas"]["AssetRow"][];
+            /** Auto Private */
+            auto_private: boolean;
             /** Cost Usd */
             cost_usd: number;
             /** Documents */
@@ -3165,6 +3250,11 @@ export interface components {
             } | null;
             /** Shadow */
             shadow: boolean;
+            /**
+             * Stop At
+             * @enum {string}
+             */
+            stop_at: "ready" | "publish";
             /** Tasks */
             tasks: components["schemas"]["TaskRow"][];
             /** Title */
@@ -5365,6 +5455,109 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RequestView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_schedules_v1_owner_studio_schedules_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioScheduleList"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    activate_schedule_v1_owner_studio_schedules__key__activate_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioScheduleView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    shadow_schedule_v1_owner_studio_schedules__key__shadow_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioScheduleView"];
                 };
             };
             /** @description Validation Error */

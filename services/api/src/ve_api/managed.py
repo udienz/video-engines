@@ -264,6 +264,7 @@ def environment_values(request: Request) -> dict[str, str | None]:
     settings = request.app.state.settings
     values: dict[str, str | None] = {
         "publish.youtube.privacy": app_settings.PRIVACY_DEFAULT,
+        "studio.publish.privacy": app_settings.STUDIO_PUBLISH_PRIVACY,
         "publish.youtube.category_id": app_settings.CATEGORY_DEFAULT,
         "intake.workflow_key": settings.intake_workflow_key,
         "intake.render_workflow_key": settings.intake_render_workflow_key,

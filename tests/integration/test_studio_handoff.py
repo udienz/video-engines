@@ -181,6 +181,8 @@ def test_a_developed_video_gets_its_identity_and_an_automatic_script_gate(flow: 
     finish_develop(flow)
     assert flow.one("SELECT editorial_status FROM studio_video") == "approved"
     assert flow.one("SELECT status FROM studio_gate WHERE gate = 'script_review'") == "auto"
+    # A request token's automatic Video runs to the automatic private upload.
+    assert flow.one("SELECT gate_policy->>'stop_at' FROM studio_video") == "publish"
     assert flow.one("SELECT video_id FROM studio_request") == VIDEO
     assert (
         flow.one("SELECT count(*) FROM studio_task WHERE kind = 'package' AND status = 'queued'")
@@ -227,6 +229,8 @@ def test_a_passing_package_is_sent_to_intake_and_a_hold_is_not(flow: Flow) -> No
         done.text
     )
     assert flow.one("SELECT count(*) FROM intake_record") == 1
+    # The brand picks the channel, so it comes from the preset, not the runner's report.
+    assert flow.one("SELECT package->>'brand_id' FROM intake_record") == "sains"
     assert (
         flow.one(
             "SELECT string_agg(x.artifact_type, ',' ORDER BY x.artifact_type) FROM studio_asset a "
@@ -278,7 +282,10 @@ def test_a_video_id_already_known_to_intake_is_refused(flow: Flow) -> None:
     assert flow.one("SELECT count(*) FROM studio_video") == 0
 
 
-def test_the_package_sent_is_built_from_studio_records_not_the_runner_report(flow: Flow) -> None:
+@pytest.mark.parametrize("brand", [None, "storytelling"])
+def test_the_package_sent_is_built_from_studio_records_not_the_runner_report(
+    flow: Flow, brand: str | None
+) -> None:
     finish_develop(flow)
     claim = flow.claim("package")
     bundle, script = b"zip-bytes", b'{"scenes": []}'
@@ -297,17 +304,23 @@ def test_the_package_sent_is_built_from_studio_records_not_the_runner_report(flo
         },
     ]
     reports = package_reports()
-    reports["package"]["assets"].append(
-        {
-            "asset_id": "AST-EXTRA",
-            "required": False,
-            "artifact_ref": "artifact:x@sha256:" + "0" * 64,
-        }
-    )
+    if brand is None:
+        reports["package"]["assets"].append(
+            {
+                "asset_id": "AST-EXTRA",
+                "required": False,
+                "artifact_ref": "artifact:x@sha256:" + "0" * 64,
+            }
+        )
+    else:  # a report naming another brand than the preset's would reach another channel
+        reports["package"]["brand_id"] = brand
     reports["package"]["topic_id"] = "TOP-OTHER-999"
     done = flow.complete(claim, files, reports=reports)
     assert done.json()["video_status"] == "on_hold"
     assert flow.one("SELECT count(*) FROM intake_record") == 0
+    assert flow.one("SELECT reason FROM studio_gate WHERE gate = 'pre_handoff'") == (
+        "studio.package_assets_invalid" if brand is None else "studio.brand_mismatch"
+    )
 
 
 def test_identity_and_series_fields_of_the_report_are_not_sent(flow: Flow) -> None:

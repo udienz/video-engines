@@ -184,6 +184,12 @@ class StudioVideoDetail(BaseModel):
     owner: str
     # A Video from a shadow schedule: it stops at the script gate until the owner promotes it.
     shadow: bool
+    # Where the Video stops on its own: "publish" (the automatic private upload takes it) or
+    # "ready" (the owner approves the publication in the Terbit tab). See workflow.stop_at_for.
+    stop_at: Literal["ready", "publish"]
+    # A destination of the preset's brand uploads privately without approval (``auto_private``).
+    # Without one, a "publish" Video also waits for the owner at the publish approval.
+    auto_private: bool
     editorial_status: str
     video_revision: int
     next_package_seq: int
@@ -254,6 +260,14 @@ def owner_read_video(request: Request, video_id: str, who: CurrentOwner) -> Stud
             text("SELECT defaults->'voice' FROM studio_preset WHERE preset_key = :p"),
             {"p": video.preset_key},
         ).scalar_one_or_none()
+        auto_private = conn.execute(
+            text(
+                "SELECT EXISTS (SELECT 1 FROM publishing_destination d JOIN studio_preset p "
+                "ON d.brand_id = p.brand_id WHERE p.preset_key = :p AND d.enabled "
+                "AND d.auto_private)"
+            ),
+            {"p": video.preset_key},
+        ).scalar_one()
         production: dict[str, Any] | None
         try:
             production = videos.read(conn, video_id).model_dump(mode="json")
@@ -269,6 +283,8 @@ def owner_read_video(request: Request, video_id: str, who: CurrentOwner) -> Stud
         mode=video.mode,
         owner=video.owner,
         shadow=bool((video.gate_policy or {}).get("shadow")),
+        stop_at="publish" if (video.gate_policy or {}).get("stop_at") == "publish" else "ready",
+        auto_private=bool(auto_private),
         editorial_status=video.editorial_status,
         video_revision=video.video_revision,
         next_package_seq=video.next_package_seq,

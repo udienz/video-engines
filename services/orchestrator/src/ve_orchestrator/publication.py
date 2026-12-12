@@ -17,7 +17,7 @@ from uuid import UUID
 
 from sqlalchemy import Connection, Engine, insert, select, text
 
-from ve_orchestrator import destinations, video_finality
+from ve_orchestrator import app_settings, destinations, video_finality
 from ve_orchestrator.errors import ConflictError, NotFoundError
 from ve_persistence import audit
 from ve_persistence.schema import (
@@ -265,6 +265,25 @@ AUTO = audit.Actor("system", AUTO_ACTOR)
 PRIVATE_PLATFORMS = ("youtube",)
 AUTO_BATCH = 50
 
+# A Studio Video goes out by itself only when it was made to (``gate_policy.stop_at`` =
+# ``publish``, see ``ve_api.studio.workflow.stop_at_for``), is still sent (``approved_for_handoff``,
+# not rejected, under revision, or superseded), and the production is of its latest package
+# revision. Any other waits for the owner. Kept in the candidate query too, so Videos that wait
+# never fill a batch and hold back the others.
+_STUDIO_WAITS_SQL = """EXISTS (
+        SELECT 1 FROM studio_video s WHERE s.video_id = r.package_id AND s.owner = 'studio'
+          AND (s.gate_policy ->> 'stop_at' IS DISTINCT FROM 'publish'
+               OR s.editorial_status <> 'approved_for_handoff'
+               OR r.package_revision <> s.video_revision || '.' || (s.next_package_seq - 1)))"""
+_STUDIO_OF_INSTANCE = text(
+    """
+    SELECT s.gate_policy ->> 'stop_at' AS stop_at, s.editorial_status, r.package_revision,
+           s.video_revision || '.' || (s.next_package_seq - 1) AS latest
+    FROM intake_record r JOIN studio_video s ON s.video_id = r.package_id
+    WHERE r.workflow_instance_id = :i AND s.owner = 'studio'
+    """
+)
+
 _AUTO_SELECT = """
     SELECT x.id AS artifact_id, d.id AS destination
     FROM artifact x
@@ -286,7 +305,38 @@ _AUTO_ORDER = """
     ORDER BY x.created_at, x.id
     LIMIT :limit
     """
-_AUTO_CANDIDATES = text(_AUTO_SELECT + video_finality.BLOCKED_SQL + _AUTO_ORDER)
+_AUTO_CANDIDATES = text(
+    _AUTO_SELECT + _STUDIO_WAITS_SQL + "\n      AND NOT " + video_finality.BLOCKED_SQL + _AUTO_ORDER
+)
+
+
+def _require_studio_publish(conn: Connection, instance_id: UUID) -> None:
+    """A Studio Video goes out by itself only when it was made to, and only as private."""
+    studio = conn.execute(_STUDIO_OF_INSTANCE, {"i": instance_id}).one_or_none()
+    if studio is None:
+        return  # not a Studio Video: the destination's opt-in alone decides, as before
+    if studio.stop_at != "publish":
+        raise ConflictError(
+            "This Studio Video waits for the owner's publish approval",
+            code="auto.studio_waits_for_owner",
+        )
+    if studio.editorial_status != "approved_for_handoff":
+        raise ConflictError(
+            "This Studio Video is no longer sent (rejected, under revision, or superseded)",
+            code="auto.studio_not_sent",
+        )
+    if studio.package_revision != studio.latest:
+        raise ConflictError(
+            "A newer package of this Studio Video exists", code="auto.studio_stale_revision"
+        )
+    privacy = app_settings.stored(conn).get(
+        "studio.publish.privacy", app_settings.STUDIO_PUBLISH_PRIVACY
+    )
+    if privacy != app_settings.STUDIO_PUBLISH_PRIVACY:
+        raise ConflictError(
+            "Studio uploads without approval are private only",
+            code="auto.privacy_not_private",
+        )
 
 
 def auto_hand_off(conn: Connection, *, artifact_id: UUID, destination: str) -> Handoff:
@@ -312,6 +362,7 @@ def auto_hand_off(conn: Connection, *, artifact_id: UUID, destination: str) -> H
     if ready.platform not in PRIVATE_PLATFORMS:
         raise ConflictError("This platform has no private upload", code="auto.no_private_upload")
     _require_brand(conn, target.instance_id, ready)
+    _require_studio_publish(conn, target.instance_id)
     evidence = passing_qc(conn, artifact_id, target.instance_id)
     record = conn.execute(
         select(
