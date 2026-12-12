@@ -25,6 +25,7 @@ import { Review } from "./Review";
 import { Audio } from "./StudioAudio";
 import { Languages } from "./StudioLanguages";
 import { Scenes } from "./StudioScenes";
+import { PresetChoice } from "./StudioPreset";
 import { VoiceChoice } from "./StudioVoice";
 import {
   gateLabel,
@@ -155,7 +156,14 @@ function Summary({ video, reload }: { video: Detail; reload: () => void }) {
     <>
       <dl className="facts">
         <dt>Preset</dt>
-        <dd translate="no">{video.preset_key}</dd>
+        <dd>
+          <PresetChoice
+            videoId={video.video_id}
+            current={video.preset_key}
+            locked={["approved_for_handoff", "rejected", "superseded"].includes(video.editorial_status)}
+            onChanged={reload}
+          />
+        </dd>
         <dt>Bahasa</dt>
         <dd translate="no">{video.language}</dd>
         <dt>Mode</dt>

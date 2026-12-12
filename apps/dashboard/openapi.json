@@ -3068,6 +3068,20 @@
         "title": "OwnerSettings",
         "type": "object"
       },
+      "PresetChoice": {
+        "properties": {
+          "preset_key": {
+            "pattern": "^[a-z][a-z0-9_-]{0,62}$",
+            "title": "Preset Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "preset_key"
+        ],
+        "title": "PresetChoice",
+        "type": "object"
+      },
       "PresetView": {
         "properties": {
           "brand_id": {
@@ -12897,6 +12911,107 @@
         "summary": "Save Music",
         "tags": [
           "owner-studio-music"
+        ]
+      }
+    },
+    "/v1/owner/studio/videos/{video_id}/preset": {
+      "put": {
+        "description": "Change the preset (so its brand and channel) of a Video that was not handed off yet.\n\nA Video held with ``studio.brand_mismatch`` is fixed here, then its package is built again.",
+        "operationId": "set_preset_v1_owner_studio_videos__video_id__preset_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "video_id",
+            "required": true,
+            "schema": {
+              "title": "Video Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Origin"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Csrf-Token"
+            }
+          },
+          {
+            "in": "header",
+            "name": "cf-access-jwt-assertion",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cf-Access-Jwt-Assertion"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PresetChoice"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Preset",
+        "tags": [
+          "owner-studio"
         ]
       }
     },
