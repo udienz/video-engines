@@ -110,7 +110,7 @@ The Studio module (`ve_api.studio`) is the single editorial catalog for Videos w
 3. For multi-file or architectural changes, present a short plan before implementation.
 4. Make the smallest coherent change and preserve public contracts unless a versioned change is intended.
 5. Add or update tests for behavior changes.
-6. Run relevant checks and report exact commands/results. Before opening a pull request, run `make test-integration` locally once: it includes the FFmpeg tests, which CI does not run.
+6. Run relevant checks and report exact commands/results. Locally run `make lint typecheck` and only the test files your change touches (CI runs the whole suite, so do not run it twice). Run `make test-integration` (it includes the FFmpeg tests, which CI does not run) before a deploy or when you change code that FFmpeg tests cover: `test_media_transcode.py`, `test_media_qc.py`, `test_end_to_end.py`, `test_media_pipeline.py`.
 7. Update docs and examples in the same change, and run `make docs-check` (see Documentation rules).
 
 ## Documentation rules

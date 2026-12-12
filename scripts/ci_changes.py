@@ -9,6 +9,9 @@ CI calls this with the two commits to compare and appends the printed lines to
                    could not be determined: run everything
     full=false     only documentation-like files changed: run the cheap
                    documentation check and skip the heavy jobs
+    images=true    something that can change what the images contain or how the
+                   topology boots changed: build the images and boot it. Changes
+                   limited to documentation and ``tests/`` do not need it.
 
 The rule is deliberately narrow. Anything not listed below, including workflow
 files, scripts, configuration, Dockerfiles, and ``uv.lock``, counts as code.
@@ -31,6 +34,9 @@ DOCUMENTATION_PATTERNS = (
     ".editorconfig",
     ".gitignore",
 )
+# Test files are not copied into any image (see .dockerignore), so a change that touches only
+# these and documentation cannot change what the compose job builds or boots.
+IMAGE_NEUTRAL_PREFIXES = ("tests/",)
 NULL_SHA = "0" * 40
 SHA = re.compile(r"[0-9a-f]{7,64}")
 
@@ -46,6 +52,16 @@ def needs_full_ci(paths: Iterable[str] | None) -> bool:
         return True
     changed = [p for p in paths if p]
     return not changed or not all(is_documentation(p) for p in changed)
+
+
+def needs_images(paths: Iterable[str] | None) -> bool:
+    """True unless every changed file is documentation or a test; unknown means true."""
+    if paths is None:
+        return True
+    changed = [p for p in paths if p]
+    return not changed or not all(
+        is_documentation(p) or p.startswith(IMAGE_NEUTRAL_PREFIXES) for p in changed
+    )
 
 
 def changed_files(base: str, head: str) -> list[str] | None:
@@ -71,6 +87,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     files = changed_files(args.base, args.head)
     full = needs_full_ci(files)
     print(f"full={'true' if full else 'false'}")
+    print(f"images={'true' if needs_images(files) else 'false'}")
     reason = "changed files unknown" if files is None else f"{len(files)} changed file(s)"
     print(f"{reason}: {'full CI' if full else 'documentation check only'}", file=sys.stderr)
     return 0
