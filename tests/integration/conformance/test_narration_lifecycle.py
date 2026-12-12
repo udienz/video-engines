@@ -1,7 +1,7 @@
 """The narration is spoken once: one production, one synthesis, whatever happens after it.
 
 Real PostgreSQL, Redis, Gateway, scheduler, and workers (media, TTS, render) through the
-shipped ``production-render`` workflow. The F5 voice is a stand-in that counts every text it is
+shipped ``production-render`` workflow. The Libra voice is a stand-in that counts every text it is
 asked to speak, and Remotion is a stand-in that still writes a real 1080x1920 video; so a count
 here is the number of times the platform made speech.
 """
@@ -46,7 +46,7 @@ STAND_IN = (
 
 
 class Voice:
-    """The stand-in for F5: counts every text it is asked to speak and writes real audio."""
+    """The stand-in for Libra: counts every text it is asked to speak and writes real audio."""
 
     def __init__(self) -> None:
         self.texts: list[str] = []
@@ -157,7 +157,10 @@ def stack(
     workers = [
         RunningWorker(Worker(settings["media"], MediaAdapter(settings["media"]))),
         RunningWorker(
-            Worker(settings["tts"], TtsAdapter(settings["tts"], TtsSettings(), speaker=voice))
+            Worker(
+                settings["tts"],
+                TtsAdapter(settings["tts"], TtsSettings(voice_engine="libra"), speaker=voice),
+            )
         ),
         RunningWorker(
             Worker(
@@ -191,7 +194,7 @@ def test_a_normal_production_speaks_once_and_passes_quality_control(stack: Stack
     (audio,) = stack.cluster.query(
         "SELECT provenance FROM artifact WHERE artifact_type = 'audio.narration'"
     )
-    assert audio.provenance["engine"] == "f5" and audio.provenance["reuse_key"]
+    assert audio.provenance["engine"] == "libra" and audio.provenance["reuse_key"]
 
 
 def test_a_render_retry_uses_the_narration_that_exists(

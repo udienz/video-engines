@@ -30,9 +30,9 @@
         ]
       },
       "parameters": {
-        "engine": "f5",
-        "model": "F5-TTS-INDO-FINETUNE-V2",
-        "nfe": 32
+        "engine": "libra",
+        "model": "Libra-TTS",
+        "voice": "nina"
       },
       "inputs": [
         {

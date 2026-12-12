@@ -29,7 +29,7 @@ The workflow [`production-render`](../../config/workflows/production-render.json
 
 ## `media.tts`
 
-The same image runs a second worker with `VE_RENDER_TASK=tts`: [`narration.py`](src/ve_worker_render/narration.py). One `narration.script` in, one `audio.narration` zip out. F5 is the voice; Piper runs only when the workflow names it and the worker is set to it, and a worker never switches by itself. Contract, reuse, reason codes: [Narration Lifecycle](../../docs/architecture/narration-lifecycle.md). Operation: [Narration runbook](../../docs/runbooks/narration.md).
+The same image runs a second worker with `VE_RENDER_TASK=tts`: [`narration.py`](src/ve_worker_render/narration.py). One `narration.script` in, one `audio.narration` zip out. Libra is the production voice (the workflow names it); F5 and Piper run only when the workflow names it and the worker is set to it, and a worker never switches by itself. Contract, reuse, reason codes: [Narration Lifecycle](../../docs/architecture/narration-lifecycle.md). Operation: [Narration runbook](../../docs/runbooks/narration.md).
 
 | Item | Value |
 |---|---|
@@ -60,7 +60,7 @@ The same image runs a second worker with `VE_RENDER_TASK=tts`: [`narration.py`](
 
 ## F5 narration
 
-F5-TTS Indonesia v2 is the voice of every video ([decision](../../docs/decisions/mvp-f5-in-render-worker.md)). `f5_voice.py` speaks each sentence of a scene, joins them into one WAV, and returns one duration per sentence, so captions are timed as with Piper. On the CPU it takes about 30 minutes for 90 s of video (measured 2026-12-08 on the Dell 5070 with the editorial tools: 83 s of voice in 28 min, 93 s in 32 min), and a retry of the render does not synthesize again (the narration is an artifact), and a new revision with the same narration takes the earlier artifact. The number belongs to the TTS worker; it has not been measured with the separate task. The synthesis process peaked at 3.3 GB of memory for a short scene (measured 2026-12-08, not yet for the longest scene), so plan 8 GB for the host.
+F5-TTS Indonesia v2 was the voice of every video until 2026-12-12, when the production workflow moved to Libra; it is still supported ([decision](../../docs/decisions/mvp-f5-in-render-worker.md)). `f5_voice.py` speaks each sentence of a scene, joins them into one WAV, and returns one duration per sentence, so captions are timed as with Piper. On the CPU it takes about 30 minutes for 90 s of video (measured 2026-12-08 on the Dell 5070 with the editorial tools: 83 s of voice in 28 min, 93 s in 32 min), and a retry of the render does not synthesize again (the narration is an artifact), and a new revision with the same narration takes the earlier artifact. The number belongs to the TTS worker; it has not been measured with the separate task. The synthesis process peaked at 3.3 GB of memory for a short scene (measured 2026-12-08, not yet for the longest scene), so plan 8 GB for the host.
 
 ## Image
 

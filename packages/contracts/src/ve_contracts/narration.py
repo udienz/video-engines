@@ -36,9 +36,9 @@ VOICE_MODELS = {
     "libra": "Libra-TTS",
     "piper": "id_ID-news_tts-medium",
 }
-# Diffusion steps of F5 (``TtsParameters.nfe``). ``F5_NFE_DEFAULT`` is what ``production-render``
-# names. Piper ignores the steps but the parameter model requires them, so a Piper profile carries
-# the lowest value.
+# Diffusion steps of F5 (``TtsParameters.nfe``). ``F5_NFE_DEFAULT`` is the step count a Studio F5
+# profile gets when none is set (``production-render`` names Libra now). Piper ignores the steps but
+# the parameter model requires them, so a Piper profile carries the lowest value.
 NFE_MIN = 8
 NFE_MAX = 64
 F5_NFE_DEFAULT = 32
