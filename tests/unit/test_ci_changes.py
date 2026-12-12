@@ -127,5 +127,23 @@ def test_changed_files_reads_a_real_diff_and_survives_a_bad_commit(
 def test_the_script_prints_the_output_line(capsys: pytest.CaptureFixture[str]) -> None:
     assert ci.main(["--base", "", "--head", ""]) == 0
     captured = capsys.readouterr()
-    assert captured.out.strip() == "full=true"
+    assert captured.out.split() == ["full=true", "images=true"]
     assert "unknown" in captured.err
+
+
+@pytest.mark.parametrize(
+    ("paths", "expected"),
+    [
+        (["tests/integration/test_intake.py"], False),
+        (["tests/unit/test_x.py", "README.md"], False),
+        (["tests/unit/test_x.py", "services/api/src/ve_api/app.py"], True),
+        (["infrastructure/compose/compose.dev.yaml"], True),
+        (["testsuite/notes.txt"], True),  # a name that merely starts with "tests"
+        ([], True),
+        (None, True),
+    ],
+)
+def test_the_images_are_built_unless_only_tests_or_documentation_changed(
+    paths: list[str] | None, expected: bool
+) -> None:
+    assert ci.needs_images(paths) is expected

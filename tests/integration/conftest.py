@@ -39,24 +39,56 @@ def redis_url() -> str:
     return require_env("VE_TEST_REDIS_URL")
 
 
+def _drop(database_url: str, name: str) -> None:
+    with psycopg.connect(database_url, autocommit=True) as admin:
+        admin.execute(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
+
+
+def _url_for(database_url: str, name: str) -> str:
+    return urlunsplit(urlsplit(database_url)._replace(path=f"/{name}"))
+
+
+@pytest.fixture(scope="session")
+def migrated_template() -> Iterator[str]:
+    """The name of a database migrated to head once per session, used as a template.
+
+    Running every migration for each test cost about 0.7 s a test; copying a template database is
+    far cheaper and gives the same schema.
+    """
+    database_url = require_env("VE_TEST_DATABASE_URL")
+    name = f"ve_tmpl_{uuid.uuid4().hex[:12]}"
+    with psycopg.connect(database_url, autocommit=True) as admin:
+        admin.execute(f'CREATE DATABASE "{name}"')
+    try:
+        command.upgrade(alembic_config(_url_for(database_url, name)), "head")
+        yield name
+    finally:
+        _drop(database_url, name)
+
+
 @pytest.fixture
 def fresh_database_url(database_url: str) -> Iterator[str]:
     """A new, empty database for one test, dropped afterwards."""
     name = f"ve_test_{uuid.uuid4().hex[:12]}"
     with psycopg.connect(database_url, autocommit=True) as admin:
         admin.execute(f'CREATE DATABASE "{name}"')
-    parts = urlsplit(database_url)
     try:
-        yield urlunsplit(parts._replace(path=f"/{name}"))
+        yield _url_for(database_url, name)
     finally:
-        with psycopg.connect(database_url, autocommit=True) as admin:
-            admin.execute(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
+        _drop(database_url, name)
 
 
 @pytest.fixture
-def engine(fresh_database_url: str) -> Iterator[Engine]:
-    """A migrated, empty database for one test."""
-    command.upgrade(alembic_config(fresh_database_url), "head")
+def engine(database_url: str, fresh_database_url: str, migrated_template: str) -> Iterator[Engine]:
+    """A migrated, empty database for one test, copied from the session template.
+
+    Tests also ask for ``fresh_database_url`` and expect the engine to use that same database, so
+    the empty database it created is replaced under the same name by a copy of the template.
+    """
+    name = urlsplit(fresh_database_url).path.lstrip("/")
+    _drop(database_url, name)
+    with psycopg.connect(database_url, autocommit=True) as admin:
+        admin.execute(f'CREATE DATABASE "{name}" TEMPLATE "{migrated_template}"')
     eng = make_engine(fresh_database_url)
     yield eng
     eng.dispose()
