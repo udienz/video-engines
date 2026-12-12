@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import io
 import json
+import zipfile
 from typing import Any
 
 import pytest
@@ -22,6 +24,10 @@ from test_studio_handoff import (
     develop_files,
     package_reports,
 )
+
+from ve_api.studio import voice_preview
+from ve_orchestrator import app_settings
+from ve_persistence import audit
 
 pytestmark = pytest.mark.integration
 
@@ -214,3 +220,124 @@ def test_a_cancelled_running_task_is_not_queued_again_by_an_expired_lease(flow: 
 
         queue.expire_leases(conn, utcnow())
     assert flow.one("SELECT status FROM studio_task WHERE kind = 'package'") == "cancelled"
+
+
+def make_shadow(flow: Flow) -> None:
+    with flow.engine.begin() as conn:
+        conn.execute(
+            text("UPDATE studio_video SET gate_policy = gate_policy || '{\"shadow\": true}'")
+        )
+
+
+def test_a_shadow_video_is_refused_until_promoted_then_its_script_can_be_approved(
+    flow: Flow,
+) -> None:
+    create(flow, "assisted")
+    make_shadow(flow)
+    shown = flow.api.get(f"{PREFIX}/videos/{VIDEO}").json()
+    assert (shown["shadow"], shown["owner"]) == (True, "studio")
+    gate = f"/videos/{VIDEO}/gates/script_review"
+    # The guard: a shadow Video is never approved, so it is never sent.
+    refused = owner_post(flow, gate, {"decision": "approve"})
+    assert refused.status_code == 409 and refused.json()["error"]["code"] == "studio.shadow_video"
+    assert flow.one("SELECT count(*) FROM studio_task WHERE kind = 'package'") == 0
+
+    promoted = owner_post(flow, f"/videos/{VIDEO}/promote")
+    assert promoted.status_code == 200, promoted.text
+    assert promoted.json()["editorial_status"] == "in_review"
+    assert flow.one("SELECT gate_policy ? 'shadow' FROM studio_video") is False
+    assert flow.one("SELECT status FROM studio_gate WHERE gate = 'script_review'") == "pending"
+    assert (
+        flow.one(
+            "SELECT after->>'shadow' FROM audit_event WHERE action = 'studio.video.promoted' "
+            f"AND entity_id = '{VIDEO}'"
+        )
+        == "false"
+    )
+    assert flow.api.get(f"{PREFIX}/videos/{VIDEO}").json()["shadow"] is False
+    again = owner_post(flow, f"/videos/{VIDEO}/promote")
+    assert again.status_code == 409 and again.json()["error"]["code"] == "studio.not_shadow"
+
+    assert owner_post(flow, gate, {"decision": "approve"}).json()["editorial_status"] == "approved"
+    assert (
+        flow.one("SELECT count(*) FROM studio_task WHERE kind = 'package' AND status = 'queued'")
+        == 1
+    )
+
+
+def test_promote_needs_a_shadow_video_in_review_and_the_owners_csrf_token(flow: Flow) -> None:
+    create(flow, "assisted")
+    make_shadow(flow)
+    url = f"/videos/{VIDEO}/promote"
+    forged = flow.api.post(f"{PREFIX}{url}", headers={"Origin": ORIGIN})
+    assert forged.status_code == 401  # no CSRF token
+    asked = owner_post(
+        flow, f"/videos/{VIDEO}/gates/script_review", {"decision": "request_changes", "notes": "x"}
+    )
+    assert asked.json()["editorial_status"] == "revision_required"
+    late = owner_post(flow, url)
+    assert late.status_code == 409 and late.json()["error"]["code"] == "studio.not_promotable"
+    assert flow.one("SELECT gate_policy ? 'shadow' FROM studio_video") is True
+    assert owner_post(flow, "/videos/nope_id_short_std/promote").status_code == 404
+
+
+def bundle_zip(document: dict[str, Any]) -> bytes:
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w") as archive:
+        archive.writestr("bundle.json", json.dumps(document))
+    return out.getvalue()
+
+
+def test_production_info_names_the_voice_and_renderer_before_and_after_the_send(
+    flow: Flow,
+) -> None:
+    create(flow, "assisted")
+    info = f"{PREFIX}/videos/{VIDEO}/production-info"
+    # Nothing sent yet: the workflow intake would start, and no bundle.
+    voice = voice_preview.ensure_published(
+        flow.engine, {"engine": "f5", "model": "F5-TTS-INDO", "nfe": 16}, "owner-sub"
+    )
+    with flow.engine.begin() as conn:
+        app_settings.put(
+            conn, "intake.render_workflow_key", voice, actor=audit.Actor("user", "owner-sub")
+        )
+    before = flow.api.get(info).json()
+    assert before["workflow_key"] == voice and before["renderer"] is None
+    assert before["tts"] == {
+        "engine": "f5",
+        "model": "F5-TTS-INDO",
+        "voice": None,
+        "nfe": 16,
+        "source": "workflow",
+    }
+    with flow.engine.begin() as conn:
+        app_settings.put(conn, "intake.render_workflow_key", None, actor=audit.Actor("user", "o"))
+
+    # Sent: the instance intake started, and the renderer the bundle asks for.
+    owner_post(flow, f"/videos/{VIDEO}/gates/script_review", {"decision": "approve"})
+    claim = flow.claim("package")
+    bundle = bundle_zip({"schema_version": 2, "renderer": "hyperframes"})
+    script = json.dumps({"scenes": [{"id": "S1", "narration": NARRATION}]}).encode()
+    flow.upload(claim, f"videos/{VIDEO}/package/render-bundle.zip", bundle)
+    flow.upload(claim, f"videos/{VIDEO}/package/narration-script.json", script)
+    files = [
+        {
+            "path": f"videos/{VIDEO}/package/render-bundle.zip",
+            "sha256": _sha(bundle),
+            "media_type": "application/zip",
+        },
+        {
+            "path": f"videos/{VIDEO}/package/narration-script.json",
+            "sha256": _sha(script),
+            "media_type": "application/json",
+        },
+    ]
+    done = flow.complete(claim, files, reports=package_reports())
+    assert done.json()["video_status"] == "approved_for_handoff", done.text
+    after = flow.api.get(info).json()
+    assert after == {
+        "workflow_key": "production",
+        "tts": None,
+        "renderer": {"name": "hyperframes", "source": "bundle"},
+    }
+    assert flow.api.get(f"{PREFIX}/videos/nope_id_short_std/production-info").status_code == 404

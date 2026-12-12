@@ -309,6 +309,39 @@ def decide_script(
     return Result(video_id=video_id, editorial_status=status)
 
 
+@router.post("/videos/{video_id}/promote")
+def promote(request: Request, video_id: str, who: CurrentOwner) -> Result:
+    """Turn a shadow Video into a real one: its script can then be approved and sent.
+
+    Only the shadow flag changes; the script gate stays pending, so the owner still approves
+    the script, and the cost limits and every later gate apply as for any other Video.
+    """
+    now = utcnow()
+    with request.app.state.engine.begin() as conn:
+        video = _video(conn, video_id)
+        if not (video.gate_policy or {}).get("shadow"):
+            raise _refuse("This Video is not a shadow Video", "studio.not_shadow")
+        if video.editorial_status != "in_review":
+            raise _refuse("Only a shadow Video in review can be promoted", "studio.not_promotable")
+        conn.execute(
+            text(
+                "UPDATE studio_video SET gate_policy = gate_policy - 'shadow', updated_at = :n "
+                "WHERE video_id = :v"
+            ),
+            {"v": video_id, "n": now},
+        )
+        audit.record(
+            conn,
+            actor=who.actor,
+            action="studio.video.promoted",
+            entity_type="studio_video",
+            entity_id=video_id,
+            before={"shadow": True},
+            after={"shadow": False},
+        )
+    return Result(video_id=video_id, editorial_status=video.editorial_status)
+
+
 def _store_notes(
     conn: Connection, video_id: str, notes: str, who: audit.Actor, now: datetime
 ) -> None:

@@ -1218,3 +1218,50 @@ def test_an_execution_value_that_is_not_finite_is_a_422_not_a_500(
         "/v1/owner/managed-settings/exec.lease_seconds", json={"value": raw}, headers=WRITE
     )
     assert reply.status_code == 422 and reply.json()["error"]["code"] == "setting.invalid"
+
+
+def test_the_review_list_keeps_one_video_one_output_or_the_studio_ones(
+    api: TestClient, engine: Engine
+) -> None:
+    production = approved(engine, package=PACKAGE, hand_off=False)
+    owned(engine)
+
+    def ids(**query: Any) -> list[str | None]:
+        reply = api.get("/v1/owner/reviews", params=query, headers=REMOTE)
+        assert reply.status_code == 200, reply.text
+        return [item["studio_video_id"] for item in reply.json()["items"]]
+
+    assert ids(studio=False) == [None] and ids(studio=True) == []
+    assert ids(artifact_id=str(production.video)) == [None]
+    assert ids(artifact_id="00000000-0000-0000-0000-000000000000") == []
+    assert ids(video_id="ph_id_short_std") == []
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO video_family (family_id, family_slug, topic_id) "
+                "VALUES ('fam_01M9J3QWCD4WAD6FKB613Q5R90', 'ph', 'TOP-X');"
+                "INSERT INTO video (video_id, family_id, lang, language, format, edition) "
+                "VALUES ('ph_id_short_std', 'fam_01M9J3QWCD4WAD6FKB613Q5R90', 'id', 'id', 'short', 'std');"
+                "INSERT INTO video_package (package_id, package_revision, video_id, "
+                "video_revision) VALUES ('PH-X-001', '1.0', 'ph_id_short_std', 1)"
+            )
+        )
+    assert ids(video_id="ph_id_short_std") == [None]
+    # Studio sends a package under the Video's ID; then the output belongs to the Studio page.
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO studio_preset (preset_key, title, brand_id, format, defaults, "
+                "source_sha) VALUES ('p', 'P', 'science', 'short', '{}', 'a');"
+                "INSERT INTO studio_topic (topic_id, title, brand_id) VALUES ('TOP-X', 'T', 's');"
+                "INSERT INTO studio_family (family_id, family_slug, title, topic_id) "
+                "VALUES ('fam_01M9J3QWCD4WAD6FKB613Q5R90', 'ph', 'Ph', 'TOP-X');"
+                "INSERT INTO studio_video (video_id, family_id, language, format, edition, "
+                "preset_key, mode) VALUES ('PH-X-001', 'fam_01M9J3QWCD4WAD6FKB613Q5R90', 'id', 'short', 'std', 'p', "
+                "'assisted')"
+            )
+        )
+    assert ids(studio=True) == ["PH-X-001"] and ids(studio=False) == []
+    with engine.begin() as conn:
+        conn.execute(text("UPDATE studio_video SET owner = 'git'"))
+    assert ids(studio=True) == [] and ids(studio=False) == [None]
