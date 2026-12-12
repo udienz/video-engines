@@ -59,6 +59,14 @@ def _artifact_refs(conn: Any, video_id: str) -> dict[str, str]:
 class UnexpectedAssetsError(Exception):
     """The reported package does not list exactly the render bundle and the narration script."""
 
+    code = "studio.package_assets_invalid"
+
+
+class BrandMismatchError(UnexpectedAssetsError):
+    """The reported package names another brand than the Video's preset."""
+
+    code = "studio.brand_mismatch"
+
 
 def build_body(engine: Engine, plan: workflow.SendPlan, now: datetime) -> tuple[bytes, str] | None:
     """The intake request, or None when the Video's identity is gone. Also the package revision."""
@@ -66,8 +74,9 @@ def build_body(engine: Engine, plan: workflow.SendPlan, now: datetime) -> tuple[
         video = conn.execute(
             text(
                 "SELECT v.video_revision, v.next_package_seq, v.language, v.format, v.edition, "
-                "f.family_id, f.family_slug, f.topic_id FROM studio_video v "
-                "JOIN studio_family f USING (family_id) WHERE v.video_id = :v"
+                "f.family_id, f.family_slug, f.topic_id, p.brand_id FROM studio_video v "
+                "JOIN studio_family f USING (family_id) "
+                "JOIN studio_preset p USING (preset_key) WHERE v.video_id = :v"
             ),
             {"v": plan.video_id},
         ).one_or_none()
@@ -86,6 +95,11 @@ def build_body(engine: Engine, plan: workflow.SendPlan, now: datetime) -> tuple[
     package: dict[str, Any] = {
         key: reported[key] for key in DESCRIPTIVE_FIELDS if reported.get(key) is not None
     }
+    # The brand picks the destination (the channel), so it is Studio's: the preset's brand.
+    # A report that names another brand is held rather than sent to the wrong channel.
+    if package.get("brand_id", video.brand_id) != video.brand_id:
+        raise BrandMismatchError
+    package["brand_id"] = video.brand_id
     package.update(
         id=plan.video_id,
         revision=revision,
@@ -140,13 +154,13 @@ def send(
     now = utcnow()
     try:
         built = build_body(engine, plan, now)
-    except UnexpectedAssetsError:
+    except UnexpectedAssetsError as exc:
         with engine.connect() as conn:
             revision_number = conn.execute(
                 text("SELECT video_revision FROM studio_video WHERE video_id = :v"),
                 {"v": plan.video_id},
             ).scalar_one()
-        return _hold(engine, plan, revision_number, "studio.package_assets_invalid", {})
+        return _hold(engine, plan, revision_number, exc.code, {})
     if built is None:
         return "missing"
     body, revision = built

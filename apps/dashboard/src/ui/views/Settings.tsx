@@ -10,6 +10,7 @@ import { applyTheme, THEMES, useTheme, type Theme } from "../theme";
 import { CredentialCard, Destinations, SETTINGS_FORM, SettingField } from "./Configuration";
 import { NotificationTest } from "./NotificationTest";
 import { SectionCard } from "./SectionCard";
+import { StudioSchedules } from "./StudioSchedules";
 
 const TABS = [
   ["intake", "Intake", "inbox"],
@@ -281,6 +282,7 @@ export function Settings() {
         <>
           {cards}
           <Destinations />
+          <StudioSchedules />
         </>
       )}
       {tab === "notifikasi" && cards}

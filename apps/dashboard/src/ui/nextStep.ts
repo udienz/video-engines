@@ -42,6 +42,12 @@ export interface VideoState {
   tasks: { kind: string; status: string; hold_reason?: string | null }[];
   /** The latest package's production, or null before any package reached the engine. */
   engine: EngineState | null;
+  /** Where the Video stops by itself: "publish" (automatic private upload) or "ready" (the owner publishes). */
+  stopAt?: "ready" | "publish";
+  /** A destination of the Video's brand uploads privately without approval (auto_private). */
+  autoPrivate?: boolean;
+  /** The script of the current revision passed by itself, so the owner may still ask for changes. */
+  scriptAuto?: boolean;
 }
 
 export const WAITING_LABEL: Record<Waiting, string> = {
@@ -54,8 +60,34 @@ export const WAITING_LABEL: Record<Waiting, string> = {
 
 const OPEN = ["queued", "claimed"];
 
+/** What a Video that passed QC waits for: the owner, or the automatic private upload. */
+function awaiting(place: string, video?: VideoState): NextStep {
+  if (video?.stopAt === "publish" && video.autoPrivate) {
+    return {
+      now: "Video lolos QC dan diunggah sebagai privat secara otomatis, tanpa persetujuan Anda. Membuatnya publik tetap keputusan Anda.",
+      waiting: "system",
+      actions: ["open_publish"],
+    };
+  }
+  if (video?.stopAt === "publish") {
+    return {
+      now: `Siap terbit, menunggu persetujuan: unggah privat otomatis belum menyala untuk brand ini, jadi Video menunggu keputusan Anda di ${place}. Nyalakan di Pengaturan, Publikasi bila ingin berjalan sendiri.`,
+      waiting: "owner",
+      actions: ["open_publish"],
+    };
+  }
+  if (video?.studio) {
+    return {
+      now: `Siap terbit: Video lolos QC dan menunggu keputusan publikasi Anda di ${place}. Hanya langkah ini yang menunggu Anda.`,
+      waiting: "owner",
+      actions: ["open_publish"],
+    };
+  }
+  return { now: `Video lolos QC dan menunggu keputusan publikasi Anda di ${place}.`, waiting: "owner", actions: ["open_publish"] };
+}
+
 /** `place` is where the owner decides publication: Studio's Terbit tab, or the QC menu for Git Videos. */
-function production(engine: EngineState | null, place: string): NextStep {
+function production(engine: EngineState | null, place: string, video?: VideoState): NextStep {
   if (!engine) {
     return { now: "Paket sudah dikirim; Video Engines belum mencatat penerimaannya.", waiting: "system", actions: [] };
   }
@@ -74,7 +106,7 @@ function production(engine: EngineState | null, place: string): NextStep {
     case "cancelled":
       return { now: "Produksi dibatalkan. Tidak ada langkah lagi untuk paket ini.", waiting: "none", actions: ["open_job"] };
     case "awaiting_approval":
-      return { now: `Video lolos QC dan menunggu keputusan publikasi Anda di ${place}.`, waiting: "owner", actions: ["open_publish"] };
+      return awaiting(place, video);
     case "done":
       break;
     default:
@@ -94,8 +126,20 @@ function production(engine: EngineState | null, place: string): NextStep {
   }
 }
 
+const AFTER_AUTO = ["approved", "approved_for_handoff", "on_hold"];
+
 /** The next step of a Video, from its state. Pure: the same state always gives the same answer. */
 export function nextStep(video: VideoState): NextStep {
+  const step = baseStep(video);
+  // A script that passed by itself can still be sent back until the Video is published.
+  const published = video.engine?.stages?.publication === "published";
+  if (video.studio && video.scriptAuto && AFTER_AUTO.includes(video.editorialStatus ?? "") && !published) {
+    return { ...step, actions: [...step.actions, "request_changes"] };
+  }
+  return step;
+}
+
+function baseStep(video: VideoState): NextStep {
   const status = video.editorialStatus;
   if (status === "rejected") {
     return { now: "Video ini ditolak atau dihentikan. Tidak ada langkah lagi.", waiting: "none", actions: [] };
@@ -170,7 +214,7 @@ export function nextStep(video: VideoState): NextStep {
         actions: ["repackage"],
       };
     case "approved_for_handoff":
-      return production(video.engine, "tab Terbit");
+      return production(video.engine, "tab Terbit", video);
     default:
       return { now: `Status editorial: ${status ?? "belum ada"}.`, waiting: "none", actions: [] };
   }
@@ -191,5 +235,10 @@ export function fromStudio(video: Detail): VideoState {
       video.gates.find((g) => g.status === "pending" && g.video_revision === video.video_revision)?.gate ?? null,
     tasks: video.tasks,
     engine: latest ? { status: latest.status, stages: latest.stages } : null,
+    stopAt: video.stop_at,
+    autoPrivate: video.auto_private,
+    scriptAuto: video.gates.some(
+      (g) => g.gate === "script_review" && g.status === "auto" && g.video_revision === video.video_revision,
+    ),
   };
 }

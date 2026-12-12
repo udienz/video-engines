@@ -42,6 +42,7 @@ KIND_STUDIO_COST_LIMIT = "studio.cost_limit"
 KIND_STUDIO_ACCEPTED = "studio.video_accepted"
 KIND_STUDIO_FAILED = "studio.video_failed"
 KIND_STUDIO_PUBLISHED = "studio.video_published"
+KIND_STUDIO_READY = "studio.ready_to_publish"
 KIND_SCHEDULE_RAN = "studio.schedule_ran"
 KIND_SCHEDULE_MISSED = "studio.schedule_missed"
 KIND_TEST = "notify.test"
@@ -237,6 +238,63 @@ def enqueue_studio_published(conn: Connection, publication_id: Any, *, now: date
     return _insert(conn, KIND_STUDIO_PUBLISHED, f"studio-published:{publication_id}", payload, now)
 
 
+READY_BATCH = 50
+# Only Videos sent or changed this recently: the first run after a deploy must not announce
+# every old Video that still waits.
+READY_DAYS = 7
+# Studio Videos whose production passed and that wait for the owner's publish approval: made to
+# stop there (``stop_at`` is not ``publish``), or made to go out privately on a brand with no
+# destination that uploads without approval. Only the latest package of a Video still sent and not
+# final on YouTube counts. Rows already told are left out, so the batch moves on.
+_READY = text(
+    """
+    SELECT s.video_id, x.id AS artifact_id, coalesce(r.package ->> 'title', r.package_id) AS title,
+           s.gate_policy ->> 'stop_at' IS NOT DISTINCT FROM 'publish' AS auto_publish
+    FROM artifact x
+    JOIN task_attempt a ON a.id = x.produced_by_attempt_id
+    JOIN task_instance t ON t.id = a.task_id
+    JOIN workflow_instance i ON i.id = t.workflow_instance_id
+    JOIN intake_record r ON r.workflow_instance_id = i.id
+    JOIN studio_video s ON s.video_id = r.package_id AND s.owner = 'studio'
+    WHERE i.state = 'SUCCEEDED' AND x.state = 'PROMOTED' AND x.artifact_type = 'media.video'
+      AND s.editorial_status = 'approved_for_handoff' AND s.updated_at >= :since
+      AND r.package_revision = s.video_revision || '.' || (s.next_package_seq - 1)
+      AND NOT EXISTS (SELECT 1 FROM video v
+                      WHERE v.video_id = s.video_id AND v.finalized_at IS NOT NULL)
+      AND EXISTS (SELECT 1 FROM qc_result q WHERE q.subject_artifact_id = x.id)
+      AND NOT EXISTS (SELECT 1 FROM qc_result q
+                      WHERE q.subject_artifact_id = x.id AND q.verdict <> 'PASS')
+      AND NOT EXISTS (SELECT 1 FROM approval p WHERE p.artifact_id = x.id)
+      AND (s.gate_policy ->> 'stop_at' IS DISTINCT FROM 'publish' OR NOT EXISTS (
+          SELECT 1 FROM publishing_destination d
+          WHERE d.brand_id = r.package ->> 'brand_id' AND d.enabled AND d.auto_private
+            AND jsonb_typeof(r.package -> 'target_platforms') = 'array'
+            AND d.platform IN (SELECT jsonb_array_elements_text(r.package -> 'target_platforms'))))
+      AND NOT EXISTS (SELECT 1 FROM notification n
+                      WHERE n.dedupe_key = 'studio-ready:' || s.video_id || ':' || x.id)
+    ORDER BY x.created_at, x.id
+    LIMIT :limit
+    """
+)
+
+
+def enqueue_ready_to_publish(conn: Connection, *, now: datetime) -> int:
+    """One message per Studio Video output that waits for the owner's publish approval."""
+    queued = 0
+    since = now - timedelta(days=READY_DAYS)
+    for row in conn.execute(_READY, {"limit": READY_BATCH, "since": since}).all():
+        payload = {
+            "video_id": row.video_id,
+            "title": row.title,
+            # Why a person is needed: the Video stops here by design, or the automatic private
+            # upload is off for its brand.
+            "reason": "auto_private_off" if row.auto_publish else "stop_at_ready",
+        }
+        key = f"studio-ready:{row.video_id}:{row.artifact_id}"
+        queued += _insert(conn, KIND_STUDIO_READY, key, payload, now)
+    return queued
+
+
 def enqueue_schedule_ran(
     conn: Connection, schedule: dict[str, Any], slot: str, *, now: datetime
 ) -> bool:
@@ -330,6 +388,20 @@ def _studio_message(kind: str, payload: dict[str, Any], base: str | None) -> str
         if payload.get("remote_url"):
             lines.append(payload["remote_url"])
         return "\n".join([*lines, *_studio_link(base, payload["video_id"])])
+    if kind == KIND_STUDIO_READY:
+        why = (
+            "Unggah privat otomatis belum menyala untuk brand ini, jadi video menunggu Anda."
+            if payload.get("reason") == "auto_private_off"
+            else "Video ini berhenti di sini: Anda yang memutuskan terbitnya."
+        )
+        lines = [
+            "Video siap terbit, menunggu persetujuan",
+            f"Video: {payload['video_id']}",
+            f"Judul: {payload['title']}",
+            why,
+            "Setujui atau tolak di tab Terbit.",
+        ]
+        return "\n".join([*lines, *_studio_link(base, payload["video_id"])])
     if kind == KIND_SCHEDULE_RAN:
         shadow = " (shadow, hanya untuk perbandingan)" if payload.get("shadow") else ""
         lines = [
@@ -355,6 +427,7 @@ STUDIO_KINDS = frozenset(
         KIND_STUDIO_ACCEPTED,
         KIND_STUDIO_FAILED,
         KIND_STUDIO_PUBLISHED,
+        KIND_STUDIO_READY,
         KIND_SCHEDULE_RAN,
         KIND_SCHEDULE_MISSED,
     }

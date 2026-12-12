@@ -11,7 +11,7 @@ A request asks Studio to make a video: `{input_type, input_text, preset_key, mod
 | Route | Caller | Notes |
 |---|---|---|
 | `GET /v1/owner/studio/presets` | owner session | Active presets |
-| `POST /v1/owner/studio/requests` | owner session, CSRF | Mode defaults to the preset's `gate_policy` |
+| `POST /v1/owner/studio/requests` | owner session, CSRF | Mode defaults to the preset's `gate_policy`; the dashboard form sends `automatic` unless the owner picks another mode |
 | `GET /v1/owner/studio/requests/{id}` | owner session | |
 | `POST /v1/studio/requests` | token, scope `request` | Mode is forced to `automatic`; `assisted` or `manual` is 422 `studio.mode_not_allowed` |
 | `GET /v1/studio/requests/{id}` | token, scope `request` | |
@@ -61,7 +61,7 @@ The path of an automatic Video, from a develop task to intake:
 1. **Develop completes** (`workflow.after_develop`). Studio reads `VIDEO.md` and `FAMILY.md` of the task's files and creates the identity in the same transaction: `studio_topic`, `studio_family`, `studio_video` (status `in_review`), and binds the task and the request to the Video. The `video_id` must equal `<family_slug>_<lang>_<format>_<edition>` and the files must sit in the folders of that Video and Family; an existing Video or Family is refused (422 `studio.scope_not_allowed` or 409 `studio.identity_conflict`). Studio also checks that every scene's narration in `scenes.json` appears in `deliverable.md` exactly (422 `studio.narration_mismatch`).
 2. **Script gate.** Mode `automatic`: the gate is `auto` and a `package` task is queued (status `approved`). Other modes: the gate is `pending` and waits for the owner (S5).
 3. **Package completes.** A runner builds the package without AI (editorial `studio_package.py`) and completes with the bundle and the narration script as assets (`package/render-bundle.zip`, `package/narration-script.json`) and `reports` holding `gates` (the editorial `evaluate_gates` result), `package`, and `decision`. Studio repeats its own checks (both assets exist, narration still matches). The pre-handoff gate is `auto` only when the editorial outcome is `AUTO_ACCEPT` and the checks pass; otherwise the Video is `on_hold` (`gate.pre_handoff_failed`) and nothing is sent. In mode `manual` the gate waits for the owner.
-4. **Send** (`handoff.send`, after the transaction commits). Studio sets what it must own: `package_revision` = `<video_revision>.<next_package_seq>`, the artifact references of the two assets, and a decision record decided by `studio-policy`. It then calls `ve_api.intake.submit` in process as `system:studio` with the submitter credential named `studio` (`make studio-credentials`). Accepted: status `approved_for_handoff` and `next_package_seq` + 1. Sending again with the same revision is an intake replay, so a crash between intake and the status update is safe. Rejected: `on_hold` with the intake codes in the gate report.
+4. **Send** (`handoff.send`, after the transaction commits). Studio sets what it must own: `package_revision` = `<video_revision>.<next_package_seq>`, the artifact references of the two assets, the `brand_id` of the Video's preset (it picks the channel; a report that names another brand holds the Video with `studio.brand_mismatch`), and a decision record decided by `studio-policy`. It then calls `ve_api.intake.submit` in process as `system:studio` with the submitter credential named `studio` (`make studio-credentials`). Accepted: status `approved_for_handoff` and `next_package_seq` + 1. Sending again with the same revision is an intake replay, so a crash between intake and the status update is safe. Rejected: `on_hold` with the intake codes in the gate report.
 
 Trust boundary: the editorial gate outcome comes from the runner, which runs the pinned editorial code under the `runner` credential; a Claude session holds no credential. Studio does not take the package on trust beyond that. It rebuilds who the package is about (id, family, topic, language, format, edition, revisions) from its own records, accepts exactly the two assets it stored and sets their references itself, and refuses a `video_id` that intake or the inventory already knows (409 `studio.identity_conflict`). A report that lists other assets holds the Video (`studio.package_assets_invalid`). The inventory is not written for an item another producer created.
 
@@ -85,11 +85,11 @@ Owner routes under `/v1/owner/studio` (session and CSRF like every owner write; 
 |---|---|
 | `GET /videos`, `GET /videos/{id}` | List with `status`, `mode`, `q`, `page`; detail with gates, tasks, latest documents, assets, and the production status |
 | `GET /videos/{id}/document?path=&version=` | One document version and the list of versions |
-| `POST /videos/{id}/gates/script_review` | `approve` queues the `package` task; `request_changes` (notes required) stores `metadata/review-notes.md` as a new document version, queues a `revise` task, and sets `revision_required`; `reject` closes the Video |
+| `POST /videos/{id}/gates/script_review` | `approve` queues the `package` task; `request_changes` (notes required) stores `metadata/review-notes.md` as a new document version, queues a `revise` task, and sets `revision_required`; `reject` closes the Video. `request_changes` also works after the script passed by itself (see [Autonomy](#autonomy-stop_at-and-the-schedule-switch)) |
 | `POST /videos/{id}/gates/pre_handoff` | Mode `manual` only: `approve` sends the package kept in the gate report, `reject` closes the Video |
 | `POST /videos/{id}/tasks` | Build the package again (status `approved` or `on_hold`, script approved, no open package task) |
 | `POST /tasks/{id}/retry`, `/cancel` | Retry a task on hold; cancel a queued task or one on hold |
-| `POST /videos/{id}/abandon` | Close an open Video and cancel what is queued |
+| `POST /videos/{id}/abandon` | Close an open Video, cancel what is queued, and cancel its engine productions still running |
 | `POST /videos/{id}/promote` | Turn a shadow Video in review into a real one (removes `gate_policy.shadow`, audit event `studio.video.promoted`); 409 `studio.not_shadow` or `studio.not_promotable` otherwise. The script gate stays pending |
 | `GET /videos/{id}/production-info` | The TTS voice and renderer of the latest production (Produksi tab) |
 
@@ -105,7 +105,7 @@ A title that equals an existing Topic or Family title (case and punctuation igno
 
 A shadow schedule makes Videos that stop at `script_review` even in `automatic` mode (`gate_policy.shadow`), and the owner's approve returns 409 `studio.shadow_video`: they exist to be compared with the old scheduler, never to be sent. The Video page says so in a banner and offers "Jadikan video nyata" instead of the approval: `POST .../promote` removes the shadow flag in one transaction with an audit event, and the owner then approves the script like any other Video, under the same cost limits and gates. The guard on approve stays.
 
-Create or change a schedule with `python -m ve_api.studio.schedule set --key K --cron "35 3,9,15,21 * * *" --preset P --mode M [--shadow]`; `list` shows them. Migration `0015` adds `studio_schedule.shadow` and `next_fire_at`, and `studio_request.schedule_key` and `shadow`.
+The owner turns a shadow schedule real, and back, in the dashboard ([Autonomy](#autonomy-stop_at-and-the-schedule-switch)). Create or change a schedule with `python -m ve_api.studio.schedule set --key K --cron "35 3,9,15,21 * * *" --preset P --mode M [--shadow]`; `list` shows them. Migration `0015` adds `studio_schedule.shadow` and `next_fire_at`, and `studio_request.schedule_key` and `shadow`.
 
 ## Built in S7: read-only import and adoption of Git Videos
 
@@ -172,6 +172,7 @@ The `notification` table and the senders of [HOLD notifications](../decisions/mv
 | `studio.video_failed`, source `gate` | `workflow.hold`: the pre-handoff gate or the send to intake put the Video on hold | `studio-failed:gate:<video>:<revision>:<time>` |
 | `studio.video_failed`, source `render` | A task of the render workflow of a Studio Video goes to HOLD. It replaces the plain `task.hold` message for that task (one message per event, now with the Video and its page); the 24-hour reminder stays `task.hold_reminder` and gains a `Video:` line. Task state `FAILED` has no transition into it, so HOLD is the only way a render fails | `hold:<task>:<time>` |
 | `studio.video_published` | The upload of a Studio Video becomes `PUBLISHED`, by the publisher pass or by the owner resolving an uncertain upload. Other Videos send nothing | `studio-published:<publication>` |
+| `studio.ready_to_publish` | The orchestrator pass finds an output of the latest package of a Studio Video that is `approved_for_handoff`, not final, and changed in the last 7 days, that passed QC, has no decision, and waits for the owner: its `stop_at` is not `publish`, or it is `publish` but no enabled destination of its brand has `auto_private`. The reason (`stop_at_ready` or `auto_private_off`) is in the message | `studio-ready:<video>:<artifact>` |
 | `studio.schedule_ran` | `schedule.fire_due` queues a `discover` task. It is sent at fire time (the topic is not known yet); one per occurrence | `schedule-ran:<schedule>:<slot>` |
 | `studio.schedule_missed` | The orchestrator pass finds an active schedule whose `next_fire_at` is more than `VE_NOTIFY_SCHEDULE_MISSED_MINUTES` (default 30) in the past. A schedule fires only inside a runner claim, so this means no runner claimed. One per occurrence | `schedule-missed:<schedule>:<slot>` |
 | `notify.test` | The owner pressed "Kirim pesan uji" | one random key per press |
@@ -179,6 +180,33 @@ The `notification` table and the senders of [HOLD notifications](../decisions/mv
 `POST /v1/owner/notifications/test` (owner session and CSRF) builds the senders from the saved settings, writes a `notify.test` row, and delivers that row at once, so the owner sees the outcome (`sent`, `failed` with the error code, or `no_channel`, which writes no row). A failed test is not retried by the orchestrator. The audit event `notification.test` records the outcome and the channel names only, never the token or the chat id.
 
 Defaults we chose, not confirmed yet: one message per event for failures, publications, and schedules. A daily summary that replaces the per-event schedule messages is not built.
+
+## Autonomy: stop_at and the schedule switch
+
+No human gate blocks a step that a machine can take. Each Studio Video records where it stops by itself in `gate_policy.stop_at`, set once when develop creates it (`workflow.stop_at_for`) and copied to its translations ([decision](../decisions/studio-automatic-private-only.md)):
+
+| Who asked, mode | `stop_at` | Script gate | Pre-handoff gate | Publication |
+|---|---|---|---|---|
+| Schedule (not shadow) or request token, `automatic` | `publish` | auto | auto | the [automatic private upload](automatic-private-handoff.md), when the destination has `auto_private` on |
+| Owner in the dashboard, `automatic` (the form's default) | `ready` | auto | auto | waits for the owner in the Terbit tab ("siap terbit") |
+| Anyone, `assisted` | `ready` | owner | auto | owner |
+| Anyone, `manual` | `ready` | owner | owner | owner |
+| Shadow schedule, any mode | `ready` | owner, approve refused (`studio.shadow_video`) | never reached | never |
+
+A Video from before `stop_at` existed has none and is treated as `ready`. Git Videos (`owner = git`) are not affected: their uploads follow the destination's opt-in alone.
+
+What enforces it:
+
+- The orchestrator's candidate query for automatic uploads leaves out every Studio Video whose `stop_at` is not `publish`, that is not `approved_for_handoff` (rejected, under revision, superseded), or whose production is not of its latest package revision, so Videos that wait never fill a batch and hold back the others. `publication.auto_hand_off` checks it again (`auto.studio_waits_for_owner`, `auto.studio_not_sent`, `auto.studio_stale_revision`) and refuses when `studio.publish.privacy` holds anything but `private` (`auto.privacy_not_private`). The database constraint on `AUTO_APPROVED`, the `approval.requires_owner` guard, and the forced private upload are unchanged.
+- A `publish` Video whose brand has no destination with `auto_private` on is not a failure: it waits at the publish approval, the Video page says why ("Siap terbit, menunggu persetujuan"), and the owner gets one `studio.ready_to_publish` message. A `ready` Video gets the same message when it reaches the approval.
+- The setting `studio.publish.privacy` (group Studio) accepts only `private` (422 `studio.publish_privacy_not_allowed`). Making a video public or unlisted stays a person's decision in the Terbit tab.
+- Cost limits (`studio.cost.*`) hold back the AI tasks of every Video, automatic or not. A Video waiting for the owner holds no queue slot: a claim takes the next queued task of any other Video.
+
+**"Minta perubahan" after the script passed by itself.** `POST .../gates/script_review` with `request_changes` also applies to a Video in `approved`, `approved_for_handoff`, or `on_hold` whose script gate of the current revision is `auto`: the notes are stored, every open package task is cancelled (a running one too: its attempt is closed, so its late complete is refused as `attempt.stale`), a `revise` task is queued, and the Video becomes `revision_required`. When the revision finishes, the script passes by itself again and a new package follows, which intake takes as the next package revision. A Video already final on YouTube is refused (409 `studio.video_final`); one revision at a time (409 `studio.gate_not_pending`). A gate that waits for the owner (assisted, manual, a promoted shadow Video) keeps waiting after a revision.
+
+**The schedule switch.** `GET /v1/owner/studio/schedules` lists the schedules with `stop_at` of their next Videos. `POST /v1/owner/studio/schedules/{key}/activate` clears the shadow flag (audit `studio.schedule.activated`) and `POST .../shadow` sets it again (`studio.schedule.shadowed`); both need the owner session and CSRF token and answer 409 `studio.schedule_unchanged` when nothing changes. Turning a schedule real affects only the next occurrence: a `discover` task already queued keeps the flag it was queued with. Back to shadow also cancels a real `discover` task still queued; it cannot stop a topic search already running or a Video already made as `publish` (the owner stops that one from its page; abandoning a Video cancels its running engine production). The dashboard shows the schedules in Pengaturan, Publikasi, and asks before turning one real: "Nyalakan jadwal sungguhan: video berikutnya dari jadwal ini akan berjalan sampai upload privat tanpa persetujuan Anda". We do not turn any schedule real ourselves; the live schedule stays shadow until the owner presses the button.
+
+Not built: an automatic upload as `unlisted` or `public` (see the decision record for what it would need), and a ready message for a `publish` Video whose destination has `auto_private` on but cannot upload (no credential, for example); that case is audited as `approval.auto_skipped`.
 
 ## Not built yet
 

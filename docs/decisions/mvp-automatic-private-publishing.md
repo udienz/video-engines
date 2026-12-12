@@ -6,6 +6,7 @@
 - Design: [Automatic Private Handoff](../architecture/automatic-private-handoff.md) (implemented)
 - Issues: decided in [#162](https://github.com/udienz/video-engines/issues/162); implementation in [#169](https://github.com/udienz/video-engines/issues/169)
 - Changes: the approval gate of [Quality Control, Approval, and Publishing Handoff](../architecture/qc-and-approval.md), for private uploads only
+- Amended by: [Studio Automatic Videos Upload as Private Only](studio-automatic-private-only.md) (2026-12-12): Studio Videos use this path with no gate before it; public stays human
 
 ## Decision
 

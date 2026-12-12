@@ -207,6 +207,17 @@ def test_only_known_and_valid_settings_are_stored(engine: Engine) -> None:
         raises_code(
             "setting.invalid", app_settings.put, conn, "notify.telegram_chat_id", "abc", actor=OWNER
         )
+        # Studio's automatic uploads are private only: anything else has its own code.
+        for value in ("public", "unlisted"):
+            raises_code(
+                "studio.publish_privacy_not_allowed",
+                app_settings.put,
+                conn,
+                "studio.publish.privacy",
+                value,
+                actor=OWNER,
+            )
+        app_settings.put(conn, "studio.publish.privacy", "private", actor=OWNER)
         raises_code(
             "setting.invalid",
             app_settings.put,

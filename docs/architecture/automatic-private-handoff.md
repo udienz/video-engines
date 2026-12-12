@@ -4,6 +4,7 @@
 - Decision it implements: [Automatic Private Publishing](../decisions/mvp-automatic-private-publishing.md) ([#162](https://github.com/udienz/video-engines/issues/162))
 - Code it would change: [`ve_orchestrator.publication`](../../services/orchestrator/src/ve_orchestrator/publication.py), the `approval` and `publication` tables in [`schema.py`](../../packages/persistence/src/ve_persistence/schema.py), migration `0001` trigger `ve.publication_not_approved`
 - Related: [Quality Control, Approval, and Publishing Handoff](qc-and-approval.md), [Publishing Adapters](publishing-adapters.md)
+- Studio Videos: only a Video with `gate_policy.stop_at = publish` is a candidate; any other Studio Video waits for the owner (`auto.studio_waits_for_owner`) and the owner gets `studio.ready_to_publish`. See [Studio, "Autonomy: stop_at and the schedule switch"](studio.md#autonomy-stop_at-and-the-schedule-switch) and [the decision](../decisions/studio-automatic-private-only.md)
 
 We decided that the engine may upload as private without a per-video owner approval. Today that cannot happen, on purpose: the gate refuses actors that are not people, and the database refuses a `publication` whose governing decision is not an `APPROVED` row. This note proposes what records an automatic handoff so those two guards stay meaningful instead of being switched off.
 

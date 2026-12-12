@@ -23,6 +23,8 @@ const detail = (over: Record<string, unknown> = {}) => ({
   mode: "assisted",
   owner: "studio",
   shadow: false,
+  stop_at: "ready",
+  auto_private: false,
   editorial_status: "in_review",
   video_revision: 1,
   next_package_seq: 1,
@@ -113,7 +115,8 @@ describe("Buat Video", () => {
     const sent = posts.filter((p) => p.path === "/api/v1/owner/studio/requests");
     expect(sent).toHaveLength(1);
     expect(sent[0].headers.get("idempotency-key")).toMatch(/^ui-/);
-    expect(sent[0].body).toMatchObject({ input_type: "brief", preset_key: "science-short", mode: "assisted" });
+    // The form asks for an automatic Video whatever the preset says: it stops at "siap terbit".
+    expect(sent[0].body).toMatchObject({ input_type: "brief", preset_key: "science-short", mode: "automatic" });
   });
 });
 
@@ -144,6 +147,85 @@ describe("Detail Video", () => {
     render(<App />);
     await screen.findByRole("heading", { name: "Api lilin" });
     expect(screen.queryByRole("button", { name: "Setujui naskah" })).toBeNull();
+  });
+});
+
+describe("Otonomi", () => {
+  const autoGate = [{ gate: "script_review", video_revision: 1, status: "auto", decided_by: "studio-policy", reason: null }];
+
+  it("lets the owner ask for changes after the script passed by itself, and says where the Video stops", async () => {
+    replies[`GET /api/v1/owner/studio/videos/${VIDEO}`] = detail({
+      mode: "automatic",
+      editorial_status: "approved_for_handoff",
+      gates: autoGate,
+    });
+    replies[`POST /api/v1/owner/studio/videos/${VIDEO}/gates/script_review`] = {
+      video_id: VIDEO,
+      editorial_status: "revision_required",
+    };
+    window.location.hash = `#/studio/${VIDEO}`;
+    render(<App />);
+    expect(await screen.findByText(/Siap terbit: naskah dan paket berjalan sendiri/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Setujui naskah" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Minta perubahan naskah" }));
+    fireEvent.change(screen.getByLabelText("Apa yang perlu diubah?"), { target: { value: "Persingkat." } });
+    fireEvent.click(screen.getByRole("button", { name: "Kirim catatan revisi" }));
+    await waitFor(() =>
+      expect(posts.find((p) => p.path.endsWith("/gates/script_review"))?.body).toEqual({
+        decision: "request_changes",
+        notes: "Persingkat.",
+      }),
+    );
+  });
+
+  it("says a scheduled Video waits when the automatic private upload is off", async () => {
+    replies[`GET /api/v1/owner/studio/videos/${VIDEO}`] = detail({
+      mode: "automatic",
+      stop_at: "publish",
+      auto_private: false,
+      editorial_status: "approved_for_handoff",
+      gates: autoGate,
+      production: { packages: [{ status: "awaiting_approval", stages: { render: "done", qc: "passed" } }] },
+    });
+    window.location.hash = `#/studio/${VIDEO}`;
+    render(<App />);
+    expect(await screen.findByText(/Siap terbit, menunggu persetujuan: unggah privat otomatis belum menyala/)).toBeTruthy();
+    expect(screen.getByText(/belum menyala untuk brand ini: menunggu persetujuan Anda/)).toBeTruthy();
+  });
+});
+
+describe("Jadwal Studio", () => {
+  const daily = {
+    schedule_key: "daily",
+    cron: "35 3,9,15,21 * * *",
+    preset_key: "science-short",
+    mode: "automatic",
+    shadow: true,
+    active: true,
+    next_fire_at: "2026-12-12T08:35:00Z",
+    last_fired_at: null,
+    stop_at: null,
+  };
+
+  it("turns a schedule real only after the owner confirms what it will do", async () => {
+    replies["GET /api/v1/owner/managed-settings"] = [];
+    replies["GET /api/v1/owner/credentials"] = [];
+    replies["GET /api/v1/owner/destinations"] = [];
+    replies["GET /api/v1/owner/studio/schedules"] = { items: [daily] };
+    replies["POST /api/v1/owner/studio/schedules/daily/activate"] = { ...daily, shadow: false, stop_at: "publish" };
+    window.location.hash = "#/pengaturan/publikasi";
+    render(<App />);
+    expect(await screen.findByText(/Shadow: video dari jadwal ini hanya untuk perbandingan/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Nyalakan jadwal sungguhan" }));
+    expect(posts.some((p) => p.path.endsWith("/activate"))).toBe(false);
+    expect(
+      screen.getByText(/berjalan sampai upload privat tanpa persetujuan Anda\. Lanjutkan\?/),
+    ).toBeTruthy();
+    replies["GET /api/v1/owner/studio/schedules"] = { items: [{ ...daily, shadow: false, stop_at: "publish" }] };
+    fireEvent.click(screen.getByRole("button", { name: "Nyalakan" }));
+    await waitFor(() => expect(posts.some((p) => p.path === "/api/v1/owner/studio/schedules/daily/activate")).toBe(true));
+    fireEvent.click(await screen.findByRole("button", { name: "Kembalikan ke shadow" }));
+    await waitFor(() => expect(posts.some((p) => p.path === "/api/v1/owner/studio/schedules/daily/shadow")).toBe(true));
   });
 });
 

@@ -38,7 +38,16 @@ import {
 type Detail = Schemas["StudioVideoDetail"];
 
 /** The script decision: approve, ask for changes with notes, or reject. */
-function ScriptGate({ video, act }: { video: Detail; act: ReturnType<typeof useAct> }) {
+function ScriptGate({
+  video,
+  act,
+  changesOnly = false,
+}: {
+  video: Detail;
+  act: ReturnType<typeof useAct>;
+  /** The script already passed by itself: only asking for changes is left (a new package follows). */
+  changesOnly?: boolean;
+}) {
   const [asking, setAsking] = useState(false);
   const notes = useId();
   const decide = (decision: "approve" | "request_changes" | "reject", text?: string) =>
@@ -74,6 +83,13 @@ function ScriptGate({ video, act }: { video: Detail; act: ReturnType<typeof useA
             </Button>
           </div>
         </form>
+      ) : changesOnly ? (
+        <div className="actions">
+          <Button type="button" variant="outline" disabled={act.busy} onClick={() => setAsking(true)}>
+            Minta perubahan naskah
+          </Button>
+          <span className="muted">Naskah lolos otomatis. Revisinya disusun menjadi paket baru tanpa persetujuan lagi.</span>
+        </div>
       ) : (
         <div className="actions">
           <Button type="button" disabled={act.busy} onClick={() => void decide("approve")}>
@@ -121,6 +137,18 @@ function HandoffGate({ video, act }: { video: Detail; act: ReturnType<typeof use
   );
 }
 
+/** Where the Video stops by itself, and why a person is or is not needed. */
+function stopLabel(video: Pick<Detail, "shadow" | "stop_at" | "auto_private" | "mode">): string {
+  if (video.shadow) return "Persetujuan naskah (Video shadow, tidak pernah dikirim)";
+  if (video.stop_at === "publish") {
+    return video.auto_private
+      ? "Upload privat otomatis, tanpa persetujuan Anda"
+      : "Upload privat otomatis, tetapi belum menyala untuk brand ini: menunggu persetujuan Anda";
+  }
+  if (video.mode === "automatic") return "Siap terbit: naskah dan paket berjalan sendiri, Anda yang menerbitkan";
+  return "Siap terbit, dengan persetujuan Anda di gerbang mode ini";
+}
+
 function Summary({ video, reload }: { video: Detail; reload: () => void }) {
   return (
     <>
@@ -131,6 +159,8 @@ function Summary({ video, reload }: { video: Detail; reload: () => void }) {
         <dd translate="no">{video.language}</dd>
         <dt>Mode</dt>
         <dd>{modeLabel(video.mode)}</dd>
+        <dt>Berhenti di</dt>
+        <dd>{stopLabel(video)}</dd>
         <dt>Revisi Video</dt>
         <dd>{video.video_revision}</dd>
         <dt>Topik</dt>
@@ -583,6 +613,7 @@ function Body({ video, reload }: { video: Detail; reload: () => void }) {
           </div>
         )}
         {has("approve_script") && <ScriptGate video={video} act={act} />}
+        {has("request_changes") && !has("approve_script") && <ScriptGate video={video} act={act} changesOnly />}
         {has("approve_handoff") && <HandoffGate video={video} act={act} />}
         {has("repackage") && <Repackage video={video} act={act} />}
         {(has("open_tasks") || has("retry_task") || has("open_publish") || has("open_job")) && (
