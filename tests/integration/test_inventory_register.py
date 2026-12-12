@@ -227,14 +227,11 @@ def test_revision_1_1_and_1_10_are_separate_items(inventory_api: InventoryApi) -
     assert count.n == 3
 
 
-def test_naive_timestamp_is_422(inventory_api: InventoryApi) -> None:  # noqa: F811
-    r = inventory_api.post(
-        "video_editorial", request(events=[status_event("e1", "approved", "2026-12-01T10:00:00")])
-    )
-    assert r.status_code == 422
-
-
-def test_future_event_beyond_5_minutes_is_422(inventory_api: InventoryApi) -> None:  # noqa: F811
+def test_an_event_time_without_a_zone_or_beyond_5_minutes_ahead_is_422(
+    inventory_api: InventoryApi,  # noqa: F811
+) -> None:
+    naive = status_event("e0", "approved", "2026-12-01T10:00:00")
+    assert inventory_api.post("video_editorial", request(events=[naive])).status_code == 422
     now = datetime.now(UTC)
     far = (now + timedelta(minutes=10)).isoformat()
     near = (now + timedelta(minutes=2)).isoformat()
@@ -260,12 +257,18 @@ def test_101_events_is_422_and_nothing_applied(inventory_api: InventoryApi) -> N
     assert len(events(inventory_api)) == 100
 
 
-def test_oversized_detail_is_422(inventory_api: InventoryApi) -> None:  # noqa: F811
+def test_oversized_detail_and_id_are_422_and_the_size_counts_utf8_bytes(
+    inventory_api: InventoryApi,  # noqa: F811
+) -> None:
     big = status_event("e1", "approved", T1, detail={"note": "x" * 9000})
     assert inventory_api.post("video_editorial", request(events=[big])).status_code == 422
     assert inventory_api.rows("SELECT * FROM inventory_item") == []
     long_id = request(package_id="P" * 201)
     assert inventory_api.post("video_editorial", long_id).status_code == 422
+    # 7000 bytes as UTF-8, far more as escaped JSON: the limit counts bytes
+    text_in_limit = "é" * 3500
+    fits = status_event("e2", "approved", T1, detail={"note": text_in_limit})
+    accepted(inventory_api.post("video_editorial", request(events=[fits])), 201)
 
 
 # --- title and repository follow the time they were observed ---------------------------------
@@ -375,9 +378,3 @@ def test_ids_with_a_slash_or_nul_and_non_json_detail_are_422(inventory_api: Inve
     )
     assert inventory_api.post("video_editorial", raw).status_code == 422
     assert inventory_api.rows("SELECT * FROM inventory_item") == []
-
-
-def test_detail_size_counts_characters_as_utf8_bytes(inventory_api: InventoryApi) -> None:  # noqa: F811
-    text_in_limit = "é" * 3500  # 7000 bytes as UTF-8, far more as escaped JSON
-    event = status_event("e1", "approved", T1, detail={"note": text_in_limit})
-    accepted(inventory_api.post("video_editorial", request(events=[event])), 201)

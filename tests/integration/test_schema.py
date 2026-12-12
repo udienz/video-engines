@@ -43,14 +43,8 @@ FINGERPRINT = "0" * 64
 
 
 @pytest.fixture
-def migrated_url(fresh_database_url: str) -> str:
-    command.upgrade(alembic_config(fresh_database_url), "head")
-    return fresh_database_url
-
-
-@pytest.fixture
-def conn(migrated_url: str) -> Iterator[Connection]:
-    engine = make_engine(migrated_url)
+def conn(fresh_database_url: str) -> Iterator[Connection]:
+    engine = make_engine(fresh_database_url)
     with engine.connect() as connection:
         yield connection
     engine.dispose()
@@ -316,25 +310,25 @@ def test_one_outbox_entry_per_attempt(conn: Connection) -> None:
 
 
 async def test_schema_readiness_check(
-    fresh_database_url: str, monkeypatch: pytest.MonkeyPatch
+    empty_database_url: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    (missing,) = await run_checks([readiness.schema_check(fresh_database_url, 2.0)], 3.0)
+    (missing,) = await run_checks([readiness.schema_check(empty_database_url, 2.0)], 3.0)
     assert missing.reason_code == readiness.SCHEMA_MISSING
 
-    command.upgrade(alembic_config(fresh_database_url), "head")
-    (ok,) = await run_checks([readiness.schema_check(fresh_database_url, 2.0)], 3.0)
+    command.upgrade(alembic_config(empty_database_url), "head")
+    (ok,) = await run_checks([readiness.schema_check(empty_database_url, 2.0)], 3.0)
     assert ok.ok
 
     monkeypatch.setattr(readiness, "code_head", lambda: "9999")
-    (outdated,) = await run_checks([readiness.schema_check(fresh_database_url, 2.0)], 3.0)
+    (outdated,) = await run_checks([readiness.schema_check(empty_database_url, 2.0)], 3.0)
     assert outdated.reason_code == readiness.SCHEMA_OUTDATED
 
     monkeypatch.undo()
-    engine = make_engine(fresh_database_url)
+    engine = make_engine(empty_database_url)
     with engine.begin() as connection:
         connection.execute(
             text("UPDATE alembic_version SET version_num = :v"), {"v": uuid.uuid4().hex[:8]}
         )
     engine.dispose()
-    (ahead,) = await run_checks([readiness.schema_check(fresh_database_url, 2.0)], 3.0)
+    (ahead,) = await run_checks([readiness.schema_check(empty_database_url, 2.0)], 3.0)
     assert ahead.reason_code == readiness.SCHEMA_AHEAD

@@ -2,13 +2,19 @@
 
 Set VE_TEST_DATABASE_URL (a role that may CREATE DATABASE) and VE_TEST_REDIS_URL.
 CI also sets VE_REQUIRE_INTEGRATION=1 so missing variables fail instead of skip.
+
+Parallel runs (pytest-xdist, ``-n``): every worker process builds its own template database, creates
+its own test databases (unique names), and uses its own Redis logical database (``/N`` for worker
+``gwN``), so workers share nothing but the PostgreSQL and Redis servers.
 """
 
 from __future__ import annotations
 
 import os
+import sys
 import uuid
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import urlsplit, urlunsplit
 
 import psycopg
@@ -18,6 +24,8 @@ from sqlalchemy import Engine
 
 from ve_persistence.db import make_engine
 from ve_persistence.migrate import alembic_config
+
+REDIS_DATABASES = 16  # a default Redis has databases 0 to 15
 
 
 def require_env(name: str) -> str:
@@ -29,6 +37,12 @@ def require_env(name: str) -> str:
     pytest.skip(f"{name} is not set")
 
 
+def worker_number() -> int | None:
+    """The xdist worker number (``gw3`` is 3), or None when the run is not parallel."""
+    worker = os.environ.get("PYTEST_XDIST_WORKER", "")
+    return int(worker.removeprefix("gw")) if worker.startswith("gw") else None
+
+
 @pytest.fixture
 def database_url() -> str:
     return require_env("VE_TEST_DATABASE_URL")
@@ -36,59 +50,109 @@ def database_url() -> str:
 
 @pytest.fixture
 def redis_url() -> str:
-    return require_env("VE_TEST_REDIS_URL")
-
-
-def _drop(database_url: str, name: str) -> None:
-    with psycopg.connect(database_url, autocommit=True) as admin:
-        admin.execute(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
+    """VE_TEST_REDIS_URL, with the logical database of this xdist worker when the run is parallel."""
+    url = require_env("VE_TEST_REDIS_URL")
+    number = worker_number()
+    if number is None:
+        return url
+    return urlunsplit(urlsplit(url)._replace(path=f"/{number % REDIS_DATABASES}"))
 
 
 def _url_for(database_url: str, name: str) -> str:
     return urlunsplit(urlsplit(database_url)._replace(path=f"/{name}"))
 
 
+class Dropper:
+    """Drops databases on a few background threads so that no test waits for ``DROP DATABASE``.
+
+    ``DROP DATABASE ... WITH (FORCE)`` waits for a checkpoint and costs 85 ms or more; several
+    threads let concurrent drops share checkpoints, so the queue does not outlive the tests. Each
+    database name is unique and its test is over, so nothing can see it half dropped. A failed drop
+    must not fail a test: it is retried once at the end of the session and then only reported.
+    """
+
+    def __init__(self, database_url: str) -> None:
+        self.database_url = database_url
+        self.failed: list[str] = []
+        self.pool = ThreadPoolExecutor(max_workers=4, thread_name_prefix="database-dropper")
+
+    def drop(self, name: str) -> None:
+        self.pool.submit(self._drop_or_remember, name)
+
+    def _drop_now(self, name: str) -> bool:
+        try:
+            with psycopg.connect(self.database_url, autocommit=True) as admin:
+                admin.execute(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
+        except psycopg.Error:
+            return False
+        return True
+
+    def _drop_or_remember(self, name: str) -> None:
+        if not self._drop_now(name):
+            self.failed.append(name)
+
+    def finish(self) -> None:
+        self.pool.shutdown(wait=True)
+        for name in self.failed:
+            if not self._drop_now(name):
+                print(f"could not drop the test database {name}", file=sys.stderr)
+
+
 @pytest.fixture(scope="session")
-def migrated_template() -> Iterator[str]:
-    """The name of a database migrated to head once per session, used as a template.
+def dropper() -> Iterator[Dropper]:
+    instance = Dropper(require_env("VE_TEST_DATABASE_URL"))
+    yield instance
+    instance.finish()
+
+
+@pytest.fixture(scope="session")
+def migrated_template(dropper: Dropper) -> Iterator[str]:
+    """The name of a database migrated to head once per session (and per xdist worker).
 
     Running every migration for each test cost about 0.7 s a test; copying a template database is
     far cheaper and gives the same schema.
     """
     database_url = require_env("VE_TEST_DATABASE_URL")
-    name = f"ve_tmpl_{uuid.uuid4().hex[:12]}"
+    worker = os.environ.get("PYTEST_XDIST_WORKER", "main")
+    name = f"ve_tmpl_{worker}_{uuid.uuid4().hex[:12]}"
     with psycopg.connect(database_url, autocommit=True) as admin:
         admin.execute(f'CREATE DATABASE "{name}"')
     try:
         command.upgrade(alembic_config(_url_for(database_url, name)), "head")
         yield name
     finally:
-        _drop(database_url, name)
+        dropper.drop(name)
 
 
 @pytest.fixture
-def fresh_database_url(database_url: str) -> Iterator[str]:
-    """A new, empty database for one test, dropped afterwards."""
+def fresh_database_url(
+    database_url: str, migrated_template: str, dropper: Dropper
+) -> Iterator[str]:
+    """A migrated database for one test, copied from the session template and dropped afterwards."""
+    name = f"ve_test_{uuid.uuid4().hex[:12]}"
+    with psycopg.connect(database_url, autocommit=True) as admin:
+        admin.execute(f'CREATE DATABASE "{name}" TEMPLATE "{migrated_template}"')
+    try:
+        yield _url_for(database_url, name)
+    finally:
+        dropper.drop(name)
+
+
+@pytest.fixture
+def empty_database_url(database_url: str, dropper: Dropper) -> Iterator[str]:
+    """A new database with no tables, for tests of the migrations and of a missing schema."""
     name = f"ve_test_{uuid.uuid4().hex[:12]}"
     with psycopg.connect(database_url, autocommit=True) as admin:
         admin.execute(f'CREATE DATABASE "{name}"')
     try:
         yield _url_for(database_url, name)
     finally:
-        _drop(database_url, name)
+        dropper.drop(name)
 
 
 @pytest.fixture
-def engine(database_url: str, fresh_database_url: str, migrated_template: str) -> Iterator[Engine]:
-    """A migrated, empty database for one test, copied from the session template.
-
-    Tests also ask for ``fresh_database_url`` and expect the engine to use that same database, so
-    the empty database it created is replaced under the same name by a copy of the template.
-    """
-    name = urlsplit(fresh_database_url).path.lstrip("/")
-    _drop(database_url, name)
-    with psycopg.connect(database_url, autocommit=True) as admin:
-        admin.execute(f'CREATE DATABASE "{name}" TEMPLATE "{migrated_template}"')
+def engine(fresh_database_url: str) -> Iterator[Engine]:
+    """An engine on the migrated database of ``fresh_database_url`` (the same database)."""
     eng = make_engine(fresh_database_url)
     yield eng
     eng.dispose()

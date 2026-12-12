@@ -36,9 +36,9 @@ async def test_unreachable_postgres_is_not_ready() -> None:
 
 
 def test_orchestrator_readyz_with_real_dependencies(
-    fresh_database_url: str, redis_url: str, monkeypatch: pytest.MonkeyPatch
+    empty_database_url: str, redis_url: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("VE_DATABASE_URL", fresh_database_url)
+    monkeypatch.setenv("VE_DATABASE_URL", empty_database_url)
     monkeypatch.setenv("VE_REDIS_URL", redis_url)
     client = TestClient(create_app(load_settings(OrchestratorSettings)))
     before = client.get("/readyz")
@@ -47,7 +47,7 @@ def test_orchestrator_readyz_with_real_dependencies(
         "schema"
     ] == "dependency.schema_missing"
 
-    command.upgrade(alembic_config(fresh_database_url), "head")
+    command.upgrade(alembic_config(empty_database_url), "head")
     response = client.get("/readyz")
     assert response.status_code == 200, response.text
     assert response.json()["status"] == "ready"

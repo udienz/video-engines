@@ -154,14 +154,18 @@ def test_discarding_staging_removes_a_link_and_keeps_its_target(
     assert store.staged_attempts() == [] and (outside / "keep").read_text() == "keep"
 
 
+# A fixed attempt id keeps the test ids equal in every pytest-xdist worker.
+ATTEMPT = "6f1c2a52-3a8e-4b8e-9d57-0c1f3b2a4d11"
+
+
 @pytest.mark.parametrize(
     ("attempt", "slot", "key"),
     [
         ("../../etc", "video", None),
-        (str(uuid.uuid4()), "../video", None),
-        (str(uuid.uuid4()), "video", "objects/../staging/x"),
-        (str(uuid.uuid4()), "video", "/etc/passwd"),
-        (str(uuid.uuid4()), "video", "staging/x"),
+        (ATTEMPT, "../video", None),
+        (ATTEMPT, "video", "objects/../staging/x"),
+        (ATTEMPT, "video", "/etc/passwd"),
+        (ATTEMPT, "video", "staging/x"),
     ],
 )
 def test_names_that_could_leave_the_store_are_refused(

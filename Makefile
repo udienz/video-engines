@@ -4,6 +4,10 @@ UV ?= uv
 PNPM ?= corepack pnpm
 PNPM_STORE_DIR ?= .pnpm-store
 SMOKE_TIMEOUT ?= 90
+# pytest-xdist workers for the test targets: one fewer than the cores here, 4 in CI (its 4 vCPUs);
+# PYTEST_WORKERS=0 runs serially.
+PYTEST_WORKERS ?= $(shell n=$$(nproc 2>/dev/null || echo 2); echo $$((n > 1 ? n - 1 : 0)))
+PYTEST_PARALLEL = -n $(PYTEST_WORKERS) --dist loadfile --durations=25
 # Where `make restic-password` writes the file the backup scripts read (RESTIC_PASSWORD_FILE).
 RESTIC_PASSWORD_DIR ?= $(VE_DEV_SECRETS_DIR)
 SECRETS_DIR ?= secrets
@@ -39,14 +43,14 @@ format: ## Apply ruff fixes and formatting
 typecheck: ## mypy (strict) on all service and package sources
 	$(UV) run --locked mypy
 
-test: ## Unit tests
-	$(UV) run --locked pytest -m "not integration"
+test: ## Unit tests (PYTEST_WORKERS=0 for a serial run)
+	$(UV) run --locked pytest $(PYTEST_PARALLEL) -m "not integration"
 
 test-integration: ## All integration tests, FFmpeg ones included: run before a pull request (needs VE_TEST_* variables and FFmpeg)
-	$(UV) run --locked pytest -m integration
+	$(UV) run --locked pytest $(PYTEST_PARALLEL) -m integration
 
 test-integration-ci: ## The integration tests CI runs: no FFmpeg (needs VE_TEST_* variables)
-	$(UV) run --locked pytest -m "integration and not ffmpeg"
+	$(UV) run --locked pytest $(PYTEST_PARALLEL) -m "integration and not ffmpeg"
 
 test-local-render: ## Node tests of the local render tools (frame-state, 3D templates)
 	npm ci --no-audit --no-fund --prefix workers/render/local/remotion
