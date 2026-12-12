@@ -96,8 +96,22 @@ class ScriptError(ValueError):
 
 
 SUPPORTED_LANGUAGES = {
-    "id", "id-ID", "en", "en-US", "ar", "ar-EG", "ja", "ja-JP",
-    "ko", "ko-KR", "zh", "zh-CN", "vi", "vi-VN", "th", "th-TH",
+    "id",
+    "id-ID",
+    "en",
+    "en-US",
+    "ar",
+    "ar-EG",
+    "ja",
+    "ja-JP",
+    "ko",
+    "ko-KR",
+    "zh",
+    "zh-CN",
+    "vi",
+    "vi-VN",
+    "th",
+    "th-TH",
 }
 
 
