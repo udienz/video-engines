@@ -85,10 +85,10 @@ Owner routes under `/v1/owner/studio` (session and CSRF like every owner write; 
 |---|---|
 | `GET /videos`, `GET /videos/{id}` | List with `status`, `mode`, `q`, `page`; detail with gates, tasks, latest documents, assets, and the production status |
 | `GET /videos/{id}/document?path=&version=` | One document version and the list of versions |
-| `POST /videos/{id}/gates/script_review` | `approve` queues the `package` task; `request_changes` (notes required) stores `metadata/review-notes.md` as a new document version, queues a `revise` task, and sets `revision_required`; `reject` closes the Video. `request_changes` also works after the script passed by itself (see [Autonomy](#autonomy-stop_at-and-the-schedule-switch)) |
-| `POST /videos/{id}/gates/pre_handoff` | Mode `manual` only: `approve` sends the package kept in the gate report, `reject` closes the Video |
+| `POST /videos/{id}/gates/script_review` | `approve` queues the `package` task; `request_changes` (notes required) stores `metadata/review-notes.md` as a new document version, queues a `revise` task, and sets `revision_required`; `reject` requires nonblank `notes` and closes the Video. After an owner rejection, `request_changes` starts a new revision for manual script review. It also works after the script passed by itself (see [Autonomy](#autonomy-stop_at-and-the-schedule-switch)) |
+| `POST /videos/{id}/gates/pre_handoff` | Mode `manual` only: `approve` sends the package kept in the gate report, `reject` requires a nonblank `reason` and closes the Video |
 | `POST /videos/{id}/tasks` | Build the package again (status `approved` or `on_hold`, script approved, no open package task) |
-| `POST /tasks/{id}/retry`, `/cancel` | Retry a task on hold; cancel a queued task or one on hold |
+| `POST /tasks/{id}/retry`, `/cancel` | Retry a task on hold with a nonblank `reason`. The audit event keeps the previous hold reason and attempt count. Cancel a queued task or one on hold |
 | `POST /videos/{id}/abandon` | Close an open Video, cancel what is queued, and cancel its engine productions still running |
 | `POST /videos/{id}/promote` | Turn a shadow Video in review into a real one (removes `gate_policy.shadow`, audit event `studio.video.promoted`); 409 `studio.not_shadow` or `studio.not_promotable` otherwise. The script gate stays pending |
 | `GET /videos/{id}/production-info` | The TTS voice and renderer of the latest production (Produksi tab) |

@@ -1513,6 +1513,20 @@
             "title": "Gate",
             "type": "string"
           },
+          "problems": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Problems"
+          },
           "reason": {
             "anyOf": [
               {
@@ -1565,6 +1579,18 @@
             ],
             "title": "Decision",
             "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "maxLength": 20000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
           }
         },
         "required": [
@@ -4013,6 +4039,20 @@
           "editorial_status"
         ],
         "title": "Result",
+        "type": "object"
+      },
+      "RetryBody": {
+        "properties": {
+          "reason": {
+            "maxLength": 20000,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "RetryBody",
         "type": "object"
       },
       "Review": {
@@ -11498,6 +11538,16 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RetryBody"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "content": {

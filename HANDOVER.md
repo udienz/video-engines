@@ -4,17 +4,10 @@ Update this file after every finished task. A new session should be able to cont
 
 ## P0 — OWNER-MANDATED: Studio failure recovery (Issue #325)
 
-**This task takes priority over unrelated work. Resume it when Claude Code starts or resumes after a quota interruption.** Do not repeat the broad audit; use the findings already recorded in the issue and the existing implementation.
+Implemented and tested on `fix/studio-325` (2026-12-12). See [Issue #325](https://github.com/udienz/video-engines/issues/325) and [recovery steps](docs/runbooks/studio-production.md#recover-a-studio-video). No deployment or production data changes.
 
-Required completion:
-1. Require and persist a non-empty reason for script rejection and pre-handoff rejection, including audit history.
-2. Require a reason for Studio task retry; preserve original failure and retry history.
-3. Provide an authorized correction/resubmission path for rejected Videos using existing revision mechanisms. Never silently re-approve or erase rejection history.
-4. Make HOLD explain the failure and provide a safe next action (retry, correct input, or explain why retry is unavailable).
-
-Constraints: minimal changes; reuse existing models, APIs, UI components, audit and revision flows. No new recovery architecture, queue, service, framework, broad refactor, or unrelated redesign. Add focused regression tests and update the relevant operator documentation. Follow the test limits in CLAUDE.md. Do not mark complete until all acceptance criteria are implemented and verified.
-
-Track all implementation in [Issue #325](https://github.com/udienz/video-engines/issues/325). This item remains P0 until its criteria are met.
+- 27 integration tests passed on PostgreSQL 19 and Redis 7.4 (`test_studio_owner.py` and `test_studio_handoff.py`). 39 dashboard tests passed (`Studio.test.tsx` and `nextStep.test.ts`). Lint, type checks and docs checks passed.
+- Resume with `gh pr checks fix/studio-325`. Address any failed checks on this branch. Leave merging to the maintainer. After deployment use the owner actions on affected Videos individually. Never bulk retry, bypass review or overwrite a rejection.
 
 ## OPEN WORK at 2026-12-12 ~20:50 WIB (read this first)
 

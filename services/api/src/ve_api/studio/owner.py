@@ -69,6 +69,17 @@ class ScriptDecision(BaseModel):
 
 class HandoffDecision(BaseModel):
     decision: Literal["approve", "reject"]
+    reason: Annotated[str, Field(max_length=20000)] | None = None
+
+
+class RetryBody(BaseModel):
+    reason: Annotated[str, Field(max_length=20000)]
+
+
+def _reason(value: str | None) -> str:
+    if not value or not value.strip():
+        raise UnprocessableError("Provide a reason", code="studio.reason_required")
+    return value.strip()
 
 
 class TaskTrigger(BaseModel):
@@ -269,12 +280,48 @@ def decide_script(
 ) -> Result:
     now = utcnow()
     notes = (body.notes or "").strip()
+    if body.decision == "reject":
+        _reason(notes)
     if body.decision == "request_changes" and not notes:
         raise UnprocessableError("Say what to change", code="studio.notes_required")
     with request.app.state.engine.begin() as conn:
         video = _video(conn, video_id)
+        if body.decision == "request_changes" and video.editorial_status == "rejected":
+            rejected = conn.execute(
+                text(
+                    "SELECT 1 FROM studio_gate WHERE video_id = :v AND video_revision = :r "
+                    "AND gate IN ('script_review', 'pre_handoff') AND status = 'rejected' "
+                    "AND decided_by <> 'studio-policy'"
+                ),
+                {"v": video_id, "r": video.video_revision},
+            ).first()
+            if video.owner != "studio" or not rejected:
+                raise _refuse("No owner rejection to revise", "studio.gate_not_pending")
+            conn.execute(
+                text(
+                    "UPDATE studio_video SET video_revision = video_revision + 1 "
+                    "WHERE video_id = :v"
+                ),
+                {"v": video_id},
+            )
+            workflow.open_script_review(conn, video_id, "manual", now)
+            _request_revision(conn, video, notes, who.actor, now)
+            return Result(video_id=video_id, editorial_status="revision_required")
+        if body.decision == "request_changes" and video.editorial_status == "revision_required":
+            # Legacy failed revisions are terminal. Keep them and queue fresh corrections.
+            last = conn.execute(
+                text(
+                    "SELECT status FROM studio_task WHERE video_id = :v AND kind = 'revise' "
+                    "ORDER BY created_at DESC LIMIT 1"
+                ),
+                {"v": video_id},
+            ).scalar_one_or_none()
+            if video.owner != "studio" or last != "failed":
+                raise _refuse("No failed revision to correct", "studio.gate_not_pending")
+            _request_revision(conn, video, notes, who.actor, now)
+            return Result(video_id=video_id, editorial_status="revision_required")
         if body.decision == "request_changes" and _passed_by_itself(conn, video):
-            _reopen_auto(conn, video, notes, who.actor, now)
+            _request_revision(conn, video, notes, who.actor, now)
             return Result(video_id=video_id, editorial_status="revision_required")
         if video.editorial_status != "in_review":
             raise _refuse("The script is not waiting for review", "studio.gate_not_pending")
@@ -310,6 +357,7 @@ def decide_script(
             entity_type="studio_video",
             entity_id=video_id,
             after={"status": status},
+            reason=notes if body.decision == "reject" else None,
         )
     return Result(video_id=video_id, editorial_status=status)
 
@@ -331,9 +379,10 @@ def _passed_by_itself(conn: Connection, video: Any) -> bool:
     return gate == "auto"
 
 
-def _reopen_auto(conn: Connection, video: Any, notes: str, who: audit.Actor, now: datetime) -> None:
-    """ "Minta perubahan" on a script that passed by itself: a revise task, then a new package
-    revision (``workflow.after_revise``). A Video already final on YouTube takes no new package."""
+def _request_revision(
+    conn: Connection, video: Any, notes: str, who: audit.Actor, now: datetime
+) -> None:
+    """Queue a correction after automatic approval or explicit rejection."""
     final = conn.execute(
         text("SELECT finalized_at FROM video WHERE video_id = :v"), {"v": video.video_id}
     ).scalar_one_or_none()
@@ -383,7 +432,8 @@ def _reopen_auto(conn: Connection, video: Any, notes: str, who: audit.Actor, now
         entity_type="studio_video",
         entity_id=video.video_id,
         before={"status": video.editorial_status},
-        after={"status": "revision_required", "after_auto": True},
+        after={"status": "revision_required", "after_auto": video.editorial_status in AFTER_AUTO},
+        reason=notes,
     )
 
 
@@ -454,6 +504,7 @@ def decide_handoff(
 ) -> Result:
     now = utcnow()
     plan = None
+    reason = _reason(body.reason) if body.decision == "reject" else None
     with request.app.state.engine.begin() as conn:
         video = _video(conn, video_id)
         if video.editorial_status != "approved":
@@ -479,7 +530,7 @@ def decide_handoff(
             _decide_gate(conn, video, "pre_handoff", "approved", who.actor, None)
             plan = workflow.SendPlan(video_id, report["package"], report["decision"], report)
         else:
-            _decide_gate(conn, video, "pre_handoff", "rejected", who.actor, None)
+            _decide_gate(conn, video, "pre_handoff", "rejected", who.actor, reason)
             _set_status(conn, video_id, "rejected", now)
         audit.record(
             conn,
@@ -487,6 +538,7 @@ def decide_handoff(
             action=f"studio.pre_handoff.{body.decision}",
             entity_type="studio_video",
             entity_id=video_id,
+            reason=reason,
         )
     if plan is None:
         return Result(video_id=video_id, editorial_status="rejected")
@@ -531,17 +583,17 @@ def trigger_task(request: Request, video_id: str, body: TaskTrigger, who: Curren
                 "The script is not approved, or a package task is already open",
                 "studio.not_packageable",
             )
-        conn.execute(
+        previous = conn.execute(
             text(
                 "DELETE FROM studio_gate WHERE video_id = :v AND video_revision = :r "
-                "AND gate = 'pre_handoff' AND status = ANY(:s)"
+                "AND gate = 'pre_handoff' AND status = ANY(:s) RETURNING status, reason, report"
             ),
             {
                 "v": video_id,
                 "r": video.video_revision,
                 "s": ["rejected", "pending"] + (["approved"] if body.kind == "render" else []),
             },
-        )
+        ).first()
         workflow.enqueue_package(conn, video_id, now)
         audit.record(
             conn,
@@ -549,6 +601,7 @@ def trigger_task(request: Request, video_id: str, body: TaskTrigger, who: Curren
             action="studio.task.triggered",
             entity_type="studio_video",
             entity_id=video_id,
+            before=dict(previous._mapping) if previous and previous.status == "rejected" else None,
             after={"kind": body.kind},
         )
     return Result(video_id=video_id, editorial_status="approved")
@@ -633,25 +686,38 @@ def set_preset(request: Request, video_id: str, body: PresetChoice, who: Current
 
 
 @router.post("/tasks/{task_id}/retry")
-def retry_task(request: Request, task_id: UUID, who: CurrentOwner) -> dict[str, str]:
+def retry_task(
+    request: Request, task_id: UUID, body: RetryBody, who: CurrentOwner
+) -> dict[str, str]:
     now = utcnow()
     with request.app.state.engine.begin() as conn:
-        moved = conn.execute(
+        reason = _reason(body.reason)
+        task = conn.execute(
+            text(
+                "SELECT hold_reason, attempts FROM studio_task WHERE task_id = :t "
+                "AND status = 'hold' FOR UPDATE"
+            ),
+            {"t": task_id},
+        ).first()
+        if task is None:
+            raise _refuse("Only a task on hold can be retried", "studio.task_not_retryable")
+        conn.execute(
             text(
                 "UPDATE studio_task SET status = 'queued', hold_reason = NULL, not_before = NULL, "
                 "max_attempts = GREATEST(max_attempts, attempts + 1), updated_at = :n "
-                "WHERE task_id = :t AND status = 'hold' RETURNING video_id"
+                "WHERE task_id = :t"
             ),
             {"t": task_id, "n": now},
-        ).first()
-        if moved is None:
-            raise _refuse("Only a task on hold can be retried", "studio.task_not_retryable")
+        )
         audit.record(
             conn,
             actor=who.actor,
             action="studio.task.retried",
             entity_type="studio_task",
             entity_id=task_id,
+            before={"status": "hold", "hold_reason": task.hold_reason, "attempts": task.attempts},
+            after={"status": "queued"},
+            reason=reason,
         )
     return {"task_id": str(task_id), "status": "queued"}
 

@@ -15,7 +15,8 @@ const sent = (engine: EngineState | null) => studio({ editorialStatus: "approved
 const stages = (publication: string) => ({ render: "done", qc: "passed", approval: "approved", publication });
 
 describe("nextStep", () => {
-  it("closed Videos have nothing left to do", () => {
+  it("offers corrections only for owner rejections", () => {
+    expect(nextStep(studio({ editorialStatus: "rejected", ownerRejected: true })).actions).toEqual(["request_changes"]);
     for (const status of ["rejected", "superseded"]) {
       expect(nextStep(studio({ editorialStatus: status }))).toMatchObject({ waiting: "none", actions: [] });
     }
@@ -50,6 +51,11 @@ describe("nextStep", () => {
     );
     expect(step).toMatchObject({ waiting: "owner", actions: ["retry_task", "open_tasks"] });
     expect(step.now).toContain("runner.timeout");
+    expect(nextStep(studio({ editorialStatus: "on_hold", gateFailure: "studio.brand_mismatch" })).now).toContain("Pilih preset");
+    expect(nextStep(studio({
+      editorialStatus: "revision_required",
+      tasks: [{ kind: "revise", status: "failed" }],
+    })).actions).toEqual(["request_changes", "open_tasks"]);
   });
 
   it("an open task waits for the runner, queued or running", () => {

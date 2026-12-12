@@ -140,6 +140,7 @@ class GateRow(BaseModel):
     status: str
     decided_by: str | None
     reason: str | None
+    problems: list[str] | None = None
 
 
 class TaskRow(BaseModel):
@@ -226,15 +227,20 @@ def owner_read_video(request: Request, video_id: str, who: CurrentOwner) -> Stud
         ).one_or_none()
         gates = conn.execute(
             text(
-                "SELECT gate, video_revision, status, decided_by, reason FROM studio_gate "
+                "SELECT gate, video_revision, status, decided_by, reason, "
+                "COALESCE(report #> '{send,errors}', report #> '{server,problems}') AS problems "
+                "FROM studio_gate "
                 "WHERE video_id = :v ORDER BY created_at"
             ),
             {"v": video_id},
         ).all()
         tasks = conn.execute(
             text(
-                "SELECT task_id, kind, status, attempts, max_attempts, hold_reason, created_at, "
-                "updated_at FROM studio_task WHERE video_id = :v ORDER BY created_at"
+                "SELECT task_id, kind, status, attempts, max_attempts, "
+                "CASE WHEN status IN ('hold', 'failed') THEN COALESCE(NULLIF(hold_reason, ''), "
+                "(SELECT reason_code FROM studio_task_attempt a WHERE a.task_id = t.task_id "
+                "ORDER BY generation DESC LIMIT 1)) END AS hold_reason, created_at, "
+                "updated_at FROM studio_task t WHERE video_id = :v ORDER BY created_at"
             ),
             {"v": video_id},
         ).all()

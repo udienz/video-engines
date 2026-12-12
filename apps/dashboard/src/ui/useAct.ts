@@ -17,5 +17,5 @@ export function useAct(reload: () => void) {
       setBusy(false);
     }
   };
-  return { busy, error, run };
+  return { busy, error, run, reload };
 }

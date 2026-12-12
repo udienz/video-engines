@@ -48,6 +48,8 @@ export interface VideoState {
   autoPrivate?: boolean;
   /** The script of the current revision passed by itself, so the owner may still ask for changes. */
   scriptAuto?: boolean;
+  ownerRejected?: boolean;
+  gateFailure?: string | null;
 }
 
 export const WAITING_LABEL: Record<Waiting, string> = {
@@ -100,9 +102,9 @@ function production(engine: EngineState | null, place: string, video?: VideoStat
         ? { now: "Video selesai dirender dan sedang diperiksa QC.", waiting: "system", actions: ["open_job"] }
         : { now: "Video sedang dibuat: narasi, lalu render gambar.", waiting: "system", actions: ["open_job"] };
     case "hold":
-      return { now: "Produksi ditahan dan menunggu Anda. Buka job untuk melihat alasannya dan mencoba lagi.", waiting: "owner", actions: ["open_job"] };
+      return { now: "Produksi ditahan dan menunggu Anda. Buka job untuk melihat penyebabnya. Coba lagi hanya jika tindakan itu tersedia setelah penyebabnya diatasi.", waiting: "owner", actions: ["open_job"] };
     case "failed":
-      return { now: "Produksi gagal. Buka job untuk melihat alasannya.", waiting: "owner", actions: ["open_job"] };
+      return { now: "Produksi gagal. Buka job untuk melihat penyebab dan opsi pemulihan. Studio tidak dapat mengulang task produksi.", waiting: "owner", actions: ["open_job"] };
     case "cancelled":
       return { now: "Produksi dibatalkan. Tidak ada langkah lagi untuk paket ini.", waiting: "none", actions: ["open_job"] };
     case "awaiting_approval":
@@ -126,6 +128,14 @@ function production(engine: EngineState | null, place: string, video?: VideoStat
   }
 }
 
+const HOLD_HELP: Record<string, string> = {
+  "studio.brand_mismatch": "Merek paket berbeda dari preset. Pilih preset yang sesuai di Ringkasan.",
+  "studio.package_assets_invalid": "Berkas paket tidak sesuai. Periksa aset dan naskah narasi.",
+  "studio.credential_missing": "Kredensial pengiriman tidak tersedia. Minta administrator memulihkannya.",
+  "gate.pre_handoff_failed": "Pemeriksaan paket gagal. Perbaiki berkas atau data editorial yang tercantum.",
+  "intake.rejected": "Video Engines menolak paket. Periksa kesalahan pengiriman di Ringkasan.",
+};
+
 const AFTER_AUTO = ["approved", "approved_for_handoff", "on_hold"];
 
 /** The next step of a Video, from its state. Pure: the same state always gives the same answer. */
@@ -141,6 +151,13 @@ export function nextStep(video: VideoState): NextStep {
 
 function baseStep(video: VideoState): NextStep {
   const status = video.editorialStatus;
+  if (status === "rejected" && video.studio && video.ownerRejected) {
+    return {
+      now: "Video ditolak. Lihat alasan di Ringkasan, lalu kirim catatan revisi untuk ditinjau ulang.",
+      waiting: "owner",
+      actions: ["request_changes"],
+    };
+  }
   if (status === "rejected") {
     return { now: "Video ini ditolak atau dihentikan. Tidak ada langkah lagi.", waiting: "none", actions: [] };
   }
@@ -162,10 +179,20 @@ function baseStep(video: VideoState): NextStep {
   const held = video.tasks.find((t) => t.status === "hold");
   if (held) {
     return {
-      now: `Task "${kindLabel(held.kind)}" ditahan${held.hold_reason ? `: ${held.hold_reason}` : ""}. Coba lagi setelah penyebabnya beres, atau batalkan.`,
+      now: `Task "${kindLabel(held.kind)}" ditahan${held.hold_reason ? `: ${held.hold_reason}` : ""}. Periksa input dan log runner di waktu kegagalan. Setelah penyebabnya teratasi, buka Task dan isi alasan untuk mencoba lagi.`,
       waiting: "owner",
       actions: ["retry_task", "open_tasks"],
     };
+  }
+  if (status === "revision_required") {
+    const revision = [...video.tasks].reverse().find((t) => t.kind === "revise");
+    if (revision?.status === "failed") {
+      return {
+        now: `Revisi gagal. ${revision.hold_reason || "Periksa log runner."} Kirim catatan perbaikan untuk membuat revisi baru.`,
+        waiting: "owner",
+        actions: ["request_changes", "open_tasks"],
+      };
+    }
   }
   if (video.shadow && status === "in_review") {
     return {
@@ -209,7 +236,7 @@ function baseStep(video: VideoState): NextStep {
       return { now: "Naskah disetujui, tetapi tidak ada paket yang sedang disusun. Susun paket ulang.", waiting: "owner", actions: ["repackage"] };
     case "on_hold":
       return {
-        now: "Video ditahan: paket tidak lolos gerbang atau tidak diterima engine. Lihat alasannya di Ringkasan, lalu susun paket ulang.",
+        now: `Paket ditahan. ${HOLD_HELP[video.gateFailure ?? ""] ?? "Periksa log pengiriman dan data paket."} ${video.gateFailure || "Penyebab tidak tercatat."} Susun ulang setelah penyebabnya teratasi.`,
         waiting: "owner",
         actions: ["repackage"],
       };
@@ -227,7 +254,10 @@ type Package = { status: string; stages?: Record<string, string> | null };
 export function fromStudio(video: Detail): VideoState {
   const packages = ((video.production?.packages ?? []) as Package[]).filter(Boolean);
   const latest = packages[packages.length - 1];
+  const rejected = video.gates.find((g) => g.video_revision === video.video_revision && g.status === "rejected");
   return {
+    ownerRejected: !!rejected?.decided_by && rejected.decided_by !== "studio-policy",
+    gateFailure: rejected?.reason,
     studio: video.owner !== "git",
     editorialStatus: video.editorial_status,
     shadow: video.shadow,

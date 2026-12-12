@@ -93,6 +93,12 @@ def test_assisted_review_asks_for_changes_then_approves(flow: Flow) -> None:
     )
     assert owner_post(flow, gate, {"decision": "approve"}).status_code == 409  # not in review now
 
+    with flow.engine.begin() as conn:
+        conn.execute(text("UPDATE studio_task SET status = 'failed' WHERE kind = 'revise'"))
+    correction = {"decision": "request_changes", "notes": "Correct the opening"}
+    assert owner_post(flow, gate, correction).status_code == 200
+    assert owner_post(flow, gate, correction).status_code == 409
+    assert flow.one("SELECT count(*) FROM studio_task WHERE status = 'failed'") == 1
     revised = "Api lilin bulat di ruang hampa."
     done = flow.complete(flow.claim("revise"), revised_files(revised))
     assert done.status_code == 200, done.text
@@ -209,9 +215,24 @@ def test_a_video_waiting_for_the_owner_holds_back_no_other_video(flow: Flow) -> 
 def test_reject_closes_the_video_and_abandon_stops_an_open_one(flow: Flow) -> None:
     create(flow, "assisted")
     gate = f"/videos/{VIDEO}/gates/script_review"
+    for notes in (None, "  "):
+        assert owner_post(flow, gate, {"decision": "reject", "notes": notes}).status_code == 422
     rejected = owner_post(flow, gate, {"decision": "reject", "notes": "Salah arah."})
     assert rejected.json()["editorial_status"] == "rejected"
-    assert owner_post(flow, f"/videos/{VIDEO}/abandon").status_code == 409  # already closed
+    assert (
+        flow.one("SELECT reason FROM audit_event WHERE action = 'studio.script_review.reject'")
+        == "Salah arah."
+    )
+    assert owner_post(flow, f"/videos/{VIDEO}/abandon").status_code == 409
+    change = {"decision": "request_changes", "notes": "Correct opening"}
+    assert owner_post(flow, gate, change).json()["editorial_status"] == "revision_required"
+    assert owner_post(flow, gate, {"decision": "approve"}).status_code == 409
+    done = flow.complete(flow.claim("revise"), revised_files("Api lilin bulat di ruang hampa."))
+    assert done.status_code == 200, done.text
+    assert flow.one("SELECT reason FROM studio_gate WHERE status = 'rejected'") == "Salah arah."
+    assert flow.one("SELECT video_revision FROM studio_gate WHERE status = 'pending'") == 2
+    assert flow.one("SELECT count(*) FROM studio_task WHERE kind = 'package'") == 0
+    assert owner_post(flow, gate, {"decision": "approve"}).json()["editorial_status"] == "approved"
 
 
 def test_abandon_cancels_what_is_queued(flow: Flow) -> None:
@@ -221,7 +242,8 @@ def test_abandon_cancels_what_is_queued(flow: Flow) -> None:
     assert flow.one("SELECT count(*) FROM studio_task WHERE status IN ('queued', 'hold')") == 0
 
 
-def test_manual_mode_waits_for_the_owner_before_sending(flow: Flow) -> None:
+@pytest.mark.parametrize("reject", [False, True])
+def test_manual_mode_waits_for_the_owner_before_sending(flow: Flow, reject: bool) -> None:
     create(flow, "manual")
     assert (
         owner_post(
@@ -249,6 +271,28 @@ def test_manual_mode_waits_for_the_owner_before_sending(flow: Flow) -> None:
     assert "video_status" not in done.json()
     assert flow.one("SELECT status FROM studio_gate WHERE gate = 'pre_handoff'") == "pending"
     assert flow.one("SELECT count(*) FROM intake_record") == 0
+    if reject:
+        path = f"/videos/{VIDEO}/gates/pre_handoff"
+        for reason in (None, "  "):
+            assert (
+                owner_post(flow, path, {"decision": "reject", "reason": reason}).status_code == 422
+            )
+        assert (
+            owner_post(flow, path, {"decision": "reject", "reason": " Fix audio "}).status_code
+            == 200
+        )
+        assert flow.one("SELECT reason FROM studio_gate WHERE gate = 'pre_handoff'") == "Fix audio"
+        assert (
+            flow.one("SELECT reason FROM audit_event WHERE action = 'studio.pre_handoff.reject'")
+            == "Fix audio"
+        )
+        with flow.engine.begin() as conn:
+            conn.execute(text("UPDATE studio_gate SET reason = NULL WHERE status = 'rejected'"))
+        change = {"decision": "request_changes", "notes": "Fix audio"}
+        assert owner_post(flow, f"/videos/{VIDEO}/gates/script_review", change).status_code == 200
+        assert owner_post(flow, path, {"decision": "approve"}).status_code == 409
+        assert flow.one("SELECT count(*) FROM intake_record") == 0
+        return
     sent = owner_post(flow, f"/videos/{VIDEO}/gates/pre_handoff", {"decision": "approve"})
     assert sent.json()["editorial_status"] == "approved_for_handoff", sent.text
     assert flow.one("SELECT count(*) FROM intake_record") == 1
@@ -257,15 +301,44 @@ def test_manual_mode_waits_for_the_owner_before_sending(flow: Flow) -> None:
 def test_retry_and_cancel_only_apply_to_the_right_tasks(flow: Flow) -> None:
     flow.request()
     task = flow.one("SELECT task_id FROM studio_task")
-    assert owner_post(flow, f"/tasks/{task}/retry").status_code == 409  # queued, not on hold
+    assert (
+        owner_post(flow, f"/tasks/{task}/retry", {"reason": " Fixed "}).status_code == 409
+    )  # queued, not on hold
     with flow.engine.begin() as conn:
         conn.execute(
             text("UPDATE studio_task SET status = 'hold', hold_reason = 'x', attempts = 3")
         )
-    assert owner_post(flow, f"/tasks/{task}/retry").json()["status"] == "queued"
+    for body in ({}, {"reason": " "}):
+        assert owner_post(flow, f"/tasks/{task}/retry", body).status_code == 422
+    assert (
+        owner_post(flow, f"/tasks/{task}/retry", {"reason": " Fixed "}).json()["status"] == "queued"
+    )
+    assert (
+        flow.one("SELECT reason FROM audit_event WHERE action = 'studio.task.retried'") == "Fixed"
+    )
+    assert (
+        flow.one(
+            "SELECT before->>'hold_reason' FROM audit_event WHERE action = 'studio.task.retried'"
+        )
+        == "x"
+    )
     assert flow.one("SELECT max_attempts FROM studio_task") == 4
     assert owner_post(flow, f"/tasks/{task}/cancel").json()["status"] == "cancelled"
     assert owner_post(flow, f"/tasks/{task}/cancel").status_code == 409
+
+
+def test_repackage_keeps_the_failed_gate_in_audit(flow: Flow) -> None:
+    create(flow, "automatic")
+    held = flow.complete(flow.claim("package"), [], reports=package_reports("HOLD"))
+    assert held.status_code == 200
+    shown = flow.api.get(f"{PREFIX}/videos/{VIDEO}").json()
+    gate = next(g for g in shown["gates"] if g["gate"] == "pre_handoff")
+    assert "editorial gates: HOLD" in gate["problems"]
+    assert owner_post(flow, f"/videos/{VIDEO}/tasks", {"kind": "package"}).status_code == 200
+    previous = flow.one("SELECT before FROM audit_event WHERE action = 'studio.task.triggered'")
+    assert previous["reason"] == "gate.pre_handoff_failed"
+    assert previous["report"]["server"]["problems"] == gate["problems"]
+    assert flow.one("SELECT count(*) FROM intake_record") == 0
 
 
 def test_a_closed_video_cannot_be_finished_or_sent_by_a_running_task(flow: Flow) -> None:
@@ -284,6 +357,8 @@ def test_closing_a_video_closes_its_waiting_gate_and_blocks_a_late_approval(flow
     create(flow, "assisted")
     owner_post(flow, f"/videos/{VIDEO}/abandon")
     assert flow.one("SELECT status FROM studio_gate WHERE gate = 'script_review'") == "rejected"
+    change = {"decision": "request_changes", "notes": "Reopen"}
+    assert owner_post(flow, f"/videos/{VIDEO}/gates/script_review", change).status_code == 409
     late = owner_post(flow, f"/videos/{VIDEO}/gates/pre_handoff", {"decision": "approve"})
     assert late.status_code == 409
 
