@@ -16,7 +16,7 @@ from typing import Any
 from sqlalchemy import Engine, text
 
 from ve_api import intake
-from ve_api.studio import inventory, workflow
+from ve_api.studio import inventory, production, workflow
 from ve_artifacts import ArtifactStore
 from ve_orchestrator import app_settings, notifications
 from ve_orchestrator.execution.transitions import utcnow
@@ -190,6 +190,11 @@ def send(
         return str(standing)
     if credential is None:
         return _hold(engine, plan, revision_number, "studio.credential_missing", {})
+    # The owner's voice profile (managed settings studio.tts.*) as a copy of the render workflow.
+    base_key = render_key or workflow_key
+    voiced = production.render_workflow(engine, base_key, getattr(defaults, "owner_subject", None))
+    if voiced != base_key:
+        render_key = voiced
     outcome = intake.submit(
         intake.Intake(engine, store, provider, workflow_key, render_key),
         body,

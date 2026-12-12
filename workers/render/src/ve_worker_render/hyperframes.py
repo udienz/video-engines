@@ -25,6 +25,16 @@ HYPERFRAMES_DIR = Path(
 SUPPORTED_SIZE = (1080, 1920)
 
 
+def unsupported(props: dict[str, Any], scale: float) -> str | None:
+    """Why this renderer cannot draw the bundle (``scale`` or ``clips``), or None."""
+    if scale != 1.0:
+        return "scale"
+    for scene in props["scenes"]:
+        if any("clip" in shot for shot in scene.get("shots", [])):
+            return "clips"
+    return None
+
+
 def check(props: dict[str, Any], scale: float) -> None:
     """Refuse what this renderer does not draw, before any time is spent."""
     if scale != 1.0:

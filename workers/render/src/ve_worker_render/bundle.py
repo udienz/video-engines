@@ -302,8 +302,12 @@ def unpack(
         raise BundleError(str(exc)) from None
     if version >= 2 and out[0]["shots"][0]["transition"] != "cut":
         raise BundleError("the first shot of a bundle must start with a cut")
+    reason = document.get(
+        "renderer_reason"
+    )  # the producer's note why it did not ask for hyperframes
     return {
         "renderer": renderer,
+        "renderer_reason": reason if isinstance(reason, str) and len(reason) <= 40 else None,
         "title": _text(document.get("title"), "title"),
         "width": width,
         "height": height,

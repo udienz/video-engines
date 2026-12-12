@@ -410,7 +410,15 @@ function Repackage({ video, act }: { video: Detail; act: ReturnType<typeof useAc
 const TTS_SOURCE = {
   render: "dipakai render terakhir",
   workflow: "pengaturan task suara di alur produksi",
+  setting: "pengaturan Produksi; dipakai paket berikutnya",
 } as const;
+
+/** Why Remotion drew a Video although HyperFrames was asked for. */
+const RENDERER_REASON: Record<string, string> = {
+  clips: "Remotion karena klip: HyperFrames tidak menggambar klip video",
+  size: "Remotion karena ukuran: HyperFrames hanya 1080x1920",
+  scale: "Remotion karena skala: HyperFrames hanya skala penuh",
+};
 
 /** The voice, renderer, and picture model that make the Video, and where each fact comes from. */
 function Made({ videoId }: { videoId: string }) {
@@ -424,7 +432,7 @@ function Made({ videoId }: { videoId: string }) {
   );
   return (
     <Loaded resource={info} what="info produksi">
-      {({ workflow_key, tts, renderer }) => (
+      {({ workflow_key, tts, renderer, image_models, voice_setting }) => (
         <dl className="facts">
           <dt>Alur produksi</dt>
           <dd translate="no">{workflow_key ?? "Belum diatur (intake.render_workflow_key kosong)"}</dd>
@@ -440,6 +448,11 @@ function Made({ videoId }: { videoId: string }) {
             ) : (
               "Tidak tercatat: alur produksi ini tidak punya task suara."
             )}
+            {voice_setting === "incomplete" && (
+              <small className="block text-warn">
+                Suara di Pengaturan, Produksi belum lengkap (model, suara, atau nfe), jadi belum dipakai.
+              </small>
+            )}
           </dd>
           <dt>Renderer</dt>
           <dd>
@@ -449,13 +462,22 @@ function Made({ videoId }: { videoId: string }) {
                 <small className="muted">
                   ({renderer.source === "render" ? "dipakai render terakhir" : "diminta paket; belum dirender"})
                 </small>
+                {renderer.reason && (
+                  <small className="block">{RENDERER_REASON[renderer.reason] ?? `Remotion (${renderer.reason})`}</small>
+                )}
               </>
             ) : (
               "Belum diketahui: paket render belum disusun."
             )}
           </dd>
           <dt>Model gambar AI</dt>
-          <dd>Tidak tercatat. Studio belum menyimpan model dan prompt gambar AI.</dd>
+          <dd>
+            {image_models.length ? (
+              <span translate="no">{image_models.join(", ")}</span>
+            ) : (
+              "Tidak tercatat: belum ada gambar AI dengan model yang tercatat."
+            )}
+          </dd>
         </dl>
       )}
     </Loaded>

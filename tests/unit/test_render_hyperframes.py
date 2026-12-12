@@ -124,18 +124,25 @@ def test_a_bundle_that_asks_for_a_renderer_this_worker_does_not_offer_fails_fata
     assert failure.value.failure_class == "fatal"
 
 
-@pytest.mark.parametrize(("parameters", "changes"), [({"scale": 0.5}, {})], ids=["scale"])
-def test_this_renderer_refuses_a_smaller_picture(
-    tmp_path: Path, parameters: dict[str, Any], changes: dict[str, Any]
-) -> None:
-    ctx = context(tmp_path, bundle(tmp_path, renderer="hyperframes", **changes), parameters)
-    render = adapter(tmp_path, "exit 0")
+def test_a_smaller_picture_goes_to_remotion_or_is_refused_without_it(tmp_path: Path) -> None:
+    ctx = context(tmp_path, bundle(tmp_path, renderer="hyperframes"), {"scale": 0.5})
+    render = adapter(tmp_path, 'printf video > "$4"')
     render._render = RenderSettings(
         node_modules=tmp_path / "node_modules", renderers="remotion,hyperframes"
     )
+    output = render.execute(ctx)["video"]
+    assert (output.provenance["renderer"], output.provenance["renderer_fallback"]) == (
+        "remotion",
+        "scale",
+    )
+    (tmp_path / "only").mkdir()
+    only = context(tmp_path / "only", bundle(tmp_path, renderer="hyperframes"), {"scale": 0.5})
+    render._render = RenderSettings(node_modules=tmp_path / "node_modules", renderers="hyperframes")
     with pytest.raises(TaskFailureError) as failure:
-        render.execute(ctx)
+        render.execute(only)
     assert failure.value.reason_code == "render.bundle_invalid"
+    assert hf.unsupported(props(), 1.0) is None
+    assert hf.unsupported(props([{"clip": "clip0.mp4", "start": 0, "frames": 50}]), 1.0) == "clips"
 
 
 def test_the_capability_names_what_an_enabled_renderer_lacks(tmp_path: Path) -> None:

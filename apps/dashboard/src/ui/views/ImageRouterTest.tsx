@@ -1,0 +1,63 @@
+import { useState } from "react";
+import { Button } from "@/components/ui/button";
+import { api, unwrap, type Schemas } from "../../api/client";
+import { Icon } from "../icons";
+import { Failure } from "../parts";
+import { SectionCard } from "./SectionCard";
+
+type Result = Schemas["ImageRouterTestResult"];
+
+/** What the owner is told for each error code of the connection test. */
+const ERRORS: Record<string, string> = {
+  "image.base_url_missing": "Alamat router gambar belum disimpan.",
+  "image.key_missing": "Kunci API router gambar belum disimpan.",
+  "image.key_unreadable": "Kunci tersimpan tidak bisa dibuka. Periksa kunci kredensial server.",
+  "image.unreachable": "Router tidak bisa dihubungi dari server. Periksa alamatnya.",
+  "image.key_rejected": "Router menolak kunci API. Simpan kunci yang benar.",
+  "image.http_error": "Router menjawab dengan galat. Periksa alamatnya (biasanya berakhiran /v1).",
+  "image.bad_response": "Jawaban router bukan daftar model yang dikenal.",
+};
+
+/** Asks the saved image router for its models with the saved key; the key stays on the server. */
+export function ImageRouterTest({ onModels }: { onModels: (models: string[]) => void }) {
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<Result>();
+  const [error, setError] = useState<Error>();
+
+  async function run() {
+    setBusy(true);
+    setError(undefined);
+    setResult(undefined);
+    try {
+      const answer = await unwrap(api.POST("/v1/owner/image-router/test"));
+      setResult(answer);
+      if (answer.outcome === "ok") onModels(answer.models);
+    } catch (caught) {
+      setError(caught as Error);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const ok = result?.outcome === "ok";
+  return (
+    <SectionCard
+      icon="link"
+      title="Uji koneksi router gambar"
+      note="Meminta daftar model ke router dengan alamat dan kunci yang tersimpan. Simpan perubahan dulu bila baru mengisinya."
+    >
+      <div>
+        <Button variant="outline" disabled={busy} onClick={() => void run()}>
+          <Icon name="link" size={16} /> {busy ? "Menguji…" : "Uji koneksi"}
+        </Button>
+      </div>
+      <p className={ok ? "text-good font-bold" : "m-0"} role="status">
+        {result &&
+          (ok
+            ? `Tersambung. ${result.models.length} model tersedia; pilih di kolom model gambar.`
+            : (ERRORS[result.error_code ?? ""] ?? `Gagal (${result.error_code}).`))}
+      </p>
+      {error && <Failure error={error} />}
+    </SectionCard>
+  );
+}

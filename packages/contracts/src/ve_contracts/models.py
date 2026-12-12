@@ -541,6 +541,23 @@ class StudioMaterialFile(Contract):
     kind: Annotated[str, Field(min_length=1, max_length=64)]
 
 
+class StudioClaimImage(Contract):
+    """The image router a picture task may call; the key travels only in the claim."""
+
+    base_url: Annotated[str, Field(min_length=1, max_length=200)]
+    model: Annotated[str, Field(min_length=1, max_length=100)]
+    api_key: Annotated[str, Field(min_length=1, max_length=8000)]
+    strategy: Literal["ai_first", "stock_first"]
+    price_usd: Annotated[float, Field(ge=0, le=100)] | None = None
+
+
+class StudioClaimProduction(Contract):
+    """The dashboard's production settings that apply to the claimed task (optional)."""
+
+    image: StudioClaimImage | None = None
+    renderer: Literal["hyperframes", "remotion"] | None = None
+
+
 class StudioClaimV1(Contract):
     attempt_id: UuidText
     task_id: UuidText
@@ -551,6 +568,7 @@ class StudioClaimV1(Contract):
     video_id: Annotated[str, Field(min_length=1)] | None = None
     input: dict[str, Any]
     materialize: Annotated[list[StudioMaterialFile], Field(max_length=2000)]
+    production: StudioClaimProduction | None = None
 
 
 class StudioCompleteFile(Contract):

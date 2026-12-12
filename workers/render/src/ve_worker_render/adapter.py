@@ -150,6 +150,7 @@ class RenderAdapter:
         try:
             props = bundle.unpack(source, public, check=ctx.check)
             renderer = props.pop("renderer")
+            fallback = props.pop("renderer_reason")
             track = props.pop("music")
             if renderer not in self._render.enabled:
                 raise TaskFailureError(
@@ -157,6 +158,11 @@ class RenderAdapter:
                     failure_class="fatal",
                     detail={"renderer": renderer, "offered": list(self._render.enabled)},
                 )
+            if renderer == "hyperframes" and "remotion" in self._render.enabled:
+                # What HyperFrames cannot draw goes to Remotion; the reason is kept (D5).
+                cannot = hyperframes.unsupported(props, params.scale)
+                if cannot is not None:
+                    renderer, fallback = "remotion", cannot
             if renderer == "hyperframes":
                 hyperframes.check(props, params.scale)
             ctx.progress("narrate")
@@ -214,6 +220,7 @@ class RenderAdapter:
                     "adapter": ADAPTER,
                     "adapter_version": ADAPTER_VERSION,
                     "renderer": renderer,
+                    "renderer_fallback": fallback,
                     "narration": {
                         k: spoken.get(k) for k in ("engine", "model", "nfe", "voice", "reuse_key")
                     },

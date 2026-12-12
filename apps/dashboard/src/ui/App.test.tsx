@@ -934,6 +934,35 @@ describe("settings tabs", () => {
     expect(await screen.findByText(/Gagal terkirim \(telegram.HTTPStatusError\)/)).toBeTruthy();
   });
 
+  it("tests the image router and offers its models for the model field", async () => {
+    replies["GET /api/v1/owner/managed-settings"] = [
+      setting("studio.image.model", "Studio: Produksi"),
+      setting("studio.render.renderer", "Studio: Produksi"),
+    ];
+    replies["POST /api/v1/owner/image-router/test"] = {
+      outcome: "ok",
+      error_code: null,
+      models: ["gpt-image-1", "imagen-4"],
+    };
+    window.location.hash = "#/pengaturan/produksi";
+    render(<App />);
+    expect(await screen.findByRole("combobox", { name: /Renderer video Studio/ })).toBeTruthy();
+    expect(screen.getByRole("textbox", { name: /Model gambar AI/ })).toBeTruthy();
+    fireEvent.click(button("Uji koneksi"));
+    expect(await screen.findByText(/Tersambung. 2 model tersedia/)).toBeTruthy();
+    const model = screen.getByRole("combobox", { name: /Model gambar AI/ });
+    expect(within(model).getByRole("option", { name: "imagen-4" })).toBeTruthy();
+    expect(writes()[0]).toMatchObject({ csrf: "t-1" });
+
+    replies["POST /api/v1/owner/image-router/test"] = {
+      outcome: "failed",
+      error_code: "image.key_rejected",
+      models: [],
+    };
+    fireEvent.click(button("Uji koneksi"));
+    expect(await screen.findByText(/Router menolak kunci API/)).toBeTruthy();
+  });
+
   it("deletes a credential only after the owner confirms", async () => {
     replies["GET /api/v1/owner/credentials"] = [
       { name: "youtube.client_secret", label: "Client secret", present: true, updated_at: NOW },

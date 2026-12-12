@@ -18,6 +18,7 @@ from sqlalchemy import text
 
 from ve_api import videos
 from ve_api.owner_auth import CurrentOwner
+from ve_api.studio import production as studio_production
 from ve_api.studio import requests as studio_requests
 from ve_api.studio import workflow as studio_workflow
 from ve_api.studio.credentials import CurrentStudioAgent
@@ -304,29 +305,37 @@ class VoiceUsed(BaseModel):
     model: str | None
     voice: str | None
     nfe: int | None
-    # ``render``: what the finished render spoke; ``workflow``: what the TTS task is set to.
-    source: Literal["render", "workflow"]
+    # ``render``: what the finished render spoke; ``workflow``: what the TTS task is set to;
+    # ``setting``: the owner's voice profile (studio.tts.*) the next package will use.
+    source: Literal["render", "workflow", "setting"]
 
 
 class RendererUsed(BaseModel):
     name: str
     # ``render``: the renderer that made the video; ``bundle``: the one the package asks for.
     source: Literal["render", "bundle"]
+    # Why Remotion drew it although HyperFrames was asked for: ``clips``, ``size``, or ``scale``.
+    reason: str | None = None
 
 
 class ProductionInfo(BaseModel):
-    """Which voice and renderer make the Video. The model of AI pictures is not recorded yet."""
+    """Which voice, renderer, and picture models make the Video."""
 
     workflow_key: str | None
     tts: VoiceUsed | None
     renderer: RendererUsed | None
+    # Models of the Video's AI pictures, from their provenance; empty when none is recorded.
+    image_models: list[str] = []
+    # The owner's voice profile: none set, set, or set but incomplete (then it is not applied).
+    voice_setting: Literal["none", "set", "incomplete"] = "none"
 
 
 MAX_BUNDLE_DOCUMENT = 2 * 1024 * 1024  # bundle.json is a few kilobytes
 
 
-def _bundle_renderer(conn: Any, request: Request, video_id: str) -> str | None:
-    """The renderer the Video's current render bundle asks for, or None if it cannot be read."""
+def _bundle_renderer(conn: Any, request: Request, video_id: str) -> tuple[str, str | None] | None:
+    """The renderer the Video's current render bundle asks for and why it is not the one the
+    setting asked for (``renderer_reason``), or None if it cannot be read."""
     row = conn.execute(
         text(
             "SELECT x.object_key, x.storage_provider FROM studio_asset a "
@@ -346,8 +355,13 @@ def _bundle_renderer(conn: Any, request: Request, video_id: str) -> str | None:
             document = json.loads(archive.read(info))
     except (OSError, KeyError, ValueError, zipfile.BadZipFile, StorageError):
         return None
-    renderer = document.get("renderer", "remotion") if isinstance(document, dict) else None
-    return renderer if renderer in RENDERERS else None
+    if not isinstance(document, dict):
+        return None
+    renderer = document.get("renderer", "remotion")
+    reason = document.get("renderer_reason")
+    if renderer not in RENDERERS:
+        return None
+    return renderer, reason if isinstance(reason, str) and len(reason) <= 40 else None
 
 
 def _text(value: Any) -> str | None:
@@ -400,6 +414,8 @@ def owner_production_info(request: Request, video_id: str, who: CurrentOwner) ->
                 text("SELECT active_version_id FROM workflow_definition WHERE key = :k"),
                 {"k": key},
             ).scalar_one_or_none()
+        stored = app_settings.stored(conn)
+        profile = studio_production.voice_profile(stored)
         parameters = conn.execute(
             text(
                 "SELECT spec -> 'parameters' FROM workflow_version_node "
@@ -409,15 +425,42 @@ def owner_production_info(request: Request, video_id: str, who: CurrentOwner) ->
             {"d": version_id},
         ).scalar_one_or_none()
         bundle = None if rendered.get("renderer") else _bundle_renderer(conn, request, video_id)
-    return describe(key, rendered, parameters, bundle)
+        models = studio_production.image_models(conn, video_id)
+    setting: Literal["none", "set", "incomplete"] = (
+        "set" if profile else "incomplete" if studio_production.voice_incomplete(stored) else "none"
+    )
+    return describe(
+        key,
+        rendered,
+        parameters,
+        bundle[0] if bundle else None,
+        bundle_reason=bundle[1] if bundle else None,
+        # Nothing sent yet: the next package speaks with the owner's profile, not the workflow's.
+        planned=profile if latest is None else None,
+        image_models=models,
+        voice_setting=setting,
+    )
 
 
 def describe(
-    key: str | None, rendered: dict[str, Any], parameters: Any, bundle: str | None
+    key: str | None,
+    rendered: dict[str, Any],
+    parameters: Any,
+    bundle: str | None,
+    *,
+    bundle_reason: str | None = None,
+    planned: dict[str, Any] | None = None,
+    image_models: list[str] | None = None,
+    voice_setting: Literal["none", "set", "incomplete"] = "none",
 ) -> ProductionInfo:
-    """What the render spoke and drew wins over what the workflow and the bundle ask for."""
+    """What the render spoke and drew wins over the owner's voice profile (before the first
+    send), and that over what the workflow and the bundle ask for."""
     tts: VoiceUsed | None = None
-    for found, source in ((rendered.get("narration"), "render"), (parameters, "workflow")):
+    for found, source in (
+        (rendered.get("narration"), "render"),
+        (planned, "setting"),
+        (parameters, "workflow"),
+    ):
         if isinstance(found, dict) and _text(found.get("engine")):
             nfe = found.get("nfe")
             tts = VoiceUsed(
@@ -430,7 +473,17 @@ def describe(
             break
     renderer: RendererUsed | None = None
     if _text(rendered.get("renderer")):
-        renderer = RendererUsed(name=rendered["renderer"], source="render")
+        renderer = RendererUsed(
+            name=rendered["renderer"],
+            source="render",
+            reason=_text(rendered.get("renderer_fallback")) or bundle_reason,
+        )
     elif bundle:
-        renderer = RendererUsed(name=bundle, source="bundle")
-    return ProductionInfo(workflow_key=key, tts=tts, renderer=renderer)
+        renderer = RendererUsed(name=bundle, source="bundle", reason=bundle_reason)
+    return ProductionInfo(
+        workflow_key=key,
+        tts=tts,
+        renderer=renderer,
+        image_models=image_models or [],
+        voice_setting=voice_setting,
+    )

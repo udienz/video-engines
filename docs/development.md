@@ -112,6 +112,19 @@ Yang dibangkitkan: `postgres_password`, `ve_database_url`, `redis_admin_password
 
 Setelan yang diubah dari dashboard (`intake.workflow_key`, `notify.telegram_chat_id`, `notify.dashboard_base_url`) disimpan di database dan mengalahkan variabel lingkungan yang sepadan (`VE_INTAKE_WORKFLOW_KEY`, `VE_NOTIFY_TELEGRAM_CHAT_ID`, `VE_NOTIFY_DASHBOARD_BASE_URL`); variabel itu hanya nilai awal. Orchestrator membaca ulang setelan dan kredensial notifikasi pada tiap siklus, jadi tidak perlu restart. Nilai `VE_EXEC_*` yang skalar (heartbeat, lease, backoff, pembobotan, interval siklus) dan batas waktu tiap kelas task (`exec.timeout.<kelas>`) juga bisa diubah dari dashboard, dengan batas yang sama seperti model `ExecutionSettings`. Orchestrator membacanya ulang tiap siklus; Worker Gateway dan API membacanya ulang paling lama tiap 5 detik. `priority_levels` dan `dispatch_queue` tetap di lingkungan.
 
+Grup "Studio: Produksi" (tab Pengaturan, Produksi) hanya ada di database, tanpa variabel lingkungan; yang kosong memakai bawaan di bawah. Rinciannya di [Studio](architecture/studio.md#production-settings).
+
+| Setelan | Bawaan | Isi |
+|---|---|---|
+| `studio.image.base_url` | kosong (gambar AI dari klaim mati; runner memakai variabel lamanya) | alamat router gambar kompatibel OpenAI, berakhiran `/v1` |
+| `studio.image.model` | kosong | nama model dari router; tombol "Uji koneksi" menawarkan daftarnya |
+| `studio.image.price_usd` | kosong (biaya gambar tidak dicatat) | harga satu gambar, 0 sampai 100 USD, untuk buku biaya |
+| `studio.image.strategy` | `ai_first` | `ai_first` atau `stock_first` |
+| `studio.render.renderer` | `hyperframes` | `hyperframes` atau `remotion`; bundel berklip atau selain 1080x1920 memakai `remotion` |
+| `studio.tts.engine`, `studio.tts.model`, `studio.tts.voice`, `studio.tts.nfe` | kosong (suara workflow produksi) | profil suara: `voice` untuk Libra, `nfe` untuk F5 dan Piper |
+
+Kunci router gambar adalah kredensial `studio.image_api_key`, diisi di tab yang sama dan butuh `ve_credential_key`.
+
 Upload ke YouTube berjalan di Orchestrator dan menyalakan dirinya sendiri begitu klien OAuth Google diisi dan tujuan disambungkan; langkah penyiapan dan batasnya ada di [Publishing Adapters](architecture/publishing-adapters.md). Orchestrator mendapat volume `staging` dan `objects` hanya-baca untuk membaca video yang akan diunggah (penyimpanan menolak bekerja kalau salah satu penanda areanya tidak terlihat).
 
 Pustaka HTTP (`httpx`, `httpcore`) hanya mencatat peringatan ke atas, karena URL permintaan bisa memuat secret, misalnya token bot Telegram.

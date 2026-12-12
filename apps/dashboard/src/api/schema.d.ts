@@ -392,6 +392,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/owner/image-router/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Test Image Router
+         * @description Ask the saved image router for its models with the saved key. The key never leaves here.
+         */
+        post: operations["test_image_router_v1_owner_image_router_test_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/owner/instances": {
         parameters: {
             query?: never;
@@ -2254,6 +2274,18 @@ export interface components {
              */
             lease_expires_at: string;
         };
+        /** ImageRouterTestResult */
+        ImageRouterTestResult: {
+            /** Error Code */
+            error_code: string | null;
+            /** Models */
+            models: string[];
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "ok" | "failed";
+        };
         /** InputRow */
         InputRow: {
             /**
@@ -2775,11 +2807,22 @@ export interface components {
         };
         /**
          * ProductionInfo
-         * @description Which voice and renderer make the Video. The model of AI pictures is not recorded yet.
+         * @description Which voice, renderer, and picture models make the Video.
          */
         ProductionInfo: {
+            /**
+             * Image Models
+             * @default []
+             */
+            image_models: string[];
             renderer: components["schemas"]["RendererUsed"] | null;
             tts: components["schemas"]["VoiceUsed"] | null;
+            /**
+             * Voice Setting
+             * @default none
+             * @enum {string}
+             */
+            voice_setting: "none" | "set" | "incomplete";
             /** Workflow Key */
             workflow_key: string | null;
         };
@@ -2960,6 +3003,8 @@ export interface components {
         RendererUsed: {
             /** Name */
             name: string;
+            /** Reason */
+            reason?: string | null;
             /**
              * Source
              * @enum {string}
@@ -3686,7 +3731,7 @@ export interface components {
              * Source
              * @enum {string}
              */
-            source: "render" | "workflow";
+            source: "render" | "workflow" | "setting";
             /** Voice */
             voice: string | null;
         };
@@ -4571,6 +4616,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DestinationOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    test_image_router_v1_owner_image_router_test_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImageRouterTestResult"];
                 };
             };
             /** @description Validation Error */

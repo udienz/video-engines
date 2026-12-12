@@ -1607,6 +1607,43 @@
         "title": "HeartbeatView",
         "type": "object"
       },
+      "ImageRouterTestResult": {
+        "properties": {
+          "error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Code"
+          },
+          "models": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Models",
+            "type": "array"
+          },
+          "outcome": {
+            "enum": [
+              "ok",
+              "failed"
+            ],
+            "title": "Outcome",
+            "type": "string"
+          }
+        },
+        "required": [
+          "outcome",
+          "error_code",
+          "models"
+        ],
+        "title": "ImageRouterTestResult",
+        "type": "object"
+      },
       "InputRow": {
         "properties": {
           "created_at": {
@@ -3129,8 +3166,16 @@
         "type": "object"
       },
       "ProductionInfo": {
-        "description": "Which voice and renderer make the Video. The model of AI pictures is not recorded yet.",
+        "description": "Which voice, renderer, and picture models make the Video.",
         "properties": {
+          "image_models": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Image Models",
+            "type": "array"
+          },
           "renderer": {
             "anyOf": [
               {
@@ -3150,6 +3195,16 @@
                 "type": "null"
               }
             ]
+          },
+          "voice_setting": {
+            "default": "none",
+            "enum": [
+              "none",
+              "set",
+              "incomplete"
+            ],
+            "title": "Voice Setting",
+            "type": "string"
           },
           "workflow_key": {
             "anyOf": [
@@ -3740,6 +3795,17 @@
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
           },
           "source": {
             "enum": [
@@ -6006,7 +6072,8 @@
           "source": {
             "enum": [
               "render",
-              "workflow"
+              "workflow",
+              "setting"
             ],
             "title": "Source",
             "type": "string"
@@ -8149,6 +8216,88 @@
           }
         },
         "summary": "Set Destination Credential",
+        "tags": [
+          "owner-configuration"
+        ]
+      }
+    },
+    "/v1/owner/image-router/test": {
+      "post": {
+        "description": "Ask the saved image router for its models with the saved key. The key never leaves here.",
+        "operationId": "test_image_router_v1_owner_image_router_test_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Origin"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Csrf-Token"
+            }
+          },
+          {
+            "in": "header",
+            "name": "cf-access-jwt-assertion",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cf-Access-Jwt-Assertion"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImageRouterTestResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Test Image Router",
         "tags": [
           "owner-configuration"
         ]

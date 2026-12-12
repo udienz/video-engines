@@ -1,0 +1,281 @@
+"""The production settings of Studio ("Studio: Produksi" in the dashboard) and where they apply.
+
+- The image router (base URL, model, price, strategy, and its key, an encrypted service credential)
+  travels to the runner in the claim of a task that makes pictures, so no file on the runner host
+  holds it ([decision](../../../../../docs/decisions/studio-image-key-in-claim.md)).
+- The renderer travels in the claim of a ``package`` task; the editorial bundle builder writes it
+  into ``bundle.json`` and falls back to Remotion for a bundle HyperFrames cannot draw.
+- The voice profile is applied when Studio sends a package: task parameters belong to a workflow
+  definition, so Studio publishes a copy of the render workflow with the profile in its
+  ``media.tts`` task (``studio-render-<hash>``), the way the voice preview does.
+- The model and prompt of each AI image come back in ``reports.images`` of ``complete`` and are kept
+  in the provenance of the asset with the same SHA-256.
+
+Design: docs/architecture/studio.md, "Production settings".
+"""
+
+from __future__ import annotations
+
+import copy
+import hashlib
+import json
+import logging
+import re
+from typing import Any
+
+import httpx
+from pydantic import ValidationError
+from sqlalchemy import Connection, Engine, text
+
+from ve_contracts.models import StudioVoiceProfile
+from ve_orchestrator import app_settings, credentials
+from ve_orchestrator.errors import ConflictError, NotFoundError, UnprocessableError
+from ve_orchestrator.vault import Vault, VaultOpenError, VaultUnavailableError
+
+log = logging.getLogger(__name__)
+
+# Task kinds whose session may make an AI picture (generate_image.py).
+PICTURE_KINDS = frozenset({"develop", "revise", "translate", "scene_visual"})
+IMAGE_KEY = "studio.image_api_key"
+DERIVED_PREFIX = "studio-render-"
+SHA256_HEX = re.compile(r"^[0-9a-f]{64}$")
+MAX_IMAGES = 100
+MAX_PROMPT = 2000
+MAX_MODELS = 500
+MAX_MODELS_BYTES = 2 * 1024 * 1024
+MODEL_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,99}$")
+
+
+def renderer(stored: dict[str, Any]) -> str:
+    value = stored.get("studio.render.renderer")
+    return value if value in app_settings.RENDERERS else app_settings.RENDERER_DEFAULT
+
+
+def image_strategy(stored: dict[str, Any]) -> str:
+    value = stored.get("studio.image.strategy")
+    return value if value in app_settings.IMAGE_STRATEGIES else app_settings.IMAGE_STRATEGY_DEFAULT
+
+
+def _image_key(conn: Connection, vault: Vault | None) -> str | None:
+    """The router key, or None when it is not stored or cannot be opened. Never logged."""
+    try:
+        return credentials.read(conn, vault, IMAGE_KEY)
+    except (VaultUnavailableError, VaultOpenError):
+        log.warning("the image router key cannot be opened; claims carry no image settings")
+        return None
+
+
+def image_settings(conn: Connection, vault: Vault | None) -> dict[str, Any] | None:
+    """What a runner needs to call the image router, key included; None until all are set."""
+    stored = app_settings.stored(conn)
+    base_url, model = stored.get("studio.image.base_url"), stored.get("studio.image.model")
+    if not (base_url and model):
+        return None
+    key = _image_key(conn, vault)
+    if not key:
+        return None
+    image: dict[str, Any] = {
+        "base_url": base_url,
+        "model": model,
+        "api_key": key,
+        "strategy": image_strategy(stored),
+    }
+    if isinstance(stored.get("studio.image.price_usd"), int | float):
+        image["price_usd"] = stored["studio.image.price_usd"]
+    return image
+
+
+def for_claim(conn: Connection, vault: Vault | None, kind: str) -> dict[str, Any] | None:
+    """The ``production`` block of a claim: only what this kind of task uses.
+
+    The key is in it for a picture task. The claim answers only a ``runner`` token over the API's
+    TLS, and it is not stored: the task row and the audit events never see it.
+    """
+    production: dict[str, Any] = {}
+    if kind == "package":
+        production["renderer"] = renderer(app_settings.stored(conn))
+    if kind in PICTURE_KINDS:
+        image = image_settings(conn, vault)
+        if image is not None:
+            production["image"] = image
+    return production or None
+
+
+# --- the voice profile ------------------------------------------------------------------------
+
+
+def voice_profile(stored: dict[str, Any]) -> dict[str, Any] | None:
+    """The owner's voice profile, or None when no engine is set or the profile is incomplete."""
+    engine = stored.get("studio.tts.engine")
+    if not engine:
+        return None
+    candidate: dict[str, Any] = {"engine": engine, "model": stored.get("studio.tts.model")}
+    if engine == "libra":
+        candidate["voice"] = stored.get("studio.tts.voice")
+    else:
+        candidate["nfe"] = stored.get("studio.tts.nfe")
+    try:
+        return StudioVoiceProfile.model_validate(candidate).model_dump(exclude_none=True)
+    except ValidationError:
+        return None
+
+
+def voice_incomplete(stored: dict[str, Any]) -> bool:
+    """An engine is chosen, but the model or its voice or steps are missing or do not fit it."""
+    return bool(stored.get("studio.tts.engine")) and voice_profile(stored) is None
+
+
+def derived_key(base_key: str, profile: dict[str, Any]) -> str:
+    canonical = json.dumps({"base": base_key, "voice": profile}, sort_keys=True)
+    return DERIVED_PREFIX + hashlib.sha256(canonical.encode()).hexdigest()[:12]
+
+
+def derived_definition(
+    base: dict[str, Any], profile: dict[str, Any], key: str
+) -> dict[str, Any] | None:
+    """The base workflow with the profile as the parameters of its ``media.tts`` tasks."""
+    tasks = base.get("tasks")
+    if not isinstance(tasks, list) or not any(
+        isinstance(t, dict) and t.get("task_type") == "media.tts" for t in tasks
+    ):
+        return None
+    derived = copy.deepcopy(base)
+    derived["name"] = key
+    for task in derived["tasks"]:
+        if task.get("task_type") == "media.tts":
+            task["parameters"] = dict(profile)
+    return derived
+
+
+def render_workflow(engine: Engine, base_key: str | None, owner: str | None) -> str | None:
+    """The workflow a Studio package starts: the base one, or its copy with the owner's voice.
+
+    Without a complete profile, an owner subject, or a base with a voice task, the base key is
+    returned unchanged. A copy that cannot be published is logged and the base is used, so a
+    voice setting never stops a package; the Produksi tab then shows the voice the render used.
+    """
+    if base_key is None or owner is None:
+        return base_key
+    with engine.connect() as conn:
+        profile = voice_profile(app_settings.stored(conn))
+        if profile is None:
+            return base_key
+        payload = conn.execute(
+            text(
+                "SELECT v.payload FROM workflow_definition w "
+                "JOIN workflow_definition_version v ON v.id = w.active_version_id WHERE w.key = :k"
+            ),
+            {"k": base_key},
+        ).scalar_one_or_none()
+    if not isinstance(payload, dict):
+        return base_key
+    key = derived_key(base_key, profile)
+    definition = derived_definition(payload, profile, key)
+    if definition is None:
+        return base_key
+    from ve_api import workflows
+
+    try:
+        workflows.publish(engine, key, definition, owner)
+    except (ConflictError, NotFoundError, UnprocessableError) as exc:
+        log.warning("the voice profile could not be applied (%s); using %s", exc.code, base_key)
+        return base_key
+    return key
+
+
+# --- AI image provenance ----------------------------------------------------------------------
+
+
+def record_images(conn: Connection, video_id: str | None, reported: Any) -> int:
+    """Keep the model and prompt of each reported AI image on the Video's assets with its hash.
+
+    ``reported`` comes from the runner (``reports.images``) and is read as untrusted data: bounded,
+    typed, and only matched to assets of the task's own Video.
+    """
+    if not video_id or not isinstance(reported, list):
+        return 0
+    done = 0
+    for item in reported[:MAX_IMAGES]:
+        if not isinstance(item, dict):
+            continue
+        sha, model, prompt = item.get("sha256"), item.get("model"), item.get("prompt")
+        if not (
+            isinstance(sha, str)
+            and SHA256_HEX.match(sha)
+            and isinstance(model, str)
+            and MODEL_NAME.match(model)
+            and isinstance(prompt, str)
+            and len(prompt) <= MAX_PROMPT
+        ):
+            continue
+        done += conn.execute(
+            text(
+                "UPDATE studio_asset a SET provenance = a.provenance || CAST(:p AS jsonb) "
+                "FROM artifact x WHERE x.id = a.artifact_id AND x.sha256 = :s "
+                "AND a.scope_type = 'video' AND a.scope_id = :v AND a.superseded_by IS NULL"
+            ),
+            {
+                "s": sha,
+                "v": video_id,
+                "p": json.dumps({"generator": "ai", "model": model, "prompt": prompt}),
+            },
+        ).rowcount
+    return done
+
+
+def image_models(conn: Connection, video_id: str) -> list[str]:
+    """The models of the AI pictures of a Video, in use or offered as options."""
+    rows = conn.execute(
+        text(
+            "SELECT DISTINCT provenance->>'model' AS model FROM studio_asset "
+            "WHERE scope_type = 'video' AND scope_id = :v AND superseded_by IS NULL "
+            "AND provenance->>'generator' = 'ai' AND provenance ? 'model' ORDER BY 1"
+        ),
+        {"v": video_id},
+    ).all()
+    return [r.model for r in rows if r.model]
+
+
+# --- the connection test ----------------------------------------------------------------------
+
+
+class RouterTestError(Exception):
+    def __init__(self, code: str) -> None:
+        super().__init__(code)
+        self.code = code
+
+
+def list_models(http: httpx.Client, base_url: str, key: str) -> list[str]:
+    """``GET {base_url}/models`` with the key; the model ids, or ``RouterTestError``.
+
+    The key is only in the request header. No error text of the router is passed on, so nothing it
+    echoes can reach the owner's screen or a log.
+    """
+    try:
+        reply = http.get(
+            base_url.rstrip("/") + "/models",
+            headers={"Authorization": f"Bearer {key}"},
+            follow_redirects=False,
+        )
+    except httpx.HTTPError:
+        raise RouterTestError("image.unreachable") from None
+    if reply.status_code in (401, 403):
+        raise RouterTestError("image.key_rejected")
+    if reply.status_code != 200:
+        raise RouterTestError("image.http_error")
+    if len(reply.content) > MAX_MODELS_BYTES:
+        raise RouterTestError("image.bad_response")
+    try:
+        data = reply.json().get("data")
+    except (ValueError, AttributeError):
+        raise RouterTestError("image.bad_response") from None
+    if not isinstance(data, list):
+        raise RouterTestError("image.bad_response")
+    names = {
+        item["id"]
+        for item in data
+        if isinstance(item, dict)
+        and isinstance(item.get("id"), str)
+        and MODEL_NAME.match(item["id"])
+    }
+    return sorted(names)[:MAX_MODELS]

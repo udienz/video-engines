@@ -15,10 +15,12 @@ from fastapi import APIRouter, Request
 from pydantic import BaseModel, Field, SecretStr, StringConstraints, field_validator
 
 from ve_api.owner_auth import CurrentOwner
+from ve_api.studio import production
 from ve_orchestrator import app_settings, credentials, destinations, notifications
 from ve_orchestrator.app_settings import DEFINITIONS
 from ve_orchestrator.errors import NotFoundError
 from ve_orchestrator.execution.transitions import utcnow
+from ve_orchestrator.vault import VaultOpenError, VaultUnavailableError
 from ve_persistence import audit
 from ve_persistence.schema import PUBLISHING_PLATFORMS
 
@@ -38,6 +40,7 @@ SERVICE_CREDENTIALS = {
     "youtube.client_secret": "Google OAuth client secret (YouTube)",
     "footage.pexels_api_key": "Pexels API key (stock footage)",
     "footage.pixabay_api_key": "Pixabay API key (stock footage)",
+    production.IMAGE_KEY: "Image router API key (Studio AI pictures)",
 }
 # Credentials that also live as a file on the host and as a copy outside the server, because
 # restoring from a backup must not depend on the database. See
@@ -265,6 +268,8 @@ def environment_values(request: Request) -> dict[str, str | None]:
     values: dict[str, str | None] = {
         "publish.youtube.privacy": app_settings.PRIVACY_DEFAULT,
         "studio.publish.privacy": app_settings.STUDIO_PUBLISH_PRIVACY,
+        "studio.image.strategy": app_settings.IMAGE_STRATEGY_DEFAULT,
+        "studio.render.renderer": app_settings.RENDERER_DEFAULT,
         "publish.youtube.category_id": app_settings.CATEGORY_DEFAULT,
         "intake.workflow_key": settings.intake_workflow_key,
         "intake.render_workflow_key": settings.intake_render_workflow_key,
@@ -347,3 +352,46 @@ def send_test_notification(request: Request, who: CurrentOwner) -> NotificationT
     return NotificationTestResult(
         outcome=outcome, channels=channels, notification_id=notification_id, error_code=error
     )
+
+
+class ImageRouterTestResult(BaseModel):
+    outcome: Literal["ok", "failed"]
+    # image.base_url_missing, image.key_missing, image.key_unreadable, image.unreachable,
+    # image.key_rejected, image.http_error, image.bad_response
+    error_code: str | None
+    # The model ids the router lists, for the model field; empty when the test failed.
+    models: list[str]
+
+
+@router.post("/image-router/test")
+def test_image_router(request: Request, who: CurrentOwner) -> ImageRouterTestResult:
+    """Ask the saved image router for its models with the saved key. The key never leaves here."""
+    error: str | None = None
+    models: list[str] = []
+    with request.app.state.engine.connect() as conn:
+        base_url = app_settings.stored(conn).get("studio.image.base_url")
+        try:
+            key = credentials.read(conn, request.app.state.vault, production.IMAGE_KEY)
+        except (VaultUnavailableError, VaultOpenError):
+            key, error = None, "image.key_unreadable"
+    if not base_url:
+        error = "image.base_url_missing"
+    elif error is None and not key:
+        error = "image.key_missing"
+    if error is None and key:
+        try:
+            with request.app.state.http_factory() as http:
+                models = production.list_models(http, str(base_url), key)
+        except production.RouterTestError as exc:
+            error = exc.code
+    outcome: Literal["ok", "failed"] = "failed" if error else "ok"
+    with request.app.state.engine.begin() as conn:
+        audit.record(
+            conn,
+            actor=who.actor,
+            action="studio.image_router.tested",
+            entity_type="setting",
+            entity_id="studio.image.base_url",
+            after={"outcome": outcome, "error_code": error, "models": len(models)},
+        )
+    return ImageRouterTestResult(outcome=outcome, error_code=error, models=models)

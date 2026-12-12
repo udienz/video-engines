@@ -594,6 +594,11 @@ const CREDENTIALS: Record<string, [ReactNode, string, string]> = {
     "Alamat lain yang menerima notifikasi yang sama.",
     "Notifikasi webhook berhenti terkirim.",
   ],
+  "studio.image_api_key": [
+    <Icon name="key" />,
+    "Dikirim hanya ke runner Studio di dalam klaim task yang membuat gambar.",
+    "Task Studio membuat gambar dengan variabel lama di host runner, atau tanpa gambar AI.",
+  ],
   "youtube.client_id": [
     <YouTubeMark />,
     "Pengenal aplikasi untuk login Google.",

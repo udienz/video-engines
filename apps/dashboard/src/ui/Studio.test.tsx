@@ -272,15 +272,19 @@ describe("Langkah berikutnya", () => {
     replies[`GET /api/v1/owner/studio/videos/${VIDEO}/production-info`] = {
       workflow_key: "production-render",
       tts: { engine: "f5", model: "F5-TTS-INDO", voice: null, nfe: 32, source: "workflow" },
-      renderer: { name: "hyperframes", source: "bundle" },
+      renderer: { name: "remotion", source: "bundle", reason: "clips" },
+      image_models: ["gpt-image-1"],
+      voice_setting: "incomplete",
     };
     window.location.hash = `#/studio/${VIDEO}`;
     render(<App />);
     fireEvent.click(await screen.findByRole("tab", { name: "Produksi" }));
     expect(await screen.findByText("f5 · F5-TTS-INDO · nfe 32")).toBeTruthy();
-    expect(screen.getByText("hyperframes")).toBeTruthy();
+    expect(screen.getByText("remotion")).toBeTruthy();
     expect(screen.getByText(/diminta paket; belum dirender/)).toBeTruthy();
-    expect(screen.getByText(/belum menyimpan model dan prompt gambar AI/)).toBeTruthy();
+    expect(screen.getByText(/Remotion karena klip/)).toBeTruthy();
+    expect(screen.getByText("gpt-image-1")).toBeTruthy();
+    expect(screen.getByText(/belum lengkap/)).toBeTruthy();
   });
 });
 

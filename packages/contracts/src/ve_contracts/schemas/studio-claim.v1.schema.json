@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:video-engines:contract:studio-claim:1",
   "title": "Studio claim, schema version 1",
-  "description": "What Studio answers a runner that claimed an editorial task: the attempt to report to and the files to place in the workdir.",
+  "description": "What Studio answers a runner that claimed an editorial task: the attempt to report to and the files to place in the workdir. A newer engine adds `production`, the dashboard's production settings for this kind of task (the image router with its key for a picture task, the renderer for a package task); a runner that does not know it ignores it.",
   "type": "object",
   "additionalProperties": false,
   "required": ["attempt_id", "task_id", "kind", "generation", "lease_expires_at", "timeout_seconds", "input", "materialize"],
@@ -28,6 +28,25 @@
           "size": {"type": "integer", "minimum": 0},
           "kind": {"type": "string", "minLength": 1, "maxLength": 64}
         }
+      }
+    },
+    "production": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "image": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["base_url", "model", "api_key", "strategy"],
+          "properties": {
+            "base_url": {"type": "string", "minLength": 1, "maxLength": 200},
+            "model": {"type": "string", "minLength": 1, "maxLength": 100},
+            "api_key": {"type": "string", "minLength": 1, "maxLength": 8000},
+            "strategy": {"enum": ["ai_first", "stock_first"]},
+            "price_usd": {"type": "number", "minimum": 0, "maximum": 100}
+          }
+        },
+        "renderer": {"enum": ["hyperframes", "remotion"]}
       }
     }
   }
