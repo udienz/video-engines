@@ -21,7 +21,7 @@ from pydantic import ValidationError
 from sqlalchemy import Connection, Engine, delete, func, select
 from sqlalchemy.dialects.postgresql import insert
 
-from ve_contracts.narration import ENGINES, LIBRA_VOICES
+from ve_contracts.narration import ENGINES, LIBRA_VOICES, NFE_MAX, NFE_MIN, VOICE_MODELS
 from ve_orchestrator.errors import UnprocessableError
 from ve_orchestrator.execution.settings import ExecutionSettings
 from ve_persistence import audit
@@ -33,8 +33,7 @@ Kind = Literal["text", "number", "integer"]
 
 _IDENTIFIER = re.compile(r"^[a-z][a-z0-9_-]{0,62}$")
 _CHAT_ID = re.compile(r"^(-?[0-9]{1,20}|@[A-Za-z0-9_]{5,32})$")
-# A model name of an OpenAI-compatible router or of a voice: "gpt-image-1", "openai/dall-e-3",
-# "F5-TTS-INDO-FINETUNE-V2".
+# A model name of an OpenAI-compatible image router: "gpt-image-1", "openai/dall-e-3".
 _MODEL = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,99}$")
 
 
@@ -86,7 +85,7 @@ def _one_of(*allowed: str) -> Callable[[Any], bool]:
 
 
 def _nfe(value: Any) -> bool:
-    return bool(8 <= value <= 64)
+    return bool(NFE_MIN <= value <= NFE_MAX)
 
 
 def _positive(value: Any) -> bool:
@@ -144,6 +143,10 @@ IMAGE_STRATEGY_DEFAULT = "ai_first"
 RENDERERS = ("hyperframes", "remotion")
 RENDERER_DEFAULT = "hyperframes"
 PRODUCTION_GROUP = "Studio: Produksi"
+# A voice value that does not fit the engine stored beside it (a Libra voice with engine f5, the
+# model of another engine, steps with a Libra engine).
+TTS_COMBINATION_CODE = "studio.tts_combination_invalid"
+VOICE_KEYS = ("studio.tts.model", "studio.tts.voice", "studio.tts.nfe")
 EXEC_PREFIX = "exec."
 TIMEOUT_PREFIX = "exec.timeout."
 
@@ -265,23 +268,24 @@ def _definitions() -> dict[str, Definition]:
         ),
         Definition(
             "studio.tts.model",
-            "Voice model of that engine",
-            _model,
-            "a model name, such as F5-TTS-INDO-FINETUNE-V2",
+            "Voice model of that engine: each engine has one, and it must be that engine's",
+            _one_of(*VOICE_MODELS.values()),
+            "the model of the engine: "
+            + ", ".join(f"{model} ({engine})" for engine, model in VOICE_MODELS.items()),
             PRODUCTION_GROUP,
         ),
         Definition(
             "studio.tts.voice",
-            "Preset voice (Libra only)",
+            "Preset voice (Libra only; refused for another engine)",
             _one_of(*LIBRA_VOICES),
             "a Libra voice: " + ", ".join(LIBRA_VOICES),
             PRODUCTION_GROUP,
         ),
         Definition(
             "studio.tts.nfe",
-            "Diffusion steps (F5 and Piper only)",
+            "Diffusion steps (F5 only)",
             _nfe,
-            "a whole number from 8 to 64",
+            f"a whole number from {NFE_MIN} to {NFE_MAX}",
             PRODUCTION_GROUP,
             "integer",
         ),
@@ -368,6 +372,30 @@ def parse(definition: Definition, raw: str) -> Any:
     return value
 
 
+def _check_voice_fits_engine(stored_values: dict[str, Any], key: str) -> None:
+    """A voice model, voice, or step count must fit the engine that is stored.
+
+    Setting the engine is never refused for what is stored beside it: the dashboard changes the
+    engine first and then the values that go with it, in one save. While no engine is stored there
+    is nothing to compare with.
+    """
+    engine = stored_values.get("studio.tts.engine")
+    if engine not in VOICE_MODELS:
+        return
+    value = stored_values.get(key)
+    fits = {
+        "studio.tts.model": value == VOICE_MODELS[engine],
+        "studio.tts.voice": engine == "libra",
+        "studio.tts.nfe": engine == "f5",
+    }.get(key, True)
+    if not fits:
+        raise UnprocessableError(
+            f"This value does not fit the voice engine {engine}",
+            code=TTS_COMBINATION_CODE,
+            details={"key": key, "engine": engine},
+        )
+
+
 def put(conn: Connection, key: str, raw: str | None, *, actor: audit.Actor) -> None:
     """Store a value, or clear it with ``None`` so the environment value applies again."""
     definition = DEFINITIONS.get(key)
@@ -375,6 +403,8 @@ def put(conn: Connection, key: str, raw: str | None, *, actor: audit.Actor) -> N
         raise UnprocessableError("This setting cannot be managed here", code="setting.unknown")
     previous = conn.execute(select(app_setting.c.value).where(app_setting.c.key == key)).first()
     value = None if raw is None else parse(definition, raw)
+    if value is not None and key in VOICE_KEYS:
+        _check_voice_fits_engine({**stored(conn), key: value}, key)
     if value is not None and key.startswith(EXEC_PREFIX):
         # The execution model has its own bounds; a value it refuses is refused here.
         _check_execution(_execution_overrides({**stored(conn), key: value}))

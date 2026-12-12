@@ -3201,7 +3201,8 @@
             "enum": [
               "none",
               "set",
-              "incomplete"
+              "incomplete",
+              "invalid"
             ],
             "title": "Voice Setting",
             "type": "string"
@@ -3224,6 +3225,54 @@
           "renderer"
         ],
         "title": "ProductionInfo",
+        "type": "object"
+      },
+      "ProductionOptions": {
+        "description": "The values the Studio production settings accept, for the dashboard's dropdowns.\n\nThey come from the same constants the settings are checked against, so the form cannot offer\nwhat the API refuses.",
+        "properties": {
+          "image_strategies": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Image Strategies",
+            "type": "array"
+          },
+          "nfe_default": {
+            "title": "Nfe Default",
+            "type": "integer"
+          },
+          "nfe_max": {
+            "title": "Nfe Max",
+            "type": "integer"
+          },
+          "nfe_min": {
+            "title": "Nfe Min",
+            "type": "integer"
+          },
+          "renderers": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Renderers",
+            "type": "array"
+          },
+          "voice_engines": {
+            "items": {
+              "$ref": "#/components/schemas/VoiceEngineOption"
+            },
+            "title": "Voice Engines",
+            "type": "array"
+          }
+        },
+        "required": [
+          "voice_engines",
+          "nfe_min",
+          "nfe_max",
+          "nfe_default",
+          "renderers",
+          "image_strategies"
+        ],
+        "title": "ProductionOptions",
         "type": "object"
       },
       "Publication": {
@@ -6032,6 +6081,37 @@
           "package_revision"
         ],
         "title": "VideoTimelineEvent",
+        "type": "object"
+      },
+      "VoiceEngineOption": {
+        "properties": {
+          "engine": {
+            "title": "Engine",
+            "type": "string"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "uses_nfe": {
+            "title": "Uses Nfe",
+            "type": "boolean"
+          },
+          "voices": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Voices",
+            "type": "array"
+          }
+        },
+        "required": [
+          "engine",
+          "model",
+          "voices",
+          "uses_nfe"
+        ],
+        "title": "VoiceEngineOption",
         "type": "object"
       },
       "VoiceUsed": {
@@ -9366,6 +9446,87 @@
           }
         },
         "summary": "Send Test Notification",
+        "tags": [
+          "owner-configuration"
+        ]
+      }
+    },
+    "/v1/owner/production-options": {
+      "get": {
+        "operationId": "production_options_v1_owner_production_options_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Origin"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Csrf-Token"
+            }
+          },
+          {
+            "in": "header",
+            "name": "cf-access-jwt-assertion",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cf-Access-Jwt-Assertion"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductionOptions"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Production Options",
         "tags": [
           "owner-configuration"
         ]

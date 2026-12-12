@@ -100,6 +100,19 @@ let sent: Sent[] = [];
 let replies: Record<string, unknown> = {};
 let urls: string[] = [];
 
+const productionOptions: Schemas["ProductionOptions"] = {
+  voice_engines: [
+    { engine: "f5", model: "F5-TTS-INDO-FINETUNE-V2", voices: [], uses_nfe: true },
+    { engine: "libra", model: "Libra-TTS", voices: ["nina", "sofia"], uses_nfe: false },
+    { engine: "piper", model: "id_ID-news_tts-medium", voices: [], uses_nfe: false },
+  ],
+  nfe_min: 8,
+  nfe_max: 64,
+  nfe_default: 32,
+  renderers: ["hyperframes", "remotion"],
+  image_strategies: ["ai_first", "stock_first"],
+};
+
 const knownDestination = (id: string, brand: string, readiness = "ready"): Schemas["DestinationOut"] => ({
   id,
   platform: "youtube",
@@ -135,6 +148,7 @@ beforeEach(() => {
     "GET /api/v1/owner/credentials": [],
     "GET /api/v1/owner/managed-settings": [],
     "GET /api/v1/owner/workflows": [],
+    "GET /api/v1/owner/production-options": productionOptions,
     "GET /api/v1/owner/studio/schedules": { items: [] },
   };
   detail([]);
@@ -946,8 +960,8 @@ describe("settings tabs", () => {
     };
     window.location.hash = "#/pengaturan/produksi";
     render(<App />);
-    expect(await screen.findByRole("combobox", { name: /Renderer video Studio/ })).toBeTruthy();
-    expect(screen.getByRole("textbox", { name: /Model gambar AI/ })).toBeTruthy();
+    expect(await screen.findByRole("combobox", { name: /Renderer video/ })).toBeTruthy();
+    expect(screen.getByRole("combobox", { name: /Model gambar AI/ })).toBeTruthy();
     fireEvent.click(button("Uji koneksi"));
     expect(await screen.findByText(/Tersambung. 2 model tersedia/)).toBeTruthy();
     const model = screen.getByRole("combobox", { name: /Model gambar AI/ });
@@ -961,6 +975,50 @@ describe("settings tabs", () => {
     };
     fireEvent.click(button("Uji koneksi"));
     expect(await screen.findByText(/Router menolak kunci API/)).toBeTruthy();
+  });
+
+  it("offers only valid voice values, each engine its own, and shows an invalid stored one", async () => {
+    replies["GET /api/v1/owner/managed-settings"] = [
+      setting("studio.tts.engine", "Studio: Produksi", "f5"),
+      setting("studio.tts.model", "Studio: Produksi", "libra-1"),
+      setting("studio.tts.voice", "Studio: Produksi"),
+      setting("studio.tts.nfe", "Studio: Produksi", "32"),
+    ];
+    for (const key of ["engine", "model", "voice", "nfe"]) {
+      replies[`PUT /api/v1/owner/managed-settings/studio.tts.${key}`] = new Response(null, { status: 204 });
+    }
+    window.location.hash = "#/pengaturan/produksi";
+    render(<App />);
+
+    // F5: its model (stored one is not it), steps as a number, no voice field.
+    const model = await screen.findByRole("combobox", { name: /Model suara/ });
+    expect(await within(model).findByRole("option", { name: "Tidak valid: libra-1, pilih ulang" })).toBeTruthy();
+    expect(within(model).getByRole("option", { name: "F5-TTS-INDO-FINETUNE-V2" })).toBeTruthy();
+    expect(screen.getByRole("spinbutton", { name: /Langkah difusi F5/ })).toBeTruthy();
+    expect(screen.queryByRole("combobox", { name: /Suara Libra/ })).toBeNull();
+
+    // Libra: its model is chosen for the owner, the voices are Libra's, the steps are gone.
+    fireEvent.change(screen.getByRole("combobox", { name: /Mesin suara/ }), { target: { value: "libra" } });
+    expect(screen.queryByRole("spinbutton")).toBeNull();
+    expect((screen.getByRole("combobox", { name: /Model suara/ }) as HTMLSelectElement).value).toBe("Libra-TTS");
+    const voice = screen.getByRole("combobox", { name: /Suara Libra/ });
+    expect(within(voice).getAllByRole("option").map((o) => o.textContent)).toEqual([
+      "Nilai server: env-value",
+      "nina",
+      "sofia",
+    ]);
+    expect(screen.getByText(/Profil suara Libra belum lengkap/)).toBeTruthy();
+    fireEvent.change(voice, { target: { value: "nina" } });
+    expect(screen.queryByText(/belum lengkap/)).toBeNull();
+
+    fireEvent.click(button("Simpan perubahan"));
+    await waitFor(() => expect(writes()).toHaveLength(4));
+    expect(writes().map((call) => [call.path.split(".").pop(), call.body])).toEqual([
+      ["engine", { value: "libra" }],
+      ["model", { value: "Libra-TTS" }],
+      ["voice", { value: "nina" }],
+      ["nfe", { value: null }],
+    ]);
   });
 
   it("deletes a credential only after the owner confirms", async () => {

@@ -594,6 +594,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/owner/production-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Production Options */
+        get: operations["production_options_v1_owner_production_options_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/owner/publications": {
         parameters: {
             query?: never;
@@ -2822,9 +2839,30 @@ export interface components {
              * @default none
              * @enum {string}
              */
-            voice_setting: "none" | "set" | "incomplete";
+            voice_setting: "none" | "set" | "incomplete" | "invalid";
             /** Workflow Key */
             workflow_key: string | null;
+        };
+        /**
+         * ProductionOptions
+         * @description The values the Studio production settings accept, for the dashboard's dropdowns.
+         *
+         *     They come from the same constants the settings are checked against, so the form cannot offer
+         *     what the API refuses.
+         */
+        ProductionOptions: {
+            /** Image Strategies */
+            image_strategies: string[];
+            /** Nfe Default */
+            nfe_default: number;
+            /** Nfe Max */
+            nfe_max: number;
+            /** Nfe Min */
+            nfe_min: number;
+            /** Renderers */
+            renderers: string[];
+            /** Voice Engines */
+            voice_engines: components["schemas"]["VoiceEngineOption"][];
         };
         /** Publication */
         Publication: {
@@ -3718,6 +3756,17 @@ export interface components {
             source: "video_editorial" | "git_repository" | "studio" | "engine";
             /** Url */
             url: string | null;
+        };
+        /** VoiceEngineOption */
+        VoiceEngineOption: {
+            /** Engine */
+            engine: string;
+            /** Model */
+            model: string;
+            /** Uses Nfe */
+            uses_nfe: boolean;
+            /** Voices */
+            voices: string[];
         };
         /** VoiceUsed */
         VoiceUsed: {
@@ -4993,6 +5042,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["NotificationTestResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    production_options_v1_owner_production_options_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductionOptions"];
                 };
             };
             /** @description Validation Error */

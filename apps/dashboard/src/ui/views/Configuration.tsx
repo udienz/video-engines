@@ -16,7 +16,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { api, unwrap, type Schemas } from "../../api/client";
 import { useResource, useReturnFocus, useRoute, type Resource } from "../hooks";
 import { Icon, TelegramMark, YouTubeMark } from "../icons";
-import { credentialText, settingText } from "../labels";
+import { choiceLabel, credentialText, settingHelp, settingText } from "../labels";
 import { focusesByItself } from "../media";
 import { Badge, Code, Failure, Loaded } from "../parts";
 import { SectionCard } from "./SectionCard";
@@ -662,12 +662,21 @@ const PRIVACY: Record<string, string> = { private: "Private", unlisted: "Unliste
 /** The id of the save bar's form, so Enter in a setting field submits it from outside the form. */
 export const SETTINGS_FORM = "settings-form";
 
+/** A setting that takes one of a fixed list: only these values can be picked. */
+export type FixedChoices = {
+  values: string[];
+  /** The first option, for "no value stored here". */
+  emptyLabel?: string;
+};
+
 export function SettingField({
   item,
   value,
   onChange,
   useServerValue,
   choices,
+  fixed,
+  numeric,
   busy,
   error,
 }: {
@@ -676,24 +685,53 @@ export function SettingField({
   onChange: (value: string) => void;
   useServerValue: () => void;
   choices?: Resource<string[]>;
+  fixed?: FixedChoices;
+  numeric?: { min: number; max: number };
   busy: boolean;
   error?: Error;
 }) {
   const field = useId();
   const [label, hint] = settingText(item.key, item.description, item.hint);
+  const help = settingHelp(item.key);
   const changed = value.trim() !== (item.stored ?? "");
   const options =
     item.key === "publish.youtube.privacy"
       ? Object.keys(PRIVACY)
       : choices?.data && [...new Set([...choices.data, ...(item.stored ? [item.stored] : [])])];
+  // A value that is not in the fixed list (saved before the list existed) is shown, not hidden.
+  const invalid = fixed !== undefined && value !== "" && !fixed.values.includes(value);
   const look = changed ? "border-warn-border bg-warn-surface border-2" : undefined;
+  const shown = (text: string | null | undefined) =>
+    text == null ? "(kosong)" : fixed ? choiceLabel(item.key, text) : text;
   return (
     <div className="mb-4 min-w-0 last:mb-0">
       <label htmlFor={field} className="mb-1.5 flex flex-wrap items-center gap-2 font-bold">
         {label}
         {changed && <span className="badge warn">Diubah</span>}
       </label>
-      {options ? (
+      {fixed ? (
+        <NativeSelect
+          id={field}
+          className={look}
+          value={value}
+          aria-invalid={invalid || undefined}
+          onChange={(e) => onChange(e.target.value)}
+        >
+          <option value="">
+            {fixed.emptyLabel ?? `Nilai server: ${shown(item.environment)}`}
+          </option>
+          {invalid && (
+            <option value={value} disabled>
+              Tidak valid: {value}, pilih ulang
+            </option>
+          )}
+          {fixed.values.map((option) => (
+            <option key={option} value={option}>
+              {choiceLabel(item.key, option)}
+            </option>
+          ))}
+        </NativeSelect>
+      ) : options ? (
         <NativeSelect
           id={field}
           className={look}
@@ -714,20 +752,31 @@ export function SettingField({
           form={SETTINGS_FORM}
           className={look}
           value={value}
+          type={numeric ? "number" : undefined}
+          min={numeric?.min}
+          max={numeric?.max}
+          step={numeric ? 1 : undefined}
           autoComplete="off"
           spellCheck={false}
-          inputMode={item.key.startsWith("exec.") ? "decimal" : undefined}
+          inputMode={numeric ? "numeric" : item.key.startsWith("exec.") ? "decimal" : undefined}
           placeholder={item.environment ?? ""}
           onChange={(e) => onChange(e.target.value)}
         />
       )}
+      {help && <p className="muted mt-1.5 mb-0 text-sm">{help}</p>}
       <p className="muted mt-1.5 mb-0 flex gap-2 text-sm">
         <Icon name="info" size={16} />
         <span className="min-w-0">
-          Berlaku: <code>{item.effective ?? "(kosong)"}</code>
-          {item.stored == null ? " (dari konfigurasi server)" : " (dari dashboard)"}. Isi: {hint}.
+          Berlaku: <code>{shown(item.effective)}</code>
+          {item.stored == null ? " (dari konfigurasi server)" : " (dari dashboard)"}
+          {help ? "." : `. Isi: ${hint}.`}
         </span>
       </p>
+      {invalid && item.stored === value && (
+        <p className="text-warn m-0 mt-1.5 text-sm font-bold" role="status">
+          Nilai tersimpan {value} tidak valid dan tidak dipakai. Pilih ulang, lalu simpan.
+        </p>
+      )}
       {item.stored != null && (
         <Button
           variant="link"

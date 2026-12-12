@@ -327,8 +327,9 @@ class ProductionInfo(BaseModel):
     renderer: RendererUsed | None
     # Models of the Video's AI pictures, from their provenance; empty when none is recorded.
     image_models: list[str] = []
-    # The owner's voice profile: none set, set, or set but incomplete (then it is not applied).
-    voice_setting: Literal["none", "set", "incomplete"] = "none"
+    # The owner's voice profile: none set, set, incomplete (Libra without a voice) or invalid (a
+    # value no worker accepts); the last two are not applied.
+    voice_setting: Literal["none", "set", "incomplete", "invalid"] = "none"
 
 
 MAX_BUNDLE_DOCUMENT = 2 * 1024 * 1024  # bundle.json is a few kilobytes
@@ -427,9 +428,6 @@ def owner_production_info(request: Request, video_id: str, who: CurrentOwner) ->
         ).scalar_one_or_none()
         bundle = None if rendered.get("renderer") else _bundle_renderer(conn, request, video_id)
         models = studio_production.image_models(conn, video_id)
-    setting: Literal["none", "set", "incomplete"] = (
-        "set" if profile else "incomplete" if studio_production.voice_incomplete(stored) else "none"
-    )
     return describe(
         key,
         rendered,
@@ -439,7 +437,7 @@ def owner_production_info(request: Request, video_id: str, who: CurrentOwner) ->
         # Nothing sent yet: the next package speaks with the owner's profile, not the workflow's.
         planned=profile if latest is None else None,
         image_models=models,
-        voice_setting=setting,
+        voice_setting=studio_production.voice_state(stored),
     )
 
 
@@ -452,7 +450,7 @@ def describe(
     bundle_reason: str | None = None,
     planned: dict[str, Any] | None = None,
     image_models: list[str] | None = None,
-    voice_setting: Literal["none", "set", "incomplete"] = "none",
+    voice_setting: Literal["none", "set", "incomplete", "invalid"] = "none",
 ) -> ProductionInfo:
     """What the render spoke and drew wins over the owner's voice profile (before the first
     send), and that over what the workflow and the bundle ask for."""

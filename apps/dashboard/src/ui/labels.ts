@@ -210,27 +210,61 @@ const SETTING_TEXT: Record<string, [string, string]> = {
     "angka, misalnya 27 (Education) atau 22 (People and Blogs)",
   ],
   "studio.image.base_url": [
-    "Alamat router gambar (9Router, kompatibel OpenAI)",
+    "Alamat router gambar",
     "alamat http atau https yang berakhiran /v1, bisa dijangkau runner dan server",
   ],
-  "studio.image.model": ["Model gambar AI", "nama model dari router; uji koneksi untuk memilih dari daftar"],
-  "studio.image.price_usd": ["Harga satu gambar AI (USD)", "angka 0 sampai 100; dicatat di biaya AI"],
-  "studio.image.strategy": [
-    "Sumber gambar adegan yang dicoba lebih dulu",
-    "ai_first (gambar AI dulu) atau stock_first (footage stok dulu)",
-  ],
-  "studio.render.renderer": [
-    "Renderer video Studio",
-    "hyperframes atau remotion; bundel berklip atau selain 1080x1920 tetap memakai remotion",
-  ],
-  "studio.tts.engine": [
-    "Mesin suara (TTS) video Studio",
-    "f5, libra, atau piper; kosong: suara alur produksi",
-  ],
-  "studio.tts.model": ["Model suara", "nama model mesin itu, misalnya F5-TTS-INDO-FINETUNE-V2"],
-  "studio.tts.voice": ["Suara Libra", "nama suara Libra; hanya untuk libra"],
-  "studio.tts.nfe": ["Langkah difusi (nfe)", "angka bulat 8 sampai 64; hanya untuk f5 dan piper"],
+  "studio.image.model": ["Model gambar AI", "pilih dari daftar router"],
+  "studio.image.price_usd": ["Harga satu gambar AI (USD)", "angka 0 sampai 100"],
+  "studio.image.strategy": ["Sumber gambar adegan", "AI dulu atau stok dulu"],
+  "studio.render.renderer": ["Renderer video", "HyperFrames atau Remotion"],
+  "studio.tts.engine": ["Mesin suara (TTS)", "F5, Libra, atau Piper"],
+  "studio.tts.model": ["Model suara", "model milik mesin yang dipilih"],
+  "studio.tts.voice": ["Suara Libra", "salah satu suara bawaan Libra"],
+  "studio.tts.nfe": ["Langkah difusi F5 (nfe)", "angka bulat 8 sampai 64"],
 };
+
+/** One line under a field: what it does and when it applies. Replaces the short "Isi: ..." hint. */
+const SETTING_HELP: Record<string, string> = {
+  "studio.image.base_url":
+    "Alamat 9Router (kompatibel OpenAI), berakhiran /v1. Harus bisa dijangkau server dan runner. Berlaku untuk task gambar berikutnya.",
+  "studio.image.model":
+    "Pilih dari daftar model router: tekan Uji koneksi dulu untuk mengisinya. Berlaku untuk task gambar berikutnya.",
+  "studio.image.price_usd":
+    "Harga satu gambar dalam dolar, angka 0 sampai 100. Hanya untuk catatan biaya; router tidak melaporkan harga.",
+  "studio.image.strategy":
+    "Dari mana gambar adegan dicari lebih dulu. Dikirim ke runner untuk task gambar berikutnya.",
+  "studio.render.renderer":
+    "Bundel berklip atau berukuran selain 1080x1920 tetap memakai Remotion. Berlaku untuk paket yang dikirim berikutnya; video yang sudah dirender tidak berubah.",
+  "studio.tts.engine":
+    "Mesin yang membacakan narasi. Kosong: suara alur produksi (F5). Berlaku untuk paket yang dikirim berikutnya; video yang sudah dirender tidak berubah.",
+  "studio.tts.model":
+    "Tiap mesin punya satu model, terisi otomatis saat mesin dipilih. Berlaku untuk paket yang dikirim berikutnya; video yang sudah dirender tidak berubah.",
+  "studio.tts.voice":
+    "Wajib untuk Libra; tanpa suara, profil belum dipakai. Berlaku untuk paket yang dikirim berikutnya; video yang sudah dirender tidak berubah.",
+  "studio.tts.nfe":
+    "Jumlah langkah F5 membentuk suara, 8 sampai 64; makin banyak makin lambat. Alur produksi memakai 32. Berlaku untuk paket yang dikirim berikutnya.",
+};
+
+export const settingHelp = (key: string): string | undefined => SETTING_HELP[key];
+
+/** The names of the fixed choices of production settings; a value with no entry is shown as it is. */
+const CHOICE_LABELS: Record<string, Record<string, string>> = {
+  "studio.tts.engine": {
+    f5: "F5 (suara Indonesia)",
+    libra: "Libra",
+    piper: "Piper (cadangan terakhir)",
+  },
+  "studio.render.renderer": {
+    hyperframes: "HyperFrames (utama)",
+    remotion: "Remotion (untuk klip dan ukuran selain 1080x1920)",
+  },
+  "studio.image.strategy": {
+    ai_first: "AI dulu (gambar buatan AI)",
+    stock_first: "Stok dulu (foto dan video stok)",
+  },
+};
+
+export const choiceLabel = (key: string, value: string): string => CHOICE_LABELS[key]?.[value] ?? value;
 
 /** The words for a setting in the dashboard's language; the API's own text when there are none. */
 export function settingText(key: string, description: string, hint: string): [string, string] {
