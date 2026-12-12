@@ -2,6 +2,20 @@
 
 Update this file after every finished task. A new session should be able to continue from here alone.
 
+## P0 — OWNER-MANDATED: Studio failure recovery (Issue #325)
+
+**This task takes priority over unrelated work. Resume it when Claude Code starts or resumes after a quota interruption.** Do not repeat the broad audit; use the findings already recorded in the issue and the existing implementation.
+
+Required completion:
+1. Require and persist a non-empty reason for script rejection and pre-handoff rejection, including audit history.
+2. Require a reason for Studio task retry; preserve original failure and retry history.
+3. Provide an authorized correction/resubmission path for rejected Videos using existing revision mechanisms. Never silently re-approve or erase rejection history.
+4. Make HOLD explain the failure and provide a safe next action (retry, correct input, or explain why retry is unavailable).
+
+Constraints: minimal changes; reuse existing models, APIs, UI components, audit and revision flows. No new recovery architecture, queue, service, framework, broad refactor, or unrelated redesign. Add focused regression tests and update the relevant operator documentation. Follow the test limits in CLAUDE.md. Do not mark complete until all acceptance criteria are implemented and verified.
+
+Track all implementation in [Issue #325](https://github.com/udienz/video-engines/issues/325). This item remains P0 until its criteria are met.
+
 ## OPEN WORK at 2026-12-12 ~20:50 WIB (read this first)
 
 0. **FIRST (2026-12-12 ~21:10 WIB): deploy the Libra language fix.** engines#322 (merged) maps `id-ID` to `id`; before it, the production of `jaka-linglung-bledug-kuwu_id_short_std` sits in HOLD at task `narrate` (`tts.language_unsupported`; Libra lists `id`, the script says `id-ID`). The preset change (#320) is deployed. The worker image is building from main: `docker build ... -t video-engines/worker-render:dev-f5-hf3` (log `~/studio-work/build-worker-*.log`; `docker images | grep dev-f5-hf3`). When it exists: set `image: video-engines/worker-render:dev-f5-hf3` for `worker-render` and `worker-tts` in `infrastructure/compose/compose.dell-node.yaml` (commit via PR), then `cd ~/ve-prod && scripts/dell-stack.sh node up -d`, check both workers `healthy` and registered (`docker logs video-engines-node-worker-tts-1 | grep registered`), then in the dashboard open the Video, Task/Inventaris job `narrate` and "Coba lagi". Rollback: image `dev-f5-hf` (still on the host).
