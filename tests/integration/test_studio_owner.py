@@ -436,6 +436,7 @@ def test_production_info_names_the_voice_and_renderer_before_and_after_the_send(
         "renderer": {"name": "hyperframes", "source": "bundle", "reason": None},
         "image_models": [],
         "voice_setting": "none",
+        "tts_override": None,
     }
     assert flow.api.get(f"{PREFIX}/videos/nope_id_short_std/production-info").status_code == 404
 
