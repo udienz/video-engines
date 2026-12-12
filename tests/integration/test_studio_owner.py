@@ -566,11 +566,24 @@ def test_the_voice_profile_becomes_a_copy_of_the_render_workflow(flow: Flow) -> 
     assert production.render_workflow(flow.engine, base, "owner-sub") == base  # no setting
     with flow.engine.begin() as conn:
         app_settings.put(conn, "studio.tts.engine", "libra", actor=owner)
-    # Incomplete (no model, no voice): not applied, and the Produksi tab says so.
+    # Incomplete (Libra without a voice): not applied, and the Produksi tab says so.
     assert production.render_workflow(flow.engine, base, "owner-sub") == base
+    with flow.engine.connect() as conn:
+        assert production.voice_state(app_settings.stored(conn)) == "incomplete"
+    # A model saved before the lists existed (the model of another engine) is invalid, not applied.
     with flow.engine.begin() as conn:
-        app_settings.put(conn, "studio.tts.model", "libra-1", actor=owner)
+        conn.execute(
+            text(
+                "INSERT INTO app_setting (key, value, updated_by) "
+                "VALUES ('studio.tts.model', to_jsonb('F5-TTS-INDO-FINETUNE-V2'::text), 'owner-sub')"
+            )
+        )
         app_settings.put(conn, "studio.tts.voice", "nina", actor=owner)
+    assert production.render_workflow(flow.engine, base, "owner-sub") == base
+    with flow.engine.connect() as conn:
+        assert production.voice_state(app_settings.stored(conn)) == "invalid"
+    with flow.engine.begin() as conn:
+        app_settings.put(conn, "studio.tts.model", "Libra-TTS", actor=owner)
     key = production.render_workflow(flow.engine, base, "owner-sub")
     assert key is not None and key.startswith(production.DERIVED_PREFIX)
     assert production.render_workflow(flow.engine, base, "owner-sub") == key  # same version again
@@ -591,5 +604,7 @@ def test_the_voice_profile_becomes_a_copy_of_the_render_workflow(flow: Flow) -> 
             {"k": key},
         ).scalar_one()
     (tts,) = [t for t in spec["tasks"] if t["task_type"] == "media.tts"]
-    assert tts["parameters"] == {"engine": "libra", "model": "libra-1", "voice": "nina"}
+    assert tts["parameters"] == {"engine": "libra", "model": "Libra-TTS", "voice": "nina"}
+    with flow.engine.connect() as conn:
+        assert production.voice_state(app_settings.stored(conn)) == "set"
     assert versions == 1

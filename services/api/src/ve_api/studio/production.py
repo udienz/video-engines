@@ -21,13 +21,14 @@ import hashlib
 import json
 import logging
 import re
-from typing import Any
+from typing import Any, Literal
 
 import httpx
 from pydantic import ValidationError
 from sqlalchemy import Connection, Engine, text
 
 from ve_contracts.models import StudioVoiceProfile
+from ve_contracts.narration import F5_NFE_DEFAULT, PIPER_NFE, VOICE_MODELS
 from ve_orchestrator import app_settings, credentials
 from ve_orchestrator.errors import ConflictError, NotFoundError, UnprocessableError
 from ve_orchestrator.vault import Vault, VaultOpenError, VaultUnavailableError
@@ -105,24 +106,51 @@ def for_claim(conn: Connection, vault: Vault | None, kind: str) -> dict[str, Any
 
 
 def voice_profile(stored: dict[str, Any]) -> dict[str, Any] | None:
-    """The owner's voice profile, or None when no engine is set or the profile is incomplete."""
+    """The owner's voice profile as ``media.tts`` parameters, or None when it cannot be applied.
+
+    None: no engine is set, or the profile is incomplete (Libra without a voice) or invalid (a
+    model that is not the engine's, which no worker would accept: ``tts.model_mismatch``).
+    The model of an engine is one value, so an unset model is that value; F5 without steps uses
+    ``F5_NFE_DEFAULT`` (what ``production-render`` names); Piper takes the lowest step count that
+    its parameter model requires and ignores.
+    """
     engine = stored.get("studio.tts.engine")
-    if not engine:
+    if engine not in VOICE_MODELS:
         return None
-    candidate: dict[str, Any] = {"engine": engine, "model": stored.get("studio.tts.model")}
+    candidate: dict[str, Any] = {
+        "engine": engine,
+        "model": stored.get("studio.tts.model") or VOICE_MODELS[engine],
+    }
     if engine == "libra":
         candidate["voice"] = stored.get("studio.tts.voice")
+    elif engine == "f5":
+        candidate["nfe"] = stored.get("studio.tts.nfe") or F5_NFE_DEFAULT
     else:
-        candidate["nfe"] = stored.get("studio.tts.nfe")
+        candidate["nfe"] = PIPER_NFE
+    if candidate["model"] != VOICE_MODELS[engine]:
+        return None
     try:
         return StudioVoiceProfile.model_validate(candidate).model_dump(exclude_none=True)
     except ValidationError:
         return None
 
 
-def voice_incomplete(stored: dict[str, Any]) -> bool:
-    """An engine is chosen, but the model or its voice or steps are missing or do not fit it."""
-    return bool(stored.get("studio.tts.engine")) and voice_profile(stored) is None
+def voice_state(stored: dict[str, Any]) -> Literal["none", "set", "incomplete", "invalid"]:
+    """What the dashboard says of the owner's voice profile.
+
+    ``none``: no engine. ``set``: applied to the next package. ``incomplete``: Libra without a
+    voice. ``invalid``: an engine, or a model that is not the engine's, which no worker accepts
+    (values saved before the dashboard offered lists). Neither of the last two is applied.
+    """
+    engine = stored.get("studio.tts.engine")
+    if not engine:
+        return "none"
+    if voice_profile(stored) is not None:
+        return "set"
+    model = stored.get("studio.tts.model")
+    if engine not in VOICE_MODELS or (model and model != VOICE_MODELS[engine]):
+        return "invalid"
+    return "incomplete"
 
 
 def derived_key(base_key: str, profile: dict[str, Any]) -> str:

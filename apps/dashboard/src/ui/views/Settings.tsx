@@ -3,11 +3,12 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { api, unwrap, type Schemas } from "../../api/client";
 import { size } from "../format";
-import { parseHash, useResource, useRoute, type Resource } from "../hooks";
+import { parseHash, useResource, useRoute } from "../hooks";
 import { Icon } from "../icons";
+import { choiceLabel } from "../labels";
 import { Failure, Loaded } from "../parts";
 import { applyTheme, THEMES, useTheme, type Theme } from "../theme";
-import { CredentialCard, Destinations, SETTINGS_FORM, SettingField } from "./Configuration";
+import { CredentialCard, Destinations, SETTINGS_FORM, SettingField, type FixedChoices } from "./Configuration";
 import { ImageRouterTest } from "./ImageRouterTest";
 import { NotificationTest } from "./NotificationTest";
 import { SectionCard } from "./SectionCard";
@@ -117,14 +118,29 @@ function usePublishedWorkflows() {
 
 type Item = Schemas["ManagedSetting"];
 
-/** Settings with a fixed list of values: offered as a dropdown. */
-const FIXED_CHOICES: Record<string, string[]> = {
-  "studio.image.strategy": ["ai_first", "stock_first"],
-  "studio.render.renderer": ["hyperframes", "remotion"],
-  "studio.tts.engine": ["f5", "libra", "piper"],
-  "studio.tts.voice": ["nina", "sofia", "aliya", "maya", "omar", "jon", "bob", "sam"],
-};
-const fixed = (values: string[]): Resource<string[]> => ({ data: values, error: undefined, reload: () => {} });
+type Options = Schemas["ProductionOptions"];
+
+const ENGINE = "studio.tts.engine";
+const MODEL = "studio.tts.model";
+const VOICE = "studio.tts.voice";
+const NFE = "studio.tts.nfe";
+
+/** What the voice settings say about the profile they make, or nothing when it can be applied. */
+function voiceProblem(get: (key: string) => string, options: Options | undefined) {
+  const engine = get(ENGINE);
+  if (!engine || !options) return undefined;
+  const option = options.voice_engines.find((e) => e.engine === engine);
+  if (!option) return `Mesin suara ${engine} tidak valid dan tidak dipakai. Pilih ulang mesin suara.`;
+  const name = choiceLabel(ENGINE, engine);
+  const model = get(MODEL);
+  if (model && model !== option.model) {
+    return `Model suara ${model} bukan model ${name}, jadi profil suara belum dipakai. Pilih ulang model.`;
+  }
+  if (option.voices.length && !option.voices.includes(get(VOICE))) {
+    return `Profil suara ${name} belum lengkap: pilih suaranya. Selama belum, profil ini tidak dipakai dan paket memakai suara alur produksi.`;
+  }
+  return undefined;
+}
 
 export function Settings() {
   const part = useRoute()[1] ?? "";
@@ -140,6 +156,14 @@ export function Settings() {
     false,
   );
   const workflows = usePublishedWorkflows();
+  // The values the production settings accept, from the API; only that tab needs them.
+  const options = useResource(
+    useCallback(
+      async () => (tab === "produksi" ? await unwrap(api.GET("/v1/owner/production-options")) : undefined),
+      [tab],
+    ),
+    false,
+  );
   // The models the image router listed in the last connection test, for the model field.
   const [imageModels, setImageModels] = useState<string[]>();
   // Edits wait here, across tabs, until the save bar sends them.
@@ -214,38 +238,102 @@ export function Settings() {
     setErrors((old) => without(old, keys));
   }
 
+  const stored = (key: string) => items.find((item) => item.key === key)?.stored ?? "";
+  const current = (key: string) => (drafts[key] ?? stored(key)).trim();
+  const engine = current(ENGINE);
+  const engineOption = options.data?.voice_engines.find((e) => e.engine === engine);
+
+  /** The values a fixed-list setting offers; while the list loads, only what is already there. */
+  function fixedChoices(item: Item): FixedChoices | undefined {
+    const list = options.data;
+    const known = (values: string[] | undefined): FixedChoices => ({
+      values: list ? (values ?? []) : current(item.key) ? [current(item.key)] : [],
+    });
+    switch (item.key) {
+      case "studio.image.strategy":
+        return known(list?.image_strategies);
+      case "studio.render.renderer":
+        return known(list?.renderers);
+      case ENGINE:
+        return {
+          ...known(list?.voice_engines.map((e) => e.engine)),
+          emptyLabel: "Suara alur produksi (bawaan)",
+        };
+      case MODEL:
+        return known(engineOption ? [engineOption.model] : undefined);
+      case VOICE:
+        return known(engineOption?.voices);
+      case "studio.image.model":
+        return {
+          values: imageModels ?? (item.stored ? [item.stored] : []),
+          emptyLabel: imageModels ? "Pilih model" : "Pilih setelah Uji koneksi",
+        };
+      default:
+        return undefined;
+    }
+  }
+
+  /** Changing the engine sets what goes with it: its one model, a voice or steps only where used. */
+  function withEngine(old: Record<string, string>, next: string) {
+    const option = options.data?.voice_engines.find((e) => e.engine === next);
+    const was = (key: string) => (old[key] ?? stored(key)).trim();
+    return {
+      ...old,
+      [ENGINE]: next,
+      [MODEL]: option?.model ?? "",
+      [VOICE]: option?.voices.includes(was(VOICE)) ? was(VOICE) : "",
+      [NFE]: option?.uses_nfe ? was(NFE) || String(options.data?.nfe_default ?? "") : "",
+    };
+  }
+
   const field = (item: Item) => (
     <SettingField
       key={item.key}
       item={item}
       value={drafts[item.key] ?? item.stored ?? ""}
-      choices={
-        item.key.startsWith("intake.")
-          ? workflows
-          : FIXED_CHOICES[item.key]
-            ? fixed(FIXED_CHOICES[item.key])
-            : item.key === "studio.image.model" && imageModels
-              ? fixed(imageModels)
-              : undefined
+      choices={item.key.startsWith("intake.") ? workflows : undefined}
+      fixed={fixedChoices(item)}
+      numeric={
+        item.key === NFE && options.data
+          ? { min: options.data.nfe_min, max: options.data.nfe_max }
+          : undefined
       }
       busy={busy}
       error={errors[item.key]}
       onChange={(value) => {
         setSaved(false);
-        setDrafts((old) => ({ ...old, [item.key]: value }));
+        setDrafts((old) =>
+          item.key === ENGINE ? withEngine(old, value) : { ...old, [item.key]: value },
+        );
       }}
       useServerValue={() => void write([[item.key, null]])}
     />
   );
 
+  /** A voice field is shown only for the engine that uses it. */
+  const applies = (item: Item) =>
+    item.key === MODEL
+      ? engine !== ""
+      : item.key === VOICE
+        ? engine === "libra"
+        : item.key === NFE
+          ? engine === "f5"
+          : true;
+
   function group(name: string) {
     const own = items.filter((item) => item.group === name);
     const [icon, title, note] = GROUP_CARD[name] ?? ["sliders", name, ""];
     const folded = name === "Eksekusi" ? own.filter((item) => !COMMON.has(item.key)) : [];
-    const shown = own.filter((item) => !folded.includes(item));
+    const shown = own.filter((item) => !folded.includes(item) && applies(item));
+    const problem = name === "Studio: Produksi" ? voiceProblem(current, options.data) : undefined;
     return (
       <SectionCard key={name} icon={icon} title={title} note={note}>
         <div className={cn(own.length > 2 && "grid gap-x-5 md:grid-cols-2")}>{shown.map(field)}</div>
+        {problem && (
+          <p className="text-warn m-0 mt-3 font-bold" role="status">
+            {problem}
+          </p>
+        )}
         {folded.length > 0 && (
           <details className="mt-3">
             <summary className="font-bold">Penjadwalan dan worker ({folded.length} nilai)</summary>
@@ -263,7 +351,7 @@ export function Settings() {
   const cards = secrets.map((item) => (
     <CredentialCard key={item.name} item={item} reload={credentials.reload} />
   ));
-  const failed = [managed, credentials].filter((resource) => resource.error);
+  const failed = [managed, credentials, options].filter((resource) => resource.error);
 
   return (
     <>

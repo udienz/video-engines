@@ -11,7 +11,7 @@ from typing import Annotated, Any, Literal, Self
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
 
-from ve_contracts.narration import LIBRA_VOICES
+from ve_contracts.narration import LIBRA_VOICES, NFE_MAX, NFE_MIN
 
 Identifier = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_-]{0,62}$")]
 DottedName = Annotated[
@@ -497,7 +497,7 @@ class StudioVoiceProfile(Contract):
     engine: Literal["f5", "libra", "piper"]
     model: Annotated[str, Field(min_length=1, max_length=100)]
     voice: str | None = None
-    nfe: Annotated[int, Field(ge=8, le=64)] | None = None
+    nfe: Annotated[int, Field(ge=NFE_MIN, le=NFE_MAX)] | None = None
 
     @model_validator(mode="after")
     def _fits_engine(self) -> Self:

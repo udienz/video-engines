@@ -450,7 +450,13 @@ function Made({ videoId }: { videoId: string }) {
             )}
             {voice_setting === "incomplete" && (
               <small className="block text-warn">
-                Suara di Pengaturan, Produksi belum lengkap (model, suara, atau nfe), jadi belum dipakai.
+                Suara di Pengaturan, Produksi belum lengkap (Libra butuh suara), jadi belum dipakai.
+              </small>
+            )}
+            {voice_setting === "invalid" && (
+              <small className="block text-warn">
+                Suara di Pengaturan, Produksi berisi nilai yang tidak valid (mesin atau model), jadi belum
+                dipakai. Pilih ulang di sana.
               </small>
             )}
           </dd>

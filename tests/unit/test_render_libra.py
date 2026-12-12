@@ -140,3 +140,27 @@ def test_the_voices_of_the_contract_are_the_voices_of_the_adapter() -> None:
     from ve_contracts.narration import LIBRA_VOICES
 
     assert LIBRA_VOICES == libra_voice.VOICES
+
+
+F5 = {"engine": "f5", "model": "F5-TTS-INDO-FINETUNE-V2"}
+
+
+def test_the_voice_options_of_the_settings_are_what_the_workers_and_the_workflow_hold() -> None:
+    """The Studio settings offer ``VOICE_MODELS`` and the step range from the contract; each value
+    is the worker's own, so a form built from them cannot name what a worker refuses."""
+    from ve_worker_render import f5_voice
+
+    assert contract.VOICE_MODELS["f5"] == f5_voice.VOICE
+    assert contract.VOICE_MODELS["libra"] == libra_voice.VOICE
+    assert contract.VOICE_MODELS["piper"] == TtsSettings().voice.stem
+    assert tuple(contract.VOICE_MODELS) == contract.ENGINES
+    for nfe in (contract.NFE_MIN, contract.NFE_MAX, contract.F5_NFE_DEFAULT, contract.PIPER_NFE):
+        assert TtsParameters.model_validate({**F5, "nfe": nfe}).nfe == nfe
+    for nfe in (contract.NFE_MIN - 1, contract.NFE_MAX + 1):
+        with pytest.raises(ValueError, match="nfe"):
+            TtsParameters.model_validate({**F5, "nfe": nfe})
+    workflow = json.loads(
+        (Path(__file__).parents[2] / "config/workflows/production-render.json").read_text()
+    )
+    (tts,) = [t for t in workflow["tasks"] if t["task_type"] == "media.tts"]
+    assert tts["parameters"] == {**F5, "nfe": contract.F5_NFE_DEFAULT}

@@ -16,6 +16,13 @@ from pydantic import BaseModel, Field, SecretStr, StringConstraints, field_valid
 
 from ve_api.owner_auth import CurrentOwner
 from ve_api.studio import production
+from ve_contracts.narration import (
+    F5_NFE_DEFAULT,
+    LIBRA_VOICES,
+    NFE_MAX,
+    NFE_MIN,
+    VOICE_MODELS,
+)
 from ve_orchestrator import app_settings, credentials, destinations, notifications
 from ve_orchestrator.app_settings import DEFINITIONS
 from ve_orchestrator.errors import NotFoundError
@@ -118,6 +125,31 @@ class ManagedSettingIn(BaseModel):
     """``None`` clears the stored value, so the environment value applies again."""
 
     value: str | None = Field(default=None, max_length=200)
+
+
+class VoiceEngineOption(BaseModel):
+    engine: str
+    # The one model the engine's worker offers.
+    model: str
+    # The preset voices of the engine; empty when it has none (Libra only).
+    voices: list[str]
+    # Whether the engine takes diffusion steps (F5 only).
+    uses_nfe: bool
+
+
+class ProductionOptions(BaseModel):
+    """The values the Studio production settings accept, for the dashboard's dropdowns.
+
+    They come from the same constants the settings are checked against, so the form cannot offer
+    what the API refuses.
+    """
+
+    voice_engines: list[VoiceEngineOption]
+    nfe_min: int
+    nfe_max: int
+    nfe_default: int
+    renderers: list[str]
+    image_strategies: list[str]
 
 
 class VaultState(BaseModel):
@@ -303,6 +335,26 @@ def list_managed_settings(request: Request, who: CurrentOwner) -> list[ManagedSe
         )
         for key, d in DEFINITIONS.items()
     ]
+
+
+@router.get("/production-options")
+def production_options(who: CurrentOwner) -> ProductionOptions:
+    return ProductionOptions(
+        voice_engines=[
+            VoiceEngineOption(
+                engine=engine,
+                model=model,
+                voices=list(LIBRA_VOICES) if engine == "libra" else [],
+                uses_nfe=engine == "f5",
+            )
+            for engine, model in VOICE_MODELS.items()
+        ],
+        nfe_min=NFE_MIN,
+        nfe_max=NFE_MAX,
+        nfe_default=F5_NFE_DEFAULT,
+        renderers=list(app_settings.RENDERERS),
+        image_strategies=list(app_settings.IMAGE_STRATEGIES),
+    )
 
 
 @router.put("/managed-settings/{key}", status_code=204)
