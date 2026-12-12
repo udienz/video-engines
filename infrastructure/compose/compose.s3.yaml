@@ -1,0 +1,19 @@
+# The artifact store is an S3 bucket on the Dell 5070 (RustFS on its dedicated disk), reached over
+# WireGuard. Tracked in Git since 2026-12-12 (apply with scripts/dell-stack.sh). The keys are files in the secrets directory.
+x-s3: &s3
+  environment:
+    VE_STORAGE_BACKEND: s3
+    VE_STORAGE_S3_ENDPOINT: http://10.77.0.2:9000
+    VE_STORAGE_S3_BUCKET: video-engines-artifacts
+    VE_DEPENDENCY_TIMEOUT_SECONDS: "10"
+  secrets: [ve_storage_s3_access_key, ve_storage_s3_secret_key]
+services:
+  api: *s3
+  orchestrator: *s3
+  footage: *s3
+  worker-gateway: *s3
+secrets:
+  ve_storage_s3_access_key:
+    file: ${VE_DEV_SECRETS_DIR:-../../secrets}/ve_storage_s3_access_key
+  ve_storage_s3_secret_key:
+    file: ${VE_DEV_SECRETS_DIR:-../../secrets}/ve_storage_s3_secret_key

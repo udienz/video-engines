@@ -1,0 +1,130 @@
+# Worker node on the Dell 5070: the media and render workers, using the Gateway transport.
+# The control plane (API, Orchestrator, Gateway, Redis, PostgreSQL) moved to this host on 2026-12-09
+# (project video-engines-prod, ~/ve-prod); the Gateway is published on 10.77.0.2:18100. The workers pull assignments from the Gateway and move
+# every byte through it; they have no artifact mount, no dispatch agent, and no Redis or store
+# credential. Inputs and outputs live on local scratch (/var/lib/ve-scratch) for one attempt.
+# Secrets live in /etc/video-engines-node (owner uid 10001, mode 0400); they are not in Git.
+# The node must be listed in the Orchestrator's VE_EXEC_PULL_NODES (see README).
+# Built from the same commit as the VM. Not a documented topology: second node on a separate host.
+
+name: video-engines-node
+
+x-health: &health
+  interval: 10s
+  timeout: 5s
+  retries: 12
+  start_period: 15s
+
+services:
+  worker-media:
+    image: video-engines/worker-media:dev
+    command: ["python", "-m", "ve_worker_media"]
+    restart: unless-stopped
+    networks: [uplink]
+    environment:
+      VE_LOG_LEVEL: ${VE_LOG_LEVEL:-INFO}
+      VE_SECRETS_DIR: /run/worker-token
+      VE_TRANSPORT: gateway
+      VE_GATEWAY_URL: http://10.77.0.2:18100
+      VE_SCRATCH_DIR: /var/lib/ve-scratch
+      VE_HEALTH_FILE: /tmp/worker-alive
+    volumes:
+      - /etc/video-engines-node/worker-media:/run/worker-token:ro
+      - /var/lib/ve-scratch/media:/var/lib/ve-scratch
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import os,sys,time; sys.exit(0 if time.time()-os.path.getmtime('/tmp/worker-alive')<60 else 1)"
+      <<: *health
+
+  worker-render:
+    image: video-engines/worker-render:dev-f5-hf
+    command: ["python", "-m", "ve_worker_render"]
+    restart: unless-stopped
+    networks: [uplink]
+    # Starting values for a 6-core, 31 GB host; tune from measurements (workers/render/README.md).
+    mem_limit: ${VE_RENDER_MEMORY_LIMIT:-5g}
+    cpus: ${VE_RENDER_CPUS:-5.4}
+    shm_size: 512m
+    environment:
+      VE_LOG_LEVEL: ${VE_LOG_LEVEL:-INFO}
+      VE_SECRETS_DIR: /run/worker-token
+      VE_TRANSPORT: gateway
+      VE_GATEWAY_URL: http://10.77.0.2:18100
+      VE_SCRATCH_DIR: /var/lib/ve-scratch
+      VE_HEALTH_FILE: /tmp/worker-alive
+      VE_RENDER_CONCURRENCY: ${VE_RENDER_CONCURRENCY:-1}
+      VE_RENDER_TASK: render
+      VE_RENDER_RENDERERS: remotion,hyperframes
+    volumes:
+      - /etc/video-engines-node/worker-render:/run/worker-token:ro
+      - /var/lib/ve-scratch/render:/var/lib/ve-scratch
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import os,sys,time; sys.exit(0 if time.time()-os.path.getmtime('/tmp/worker-alive')<60 else 1)"
+      <<: *health
+
+  worker-tts:
+    image: video-engines/worker-render:dev-f5-hf
+    command: ["python", "-m", "ve_worker_render"]
+    restart: unless-stopped
+    networks: [uplink]
+    # Starting values for a 6-core, 31 GB host; tune from measurements (workers/render/README.md).
+    mem_limit: ${VE_TTS_MEMORY_LIMIT:-5g}
+    cpus: ${VE_TTS_CPUS:-5.4}
+    environment:
+      VE_LOG_LEVEL: ${VE_LOG_LEVEL:-INFO}
+      VE_SECRETS_DIR: /run/worker-token
+      VE_TRANSPORT: gateway
+      VE_GATEWAY_URL: http://10.77.0.2:18100
+      VE_SCRATCH_DIR: /var/lib/ve-scratch
+      VE_HEALTH_FILE: /tmp/worker-alive
+      VE_RENDER_TASK: tts
+      VE_RENDER_CONCURRENCY: ${VE_TTS_CONCURRENCY:-1}
+      VE_RENDER_VOICE_ENGINE: ${VE_RENDER_VOICE_ENGINE:-libra}
+    volumes:
+      - /etc/video-engines-node/worker-tts:/run/worker-token:ro
+      - /var/lib/ve-scratch/tts:/var/lib/ve-scratch
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import os,sys,time; sys.exit(0 if time.time()-os.path.getmtime('/tmp/worker-alive')<60 else 1)"
+      <<: *health
+
+  worker-footage:
+    image: video-engines/worker-footage:dev
+    restart: unless-stopped
+    networks: [uplink]
+    mem_limit: 256m
+    cpus: 1
+    environment:
+      VE_LOG_LEVEL: ${VE_LOG_LEVEL:-INFO}
+      VE_SECRETS_DIR: /run/worker-token
+      VE_TRANSPORT: gateway
+      VE_GATEWAY_URL: http://10.77.0.2:18100
+      VE_SCRATCH_DIR: /var/lib/ve-scratch
+      VE_HEALTH_FILE: /tmp/worker-alive
+    volumes:
+      - /etc/video-engines-node/worker-footage:/run/worker-token:ro
+      - /var/lib/ve-scratch/footage:/var/lib/ve-scratch
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import os,sys,time; sys.exit(0 if time.time()-os.path.getmtime('/tmp/worker-alive')<60 else 1)"
+      <<: *health
+
+networks:
+  # Route to the Gateway over WireGuard. The Gateway is not on a local network, so the workers need it.
+  # They hold no database, Redis, or store credential.
+  uplink: {}
+  edge-net:
+    external: true

@@ -3,3 +3,16 @@
 Local-first Docker Compose definitions for single-node deployment and development.
 
 - `compose.dev.yaml`: development topology (PostgreSQL, Redis, API, Orchestrator, Worker Gateway, one dispatch agent, and the dev worker on `dev-node`), plus the Caddy ingress that also serves the built dashboard. `--profile remote` adds the Cloudflare Tunnel connector and `--profile media` the media probe and the FFmpeg worker (`make up-media`), and `--profile render` the render worker (`make up-render`). The artifact store is two named volumes; `storage-init` marks them, and workers mount `objects` read-only ([Artifact Storage](../../docs/architecture/artifact-storage.md)). `compose.telegram.yaml` mounts the Telegram bot token into the Orchestrator and is added by the Makefile only when the secret file exists. `compose.igpu.yaml` passes one Intel render node to the probe; see [HTTPS Ingress](../../docs/architecture/ingress.md) and [Worker Hardware Profile](../../docs/architecture/worker-hardware-profile.md). Ports bind to 127.0.0.1 only. Start it with `make up` from the repository root; see [docs/development.md](../../docs/development.md).
+
+## Dell 5070 (production host)
+
+All three projects are driven from one checkout (`~/ve-prod`) by `scripts/dell-stack.sh <prod|node|store|all> <compose args>`.
+Project names are fixed so volumes and networks keep their names:
+
+| Target | Project | Files |
+|---|---|---|
+| `prod` | `video-engines-prod` | `compose.dev.yaml`, `compose.oidc.yaml`, `compose.production.yaml`, `compose.s3.yaml`, `compose.dell.yaml` (env from `~/ve-prod/.env`) |
+| `node` | `video-engines-node` | `compose.dell-node.yaml` (workers; secrets under `/etc/video-engines-node`) |
+| `store` | `video-engines-store` | `compose.rustfs.yaml` (RustFS, data on `/srv/ve-artifacts`) |
+
+The review stack `video-engines-dev` stays separate (`compose.dev.yaml` alone).

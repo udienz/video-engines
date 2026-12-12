@@ -1,0 +1,23 @@
+# S3-compatible object store for the Video Engines artifact store (RustFS), on the Dell's dedicated disk.
+# Data lives on /srv/ve-artifacts (ext4 on /dev/sda). S3 API on the WireGuard address and on loopback;
+# the console stays on loopback. Credentials come from files, not from this file.
+name: video-engines-store
+services:
+  rustfs:
+    image: rustfs/rustfs@sha256:69bd3c4d8d79b74723bfd68c9fbd9085155d4d4b44a5a136d87502f3075cc68c
+    restart: unless-stopped
+    user: "10001:10001"
+    environment:
+      RUSTFS_ACCESS_KEY_FILE: /run/secrets/access_key
+      RUSTFS_SECRET_KEY_FILE: /run/secrets/secret_key
+      RUSTFS_ADDRESS: ":9000"
+      RUSTFS_CONSOLE_ENABLE: "true"
+    ports:
+      - "10.77.0.2:9000:9000"
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001"
+    volumes:
+      - /srv/ve-artifacts/rustfs:/data
+      - /srv/ve-artifacts/rustfs-logs:/logs
+      - /etc/rustfs/access_key:/run/secrets/access_key:ro
+      - /etc/rustfs/secret_key:/run/secrets/secret_key:ro
