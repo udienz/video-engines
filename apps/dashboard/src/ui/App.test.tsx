@@ -877,6 +877,31 @@ describe("settings tabs", () => {
     expect(await screen.findByText("Tersimpan.")).toBeTruthy();
   });
 
+  it("sends a test message and says what came of it", async () => {
+    replies["GET /api/v1/owner/managed-settings"] = [];
+    replies["POST /api/v1/owner/notifications/test"] = {
+      outcome: "sent",
+      channels: ["telegram"],
+      notification_id: 7,
+      error_code: null,
+    };
+    window.location.hash = "#/pengaturan/notifikasi";
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Kirim pesan uji" }));
+    expect(await screen.findByText(/Terkirim lewat telegram/)).toBeTruthy();
+    expect(writes()).toHaveLength(1);
+    expect(writes()[0]).toMatchObject({ csrf: "t-1" });
+
+    replies["POST /api/v1/owner/notifications/test"] = {
+      outcome: "failed",
+      channels: ["telegram"],
+      notification_id: 8,
+      error_code: "telegram.HTTPStatusError",
+    };
+    fireEvent.click(button("Kirim pesan uji"));
+    expect(await screen.findByText(/Gagal terkirim \(telegram.HTTPStatusError\)/)).toBeTruthy();
+  });
+
   it("deletes a credential only after the owner confirms", async () => {
     replies["GET /api/v1/owner/credentials"] = [
       { name: "youtube.client_secret", label: "Client secret", present: true, updated_at: NOW },

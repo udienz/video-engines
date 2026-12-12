@@ -554,6 +554,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/owner/notifications/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send Test Notification
+         * @description Send one test message through the same senders as every other notification.
+         */
+        post: operations["send_test_notification_v1_owner_notifications_test_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/owner/publications": {
         parameters: {
             query?: never;
@@ -2563,6 +2583,20 @@ export interface components {
             artifact: components["schemas"]["Artifact"];
             /** Name */
             name: string;
+        };
+        /** NotificationTestResult */
+        NotificationTestResult: {
+            /** Channels */
+            channels: string[];
+            /** Error Code */
+            error_code: string | null;
+            /** Notification Id */
+            notification_id: number | null;
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "sent" | "failed" | "no_channel";
         };
         /** OwnerSession */
         OwnerSession: {
@@ -4671,6 +4705,39 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    send_test_notification_v1_owner_notifications_test_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationTestResult"];
+                };
             };
             /** @description Validation Error */
             422: {
