@@ -61,9 +61,10 @@ function Form({ presets }: { presets: Preset[] }) {
             input_type: inputType,
             input_text: String(data.get("input_text") ?? "").trim(),
             preset_key: presetKey,
-            language: typeof language === "string" && language ? language : null,
+            // Optional fields are omitted, never null: the contract rejects an explicit null.
+            ...(typeof language === "string" && language ? { language } : {}),
             mode: chosenMode as "automatic" | "assisted" | "manual",
-            overrides: Object.keys(overrides).length ? overrides : null,
+            ...(Object.keys(overrides).length ? { overrides } : {}),
           },
         }),
       );
