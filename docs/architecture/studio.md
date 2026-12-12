@@ -125,7 +125,7 @@ The Family has a pronunciation lexicon: a Studio document `families/<slug>/lexic
 
 The voice preview (Suara tab, "Dengarkan"): `POST /v1/owner/studio/videos/{id}/voice-preview` takes a text of at most 300 characters, applies the Family's lexicon, and starts a workflow instance with one `media.tts` task. A task's parameters belong to its workflow definition and an instance cannot override them, so each voice profile gets its own published definition, `studio-voice-<hash of the profile>` (publishing the same profile again is the same version). `GET .../voice-previews/{instance}` gives the state and `GET .../audio` streams the first WAV of the `audio.narration` zip. One preview of a Video runs at a time, and the same text and voice are reused (`tts.reused`). Studio does not run a voice: a render worker with the TTS capability must be attached to the stack. The dev stack has none, so the instance was created and queued with the right parameters but no synthesis ran there (see the report in "Menunggu owner").
 
-Not built: background music and sound effects. Bundle versions 1 to 3 carry the narration as their only audio, clips are muted by design, and the renderer muxes one audio stream (`-map 1:a:0`); an audio layer needs bundle `schema_version` 4 in both repositories (decision ST14 in `KEPUTUSAN.md`).
+Background music is built after S9 (below). Sound effects are not built.
 
 ST4 (narration granularity): the render worker already speaks sentence by sentence and writes one WAV per scene; only the reuse key covers the whole script. See `docs/studio-st4-report-2026-12-12.md` in the workspace for the measurement.
 
@@ -145,6 +145,14 @@ Three managed settings (group Studio) hold the limits, all empty by default: `st
 
 `video-editorial` `config/studio-only.json` holds `new_videos_via_git` (now `true`). While `true` nothing changes. When it is `false`, the `/video` router sends `write`, `science`, `repurpose`, and `translate` outside a Studio task to `studio_client.py request`. `studio_client.py request` posts a Studio request with a request token. The flag, the old scheduler timer, and the sender that serves Git Videos are the owner's to turn off after 30 days without a new Video in `videos/`; none of that is done.
 
+## After S12: speaking only the changed scenes, and background music
+
+Both are owner decisions we then built (ST4 and ST14 in `KEPUTUSAN.md`, 2026-12-12), in one pull request.
+
+**ST4, narration granularity.** We measured it first (per-scene audio is identical to audio from the whole script; one changed scene costs 16.2% of a whole narration). We then chose a spoken-scene cache in the TTS worker over a per-scene `reuse_key` and `narration.script` version 2, because nothing in a contract needs to change: [narration lifecycle](narration-lifecycle.md), "A script with some scenes changed". It is off until `VE_RENDER_SCENE_CACHE_DIR` names a persistent folder, and only Libra uses it.
+
+**ST14, background music.** One track per Video, no sound effects, no music library on the platform. The Suara tab uploads the track with its license (`PUT /v1/owner/studio/videos/{id}/music`, raw bytes, license and levels in the query; `GET` and `DELETE` too). The audio is the Studio asset `videos/<id>/assets/music/<name>` and `music.json` is a versioned document that names it by SHA-256; replacing or removing the track supersedes the old asset and repackages an approved Video. `studio_package.py` builds a render bundle of version 4 from them, and the render worker mixes the track under the narration after the render ([render bundle, version 4](render-bundle.md)). Removing the music writes `{}`, which the producer reads as "none".
+
 ## Not built yet
 
-Background music and sound effects (see S9), and everything that needs the host or production: the old timer and sender switch-off, the 30-day window, and the shadow period of S6.
+Sound effects, music that changes per scene, a loudness check of the final mix, and everything that needs the host or production: the old timer and sender switch-off, the 30-day window, and the shadow period of S6. Nothing in S9 to S12 or ST4 and ST14 has been heard on the target host.

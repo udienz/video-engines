@@ -215,3 +215,86 @@ def test_libra_is_spoken_when_named_with_its_voice_and_the_result_carries_no_nfe
     assert output.provenance["reuse_key"] == contract.reuse_key(sha, params)
     assert output.provenance["voice"] == "nina" and "nfe" not in output.provenance
     assert len(voice.texts) == 2
+
+
+# --- the spoken-scene cache (ST4) --------------------------------------------------------------
+
+LIBRA = {"engine": "libra", "model": "Libra-TTS", "voice": "nina"}
+
+
+def _spoken(tmp_path: Path, document: dict[str, Any], voice: Voice, params=LIBRA, **settings: Any):
+    folder = tmp_path / f"run{len(list(tmp_path.glob('run*')))}"
+    folder.mkdir()
+    ctx = context(folder, script_file(folder, document), params)
+    return adapter(folder, voice, voice_engine=params["engine"], **settings).execute(ctx)[
+        "narration"
+    ]
+
+
+def test_a_script_with_one_scene_changed_speaks_one_scene_and_gives_the_same_bytes(
+    tmp_path: Path,
+) -> None:
+    cache = tmp_path / "cache"
+    first = Voice()
+    _spoken(tmp_path, SCRIPT, first, scene_cache_dir=cache)
+    assert len(first.texts) == 2
+    edited = {**SCRIPT, "scenes": [SCRIPT["scenes"][0], {"id": "S2", "narration": "Lain lagi."}]}
+    second = Voice()
+    cached = _spoken(tmp_path, edited, second, scene_cache_dir=cache)
+    assert second.texts == ["Lain lagi."]  # only the changed scene was spoken
+    assert cached.provenance["scenes_from_cache"] == 1
+    everything = _spoken(tmp_path, edited, Voice())  # no cache: every scene spoken
+    assert cached.path.read_bytes() == everything.path.read_bytes()
+    third = Voice()  # the unchanged first script comes back entirely from the cache
+    again = _spoken(tmp_path, SCRIPT, third, scene_cache_dir=cache)
+    assert third.texts == [] and again.provenance["scenes_from_cache"] == 2
+
+
+def test_another_voice_language_or_text_is_a_miss(tmp_path: Path) -> None:
+    cache = tmp_path / "cache"
+    _spoken(tmp_path, SCRIPT, Voice(), scene_cache_dir=cache)
+    other_voice = Voice()
+    _spoken(tmp_path, SCRIPT, other_voice, params={**LIBRA, "voice": "omar"}, scene_cache_dir=cache)
+    assert len(other_voice.texts) == 2
+    other_language = Voice()
+    _spoken(tmp_path, {**SCRIPT, "language": "en"}, other_language, scene_cache_dir=cache)
+    assert len(other_language.texts) == 2
+    other_pronunciation = Voice()
+    _spoken(
+        tmp_path,
+        {**SCRIPT, "pronunciation": {"REM": "rim"}},
+        other_pronunciation,
+        scene_cache_dir=cache,
+    )
+    assert other_pronunciation.texts == ["Tentang rim."]  # scene 1 is unchanged, scene 2 is not
+
+
+def test_only_a_measured_engine_uses_the_cache(tmp_path: Path) -> None:
+    cache = tmp_path / "cache"
+    for _ in range(2):
+        voice = Voice()
+        _spoken(tmp_path, SCRIPT, voice, params=PARAMS, scene_cache_dir=cache)
+        assert len(voice.texts) == 2  # F5 speaks every time: its repeatability was not measured
+    assert not cache.exists()
+
+
+def test_a_damaged_cache_entry_is_spoken_again_and_never_fails_the_task(tmp_path: Path) -> None:
+    cache = tmp_path / "cache"
+    _spoken(tmp_path, SCRIPT, Voice(), scene_cache_dir=cache)
+    for wav in cache.rglob("*.wav"):
+        wav.write_bytes(b"damaged")
+    voice = Voice()
+    _spoken(tmp_path, SCRIPT, voice, scene_cache_dir=cache)
+    assert len(voice.texts) == 2
+    cache_file = tmp_path / "plain-file"
+    cache_file.write_text("not a folder")  # an unwritable cache folder must not fail the task
+    _spoken(tmp_path, SCRIPT, Voice(), scene_cache_dir=cache_file / "inside")
+
+
+def test_the_cache_revision_is_the_one_in_the_image() -> None:
+    dockerfile = (
+        Path(__file__).parents[2] / "infrastructure/docker/worker-render.Dockerfile"
+    ).read_text()
+    from ve_worker_render import libra_voice
+
+    assert f"resolve/{libra_voice.REVISION}" in dockerfile

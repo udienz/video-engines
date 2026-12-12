@@ -48,6 +48,12 @@ The reuse key is `sha256` of the task type, the script bytes, and the workflow t
 
 A reused artifact must be `PROMOTED` in the same storage provider. If it is not there, nothing is reused and the task runs.
 
+### A script with some scenes changed (spoken-scene cache)
+
+When the whole script changed, `narrate` runs, but it need not speak every scene. With `VE_RENDER_SCENE_CACHE_DIR` set to a folder on a persistent volume, the worker keeps each spoken scene under a key made of the engine parameters, the language, the voice revision, and the spoken text (after pronunciation). A scene whose key is known is copied, not spoken, so editing one scene speaks one scene. The archive has the same bytes either way (a test compares them), and its provenance says how many scenes came from the cache (`scenes_from_cache`).
+
+Decision ST4 (2026-12-12): we chose this over a per-scene `reuse_key` and a `narration.script` version 2, because the measurement (report `docs/studio-st4-report-2026-12-12.md` in the `claude-project` workspace) showed per-scene audio identical to audio from the whole script, so no contract needs to change. Only Libra uses it (`scene_cache.CACHEABLE`): it speaks each sentence with a fixed seed, and that is what was measured. F5 and Piper speak every scene until their repeatability is measured. A cache entry that fails its checksum or cannot be written is a miss, never a failed task. The folder has no size limit yet; delete it to start empty.
+
 ## Voice rules
 
 - **F5 is the voice** and the default everywhere. The workflow names it (`engine: f5`, `model: F5-TTS-INDO-FINETUNE-V2`).

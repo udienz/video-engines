@@ -50,6 +50,7 @@ _KINDS = (
     (re.compile(r"^assets/ASSET-MANIFEST\.md$"), "asset_manifest"),
     (re.compile(r"^metadata/localization\.json$"), "localization"),
     (re.compile(r"^lexicon\.json$"), "lexicon"),
+    (re.compile(r"^music\.json$"), "music"),
     (re.compile(r"^metadata/review-notes\.md$"), "review_notes"),
     (re.compile(r"^artifacts\.lock\.json$"), "artifacts_lock"),
     (re.compile(r"^assets/src/.+$"), "asset_source"),

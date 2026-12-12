@@ -135,6 +135,27 @@ A clip is untrusted, so FFmpeg and ffprobe read it as an MP4 file only (`-f mov`
 
 Documents that change at implementation: this note, the [render worker README](../../workers/render/README.md) (reason codes, limits, measurements), and the producer's workflow document.
 
+## Version 4: background music
+
+- Status: **Consumer, mixer, and producer implemented and tested with real FFmpeg; not rendered on the target host, not heard by the owner.** Decision ST14 (2026-12-12): we chose one track per Video, no sound effects, and no library of music on the platform.
+
+Version 4 is version 3 plus an optional top-level `music` object, accepted next to 1, 2, and 3. A version 3 bundle that carries a `music` field ignores it (a field the renderer does not read), so only `schema_version` 4 asks for music.
+
+| `music` field | Rule |
+|---|---|
+| `file` | Path of a file in the zip ending in `.mp3`, `.wav`, `.ogg`, or `.m4a`, at most 20 MiB, 1 to 600 seconds of audio |
+| `license` | Required. `id` (text, for example `CC0-1.0`) is required; `holder`, `attribution`, and `source_url` (https only) are optional. The platform must be able to say why it may use the track |
+| `gain_db` | Optional, -40 to -6, default -20. The level of the track before ducking |
+| `duck` | Optional, default `true`. Lower the track while the voice speaks (sidechain compression) |
+
+How it is mixed: after the renderer (Remotion or HyperFrames) has written the MP4, the worker runs FFmpeg once: the picture is copied (`-c:v copy`), the track is looped to the length of the video, faded in over 1.5 s and out over 2 s, and mixed under the narration, which keeps its level (`amix normalize=0`). The audio is AAC 128 kbit/s, as before. Because the mix works on the finished MP4, it does not depend on the renderer. The provenance of the video records the license, `gain_db`, and `duck`, never the file.
+
+The track is untrusted: FFmpeg reads it as the one format its suffix names, from a local file only (`-f`, `-format_whitelist`, `-protocol_whitelist file`). A track that is missing, is not audio, is too long or large, or has no license makes the bundle fail as `render.bundle_invalid`; a mix that does not finish fails as `render.music_failed` (both fatal).
+
+The producer (`scripts/build_bundle.py` in `udienz/video-editorial`) writes version 4 only when the Video has `music.json` (the file name, its SHA-256, the license, and the levels) and the audio file is in `--media-dir`; the audio is not kept in Git, the same rule as clips. A Video with `music.json` that cannot be delivered stops the bundle instead of dropping the music silently. A Video without it builds as before. The fixture `tests/contract/fixtures/render-bundle/v4-music.json` is the same file, byte for byte, in both repositories.
+
+Not done: sound effects per scene, music that changes with the scene, loudness normalization of the final mix, and listening to a real render on the host. The track and its license come from the owner; we do not ship music.
+
 ## Choosing the renderer
 
 - Status: **Implemented in the worker, off by default.** The field, the refusal of an unknown value, `render.renderer_unavailable`, the HyperFrames adapter, and the image build argument exist and are tested with a stand-in browser; one real HyperFrames render of a bundle ran on a development host (see [Implementation status](#implementation-status-1)). Nothing is measured on the target host, so no limit is set and the default renderer stays Remotion. Issue [#175](https://github.com/udienz/video-engines/issues/175)

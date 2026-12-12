@@ -40,6 +40,10 @@ GROUP BY 1, 2, 3;
 
 Change what shapes the audio, in a new version of the workflow: the `nfe` or `model` parameter of the `narrate` task, then publish it (`make publish-workflow`). New instances then have a different reuse key. To re-speak one package without a workflow change, change the narration script (a new revision); there is no switch that ignores the key, on purpose.
 
+## Editing one scene (spoken-scene cache)
+
+Set `VE_RENDER_SCENE_CACHE_DIR` on the TTS worker to a folder on a persistent volume (Libra only). A script with some scenes changed then speaks only those scenes; the provenance of the narration says how many scenes came from the cache (`scenes_from_cache`). The folder has no size limit yet, and nothing breaks if it is deleted: the next narration speaks every scene and fills it again. Unset (the default), every scene is spoken. See [narration lifecycle](../architecture/narration-lifecycle.md).
+
 ## Using Piper
 
 Only as an explicit, deliberate last resort: set `VE_RENDER_VOICE_ENGINE=piper` on the TTS worker and publish a workflow whose `narrate` parameters name `engine: piper` and the Piper model (`id_ID-news_tts-medium`). Both are needed. Record why in the PR that changes the workflow. Piper is GPL-3.0-or-later and its voice's dataset licence is only "See URL"; check the licence before relying on it beyond our own videos.

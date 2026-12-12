@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useId, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { api, unwrap, type Schemas } from "../../api/client";
+import { api, csrf, unwrap, ApiError, type Schemas } from "../../api/client";
 import { useResource } from "../hooks";
 import { Code, Failure, Loaded } from "../parts";
 import { useAct } from "../useAct";
@@ -87,6 +88,106 @@ function Preview({ video }: { video: Detail }) {
   );
 }
 
+/** Sends the audio as the body; the license and the levels go in the query. */
+async function sendTrack(videoId: string, file: File, query: URLSearchParams) {
+  const response = await fetch(`/api/v1/owner/studio/videos/${encodeURIComponent(videoId)}/music?${query}`, {
+    method: "PUT",
+    body: file,
+    credentials: "same-origin",
+    headers: { "X-CSRF-Token": csrf(), "Content-Type": "application/octet-stream" },
+  });
+  if (response.ok) return;
+  const body = (await response.json().catch(() => ({}))) as { error?: { code?: string; message?: string } };
+  throw new ApiError(response.status, body.error?.code ?? "http.error", body.error?.message ?? `The API answered ${response.status}`);
+}
+
+type Track = { file: string; license: { id: string; holder?: string; source_url?: string }; gain_db: number; duck: boolean };
+
+/** One background track per Video, with the license it may be used under. */
+function Music({ video, reload }: { video: Detail; reload: () => void }) {
+  const current = useResource(
+    useCallback(
+      () => unwrap(api.GET("/v1/owner/studio/videos/{video_id}/music", { params: { path: { video_id: video.video_id } } })),
+      [video.video_id],
+    ),
+  );
+  const act = useAct(() => {
+    current.reload();
+    reload();
+  });
+  const [file, setFile] = useState<File>();
+  const [licenseId, setLicenseId] = useState("");
+  const [holder, setHolder] = useState("");
+  const [sourceUrl, setSourceUrl] = useState("");
+  const [gain, setGain] = useState(-20);
+  const [duck, setDuck] = useState(true);
+  const id = useId();
+  const ready = Boolean(file) && licenseId.trim() !== "";
+  return (
+    <>
+      <h3>Musik latar</h3>
+      <p>
+        Satu trek per Video, dicampur di bawah suara saat render. Platform tidak menyediakan musik: unggah trek yang boleh Anda pakai
+        dan tulis lisensinya. Berkas paling besar 20 MiB (<Code>.mp3</Code>, <Code>.wav</Code>, <Code>.ogg</Code>, <Code>.m4a</Code>).
+      </p>
+      {act.error && <Failure error={act.error} />}
+      <Loaded resource={current} what="musik">
+        {(data) => {
+          const track = data.music as Track | null;
+          return track ? (
+            <dl className="facts">
+              <dt>Berkas</dt>
+              <dd translate="no">{track.file}</dd>
+              <dt>Lisensi</dt>
+              <dd translate="no">{track.license.id}</dd>
+              <dt>Level</dt>
+              <dd>
+                {track.gain_db} dB, {track.duck ? "turun saat suara bicara" : "tetap"}
+              </dd>
+            </dl>
+          ) : (
+            <p className="muted">Belum ada musik untuk Video ini.</p>
+          );
+        }}
+      </Loaded>
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (!file) return;
+          const query = new URLSearchParams({ name: file.name, license_id: licenseId.trim(), gain_db: String(gain), duck: String(duck) });
+          if (holder.trim()) query.set("holder", holder.trim());
+          if (sourceUrl.trim()) query.set("source_url", sourceUrl.trim());
+          void act.run(() => sendTrack(video.video_id, file, query));
+        }}
+      >
+        <label htmlFor={`${id}-file`}>Berkas musik</label>
+        <Input id={`${id}-file`} type="file" accept=".mp3,.wav,.ogg,.m4a,audio/*" onChange={(e) => setFile(e.target.files?.[0])} />
+        <label htmlFor={`${id}-license`}>Lisensi (wajib), misalnya CC0-1.0</label>
+        <Input id={`${id}-license`} value={licenseId} maxLength={300} onChange={(e) => setLicenseId(e.target.value)} />
+        <label htmlFor={`${id}-holder`}>Pemegang hak (boleh kosong)</label>
+        <Input id={`${id}-holder`} value={holder} maxLength={300} onChange={(e) => setHolder(e.target.value)} />
+        <label htmlFor={`${id}-url`}>Alamat sumber, https (boleh kosong)</label>
+        <Input id={`${id}-url`} type="url" value={sourceUrl} maxLength={300} onChange={(e) => setSourceUrl(e.target.value)} />
+        <label htmlFor={`${id}-gain`}>Level musik: {gain} dB (-40 sampai -6)</label>
+        <Input id={`${id}-gain`} type="range" min={-40} max={-6} step={1} value={gain} onChange={(e) => setGain(Number(e.target.value))} />
+        <label>
+          <input type="checkbox" checked={duck} onChange={(e) => setDuck(e.target.checked)} /> Turunkan musik saat suara bicara
+        </label>
+        <div className="actions">
+          <Button type="submit" disabled={act.busy || !ready}>
+            Simpan musik
+          </Button>
+          {Boolean(current.data?.music) && (
+            <Button type="button" variant="outline" disabled={act.busy} onClick={() => void act.run(() => unwrap(api.DELETE("/v1/owner/studio/videos/{video_id}/music", { params: { path: { video_id: video.video_id } } })))}>
+              Hapus musik
+            </Button>
+          )}
+        </div>
+      </form>
+    </>
+  );
+}
+
 /** The voice profile of the preset, and the pronunciation lexicon of the Family. */
 export function Audio({ video, reloadVideo }: { video: Detail; reloadVideo: () => void }) {
   const lexicon = useResource(
@@ -107,6 +208,7 @@ export function Audio({ video, reloadVideo }: { video: Detail; reloadVideo: () =
       <h3>Profil suara</h3>
       <VoiceProfile voice={video.voice} />
       <Preview video={video} />
+      <Music video={video} reload={reloadVideo} />
       <h3>Kamus pengucapan</h3>
       <p>
         Mengubah cara suara membaca sebuah kata. Naskah, teks layar, dan judul tetap memakai ejaan aslinya. Mengubah kamus membuat

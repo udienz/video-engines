@@ -37,7 +37,7 @@ from ve_contracts.narration import (
 )
 from ve_worker import OutputObject, TaskContext, TaskFailureError, WorkerSettings
 from ve_worker.profile import Profiler
-from ve_worker_render import audio_archive, f5_voice, libra_voice, piper_voice
+from ve_worker_render import audio_archive, f5_voice, libra_voice, piper_voice, scene_cache
 from ve_worker_render.audio_archive import Speak
 
 log = logging.getLogger("ve_worker_render")
@@ -64,6 +64,9 @@ class TtsSettings(BaseSettings):
     f5_dir: Path = Path("/opt/f5/tts")
     f5_vocoder_dir: Path = Path("/opt/f5/vocos")
     libra_dir: Path = Path("/opt/libra")
+    # A folder on a persistent volume where spoken scenes are kept, so that a script with one scene
+    # changed speaks one scene. Unset: every scene is spoken (see scene_cache).
+    scene_cache_dir: Path | None = None
     # Share of the cores F5 may use; the rest stays for the host.
     cpu_fraction: float = Field(default=0.9, gt=0, le=1)
 
@@ -274,10 +277,25 @@ class TtsAdapter:
         table = script.get("pronunciation", {})
         work = Path(tempfile.mkdtemp(dir=ctx.scratch))
         scenes: list[dict[str, Any]] = []
+        cache = self._tts.scene_cache_dir if params.engine in scene_cache.CACHEABLE else None
+        revision = libra_voice.REVISION
+        cached = 0
         for index, scene in enumerate(script["scenes"]):
             ctx.check()
             wav = work / f"scene{index}.wav"
-            spoken = speak(pronounce(scene["narration"], table), wav)
+            text = pronounce(scene["narration"], table)
+            entry = (
+                scene_cache.key(params.model_dump(exclude_none=True), language, revision, text)
+                if cache
+                else None
+            )
+            spoken = scene_cache.fetch(cache, entry, wav) if cache and entry else None
+            if spoken is None:
+                spoken = speak(text, wav)
+                if cache and entry and spoken is not None:
+                    scene_cache.store(cache, entry, wav, [float(x) for x in spoken])
+            else:
+                cached += 1
             scenes.append(
                 {
                     "id": scene["id"],
@@ -303,6 +321,7 @@ class TtsAdapter:
                     "parameters": params.model_dump(exclude_none=True),
                     "inputs": [i["artifact_id"] for i in ctx.inputs],
                     "scenes": len(scenes),
+                    "scenes_from_cache": cached,
                     "duration_seconds": round(
                         sum(audio_archive.wav_seconds(s["wav"]) for s in scenes), 3
                     ),
