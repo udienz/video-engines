@@ -38,9 +38,8 @@ function Form({ presets }: { presets: Preset[] }) {
   const key = useRef(newKey());
   const [label, help, placeholder] = INPUT_TYPES[inputType];
 
-  const preset = presets.find((item) => item.preset_key === presetKey);
-  const presetMode = typeof preset?.defaults.gate_policy === "string" ? preset.defaults.gate_policy : "assisted";
-  const chosenMode = mode ?? presetMode;
+  // A Video asked for here runs by itself up to "siap terbit"; Dibantu and Manual stay available.
+  const chosenMode = mode ?? "automatic";
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -140,7 +139,7 @@ function Form({ presets }: { presets: Preset[] }) {
               </option>
             ))}
           </NativeSelect>
-          <span className="muted">Menentukan brand, format, dan mode bawaan.</span>
+          <span className="muted">Menentukan brand dan format.</span>
         </div>
         <div className="field">
           <label htmlFor={ids[3]}>Bahasa</label>

@@ -1,7 +1,10 @@
 /** Words for Studio's own states. Editorial statuses reuse `editorialLabel` from labels.ts. */
 
 export const MODES: Record<string, [string, string]> = {
-  automatic: ["Otomatis", "Naskah dan pengiriman berjalan tanpa persetujuan Anda."],
+  automatic: [
+    "Otomatis",
+    "Naskah dan paket disetujui otomatis. Video berhenti di siap terbit: Anda tinggal menerbitkannya di tab Terbit.",
+  ],
   assisted: ["Dibantu", "Anda menyetujui naskah; pengiriman berjalan sendiri bila lolos gerbang."],
   manual: ["Manual", "Anda menyetujui naskah dan pengiriman."],
 };

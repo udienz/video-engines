@@ -98,4 +98,35 @@ describe("nextStep", () => {
     // A Git Video's script is never approved in Studio, even with a gate row.
     expect(git({ pendingGate: "script_review" }).actions).toEqual([]);
   });
+
+  it("a Studio Video that passed QC says whether it waits for the owner or goes out by itself", () => {
+    const passed = { status: "awaiting_approval", stages: { render: "done", qc: "passed" } };
+    const ready = nextStep(studio({ editorialStatus: "approved_for_handoff", engine: passed, stopAt: "ready" }));
+    expect(ready).toMatchObject({ waiting: "owner", actions: ["open_publish"] });
+    expect(ready.now).toMatch(/^Siap terbit: /);
+    const off = nextStep(
+      studio({ editorialStatus: "approved_for_handoff", engine: passed, stopAt: "publish", autoPrivate: false }),
+    );
+    expect(off.waiting).toBe("owner");
+    expect(off.now).toMatch(/belum menyala/);
+    const on = nextStep(
+      studio({ editorialStatus: "approved_for_handoff", engine: passed, stopAt: "publish", autoPrivate: true }),
+    );
+    expect(on).toMatchObject({ waiting: "system", actions: ["open_publish"] });
+    expect(on.now).toMatch(/privat secara otomatis/);
+  });
+
+  it("a script that passed by itself can be sent back until the Video is published", () => {
+    const after = (over: Partial<VideoState>) => nextStep(studio({ scriptAuto: true, ...over })).actions;
+    expect(after({ editorialStatus: "approved", tasks: [{ kind: "package", status: "queued" }] })).toContain(
+      "request_changes",
+    );
+    expect(after({ editorialStatus: "approved_for_handoff", engine: sent(null).engine })).toContain("request_changes");
+    expect(
+      after({ editorialStatus: "approved_for_handoff", engine: { status: "done", stages: stages("published") } }),
+    ).not.toContain("request_changes");
+    expect(nextStep(studio({ editorialStatus: "approved", scriptAuto: false })).actions).not.toContain(
+      "request_changes",
+    );
+  });
 });

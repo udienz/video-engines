@@ -135,6 +135,7 @@ beforeEach(() => {
     "GET /api/v1/owner/credentials": [],
     "GET /api/v1/owner/managed-settings": [],
     "GET /api/v1/owner/workflows": [],
+    "GET /api/v1/owner/studio/schedules": { items: [] },
   };
   detail([]);
   vi.stubGlobal("fetch", async (request: Request) => {
