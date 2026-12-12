@@ -92,6 +92,9 @@ Owner routes under `/v1/owner/studio` (session and CSRF like every owner write; 
 | `POST /videos/{id}/abandon` | Close an open Video, cancel what is queued, and cancel its engine productions still running |
 | `POST /videos/{id}/promote` | Turn a shadow Video in review into a real one (removes `gate_policy.shadow`, audit event `studio.video.promoted`); 409 `studio.not_shadow` or `studio.not_promotable` otherwise. The script gate stays pending |
 | `GET /videos/{id}/production-info` | The TTS voice and renderer of the latest production (Produksi tab) |
+| `PUT /videos/{id}/tts-override` | Choose the voice (engine `f5`, `libra`, or `piper`; the engine's one model; a Libra voice or F5 steps) for this Video, stored in `studio_video.tts_override`; `engine: null` clears it. Refused with `studio.tts_invalid_<field>` when no worker could take it. Its package uses it instead of the global `studio.tts.*` profile |
+| `POST /videos/{id}/tasks` with `kind: render` | Render again: builds and sends the package again from `approved_for_handoff` too (the pre-handoff gate is asked again), so the voice and render tasks run with the Video's voice. The global default stays Libra |
+| `POST /videos/{id}/scenes/{scene}/regenerate` with `generator: ai` | A `scene_visual` task whose input says `generator: ai`: make the picture with the image router (AI first) |
 
 A gate decision only applies to a gate that is still `pending` (409 `studio.gate_not_pending` otherwise), so a second click or a second tab cannot decide twice. A finished `revise` task checks the narration again and returns the Video to `in_review` with the same gate pending.
 

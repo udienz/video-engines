@@ -1262,9 +1262,30 @@ export interface paths {
         put?: never;
         /**
          * Trigger Task
-         * @description Build the package again (after a hold, or after a rejected send).
+         * @description Build the package again (after a hold, or after a rejected send); ``render`` also after a
+         *     send, which re-runs the voice and render tasks with the Video's voice choice.
          */
         post: operations["trigger_task_v1_owner_studio_videos__video_id__tasks_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/studio/videos/{video_id}/tts-override": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Tts Override
+         * @description Choose the voice engine, model and voice of this Video; used by its next package.
+         */
+        put: operations["set_tts_override_v1_owner_studio_videos__video_id__tts_override_put"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2834,6 +2855,7 @@ export interface components {
             image_models: string[];
             renderer: components["schemas"]["RendererUsed"] | null;
             tts: components["schemas"]["VoiceUsed"] | null;
+            tts_override?: components["schemas"]["VoiceUsed"] | null;
             /**
              * Voice Setting
              * @default none
@@ -2987,6 +3009,8 @@ export interface components {
         RegenerateBody: {
             /** Asset Id */
             asset_id?: string | null;
+            /** Generator */
+            generator?: "ai" | null;
             /** Notes */
             notes?: string | null;
         };
@@ -3516,9 +3540,9 @@ export interface components {
         TaskTrigger: {
             /**
              * Kind
-             * @constant
+             * @enum {string}
              */
-            kind: "package";
+            kind: "package" | "render";
         };
         /**
          * TimelineEvent
@@ -3558,6 +3582,20 @@ export interface components {
             source: "video_editorial" | "git_repository" | "studio" | "engine";
             /** Url */
             url: string | null;
+        };
+        /**
+         * TtsOverride
+         * @description The voice for one Video; send ``null`` for ``engine`` to go back to the global setting.
+         */
+        TtsOverride: {
+            /** Engine */
+            engine: ("f5" | "libra" | "piper") | null;
+            /** Model */
+            model?: string | null;
+            /** Nfe */
+            nfe?: number | null;
+            /** Voice */
+            voice?: string | null;
         };
         /**
          * UploadResolution
@@ -6529,6 +6567,45 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["TaskTrigger"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Result"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_tts_override_v1_owner_studio_videos__video_id__tts_override_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                video_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TtsOverride"];
             };
         };
         responses: {

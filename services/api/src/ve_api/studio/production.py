@@ -153,6 +153,31 @@ def voice_state(stored: dict[str, Any]) -> Literal["none", "set", "incomplete", 
     return "incomplete"
 
 
+def override_profile(raw: dict[str, Any]) -> dict[str, Any]:
+    """A per-Video voice choice as ``media.tts`` parameters; ``ValueError`` when no worker takes it.
+
+    The model of an engine is one value (``VOICE_MODELS``), so an unset model is that value and
+    any other is refused, as is a Libra voice that is not offered or F5 steps out of range.
+    """
+    engine = raw.get("engine")
+    if engine not in VOICE_MODELS:
+        raise ValueError("engine")
+    model = raw.get("model") or VOICE_MODELS[engine]
+    if model != VOICE_MODELS[engine]:
+        raise ValueError("model")
+    candidate: dict[str, Any] = {"engine": engine, "model": model}
+    if engine == "libra":
+        candidate["voice"] = raw.get("voice")
+    elif engine == "f5":
+        candidate["nfe"] = raw.get("nfe") or F5_NFE_DEFAULT
+    else:
+        candidate["nfe"] = PIPER_NFE
+    try:
+        return StudioVoiceProfile.model_validate(candidate).model_dump(exclude_none=True)
+    except ValidationError:
+        raise ValueError("voice") from None
+
+
 def derived_key(base_key: str, profile: dict[str, Any]) -> str:
     canonical = json.dumps({"base": base_key, "voice": profile}, sort_keys=True)
     return DERIVED_PREFIX + hashlib.sha256(canonical.encode()).hexdigest()[:12]
@@ -175,8 +200,16 @@ def derived_definition(
     return derived
 
 
-def render_workflow(engine: Engine, base_key: str | None, owner: str | None) -> str | None:
+def render_workflow(
+    engine: Engine,
+    base_key: str | None,
+    owner: str | None,
+    override: dict[str, Any] | None = None,
+) -> str | None:
     """The workflow a Studio package starts: the base one, or its copy with the owner's voice.
+
+    ``override`` is the Video's own voice choice (``studio_video.tts_override``); it wins over the
+    global ``studio.tts.*`` profile.
 
     Without a complete profile, an owner subject, or a base with a voice task, the base key is
     returned unchanged. A copy that cannot be published is logged and the base is used, so a
@@ -185,7 +218,7 @@ def render_workflow(engine: Engine, base_key: str | None, owner: str | None) -> 
     if base_key is None or owner is None:
         return base_key
     with engine.connect() as conn:
-        profile = voice_profile(app_settings.stored(conn))
+        profile = override or voice_profile(app_settings.stored(conn))
         if profile is None:
             return base_key
         payload = conn.execute(
