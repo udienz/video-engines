@@ -908,7 +908,8 @@ def list_reviews(
             conn,
             f"SELECT {_ARTIFACT_COLUMNS}, i.id AS workflow_instance_id, "  # noqa: S608
             "w.key AS workflow_key, r.package_id, r.package_revision, "
-            "r.package ->> 'brand_id' AS brand_id, r.package AS package, r.assets AS assets, "
+            "r.package ->> 'brand_id' AS brand_id, "
+            "r.package || coalesce(um.metadata, '{}'::jsonb) AS package, r.assets AS assets, "
             "r.submitter_credential_id AS submitter_id, "
             "coalesce(r.package ->> 'title', w.display_name) AS title, "
             # What the producing adapter recorded about the file; absent for other adapters.
@@ -924,6 +925,8 @@ def list_reviews(
             "JOIN workflow_instance i ON i.id = t.workflow_instance_id "
             "JOIN workflow_definition w ON w.id = i.workflow_id "
             "LEFT JOIN intake_record r ON r.workflow_instance_id = i.id "
+            "LEFT JOIN LATERAL (SELECT u.metadata FROM intake_metadata_update u "
+            "WHERE u.intake_record_id = r.id ORDER BY u.id DESC LIMIT 1) um ON true "
             "WHERE w.owner_subject = :owner AND i.state = 'SUCCEEDED' AND x.state = 'PROMOTED' "
             "AND EXISTS (SELECT 1 FROM qc_result q JOIN task_instance qt ON qt.id = q.task_id "
             " WHERE q.subject_artifact_id = x.id AND qt.workflow_instance_id = i.id) "

@@ -36,7 +36,9 @@ from ve_orchestrator.instance_inputs import InstanceAsset
 from ve_orchestrator.instances import create_instance
 from ve_persistence import audit
 from ve_persistence.schema import (
+    INTAKE_METADATA_FIELDS,
     artifact,
+    intake_metadata_update,
     intake_record,
     video,
     video_alias,
@@ -299,9 +301,33 @@ def _existing(conn: Connection, package_id: str, revision: str) -> Any:
     ).one_or_none()
 
 
-def _repeat(conn: Connection, actor: audit.Actor, found: Any, content_sha256: str) -> Outcome:
-    """The same revision again: the first answer if nothing changed, otherwise a conflict."""
-    if found.content_sha256 != content_sha256:
+def _metadata_of(package: dict[str, Any]) -> dict[str, Any]:
+    return {k: package[k] for k in INTAKE_METADATA_FIELDS if k in package}
+
+
+def _core_of(package: dict[str, Any]) -> dict[str, Any]:
+    return {k: v for k, v in package.items() if k not in INTAKE_METADATA_FIELDS}
+
+
+def _repeat(
+    conn: Connection,
+    actor: audit.Actor,
+    found: Any,
+    content_sha256: str,
+    request: IntakeRequest,
+) -> Outcome:
+    """The same revision again.
+
+    Nothing changed: the first answer. Only the publication metadata changed (description, tags,
+    license, flags): the new values replace the old ones until the revision is handed off to a
+    destination, without a new production (#244). Anything else changed: a conflict, because a
+    change to what is produced needs a new revision.
+    """
+    sent = request.model_dump(mode="json", exclude_unset=True)
+    if found.content_sha256 != content_sha256 and (
+        _core_of(sent["package"]) != _core_of(found.package)
+        or sent["decision_record"] != found.decision_record
+    ):
         return _rejection(
             conn,
             actor,
@@ -316,6 +342,78 @@ def _repeat(conn: Connection, actor: audit.Actor, found: Any, content_sha256: st
             package_id=found.package_id,
             package_revision=found.package_revision,
         )
+    wanted = _metadata_of(sent["package"])
+    if not wanted:
+        return _replayed(conn, actor, found)
+    _lock(conn, f"intake:package:{found.package_id}")
+    latest = conn.execute(
+        select(intake_metadata_update.c.metadata)
+        .where(intake_metadata_update.c.intake_record_id == found.id)
+        .order_by(intake_metadata_update.c.id.desc())
+        .limit(1)
+    ).scalar_one_or_none()
+    current = {**_metadata_of(found.package), **(latest or {})}
+    changed = sorted(k for k, v in wanted.items() if current.get(k) != v)
+    if not changed:
+        return _replayed(conn, actor, found)
+    if _handed_off(conn, found.workflow_instance_id):
+        return _rejection(
+            conn,
+            actor,
+            [
+                _issue(
+                    "intake.metadata_final",
+                    "package",
+                    "The revision was already handed off to a destination; "
+                    "a change to its metadata needs a new revision or an edit on the platform",
+                )
+            ],
+            http_status=409,
+            package_id=found.package_id,
+            package_revision=found.package_revision,
+        )
+    conn.execute(
+        insert(intake_metadata_update).values(
+            intake_record_id=found.id,
+            metadata=wanted,
+            content_sha256=content_sha256,
+            submitted_by=f"{actor.type}:{actor.id}",
+        )
+    )
+    audit.record(
+        conn,
+        actor=actor,
+        action="intake.metadata_updated",
+        entity_type="intake_record",
+        entity_id=found.id,
+        after={"fields": changed},
+    )
+    result = _accepted(found, replayed=False)
+    result.warnings.append(
+        _issue(
+            "intake.metadata_updated",
+            "package",
+            "Publication metadata updated without a new production: " + ", ".join(changed),
+        )
+    )
+    return Outcome(200, result)
+
+
+def _handed_off(conn: Connection, instance_id: UUID) -> bool:
+    """True once the revision has a handoff to any destination: that handoff is final."""
+    return (
+        conn.execute(
+            text(
+                "SELECT 1 FROM publication p JOIN approval a ON a.id = p.approval_id "
+                "WHERE a.workflow_instance_id = :i LIMIT 1"
+            ),
+            {"i": instance_id},
+        ).first()
+        is not None
+    )
+
+
+def _replayed(conn: Connection, actor: audit.Actor, found: Any) -> Outcome:
     audit.record(
         conn,
         actor=actor,
@@ -468,7 +566,7 @@ def _submit(
     with intake.engine.begin() as conn:
         found = _existing(conn, package.id, package.package_revision)
         if found is not None:
-            return _repeat(conn, actor, found, content_sha256)
+            return _repeat(conn, actor, found, content_sha256, request)
         if issues := check_binding(request):
             return _rejection(conn, actor, issues, **named)
 
@@ -508,7 +606,7 @@ def _accept(
         _lock(conn, f"intake:package:{package.id}")
         found = _existing(conn, package.id, package.package_revision)
         if found is not None:  # a concurrent submission of this revision won
-            return _repeat(conn, actor, found, content_sha256)
+            return _repeat(conn, actor, found, content_sha256, request)
         if errors:
             return _rejection(conn, actor, errors, warnings=warnings, **named)
         _lock(conn, f"intake:decision:{decision.decision_id}")

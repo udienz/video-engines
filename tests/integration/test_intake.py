@@ -290,6 +290,79 @@ def test_other_content_under_an_accepted_revision_is_a_conflict(api: Api) -> Non
     assert api.count("workflow_instance") == 1
 
 
+def _with_metadata(document: dict[str, Any], **fields: Any) -> dict[str, Any]:
+    changed = copy.deepcopy(document)
+    changed["package"].update(fields)
+    return changed
+
+
+def _effective(api: Api) -> dict[str, Any]:
+    row = api.rows(
+        "SELECT r.package || coalesce(um.metadata, '{}'::jsonb) AS package FROM intake_record r "
+        "LEFT JOIN LATERAL (SELECT u.metadata FROM intake_metadata_update u "
+        "WHERE u.intake_record_id = r.id ORDER BY u.id DESC LIMIT 1) um ON true"
+    )[0]
+    return dict(row[0])
+
+
+def test_a_change_of_publication_metadata_alone_updates_it_without_a_new_production(
+    api: Api,
+) -> None:
+    document = _with_metadata(api.package(), description="First", tags=["a"])
+    first = api.submit(document).json()
+    before = api.count("workflow_instance"), api.count("task_instance")
+
+    changed = _with_metadata(document, description="Second", tags=["a", "b"], license="standard")
+    r = api.submit(changed)
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["replayed"] is False and body["intake_id"] == first["intake_id"]
+    assert [w["code"] for w in body["warnings"]] == ["intake.metadata_updated"]
+    assert (api.count("workflow_instance"), api.count("task_instance")) == before
+    assert _effective(api)["description"] == "Second"
+    assert _effective(api)["tags"] == ["a", "b"] and _effective(api)["license"] == "standard"
+    assert api.rows("SELECT action FROM audit_event WHERE action = 'intake.metadata_updated'") == [
+        ("intake.metadata_updated",)
+    ]
+
+    again = api.submit(changed)  # the same change again is a replay, not a second row
+    assert again.status_code == 200 and again.json()["replayed"] is True
+    assert api.count("intake_metadata_update") == 1
+
+    back = api.submit(document)  # going back to the first values is a change too
+    assert back.status_code == 200 and back.json()["replayed"] is False
+    assert _effective(api)["description"] == "First" and api.count("intake_metadata_update") == 2
+    # the record itself is never rewritten
+    assert api.rows("SELECT package ->> 'description' FROM intake_record")[0][0] == "First"
+
+
+def test_metadata_changes_are_append_only_and_leave_what_is_produced_alone(api: Api) -> None:
+    document = _with_metadata(api.package(), description="First")
+    api.submit(document)
+    api.submit(_with_metadata(document, description="Second"))
+    with pytest.raises(DBAPIError, match="intake_immutable"), api.engine.begin() as conn:
+        conn.execute(text("UPDATE intake_metadata_update SET submitted_by = 'x'"))
+    other = _with_metadata(document, description="Third", title="Changed")  # also a title change
+    r = api.submit(other)
+    assert r.status_code == 409 and codes(r) == ["intake.revision_conflict"]
+    assert api.count("intake_metadata_update") == 1
+
+
+def test_metadata_cannot_change_once_the_revision_was_handed_off(
+    api: Api, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from ve_api import intake
+
+    document = _with_metadata(api.package(), description="First")
+    api.submit(document)
+    monkeypatch.setattr(intake, "_handed_off", lambda *_: True)
+    r = api.submit(_with_metadata(document, description="Second"))
+    assert r.status_code == 409 and codes(r) == ["intake.metadata_final"]
+    assert api.count("intake_metadata_update") == 0
+    same = api.submit(document)  # a replay stays a replay, whatever the handoff state
+    assert same.status_code == 200 and same.json()["replayed"] is True
+
+
 def test_a_new_revision_starts_its_own_production_and_leaves_the_earlier_one(api: Api) -> None:
     document = api.package()
     first = api.submit(document).json()

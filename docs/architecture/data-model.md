@@ -76,6 +76,7 @@ See [Owner Access Runbook](../runbooks/owner-access.md) for provisioning and hos
 |---|---|---|
 | `submitter_credential` | Service tokens of intake submitters, as SHA-256, with revocation time | Unique token hash; name format checked |
 | `intake_record` | One accepted package revision: package and decision record as received, content hash, verified assets, warnings, submitter, correlation ID, the render fingerprint (null before migration `0012`), and the workflow instance it started | Unique `(package_id, package_revision)`, unique `decision_id`, unique instance; **UPDATE, DELETE, and TRUNCATE rejected by trigger** |
+| `intake_metadata_update` | A change of the publication metadata of an accepted package revision: the new values, the content hash, who sent it | Append-only; foreign key to `intake_record`; the newest row overlays the package's metadata (migration `0018`); **UPDATE and DELETE rejected by trigger** |
 
 Both were added in Milestone 6. Refused packages create no row; they are recorded as audit events. See [Editorial Intake](editorial-intake.md).
 

@@ -636,6 +636,30 @@ intake_record = Table(
     comment="Accepted packages only. Immutable: UPDATE, DELETE, and TRUNCATE are rejected",
 )
 
+# The publication metadata of an accepted revision can change until its handoff; the record itself
+# cannot (trigger), so each change is a row here. The latest row overlays the package's metadata.
+INTAKE_METADATA_FIELDS = (
+    "description",
+    "tags",
+    "license",
+    "embeddable",
+    "public_stats_viewable",
+    "contains_synthetic_media",
+)
+
+intake_metadata_update = Table(
+    "intake_metadata_update",
+    metadata,
+    Column("id", BigInteger, Identity(always=True), primary_key=True),
+    Column("intake_record_id", UUID(as_uuid=True), ForeignKey("intake_record.id"), nullable=False),
+    Column("metadata", JSONB, nullable=False, comment="The metadata fields of the resubmission"),
+    Column("content_sha256", Text, nullable=False),
+    Column("submitted_by", Text, nullable=False),
+    _created_at(),
+    Index(None, "intake_record_id", "id"),
+    comment="Append-only changes to the publication metadata of an accepted package revision",
+)
+
 # --- Videos ------------------------------------------------------------------------
 # The video behind a package (intake contract v2). A family is one episode; a video is one
 # language, format, and edition of it. Written by intake only, never changed afterwards.
