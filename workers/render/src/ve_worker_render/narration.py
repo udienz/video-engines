@@ -221,13 +221,15 @@ class TtsAdapter:
         language = script.get("language")
         if self._speaker is not None:
             return language if isinstance(language, str) else None
-        if not isinstance(language, str) or language not in libra_voice.languages(
-            self._tts.libra_dir
-        ):
+        supported = libra_voice.languages(self._tts.libra_dir)
+        if isinstance(language, str) and language not in supported:
+            # A region tag such as "id-ID" names the model's language "id".
+            language = language.split("-", 1)[0].lower()
+        if not isinstance(language, str) or language not in supported:
             raise TaskFailureError(
                 "tts.language_unsupported",
                 failure_class="fatal",
-                detail={"language": str(language)},
+                detail={"language": str(script.get("language"))},
             )
         return language
 
