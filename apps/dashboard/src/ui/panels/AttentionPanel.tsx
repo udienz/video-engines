@@ -12,6 +12,10 @@ function ReviewCard({ review }: { review: Review }) {
   const { artifact } = review;
   const length = duration(review.duration_seconds);
   const approved = review.decisions[0]?.decision === "APPROVED";
+  // A Studio Video's output is decided on the Terbit tab of its Studio page.
+  const reviewHref = review.studio_video_id
+    ? `#/studio/${encodeURIComponent(review.studio_video_id)}?tab=terbit`
+    : `#/qc/${artifact.id}`;
   const facts = [
     review.width && review.height ? `${review.width} × ${review.height}` : null,
     artifact.media_type?.split("/")[1]?.toUpperCase() ?? artifact.artifact_type,
@@ -50,7 +54,7 @@ function ReviewCard({ review }: { review: Review }) {
         </p>
         <div className="actions">
           <Button asChild className="no-underline">
-            <a href={`#/qc/${artifact.id}`}>
+            <a href={reviewHref}>
               <Icon name="shield" size={16} /> Tinjau QC
             </a>
           </Button>
@@ -68,7 +72,7 @@ function ReviewCard({ review }: { review: Review }) {
         </strong>
         <p>
           {approved
-            ? "Serahkan ke publikasi dari halaman QC & Approval."
+            ? `Serahkan ke publikasi dari ${review.studio_video_id ? "tab Terbit di Studio" : "halaman QC & Approval"}.`
             : "Video ini belum dapat dipublikasikan karena masih dalam tahap QC dan approval."}
         </p>
       </div>

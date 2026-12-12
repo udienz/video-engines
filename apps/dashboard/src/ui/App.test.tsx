@@ -270,6 +270,37 @@ describe("dashboard", () => {
     );
   });
 
+  it("sends a Studio Video's output to its Terbit tab, not to the QC menu", async () => {
+    replies["GET /api/v1/owner/reviews"] = { items: [{ ...review, studio_video_id: "api-lilin_id_short_std" }], next: null };
+    detail([]);
+    render(<App />);
+
+    expect((await screen.findByRole("link", { name: "Tinjau QC" })).getAttribute("href")).toBe(
+      "#/studio/api-lilin_id_short_std?tab=terbit",
+    );
+  });
+
+  it("hides the QC menu while no Git Video has an output, and asks only for Git ones", async () => {
+    render(<App />);
+    const menu = await screen.findByRole("navigation", { name: "Menu utama" });
+    await waitFor(() => expect(within(menu).queryByRole("link", { name: "QC & Approval" })).toBeNull());
+    expect(urls.some((u) => u.includes("/owner/reviews?") && u.includes("studio=false"))).toBe(true);
+    cleanup();
+
+    replies["GET /api/v1/owner/reviews"] = { items: [review], next: null };
+    render(<App />);
+    const again = await screen.findByRole("navigation", { name: "Menu utama" });
+    expect(await within(again).findByRole("link", { name: "QC & Approval" })).toBeTruthy();
+  });
+
+  it("moves an old QC link of a Studio Video to that Video's Terbit tab", async () => {
+    replies["GET /api/v1/owner/reviews"] = { items: [{ ...review, studio_video_id: "api-lilin_id_short_std" }], next: null };
+    window.location.hash = `#/qc/${review.artifact.id}`;
+    render(<App />);
+
+    await waitFor(() => expect(window.location.hash).toBe("#/studio/api-lilin_id_short_std?tab=terbit"));
+  });
+
   it("always shows a phase, a percentage only when reported, and the heartbeat apart", async () => {
     const running = {
       ...task,

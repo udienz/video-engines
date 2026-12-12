@@ -58,7 +58,8 @@ function View({ route, summary }: { route: string[]; summary: Resource<Schemas["
     case "artifacts":
       return <Artifacts />;
     case "qc":
-      return <Review chosen={first} />;
+      // Studio Videos are reviewed on their Terbit tab; this queue keeps the Git Videos.
+      return <Review chosen={first} studio={false} />;
     case "audit":
       return (
         <Audit
@@ -91,6 +92,7 @@ function health(summary: Resource<Schemas["Summary"]>): [string, "good" | "warn"
 const SIDEBAR_KEY = "ve.sidebar";
 /** Pages whose second address segment is the id of the thing shown. */
 const ID_PAGES = new Set(["jobs", "tasks", "graph", "qc"]);
+const HIDE_QC: ReadonlySet<string> = new Set(["qc"]);
 
 /**
  * Whether the sidebar is folded to icons. Until the owner chooses, tablets start folded and wider
@@ -156,6 +158,11 @@ function Shell({ owner, signOut }: { owner: string; signOut: () => void }) {
   const selected = section === "tasks" ? "jobs" : section;
   const [title, subtitle] = HEADINGS[section] ?? ["Video Engines", ""];
   const summary = useResource(useCallback(() => unwrap(api.GET("/v1/owner/summary")), []));
+  // The QC menu holds only Git Videos' outputs; it is hidden while there are none.
+  const gitReviews = useResource(
+    useCallback(() => unwrap(api.GET("/v1/owner/reviews", { params: { query: { limit: 1, studio: false } } })), []),
+  );
+  const hidden = section !== "qc" && gitReviews.data?.items.length === 0 ? HIDE_QC : undefined;
   const phone = useMedia(PHONE);
   const [folded, toggleSidebar] = useFoldedSidebar();
   // The drawer is open for the page it was opened on, so going to another page closes it.
@@ -217,6 +224,7 @@ function Shell({ owner, signOut }: { owner: string; signOut: () => void }) {
                 <SheetTitle className="sr-only">Menu</SheetTitle>
                 <SidebarBody
                   selected={selected}
+                  hidden={hidden}
                   folded={false}
                   owner={owner}
                   signOut={signOut}
@@ -238,6 +246,7 @@ function Shell({ owner, signOut }: { owner: string; signOut: () => void }) {
           >
             <SidebarBody
               selected={selected}
+              hidden={hidden}
               folded={folded}
               owner={owner}
               signOut={signOut}

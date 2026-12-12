@@ -6,6 +6,7 @@ import { useHashQuery, useResource } from "../hooks";
 import { Loaded } from "../parts";
 import { EditorialBadge, EngineBadge, PosisiBadge } from "./Inventaris";
 import { Entry } from "./InventarisItem";
+import { VideoNextStep } from "./NextStep";
 import { PublicationMetadata } from "./PublicationMetadata";
 
 type Video = Schemas["VideoRow"];
@@ -370,6 +371,17 @@ export function InventarisVideo({ videoId }: { videoId: string }) {
                 </div>
               </dl>
             </section>
+            <VideoNextStep
+              videoId={video.video_id}
+              fallback={{
+                studio: false,
+                editorialStatus: video.latest?.editorial_status ?? null,
+                shadow: false,
+                pendingGate: null,
+                tasks: [],
+                engine: video.latest?.engine ?? null,
+              }}
+            />
             <Tabs
               panels={{
                 revisi,
