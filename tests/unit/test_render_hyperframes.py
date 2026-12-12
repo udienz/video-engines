@@ -114,13 +114,29 @@ def test_the_commands_are_fixed_argument_lists(tmp_path: Path) -> None:
     assert ffmpeg[0] == "ffmpeg" and ffmpeg[ffmpeg.index("-c:v") + 1] == "copy"
 
 
-def test_a_bundle_that_asks_for_a_renderer_this_worker_does_not_offer_fails_fatally(
-    tmp_path: Path,
+@pytest.mark.parametrize(
+    ("asked", "offered", "reason"),
+    [
+        ("hyperframes", "", "render.renderer_unavailable"),  # neither offered
+        ("remotion", "hyperframes", "render.renderer_unavailable"),  # no fallback this way
+        ("hyperframes", "remotion", None),  # falls back to Remotion
+    ],
+)
+def test_a_renderer_this_worker_does_not_offer_fails_fatally_or_falls_back_to_remotion(
+    tmp_path: Path, asked: str, offered: str, reason: str | None
 ) -> None:
-    ctx = context(tmp_path, bundle(tmp_path, renderer="hyperframes"), {})
+    ctx = context(tmp_path, bundle(tmp_path, renderer=asked), {})
+    render = adapter(tmp_path, 'printf video > "$4"')
+    render._render = RenderSettings(node_modules=tmp_path / "node_modules", renderers=offered)
+    if reason is None:
+        provenance = render.execute(ctx)["video"].provenance
+        assert provenance["renderer"] == "remotion"
+        assert provenance["renderer_requested"] == "hyperframes"
+        assert provenance["renderer_fallback"] == "unavailable"
+        return
     with pytest.raises(TaskFailureError) as failure:
-        adapter(tmp_path, 'printf video > "$4"').execute(ctx)
-    assert failure.value.reason_code == "render.renderer_unavailable"
+        render.execute(ctx)
+    assert failure.value.reason_code == reason
     assert failure.value.failure_class == "fatal"
 
 

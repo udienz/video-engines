@@ -22,7 +22,7 @@ This task never speaks. It refuses audio spoken from other text than the bundle'
 
 | Reason code | Class |
 |---|---|
-| `render.invalid_parameters`, `task.contract_mismatch`, `render.bundle_invalid`, `render.narration_mismatch`, `render.renderer_unavailable` (the bundle names a renderer this worker does not offer), `render.too_long`, `render.failed`, `render.output_invalid`, `render.music_failed` (the mix of a version 4 music track did not finish) | fatal |
+| `render.invalid_parameters`, `task.contract_mismatch`, `render.bundle_invalid`, `render.narration_mismatch`, `render.renderer_unavailable` (the bundle names a renderer this worker does not offer and Remotion cannot stand in for it), `render.too_long`, `render.failed`, `render.output_invalid`, `render.music_failed` (the mix of a version 4 music track did not finish) | fatal |
 | `render.killed` (stopped by a signal, for example the memory limit), `storage.scratch_full`, `storage.unavailable` | transient |
 
 The workflow [`production-render`](../../config/workflows/production-render.json) runs `narrate` (`media.tts`), then this task, then `media.qc`. It has no transcode step: the renderer already writes H.264 and AAC at the delivery size.
@@ -47,7 +47,7 @@ The same image runs a second worker with `VE_RENDER_TASK=tts`: [`narration.py`](
 | `VE_RENDER_TASK` | `render` | `render` or `tts`: which worker this container is |
 | `VE_RENDER_VOICE` | `/opt/voices/id_ID-news_tts-medium.onnx` | TTS worker only: the Piper voice, with its `.json` beside it |
 | `VE_RENDER_NODE_MODULES` | `node_modules` of the Remotion project | Where `remotion` is installed |
-| `VE_RENDER_RENDERERS` | `remotion` | Renderers this worker offers, comma-separated: `remotion`, `hyperframes`. A bundle's `renderer` field must be one of them |
+| `VE_RENDER_RENDERERS` | `remotion` | Renderers this worker offers, comma-separated: `remotion`, `hyperframes`. A bundle's `renderer` field must be one of them, except that `hyperframes` is drawn by Remotion when only Remotion is offered (`renderer_requested` and `renderer_fallback: unavailable` in the provenance) |
 | `VE_RENDER_HYPERFRAMES_DIR`, `VE_RENDER_HYPERFRAMES_NODE_MODULES` | `workers/render/hyperframes` in a checkout | The HyperFrames project and its `node_modules`; the image sets the first |
 | `VE_RENDER_REMOTION_DIR` | `workers/render/remotion` in a checkout | The Remotion project; the image sets it |
 | `VE_RENDER_VOICE_ENGINE` | `f5` | `f5` (default) or `piper`, the last-resort fallback that must be named; it is never chosen when F5 is missing. `f5` needs an image built with `VE_RENDER_WITH_F5=1` (compose default); without its files the capability reports `voice` and `f5_tts` missing |
