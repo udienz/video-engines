@@ -78,11 +78,12 @@ def test_enroll_is_idempotent_and_rotates(
     engine: Engine, fresh_database_url: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("VE_DATABASE_URL", fresh_database_url)
-    path = tmp_path / "token"
+    path = tmp_path / "secrets" / "token"
     args = ["enroll", "--producer", "video_editorial", "--token-file", str(path)]
     assert inventory_producers.main(args) == 0
     first = path.read_text()
     assert first.startswith(TOKEN_PREFIX)
+    assert stat.S_IMODE(path.stat().st_mode) == 0o400
     assert inventory_producers.main(args) == 0 and path.read_text() == first
     assert inventory_producers.main([*args, "--rotate"]) == 0 and path.read_text() != first
     with engine.connect() as conn:
@@ -111,15 +112,3 @@ def test_enroll_refuses_third_producer(
         inventory_producers.enroll_producer(conn, "agent")
     with engine.connect() as conn:
         assert conn.execute(text("SELECT count(*) FROM inventory_credential")).scalar_one() == 0
-
-
-def test_token_file_mode_0400(
-    engine: Engine, fresh_database_url: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setenv("VE_DATABASE_URL", fresh_database_url)
-    path = tmp_path / "secrets" / "token"
-    code = inventory_producers.main(
-        ["enroll", "--producer", "git_repository", "--token-file", str(path)]
-    )
-    assert code == 0
-    assert stat.S_IMODE(path.stat().st_mode) == 0o400
