@@ -130,6 +130,21 @@ describe("Detail Video", () => {
     );
   });
 
+  it("asks for a reason before rejecting the script", async () => {
+    window.location.hash = `#/studio/${VIDEO}`;
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Tolak naskah" }));
+    const reason = screen.getByLabelText("Alasan untuk tolak naskah");
+    expect(reason).toHaveProperty("required", true);
+    fireEvent.change(reason, { target: { value: " Salah arah " } });
+    fireEvent.click(screen.getByRole("button", { name: "Konfirmasi tolak" }));
+    await waitFor(() =>
+      expect(posts.find((p) => p.path.endsWith("/gates/script_review"))?.body).toEqual({
+        decision: "reject", notes: "Salah arah",
+      }),
+    );
+  });
+
   it("asks for notes before it requests changes", async () => {
     window.location.hash = `#/studio/${VIDEO}`;
     render(<App />);

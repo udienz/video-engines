@@ -45,3 +45,12 @@ The session runs `claude` with `bypassPermissions`, so two users keep the Studio
 - Runner: `systemctl disable --now ve-studio-runner.timer`; a schedule keeps firing only while a runner claims.
 - Old path: `systemctl enable --now video-editorial-sender.timer`.
 - Schema: restore the dump taken in step 1 and the previous `VE_IMAGE_TAG` (an older image refuses the newer schema).
+
+## Recover a Studio Video
+
+Open the Video as an owner. These actions also work on existing records. Never change a status directly in SQL.
+
+- **Task on hold.** In Task, check the failure and attempt count. If the reason is missing, check the runner log for that task ID. Fix the input or runner, choose **Coba lagi** and explain what changed. Each retry records the reason and previous failure in `studio.task.retried`. Attempts remain in `studio_task_attempt`.
+- **Package on hold.** Read the gate details in Ringkasan. For `studio.brand_mismatch`, select a preset matching the package brand. For missing credentials, ask an administrator to restore the Studio submitter credential. Rebuild only after correcting the problem. The original report remains in the `studio.task.triggered` audit event. The new package must pass the checks again.
+- **Failed task.** A failed attempt stays closed. If the latest revision task failed and the Video still needs revision, send new correction notes. For a failed package, use the rebuild action when the script is approved and no package task is open. For production failures open the job and use only the actions offered there.
+- **Rejected script or handoff.** Both actions require an explanation. The gate and audit event store it. Choose **Minta perubahan naskah** and describe the correction, even if an older rejection has no reason. The previous gate stays on its revision. Review and approve the corrected script before packaging. Manual mode still requires approval before sending. Abandoned, superseded and finalized Videos cannot use this recovery path.

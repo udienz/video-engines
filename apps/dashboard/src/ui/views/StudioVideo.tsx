@@ -14,7 +14,7 @@ import { api, unwrap, type Schemas } from "../../api/client";
 import { dollars, recent, when } from "../format";
 import { useHashQuery, useResource } from "../hooks";
 import { editorialLabel, editorialTone } from "../labels";
-import { Code, Failure, Loaded, Table } from "../parts";
+import { Code, Failure, Loaded, ReasonAction, Table } from "../parts";
 import { fromStudio, nextStep, type Action } from "../nextStep";
 import { diffLines } from "../studioDiff";
 import { Confirm } from "../studioActions";
@@ -47,20 +47,18 @@ function ScriptGate({
 }: {
   video: Detail;
   act: ReturnType<typeof useAct>;
-  /** The script already passed by itself: only asking for changes is left (a new package follows). */
+  /** Only corrections are available for a rejected or automatically approved script. */
   changesOnly?: boolean;
 }) {
   const [asking, setAsking] = useState(false);
   const notes = useId();
   const decide = (decision: "approve" | "request_changes" | "reject", text?: string) =>
-    act.run(() =>
       unwrap(
         api.POST("/v1/owner/studio/videos/{video_id}/gates/script_review", {
           params: { path: { video_id: video.video_id } },
           body: { decision, notes: text ?? null },
         }),
-      ),
-    );
+      );
   return (
     <>
       {asking ? (
@@ -68,7 +66,7 @@ function ScriptGate({
           onSubmit={(event) => {
             event.preventDefault();
             const text = new FormData(event.currentTarget).get("notes");
-            void decide("request_changes", typeof text === "string" ? text.trim() : "");
+            void act.run(() => decide("request_changes", typeof text === "string" ? text.trim() : ""));
             setAsking(false);
           }}
         >
@@ -90,22 +88,26 @@ function ScriptGate({
           <Button type="button" variant="outline" disabled={act.busy} onClick={() => setAsking(true)}>
             Minta perubahan naskah
           </Button>
-          <span className="muted">Naskah lolos otomatis. Revisinya disusun menjadi paket baru tanpa persetujuan lagi.</span>
+          <span className="muted">
+            {!fromStudio(video).scriptAuto
+              ? "Naskah hasil revisi perlu Anda setujui sebelum paket dibuat."
+              : "Naskah lolos otomatis. Revisinya disusun menjadi paket baru tanpa persetujuan lagi."}
+          </span>
         </div>
       ) : (
         <div className="actions">
-          <Button type="button" disabled={act.busy} onClick={() => void decide("approve")}>
+          <Button type="button" disabled={act.busy} onClick={() => void act.run(() => decide("approve"))}>
             Setujui naskah
           </Button>
           <Button type="button" variant="outline" disabled={act.busy} onClick={() => setAsking(true)}>
             Minta revisi
           </Button>
-          <Confirm
+          <ReasonAction
             label="Tolak"
-            question="Tolak dan tutup Video ini?"
-            confirmLabel="Ya, tolak"
-            disabled={act.busy}
-            onConfirm={() => void decide("reject")}
+            subject="naskah"
+            required
+            run={(reason) => decide("reject", reason)}
+            done={act.reload}
           />
         </div>
       )}
@@ -114,26 +116,24 @@ function ScriptGate({
 }
 
 function HandoffGate({ video, act }: { video: Detail; act: ReturnType<typeof useAct> }) {
-  const decide = (decision: "approve" | "reject") =>
-    act.run(() =>
+  const decide = (decision: "approve" | "reject", reason?: string) =>
       unwrap(
         api.POST("/v1/owner/studio/videos/{video_id}/gates/pre_handoff", {
           params: { path: { video_id: video.video_id } },
-          body: { decision },
+          body: { decision, reason },
         }),
-      ),
-    );
+      );
   return (
     <div className="actions">
-      <Button type="button" disabled={act.busy} onClick={() => void decide("approve")}>
+      <Button type="button" disabled={act.busy} onClick={() => void act.run(() => decide("approve"))}>
         Setujui pengiriman
       </Button>
-      <Confirm
+      <ReasonAction
         label="Tolak"
-        question="Tolak dan tutup Video ini?"
-        confirmLabel="Ya, tolak"
-        disabled={act.busy}
-        onConfirm={() => void decide("reject")}
+        subject="pengiriman"
+        required
+        run={(reason) => decide("reject", reason)}
+        done={act.reload}
       />
     </div>
   );
@@ -191,7 +191,7 @@ function Summary({ video, reload }: { video: Detail; reload: () => void }) {
               {gateStatusLabel(gate.status)}
             </span>,
             gate.decided_by ?? "—",
-            gate.reason ?? "—",
+            [gate.reason, ...(gate.problems ?? [])].filter(Boolean).join(" · ") || "—",
           ],
         }))}
       />
@@ -353,8 +353,8 @@ function Assets({ video }: { video: Detail }) {
 }
 
 function Tasks({ video, act }: { video: Detail; act: ReturnType<typeof useAct> }) {
-  const post = (path: "/v1/owner/studio/tasks/{task_id}/retry" | "/v1/owner/studio/tasks/{task_id}/cancel", id: string) =>
-    act.run(() => unwrap(api.POST(path, { params: { path: { task_id: id } } })));
+  const cancel = (id: string) =>
+    act.run(() => unwrap(api.POST("/v1/owner/studio/tasks/{task_id}/cancel", { params: { path: { task_id: id } } })));
   const open = video.tasks.some((t) => ["queued", "claimed", "hold"].includes(t.status) && t.kind === "package");
   const canPackage = ["approved", "on_hold"].includes(video.editorial_status) && !open;
   return (
@@ -371,16 +371,25 @@ function Tasks({ video, act }: { video: Detail; act: ReturnType<typeof useAct> }
               {taskStatusLabel(task.status)}
             </span>,
             `${task.attempts} dari ${task.max_attempts}`,
-            task.hold_reason ?? "—",
+            task.status === "failed"
+              ? `${task.hold_reason || "Penyebab tidak tercatat."} Task sudah berakhir. Ikuti langkah pemulihan Video untuk membuat task baru.`
+              : task.hold_reason || (task.status === "hold" ? "Periksa log runner sebelum mencoba lagi." : "—"),
             recent(task.created_at),
             <span key="a" className="actions">
               {task.status === "hold" && (
-                <Button type="button" variant="outline" disabled={act.busy} onClick={() => void post("/v1/owner/studio/tasks/{task_id}/retry", task.task_id)}>
-                  Coba lagi
-                </Button>
+                <ReasonAction
+                  label="Coba lagi"
+                  subject={kindLabel(task.kind)}
+                  required
+                  run={(reason) => unwrap(api.POST("/v1/owner/studio/tasks/{task_id}/retry", {
+                    params: { path: { task_id: task.task_id } },
+                    body: { reason },
+                  }))}
+                  done={act.reload}
+                />
               )}
               {["queued", "hold"].includes(task.status) && (
-                <Button type="button" variant="outline" disabled={act.busy} onClick={() => void post("/v1/owner/studio/tasks/{task_id}/cancel", task.task_id)}>
+                <Button type="button" variant="outline" disabled={act.busy} onClick={() => void cancel(task.task_id)}>
                   Batalkan
                 </Button>
               )}

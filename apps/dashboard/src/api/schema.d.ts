@@ -2299,6 +2299,8 @@ export interface components {
             decided_by: string | null;
             /** Gate */
             gate: string;
+            /** Problems */
+            problems?: string[] | null;
             /** Reason */
             reason: string | null;
             /** Status */
@@ -2318,6 +2320,8 @@ export interface components {
              * @enum {string}
              */
             decision: "approve" | "reject";
+            /** Reason */
+            reason?: string | null;
         };
         /** HeartbeatBody */
         HeartbeatBody: {
@@ -3131,6 +3135,11 @@ export interface components {
             editorial_status: string;
             /** Video Id */
             video_id: string;
+        };
+        /** RetryBody */
+        RetryBody: {
+            /** Reason */
+            reason: string;
         };
         /** Review */
         Review: {
@@ -5846,7 +5855,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RetryBody"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
