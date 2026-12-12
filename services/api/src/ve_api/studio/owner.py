@@ -17,7 +17,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import Connection, text
 
 from ve_api.owner_auth import CurrentOwner
-from ve_api.studio import costs, handoff, inventory, schedule, workflow
+from ve_api.studio import costs, handoff, inventory, production, schedule, workflow
 from ve_orchestrator.errors import ConflictError, NotFoundError, UnprocessableError
 from ve_orchestrator.execution import control
 from ve_orchestrator.execution.transitions import utcnow
@@ -72,7 +72,8 @@ class HandoffDecision(BaseModel):
 
 
 class TaskTrigger(BaseModel):
-    kind: Literal["package"]
+    # ``render`` builds and sends the package again even after a send, with the Video's voice.
+    kind: Literal["package", "render"]
 
 
 class Result(BaseModel):
@@ -501,11 +502,15 @@ def decide_handoff(
 
 @router.post("/videos/{video_id}/tasks")
 def trigger_task(request: Request, video_id: str, body: TaskTrigger, who: CurrentOwner) -> Result:
-    """Build the package again (after a hold, or after a rejected send)."""
+    """Build the package again (after a hold, or after a rejected send); ``render`` also after a
+    send, which re-runs the voice and render tasks with the Video's voice choice."""
     now = utcnow()
+    statuses = ["approved", "on_hold"]
+    if body.kind == "render":
+        statuses.append("approved_for_handoff")
     with request.app.state.engine.begin() as conn:
         video = _video(conn, video_id)
-        if video.editorial_status not in ("approved", "on_hold"):
+        if video.editorial_status not in statuses:
             raise _refuse("The Video is not ready to package", "studio.not_packageable")
         approved = conn.execute(
             text(
@@ -529,9 +534,13 @@ def trigger_task(request: Request, video_id: str, body: TaskTrigger, who: Curren
         conn.execute(
             text(
                 "DELETE FROM studio_gate WHERE video_id = :v AND video_revision = :r "
-                "AND gate = 'pre_handoff' AND status IN ('rejected', 'pending')"
+                "AND gate = 'pre_handoff' AND status = ANY(:s)"
             ),
-            {"v": video_id, "r": video.video_revision},
+            {
+                "v": video_id,
+                "r": video.video_revision,
+                "s": ["rejected", "pending"] + (["approved"] if body.kind == "render" else []),
+            },
         )
         workflow.enqueue_package(conn, video_id, now)
         audit.record(
@@ -543,6 +552,45 @@ def trigger_task(request: Request, video_id: str, body: TaskTrigger, who: Curren
             after={"kind": body.kind},
         )
     return Result(video_id=video_id, editorial_status="approved")
+
+
+class TtsOverride(BaseModel):
+    """The voice for one Video; send ``null`` for ``engine`` to go back to the global setting."""
+
+    engine: Literal["f5", "libra", "piper"] | None
+    model: Annotated[str, Field(max_length=100)] | None = None
+    voice: Annotated[str, Field(max_length=40)] | None = None
+    nfe: Annotated[int, Field(ge=8, le=64)] | None = None
+
+
+@router.put("/videos/{video_id}/tts-override")
+def set_tts_override(
+    request: Request, video_id: str, body: TtsOverride, who: CurrentOwner
+) -> Result:
+    """Choose the voice engine, model and voice of this Video; used by its next package."""
+    profile: dict[str, Any] | None = None
+    if body.engine is not None:
+        try:
+            profile = production.override_profile(body.model_dump())
+        except ValueError as exc:
+            raise UnprocessableError(
+                "No worker offers this voice", code=f"studio.tts_invalid_{exc}"
+            ) from None
+    with request.app.state.engine.begin() as conn:
+        video = _video(conn, video_id)
+        conn.execute(
+            text("UPDATE studio_video SET tts_override = CAST(:o AS jsonb) WHERE video_id = :v"),
+            {"o": json.dumps(profile) if profile else None, "v": video_id},
+        )
+        audit.record(
+            conn,
+            actor=who.actor,
+            action="studio.tts_override.set" if profile else "studio.tts_override.cleared",
+            entity_type="studio_video",
+            entity_id=video_id,
+            after={"tts": profile},
+        )
+    return Result(video_id=video_id, editorial_status=video.editorial_status)
 
 
 @router.post("/tasks/{task_id}/retry")

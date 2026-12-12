@@ -3196,6 +3196,16 @@
               }
             ]
           },
+          "tts_override": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VoiceUsed"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "voice_setting": {
             "default": "none",
             "enum": [
@@ -3650,6 +3660,18 @@
               }
             ],
             "title": "Asset Id"
+          },
+          "generator": {
+            "anyOf": [
+              {
+                "const": "ai",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Generator"
           },
           "notes": {
             "anyOf": [
@@ -5308,7 +5330,10 @@
       "TaskTrigger": {
         "properties": {
           "kind": {
-            "const": "package",
+            "enum": [
+              "package",
+              "render"
+            ],
             "title": "Kind",
             "type": "string"
           }
@@ -5413,6 +5438,69 @@
           "url"
         ],
         "title": "TimelineEvent",
+        "type": "object"
+      },
+      "TtsOverride": {
+        "description": "The voice for one Video; send ``null`` for ``engine`` to go back to the global setting.",
+        "properties": {
+          "engine": {
+            "anyOf": [
+              {
+                "enum": [
+                  "f5",
+                  "libra",
+                  "piper"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Engine"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "nfe": {
+            "anyOf": [
+              {
+                "maximum": 64.0,
+                "minimum": 8.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nfe"
+          },
+          "voice": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Voice"
+          }
+        },
+        "required": [
+          "engine"
+        ],
+        "title": "TtsOverride",
         "type": "object"
       },
       "UploadResolution": {
@@ -13421,7 +13509,7 @@
     },
     "/v1/owner/studio/videos/{video_id}/tasks": {
       "post": {
-        "description": "Build the package again (after a hold, or after a rejected send).",
+        "description": "Build the package again (after a hold, or after a rejected send); ``render`` also after a\nsend, which re-runs the voice and render tasks with the Video's voice choice.",
         "operationId": "trigger_task_v1_owner_studio_videos__video_id__tasks_post",
         "parameters": [
           {
@@ -13515,6 +13603,107 @@
           }
         },
         "summary": "Trigger Task",
+        "tags": [
+          "owner-studio"
+        ]
+      }
+    },
+    "/v1/owner/studio/videos/{video_id}/tts-override": {
+      "put": {
+        "description": "Choose the voice engine, model and voice of this Video; used by its next package.",
+        "operationId": "set_tts_override_v1_owner_studio_videos__video_id__tts_override_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "video_id",
+            "required": true,
+            "schema": {
+              "title": "Video Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Origin"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Csrf-Token"
+            }
+          },
+          {
+            "in": "header",
+            "name": "cf-access-jwt-assertion",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cf-Access-Jwt-Assertion"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TtsOverride"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Tts Override",
         "tags": [
           "owner-studio"
         ]

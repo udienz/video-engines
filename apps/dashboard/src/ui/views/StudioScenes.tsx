@@ -152,6 +152,18 @@ function SceneCard({
           >
             Buat ulang pilihan
           </Button>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={act.busy || scene.task_open || scene.current.length === 0}
+            onClick={() =>
+              void act.run(() =>
+                unwrap(api.POST("/v1/owner/studio/videos/{video_id}/scenes/{scene_id}/regenerate", { params, body: { notes: notes.trim() || null, asset_id: single?.id ?? null, generator: "ai" } })),
+              )
+            }
+          >
+            Buat ulang gambar dengan AI
+          </Button>
           <label htmlFor={fileId}>Unggah gambar (PNG, JPEG, atau WebP, paling besar 15 MB)</label>
           <input
             id={fileId}

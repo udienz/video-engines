@@ -25,6 +25,7 @@ import { Review } from "./Review";
 import { Audio } from "./StudioAudio";
 import { Languages } from "./StudioLanguages";
 import { Scenes } from "./StudioScenes";
+import { VoiceChoice } from "./StudioVoice";
 import {
   gateLabel,
   gateStatusLabel,
@@ -491,11 +492,22 @@ function Made({ videoId }: { videoId: string }) {
   );
 }
 
-function Production({ video }: { video: Detail }) {
+function Production({ video, reload }: { video: Detail; reload: () => void }) {
   const packages = (video.production?.packages ?? []) as { package_revision: string; status: string }[];
+  const [shown, refresh] = useState(0);
   return (
     <>
-      <Made videoId={video.video_id} />
+      <Made key={shown} videoId={video.video_id} />
+      {video.owner === "studio" && (
+        <VoiceChoice
+          videoId={video.video_id}
+          status={video.editorial_status}
+          onChanged={() => {
+            refresh((n) => n + 1);
+            reload();
+          }}
+        />
+      )}
       {packages.length === 0 ? (
         <p className="empty">Belum ada paket yang diterima Video Engines.</p>
       ) : (
@@ -668,7 +680,7 @@ function Body({ video, reload }: { video: Detail; reload: () => void }) {
           scene: <Scenes videoId={video.video_id} reloadVideo={reload} />,
           suara: <Audio video={video} reloadVideo={reload} />,
           task: <Tasks video={video} act={act} />,
-          produksi: <Production video={video} />,
+          produksi: <Production video={video} reload={reload} />,
           terbit: <Publish videoId={video.video_id} />,
         }}
       />

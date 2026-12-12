@@ -1424,6 +1424,12 @@ studio_video = Table(
     Column("video_revision", Integer, nullable=False, server_default=text("1")),
     Column("next_package_seq", Integer, nullable=False, server_default=text("1")),
     Column("gate_policy", JSONB, nullable=False, server_default=text("'{}'::jsonb")),
+    Column(
+        "tts_override",
+        JSONB,
+        comment="The voice profile (engine, model, voice or nfe) the owner chose for this Video; "
+        "null means the global studio.tts.* settings",
+    ),
     _created_at(),
     _updated_at(),
     CheckConstraint(_in("mode", STUDIO_MODES), name="mode_valid"),

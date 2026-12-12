@@ -330,6 +330,8 @@ class ProductionInfo(BaseModel):
     # The owner's voice profile: none set, set, incomplete (Libra without a voice) or invalid (a
     # value no worker accepts); the last two are not applied.
     voice_setting: Literal["none", "set", "incomplete", "invalid"] = "none"
+    # The voice the owner chose for this Video; null means the global setting applies.
+    tts_override: VoiceUsed | None = None
 
 
 MAX_BUNDLE_DOCUMENT = 2 * 1024 * 1024  # bundle.json is a few kilobytes
@@ -417,7 +419,10 @@ def owner_production_info(request: Request, video_id: str, who: CurrentOwner) ->
                 {"k": key},
             ).scalar_one_or_none()
         stored = app_settings.stored(conn)
-        profile = studio_production.voice_profile(stored)
+        override = conn.execute(
+            text("SELECT tts_override FROM studio_video WHERE video_id = :v"), {"v": video_id}
+        ).scalar_one()
+        profile = override or studio_production.voice_profile(stored)
         parameters = conn.execute(
             text(
                 "SELECT spec -> 'parameters' FROM workflow_version_node "
@@ -438,6 +443,7 @@ def owner_production_info(request: Request, video_id: str, who: CurrentOwner) ->
         planned=profile if latest is None else None,
         image_models=models,
         voice_setting=studio_production.voice_state(stored),
+        override=override,
     )
 
 
@@ -451,6 +457,7 @@ def describe(
     planned: dict[str, Any] | None = None,
     image_models: list[str] | None = None,
     voice_setting: Literal["none", "set", "incomplete", "invalid"] = "none",
+    override: dict[str, Any] | None = None,
 ) -> ProductionInfo:
     """What the render spoke and drew wins over the owner's voice profile (before the first
     send), and that over what the workflow and the bundle ask for."""
@@ -485,4 +492,15 @@ def describe(
         renderer=renderer,
         image_models=image_models or [],
         voice_setting=voice_setting,
+        tts_override=(
+            VoiceUsed(
+                engine=_text(override.get("engine")),
+                model=_text(override.get("model")),
+                voice=_text(override.get("voice")),
+                nfe=override["nfe"] if isinstance(override.get("nfe"), int) else None,
+                source="setting",
+            )
+            if override
+            else None
+        ),
     )

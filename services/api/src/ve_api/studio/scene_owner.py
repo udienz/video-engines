@@ -17,7 +17,7 @@ import re
 import warnings
 from datetime import datetime
 from pathlib import PurePosixPath
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Path, Query, Request, Response
@@ -90,6 +90,8 @@ class LockBody(BaseModel):
 class RegenerateBody(BaseModel):
     asset_id: UUID | None = None
     notes: Annotated[str, Field(max_length=2000)] | None = None
+    # ``ai``: make the picture with the image router (AI first) instead of the scene's own strategy.
+    generator: Literal["ai"] | None = None
 
 
 class SceneResult(BaseModel):
@@ -606,6 +608,7 @@ def regenerate(
                         "visual_brief": scene.visual_brief if scene else None,
                         "strategy": scene.strategy if scene else None,
                         "notes": (body.notes or "").strip() or None,
+                        "generator": body.generator,
                     }
                 ),
             },
