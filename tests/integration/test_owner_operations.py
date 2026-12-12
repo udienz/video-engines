@@ -250,11 +250,32 @@ def test_instances_tasks_workers_and_the_actions_on_them(owner: Owner) -> None:
     again = owner.post(f"/tasks/{ids['t0']}/retry", {"reason": "twice"})
     assert again.status_code == 409
     assert owner.post(f"/tasks/{ids['t0']}/cancel").json() == {"state": "CANCELLED"}
+    root = f"/tasks/{ids['t0']}"
+    assert owner.get(root)["task"]["actions"] == ["retry"]
+    assert owner.post(f"{root}/retry", {"reason": "  "}).status_code == 422
+    assert owner.post(f"{root}/retry", {"reason": "Resume narration"}).json() == {"state": "READY"}
+    assert owner.post(f"{root}/retry", {"reason": "Duplicate"}).status_code == 409
+    restarted = owner.get(f"/instances/{first}")
+    assert {t["node_id"]: t["state"] for t in restarted["tasks"]} == {
+        "t0": "READY",
+        "t1": "PENDING",
+    }
+    assert len(owner.get(root)["attempts"]) == 1
+    child = f"/tasks/{ids['t1']}"
+    assert owner.post(f"{child}/cancel").status_code == 200
+    assert owner.get(child)["task"]["actions"] == []
+    assert owner.post(f"{child}/retry", {"reason": "Skip dependency"}).status_code == 409
     cancelled = owner.post(f"/instances/{second}/cancel", {"reason": "not needed"})
     assert cancelled.json() == {"state": "CANCELLED"}
+    closed = f"/tasks/{task_ids(owner.engine, second)['t0']}"
+    assert owner.get(closed)["task"]["actions"] == []
+    assert owner.post(f"{closed}/retry", {"reason": "Reopen"}).status_code == 409
     assert owner.get("/instances", state="CANCELLED")["items"][0]["id"] == str(second)
-    actions = {e["action"] for e in owner.get("/audit", limit=100)["items"]}
-    assert "workflow_instance.cancel_requested" in actions
+    events = owner.get("/audit", limit=100)["items"]
+    assert "workflow_instance.cancel_requested" in {e["action"] for e in events}
+    (restart,) = [e for e in events if e["reason_code"] == "owner.restart"]
+    assert restart["before"]["state"] == "CANCELLED"
+    assert restart["after"]["reason"] == "Resume narration"
 
 
 @pytest.mark.parametrize(

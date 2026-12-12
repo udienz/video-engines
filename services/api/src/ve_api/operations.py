@@ -473,6 +473,9 @@ LIMIT :limit
 _TASKS = """
 SELECT t.id, t.workflow_instance_id, w.key AS workflow_key, t.node_id, n.task_type,
        t.task_class, t.state, t.state_reason_code, t.state_changed_at, t.phase,
+       i.state AS workflow_state,
+       EXISTS (SELECT 1 FROM task_dependency d WHERE d.successor_task_id = t.id
+               AND d.satisfied_at IS NULL) AS waiting,
        t.progress_percent, t.progress_updated_at, a.last_heartbeat_at,
        coalesce((SELECT jsonb_agg(p.node_id ORDER BY p.node_id)
                  FROM task_dependency d JOIN task_instance p ON p.id = d.predecessor_task_id
@@ -495,7 +498,10 @@ _ARTIFACT_COLUMNS = (
 )
 
 
-def _actions(state: str) -> list[Literal["retry", "cancel"]]:
+def _actions(row: dict[str, Any]) -> list[Literal["retry", "cancel"]]:
+    state = row["state"]
+    if control.can_restart(state, row["state_reason_code"], row["workflow_state"], row["waiting"]):
+        return ["retry"]
     actions: list[Literal["retry", "cancel"]] = ["retry"] if state == State.HOLD else []
     if State(state) not in TERMINAL and state != State.CANCEL_REQUESTED:
         actions.append("cancel")
@@ -503,7 +509,7 @@ def _actions(state: str) -> list[Literal["retry", "cancel"]]:
 
 
 def _task(row: dict[str, Any]) -> Task:
-    return Task(**row, actions=_actions(row["state"]))
+    return Task(**row, actions=_actions(row))
 
 
 def _one_task(conn: Connection, task_id: UUID, owner: str) -> Task:
@@ -1047,8 +1053,13 @@ def retry_task(
     request: Request, task_id: UUID, body: ReasonRequired, who: CurrentOwner
 ) -> TaskStateReply:
     with request.app.state.engine.begin() as conn:
-        _one_task(conn, task_id, who.subject)
-        state = control.retry_held_task(conn, task_id, actor=who.actor, reason=body.reason)
+        task = _one_task(conn, task_id, who.subject)
+        retry = (
+            control.restart_cancelled_task
+            if task.state == State.CANCELLED
+            else control.retry_held_task
+        )
+        state = retry(conn, task_id, actor=who.actor, reason=body.reason)
     return TaskStateReply(state=state.value)
 
 

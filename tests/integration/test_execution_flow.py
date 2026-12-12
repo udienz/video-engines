@@ -23,7 +23,12 @@ from execsupport import (
 from sqlalchemy import Engine, select, update
 
 from ve_orchestrator.errors import ConflictError, UnprocessableError
-from ve_orchestrator.execution.control import cancel_task, cancel_workflow, retry_held_task
+from ve_orchestrator.execution.control import (
+    cancel_task,
+    cancel_workflow,
+    restart_cancelled_task,
+    retry_held_task,
+)
 from ve_orchestrator.execution.dispatch import dispatch_ready
 from ve_orchestrator.execution.reconcile import reconcile
 from ve_orchestrator.execution.scheduling import NO_ELIGIBLE_WORKER
@@ -377,6 +382,20 @@ def test_cancelling_a_running_task_needs_the_worker_and_is_idempotent(engine: En
         worker.confirm_cancelled(attempt.id, 1, at(6)).value == "CANCELLED"
     )  # duplicate confirmation
     assert workflow_state(engine, instance) == "BLOCKED"  # see the previous test
+    with engine.begin() as conn:
+        restart_cancelled_task(conn, t0, actor=OWNER, reason="Resume", now=at(7))
+    ready = task(engine, t0)
+    assert ready.state == "READY" and ready.current_attempt_id is None
+    assert ready.cancel_requested_at is None and ready.cancel_requested_by is None
+    assert workflow_state(engine, instance) == "RUNNING"
+    dispatch(engine, at(8))
+    fresh = worker.current_attempt(t0)
+    assert fresh.generation > attempt.generation and fresh.attempt_number == 2
+    assert attempts_of(engine, t0)[0].state == "CANCELLED"
+    worker.claim(fresh.id, at(9))
+    assert not worker.heartbeat(fresh.id, fresh.generation, at(10)).cancel_requested
+    with pytest.raises(ConflictError):
+        worker.heartbeat(attempt.id, attempt.generation, at(11))
 
 
 def test_cancel_of_an_unreachable_worker_completes_when_its_lease_is_fenced(engine: Engine) -> None:
