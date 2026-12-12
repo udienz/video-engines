@@ -32,6 +32,7 @@ Before substantive work, read:
 3. Relevant decision records under `docs/decisions/`
 4. The contract or package README closest to the affected code
 5. Existing tests and implementation before proposing a replacement
+6. Read `UI-DESIGN-RULES.md`
 
 Do not scan the whole repository by default. Follow the domain map and inspect only relevant code.
 
