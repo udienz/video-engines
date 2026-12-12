@@ -209,6 +209,27 @@ const SETTING_TEXT: Record<string, [string, string]> = {
     "ID kategori YouTube untuk video yang diunggah",
     "angka, misalnya 27 (Education) atau 22 (People and Blogs)",
   ],
+  "studio.image.base_url": [
+    "Alamat router gambar (9Router, kompatibel OpenAI)",
+    "alamat http atau https yang berakhiran /v1, bisa dijangkau runner dan server",
+  ],
+  "studio.image.model": ["Model gambar AI", "nama model dari router; uji koneksi untuk memilih dari daftar"],
+  "studio.image.price_usd": ["Harga satu gambar AI (USD)", "angka 0 sampai 100; dicatat di biaya AI"],
+  "studio.image.strategy": [
+    "Sumber gambar adegan yang dicoba lebih dulu",
+    "ai_first (gambar AI dulu) atau stock_first (footage stok dulu)",
+  ],
+  "studio.render.renderer": [
+    "Renderer video Studio",
+    "hyperframes atau remotion; bundel berklip atau selain 1080x1920 tetap memakai remotion",
+  ],
+  "studio.tts.engine": [
+    "Mesin suara (TTS) video Studio",
+    "f5, libra, atau piper; kosong: suara alur produksi",
+  ],
+  "studio.tts.model": ["Model suara", "nama model mesin itu, misalnya F5-TTS-INDO-FINETUNE-V2"],
+  "studio.tts.voice": ["Suara Libra", "nama suara Libra; hanya untuk libra"],
+  "studio.tts.nfe": ["Langkah difusi (nfe)", "angka bulat 8 sampai 64; hanya untuk f5 dan piper"],
 };
 
 /** The words for a setting in the dashboard's language; the API's own text when there are none. */
@@ -228,6 +249,7 @@ const CREDENTIAL_TEXT: Record<string, string> = {
   "backup.restic_password": "Password repository restic (backup)",
   "youtube.client_id": "Client ID OAuth Google (YouTube)",
   "youtube.client_secret": "Client secret OAuth Google (YouTube)",
+  "studio.image_api_key": "Kunci API router gambar (gambar AI Studio)",
 };
 
 export const credentialText = (name: string, fallback: string) => CREDENTIAL_TEXT[name] ?? fallback;

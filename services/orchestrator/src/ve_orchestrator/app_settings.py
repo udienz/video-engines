@@ -21,6 +21,7 @@ from pydantic import ValidationError
 from sqlalchemy import Connection, Engine, delete, func, select
 from sqlalchemy.dialects.postgresql import insert
 
+from ve_contracts.narration import ENGINES, LIBRA_VOICES
 from ve_orchestrator.errors import UnprocessableError
 from ve_orchestrator.execution.settings import ExecutionSettings
 from ve_persistence import audit
@@ -32,6 +33,9 @@ Kind = Literal["text", "number", "integer"]
 
 _IDENTIFIER = re.compile(r"^[a-z][a-z0-9_-]{0,62}$")
 _CHAT_ID = re.compile(r"^(-?[0-9]{1,20}|@[A-Za-z0-9_]{5,32})$")
+# A model name of an OpenAI-compatible router or of a voice: "gpt-image-1", "openai/dall-e-3",
+# "F5-TTS-INDO-FINETUNE-V2".
+_MODEL = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,99}$")
 
 
 def _identifier(value: str) -> bool:
@@ -67,6 +71,22 @@ def _private_only(value: Any) -> bool:
 
 def _always(_: Any) -> bool:
     return True
+
+
+def _model(value: Any) -> bool:
+    return bool(_MODEL.match(value))
+
+
+def _price(value: Any) -> bool:
+    return bool(0 <= value <= 100)
+
+
+def _one_of(*allowed: str) -> Callable[[Any], bool]:
+    return lambda value: value in allowed
+
+
+def _nfe(value: Any) -> bool:
+    return bool(8 <= value <= 64)
 
 
 def _positive(value: Any) -> bool:
@@ -117,6 +137,13 @@ PRIVACY_DEFAULT = "private"
 # studio-automatic-private-only.md); a public or unlisted video needs a person.
 STUDIO_PUBLISH_PRIVACY = "private"
 CATEGORY_DEFAULT = "27"  # Education on YouTube
+# Studio production defaults (docs/architecture/studio.md, "Production settings"): an AI picture
+# first, stock footage as the fallback, and HyperFrames for bundles it can draw.
+IMAGE_STRATEGIES = ("ai_first", "stock_first")
+IMAGE_STRATEGY_DEFAULT = "ai_first"
+RENDERERS = ("hyperframes", "remotion")
+RENDERER_DEFAULT = "hyperframes"
+PRODUCTION_GROUP = "Studio: Produksi"
 EXEC_PREFIX = "exec."
 TIMEOUT_PREFIX = "exec.timeout."
 
@@ -190,6 +217,73 @@ def _definitions() -> dict[str, Definition]:
             "private only: a public or unlisted video needs your approval in the Terbit tab",
             "Studio",
             invalid_code="studio.publish_privacy_not_allowed",
+        ),
+        Definition(
+            "studio.image.base_url",
+            "Address of the OpenAI-compatible image router (9Router) the Studio runner calls, "
+            "ending in /v1; its key is the credential studio.image_api_key",
+            _web_url,
+            "an http or https address, such as http://127.0.0.1:20128/v1",
+            PRODUCTION_GROUP,
+        ),
+        Definition(
+            "studio.image.model",
+            "Image model the router is asked for",
+            _model,
+            "a model name the router lists, such as gpt-image-1",
+            PRODUCTION_GROUP,
+        ),
+        Definition(
+            "studio.image.price_usd",
+            "Price of one AI image in US dollars, for the cost ledger (the router reports none)",
+            _price,
+            "a number of dollars from 0 to 100",
+            PRODUCTION_GROUP,
+            "number",
+        ),
+        Definition(
+            "studio.image.strategy",
+            "Where a scene picture comes from first: an AI image, or stock footage",
+            _one_of(*IMAGE_STRATEGIES),
+            "ai_first or stock_first",
+            PRODUCTION_GROUP,
+        ),
+        Definition(
+            "studio.render.renderer",
+            "Renderer a Studio package asks for; a bundle with clips or another size than "
+            "1080x1920 uses remotion",
+            _one_of(*RENDERERS),
+            "hyperframes or remotion",
+            PRODUCTION_GROUP,
+        ),
+        Definition(
+            "studio.tts.engine",
+            "Voice engine of Studio renders; empty: the voice of the production workflow",
+            _one_of(*ENGINES),
+            "f5, libra, or piper",
+            PRODUCTION_GROUP,
+        ),
+        Definition(
+            "studio.tts.model",
+            "Voice model of that engine",
+            _model,
+            "a model name, such as F5-TTS-INDO-FINETUNE-V2",
+            PRODUCTION_GROUP,
+        ),
+        Definition(
+            "studio.tts.voice",
+            "Preset voice (Libra only)",
+            _one_of(*LIBRA_VOICES),
+            "a Libra voice: " + ", ".join(LIBRA_VOICES),
+            PRODUCTION_GROUP,
+        ),
+        Definition(
+            "studio.tts.nfe",
+            "Diffusion steps (F5 and Piper only)",
+            _nfe,
+            "a whole number from 8 to 64",
+            PRODUCTION_GROUP,
+            "integer",
         ),
         Definition(
             "publish.youtube.privacy",

@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
+import base64
 import io
 import json
+import logging
 import zipfile
 from typing import Any
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
+from pydantic import SecretStr
 from sqlalchemy import Engine, text
 from test_owner_api import _register_owner_session
 from test_studio_handoff import (
@@ -25,8 +29,9 @@ from test_studio_handoff import (
     package_reports,
 )
 
-from ve_api.studio import voice_preview
+from ve_api.studio import production, voice_preview
 from ve_orchestrator import app_settings
+from ve_orchestrator.vault import Vault
 from ve_persistence import audit
 
 pytestmark = pytest.mark.integration
@@ -428,6 +433,163 @@ def test_production_info_names_the_voice_and_renderer_before_and_after_the_send(
     assert after == {
         "workflow_key": "production",
         "tts": None,
-        "renderer": {"name": "hyperframes", "source": "bundle"},
+        "renderer": {"name": "hyperframes", "source": "bundle", "reason": None},
+        "image_models": [],
+        "voice_setting": "none",
     }
     assert flow.api.get(f"{PREFIX}/videos/nope_id_short_std/production-info").status_code == 404
+
+
+# --- production settings: the image router key, the renderer, the voice -----------------------
+
+ROUTER_KEY = "sk-router-key-that-must-never-leak"
+WRITE = {"Origin": ORIGIN, "X-CSRF-Token": "owner-csrf"}
+
+
+def _image_settings(flow: Flow) -> None:
+    flow.api.app.state.vault = Vault(  # type: ignore[attr-defined]
+        SecretStr(base64.urlsafe_b64encode(bytes([9]) * 32).decode())
+    )
+    for key, value in (
+        ("studio.image.base_url", "http://router.invalid/v1"),
+        ("studio.image.model", "gpt-image-1"),
+        ("studio.image.price_usd", "0.04"),
+    ):
+        done = flow.api.put(
+            f"/v1/owner/managed-settings/{key}", json={"value": value}, headers=WRITE
+        )
+        assert done.status_code == 204, done.text
+    done = flow.api.put(
+        f"/v1/owner/credentials/{production.IMAGE_KEY}", json={"value": ROUTER_KEY}, headers=WRITE
+    )
+    assert done.status_code == 204, done.text
+
+
+def test_the_image_key_reaches_only_a_runner_claim_of_a_picture_task(
+    flow: Flow, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Mutation check of the key's guards: owner GETs, the task row, audit, and logs never hold it."""
+    caplog.set_level(logging.DEBUG)
+    _image_settings(flow)
+    assert ROUTER_KEY not in flow.api.get("/v1/owner/managed-settings").text
+    states = {s["name"]: s["present"] for s in flow.api.get("/v1/owner/credentials").json()}
+    assert states[production.IMAGE_KEY] is True
+
+    made = owner_post(flow, "/requests", {**BODY, "mode": "assisted"}, key="o-image")
+    assert made.status_code == 201, made.text
+    # Only a runner token gets a claim; a request token is refused before any task is touched.
+    assert flow.api.post("/v1/studio/runner/claim", headers=flow.agent).status_code == 403
+    claim = flow.claim("develop")
+    assert claim["production"] == {
+        "image": {
+            "base_url": "http://router.invalid/v1",
+            "model": "gpt-image-1",
+            "api_key": ROUTER_KEY,
+            "strategy": "ai_first",
+            "price_usd": 0.04,
+        }
+    }
+    picture = b"\xff\xd8\xff\xe0 an ai picture"
+    path = f"videos/{VIDEO}/assets/ai-api.jpg"
+    flow.upload(claim, path, picture)
+    images = [
+        {"sha256": _sha(picture), "model": "gpt-image-1", "prompt": "api lilin"},
+        {"sha256": "not-a-hash", "model": "x", "prompt": "y"},  # ignored
+    ]
+    files = [*develop_files(), {"path": path, "sha256": _sha(picture), "media_type": "image/jpeg"}]
+    done = flow.complete(claim, files, reports={"images": images})
+    assert done.status_code == 200, done.text
+    info = flow.api.get(f"{PREFIX}/videos/{VIDEO}/production-info").json()
+    assert info["image_models"] == ["gpt-image-1"]
+
+    owner_post(flow, f"/videos/{VIDEO}/gates/script_review", {"decision": "approve"})
+    package = flow.claim("package")
+    assert package["production"] == {"renderer": "hyperframes"}  # no key for a package task
+
+    with flow.engine.connect() as conn:
+        tasks = conn.execute(text("SELECT input::text FROM studio_task")).scalars().all()
+        events = (
+            conn.execute(
+                text(
+                    "SELECT coalesce(before::text, '') || coalesce(after::text, '') FROM audit_event"
+                )
+            )
+            .scalars()
+            .all()
+        )
+    assert not any(ROUTER_KEY in row for row in [*tasks, *events])
+    assert not any(ROUTER_KEY in record.getMessage() for record in caplog.records)
+
+
+def test_the_router_test_uses_the_saved_key_and_returns_only_codes_and_models(flow: Flow) -> None:
+    seen: list[httpx.Request] = []
+    answer = httpx.Response(200, json={"data": [{"id": "gpt-image-1"}, {"id": "bad id"}]})
+
+    def factory() -> httpx.Client:
+        def handler(request: httpx.Request) -> httpx.Response:
+            seen.append(request)
+            return answer
+
+        return httpx.Client(transport=httpx.MockTransport(handler))
+
+    flow.api.app.state.http_factory = factory  # type: ignore[attr-defined]
+    url = "/v1/owner/image-router/test"
+    assert flow.api.post(url, headers=WRITE).json()["error_code"] == "image.base_url_missing"
+    _image_settings(flow)
+    reply = flow.api.post(url, headers=WRITE)
+    assert reply.json() == {"outcome": "ok", "error_code": None, "models": ["gpt-image-1"]}
+    assert ROUTER_KEY not in reply.text
+    assert str(seen[-1].url) == "http://router.invalid/v1/models"
+    assert seen[-1].headers["Authorization"] == f"Bearer {ROUTER_KEY}"
+    answer = httpx.Response(401, text=f"bad key {ROUTER_KEY}")
+    reply = flow.api.post(url, headers=WRITE)
+    assert reply.json()["error_code"] == "image.key_rejected" and ROUTER_KEY not in reply.text
+    assert flow.api.post(url).status_code in (401, 403)  # owner write: CSRF needed
+    with flow.engine.connect() as conn:
+        events = (
+            conn.execute(
+                text(
+                    "SELECT after::text FROM audit_event WHERE action = 'studio.image_router.tested'"
+                )
+            )
+            .scalars()
+            .all()
+        )
+    assert len(events) == 3 and not any(ROUTER_KEY in e for e in events)
+
+
+def test_the_voice_profile_becomes_a_copy_of_the_render_workflow(flow: Flow) -> None:
+    base = voice_preview.ensure_published(
+        flow.engine, {"engine": "f5", "model": "F5-TTS-INDO", "nfe": 32}, "owner-sub"
+    )
+    owner = audit.Actor("user", "owner-sub")
+    assert production.render_workflow(flow.engine, base, "owner-sub") == base  # no setting
+    with flow.engine.begin() as conn:
+        app_settings.put(conn, "studio.tts.engine", "libra", actor=owner)
+    # Incomplete (no model, no voice): not applied, and the Produksi tab says so.
+    assert production.render_workflow(flow.engine, base, "owner-sub") == base
+    with flow.engine.begin() as conn:
+        app_settings.put(conn, "studio.tts.model", "libra-1", actor=owner)
+        app_settings.put(conn, "studio.tts.voice", "nina", actor=owner)
+    key = production.render_workflow(flow.engine, base, "owner-sub")
+    assert key is not None and key.startswith(production.DERIVED_PREFIX)
+    assert production.render_workflow(flow.engine, base, "owner-sub") == key  # same version again
+    assert production.render_workflow(flow.engine, base, None) == base
+    with flow.engine.connect() as conn:
+        spec = conn.execute(
+            text(
+                "SELECT v.payload FROM workflow_definition w JOIN workflow_definition_version v "
+                "ON v.id = w.active_version_id WHERE w.key = :k"
+            ),
+            {"k": key},
+        ).scalar_one()
+        versions = conn.execute(
+            text(
+                "SELECT count(*) FROM workflow_definition_version v JOIN workflow_definition w "
+                "ON w.id = v.workflow_id WHERE w.key = :k"
+            ),
+            {"k": key},
+        ).scalar_one()
+    (tts,) = [t for t in spec["tasks"] if t["task_type"] == "media.tts"]
+    assert tts["parameters"] == {"engine": "libra", "model": "libra-1", "voice": "nina"}
+    assert versions == 1

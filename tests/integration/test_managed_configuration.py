@@ -218,6 +218,19 @@ def test_only_known_and_valid_settings_are_stored(engine: Engine) -> None:
                 actor=OWNER,
             )
         app_settings.put(conn, "studio.publish.privacy", "private", actor=OWNER)
+        # Studio production settings take only their own values.
+        for key, value in (
+            ("studio.render.renderer", "blender"),
+            ("studio.image.strategy", "random"),
+            ("studio.image.price_usd", "-1"),
+            ("studio.image.model", "bad model"),
+            ("studio.tts.engine", "espeak"),
+            ("studio.tts.voice", "nobody"),
+            ("studio.tts.nfe", "7"),
+        ):
+            raises_code("setting.invalid", app_settings.put, conn, key, value, actor=OWNER)
+        app_settings.put(conn, "studio.render.renderer", "remotion", actor=OWNER)
+        app_settings.put(conn, "studio.image.model", "openai/gpt-image-1", actor=OWNER)
         raises_code(
             "setting.invalid",
             app_settings.put,
@@ -449,6 +462,7 @@ def test_a_credential_cannot_be_read_back_through_any_route(client: TestClient) 
         "youtube.client_secret": False,
         "footage.pexels_api_key": False,
         "footage.pixabay_api_key": False,
+        "studio.image_api_key": False,
     }
     assert client.get("/v1/owner/credentials/notify.telegram_bot_token").status_code == 405
 

@@ -3,11 +3,12 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { api, unwrap, type Schemas } from "../../api/client";
 import { size } from "../format";
-import { parseHash, useResource, useRoute } from "../hooks";
+import { parseHash, useResource, useRoute, type Resource } from "../hooks";
 import { Icon } from "../icons";
 import { Failure, Loaded } from "../parts";
 import { applyTheme, THEMES, useTheme, type Theme } from "../theme";
 import { CredentialCard, Destinations, SETTINGS_FORM, SettingField } from "./Configuration";
+import { ImageRouterTest } from "./ImageRouterTest";
 import { NotificationTest } from "./NotificationTest";
 import { SectionCard } from "./SectionCard";
 import { StudioSchedules } from "./StudioSchedules";
@@ -16,6 +17,7 @@ const TABS = [
   ["intake", "Intake", "inbox"],
   ["notifikasi", "Notifikasi", "bell"],
   ["publikasi", "Publikasi", "publish"],
+  ["produksi", "Produksi", "clapper"],
   ["cadangan", "Cadangan", "archive"],
   ["lanjutan", "Lanjutan", "sliders"],
 ] as const;
@@ -26,6 +28,7 @@ const GROUP_TAB: Record<string, Tab> = {
   Intake: "intake",
   Notifikasi: "notifikasi",
   Publikasi: "publikasi",
+  "Studio: Produksi": "produksi",
 };
 const CREDENTIAL_TAB: Record<string, Tab> = {
   "notify.telegram_bot_token": "notifikasi",
@@ -33,11 +36,17 @@ const CREDENTIAL_TAB: Record<string, Tab> = {
   "youtube.client_id": "publikasi",
   "youtube.client_secret": "publikasi",
   "backup.restic_password": "cadangan",
+  "studio.image_api_key": "produksi",
 };
 const GROUP_CARD: Record<string, [string, string, string]> = {
   Intake: ["inbox", "Workflow Intake", "Workflow yang dijalankan paket editorial yang diterima."],
   Notifikasi: ["bell", "Tujuan notifikasi", "Penerima pesan dan alamat yang ditautkan di dalamnya."],
   Publikasi: ["publish", "Bawaan upload", "Berlaku untuk semua tujuan YouTube."],
+  "Studio: Produksi": [
+    "clapper",
+    "Produksi video Studio",
+    "Router dan model gambar AI, renderer, dan suara. Berlaku untuk task Studio berikutnya.",
+  ],
   Eksekusi: ["sliders", "Eksekusi", "Cara task dijalankan. Nilai awal cukup untuk pemakaian biasa."],
   "Batas waktu": ["clock", "Batas waktu per kelas task", "Task yang melewatinya dihentikan."],
 };
@@ -108,6 +117,15 @@ function usePublishedWorkflows() {
 
 type Item = Schemas["ManagedSetting"];
 
+/** Settings with a fixed list of values: offered as a dropdown. */
+const FIXED_CHOICES: Record<string, string[]> = {
+  "studio.image.strategy": ["ai_first", "stock_first"],
+  "studio.render.renderer": ["hyperframes", "remotion"],
+  "studio.tts.engine": ["f5", "libra", "piper"],
+  "studio.tts.voice": ["nina", "sofia", "aliya", "maya", "omar", "jon", "bob", "sam"],
+};
+const fixed = (values: string[]): Resource<string[]> => ({ data: values, error: undefined, reload: () => {} });
+
 export function Settings() {
   const part = useRoute()[1] ?? "";
   const tab: Tab = part.startsWith("oauth-")
@@ -122,6 +140,8 @@ export function Settings() {
     false,
   );
   const workflows = usePublishedWorkflows();
+  // The models the image router listed in the last connection test, for the model field.
+  const [imageModels, setImageModels] = useState<string[]>();
   // Edits wait here, across tabs, until the save bar sends them.
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [errors, setErrors] = useState<Record<string, Error>>({});
@@ -199,7 +219,15 @@ export function Settings() {
       key={item.key}
       item={item}
       value={drafts[item.key] ?? item.stored ?? ""}
-      choices={item.key.startsWith("intake.") ? workflows : undefined}
+      choices={
+        item.key.startsWith("intake.")
+          ? workflows
+          : FIXED_CHOICES[item.key]
+            ? fixed(FIXED_CHOICES[item.key])
+            : item.key === "studio.image.model" && imageModels
+              ? fixed(imageModels)
+              : undefined
+      }
       busy={busy}
       error={errors[item.key]}
       onChange={(value) => {
@@ -283,6 +311,12 @@ export function Settings() {
           {cards}
           <Destinations />
           <StudioSchedules />
+        </>
+      )}
+      {tab === "produksi" && (
+        <>
+          {cards}
+          <ImageRouterTest onModels={setImageModels} />
         </>
       )}
       {tab === "notifikasi" && cards}

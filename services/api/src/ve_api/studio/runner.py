@@ -19,7 +19,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import text
 
 from ve_api.asset_store import store_asset
-from ve_api.studio import handoff, ingest, materialize, queue, scenes, workflow
+from ve_api.studio import handoff, ingest, materialize, production, queue, scenes, workflow
 from ve_api.studio.credentials import CurrentStudioRunner
 from ve_contracts.models import StudioCompleteV1
 from ve_orchestrator.artifacts import StorageSettings
@@ -53,7 +53,7 @@ class FailBody(BaseModel):
     detail: Annotated[str, Field(max_length=2000)] | None = None
 
 
-def _claim_view(conn: Any, claimed: queue.Claim) -> dict[str, Any]:
+def _claim_view(conn: Any, claimed: queue.Claim, vault: Any) -> dict[str, Any]:
     files = materialize.build_manifest(conn, claimed.task_id)
     view: dict[str, Any] = {
         "attempt_id": str(claimed.attempt_id),
@@ -69,6 +69,11 @@ def _claim_view(conn: Any, claimed: queue.Claim) -> dict[str, Any]:
     }
     if claimed.video_id:
         view["video_id"] = claimed.video_id
+    # The dashboard's production settings, the image key included for a picture task. Only this
+    # answer carries them: they are not stored with the task and not audited.
+    settings = production.for_claim(conn, vault, claimed.kind)
+    if settings is not None:
+        view["production"] = settings
     return view
 
 
@@ -86,7 +91,7 @@ def claim(
         with request.app.state.engine.begin() as conn:
             claimed = queue.claim(conn, caller.name, chosen, utcnow())
             if claimed is not None:
-                return _claim_view(conn, claimed)
+                return _claim_view(conn, claimed, request.app.state.vault)
         if time.monotonic() >= deadline:
             return Response(status_code=204)
         time.sleep(POLL_SECONDS)
@@ -219,6 +224,14 @@ def complete(
                     now=now,
                 )
                 return {"task_id": str(attempt.task_id), "status": status, **counts}
+        if attempt.kind != "package" and body.reports:
+            # Model and prompt of the AI pictures, matched by hash to this task's Video.
+            bound = conn.execute(
+                text("SELECT video_id FROM studio_task WHERE task_id = :t"),
+                {"t": attempt.task_id},
+            ).scalar_one_or_none()
+            target = workflow.translation_target(conn, attempt) or bound
+            production.record_images(conn, target, body.reports.get("images"))
         queue.complete(conn, attempt, usage=body.usage or {}, now=now)
     result: dict[str, Any] = {"task_id": str(attempt.task_id), "status": "succeeded", **counts}
     if plan is not None:  # intake keeps its own transactions, so it runs after this one commits
