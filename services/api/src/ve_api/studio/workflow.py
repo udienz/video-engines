@@ -38,13 +38,9 @@ STOP_READY: StopAt = "ready"
 STOP_PUBLISH: StopAt = "publish"
 
 
-def stop_at_for(*, mode: str, shadow: bool, actor_type: str) -> StopAt:
-    """``publish`` only for an automatic, non-shadow Video that no person asked for: a schedule
-    (``system:schedule:<key>``) or a request token (``system:studio-request:<name>``). A Video the
-    owner asked for in the dashboard, or one in mode assisted or manual, stops at ``ready``."""
-    if mode == "automatic" and not shadow and actor_type == "system":
-        return STOP_PUBLISH
-    return STOP_READY
+def stop_at_for(*, mode: str, shadow: bool) -> StopAt:
+    """All new non-shadow automatic Videos can use the private upload gate."""
+    return STOP_PUBLISH if mode == "automatic" and not shadow else STOP_READY
 
 
 def script_auto(mode: str, gate_policy: dict[str, Any]) -> bool:
@@ -147,7 +143,7 @@ def after_develop(conn: Connection, attempt: Attempt, now: datetime) -> str:
         )
     request = conn.execute(
         text(
-            "SELECT r.request_id, r.preset_key, r.mode, r.shadow, r.actor_type, p.brand_id "
+            "SELECT r.request_id, r.preset_key, r.mode, r.shadow, p.brand_id "
             "FROM studio_task t "
             "JOIN studio_request r USING (request_id) JOIN studio_preset p USING (preset_key) "
             "WHERE t.task_id = :t"
@@ -200,7 +196,6 @@ def after_develop(conn: Connection, attempt: Attempt, now: datetime) -> str:
                         "stop_at": stop_at_for(
                             mode=request.mode,
                             shadow=request.shadow,
-                            actor_type=request.actor_type,
                         ),
                         **({"shadow": True} if request.shadow else {}),
                     }
@@ -231,9 +226,7 @@ def after_develop(conn: Connection, attempt: Attempt, now: datetime) -> str:
             "family_slug": slug,
             "mode": request.mode,
             "preset_key": request.preset_key,
-            "stop_at": stop_at_for(
-                mode=request.mode, shadow=request.shadow, actor_type=request.actor_type
-            ),
+            "stop_at": stop_at_for(mode=request.mode, shadow=request.shadow),
         },
     )
     inventory.report_status(conn, video_id, "in_review", now)
@@ -315,7 +308,14 @@ def after_translate(conn: Connection, attempt: Attempt, now: datetime) -> str:
             "p": source.preset_key,
             "m": source.mode,
             "rev": int(video.get("video_revision", "1")),
-            "g": json.dumps(source.gate_policy),
+            "g": json.dumps(
+                {
+                    **source.gate_policy,
+                    "stop_at": stop_at_for(
+                        mode=source.mode, shadow=bool(source.gate_policy.get("shadow"))
+                    ),
+                }
+            ),
         },
     )
     audit.record(

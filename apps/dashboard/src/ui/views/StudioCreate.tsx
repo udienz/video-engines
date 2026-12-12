@@ -38,7 +38,6 @@ function Form({ presets }: { presets: Preset[] }) {
   const key = useRef(newKey());
   const [label, help, placeholder] = INPUT_TYPES[inputType];
 
-  // A Video asked for here runs by itself up to "siap terbit"; Dibantu and Manual stay available.
   const chosenMode = mode ?? "automatic";
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {

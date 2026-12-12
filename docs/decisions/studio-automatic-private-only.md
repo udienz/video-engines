@@ -1,6 +1,6 @@
 # Studio Automatic Videos Upload as Private Only
 
-- Status: Accepted (a default we set on 2026-12-12, not confirmed by the owner yet)
+- Status: Accepted, amended 2026-12-13 in [#330](https://github.com/udienz/video-engines/issues/330)
 - Decision date: 2026-12-12
 - Scope: how far a Studio Video runs without a person
 - Amends: [Automatic Private Publishing](mvp-automatic-private-publishing.md), for Studio Videos
@@ -10,8 +10,8 @@
 
 We decided that no human gate stands between a Studio Video and its publication step, and that the publication step itself stays as [Automatic Private Publishing](mvp-automatic-private-publishing.md) left it: an automatic upload is private, and making a video public or unlisted needs a person.
 
-- A Video a schedule or a request token makes in mode `automatic` (`gate_policy.stop_at = publish`) runs from script to the existing automatic private upload (`auto_private`) with no approval.
-- A Video the owner asks for in the dashboard (`stop_at = ready`) runs the same way to "siap terbit" and stops at the publish approval in the Terbit tab.
+- A new non-shadow Video in mode `automatic` from the dashboard, a schedule, a request token or a translation (`gate_policy.stop_at = publish`) runs from script to the existing automatic private upload (`auto_private`) with no approval.
+- Existing Videos keep their recorded policy. Assisted, manual and shadow Videos retain their review gates.
 - Public stays human. The managed setting `studio.publish.privacy` accepts only `private`; any other value is refused with 422 `studio.publish_privacy_not_allowed`, and the automatic upload refuses to run if a different value is stored by other means (`auto.privacy_not_private`).
 
 ## Why
@@ -28,5 +28,5 @@ Not built; a follow-up, each step its own reviewed change:
 
 ## Consequences
 
-- Nothing goes out until the owner turns on `auto_private` for a destination and turns a schedule real ("Nyalakan jadwal sungguhan"). Until then a `publish` Video waits at the publish approval and the owner gets a `studio.ready_to_publish` message.
+- Automatic uploads require an enabled destination with `auto_private`. Without it, a `publish` Video waits at the publish approval and the owner gets a `studio.ready_to_publish` message.
 - A request token is not limited to a brand: it may name any active preset, and its automatic Video gets `publish` for that preset's brand, as [#162](https://github.com/udienz/video-engines/issues/162) accepted. A leaked request token can now make Videos that upload privately on a destination with `auto_private` on. Nobody outside the channel sees them; the cost limits (`studio.cost.*`) still hold the AI tasks back.

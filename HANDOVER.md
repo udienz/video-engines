@@ -10,6 +10,10 @@ Implemented on `fix/restart-cancelled-task` (2026-12-13). The existing **Ulangi*
 
 Implemented and tested on `fix/studio-325` (2026-12-12). See [Issue #325](https://github.com/udienz/video-engines/issues/325) and [recovery steps](docs/runbooks/studio-production.md#recover-a-studio-video). No deployment or production data changes.
 
+## Automatic private upload ([#330](https://github.com/udienz/video-engines/issues/330))
+
+New non-shadow automatic Videos, including translations, use the private upload gate after QC. Existing policies stay in place. See [Studio](docs/architecture/studio.md#autonomy-stop_at-and-the-schedule-switch).
+
 - 27 integration tests passed on PostgreSQL 19 and Redis 7.4 (`test_studio_owner.py` and `test_studio_handoff.py`). 39 dashboard tests passed (`Studio.test.tsx` and `nextStep.test.ts`). Lint, type checks and docs checks passed.
 - Resume with `gh pr checks fix/studio-325`. Address any failed checks on this branch. Leave merging to the maintainer. After deployment use the owner actions on affected Videos individually. Never bulk retry, bypass review or overwrite a rejection.
 

@@ -904,11 +904,7 @@ class StudioScheduleList(BaseModel):
 
 
 def _schedule_view(row: dict[str, Any]) -> StudioScheduleView:
-    stop = (
-        None
-        if row["shadow"]
-        else workflow.stop_at_for(mode=str(row["mode"]), shadow=False, actor_type="system")
-    )
+    stop = None if row["shadow"] else workflow.stop_at_for(mode=str(row["mode"]), shadow=False)
     return StudioScheduleView(**row, stop_at=stop)
 
 
