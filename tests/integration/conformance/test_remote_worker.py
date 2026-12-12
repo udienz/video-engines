@@ -86,7 +86,7 @@ def remote(
         gateway_url=url,
         worker_token=token,  # type: ignore[arg-type]
         transport="gateway",
-        wake_wait_seconds=2,
+        wake_wait_seconds=0.5,
         storage_dir=unreachable,
         scratch_dir=tmp_path / "scratch",
         transfer_backoff_seconds=0.05,

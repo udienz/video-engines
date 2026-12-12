@@ -203,7 +203,7 @@ def cluster(
         agent_url=agent_url,
         worker_token=worker_token,  # type: ignore[arg-type]
         node_token=NODE_TOKEN,  # type: ignore[arg-type]
-        wake_wait_seconds=2,
+        wake_wait_seconds=0.5,  # a stop waits for the pending poll, so keep it short
         storage_dir=tmp_path / "artifacts",
         scratch_dir=tmp_path / "scratch",
     )

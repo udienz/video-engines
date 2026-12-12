@@ -11,11 +11,10 @@ its own test databases (unique names), and uses its own Redis logical database (
 from __future__ import annotations
 
 import os
-import queue
 import sys
-import threading
 import uuid
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import urlsplit, urlunsplit
 
 import psycopg
@@ -64,22 +63,21 @@ def _url_for(database_url: str, name: str) -> str:
 
 
 class Dropper:
-    """Drops databases on one background thread so that no test waits for ``DROP DATABASE``.
+    """Drops databases on a few background threads so that no test waits for ``DROP DATABASE``.
 
-    ``DROP DATABASE ... WITH (FORCE)`` asks for a checkpoint and costs about 85 ms. Each database
-    name is unique and its test is over, so nothing can see it half dropped. A failed drop must
-    not fail a test: it is retried once at the end of the session and then only reported.
+    ``DROP DATABASE ... WITH (FORCE)`` waits for a checkpoint and costs 85 ms or more; several
+    threads let concurrent drops share checkpoints, so the queue does not outlive the tests. Each
+    database name is unique and its test is over, so nothing can see it half dropped. A failed drop
+    must not fail a test: it is retried once at the end of the session and then only reported.
     """
 
     def __init__(self, database_url: str) -> None:
         self.database_url = database_url
-        self.pending: queue.Queue[str | None] = queue.Queue()
         self.failed: list[str] = []
-        self.thread = threading.Thread(target=self._run, name="database-dropper", daemon=True)
-        self.thread.start()
+        self.pool = ThreadPoolExecutor(max_workers=4, thread_name_prefix="database-dropper")
 
     def drop(self, name: str) -> None:
-        self.pending.put(name)
+        self.pool.submit(self._drop_or_remember, name)
 
     def _drop_now(self, name: str) -> bool:
         try:
@@ -89,14 +87,12 @@ class Dropper:
             return False
         return True
 
-    def _run(self) -> None:
-        while (name := self.pending.get()) is not None:
-            if not self._drop_now(name):
-                self.failed.append(name)
+    def _drop_or_remember(self, name: str) -> None:
+        if not self._drop_now(name):
+            self.failed.append(name)
 
     def finish(self) -> None:
-        self.pending.put(None)
-        self.thread.join()
+        self.pool.shutdown(wait=True)
         for name in self.failed:
             if not self._drop_now(name):
                 print(f"could not drop the test database {name}", file=sys.stderr)
