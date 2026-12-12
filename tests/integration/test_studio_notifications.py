@@ -435,6 +435,7 @@ def test_the_scheduler_pass_checks_for_missed_schedules(engine: Engine) -> None:
     late_schedule(engine, 90)
     first = tick(engine, MemoryPublisher(), [], CONFIG, CFG)
     assert first["schedules_checked"] == 1
+    assert first["ready_checked"] == 0  # the ready-to-publish check runs in the same pass
     assert tick(engine, MemoryPublisher(), [], CONFIG, CFG)["schedules_checked"] == 0
     assert kinds(engine) == ["studio.schedule_missed"]
 

@@ -4,15 +4,18 @@ and a shadow Video stops at the script gate."""
 
 from __future__ import annotations
 
+import threading
 from datetime import timedelta
 
 import pytest
 from sqlalchemy import text
-from test_studio_handoff import VIDEO, Flow, _doc, api, develop_files  # noqa: F401
-from test_studio_owner import PREFIX, flow, owner_post  # noqa: F401
+from test_studio_handoff import ORIGIN, VIDEO, Flow, _doc, api, develop_files  # noqa: F401
+from test_studio_owner import PREFIX, flow, owner_post, revised_files  # noqa: F401
 
-from ve_api.studio.schedule import fire_due, set_schedule
+from ve_api.studio.schedule import fire_due, set_schedule, set_shadow
+from ve_orchestrator.errors import ConflictError
 from ve_orchestrator.execution.transitions import utcnow
+from ve_persistence import audit
 
 pytestmark = pytest.mark.integration
 
@@ -119,3 +122,85 @@ def test_a_shadow_video_waits_at_the_script_gate_even_in_automatic_mode(flow: Fl
     refused = owner_post(flow, f"/videos/{VIDEO}/gates/script_review", {"decision": "approve"})
     assert refused.status_code == 409 and refused.json()["error"]["code"] == "studio.shadow_video"
     assert flow.one("SELECT count(*) FROM studio_task WHERE kind = 'package'") == 0
+    assert flow.one("SELECT gate_policy->>'stop_at' FROM studio_video") == "ready"
+    # Promoted and revised, its script still waits for the owner: nothing passes by itself.
+    assert owner_post(flow, f"/videos/{VIDEO}/promote").status_code == 200
+    gate = f"/videos/{VIDEO}/gates/script_review"
+    owner_post(flow, gate, {"decision": "request_changes", "notes": "x"})
+    assert flow.complete(flow.claim("revise"), revised_files("Api lilin bulat.")).status_code == 200
+    assert flow.one("SELECT status FROM studio_gate WHERE gate = 'script_review'") == "pending"
+    assert flow.one("SELECT count(*) FROM studio_task WHERE kind = 'package'") == 0
+
+
+# --- the owner's switch between a shadow schedule and a real one ------------------------------
+
+
+def test_the_owner_turns_a_schedule_real_and_back_to_shadow(flow: Flow) -> None:
+    """New: the dashboard switch (D2). A real automatic schedule makes a ``publish`` Video."""
+    schedule(flow, shadow=True)
+    listed = flow.api.get(f"{PREFIX}/schedules").json()["items"]
+    assert [(s["schedule_key"], s["shadow"], s["stop_at"]) for s in listed] == [
+        ("daily", True, None)
+    ]
+    forged = flow.api.post(f"{PREFIX}/schedules/daily/activate", headers={"Origin": ORIGIN})
+    assert forged.status_code == 401  # no CSRF token
+    assert (
+        flow.api.post(f"{PREFIX}/schedules/daily/activate", headers=flow.agent).status_code == 401
+    )
+    assert flow.one("SELECT shadow FROM studio_schedule") is True
+
+    on = owner_post(flow, "/schedules/daily/activate")
+    assert on.status_code == 200, on.text
+    assert (on.json()["shadow"], on.json()["stop_at"]) == (False, "publish")
+    again = owner_post(flow, "/schedules/daily/activate")
+    assert again.status_code == 409
+    assert again.json()["error"]["code"] == "studio.schedule_unchanged"
+    with flow.engine.connect() as conn:
+        event = conn.execute(
+            text(
+                "SELECT actor_type, before, after FROM audit_event "
+                "WHERE action = 'studio.schedule.activated'"
+            )
+        ).one()
+    assert (event.actor_type, event.before, event.after) == (
+        "user",
+        {"shadow": True},
+        {"shadow": False},
+    )
+    assert flow.complete(flow.claim("discover"), brief("Kenapa api lilin bulat")).status_code == 200
+    assert flow.complete(flow.claim("develop"), develop_files()).status_code == 200
+    assert flow.one("SELECT gate_policy->>'stop_at' FROM studio_video") == "publish"
+    assert flow.one("SELECT status FROM studio_gate WHERE gate = 'script_review'") == "auto"
+
+    off = owner_post(flow, "/schedules/daily/shadow")
+    assert off.status_code == 200 and off.json()["shadow"] is True
+    assert (
+        flow.one("SELECT count(*) FROM audit_event WHERE action = 'studio.schedule.shadowed'") == 1
+    )
+    assert owner_post(flow, "/schedules/nope/activate").status_code == 404
+
+
+def test_two_owners_turning_a_schedule_real_at_once_record_it_once(flow: Flow) -> None:
+    """New: a once-only change needs a concurrent test (the row lock in ``set_shadow``)."""
+    schedule(flow, shadow=True)
+    barrier = threading.Barrier(2)
+    outcomes: list[str] = []
+
+    def turn_on() -> None:
+        try:
+            with flow.engine.begin() as conn:
+                barrier.wait(timeout=10)
+                set_shadow(conn, "daily", shadow=False, actor=audit.Actor("user", "owner"))
+            outcomes.append("on")
+        except ConflictError as exc:
+            outcomes.append(exc.code)
+
+    threads = [threading.Thread(target=turn_on) for _ in range(2)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=30)
+    assert sorted(outcomes) == ["on", "studio.schedule_unchanged"]
+    assert (
+        flow.one("SELECT count(*) FROM audit_event WHERE action = 'studio.schedule.activated'") == 1
+    )

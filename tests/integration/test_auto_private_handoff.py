@@ -3,20 +3,23 @@ forced visibility. Each condition has a test that breaks only that condition."""
 
 from __future__ import annotations
 
+import json
 import re
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 import pytest
+from execsupport import at, promoted_artifact, start_instance, task_ids
 from sqlalchemy import Engine, text
 from sqlalchemy.exc import DBAPIError
 from test_managed_configuration import KEY, OWNER, SECRET, _intake, add
-from test_publication_gate import report, running_check
+from test_publication_gate import CFG, Production, report, running_check
 from test_publishing import FakeAdapter, FakeStore, instance_of, run
 
-from ve_orchestrator import credentials, destinations, publication, publishing
+from ve_orchestrator import credentials, destinations, notifications, publication, publishing
 from ve_orchestrator.errors import ConflictError
+from ve_orchestrator.execution.dispatch import dispatch_ready
 from ve_orchestrator.publishing import Remote
 from ve_orchestrator.vault import Vault
 from ve_persistence.audit import Actor
@@ -311,3 +314,160 @@ def test_only_the_gate_module_can_write_an_automatic_decision() -> None:
         "services/orchestrator/src/ve_orchestrator/publication.py",
         "services/orchestrator/src/ve_orchestrator/publishing.py",
     ]
+
+
+# --- Studio Videos: only gate_policy.stop_at = publish goes out by itself --------------------
+
+
+def studio_video(engine: Engine, video_id: str, gate_policy: Any, owner: str = "studio") -> None:
+    """Make the package ``video_id`` a Studio Video with this ``gate_policy`` (None: none)."""
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO studio_preset (preset_key, title, brand_id, format, defaults, "
+                "source_sha) VALUES ('p', 'P', 'science', 'short', '{}'::jsonb, 'x') "
+                "ON CONFLICT DO NOTHING"
+            )
+        )
+        conn.execute(
+            text("INSERT INTO studio_family (family_id, family_slug, title) VALUES (:f, :f, 'T')"),
+            {"f": f"fam_{video_id.lower()}"},
+        )
+        conn.execute(
+            text(
+                "INSERT INTO studio_video (video_id, family_id, language, format, edition, "
+                "preset_key, mode, owner, gate_policy) VALUES (:v, :f, 'id-ID', 'short', 'std', "
+                "'p', 'automatic', :o, CAST(:g AS jsonb))"
+            ),
+            {
+                "v": video_id,
+                "f": f"fam_{video_id.lower()}",
+                "o": owner,
+                "g": json.dumps(gate_policy or {}),
+            },
+        )
+
+
+def ready_messages(engine: Engine) -> list[Any]:
+    with engine.begin() as conn:
+        notifications.enqueue_ready_to_publish(conn, now=NOW)
+    with engine.connect() as conn:
+        return list(
+            conn.execute(
+                text("SELECT payload FROM notification WHERE kind = 'studio.ready_to_publish'")
+            ).scalars()
+        )
+
+
+PUBLISH = {"mode": "automatic", "stop_at": "publish"}
+
+
+@pytest.mark.parametrize(
+    ("changes", "gate_policy", "owner", "out", "reason"),
+    [
+        ({}, PUBLISH, "studio", 1, None),  # a scheduled or token Video
+        ({}, {"mode": "automatic", "stop_at": "ready"}, "studio", 0, "stop_at_ready"),
+        ({}, {"mode": "automatic"}, "studio", 0, "stop_at_ready"),  # from before stop_at
+        ({}, None, "git", 1, None),  # a Git Video: the destination's opt-in alone decides
+        # The guard on auto_private, for a Studio Video made to go out: it waits and is told.
+        ({"auto": False}, PUBLISH, "studio", 0, "auto_private_off"),
+        (
+            {"package": {"brand_id": "science", "target_platforms": []}},
+            PUBLISH,
+            "studio",
+            0,
+            "auto_private_off",
+        ),
+    ],
+)
+def test_a_studio_video_goes_out_by_itself_only_when_made_to(
+    engine: Engine,
+    changes: dict[str, Any],
+    gate_policy: Any,
+    owner: str,
+    out: int,
+    reason: str | None,
+) -> None:
+    """New: stop_at in the candidate query and in the gate, and the ready-to-publish message."""
+    made = production(engine, **changes)
+    studio_video(engine, "PH-X-001", gate_policy, owner)
+    assert publication.auto_pass(engine) == out
+    if out:
+        assert ready_messages(engine) == []
+        return
+    assert count(engine, "approval") == 0 and count(engine, "publication") == 0
+    if reason == "stop_at_ready":
+        with pytest.raises(ConflictError) as caught, engine.begin() as conn:
+            publication.auto_hand_off(conn, artifact_id=made.video, destination="youtube-science")
+        assert caught.value.code == "auto.studio_waits_for_owner"
+    told = [{"video_id": "PH-X-001", "title": "t", "reason": reason}]
+    assert ready_messages(engine) == told
+    assert ready_messages(engine) == told  # once, not on every pass
+    message = notifications.format_message("studio.ready_to_publish", told[0], "https://ve.lan")
+    assert message.splitlines()[0] == "Video siap terbit, menunggu persetujuan"
+    assert message.splitlines()[-1] == "https://ve.lan/#/studio/PH-X-001"
+
+
+def test_a_stored_privacy_other_than_private_stops_every_studio_upload(engine: Engine) -> None:
+    """New: the gate reads studio.publish.privacy, even if a value bypassed the settings check."""
+    production(engine)
+    studio_video(engine, "PH-X-001", PUBLISH)
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO app_setting (key, value, updated_by) "
+                "VALUES ('studio.publish.privacy', '\"public\"'::jsonb, 'x')"
+            )
+        )
+    assert publication.auto_pass(engine) == 0
+    assert count(engine, "approval") == 0
+    assert skipped(engine) == ["auto.privacy_not_private"]
+
+
+def test_studio_videos_that_wait_never_fill_the_batch(
+    engine: Engine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """New: a Video waiting for the owner must not hold back another Video's upload."""
+    monkeypatch.setattr(publication, "AUTO_BATCH", 1)
+    older = production(engine)
+    studio_video(engine, "PH-X-001", {"mode": "automatic", "stop_at": "ready"})
+    instance = start_instance(engine, "reviewed")
+    ids = task_ids(engine, instance)
+    with engine.begin() as conn:
+        dispatch_ready(conn, CFG, now=at(11))
+    video = promoted_artifact(engine, "media.video")
+    attempt, _ = older.worker.run(ids["render"], at(12), outputs={"video": video})
+    with engine.begin() as conn:
+        conn.execute(
+            text("UPDATE artifact SET produced_by_attempt_id = :a WHERE id = :v"),
+            {"a": attempt, "v": video},
+        )
+        dispatch_ready(conn, CFG, now=at(13))
+    check = older.worker.current_attempt(ids["check"])
+    claimed = older.worker.claim(check.id, at(14))
+    older.worker.start(check.id, claimed.generation, at(15))
+    Production(
+        engine, instance, video, ids["check"], check.id, claimed.generation, older.worker
+    ).complete(report(video))
+    with engine.begin() as conn:
+        credential = conn.execute(
+            text("SELECT id FROM submitter_credential WHERE name = 'video-editorial'")
+        ).scalar_one()
+        conn.execute(
+            text(
+                "INSERT INTO intake_record (package_id, package_revision, content_sha256, package, "
+                "decision_record, decision_id, assets, warnings, submitter_credential_id, "
+                "workflow_instance_id) VALUES ('PH-Y-002', '1.0', :h, CAST(:p AS jsonb), "
+                "'{}'::jsonb, 'DEC-Y', '[]'::jsonb, '[]'::jsonb, :c, :i)"
+            ),
+            {
+                "h": "b" * 64,
+                "p": json.dumps({"id": "PH-Y-002", **PACKAGE}),
+                "c": credential,
+                "i": instance,
+            },
+        )
+    studio_video(engine, "PH-Y-002", PUBLISH)
+    assert publication.auto_pass(engine) == 1
+    with engine.connect() as conn:
+        assert conn.execute(text("SELECT artifact_id FROM approval")).scalar_one() == video
