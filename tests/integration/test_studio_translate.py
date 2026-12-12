@@ -49,6 +49,9 @@ def add(flow: Flow, language: str = "en-US"):
 
 def test_a_language_is_a_new_video_in_the_family_without_new_pictures(flow: Flow) -> None:
     approved(flow)
+    # A dashboard Video created before automatic private upload was enabled.
+    with flow.engine.begin() as conn:
+        conn.execute(text("UPDATE studio_video SET gate_policy = gate_policy - 'stop_at'"))
     assert add(flow).status_code == 201
     assert add(flow).status_code == 409  # already being made
     claim = flow.claim("translate")
@@ -60,6 +63,7 @@ def test_a_language_is_a_new_video_in_the_family_without_new_pictures(flow: Flow
     assert done.status_code == 200 and done.json()["video"] == 1, done.text
     row = flow.api.get(f"{PREFIX}/videos/{EN}")
     assert row.status_code == 200 and row.json()["language"] == "en-US"
+    assert row.json()["stop_at"] == "publish"
     assert flow.one("SELECT count(DISTINCT family_id) FROM studio_video") == 1  # the same Family
     # no picture task, and the picture is the very same artifact
     assert flow.one("SELECT count(*) FROM studio_task WHERE kind = 'scene_visual'") == 0

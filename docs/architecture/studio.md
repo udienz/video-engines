@@ -220,12 +220,11 @@ Defaults we chose, not confirmed yet: one message per event for failures, public
 
 ## Autonomy: stop_at and the schedule switch
 
-No human gate blocks a step that a machine can take. Each Studio Video records where it stops by itself in `gate_policy.stop_at`, set once when develop creates it (`workflow.stop_at_for`) and copied to its translations ([decision](../decisions/studio-automatic-private-only.md)):
+No human gate blocks a step that a machine can take. Each Studio Video records where it stops by itself in `gate_policy.stop_at`, set when development or translation creates it (`workflow.stop_at_for`). New translations inherit the mode and shadow flag and compute their own stop point. Existing Videos keep their stored policy ([decision](../decisions/studio-automatic-private-only.md)):
 
 | Who asked, mode | `stop_at` | Script gate | Pre-handoff gate | Publication |
 |---|---|---|---|---|
-| Schedule (not shadow) or request token, `automatic` | `publish` | auto | auto | the [automatic private upload](automatic-private-handoff.md), when the destination has `auto_private` on |
-| Owner in the dashboard, `automatic` (the form's default) | `ready` | auto | auto | waits for the owner in the Terbit tab ("siap terbit") |
+| Dashboard, translation, non-shadow schedule or request token, `automatic` | `publish` | auto | auto | the [automatic private upload](automatic-private-handoff.md), when the destination has `auto_private` on |
 | Anyone, `assisted` | `ready` | owner | auto | owner |
 | Anyone, `manual` | `ready` | owner | owner | owner |
 | Shadow schedule, any mode | `ready` | owner, approve refused (`studio.shadow_video`) | never reached | never |

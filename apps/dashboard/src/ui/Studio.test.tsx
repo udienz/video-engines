@@ -107,6 +107,7 @@ describe("Buat Video", () => {
     window.location.hash = "#/studio/baru";
     render(<App />);
     const box = await screen.findByLabelText("Brief video");
+    expect(screen.getByText(/Setelah lolos QC, video diunggah sebagai privat/)).toBeTruthy();
     fireEvent.change(box, { target: { value: "Kenapa langit biru?" } });
     const form = box.closest("form") as HTMLFormElement;
     fireEvent.submit(form);
@@ -115,7 +116,6 @@ describe("Buat Video", () => {
     const sent = posts.filter((p) => p.path === "/api/v1/owner/studio/requests");
     expect(sent).toHaveLength(1);
     expect(sent[0].headers.get("idempotency-key")).toMatch(/^ui-/);
-    // The form asks for an automatic Video whatever the preset says: it stops at "siap terbit".
     expect(sent[0].body).toMatchObject({ input_type: "brief", preset_key: "science-short", mode: "automatic" });
   });
 });

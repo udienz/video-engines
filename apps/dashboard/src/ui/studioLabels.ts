@@ -3,7 +3,7 @@
 export const MODES: Record<string, [string, string]> = {
   automatic: [
     "Otomatis",
-    "Naskah dan paket disetujui otomatis. Video berhenti di siap terbit: Anda tinggal menerbitkannya di tab Terbit.",
+    "Naskah dan paket disetujui otomatis. Setelah lolos QC, video diunggah sebagai privat jika unggah otomatis aktif untuk tujuan ini. Jika tidak, Anda menyetujui unggahan di tab Terbit.",
   ],
   assisted: ["Dibantu", "Anda menyetujui naskah; pengiriman berjalan sendiri bila lolos gerbang."],
   manual: ["Manual", "Anda menyetujui naskah dan pengiriman."],
