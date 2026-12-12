@@ -94,7 +94,20 @@ Not measured on a target host yet. What we know:
 
 The cgroup peak covers the whole process tree (Python, Piper, Node, Chrome, FFmpeg) and counts page cache, so it is an upper bound; the first run started with a cold cache. The target host (Dell 5070) has not been measured yet.
 
-HyperFrames, 2026-12-06, same host: a 21 s version 2 bundle (525 frames) took 53.9 s with HyperFrames and 50.4 s with Remotion, one worker each; see [Render Bundle](../../docs/architecture/render-bundle.md#implementation-status-1). Not measured on the target host.
+HyperFrames, 2026-12-06, same host: a 21 s version 2 bundle (525 frames) took 53.9 s with HyperFrames and 50.4 s with Remotion, one worker each; see [Render Bundle](../../docs/architecture/render-bundle.md#implementation-status-1).
+
+HyperFrames against Remotion on the target host (Dell 5070, `dedicated-worker`, 2026-12-12, `scripts/benchmark_render.py`, image from `main` with the browser fix below, `--memory 4g --shm-size 512m --network none`). The bundle is the version 1 bundle `DEL-STORY-002-001` r1.2 (7 scenes, 300 words, SVG and one JPG, 1080x1920, 30 fps) with a silent narration of 115 s (2.6 words per second), so the sound is not real; the picture work is. One run each, nothing else heavy on the host except the idle control plane:
+
+| Renderer, CPUs | Wall time | Peak memory (process tree, includes page cache) | Child CPU | Output |
+|---|---|---|---|---|
+| Remotion, 6 | 264.9 s | 2,335 MB | 146 s | 7.7 MB |
+| HyperFrames, 6 | 311.5 s | 1,358 MB | 264 s | 3.4 MB |
+| Remotion, 1 | 382.0 s | 2,184 MB | 175 s | 7.7 MB |
+| HyperFrames, 1 | 431.1 s | 1,249 MB | 282 s | 3.4 MB |
+
+HyperFrames is 13 to 18 % slower and uses about 40 % less memory. The output is half the size; we did not compare the pictures, so we do not know whether that is the encoder settings or a visible difference. The report's `phase_seconds` do not add up to the wall time (render 0.3 to 0.7), so only the totals are used. Not measured: a version 2 bundle with shots, a bundle with images only (no SVG), more than one run per cell, and the memory of two renders at once. HyperFrames still refuses version 3 clips and `scale` other than 1.0.
+
+A first attempt failed at once with `Chrome not found`: the image build put the browser under `/root/.cache`, which the worker user (uid 10001) cannot read, because `PUPPETEER_CACHE_DIR` has no effect on `hyperframes browser ensure`. The Dockerfile now sets `HYPERFRAMES_CACHE_DIR=/opt/hyperframes/chrome`, makes it readable, and fails the build when the browser is not under that folder.
 
 The image takes about 1.7 GB of disk before FFmpeg, which version 3 clips need and which we added without measuring the new size. The default memory limit of 1500 MiB is the smallest one that finished the 1080x1920 scene; it is not a measured need for a whole video. CI renders a few seconds at 1080x1920 in the image, without a network, and prints the time and peak memory of its runner.
 
