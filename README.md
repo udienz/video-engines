@@ -10,7 +10,7 @@ Repositori ini **bukan renderer khusus YouTube Shorts**. Platform dirancang agar
 
 Jika baru mengenal proyek ini, ikuti urutan berikut:
 
-1. [Getting Started](docs/getting-started.md): tujuan platform, prasyarat, status saat ini, dan cara memahami proyek.
+1. [Getting Started](docs/getting-started.md): tujuan platform, prasyarat, status saat ini, dan cara memahami proyek ini.
    Untuk menjalankan kode: [Lingkungan Developer](docs/development.md).
 2. [Visualisasi sistem](docs/visualizations/README.md): topologi, komponen, pipeline, DAG, lifecycle, dan deployment dalam diagram.
 3. [Komponen repositori](docs/components.md): fungsi folder dan tanggung jawab setiap komponen.
@@ -79,6 +79,7 @@ Lihat [Implementation Roadmap](docs/implementation-roadmap.md) untuk status mile
 - [Decision records](docs/decisions/README.md) adalah sumber keputusan arsitektur MVP.
 - [Implementation Guide](IMPLEMENTATION_GUIDE.md) mengatur urutan dan disiplin implementasi.
 - [AGENTS.md](AGENTS.md) berisi aturan kerja agen coding.
+- [UI Design Guardrails](UI-DESIGN-RULES.md) menetapkan aturan desain UI berdasarkan kontrak backend, nilai valid, dan batasan sistem.
 - [GitHub milestones](https://github.com/udienz/video-engines/milestones) dan [issues](https://github.com/udienz/video-engines/issues) adalah roadmap dan daftar pekerjaan. Issue yang tertutup bukan bukti; buktinya ada di [Implementation Roadmap](docs/implementation-roadmap.md).
 
 Jika dokumen bertentangan, ikuti hierarki sumber kebenaran di Implementation Guide dan laporkan konflik yang belum terselesaikan. Jangan mengubah keputusan yang sudah diterima secara diam-diam.
