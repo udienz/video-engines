@@ -180,7 +180,7 @@ This procedure is written from the design and the restore test; it has not been 
 | Intake answers 401 | Submitter token missing or revoked | `make submitter-production SECRETS_DIR=/etc/video-engines/secrets SECRETS_MODE=` again, give the new file to editorial |
 | Footage request fails `footage.credential_missing` | Provider key not entered | Enter it in Pengaturan |
 | `footage.rate_limited` | Provider quota | Wait; the service backs off and caches 24 hours |
-| Render task HOLD `render.renderer_unavailable` | Bundle asks for a renderer the worker does not offer | Enable it in `VE_RENDER_RENDERERS` and rebuild, or rebuild the bundle with `remotion` |
+| Render task HOLD `render.renderer_unavailable` | Bundle asks for a renderer the worker does not offer, and Remotion cannot stand in (the bundle asks for `remotion` at a HyperFrames-only worker, or the worker offers neither) | Enable the renderer in `VE_RENDER_RENDERERS` and rebuild, or rebuild the bundle with `remotion`. A HyperFrames bundle at a worker with Remotion is drawn by Remotion and does not hold |
 | Render OOM-killed | Memory limit too low | Raise `VE_RENDER_MEMORY_LIMIT` from a measurement; 1500m is the smallest value that finished one scene |
 | No worker picks a task | `scheduling.no_eligible_worker` | Check worker state, heartbeat, and the `validated` capability |
 | Google **Sambungkan** refuses | Request not from the public origin | Start it from `VE_OWNER_PUBLIC_ORIGIN` and register the callback in Google Cloud |

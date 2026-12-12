@@ -418,6 +418,7 @@ const RENDERER_REASON: Record<string, string> = {
   clips: "Remotion karena klip: HyperFrames tidak menggambar klip video",
   size: "Remotion karena ukuran: HyperFrames hanya 1080x1920",
   scale: "Remotion karena skala: HyperFrames hanya skala penuh",
+  unavailable: "Remotion (diminta HyperFrames, tidak tersedia di worker)",
 };
 
 /** The voice, renderer, and picture model that make the Video, and where each fact comes from. */
