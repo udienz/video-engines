@@ -143,8 +143,11 @@ export function SidebarBody({
   signOut,
   corner,
   bottom,
+  hidden,
 }: {
   selected: string;
+  /** Sections with nothing to show, left out of the menu. */
+  hidden?: ReadonlySet<string>;
   folded: boolean;
   owner: string;
   signOut: () => void;
@@ -158,7 +161,7 @@ export function SidebarBody({
         {corner}
       </div>
       <nav aria-label="Menu utama" className="flex flex-col gap-0.5">
-        {SECTIONS.map(([id, label, icon]) => (
+        {SECTIONS.filter(([id]) => !hidden?.has(id)).map(([id, label, icon]) => (
           <NavLink
             key={id}
             href={`#/${id}`}

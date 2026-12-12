@@ -53,11 +53,12 @@ A color always repeats a word or an icon with a text label.
 |---|---|---|
 | Ringkasan | Counts, active jobs, the pipeline of one job, workers, what needs attention, latest audit events | Retry or cancel a held task |
 | Jobs | Jobs, job detail with its task graph | Cancel a job or a task |
-| Inventaris | Every editorial package in numbered pages, whole rows open the item; the item has a summary, tabs for history, metadata, and links | none |
+| Studio | Studio Videos; a Video page with a "Langkah berikutnya" panel (what happens now, who it waits for), tabs for the script, storyboard, assets, scenes, voice, tasks, Produksi (TTS voice, renderer), and Terbit (QC result, publication decision, upload and its link, published metadata) | Approve or ask to revise the script, promote a shadow Video, approve the send, retry tasks, repackage, decide and hand off publication |
+| Inventaris | Every editorial package in numbered pages, whole rows open the item; the item has a summary, the "Langkah berikutnya" panel (a Studio Video links to its Studio page), tabs for history, metadata, and links | none |
 | Task Graph | Stages and dependencies of a chosen job | Retry, cancel |
 | Workers | Status, heartbeat age, CPU, memory, capabilities | none |
 | Artifacts | Artifact records and files | none |
-| QC & Approval | The output, QC findings, decisions | Approve or reject per destination, hand off |
+| QC & Approval | Outputs of Git Videos: the output, QC findings, decisions. Hidden while there are none; a Studio Video's output is decided on its Terbit tab, and an old `#/qc/<id>` link to one moves there | Approve or reject per destination, hand off |
 | Audit Log | History | none |
 | Pengaturan | Intake, notifications, publishing destinations, backup password, execution values, theme | Edit settings and credentials, connect destinations |
 

@@ -5,9 +5,11 @@ Both create requests through the same function; an agent is forced to mode autom
 
 from __future__ import annotations
 
+import json
 import re
+import zipfile
 from datetime import datetime
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Header, Request, Response
@@ -17,8 +19,11 @@ from sqlalchemy import text
 from ve_api import videos
 from ve_api.owner_auth import CurrentOwner
 from ve_api.studio import requests as studio_requests
+from ve_api.studio import workflow as studio_workflow
 from ve_api.studio.credentials import CurrentStudioAgent
 from ve_api.studio.models import RequestOutcome, StudioRequestV1
+from ve_artifacts import StorageError
+from ve_orchestrator import app_settings
 from ve_orchestrator.errors import NotFoundError, UnprocessableError
 from ve_persistence import audit
 
@@ -26,6 +31,7 @@ owner_router = APIRouter(prefix="/v1/owner/studio", tags=["owner-studio"])
 agent_router = APIRouter(prefix="/v1/studio", tags=["studio"])
 
 KEY = re.compile(r"^[A-Za-z0-9._:-]{1,128}$")
+RENDERERS = ("remotion", "hyperframes")  # what a render bundle may ask for (render worker)
 
 
 class RequestView(BaseModel):
@@ -174,6 +180,10 @@ class StudioVideoDetail(BaseModel):
     preset_key: str
     language: str
     mode: str
+    # ``git`` for a Video edited in video-editorial and only imported read-only.
+    owner: str
+    # A Video from a shadow schedule: it stops at the script gate until the owner promotes it.
+    shadow: bool
     editorial_status: str
     video_revision: int
     next_package_seq: int
@@ -257,6 +267,8 @@ def owner_read_video(request: Request, video_id: str, who: CurrentOwner) -> Stud
         preset_key=video.preset_key,
         language=video.language,
         mode=video.mode,
+        owner=video.owner,
+        shadow=bool((video.gate_policy or {}).get("shadow")),
         editorial_status=video.editorial_status,
         video_revision=video.video_revision,
         next_package_seq=video.next_package_seq,
@@ -269,3 +281,140 @@ def owner_read_video(request: Request, video_id: str, who: CurrentOwner) -> Stud
         cost_usd=float(cost_usd),
         voice=voice,
     )
+
+
+class VoiceUsed(BaseModel):
+    engine: str | None
+    model: str | None
+    voice: str | None
+    nfe: int | None
+    # ``render``: what the finished render spoke; ``workflow``: what the TTS task is set to.
+    source: Literal["render", "workflow"]
+
+
+class RendererUsed(BaseModel):
+    name: str
+    # ``render``: the renderer that made the video; ``bundle``: the one the package asks for.
+    source: Literal["render", "bundle"]
+
+
+class ProductionInfo(BaseModel):
+    """Which voice and renderer make the Video. The model of AI pictures is not recorded yet."""
+
+    workflow_key: str | None
+    tts: VoiceUsed | None
+    renderer: RendererUsed | None
+
+
+MAX_BUNDLE_DOCUMENT = 2 * 1024 * 1024  # bundle.json is a few kilobytes
+
+
+def _bundle_renderer(conn: Any, request: Request, video_id: str) -> str | None:
+    """The renderer the Video's current render bundle asks for, or None if it cannot be read."""
+    row = conn.execute(
+        text(
+            "SELECT x.object_key, x.storage_provider FROM studio_asset a "
+            "JOIN artifact x ON x.id = a.artifact_id WHERE a.scope_type = 'video' "
+            "AND a.scope_id = :v AND a.path = :p AND a.superseded_by IS NULL"
+        ),
+        {"v": video_id, "p": f"videos/{video_id}/{studio_workflow.BUNDLE_PATH}"},
+    ).one_or_none()
+    if row is None or row.storage_provider != request.app.state.storage.provider:
+        return None
+    try:
+        path = request.app.state.store.readable_path(row.object_key)
+        with zipfile.ZipFile(path) as archive:
+            info = archive.getinfo("bundle.json")
+            if info.file_size > MAX_BUNDLE_DOCUMENT:
+                return None
+            document = json.loads(archive.read(info))
+    except (OSError, KeyError, ValueError, zipfile.BadZipFile, StorageError):
+        return None
+    renderer = document.get("renderer", "remotion") if isinstance(document, dict) else None
+    return renderer if renderer in RENDERERS else None
+
+
+def _text(value: Any) -> str | None:
+    return value if isinstance(value, str) else None
+
+
+@owner_router.get("/videos/{video_id}/production-info")
+def owner_production_info(request: Request, video_id: str, who: CurrentOwner) -> ProductionInfo:
+    """The voice and renderer of the latest production, or of the one the Video would start."""
+    with request.app.state.engine.connect() as conn:
+        if (
+            conn.execute(
+                text("SELECT 1 FROM studio_video WHERE video_id = :v"), {"v": video_id}
+            ).first()
+            is None
+        ):
+            raise NotFoundError("No such Studio video", code="studio.video_not_found")
+        # A Studio package is sent with the Video's ID as its package ID.
+        latest = conn.execute(
+            text(
+                "SELECT i.id, i.definition_version_id, w.key FROM intake_record r "
+                "JOIN workflow_instance i ON i.id = r.workflow_instance_id "
+                "JOIN workflow_definition w ON w.id = i.workflow_id "
+                "WHERE r.package_id = :v ORDER BY r.created_at DESC LIMIT 1"
+            ),
+            {"v": video_id},
+        ).one_or_none()
+        rendered: dict[str, Any] = {}
+        if latest is not None:
+            key, version_id = latest.key, latest.definition_version_id
+            rendered = (
+                conn.execute(
+                    text(
+                        "SELECT x.provenance FROM artifact x "
+                        "JOIN task_attempt a ON a.id = x.produced_by_attempt_id "
+                        "JOIN task_instance t ON t.id = a.task_id "
+                        "WHERE t.workflow_instance_id = :i AND x.provenance ? 'renderer' "
+                        "ORDER BY x.created_at DESC LIMIT 1"
+                    ),
+                    {"i": latest.id},
+                ).scalar_one_or_none()
+                or {}
+            )
+        else:
+            settings = request.app.state.settings
+            key = app_settings.effective(
+                conn, "intake.render_workflow_key", settings.intake_render_workflow_key
+            ) or app_settings.effective(conn, "intake.workflow_key", settings.intake_workflow_key)
+            version_id = conn.execute(
+                text("SELECT active_version_id FROM workflow_definition WHERE key = :k"),
+                {"k": key},
+            ).scalar_one_or_none()
+        parameters = conn.execute(
+            text(
+                "SELECT spec -> 'parameters' FROM workflow_version_node "
+                "WHERE definition_version_id = :d AND task_type = 'media.tts' "
+                "ORDER BY node_id LIMIT 1"
+            ),
+            {"d": version_id},
+        ).scalar_one_or_none()
+        bundle = None if rendered.get("renderer") else _bundle_renderer(conn, request, video_id)
+    return describe(key, rendered, parameters, bundle)
+
+
+def describe(
+    key: str | None, rendered: dict[str, Any], parameters: Any, bundle: str | None
+) -> ProductionInfo:
+    """What the render spoke and drew wins over what the workflow and the bundle ask for."""
+    tts: VoiceUsed | None = None
+    for found, source in ((rendered.get("narration"), "render"), (parameters, "workflow")):
+        if isinstance(found, dict) and _text(found.get("engine")):
+            nfe = found.get("nfe")
+            tts = VoiceUsed(
+                engine=_text(found.get("engine")),
+                model=_text(found.get("model")),
+                voice=_text(found.get("voice")),
+                nfe=nfe if isinstance(nfe, int) else None,
+                source=source,  # type: ignore[arg-type]
+            )
+            break
+    renderer: RendererUsed | None = None
+    if _text(rendered.get("renderer")):
+        renderer = RendererUsed(name=rendered["renderer"], source="render")
+    elif bundle:
+        renderer = RendererUsed(name=bundle, source="bundle")
+    return ProductionInfo(workflow_key=key, tts=tts, renderer=renderer)
