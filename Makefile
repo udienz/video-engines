@@ -130,10 +130,10 @@ up-production-media: env-production ## Build and start the production FFmpeg wor
 	$(COMPOSE_PROD) config --quiet
 	$(COMPOSE_PROD) --profile media up --detach --build --wait worker-media
 
-up-production-render: env-production ## Build and start the production Remotion render worker (no TTS worker yet, see runbook)
+up-production-render: env-production ## Build and start the production render worker and the TTS worker (the F5 or Libra voice, see the narration runbook)
 	@test -z "$(SECRETS_MODE)" || (echo "Production requires SECRETS_MODE=" && exit 2)
 	$(COMPOSE_PROD) config --quiet
-	$(COMPOSE_PROD) --profile render up --detach --build --wait worker-render
+	$(COMPOSE_PROD) --profile render up --detach --build --wait worker-render worker-tts
 
 storage-init-production: env-production ## Initialize the dedicated artifact disk once (run only after verifying the mount)
 	@test -z "$(SECRETS_MODE)" || (echo "Production requires SECRETS_MODE=" && exit 2)

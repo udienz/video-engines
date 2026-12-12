@@ -106,7 +106,35 @@ services:
     environment:
       VE_ENVIRONMENT: prod
 
+  # The TTS worker has its own worker identity under the production node, so its capability
+  # (media.tts) does not overwrite the render worker's. It uses the same image as worker-render.
+  enroll-tts-worker:
+    image: video-engines/worker-gateway:${VE_IMAGE_TAG:-dev}
+    environment:
+      VE_ENVIRONMENT: prod
+    command:
+      - enroll
+      - --node
+      - ${VE_PRODUCTION_NODE_NAME:-video-engine-primary}
+      - --name
+      - tts-worker
+      - --token-file
+      - /worker-token/ve_worker_token
+      - --owner-uid
+      - "10001"
+
+  worker-tts:
+    image: video-engines/worker-render:${VE_IMAGE_TAG:-dev}
+    environment:
+      VE_ENVIRONMENT: prod
+      # Spoken scenes are kept here, so a script with one scene changed speaks one scene (Libra
+      # only; other engines ignore it). The folder is safe to delete.
+      VE_RENDER_SCENE_CACHE_DIR: /var/lib/video-engines/tts-cache
+    volumes:
+      - prod-tts-cache:/var/lib/video-engines/tts-cache
+
 volumes:
+  prod-tts-cache: {}
   # The application still sees /var/lib/video-engines/artifacts. These bind mounts place the
   # durable areas on the dedicated host disk without changing artifact IDs or task contracts.
   dev-artifacts-staging:

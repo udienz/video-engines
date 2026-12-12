@@ -118,7 +118,7 @@ Keep the provider keys to the quota the providers state: Pexels 200 requests per
 ```bash
 make probe-production SECRETS_DIR=/etc/video-engines/secrets SECRETS_MODE=  # what the media worker can prove on this CPU; honest about no device
 make up-production-media SECRETS_DIR=/etc/video-engines/secrets SECRETS_MODE=  # FFmpeg worker: transcode and QC
-make up-production-render SECRETS_DIR=/etc/video-engines/secrets SECRETS_MODE= # render worker (Remotion); the F5 TTS worker is not in the production overlay yet (dev topology only), so narration cannot run here until it is added (about 7.7 GB image with F5, first build is slow)
+make up-production-render SECRETS_DIR=/etc/video-engines/secrets SECRETS_MODE= # render worker (Remotion) and TTS worker (F5, or Libra with VE_RENDER_WITH_LIBRA=1 VE_RENDER_VOICE_ENGINE=libra); about 7.7 GB image with F5, first build is slow
 ```
 
 The F5 voice (and the Piper fallback files) are inside the render image, fetched at build time from pinned Hugging Face revisions with checksums, so there is nothing to install on the host. The render worker offers `media.render` as `validated` only if its renderers are present, and the TTS worker offers `media.tts` as `validated` only if F5 is present (never Piper instead; see the [narration runbook](narration.md)): check that capability in the dashboard under Workers or `GET /v1/owner/workers`. To add HyperFrames: set `VE_RENDER_WITH_HYPERFRAMES=1` and `VE_RENDER_RENDERERS=remotion,hyperframes`, rebuild, and confirm the capability again. The HyperFrames image build has not been run yet. For a worker on a second host see [Worker Onboarding](workers.md); that has never run on separate hosts.
