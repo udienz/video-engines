@@ -207,8 +207,13 @@ def tick(
         with engine.begin() as conn:
             return notifications.deliver_pending(conn, senders, notify_settings, now=now)
 
+    def schedules_stage() -> int:
+        with engine.begin() as conn:
+            return notifications.enqueue_missed_schedules(conn, notify_settings, now=now)
+
     stage("reconciled", reconcile_stage)
     stage("dispatched", dispatch_stage)
     stage("published", relay_stage)
+    stage("schedules_checked", schedules_stage)
     stage("notified", notify_stage)
     return result

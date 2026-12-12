@@ -18,7 +18,7 @@ from sqlalchemy import Engine, text
 from ve_api import intake
 from ve_api.studio import inventory, workflow
 from ve_artifacts import ArtifactStore
-from ve_orchestrator import app_settings
+from ve_orchestrator import app_settings, notifications
 from ve_orchestrator.execution.transitions import utcnow
 from ve_persistence import audit
 
@@ -203,6 +203,7 @@ def send(
             )
             if moved is not None:
                 inventory.report_status(conn, plan.video_id, "approved_for_handoff", now)
+                notifications.enqueue_studio_accepted(conn, plan.video_id, revision, now=now)
         return "approved_for_handoff"
     errors = [getattr(e, "code", str(e)) for e in (getattr(result, "errors", None) or [])][:5]
     return _hold(

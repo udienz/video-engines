@@ -20,6 +20,7 @@ from sqlalchemy import Connection, text
 from ve_api.studio import inventory, requests, scenes, schedule
 from ve_api.studio.queue import Attempt
 from ve_contracts.models import StudioRequestV1
+from ve_orchestrator import notifications
 from ve_orchestrator.errors import ConflictError, UnprocessableError
 from ve_persistence import audit
 
@@ -441,6 +442,7 @@ def hold(
         after={"revision": revision},
     )
     inventory.report_status(conn, video_id, "on_hold", now)
+    notifications.enqueue_studio_gate_held(conn, video_id, revision, reason, now=now)
 
 
 def after_package(

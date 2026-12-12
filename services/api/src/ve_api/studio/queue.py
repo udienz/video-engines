@@ -17,6 +17,7 @@ from uuid import UUID
 from sqlalchemy import Connection, text
 
 from ve_api.studio import costs, schedule
+from ve_orchestrator import notifications
 from ve_orchestrator.errors import ConflictError, NotFoundError
 from ve_persistence import audit
 
@@ -71,7 +72,10 @@ def _settle(
 ) -> str:
     """Move a task after a failed attempt. Returns the new task status."""
     task = conn.execute(
-        text("SELECT attempts, max_attempts, status FROM studio_task WHERE task_id = :t"),
+        text(
+            "SELECT attempts, max_attempts, status, kind, video_id FROM studio_task "
+            "WHERE task_id = :t"
+        ),
         {"t": task_id},
     ).one()
     if task.status != "claimed":  # cancelled by the owner while it ran: it stays cancelled
@@ -93,6 +97,16 @@ def _settle(
             "WHERE task_id = :t AND status = 'claimed'"
         ),
         {"t": task_id, "r": detail or reason, "now": now},
+    )
+    # The code only: the runner's detail can be free text, and a message never carries content.
+    notifications.enqueue_studio_task_failed(
+        conn,
+        task_id=task_id,
+        task_kind=task.kind,
+        video_id=task.video_id,
+        reason_code=reason,
+        attempts=task.attempts,
+        now=now,
     )
     return "hold"
 
