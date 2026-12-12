@@ -1,0 +1,47 @@
+# Studio in production
+
+How Video Studio was put on the production control plane on the Dell (2026-12-12), in the order that worked, with what to check and what went wrong. The design is in [Studio](../architecture/studio.md); the runner scripts live in the workspace repository (`project/video-studio/runner/`). Evidence: Host validated for the steps below on the Dell on 2026-12-12; Production accepted is the owner's (30 days without a new `videos/` commit).
+
+## 1. Upgrade the control plane
+
+1. Pause the old sender: `sudo systemctl stop video-editorial-sender.timer`.
+2. Back up: `pg_dump --format=custom` of the production database to a file you keep, and a copy of `.env`. The scheduled restic backup also works, but if its repository holds a stale lock the job fails after saving the dump (`restic unlock` once you know no backup runs).
+3. Check out the release commit in the production checkout and set `VE_IMAGE_TAG` in `.env` to its first 12 characters.
+4. Build and start with the compose files the running project uses (on the Dell: `compose.dev.yaml`, `compose.oidc.yaml`, `compose.production.yaml`, `compose.s3.yaml`, `compose.dell.yaml`; `make up-production` does not include the last two): `docker compose --env-file .env <files> build migrate worker-gateway footage api ingress orchestrator dispatch-agent`, then `up --detach --wait`. The `migrate` service applies the schema; PostgreSQL and Redis keep running.
+5. Check: `select version_num from alembic_version`, the intake record count is unchanged, `/readyz` answers 200, and every container is healthy.
+
+## 2. Presets, legacy import, adoption
+
+Run these in the `api` image with the editorial checkout mounted read-only (`-v <checkout>:/ed:ro`), from the `origin/main` commit:
+
+- `python -m ve_api.studio.presets sync --from /ed/config/presets --sha <sha>`
+- `python -m ve_api.studio.legacy import --repo /ed --sha <sha> [--dry-run]` imports every Video of the repository with `owner = git`. The dry run needs the presets first (`no preset ... for this brand and format` otherwise).
+- `python -m ve_api.studio.legacy adopt --repo /ed --sha <sha> --video <id>` hands one Video to Studio. Then add its ID to `config/studio-owned.txt` in video-editorial through a pull request.
+
+## 3. Credentials Studio needs
+
+- `make studio-credentials-production` registers the submitter `studio` and the inventory producer `studio`. Studio submits intake in its own process and only reads the `submitter_credential` row, so the tokens written to the secrets directory are not used: delete them. Without the row a finished package is held with `studio.credential_missing`.
+- The runner needs its own token (next section).
+
+## 4. The runner with two users
+
+The session runs `claude` with `bypassPermissions`, so two users keep the Studio token away from it: `ve-runner` holds the token and runs the script, `ve-editor` runs `claude` and never reads the token.
+
+1. `useradd --system --create-home --home-dir /var/lib/ve-runner --shell /usr/sbin/nologin ve-runner`, and the same for `ve-editor` (`/var/lib/ve-editor`). Install `acl`, `python3-jsonschema`, and `python3-yaml`.
+2. Token: `docker compose <files> run --rm --no-deps --user 0:0 -v /etc/ve-studio-runner:/out api python -m ve_api.studio.credentials enroll --name studio-runner --scope runner --token-file /out/token --owner-uid <uid of ve-runner>` (the directory is `root:ve-runner`, mode 0750). `make studio-runner-production` does the same into the secrets directory; move the file.
+3. A read-only deploy key for `ve-runner` on the editorial repository, and a clone at `/var/lib/ve-runner/video-editorial`.
+4. Copy the runner folder to `/opt/ve-studio-runner`, plus a copy of the `claude` binary there (`ve-editor` cannot read another user's home). The settings go to `/etc/ve-studio-runner/env` (`VE_STUDIO_URL`, `VE_STUDIO_TOKEN_FILE`, `EDITORIAL_REPO`, `CLAUDE_BIN`, `RUN_AS=sudo -n -H -u ve-editor`, `EDITOR_USER=ve-editor`, `RUN_ROOT`, `KINDS`, `PYTHON=/usr/bin/python3`); leave `scene_visual` out of `KINDS` until `ve-editor` has the image model key.
+5. `/etc/sudoers.d/ve-studio-runner`: `ve-runner ALL=(ve-editor) NOPASSWD: ALL`. Install the two units from the runner folder.
+6. `ve-editor` needs traverse rights on the runner's folders: `setfacl -m u:ve-editor:--x /var/lib/ve-runner /var/lib/ve-runner/runs`. Without them every task fails with `Permission denied` on `trusted/scripts/`.
+7. Log `ve-editor` in to Claude: `sudo runuser -u ve-editor -- env HOME=/var/lib/ve-editor /opt/ve-studio-runner/claude`, then `/login`. Check `... claude auth status` shows `loggedIn: true`. On the Dell `sudo -u <user>` asks for a password; use `runuser`.
+8. `systemctl start ve-studio-runner.service` once: it must claim nothing and exit 0. Then `systemctl enable --now ve-studio-runner.timer`.
+
+## 5. A package that did not upload
+
+`package` runs without a session, but `collect` still has to read what `ve-editor` wrote. The runner sets `umask 022` for both the package step and the session, because `sudo` keeps the caller's `077`; with the old script the task ended `succeeded` with 0 assets and the gate `pre_handoff` refused it (`missing package/render-bundle.zip`). Read the answer of `collect` in the runner journal (`documents`, `assets`), not only the task status. To repeat the build, use **Susun paket ulang** on the Video's **Task** tab (it shows when the Video is `approved` or `on_hold` and no package task is open; a task on hold has **Coba lagi** instead). A package that passes goes to intake as the next package revision and starts the render workflow.
+
+## 6. Roll back
+
+- Runner: `systemctl disable --now ve-studio-runner.timer`; a schedule keeps firing only while a runner claims.
+- Old path: `systemctl enable --now video-editorial-sender.timer`.
+- Schema: restore the dump taken in step 1 and the previous `VE_IMAGE_TAG` (an older image refuses the newer schema).
