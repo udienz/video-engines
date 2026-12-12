@@ -7,6 +7,7 @@ import io
 import json
 import logging
 import zipfile
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -29,6 +30,7 @@ from test_studio_handoff import (
     package_reports,
 )
 
+from ve_api import workflows
 from ve_api.studio import production, voice_preview
 from ve_orchestrator import app_settings
 from ve_orchestrator.vault import Vault
@@ -684,3 +686,29 @@ def test_the_voice_profile_becomes_a_copy_of_the_render_workflow(flow: Flow) -> 
     with flow.engine.connect() as conn:
         assert production.voice_state(app_settings.stored(conn)) == "set"
     assert versions == 1
+
+    definition = json.loads(
+        (Path(__file__).parents[2] / "config/workflows/production-render.json").read_text()
+    )
+    workflows.publish(flow.engine, "production-render", definition, "owner-sub")
+    short_key = production.render_workflow(flow.engine, "production-render", "owner-sub")
+    long_key = production.render_workflow(
+        flow.engine, "production-render", "owner-sub", long_form=True
+    )
+    assert long_key and long_key != short_key
+    with flow.engine.connect() as conn:
+        for name, limit in ((short_key, None), (long_key, 600)):
+            params = conn.execute(
+                text(
+                    "SELECT n.spec->'parameters' FROM workflow_definition w "
+                    "JOIN workflow_version_node n ON n.definition_version_id = w.active_version_id "
+                    "WHERE w.key = :k AND n.task_type = 'media.render'"
+                ),
+                {"k": name},
+            ).scalar_one()
+            assert (params or {}).get("max_seconds") == limit
+    render = next(t for t in definition["tasks"] if t["task_type"] == "media.render")
+    render["parameters"] = {"max_seconds": 240, "scale": 0.5}
+    limited = production.derived_definition(definition, None, "limited-long", long_form=True)
+    assert limited is not None
+    assert limited["tasks"] == definition["tasks"]

@@ -186,6 +186,8 @@ We set the default to `hyperframes` because its path for a bundle without clips 
 
 **Voice.** Task parameters belong to a workflow definition, so `handoff.send` publishes a copy of the render workflow (`intake.render_workflow_key`, else `intake.workflow_key`) whose `media.tts` tasks have the owner's profile as parameters, named `studio-render-<hash of base key and profile>` (the same profile again is the same version), and intake starts that one. For Libra the task's parameters are `{"engine": "libra", "model": "Libra-TTS", "voice": "<voice>"}`, which `TtsParameters` of the render worker accepts. Without an owner subject, a base workflow without a voice task, or when the copy cannot be published (logged), the base workflow is used and the Produksi tab shows the voice the render really used. The voice runs only where a worker offers that engine (Libra needs `VE_RENDER_WITH_LIBRA=1` and `VE_RENDER_VOICE_ENGINE=libra`); a Libra task on an F5 worker fails with `tts.engine_unavailable`, never speaks F5.
 
+**Long videos.** Studio reads the format from the Video record at handoff. For `long`, the derived workflow key ends in `-long` and `media.render` gets a 600-second budget unless the base workflow already specifies `max_seconds`. This applies even without a voice override. Short videos keep the worker default of 180 seconds. The renderer still expects vertical 1080×1920 input. A failed short job keeps its original limits and history. Create a separate long Video and run editorial checks again to preserve a longer story.
+
 **Allowed voice values.** They live in one place, `ve_contracts.narration`, and the render worker's own constants are checked equal to them (`tests/unit/test_render_libra.py`):
 
 | Engine | Model (the only one) | Voice | `nfe` |

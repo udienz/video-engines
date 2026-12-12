@@ -2,6 +2,10 @@
 
 Update this file after every finished task. A new session should be able to continue from here alone.
 
+## Studio long videos ([#332](https://github.com/udienz/video-engines/issues/332))
+
+The Indonesian Jaka Linglung Short hit `render.too_long` at 293.4 seconds. The long edition needs its own Video ID and QA. See [Studio production settings](docs/architecture/studio.md#production-settings) for the separate render budget.
+
 ## Owner restart for blocked jobs ([#328](https://github.com/udienz/video-engines/issues/328))
 
 Implemented on `fix/restart-cancelled-task` (2026-12-13). The existing **Ulangi** action restarts an individually cancelled task after its prerequisites succeed. See [task execution](docs/architecture/task-execution.md). 209 focused tests passed. No production job was restarted.
