@@ -266,15 +266,22 @@ PRIVATE_PLATFORMS = ("youtube",)
 AUTO_BATCH = 50
 
 # A Studio Video goes out by itself only when it was made to (``gate_policy.stop_at`` =
-# ``publish``, see ``ve_api.studio.workflow.stop_at_for``); any other waits for the owner. Kept in
-# the candidate query too, so Videos that wait never fill a batch and hold back the others.
+# ``publish``, see ``ve_api.studio.workflow.stop_at_for``), is still sent (``approved_for_handoff``,
+# not rejected, under revision, or superseded), and the production is of its latest package
+# revision. Any other waits for the owner. Kept in the candidate query too, so Videos that wait
+# never fill a batch and hold back the others.
 _STUDIO_WAITS_SQL = """EXISTS (
         SELECT 1 FROM studio_video s WHERE s.video_id = r.package_id AND s.owner = 'studio'
-          AND s.gate_policy ->> 'stop_at' IS DISTINCT FROM 'publish')"""
+          AND (s.gate_policy ->> 'stop_at' IS DISTINCT FROM 'publish'
+               OR s.editorial_status <> 'approved_for_handoff'
+               OR r.package_revision <> s.video_revision || '.' || (s.next_package_seq - 1)))"""
 _STUDIO_OF_INSTANCE = text(
-    "SELECT s.gate_policy ->> 'stop_at' AS stop_at FROM intake_record r "
-    "JOIN studio_video s ON s.video_id = r.package_id "
-    "WHERE r.workflow_instance_id = :i AND s.owner = 'studio'"
+    """
+    SELECT s.gate_policy ->> 'stop_at' AS stop_at, s.editorial_status, r.package_revision,
+           s.video_revision || '.' || (s.next_package_seq - 1) AS latest
+    FROM intake_record r JOIN studio_video s ON s.video_id = r.package_id
+    WHERE r.workflow_instance_id = :i AND s.owner = 'studio'
+    """
 )
 
 _AUTO_SELECT = """
@@ -312,6 +319,15 @@ def _require_studio_publish(conn: Connection, instance_id: UUID) -> None:
         raise ConflictError(
             "This Studio Video waits for the owner's publish approval",
             code="auto.studio_waits_for_owner",
+        )
+    if studio.editorial_status != "approved_for_handoff":
+        raise ConflictError(
+            "This Studio Video is no longer sent (rejected, under revision, or superseded)",
+            code="auto.studio_not_sent",
+        )
+    if studio.package_revision != studio.latest:
+        raise ConflictError(
+            "A newer package of this Studio Video exists", code="auto.studio_stale_revision"
         )
     privacy = app_settings.stored(conn).get(
         "studio.publish.privacy", app_settings.STUDIO_PUBLISH_PRIVACY

@@ -187,8 +187,8 @@ def set_shadow(
     conn: Connection, key: str, *, shadow: bool, actor: audit.Actor
 ) -> dict[str, object]:
     """The owner's switch: ``shadow = False`` makes the next Videos of the schedule real, so an
-    automatic one runs to the automatic private upload. Only the flag changes; a discover task
-    already queued keeps the flag it was queued with."""
+    automatic one runs to the automatic private upload. Back to shadow also cancels a real
+    ``discover`` task still queued; one already running, and the Videos made, are not stopped."""
     row = conn.execute(
         text("SELECT shadow FROM studio_schedule WHERE schedule_key = :k FOR UPDATE"), {"k": key}
     ).one_or_none()
@@ -203,6 +203,21 @@ def set_shadow(
         text("UPDATE studio_schedule SET shadow = :s WHERE schedule_key = :k"),
         {"s": shadow, "k": key},
     )
+    dropped = 0
+    if shadow:
+        # A real occurrence not picked up yet is dropped. A topic search already running, and a
+        # Video already made from it, keep the flag they were made with (stop_at publish).
+        dropped = len(
+            conn.execute(
+                text(
+                    "UPDATE studio_task SET status = 'cancelled', updated_at = now() "
+                    "WHERE kind = 'discover' AND status = 'queued' "
+                    "AND input->>'schedule_key' = :k "
+                    "AND NOT coalesce((input->>'shadow')::boolean, false) RETURNING 1"
+                ),
+                {"k": key},
+            ).all()
+        )
     audit.record(
         conn,
         actor=actor,
@@ -210,7 +225,7 @@ def set_shadow(
         entity_type="studio_schedule",
         entity_id=key,
         before={"shadow": row.shadow},
-        after={"shadow": shadow},
+        after={"shadow": shadow, **({"cancelled_discover": dropped} if shadow else {})},
     )
     found = next(s for s in list_schedules(conn) if s["schedule_key"] == key)
     return found

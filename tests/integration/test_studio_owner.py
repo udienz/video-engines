@@ -139,7 +139,7 @@ def test_changes_after_an_automatic_script_make_a_new_package_revision(flow: Flo
     assert flow.one("SELECT gate_policy->>'stop_at' FROM studio_video") == "ready"
     assert flow.one("SELECT status FROM studio_gate WHERE gate = 'script_review'") == "auto"
     gate = f"/videos/{VIDEO}/gates/script_review"
-    # Before the package ran: the queued package is dropped.
+    running = flow.claim("package")  # a package already running when the owner asks
     asked = owner_post(flow, gate, {"decision": "request_changes", "notes": "Persingkat."})
     assert asked.json()["editorial_status"] == "revision_required", asked.text
     assert flow.one("SELECT status FROM studio_task WHERE kind = 'package'") == "cancelled"
@@ -148,6 +148,9 @@ def test_changes_after_an_automatic_script_make_a_new_package_revision(flow: Flo
     assert done.status_code == 200, done.text
     # The revised script passes the same way: no owner step, a new package.
     assert flow.one("SELECT editorial_status FROM studio_video") == "approved"
+    late = flow.complete(running, [], reports=package_reports())  # the old bundle, too late
+    assert late.status_code == 409 and late.json()["error"]["code"] == "attempt.stale"
+    assert flow.one("SELECT count(*) FROM intake_record") == 0
     assert send_package(flow).json()["video_status"] == "approved_for_handoff"
     # After the send: one more revision becomes the next package revision.
     owner_post(flow, gate, {"decision": "request_changes", "notes": "Lagi."})
@@ -167,6 +170,18 @@ def test_changes_after_an_automatic_script_make_a_new_package_revision(flow: Flo
         )
     final = owner_post(flow, gate, {"decision": "request_changes", "notes": "x"})
     assert final.status_code == 409 and final.json()["error"]["code"] == "studio.video_final"
+    # A Video under revision (as after the changes above) that is abandoned: its engine
+    # productions still running are cancelled, so nothing of it is uploaded later.
+    with flow.engine.begin() as conn:
+        conn.execute(text("UPDATE studio_video SET editorial_status = 'revision_required'"))
+    assert owner_post(flow, f"/videos/{VIDEO}/abandon").json()["editorial_status"] == "rejected"
+    assert (
+        flow.one(
+            "SELECT count(*) FROM workflow_instance "
+            "WHERE state NOT IN ('CANCEL_REQUESTED', 'CANCELLED')"
+        )
+        == 0
+    )
 
 
 def test_a_video_waiting_for_the_owner_holds_back_no_other_video(flow: Flow) -> None:

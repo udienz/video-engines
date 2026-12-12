@@ -319,8 +319,17 @@ def test_only_the_gate_module_can_write_an_automatic_decision() -> None:
 # --- Studio Videos: only gate_policy.stop_at = publish goes out by itself --------------------
 
 
-def studio_video(engine: Engine, video_id: str, gate_policy: Any, owner: str = "studio") -> None:
-    """Make the package ``video_id`` a Studio Video with this ``gate_policy`` (None: none)."""
+def studio_video(
+    engine: Engine,
+    video_id: str,
+    gate_policy: Any,
+    owner: str = "studio",
+    status: str = "approved_for_handoff",
+    seq: int = 1,
+    age_days: int = 0,
+) -> None:
+    """Make the package ``video_id`` (revision 1.0) a Studio Video with this ``gate_policy``
+    (None: none). ``seq`` is its next package sequence: 1 makes 1.0 its latest package."""
     with engine.begin() as conn:
         conn.execute(
             text(
@@ -336,21 +345,25 @@ def studio_video(engine: Engine, video_id: str, gate_policy: Any, owner: str = "
         conn.execute(
             text(
                 "INSERT INTO studio_video (video_id, family_id, language, format, edition, "
-                "preset_key, mode, owner, gate_policy) VALUES (:v, :f, 'id-ID', 'short', 'std', "
-                "'p', 'automatic', :o, CAST(:g AS jsonb))"
+                "preset_key, mode, owner, gate_policy, editorial_status, next_package_seq, "
+                "updated_at) VALUES (:v, :f, 'id-ID', 'short', 'std', 'p', 'automatic', :o, "
+                "CAST(:g AS jsonb), :st, :seq, now() - make_interval(days => :age))"
             ),
             {
                 "v": video_id,
                 "f": f"fam_{video_id.lower()}",
                 "o": owner,
                 "g": json.dumps(gate_policy or {}),
+                "st": status,
+                "seq": seq,
+                "age": age_days,
             },
         )
 
 
 def ready_messages(engine: Engine) -> list[Any]:
     with engine.begin() as conn:
-        notifications.enqueue_ready_to_publish(conn, now=NOW)
+        notifications.enqueue_ready_to_publish(conn, now=datetime.now(UTC))
     with engine.connect() as conn:
         return list(
             conn.execute(
@@ -362,20 +375,31 @@ def ready_messages(engine: Engine) -> list[Any]:
 PUBLISH = {"mode": "automatic", "stop_at": "publish"}
 
 
+READY = {"mode": "automatic", "stop_at": "ready"}
+
+
 @pytest.mark.parametrize(
-    ("changes", "gate_policy", "owner", "out", "reason"),
+    ("changes", "gate_policy", "video", "out", "code", "reason"),
     [
-        ({}, PUBLISH, "studio", 1, None),  # a scheduled or token Video
-        ({}, {"mode": "automatic", "stop_at": "ready"}, "studio", 0, "stop_at_ready"),
-        ({}, {"mode": "automatic"}, "studio", 0, "stop_at_ready"),  # from before stop_at
-        ({}, None, "git", 1, None),  # a Git Video: the destination's opt-in alone decides
+        ({}, PUBLISH, {}, 1, None, None),  # a scheduled or token Video
+        ({}, READY, {}, 0, "auto.studio_waits_for_owner", "stop_at_ready"),
+        ({}, {"mode": "automatic"}, {}, 0, "auto.studio_waits_for_owner", "stop_at_ready"),
+        ({}, None, {"owner": "git"}, 1, None, None),  # Git: the destination's opt-in decides
+        # A publish Video no longer sent, or a production of an older package, never goes out
+        # and is not announced.
+        ({}, PUBLISH, {"status": "rejected"}, 0, "auto.studio_not_sent", None),
+        ({}, PUBLISH, {"status": "revision_required"}, 0, "auto.studio_not_sent", None),
+        ({}, PUBLISH, {"status": "superseded"}, 0, "auto.studio_not_sent", None),
+        ({}, PUBLISH, {"seq": 2}, 0, "auto.studio_stale_revision", None),
+        ({}, READY, {"age_days": 8}, 0, None, None),  # waiting, but too old to announce
         # The guard on auto_private, for a Studio Video made to go out: it waits and is told.
-        ({"auto": False}, PUBLISH, "studio", 0, "auto_private_off"),
+        ({"auto": False}, PUBLISH, {}, 0, None, "auto_private_off"),
         (
             {"package": {"brand_id": "science", "target_platforms": []}},
             PUBLISH,
-            "studio",
+            {},
             0,
+            None,
             "auto_private_off",
         ),
     ],
@@ -384,22 +408,27 @@ def test_a_studio_video_goes_out_by_itself_only_when_made_to(
     engine: Engine,
     changes: dict[str, Any],
     gate_policy: Any,
-    owner: str,
+    video: dict[str, Any],
     out: int,
+    code: str | None,
     reason: str | None,
 ) -> None:
-    """New: stop_at in the candidate query and in the gate, and the ready-to-publish message."""
+    """New: stop_at, the Video's status, and its latest package, in the candidate query and in
+    the gate, and the ready-to-publish message."""
     made = production(engine, **changes)
-    studio_video(engine, "PH-X-001", gate_policy, owner)
+    studio_video(engine, "PH-X-001", gate_policy, **video)
     assert publication.auto_pass(engine) == out
     if out:
         assert ready_messages(engine) == []
         return
     assert count(engine, "approval") == 0 and count(engine, "publication") == 0
-    if reason == "stop_at_ready":
+    if code is not None:
         with pytest.raises(ConflictError) as caught, engine.begin() as conn:
             publication.auto_hand_off(conn, artifact_id=made.video, destination="youtube-science")
-        assert caught.value.code == "auto.studio_waits_for_owner"
+        assert caught.value.code == code
+    if reason is None:
+        assert ready_messages(engine) == []
+        return
     told = [{"video_id": "PH-X-001", "title": "t", "reason": reason}]
     assert ready_messages(engine) == told
     assert ready_messages(engine) == told  # once, not on every pass

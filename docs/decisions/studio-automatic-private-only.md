@@ -29,4 +29,4 @@ Not built; a follow-up, each step its own reviewed change:
 ## Consequences
 
 - Nothing goes out until the owner turns on `auto_private` for a destination and turns a schedule real ("Nyalakan jadwal sungguhan"). Until then a `publish` Video waits at the publish approval and the owner gets a `studio.ready_to_publish` message.
-- A leaked request token can now make Videos that upload privately on a destination with `auto_private` on. Nobody outside the channel sees them; the cost limits (`studio.cost.*`) still hold the AI tasks back.
+- A request token is not limited to a brand: it may name any active preset, and its automatic Video gets `publish` for that preset's brand, as [#162](https://github.com/udienz/video-engines/issues/162) accepted. A leaked request token can now make Videos that upload privately on a destination with `auto_private` on. Nobody outside the channel sees them; the cost limits (`studio.cost.*`) still hold the AI tasks back.

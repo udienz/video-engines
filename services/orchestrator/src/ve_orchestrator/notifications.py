@@ -239,9 +239,13 @@ def enqueue_studio_published(conn: Connection, publication_id: Any, *, now: date
 
 
 READY_BATCH = 50
+# Only Videos sent or changed this recently: the first run after a deploy must not announce
+# every old Video that still waits.
+READY_DAYS = 7
 # Studio Videos whose production passed and that wait for the owner's publish approval: made to
 # stop there (``stop_at`` is not ``publish``), or made to go out privately on a brand with no
-# destination that uploads without approval. Rows already told are left out, so the batch moves on.
+# destination that uploads without approval. Only the latest package of a Video still sent and not
+# final on YouTube counts. Rows already told are left out, so the batch moves on.
 _READY = text(
     """
     SELECT s.video_id, x.id AS artifact_id, coalesce(r.package ->> 'title', r.package_id) AS title,
@@ -253,6 +257,10 @@ _READY = text(
     JOIN intake_record r ON r.workflow_instance_id = i.id
     JOIN studio_video s ON s.video_id = r.package_id AND s.owner = 'studio'
     WHERE i.state = 'SUCCEEDED' AND x.state = 'PROMOTED' AND x.artifact_type = 'media.video'
+      AND s.editorial_status = 'approved_for_handoff' AND s.updated_at >= :since
+      AND r.package_revision = s.video_revision || '.' || (s.next_package_seq - 1)
+      AND NOT EXISTS (SELECT 1 FROM video v
+                      WHERE v.video_id = s.video_id AND v.finalized_at IS NOT NULL)
       AND EXISTS (SELECT 1 FROM qc_result q WHERE q.subject_artifact_id = x.id)
       AND NOT EXISTS (SELECT 1 FROM qc_result q
                       WHERE q.subject_artifact_id = x.id AND q.verdict <> 'PASS')
@@ -273,7 +281,8 @@ _READY = text(
 def enqueue_ready_to_publish(conn: Connection, *, now: datetime) -> int:
     """One message per Studio Video output that waits for the owner's publish approval."""
     queued = 0
-    for row in conn.execute(_READY, {"limit": READY_BATCH}).all():
+    since = now - timedelta(days=READY_DAYS)
+    for row in conn.execute(_READY, {"limit": READY_BATCH, "since": since}).all():
         payload = {
             "video_id": row.video_id,
             "title": row.title,

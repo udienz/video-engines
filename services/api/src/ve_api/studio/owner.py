@@ -19,6 +19,7 @@ from sqlalchemy import Connection, text
 from ve_api.owner_auth import CurrentOwner
 from ve_api.studio import costs, handoff, inventory, schedule, workflow
 from ve_orchestrator.errors import ConflictError, NotFoundError, UnprocessableError
+from ve_orchestrator.execution import control
 from ve_orchestrator.execution.transitions import utcnow
 from ve_persistence import audit
 
@@ -348,14 +349,22 @@ def _reopen_auto(conn: Connection, video: Any, notes: str, who: audit.Actor, now
     ).first()
     if revising is not None:
         raise _refuse("A revision is already open", "studio.gate_not_pending")
-    # A package not started yet is dropped; one running now finds the Video no longer
-    # approved and stores nothing (``after_package`` refuses with studio.video_closed).
+    # Every open package task is cancelled, a running one too: its attempt is closed, so a late
+    # complete is refused as attempt.stale and the old bundle can never be sent after the revision.
     conn.execute(
         text(
             "UPDATE studio_task SET status = 'cancelled', updated_at = :n "
-            "WHERE video_id = :v AND kind = 'package' AND status IN ('queued', 'hold')"
+            "WHERE video_id = :v AND kind = 'package' AND status IN ('queued', 'claimed', 'hold')"
         ),
         {"v": video.video_id, "n": now},
+    )
+    conn.execute(
+        text(
+            "UPDATE studio_task_attempt SET outcome = 'cancelled', reason_code = 'task.cancelled' "
+            "WHERE outcome IS NULL AND task_id IN (SELECT task_id FROM studio_task "
+            "WHERE video_id = :v AND kind = 'package' AND status = 'cancelled')"
+        ),
+        {"v": video.video_id},
     )
     _store_notes(conn, video.video_id, notes, who, now)
     conn.execute(
@@ -692,14 +701,35 @@ def abandon(request: Request, video_id: str, who: CurrentOwner) -> Result:
             raise _refuse("The Video is already sent or closed", "studio.not_abandonable")
         _stop(conn, video_id, now)
         _set_status(conn, video_id, "rejected", now)
+        cancelled = _cancel_productions(conn, video_id, who.actor)
         audit.record(
             conn,
             actor=who.actor,
             action="studio.video.abandoned",
             entity_type="studio_video",
             entity_id=video_id,
+            after={"cancelled_productions": cancelled},
         )
     return Result(video_id=video_id, editorial_status="rejected")
+
+
+def _cancel_productions(conn: Connection, video_id: str, who: audit.Actor) -> list[str]:
+    """Cancel the engine productions of the Video's packages that are still running (a Video asked
+    for changes after its send can be abandoned). A finished production is not touched; the
+    automatic upload refuses it anyway, because the Video is no longer approved_for_handoff."""
+    running = conn.execute(
+        text(
+            "SELECT i.id FROM intake_record r JOIN workflow_instance i "
+            "ON i.id = r.workflow_instance_id WHERE r.package_id = :v "
+            "AND i.state NOT IN ('SUCCEEDED', 'FAILED', 'CANCELLED', 'CANCEL_REQUESTED')"
+        ),
+        {"v": video_id},
+    ).scalars()
+    done = []
+    for instance_id in list(running):
+        control.cancel_workflow(conn, instance_id, actor=who, reason="studio.video.abandoned")
+        done.append(str(instance_id))
+    return done
 
 
 class StudioScheduleView(BaseModel):

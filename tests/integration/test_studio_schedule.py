@@ -4,6 +4,7 @@ and a shadow Video stops at the script gate."""
 
 from __future__ import annotations
 
+import json
 import threading
 from datetime import timedelta
 
@@ -172,8 +173,25 @@ def test_the_owner_turns_a_schedule_real_and_back_to_shadow(flow: Flow) -> None:
     assert flow.one("SELECT gate_policy->>'stop_at' FROM studio_video") == "publish"
     assert flow.one("SELECT status FROM studio_gate WHERE gate = 'script_review'") == "auto"
 
+    with flow.engine.begin() as conn:  # a real occurrence and a shadow one, not picked up yet
+        for shadow in (False, True):
+            conn.execute(
+                text(
+                    "INSERT INTO studio_task (kind, input) VALUES ('discover', CAST(:i AS jsonb))"
+                ),
+                {"i": json.dumps({"schedule_key": "daily", "shadow": shadow})},
+            )
     off = owner_post(flow, "/schedules/daily/shadow")
     assert off.status_code == 200 and off.json()["shadow"] is True
+    # Back to shadow drops the real occurrence still queued; the Video already made stays.
+    assert (
+        flow.one(
+            "SELECT string_agg(status || ':' || (input->>'shadow'), ',' ORDER BY input->>'shadow') "
+            "FROM studio_task WHERE kind = 'discover' AND status <> 'succeeded'"
+        )
+        == "cancelled:false,queued:true"
+    )
+    assert flow.one("SELECT editorial_status FROM studio_video") == "approved"
     assert (
         flow.one("SELECT count(*) FROM audit_event WHERE action = 'studio.schedule.shadowed'") == 1
     )

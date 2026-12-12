@@ -66,6 +66,12 @@ function Row({ item, reload }: { item: Schedule; reload: () => void }) {
             Kembalikan ke shadow
           </Button>
         )}
+        {!item.shadow && (
+          <span className="muted">
+            Membatalkan pencarian topik yang belum berjalan. Video yang sudah dibuat jadwal ini tetap berjalan sampai
+            upload privat; hentikan sendiri dari halaman Video bila perlu.
+          </span>
+        )}
       </div>
       {error && <Failure error={error} />}
     </li>
