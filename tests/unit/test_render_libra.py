@@ -122,6 +122,7 @@ def test_the_language_comes_from_the_script_and_must_be_one_the_model_speaks(
     tts = TtsAdapter(worker(tmp_path), TtsSettings(voice_engine="libra", libra_dir=tmp_path))
     params = TtsParameters.model_validate(PARAMS)
     assert tts._language(params, {"language": "en"}) == "en"
+    assert tts._language(params, {"language": "id-ID"}) == "id"
     for script in ({"language": "xx"}, {}, {"language": 5}):
         with pytest.raises(TaskFailureError) as failure:
             tts._language(params, script)
