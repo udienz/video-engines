@@ -95,6 +95,18 @@ class ScriptError(ValueError):
     pass
 
 
+SUPPORTED_LANGUAGES = {"id", "id-ID", "en", "en-US", "ar", "ar-EG", "ja", "ja-JP", "ko", "ko-KR", "zh", "zh-CN", "vi", "vi-VN", "th", "th-TH"}
+
+
+def _script_error_code(message: str) -> str:
+    """Map a ScriptError message to a TTS reason code."""
+    if "unsupported language" in message.lower():
+        return "tts.language_unsupported"
+    if "missing language" in message.lower():
+        return "tts.language_unsupported"
+    return "tts.script_invalid"
+
+
 def parse_script(data: bytes) -> dict[str, Any]:
     """Validate a ``narration.script`` document (untrusted data) and return it."""
     try:
@@ -117,6 +129,12 @@ def parse_script(data: bytes) -> dict[str, Any]:
             isinstance(k, str) and isinstance(v, str) for k, v in table.items()
         ):
             raise ScriptError("pronunciation maps words to words")
+        # Validate language field
+        language = script.get("language")
+        if language is None:
+            raise ScriptError("missing language field in narration script")
+        if language not in SUPPORTED_LANGUAGES:
+            raise ScriptError(f"unsupported language: {language}")
     except (json.JSONDecodeError, AttributeError) as exc:
         raise ScriptError(f"not a narration script: {exc}") from None
     return dict(script)
@@ -270,8 +288,9 @@ class TtsAdapter:
         try:
             script = parse_script(data)
         except ScriptError as exc:
+            reason_code = _script_error_code(str(exc))
             log.error("script refused: %s", json.dumps(str(exc))[1:-1])
-            raise TaskFailureError("tts.script_invalid", failure_class="fatal") from None
+            raise TaskFailureError(reason_code, failure_class="fatal") from None
 
         language = self._language(params, script)
         ctx.progress("speak")
