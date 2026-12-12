@@ -79,6 +79,21 @@ Adapted from [andrej-karpathy-skills](https://github.com/multica-ai/andrej-karpa
 
 These rules sit alongside the core principles and documentation rules below; where a project rule is stricter, the stricter rule wins.
 
+## Production workflow guardrails (mandatory)
+
+- **Server is authoritative.** Derive UI validation and effective values from server contracts, configuration, capabilities and current state. Do not duplicate business rules in the UI or hardcode unverified providers, models, codecs, limits, defaults or statuses. Distinguish unknown/loading, fetch failure and actual rejection. Never turn a transient fetch failure into a permanent denial. For example, do not reject a server-reported LIBRA-TTS value because a local example mentions F5-TTS; distinguish provider from model and allow refresh/reset to the effective server value where applicable.
+- **No silent deny.** Every block must have a verified reason, actionable UI feedback where applicable, diagnostic logs with a stable reason code or correlation ID, and a recovery path (retry, refresh, correction or escalation). Never log secrets. If recovery is unavailable, explain why and how to escalate. Do not introduce a gate without verified necessity or bypass authorization/security checks.
+- **Protect working workflows.** Trace affected automatic and manual paths before changing them. Preserve existing contracts, valid artifacts, retry/resume behavior and compatible configurations. Do not regenerate valid artifacts or rerun completed stages unless a relevant dependency changed.
+- **Keep changes surgical.** Fix the root cause using existing mechanisms. No unrelated refactors, speculative gates, new services, abstractions, dependencies or documents. Follow the existing coding discipline and test policy.
+
+### Before declaring completion
+
+- [ ] Server-derived validation and values verified; no contradictory UI rules or unverified hardcoding.
+- [ ] Every affected denial has a reason, diagnostic log and actionable recovery or escalation.
+- [ ] Existing automatic/manual success paths, valid rejection, server failure and recovery covered by relevant regression checks; test alternate server configurations where applicable.
+- [ ] Diff limited to necessary changes; existing contracts and valid artifacts preserved.
+- [ ] Report actual test commands/results, blockers and remaining risks. Never claim unverified success.
+
 ## Core principles: clustered, scalable, auditable
 Every feature must hold all three. A design that cannot needs a decision record before implementation.
 
