@@ -92,3 +92,5 @@ Jika dokumen bertentangan, ikuti hierarki sumber kebenaran di Implementation Gui
 ## Status
 
 Milestone 0 sampai 5 selesai. Milestone 6 sampai 8 berjalan: kodenya ada dan diuji di CI, sedangkan uji NAS, backup off-site, login di host, hardware pemilik, dan rilis belum ada. Status implementasi terperinci ada di [Implementation Roadmap](docs/implementation-roadmap.md). Diagram arsitektur dan folder rancangan tidak boleh dianggap sebagai fitur yang sudah berjalan.
+
+Active handover for the current Studio work: [HANDOVER.md](HANDOVER.md).
