@@ -14,15 +14,12 @@ from typing import Any
 from uuid import UUID
 
 import pytest
-from alembic import command
 from sqlalchemy import Engine, func, select, text
 
 from ve_orchestrator.definitions import authoring, projection
 from ve_orchestrator.errors import ConflictError, NotFoundError
 from ve_orchestrator.instances import create_instance
 from ve_persistence.audit import Actor
-from ve_persistence.db import make_engine
-from ve_persistence.migrate import alembic_config
 from ve_persistence.schema import audit_event, workflow_definition_version, workflow_instance
 
 pytestmark = pytest.mark.integration
@@ -49,14 +46,6 @@ DEFINITION = {
     ],
     "edges": [{"id": "a-b", "from": "a", "to": "b"}],
 }
-
-
-@pytest.fixture
-def engine(fresh_database_url: str) -> Iterator[Engine]:
-    command.upgrade(alembic_config(fresh_database_url), "head")
-    eng = make_engine(fresh_database_url)
-    yield eng
-    eng.dispose()
 
 
 @pytest.fixture
