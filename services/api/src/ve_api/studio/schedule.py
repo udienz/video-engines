@@ -23,6 +23,7 @@ from sqlalchemy import Connection, text
 from ve_api import SERVICE_NAME
 from ve_api.studio import cron
 from ve_orchestrator import notifications
+from ve_orchestrator.errors import ConflictError, NotFoundError
 from ve_orchestrator.execution.transitions import utcnow
 from ve_persistence import audit
 from ve_persistence.db import make_engine
@@ -170,6 +171,49 @@ def set_schedule(
             "active": active,
         },
     )
+
+
+def list_schedules(conn: Connection) -> list[dict[str, object]]:
+    rows = conn.execute(
+        text(
+            "SELECT schedule_key, cron, preset_key, mode, shadow, active, next_fire_at, "
+            "last_fired_at FROM studio_schedule ORDER BY schedule_key"
+        )
+    ).all()
+    return [dict(row._mapping) for row in rows]
+
+
+def set_shadow(
+    conn: Connection, key: str, *, shadow: bool, actor: audit.Actor
+) -> dict[str, object]:
+    """The owner's switch: ``shadow = False`` makes the next Videos of the schedule real, so an
+    automatic one runs to the automatic private upload. Only the flag changes; a discover task
+    already queued keeps the flag it was queued with."""
+    row = conn.execute(
+        text("SELECT shadow FROM studio_schedule WHERE schedule_key = :k FOR UPDATE"), {"k": key}
+    ).one_or_none()
+    if row is None:
+        raise NotFoundError("No such schedule", code="studio.schedule_not_found")
+    if row.shadow == shadow:
+        raise ConflictError(
+            "The schedule is already shadow" if shadow else "The schedule is already real",
+            code="studio.schedule_unchanged",
+        )
+    conn.execute(
+        text("UPDATE studio_schedule SET shadow = :s WHERE schedule_key = :k"),
+        {"s": shadow, "k": key},
+    )
+    audit.record(
+        conn,
+        actor=actor,
+        action="studio.schedule.shadowed" if shadow else "studio.schedule.activated",
+        entity_type="studio_schedule",
+        entity_id=key,
+        before={"shadow": row.shadow},
+        after={"shadow": shadow},
+    )
+    found = next(s for s in list_schedules(conn) if s["schedule_key"] == key)
+    return found
 
 
 def main(argv: list[str] | None = None) -> int:

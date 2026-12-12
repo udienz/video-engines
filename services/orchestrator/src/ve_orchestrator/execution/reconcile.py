@@ -214,6 +214,12 @@ def tick(
     stage("reconciled", reconcile_stage)
     stage("dispatched", dispatch_stage)
     stage("published", relay_stage)
+
+    def ready_stage() -> int:
+        with engine.begin() as conn:
+            return notifications.enqueue_ready_to_publish(conn, now=now)
+
     stage("schedules_checked", schedules_stage)
+    stage("ready_checked", ready_stage)
     stage("notified", notify_stage)
     return result

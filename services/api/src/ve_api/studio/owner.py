@@ -17,7 +17,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import Connection, text
 
 from ve_api.owner_auth import CurrentOwner
-from ve_api.studio import costs, handoff, inventory, workflow
+from ve_api.studio import costs, handoff, inventory, schedule, workflow
 from ve_orchestrator.errors import ConflictError, NotFoundError, UnprocessableError
 from ve_orchestrator.execution.transitions import utcnow
 from ve_persistence import audit
@@ -271,6 +271,9 @@ def decide_script(
         raise UnprocessableError("Say what to change", code="studio.notes_required")
     with request.app.state.engine.begin() as conn:
         video = _video(conn, video_id)
+        if body.decision == "request_changes" and _passed_by_itself(conn, video):
+            _reopen_auto(conn, video, notes, who.actor, now)
+            return Result(video_id=video_id, editorial_status="revision_required")
         if video.editorial_status != "in_review":
             raise _refuse("The script is not waiting for review", "studio.gate_not_pending")
         if body.decision == "approve":
@@ -307,6 +310,71 @@ def decide_script(
             after={"status": status},
         )
     return Result(video_id=video_id, editorial_status=status)
+
+
+AFTER_AUTO = ("approved", "approved_for_handoff", "on_hold")
+
+
+def _passed_by_itself(conn: Connection, video: Any) -> bool:
+    """The script of this revision passed by itself and the Video has moved on from review."""
+    if video.editorial_status not in AFTER_AUTO:
+        return False
+    gate = conn.execute(
+        text(
+            "SELECT status FROM studio_gate WHERE video_id = :v AND video_revision = :r "
+            "AND gate = 'script_review'"
+        ),
+        {"v": video.video_id, "r": video.video_revision},
+    ).scalar_one_or_none()
+    return gate == "auto"
+
+
+def _reopen_auto(conn: Connection, video: Any, notes: str, who: audit.Actor, now: datetime) -> None:
+    """ "Minta perubahan" on a script that passed by itself: a revise task, then a new package
+    revision (``workflow.after_revise``). A Video already final on YouTube takes no new package."""
+    final = conn.execute(
+        text("SELECT finalized_at FROM video WHERE video_id = :v"), {"v": video.video_id}
+    ).scalar_one_or_none()
+    if final is not None:
+        raise _refuse(
+            "This Video is already published and takes no new package", "studio.video_final"
+        )
+    revising = conn.execute(
+        text(
+            "SELECT 1 FROM studio_task WHERE video_id = :v AND kind = 'revise' "
+            "AND status IN ('queued', 'claimed', 'hold')"
+        ),
+        {"v": video.video_id},
+    ).first()
+    if revising is not None:
+        raise _refuse("A revision is already open", "studio.gate_not_pending")
+    # A package not started yet is dropped; one running now finds the Video no longer
+    # approved and stores nothing (``after_package`` refuses with studio.video_closed).
+    conn.execute(
+        text(
+            "UPDATE studio_task SET status = 'cancelled', updated_at = :n "
+            "WHERE video_id = :v AND kind = 'package' AND status IN ('queued', 'hold')"
+        ),
+        {"v": video.video_id, "n": now},
+    )
+    _store_notes(conn, video.video_id, notes, who, now)
+    conn.execute(
+        text(
+            "INSERT INTO studio_task (video_id, kind, max_attempts, input) VALUES "
+            "(:v, 'revise', 3, CAST(:i AS jsonb))"
+        ),
+        {"v": video.video_id, "i": json.dumps({"video_id": video.video_id})},
+    )
+    _set_status(conn, video.video_id, "revision_required", now)
+    audit.record(
+        conn,
+        actor=who,
+        action="studio.script_review.request_changes",
+        entity_type="studio_video",
+        entity_id=video.video_id,
+        before={"status": video.editorial_status},
+        after={"status": "revision_required", "after_auto": True},
+    )
 
 
 @router.post("/videos/{video_id}/promote")
@@ -632,3 +700,50 @@ def abandon(request: Request, video_id: str, who: CurrentOwner) -> Result:
             entity_id=video_id,
         )
     return Result(video_id=video_id, editorial_status="rejected")
+
+
+class StudioScheduleView(BaseModel):
+    schedule_key: str
+    cron: str
+    preset_key: str
+    mode: str
+    shadow: bool
+    active: bool
+    next_fire_at: datetime | None
+    last_fired_at: datetime | None
+    # Where the schedule's next Videos stop: "publish" (automatic private upload, no approval)
+    # or "ready" (the owner approves the publication). A shadow schedule never sends a Video.
+    stop_at: Literal["ready", "publish"] | None
+
+
+class StudioScheduleList(BaseModel):
+    items: list[StudioScheduleView]
+
+
+def _schedule_view(row: dict[str, Any]) -> StudioScheduleView:
+    stop = (
+        None
+        if row["shadow"]
+        else workflow.stop_at_for(mode=str(row["mode"]), shadow=False, actor_type="system")
+    )
+    return StudioScheduleView(**row, stop_at=stop)
+
+
+@router.get("/schedules")
+def list_schedules(request: Request, who: CurrentOwner) -> StudioScheduleList:
+    with request.app.state.engine.connect() as conn:
+        return StudioScheduleList(items=[_schedule_view(r) for r in schedule.list_schedules(conn)])
+
+
+@router.post("/schedules/{key}/activate")
+def activate_schedule(request: Request, key: str, who: CurrentOwner) -> StudioScheduleView:
+    """Clear the shadow flag: the schedule's next automatic Video runs to the private upload."""
+    with request.app.state.engine.begin() as conn:
+        return _schedule_view(schedule.set_shadow(conn, key, shadow=False, actor=who.actor))
+
+
+@router.post("/schedules/{key}/shadow")
+def shadow_schedule(request: Request, key: str, who: CurrentOwner) -> StudioScheduleView:
+    """Back to shadow: the schedule's next Videos stop at the script gate and are never sent."""
+    with request.app.state.engine.begin() as conn:
+        return _schedule_view(schedule.set_shadow(conn, key, shadow=True, actor=who.actor))
