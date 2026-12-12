@@ -172,3 +172,26 @@ def test_the_render_worker_has_no_voice() -> None:
     """Speech is the TTS task's work; a render worker cannot be given a speaker or a voice."""
     assert "speaker" not in RenderAdapter.__init__.__code__.co_varnames
     assert not {"voice", "voice_engine", "f5_dir"} & set(RenderSettings.model_fields)
+
+
+@pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="FFmpeg is not installed")
+def test_a_version_4_bundle_gets_its_music_mixed_in_and_the_license_recorded(
+    tmp_path: Path,
+) -> None:
+    from test_render_music import bundle_v4, good, mean_volume, tone
+
+    # The stand-in renderer writes a real two-second MP4 with a silent audio track.
+    script = (
+        "ffmpeg -nostdin -v error -f lavfi -i color=c=black:s=64x64:d=2:r=25 "
+        "-f lavfi -i anullsrc=r=8000:cl=mono -t 2 -c:v libx264 -pix_fmt yuv420p -c:a aac "
+        '-shortest -y "$4"'
+    )
+    render = adapter(tmp_path, script)
+    track = tone(tmp_path / "t.mp3", 3).read_bytes()
+    source = bundle_v4(tmp_path, good(gain_db=-12), track=track)
+    ctx = context(tmp_path, source, {"scale": 0.5})
+    result = render.execute(ctx)["video"]
+    assert result.provenance["music"]["license"]["id"] == "CC0-1.0"
+    assert result.provenance["music"]["gain_db"] == -12.0
+    assert "file" not in result.provenance["music"]  # the license and the levels, not a path
+    assert mean_volume(result.path) > -45  # the source was silent, the mix is not

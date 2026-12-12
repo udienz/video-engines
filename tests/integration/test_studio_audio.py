@@ -211,3 +211,103 @@ def test_the_respelling_matches_the_editorial_lexicon() -> None:
         spoken("NASA, Nasa, Kerak bumi, bumiputra.", entries)
         == "nasa, Nasa, kerak buumi, bumiputra."
     )
+
+
+# --- background music (ST14) -------------------------------------------------------------------
+
+MP3 = b"ID3\x04\x00\x00\x00\x00\x00\x00" + b"\x00" * 64
+HEADERS = {"Origin": "https://lan.internal:8443", "X-CSRF-Token": "owner-csrf"}
+
+
+def _music(flow: Flow, data: bytes = MP3, **query):
+    params = {"name": "theme.mp3", "license_id": "CC0-1.0", **query}
+    return flow.api.put(
+        f"{PREFIX}/videos/{VIDEO}/music",
+        params=params,
+        content=data,
+        headers={**HEADERS, "content-type": "application/octet-stream"},
+    )
+
+
+def test_music_is_stored_as_an_asset_and_a_document_the_producer_reads(flow: Flow) -> None:
+    import hashlib
+
+    start(flow, "automatic")
+    flow.claim("package")
+    assert flow.api.get(f"{PREFIX}/videos/{VIDEO}/music").json() == {"version": 0, "music": None}
+    saved = _music(flow, gain_db=-18, source_url="https://example.org/track", holder="Owner")
+    assert saved.status_code == 200 and saved.json() == {"version": 1, "repackage": False}
+    assert (
+        _music(flow, gain_db=-18, source_url="https://example.org/track", holder="Owner").json()[
+            "version"
+        ]
+        == 1
+    )  # the same track and license: the same version
+    shown = flow.api.get(f"{PREFIX}/videos/{VIDEO}/music").json()["music"]
+    assert shown["sha256"] == hashlib.sha256(MP3).hexdigest() and shown["gain_db"] == -18.0
+    assert shown["license"] == {
+        "id": "CC0-1.0",
+        "holder": "Owner",
+        "source_url": "https://example.org/track",
+    }
+    assert (
+        flow.one(
+            "SELECT count(*) FROM studio_asset WHERE path = :p AND superseded_by IS NULL".replace(
+                ":p", f"'videos/{VIDEO}/assets/music/theme.mp3'"
+            )
+        )
+        == 1
+    )
+    from sqlalchemy import text
+
+    with flow.engine.begin() as conn:
+        conn.execute(text("UPDATE studio_task SET status = 'cancelled' WHERE kind = 'package'"))
+    other = _music(flow, MP3 + b"more", name="other.mp3")  # replaces the track: a new package
+    assert other.json() == {"version": 2, "repackage": True}
+    live = flow.one(
+        f"SELECT string_agg(path, ',') FROM studio_asset WHERE path LIKE 'videos/{VIDEO}/assets/music/%' "
+        "AND superseded_by IS NULL"
+    )
+    assert live.endswith("other.mp3") and "theme.mp3" not in live
+
+
+def test_music_without_a_license_or_with_a_bad_file_is_refused(flow: Flow) -> None:
+    start(flow)
+    assert _music(flow, license_id="").status_code == 422
+    assert _music(flow, gain_db=0).status_code == 422
+    assert _music(flow, gain_db=-60).status_code == 422
+    assert _music(flow, source_url="http://example.org").status_code == 422
+    assert _music(flow, name="../theme.mp3").status_code == 422
+    assert _music(flow, name="theme.flac").status_code == 422
+    assert _music(flow, b"not audio at all").status_code == 422
+    assert _music(flow, b"").status_code == 422
+    assert _music(flow, b"ID3" + b"\x00" * (20 * 1024 * 1024)).status_code == 413
+    nothing = flow.api.put(
+        f"{PREFIX}/videos/{VIDEO}/music", params={"name": "a.mp3"}, content=MP3, headers=HEADERS
+    )
+    assert nothing.status_code == 422  # the license id is required
+    assert flow.api.get(f"{PREFIX}/videos/{VIDEO}/music").json()["version"] == 0
+
+
+def test_removing_the_music_leaves_an_empty_document_and_no_live_track(flow: Flow) -> None:
+    start(flow)
+    _music(flow)
+    removed = flow.api.delete(f"{PREFIX}/videos/{VIDEO}/music", headers=HEADERS)
+    assert removed.status_code == 200 and removed.json()["version"] == 2
+    assert flow.api.get(f"{PREFIX}/videos/{VIDEO}/music").json() == {"version": 2, "music": None}
+    assert (
+        flow.one(
+            f"SELECT count(*) FROM studio_asset WHERE path LIKE 'videos/{VIDEO}/assets/music/%' "
+            "AND superseded_by IS NULL"
+        )
+        == 0
+    )
+    assert (
+        flow.api.put(
+            f"{PREFIX}/videos/nope_id_short_std/music",
+            params={"name": "a.mp3", "license_id": "x"},
+            content=MP3,
+            headers=HEADERS,
+        ).status_code
+        == 404
+    )

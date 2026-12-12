@@ -35,7 +35,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from ve_worker import OutputObject, TaskContext, TaskFailureError, WorkerSettings
 from ve_worker.profile import Profiler
-from ve_worker_render import audio_archive, bundle, hyperframes, output
+from ve_worker_render import audio_archive, bundle, hyperframes, music, output
 
 log = logging.getLogger("ve_worker_render")
 
@@ -150,6 +150,7 @@ class RenderAdapter:
         try:
             props = bundle.unpack(source, public, check=ctx.check)
             renderer = props.pop("renderer")
+            track = props.pop("music")
             if renderer not in self._render.enabled:
                 raise TaskFailureError(
                     "render.renderer_unavailable",
@@ -194,6 +195,8 @@ class RenderAdapter:
             self._fail(code, errors)
         if not target.is_file() or target.stat().st_size == 0:
             raise TaskFailureError("render.output_invalid", failure_class="fatal")
+        if track is not None:
+            target = self._mix_music(track, public, target, ctx, errors)
         ctx.progress("verify")
         try:
             self._inspect(target, params.scale)
@@ -214,6 +217,9 @@ class RenderAdapter:
                     "narration": {
                         k: spoken.get(k) for k in ("engine", "model", "nfe", "voice", "reuse_key")
                     },
+                    "music": (
+                        {k: track[k] for k in ("license", "gain_db", "duck")} if track else None
+                    ),
                     "acceleration": "cpu",
                     "parameters": params.model_dump(),
                     "inputs": [i["artifact_id"] for i in ctx.inputs],
@@ -223,6 +229,28 @@ class RenderAdapter:
                 },
             )
         }
+
+    def _mix_music(
+        self, track: dict[str, Any], public: Path, rendered: Path, ctx: TaskContext, errors: Path
+    ) -> Path:
+        """Mix the version 4 music track under the narration of the finished MP4."""
+        ctx.progress("mix")
+        mixed = ctx.scratch / "mixed.mp4"
+        try:
+            argv = music.mix(
+                rendered,
+                public / track["file"],
+                mixed,
+                seconds=music.video_seconds(rendered),
+                meta=track,
+            )
+        except music.MusicError as exc:
+            log.error("music refused: %s", json.dumps(str(exc))[1:-1])
+            raise TaskFailureError("render.output_invalid", failure_class="fatal") from None
+        code = run_renderer(argv, ctx, errors, append=True)
+        if code != 0 or not mixed.is_file() or mixed.stat().st_size == 0:
+            raise TaskFailureError("render.music_failed", failure_class="fatal")
+        return mixed
 
     def _render_hyperframes(
         self, props: dict[str, Any], public: Path, target: Path, ctx: TaskContext, errors: Path

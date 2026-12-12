@@ -57,9 +57,20 @@ beforeEach(() => {
     },
     [`POST /api/v1/owner/studio/videos/${VIDEO}/gates/script_review`]: { video_id: VIDEO, editorial_status: "approved" },
   };
-  vi.stubGlobal("fetch", async (request: Request) => {
-    const path = new URL(request.url).pathname;
-    if (request.method === "POST" || request.method === "PUT") posts.push({ path, headers: request.headers, body: await request.clone().json() });
+  vi.stubGlobal("fetch", async (input: Request | string, init?: RequestInit) => {
+    // The API client passes a Request; the raw uploads pass a URL string and the bytes in `init`.
+    const raw = typeof input === "string";
+    const url = new URL(raw ? input : input.url, "http://localhost");
+    const request = {
+      url: url.toString(),
+      method: raw ? (init?.method ?? "GET") : input.method,
+      headers: new Headers(raw ? init?.headers : input.headers),
+    };
+    const path = url.pathname;
+    if (request.method === "POST" || request.method === "PUT") {
+      const body = raw ? { raw: request.url } : await (input as Request).clone().json();
+      posts.push({ path, headers: request.headers, body });
+    }
     const reply = replies[`${request.method} ${path}`];
     if (reply === undefined) {
       return new Response(JSON.stringify({ error: { code: "x", message: "no" } }), { status: 404 });
@@ -318,5 +329,48 @@ describe("Dengarkan suara", () => {
     fireEvent.click(await screen.findByRole("tab", { name: "Suara" }));
     expect(await screen.findByText(/belum menetapkan profil suara/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Dengarkan" })).toBeNull();
+  });
+});
+
+
+describe("Musik latar", () => {
+  it("needs a file and a license, then sends the track with its license in the query", async () => {
+    replies[`GET /api/v1/owner/studio/videos/${VIDEO}/lexicon`] = { version: 0, entries: [] };
+    replies[`GET /api/v1/owner/studio/videos/${VIDEO}/music`] = { version: 0, music: null };
+    replies[`PUT /api/v1/owner/studio/videos/${VIDEO}/music`] = { version: 1, repackage: false };
+    window.location.hash = `#/studio/${VIDEO}`;
+    render(<App />);
+    fireEvent.click(await screen.findByRole("tab", { name: "Suara" }));
+    expect(await screen.findByText(/Belum ada musik/)).toBeTruthy();
+    const save = screen.getByRole("button", { name: "Simpan musik" }) as HTMLButtonElement;
+    expect(save.disabled).toBe(true);
+    const file = new File([new Uint8Array([73, 68, 51])], "tema.mp3", { type: "audio/mpeg" });
+    fireEvent.change(screen.getByLabelText("Berkas musik"), { target: { files: [file] } });
+    expect(save.disabled).toBe(true); // a file alone is not enough: the license is required
+    fireEvent.change(screen.getByLabelText(/Lisensi \(wajib\)/), { target: { value: "CC0-1.0" } });
+    expect(save.disabled).toBe(false);
+    fireEvent.click(save);
+    await waitFor(() => {
+      const sent = posts.find((p) => p.path.endsWith("/music"));
+      expect(sent).toBeTruthy();
+      const url = new URL((sent?.body as { raw: string }).raw);
+      expect(url.searchParams.get("name")).toBe("tema.mp3");
+      expect(url.searchParams.get("license_id")).toBe("CC0-1.0");
+      expect(url.searchParams.get("gain_db")).toBe("-20");
+      expect(sent?.headers.get("X-CSRF-Token")).not.toBeNull();
+    });
+  });
+
+  it("shows the track and its license, and offers to remove it", async () => {
+    replies[`GET /api/v1/owner/studio/videos/${VIDEO}/lexicon`] = { version: 0, entries: [] };
+    replies[`GET /api/v1/owner/studio/videos/${VIDEO}/music`] = {
+      version: 2,
+      music: { file: "tema.mp3", license: { id: "CC-BY-4.0" }, gain_db: -18, duck: true, sha256: "0" },
+    };
+    window.location.hash = `#/studio/${VIDEO}`;
+    render(<App />);
+    fireEvent.click(await screen.findByRole("tab", { name: "Suara" }));
+    expect(await screen.findByText("CC-BY-4.0")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Hapus musik" })).toBeTruthy();
   });
 });

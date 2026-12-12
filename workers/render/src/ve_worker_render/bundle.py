@@ -25,6 +25,7 @@ from pathlib import Path
 from typing import Any
 
 from ve_contracts.narration import text_sha256
+from ve_worker_render import music
 from ve_worker_render.audio_archive import (
     NarrationError,
     NarrationMismatchError,
@@ -223,7 +224,7 @@ def unpack(
         with zipfile.ZipFile(bundle) as archive:
             document = json.loads(_read(archive, "bundle.json"))
             version = document.get("schema_version")
-            if version not in (1, 2, 3):
+            if version not in (1, 2, 3, 4):
                 raise BundleError("unsupported bundle schema_version")
             renderer = document.get("renderer", "remotion")
             if renderer not in RENDERERS:
@@ -277,7 +278,7 @@ def unpack(
                             scene,
                             image_name,
                             seen_shots,
-                            clip_item if version == 3 else None,
+                            clip_item if version >= 3 else None,
                         )
                     )
                     continue
@@ -294,8 +295,11 @@ def unpack(
                         "images": [names[i] for i in images],
                     }
                 )
+            track = _music(archive, document, public) if version >= 4 else None
     except (zipfile.BadZipFile, json.JSONDecodeError, AttributeError) as exc:
         raise BundleError(f"not a render bundle: {exc}") from None
+    except music.MusicError as exc:
+        raise BundleError(str(exc)) from None
     if version >= 2 and out[0]["shots"][0]["transition"] != "cut":
         raise BundleError("the first shot of a bundle must start with a cut")
     return {
@@ -305,7 +309,22 @@ def unpack(
         "height": height,
         "fps": fps,
         "scenes": out,
+        "music": track,
     }
+
+
+def _music(
+    archive: zipfile.ZipFile, document: dict[str, Any], public: Path
+) -> dict[str, Any] | None:
+    """The version 4 music track, extracted to ``public`` under a generated name, or None."""
+    if "music" not in document:
+        return None
+    meta = music.parse(document["music"])
+    suffix = Path(meta["file"]).suffix.lower()
+    target = public / f"music{suffix}"
+    target.write_bytes(_read(archive, meta["file"], music.MAX_BYTES))
+    music.check(target, music.FORMATS[suffix])
+    return {**meta, "file": target.name}
 
 
 def _scene_v2(

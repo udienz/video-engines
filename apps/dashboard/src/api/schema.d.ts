@@ -998,6 +998,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/owner/studio/videos/{video_id}/music": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Music */
+        get: operations["read_music_v1_owner_studio_videos__video_id__music_get"];
+        /**
+         * Save Music
+         * @description The raw audio is the request body; the license and levels are query parameters.
+         */
+        put: operations["save_music_v1_owner_studio_videos__video_id__music_put"];
+        post?: never;
+        /**
+         * Remove Music
+         * @description No music: ``music.json`` becomes ``{}``, which the producer reads as "none".
+         */
+        delete: operations["remove_music_v1_owner_studio_videos__video_id__music_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/owner/studio/videos/{video_id}/scenes": {
         parameters: {
             query?: never;
@@ -2516,6 +2541,22 @@ export interface components {
              * @enum {string}
              */
             state: "PENDING" | "APPLIED" | "FAILED";
+        };
+        /** MusicSaved */
+        MusicSaved: {
+            /** Repackage */
+            repackage: boolean;
+            /** Version */
+            version: number;
+        };
+        /** MusicView */
+        MusicView: {
+            /** Music */
+            music: {
+                [key: string]: unknown;
+            } | null;
+            /** Version */
+            version: number;
         };
         /** NamedArtifact */
         NamedArtifact: {
@@ -5612,6 +5653,119 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LexiconSaved"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_music_v1_owner_studio_videos__video_id__music_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                video_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MusicView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_music_v1_owner_studio_videos__video_id__music_put: {
+        parameters: {
+            query: {
+                name: string;
+                license_id: string;
+                holder?: string | null;
+                attribution?: string | null;
+                source_url?: string | null;
+                gain_db?: number;
+                duck?: boolean;
+            };
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                video_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MusicSaved"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_music_v1_owner_studio_videos__video_id__music_delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                video_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MusicSaved"];
                 };
             };
             /** @description Validation Error */
