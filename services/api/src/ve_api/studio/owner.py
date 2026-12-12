@@ -593,6 +593,45 @@ def set_tts_override(
     return Result(video_id=video_id, editorial_status=video.editorial_status)
 
 
+class PresetChoice(BaseModel):
+    preset_key: Annotated[str, Field(pattern=r"^[a-z][a-z0-9_-]{0,62}$")]
+
+
+@router.put("/videos/{video_id}/preset")
+def set_preset(request: Request, video_id: str, body: PresetChoice, who: CurrentOwner) -> Result:
+    """Change the preset (so its brand and channel) of a Video that was not handed off yet.
+
+    A Video held with ``studio.brand_mismatch`` is fixed here, then its package is built again.
+    """
+    with request.app.state.engine.begin() as conn:
+        video = _video(conn, video_id)
+        if video.editorial_status in ("approved_for_handoff", "rejected", "superseded"):
+            raise UnprocessableError(
+                "A Video that was handed off or closed keeps its preset",
+                code="studio.preset_locked",
+            )
+        found = conn.execute(
+            text("SELECT 1 FROM studio_preset WHERE preset_key = :p AND active"),
+            {"p": body.preset_key},
+        ).one_or_none()
+        if found is None:
+            raise NotFoundError("No such active preset", code="studio.preset_not_found")
+        conn.execute(
+            text("UPDATE studio_video SET preset_key = :p WHERE video_id = :v"),
+            {"p": body.preset_key, "v": video_id},
+        )
+        audit.record(
+            conn,
+            actor=who.actor,
+            action="studio.preset.changed",
+            entity_type="studio_video",
+            entity_id=video_id,
+            before={"preset_key": video.preset_key},
+            after={"preset_key": body.preset_key},
+        )
+    return Result(video_id=video_id, editorial_status=video.editorial_status)
+
+
 @router.post("/tasks/{task_id}/retry")
 def retry_task(request: Request, task_id: UUID, who: CurrentOwner) -> dict[str, str]:
     now = utcnow()

@@ -1140,6 +1140,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/owner/studio/videos/{video_id}/preset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Preset
+         * @description Change the preset (so its brand and channel) of a Video that was not handed off yet.
+         *
+         *     A Video held with ``studio.brand_mismatch`` is fixed here, then its package is built again.
+         */
+        put: operations["set_preset_v1_owner_studio_videos__video_id__preset_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/owner/studio/videos/{video_id}/production-info": {
         parameters: {
             query?: never;
@@ -2803,6 +2825,11 @@ export interface components {
             timeouts_seconds: {
                 [key: string]: number;
             };
+        };
+        /** PresetChoice */
+        PresetChoice: {
+            /** Preset Key */
+            preset_key: string;
         };
         /** PresetView */
         PresetView: {
@@ -6315,6 +6342,45 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MusicSaved"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_preset_v1_owner_studio_videos__video_id__preset_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                video_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PresetChoice"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Result"];
                 };
             };
             /** @description Validation Error */
