@@ -2,17 +2,8 @@
 
 These instructions apply to Claude Code, ChatGPT, and other AI coding agents working in this repository. `AGENTS.md` is a symlink to this file, so there is one source of instructions. Edit `CLAUDE.md`; do not replace `AGENTS.md` with a regular file.
 
-## Git rules for ChatGPT and models running in ChatGPT
-This applies to ChatGPT, Codex, and any model or agent run through ChatGPT.
-
-- **Never commit, push, or force-push directly to `main`.** Do not enable auto-commit, auto-push, or auto-merge that ends on `main`.
-- Work on a branch (for example `chatgpt/<short-topic>`), push that branch, and open a pull request. This holds for small changes such as typos and docs too.
-- Do not merge your own pull request. The owner merges it, after the checks pass.
-- If a tool or mode forces commits onto `main` (for example an auto-commit mode), stop and report it as a fact; do not continue.
-- This rule does not replace GitHub branch protection; use both.
-
-## Git rules for Claude Code
-The ChatGPT section above does not apply to Claude Code. For Claude Code:
+## Git rules for All agents
+For all agents:
 
 - Work on a branch and open a pull request. Do not commit or push directly to `main`.
 - Claude Code may merge its own pull request once the checks pass and the pull request is mergeable and clean. We decided this on 2026-11-21 for the whole workspace and confirmed it for this repository on 2026-12-08.
@@ -35,6 +26,7 @@ Before substantive work, read:
 4. The contract or package README closest to the affected code
 5. Existing tests and implementation before proposing a replacement
 6. Read `UI-DESIGN-RULES.md`
+7. For whatever reason never use piper TTS, use LIBRA TTS for anything.
 
 Do not scan the whole repository by default. Follow the domain map and inspect only relevant code.
 
