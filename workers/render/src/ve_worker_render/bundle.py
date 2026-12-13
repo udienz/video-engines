@@ -208,11 +208,16 @@ def normalize_clip(source: Path, target: Path, start_ms: int, fps: int) -> int:
     return int(max(1, round(_probe(target)["duration"] * fps)))
 
 
+CHASE_TEMPLATE = "timun-mas-chase@1"
+
+
 def unpack(
     bundle: Path,
     public: Path,
     transcode: Transcode = normalize_clip,
     check: Callable[[], None] = lambda: None,
+    *,
+    chase_preview: bool = False,
 ) -> dict[str, Any]:
     """Validate the bundle and extract its images into ``public`` under generated names.
 
@@ -224,7 +229,7 @@ def unpack(
         with zipfile.ZipFile(bundle) as archive:
             document = json.loads(_read(archive, "bundle.json"))
             version = document.get("schema_version")
-            if version not in (1, 2, 3, 4):
+            if version not in (1, 2, 3, 4) and not (chase_preview and version == 5):
                 raise BundleError("unsupported bundle schema_version")
             renderer = document.get("renderer", "remotion")
             if renderer not in RENDERERS:
@@ -235,6 +240,8 @@ def unpack(
             scenes = document.get("scenes")
             if not isinstance(scenes, list) or not 1 <= len(scenes) <= MAX_SCENES:
                 raise BundleError(f"a bundle holds 1 to {MAX_SCENES} scenes")
+            if version == 5 and (renderer != "remotion" or fps != 30 or len(scenes) != 1):
+                raise BundleError("the chase preview requires Remotion, 30 fps and one scene")
             names: dict[str, str] = {}
 
             def image_name(image: Any) -> str:
@@ -278,7 +285,8 @@ def unpack(
                             scene,
                             image_name,
                             seen_shots,
-                            clip_item if version >= 3 else None,
+                            clip_item if version in (3, 4) else None,
+                            chase_preview=version == 5,
                         )
                     )
                     continue
@@ -337,6 +345,8 @@ def _scene_v2(
     image_name: Callable[[Any], str],
     seen: set[str],
     clip_item: Callable[[Any, int], tuple[str, int]] | None = None,
+    *,
+    chase_preview: bool = False,
 ) -> dict[str, Any]:
     """One version 2 or 3 scene: shots bound to the words of the narration.
 
@@ -391,7 +401,18 @@ def _scene_v2(
             "fadeMs": transition["duration_ms"],
             "motion": motion,
         }
-        if "clip" in shot:
+        if chase_preview:
+            if (
+                len(shots) != 1
+                or shot.get("template") != CHASE_TEMPLATE
+                or set(shot) != {"id", "template", "words", "transition_in"}
+                or transition != {"type": "cut", "duration_ms": 0}
+            ):
+                raise BundleError("expected one isolated timun-mas-chase@1 shot")
+            item["template"] = CHASE_TEMPLATE
+        elif "template" in shot:
+            raise BundleError("a template requires the development preview profile")
+        elif "clip" in shot:
             start_ms = shot.get("clip_start_ms", 0)
             if (
                 clip_item is None
@@ -514,6 +535,16 @@ def apply_narration(
         seconds = wav_seconds(public / scene["audio"])
         scene["frames"] = math.ceil((LEAD_SECONDS + seconds + TAIL_SECONDS) * props["fps"])
         timed = cues(scene["narration"], entry.get("sentence_seconds"), props["fps"])
+        if scene.get("shots") and "template" in scene["shots"][0]:
+            if (
+                not timed
+                or len(timed) != 4
+                or any(cue["frames"] < 6 for cue in timed)
+                or abs(sum(entry["sentence_seconds"]) - seconds) > 0.1
+            ):
+                raise BundleError("the chase preview requires four accurate sentence timings")
+            if not 8 <= seconds <= 12:
+                raise BundleError("the chase preview needs 8 to 12 seconds of speech")
         if timed is not None:
             scene["cues"] = timed
         if "shots" in scene:
@@ -533,6 +564,8 @@ def timeline(props: dict[str, Any]) -> list[dict[str, Any]]:
             "start_seconds": round(at / fps, 3),
             "end_seconds": round((at + scene["frames"]) / fps, 3),
         }
+        if scene.get("shots") and "template" in scene["shots"][0]:
+            entry["template"] = scene["shots"][0]["template"]
         if "cues" in scene:
             entry["sentences"] = [
                 {
@@ -548,19 +581,29 @@ def timeline(props: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 def command(
-    node_modules: Path, public: Path, props: Path, target: Path, scale: float, concurrency: int
+    node_modules: Path,
+    public: Path,
+    props: Path,
+    target: Path,
+    scale: float,
+    concurrency: int,
+    *,
+    chase_preview: bool = False,
 ) -> list[str]:
     return [
         str(node_modules / ".bin" / "remotion"),
         "render",
-        str(REMOTION_DIR / "src" / "index.tsx"),
-        "Bundle",
+        str(node_modules.parent / "src/prototype/ChaseBundle.tsx")
+        if chase_preview
+        else str(REMOTION_DIR / "src" / "index.tsx"),
+        "ChaseBundle" if chase_preview else "Bundle",
         str(target),
         f"--props={props}",
         f"--public-dir={public}",
         f"--scale={scale}",
         f"--concurrency={concurrency}",
         "--log=warn",
+        *(["--gl=swangle"] if chase_preview else []),
     ]
 
 

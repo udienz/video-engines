@@ -78,8 +78,11 @@ class RenderAdapter:
         settings: WorkerSettings,
         render: RenderSettings | None = None,
         *,
+        allow_chase_preview: bool = False,
         inspector: Callable[[Path, float], Any] = output.inspect,
     ) -> None:
+        # Only the local development harness opts in. No job or environment switch.
+        self._allow_chase_preview = allow_chase_preview
         self._render = render or RenderSettings()
         self._inspect = inspector
         self._profiler = Profiler(
@@ -148,7 +151,10 @@ class RenderAdapter:
         public = ctx.scratch / "public"
         public.mkdir()
         try:
-            props = bundle.unpack(source, public, check=ctx.check)
+            props = bundle.unpack(
+                source, public, check=ctx.check, chase_preview=self._allow_chase_preview
+            )
+            chase_preview = any("template" in shot for shot in props["scenes"][0].get("shots", []))
             renderer = props.pop("renderer")
             fallback = props.pop("renderer_reason")
             track = props.pop("music")
@@ -201,8 +207,14 @@ class RenderAdapter:
                 target,
                 params.scale,
                 self._render.concurrency,
+                chase_preview=chase_preview,
             )
-            code = run_renderer(argv, ctx, errors)
+            code = run_renderer(
+                argv,
+                ctx,
+                errors,
+                cwd=self._render.node_modules.resolve().parent if chase_preview else None,
+            )
         if code != 0:
             self._fail(code, errors)
         if not target.is_file() or target.stat().st_size == 0:

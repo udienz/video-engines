@@ -2,6 +2,15 @@
 
 Update this file after every finished task. A new session should be able to continue from here alone.
 
+## Local worker preview (#350, 2026-12-13)
+
+The [development profile](docs/architecture/render-bundle.md#development-profile-for-character-animation-v5)
+uses the fixture from video-editorial #189. Only the local adapter constructor enables it.
+No Studio scheduling or deployment. The local adapter rendered 289 frames at 360×640
+with Indonesian Piper narration, sentence cues, music and captioned action. Dell scope
+elapsed 42 seconds, peak memory 1,499,742,208 bytes, two cores. The test store supplied
+the artifacts. Inspect the MP4 before considering any further template or capability rollout.
+
 ## Studio visual preflight (#345) and development preview (#346), 2026-12-13
 
 The owner and agent preflight routes share checks with request creation. The dashboard
