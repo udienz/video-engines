@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from pathlib import Path
 from urllib.parse import urlsplit
 
 from pydantic import Field, SecretStr, field_validator, model_validator
@@ -9,6 +10,7 @@ from ve_shared.config import CredentialSettings, DatabaseSettings, Port, Service
 
 class ApiSettings(ServiceSettings, DatabaseSettings, CredentialSettings):
     http_port: Port = 8000
+    chase_preview_dir: Path | None = None
     # The published workflow an accepted package starts. Intake answers 503 while unset.
     intake_workflow_key: str | None = None
     # The workflow for a package whose asset has the role render-bundle (the engine renders it).

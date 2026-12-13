@@ -2,6 +2,10 @@
 
 These instructions apply to Claude Code, ChatGPT, and other AI coding agents working in this repository. `AGENTS.md` is a symlink to this file, so there is one source of instructions. Edit `CLAUDE.md`; do not replace `AGENTS.md` with a regular file.
 
+## Mandatory voice policy (2026-12-14)
+
+Use Libra TTS exclusively for all speech synthesis. Never use Piper for any purpose, including tests, previews, benchmarks or fallback. If Libra is unavailable, stop synthesis and report the error. This supersedes earlier examples and instructions.
+
 ## Git rules for ChatGPT and models running in ChatGPT
 This applies to ChatGPT, Codex, and any model or agent run through ChatGPT.
 
@@ -162,6 +166,9 @@ Before writing any platform adapter (YouTube, Instagram, TikTok, and later ones)
 - Do not duplicate editorial content or silently edit the Video Editorial repository as a side effect.
 - Do not mark a task, backup, restore, deployment, or test successful unless verified.
 - Keep proposals distinct from accepted decisions.
+
+- For the Studio preview, mount the workflow and fixture files individually. A nested workflow mount failed on a fresh read-only fixture directory because Docker could not create its mount point. Check with a newly generated fixture.
+- For narrated animation, round shared sentence boundaries once. Rounding the start and duration separately produced one-frame overlaps in the story timeline. Test adjacent fractional durations.
 
 ## Technology choices
 Previously discussed candidates include React/Vite/TypeScript, FastAPI, PostgreSQL, Redis, n8n, and Docker Compose. Treat any technology not yet recorded as an accepted decision in `docs/decisions/` as a proposal, not an immutable requirement.

@@ -162,6 +162,11 @@ def test_without_the_tools_the_capability_fails(tmp_path: Path) -> None:
     render = RenderAdapter(settings, RenderSettings(node_modules=tmp_path))
     (report,) = render.capabilities()
     assert report["status"] == "failed" and "remotion" in report["details"]["missing"]
+    assert report["capability"] == "media.render"
+    chase = adapter(tmp_path, "exit 0", chase_preview=True)
+    (report,) = chase.capabilities()
+    assert report["capability"] == "media.render.chase"
+    assert report["status"] == "failed" and "three" in report["details"]["missing"]
 
 
 def test_a_rendered_file_that_fails_inspection_is_never_handed_on(tmp_path: Path) -> None:

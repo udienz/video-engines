@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
-import { api, unwrap, type Schemas } from "../../api/client";
+import { api, contentUrl, unwrap, type Schemas } from "../../api/client";
 import { useResource } from "../hooks";
 import { Failure, Loaded } from "../parts";
 import { INPUT_TYPES, MODES, MODE_KEYS } from "../studioLabels";
@@ -222,20 +222,71 @@ function Form({ presets }: { presets: Preset[] }) {
   );
 }
 
+function ChasePreview() {
+  const [poll, setPoll] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState<Error>();
+  const path = "/v1/owner/studio/chase-preview";
+  const status = useResource(useCallback(async () => {
+    const value = await unwrap(api.GET(path));
+    setPoll(Boolean(value.state && !["SUCCEEDED", "CANCELLED", "FAILED"].includes(value.state)));
+    return value;
+  }, []), poll);
+  const preview = status.data;
+  if (!preview?.enabled) return null;
+
+  async function start() {
+    setSending(true);
+    setError(undefined);
+    try {
+      await unwrap(api.POST(path));
+      setPoll(true);
+      status.reload();
+    } catch (err) {
+      setError(err as Error);
+    } finally {
+      setSending(false);
+    }
+  }
+
+  return (
+    <section className="panel" aria-label="Uji animasi Timun Mas">
+      <h2>Timun Mas dan Buto Ijo · Uji animasi</h2>
+      <p>Uji pengembangan ini memakai adegan pengejaran sekitar 10 detik dengan naskah tetap.</p>
+      {preview.artifact_id && (
+        <video controls playsInline width="270" className="max-w-full"
+          aria-label="Timun Mas berlari dikejar Buto Ijo" src={contentUrl(preview.artifact_id)} />
+      )}
+      <p role="status">{poll ? "Menyiapkan suara dan merender animasi…" :
+        preview.reason ? `Proses berhenti (${preview.reason}).` :
+        !preview.available ? "Periksa kesiapan paket, alur kerja, dan worker." : null}</p>
+      {error && <Failure error={error} />}
+      {status.error && <Failure error={status.error} />}
+      <div className="actions">
+        <Button disabled={sending || poll || !preview.available} onClick={start}>Buat cuplikan Timun Mas</Button>
+        {!poll && !preview.available && <Button onClick={status.reload}>Periksa lagi</Button>}
+      </div>
+    </section>
+  );
+}
+
 export function StudioCreate() {
   const presets = useResource(
     useCallback(() => unwrap(api.GET("/v1/owner/studio/presets")), []),
     false,
   );
   return (
-    <Loaded resource={presets} what="preset">
-      {(items) =>
-        items.length === 0 ? (
-          <p className="empty">Belum ada preset aktif. Sinkronkan preset dari repositori editorial.</p>
-        ) : (
-          <Form presets={items} />
-        )
-      }
-    </Loaded>
+    <>
+      <ChasePreview />
+      <Loaded resource={presets} what="preset">
+        {(items) =>
+          items.length === 0 ? (
+            <p className="empty">Belum ada preset aktif. Sinkronkan preset dari repositori editorial.</p>
+          ) : (
+            <Form presets={items} />
+          )
+        }
+      </Loaded>
+    </>
   );
 }

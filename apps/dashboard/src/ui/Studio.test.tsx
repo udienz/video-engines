@@ -50,6 +50,7 @@ beforeEach(() => {
     "GET /api/v1/owner/session": { subject: "sub", display_name: "Operator", csrf_token: "t" },
     "GET /api/v1/owner/summary": { orchestrator_active: true, storage_ready: true },
     "GET /api/v1/owner/studio/presets": [PRESET],
+    "GET /api/v1/owner/studio/chase-preview": { enabled: false },
     "POST /api/v1/owner/studio/preflight": { style: "auto", width: 1080, height: 1920, seconds: 60, language: "id", blockers: [] },
     "POST /api/v1/owner/studio/requests": { request_id: "r1", status: "accepted", video_id: null, replayed: false },
     [`GET /api/v1/owner/studio/videos/${VIDEO}`]: detail(),
@@ -96,10 +97,26 @@ afterEach(() => {
 });
 
 describe("Buat Video", () => {
+  it("plays the promoted chase artifact without submitting a brief", async () => {
+    const path = "/api/v1/owner/studio/chase-preview";
+    replies[`GET ${path}`] = { enabled: true, available: true };
+    replies[`POST ${path}`] = { enabled: true, state: "PENDING" };
+    window.location.hash = "#/studio/baru";
+    render(<App />);
+    const button = await screen.findByText("Buat cuplikan Timun Mas");
+    replies[`GET ${path}`] = { enabled: true, state: "SUCCEEDED", artifact_id: "clip" };
+    fireEvent.click(button);
+    const video = await screen.findByLabelText("Timun Mas berlari dikejar Buto Ijo");
+    expect(video.getAttribute("src")).toBe("/api/v1/owner/artifacts/clip/content");
+    expect(posts.map((post) => post.path)).toEqual([path]);
+  });
+
+
   it("changes the label and help text with the input type", async () => {
     window.location.hash = "#/studio/baru";
     render(<App />);
     expect(await screen.findByLabelText("Brief video")).toBeTruthy();
+    expect(screen.queryByText("Buat cuplikan Timun Mas")).toBeNull();
     fireEvent.change(screen.getByLabelText("Jenis masukan"), { target: { value: "raw_script" } });
     expect(screen.getByLabelText("Naskah mentah")).toBeTruthy();
     expect(screen.getByText(/Tempel naskah yang sudah ada/)).toBeTruthy();

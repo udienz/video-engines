@@ -2,6 +2,34 @@
 
 Update this file after every finished task. A new session should be able to continue from here alone.
 
+## Phase 4 paused (2026-12-14)
+
+Use only Libra TTS. Never use Piper for any purpose. The development preview below predates this rule. Do not run it until the workflow, capability query, compose settings and worker enforce Libra. The ten-scene draft lives in the workspace under `project/video-studio/timun-mas-episode.draft.json`. Timing and rendering remain pending.
+
+## Two-scene development preview (2026-12-14)
+
+The [example plan](config/examples/timun-mas-story.json) runs through the same
+[owner preview](docs/architecture/studio.md#two-scene-preview). On Dell the browser
+started workflow `1a97b998-fc49-4e3e-9bdd-8437ee82fae8` and played promoted artifact
+`250dcfe6-7e7b-44f1-9a10-1004f22b102d` past the cut at 3.8 s.
+FFprobe reported 312 frames, 720×1280 H.264 with AAC, 10.4 s. Workflow time was
+166.9 s. All five sentence/action pairs matched the plan. Eight sampled frames
+showed the walk, glance, pursuit and pouch. The adapter and bundle suites passed
+107 tests. The worker image rebuilt after the render also passed a cache write
+check. The plan is an operator fixture. Free-form editorial generation, a full
+episode and production selection remain outside this preview.
+
+## Studio development chase (2026-12-14)
+
+[Setup and scope](docs/architecture/studio.md#timun-mas-development-preview).
+On Dell, a browser with a test owner session started workflow
+`6773120f-cdaf-4f8a-95a8-b202d542075a` on an isolated Compose project.
+Piper and the dedicated render worker completed through the gateway in 168 seconds.
+Studio played the promoted H.264/AAC artifact at 720×1280 (290 frames).
+The test used a mounted API and worker source tree. After building the standalone
+development image we checked registration and read the same artifact back through
+the API. No production rollout. Normal Studio requests still block character animation.
+
 ## Chase HD benchmark (#351, 2026-12-13)
 
 The local adapter rendered the same narrated shot at 720×1280 and 1080×1920.

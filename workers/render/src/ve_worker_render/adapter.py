@@ -81,7 +81,7 @@ class RenderAdapter:
         allow_chase_preview: bool = False,
         inspector: Callable[[Path, float], Any] = output.inspect,
     ) -> None:
-        # Only the local development harness opts in. No job or environment switch.
+        # Opt in only from a dedicated development worker or local harness.
         self._allow_chase_preview = allow_chase_preview
         self._render = render or RenderSettings()
         self._inspect = inspector
@@ -104,6 +104,16 @@ class RenderAdapter:
                 missing.append("ffmpeg")
         if not enabled or set(enabled) - set(bundle.RENDERERS):
             missing.append("renderers")
+        if self._allow_chase_preview:
+            if enabled != ("remotion",):
+                missing.append("remotion-only")
+            modules = self._render.node_modules
+            for dependency in ("three", "@remotion/three", "@react-three/fiber"):
+                if not (modules / dependency / "package.json").is_file():
+                    missing.append(dependency)
+            for component in ("ChaseBundle", "ChaseScene"):
+                if not (modules.parent / f"src/prototype/{component}.tsx").is_file():
+                    missing.append(component)
         return missing
 
     def runtime(self) -> dict[str, Any]:
@@ -116,7 +126,7 @@ class RenderAdapter:
     def capabilities(self) -> list[dict[str, Any]]:
         missing = self._missing()
         report: dict[str, Any] = {
-            "capability": CAPABILITY,
+            "capability": "media.render.chase" if self._allow_chase_preview else CAPABILITY,
             "version": ADAPTER_VERSION,
             "status": "failed" if missing else "validated",
             "details": {"path": "cpu", "missing": missing, "renderers": list(self._render.enabled)},
