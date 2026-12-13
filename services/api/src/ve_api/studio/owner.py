@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 from datetime import datetime
 from typing import Annotated, Any, Literal
 from uuid import UUID
@@ -23,6 +24,7 @@ from ve_orchestrator.execution import control
 from ve_orchestrator.execution.transitions import utcnow
 from ve_persistence import audit
 
+log = logging.getLogger(__name__)
 router = APIRouter(prefix="/v1/owner/studio", tags=["owner-studio"])
 
 REVIEW_NOTES = "metadata/review-notes.md"
@@ -92,16 +94,19 @@ class Result(BaseModel):
     editorial_status: str
 
 
-def _video(conn: Connection, video_id: str) -> Any:
+def _studio_owned(conn: Connection, video_id: str) -> Any:
     found = conn.execute(
         text("SELECT * FROM studio_video WHERE video_id = :v FOR UPDATE"), {"v": video_id}
     ).one_or_none()
     if found is None:
         raise NotFoundError("No such Studio video", code="studio.video_not_found")
+    if found.owner != "studio":
+        raise _refuse("This Video is edited in Git; adopt it in Studio first", "studio.git_owned")
     return found
 
 
 def _refuse(message: str, code: str) -> ConflictError:
+    log.warning("Studio action refused: %s", code)
     return ConflictError(message, code=code)
 
 
@@ -285,7 +290,7 @@ def decide_script(
     if body.decision == "request_changes" and not notes:
         raise UnprocessableError("Say what to change", code="studio.notes_required")
     with request.app.state.engine.begin() as conn:
-        video = _video(conn, video_id)
+        video = _studio_owned(conn, video_id)
         if body.decision == "request_changes" and video.editorial_status == "rejected":
             rejected = conn.execute(
                 text(
@@ -295,7 +300,7 @@ def decide_script(
                 ),
                 {"v": video_id, "r": video.video_revision},
             ).first()
-            if video.owner != "studio" or not rejected:
+            if not rejected:
                 raise _refuse("No owner rejection to revise", "studio.gate_not_pending")
             conn.execute(
                 text(
@@ -308,7 +313,7 @@ def decide_script(
             _request_revision(conn, video, notes, who.actor, now)
             return Result(video_id=video_id, editorial_status="revision_required")
         if body.decision == "request_changes" and video.editorial_status == "revision_required":
-            # Legacy failed revisions are terminal. Keep them and queue fresh corrections.
+            # Preserve terminal revisions and queue fresh corrections.
             last = conn.execute(
                 text(
                     "SELECT status FROM studio_task WHERE video_id = :v AND kind = 'revise' "
@@ -316,8 +321,11 @@ def decide_script(
                 ),
                 {"v": video_id},
             ).scalar_one_or_none()
-            if video.owner != "studio" or last != "failed":
-                raise _refuse("No failed revision to correct", "studio.gate_not_pending")
+            if last not in ("failed", "cancelled"):
+                raise _refuse(
+                    "Only a failed or cancelled revision can receive new notes here",
+                    "studio.gate_not_pending",
+                )
             _request_revision(conn, video, notes, who.actor, now)
             return Result(video_id=video_id, editorial_status="revision_required")
         if body.decision == "request_changes" and _passed_by_itself(conn, video):
@@ -446,7 +454,7 @@ def promote(request: Request, video_id: str, who: CurrentOwner) -> Result:
     """
     now = utcnow()
     with request.app.state.engine.begin() as conn:
-        video = _video(conn, video_id)
+        video = _studio_owned(conn, video_id)
         if not (video.gate_policy or {}).get("shadow"):
             raise _refuse("This Video is not a shadow Video", "studio.not_shadow")
         if video.editorial_status != "in_review":
@@ -506,7 +514,7 @@ def decide_handoff(
     plan = None
     reason = _reason(body.reason) if body.decision == "reject" else None
     with request.app.state.engine.begin() as conn:
-        video = _video(conn, video_id)
+        video = _studio_owned(conn, video_id)
         if video.editorial_status != "approved":
             raise _refuse("The Video is not waiting to be sent", "studio.gate_not_pending")
         gate = conn.execute(
@@ -561,7 +569,7 @@ def trigger_task(request: Request, video_id: str, body: TaskTrigger, who: Curren
     if body.kind == "render":
         statuses.append("approved_for_handoff")
     with request.app.state.engine.begin() as conn:
-        video = _video(conn, video_id)
+        video = _studio_owned(conn, video_id)
         if video.editorial_status not in statuses:
             raise _refuse("The Video is not ready to package", "studio.not_packageable")
         approved = conn.execute(
@@ -630,7 +638,7 @@ def set_tts_override(
                 "No worker offers this voice", code=f"studio.tts_invalid_{exc}"
             ) from None
     with request.app.state.engine.begin() as conn:
-        video = _video(conn, video_id)
+        video = _studio_owned(conn, video_id)
         conn.execute(
             text("UPDATE studio_video SET tts_override = CAST(:o AS jsonb) WHERE video_id = :v"),
             {"o": json.dumps(profile) if profile else None, "v": video_id},
@@ -657,7 +665,7 @@ def set_preset(request: Request, video_id: str, body: PresetChoice, who: Current
     A Video held with ``studio.brand_mismatch`` is fixed here, then its package is built again.
     """
     with request.app.state.engine.begin() as conn:
-        video = _video(conn, video_id)
+        video = _studio_owned(conn, video_id)
         if video.editorial_status in ("approved_for_handoff", "rejected", "superseded"):
             raise UnprocessableError(
                 "A Video that was handed off or closed keeps its preset",
@@ -806,11 +814,7 @@ def add_language(
 ) -> LanguageResult:
     """Queue a translation of a finished Video into another language, as a new Video."""
     with request.app.state.engine.begin() as conn:
-        video = _video(conn, video_id)
-        if video.owner != "studio":
-            raise _refuse(
-                "This Video is edited in Git; adopt it in Studio first", "studio.git_owned"
-            )
+        video = _studio_owned(conn, video_id)
         if video.editorial_status not in ("approved", "approved_for_handoff"):
             raise _refuse("Only an approved Video can be translated", "studio.not_translatable")
         taken = conn.execute(
@@ -849,7 +853,7 @@ def add_language(
 def abandon(request: Request, video_id: str, who: CurrentOwner) -> Result:
     now = utcnow()
     with request.app.state.engine.begin() as conn:
-        video = _video(conn, video_id)
+        video = _studio_owned(conn, video_id)
         if video.editorial_status in ("approved_for_handoff", "rejected", "superseded"):
             raise _refuse("The Video is already sent or closed", "studio.not_abandonable")
         _stop(conn, video_id, now)

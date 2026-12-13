@@ -20,8 +20,7 @@ from sqlalchemy import text
 
 from ve_api.owner_auth import CurrentOwner
 from ve_api.studio import voice_preview, workflow
-from ve_api.studio.owner import _refuse
-from ve_api.studio.scene_owner import _studio_owned
+from ve_api.studio.owner import _refuse, _studio_owned
 from ve_contracts.narration import SCRIPT_TYPE
 from ve_orchestrator import artifacts
 from ve_orchestrator.errors import NotFoundError, UnprocessableError

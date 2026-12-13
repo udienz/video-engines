@@ -160,7 +160,7 @@ function Summary({ video, reload }: { video: Detail; reload: () => void }) {
           <PresetChoice
             videoId={video.video_id}
             current={video.preset_key}
-            locked={["approved_for_handoff", "rejected", "superseded"].includes(video.editorial_status)}
+            locked={video.owner !== "studio" || ["approved_for_handoff", "rejected", "superseded"].includes(video.editorial_status)}
             onChanged={reload}
           />
         </dd>
@@ -373,7 +373,9 @@ function Tasks({ video, act }: { video: Detail; act: ReturnType<typeof useAct> }
             `${task.attempts} dari ${task.max_attempts}`,
             task.status === "failed"
               ? `${task.hold_reason || "Penyebab tidak tercatat."} Task sudah berakhir. Ikuti langkah pemulihan Video untuk membuat task baru.`
-              : task.hold_reason || (task.status === "hold" ? "Periksa log runner sebelum mencoba lagi." : "—"),
+              : task.hold_reason?.trim() || (task.status === "hold" ? (
+                  <span key="missing">Penyebab tidak tercatat. Minta administrator memeriksa log runner untuk task <Code>{task.task_id}</Code>.</span>
+                ) : "—"),
             recent(task.created_at),
             <span key="a" className="actions">
               {task.status === "hold" && (
@@ -626,7 +628,7 @@ function Body({ video, reload }: { video: Detail; reload: () => void }) {
   const asked = query.get("tab");
   const [open, setOpen] = useState<TabKey>(isTab(asked) ? asked : "ringkasan");
   const step = nextStep(fromStudio(video));
-  const abandonable = !["approved_for_handoff", "rejected", "superseded"].includes(video.editorial_status);
+  const abandonable = video.owner === "studio" && !["approved_for_handoff", "rejected", "superseded"].includes(video.editorial_status);
   const has = (action: Action) => step.actions.includes(action);
   const go = (tab: TabKey, label: string) => (
     <Button type="button" variant="outline" onClick={() => setOpen(tab)}>
@@ -650,7 +652,8 @@ function Body({ video, reload }: { video: Detail; reload: () => void }) {
         </p>
       )}
       {act.error && <Failure error={act.error} />}
-      <NextStepPanel step={step}>
+      <NextStepPanel videoId={video.video_id} step={step}>
+        {has("refresh") && <Button type="button" variant="outline" onClick={reload}>Muat ulang status</Button>}
         {has("promote") && (
           <div className="actions">
             <Button

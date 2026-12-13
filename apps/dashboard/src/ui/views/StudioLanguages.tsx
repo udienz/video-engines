@@ -36,7 +36,7 @@ export function Languages({ video, reloadVideo }: { video: Detail; reloadVideo: 
   const id = useId();
   const taken = new Set((list.data?.videos ?? []).map((v) => v.language.split("-")[0]));
   const options = LANGUAGES.filter(([code]) => !taken.has(code.split("-")[0]));
-  const ready = ["approved", "approved_for_handoff"].includes(video.editorial_status);
+  const ready = video.owner === "studio" && ["approved", "approved_for_handoff"].includes(video.editorial_status);
   return (
     <>
       <h3>Bahasa</h3>
@@ -89,7 +89,7 @@ export function Languages({ video, reloadVideo }: { video: Detail; reloadVideo: 
           <small className="block muted">Gambar dipakai ulang; hanya naskah dan teks layar yang diterjemahkan.</small>
         </form>
       ) : (
-        <p className="muted">Bahasa baru bisa ditambah setelah Video disetujui.</p>
+        <p className="muted">{video.owner === "git" ? "Kelola bahasa di Video Editorial." : "Bahasa baru bisa ditambah setelah Video disetujui."}</p>
       )}
     </>
   );

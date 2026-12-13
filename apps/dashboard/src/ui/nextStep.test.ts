@@ -51,6 +51,11 @@ describe("nextStep", () => {
     );
     expect(step).toMatchObject({ waiting: "owner", actions: ["retry_task", "open_tasks"] });
     expect(step.now).toContain("runner.timeout");
+    expect(nextStep(studio({ tasks: [{ kind: "revise", status: "hold" }] })).now).toContain("Penyebab tidak tercatat");
+    expect(nextStep(studio({
+      editorialStatus: "revision_required",
+      tasks: [{ kind: "revise", status: "cancelled" }],
+    })).actions).toEqual(["request_changes", "open_tasks"]);
     expect(nextStep(studio({ editorialStatus: "on_hold", gateFailure: "studio.brand_mismatch" })).now).toContain("Pilih preset");
     expect(nextStep(studio({
       editorialStatus: "revision_required",
@@ -70,13 +75,13 @@ describe("nextStep", () => {
 
   it("states without an open task tell the owner what to do", () => {
     expect(nextStep(studio({ editorialStatus: "draft" })).waiting).toBe("owner");
-    expect(nextStep(studio({ editorialStatus: "revision_required" })).actions).toEqual(["open_tasks"]);
+    expect(nextStep(studio({ editorialStatus: "revision_required" })).actions).toEqual(["open_tasks", "open_audit"]);
     expect(nextStep(studio({ editorialStatus: "approved" })).actions).toEqual(["repackage"]);
     expect(nextStep(studio({ editorialStatus: "on_hold" })).actions).toEqual(["repackage"]);
   });
 
   it("a sent Video follows the engine through render, QC, approval, and upload", () => {
-    expect(nextStep(sent(null)).waiting).toBe("system");
+    expect(nextStep(sent(null)).actions).toEqual(["refresh", "open_audit"]);
     expect(nextStep(sent({ status: "accepted" }))).toMatchObject({ waiting: "system", actions: ["open_job"] });
     expect(nextStep(sent({ status: "in_progress", stage: "rendering" })).now).toMatch(/dibuat/);
     expect(nextStep(sent({ status: "in_progress", stage: "checking" })).now).toMatch(/QC/);
@@ -95,14 +100,14 @@ describe("nextStep", () => {
 
   it("a Git Video points to video-editorial until its package reaches the engine", () => {
     const git = (over: Partial<VideoState>) => nextStep(studio({ studio: false, ...over }));
-    expect(git({ editorialStatus: "draft" })).toMatchObject({ waiting: "editorial", actions: [] });
+    expect(git({ editorialStatus: "draft" })).toMatchObject({ waiting: "editorial", actions: ["open_editorial"] });
     expect(git({ editorialStatus: "draft" }).now).toMatch(/video-editorial/);
     expect(git({ editorialStatus: "approved_for_handoff" }).waiting).toBe("editorial");
     expect(git({ editorialStatus: "approved_for_handoff", engine: { status: "awaiting_approval" } }).actions).toEqual([
       "open_publish",
     ]);
     // A Git Video's script is never approved in Studio, even with a gate row.
-    expect(git({ pendingGate: "script_review" }).actions).toEqual([]);
+    expect(git({ pendingGate: "script_review" }).actions).toEqual(["open_editorial"]);
   });
 
   it("a Studio Video that passed QC says whether it waits for the owner or goes out by itself", () => {

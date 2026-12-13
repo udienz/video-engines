@@ -2,17 +2,12 @@
 
 Update this file after every finished task. A new session should be able to continue from here alone.
 
-## Pending owner task — actionable UI and verified recovery
+## Studio recovery ([#339](https://github.com/udienz/video-engines/issues/339), follow-up to #338, 2026-12-13)
 
-Resume this task from the local checkout when agent capacity is available. Follow CLAUDE.md/AGENTS.md and UI-DESIGN-RULES.md, including PRs #335 and #337. Do not repeat a broad repository audit; inspect only affected paths and fix verified defects.
-
-- Start with apps/dashboard/src/ui/nextStep.ts and nextStep.test.ts: Git-owned draft returns actions: []; the test explicitly expects this. Provide a working authorized next action (editorial source link and safe Studio adoption where supported). Reuse legacy adoption logic; preserve Git ownership, latest revision and ownership registry consistency. Do not expose arbitrary shell execution.
-- Inspect draft/revision without active tasks, sent packages without recorded receipt, and HOLD without a reason. These are candidate dead ends, not proven backend defects. Trace existing API and recovery paths before changing code. Every actionable state needs a working UI action or direct viable next step; every denial needs a specific reason, diagnostic log and recovery/escalation.
-- Derive validation, effective configuration and action availability from authoritative server contracts. No unverified hardcoded providers/models/limits, no silent denial, no speculative gates.
-- Prove recovery with focused integration/regression tests: correct cause through UI/API, clear block in authoritative state, execute next stage, preserve valid artifacts and avoid duplicate work. Cover automatic/manual success, legitimate denial, transient server failure, retry and alternate supported configuration. A button or green unit test alone is insufficient.
-- Keep diff surgical; reuse existing mechanisms, no unrelated refactors, new architecture or documents. Do not weaken security, ownership or approval checks. No production mutations/deployment/bulk retry without owner approval.
-
-Completion: report verified root causes, changed files, actual test commands/results, recovery evidence and remaining blockers. Mark host recovery unverified until demonstrated. Update this handover when finished; do not claim completion from documentation alone.
+- Git drafts had no next action and the abandon endpoint accepted Git edits. The dashboard links to the source and adoption request form. Owner writes now lock and check ownership. Operators still import the latest checkout and update the registry through the [existing procedure](docs/runbooks/studio-production.md#2-presets-legacy-import-adoption).
+- A cancelled revision left the Video waiting for changes but the API refused new notes. Studio now queues one fresh revision and keeps the cancelled task. Missing tasks, receipts and hold reasons have diagnostic steps. Inventory offers retry on Studio errors instead of guessing ownership.
+- Local evidence from focused dashboard and PostgreSQL integration tests covers a 503 followed by reload, assisted revision through intake, automatic and manual gates, preset correction with asset reuse, and Git adoption with retry through package 2.1. The tests use runner API calls and synthetic packages.
+- Host recovery remains unverified. No deployment, registry edit or production retry. The read-only snapshot showed a provider hold on `angka-waktu_id_short_std` (`codex.provider`). Resolve the provider failure before retrying.
 
 ## Studio long videos ([#332](https://github.com/udienz/video-engines/issues/332))
 
