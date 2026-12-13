@@ -11,6 +11,7 @@ from uuid import UUID
 from sqlalchemy import Connection, text
 
 from ve_api.studio.models import RequestOutcome, StudioRequestV1
+from ve_api.studio.preflight import inspect_request, preset_defaults
 from ve_orchestrator.errors import ConflictError, NotFoundError, UnprocessableError
 from ve_persistence import audit
 from ve_shared.tokens import hash_token
@@ -51,18 +52,12 @@ def create_request(
     if existing is not None:
         return _replay(existing, digest)
 
-    preset = conn.execute(
-        text("SELECT defaults FROM studio_preset WHERE preset_key = :p AND active"),
-        {"p": body.preset_key},
-    ).one_or_none()
-    if preset is None:
-        raise NotFoundError("No active preset with this key", code="studio.preset_not_found")
-    if forced_mode and body.mode not in (None, forced_mode):
-        raise UnprocessableError(
-            f"This caller can only use mode {forced_mode}", code="studio.mode_not_allowed"
-        )
-    mode = forced_mode or body.mode or preset.defaults["gate_policy"]
-    language = body.language or preset.defaults["language"]
+    defaults = preset_defaults(conn, body)
+    plan = inspect_request(defaults, body, forced_mode)
+    if plan.blockers:
+        raise UnprocessableError(" ".join(plan.blockers), code="studio.visual_conflict")
+    mode = forced_mode or body.mode or defaults["gate_policy"]
+    language = body.language or defaults["language"]
 
     row = conn.execute(
         text(
@@ -102,7 +97,16 @@ def create_request(
             "INSERT INTO studio_task (request_id, kind, input) "
             "VALUES (:r, 'develop', CAST(:i AS jsonb))"
         ),
-        {"r": request_id, "i": json.dumps({"request_id": str(request_id)})},
+        {
+            "r": request_id,
+            "i": json.dumps(
+                {
+                    "request_id": str(request_id),
+                    "input_type": body.input_type,
+                    "visual_plan": plan.model_dump(exclude={"blockers"}, exclude_none=True),
+                }
+            ),
+        },
     )
     audit.record(
         conn,

@@ -442,6 +442,11 @@ video { max-width: 100%; }
 .metadata-history li:first-child { border-top: 0; }
 
 /* Studio */
+.studio-inputs { min-width: 0; border: 0; padding: 0; }
+.visual-option { display: flex; align-items: center; gap: .65rem; padding: .8rem; min-height: 44px; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; }
+.visual-option:has(:checked) { background: var(--accent-soft); border-color: var(--accent); }
+.visual-option:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.visual-option input { flex: none; width: 1.15rem; height: 1.15rem; accent-color: var(--accent); }
 .advanced { margin: 0.6rem 0; }
 .advanced summary { cursor: pointer; font-weight: 700; min-height: 2.75rem; display: flex; align-items: center; }
 .script {

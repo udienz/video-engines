@@ -3149,6 +3149,19 @@
           "title": {
             "title": "Title",
             "type": "string"
+          },
+          "visual_styles": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "default": {
+              "auto": "Otomatis",
+              "cartoon-2.5d": "Kartun 2.5D (belum tersedia)",
+              "cartoon-2d": "Kartun 2D (belum tersedia)",
+              "full-3d": "Full 3D (belum tersedia)"
+            },
+            "title": "Visual Styles",
+            "type": "object"
           }
         },
         "required": [
@@ -6252,6 +6265,64 @@
           "package_revision"
         ],
         "title": "VideoTimelineEvent",
+        "type": "object"
+      },
+      "VisualPlan": {
+        "properties": {
+          "blockers": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Blockers",
+            "type": "array"
+          },
+          "fps": {
+            "title": "Fps",
+            "type": "integer"
+          },
+          "height": {
+            "title": "Height",
+            "type": "integer"
+          },
+          "language": {
+            "title": "Language",
+            "type": "string"
+          },
+          "seconds": {
+            "title": "Seconds",
+            "type": "integer"
+          },
+          "skill": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Skill"
+          },
+          "style": {
+            "title": "Style",
+            "type": "string"
+          },
+          "width": {
+            "title": "Width",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "style",
+          "fps",
+          "width",
+          "height",
+          "seconds",
+          "language",
+          "blockers",
+          "skill"
+        ],
+        "title": "VisualPlan",
         "type": "object"
       },
       "VoiceEngineOption": {
@@ -10858,6 +10929,97 @@
           }
         },
         "summary": "Cost Summary",
+        "tags": [
+          "owner-studio"
+        ]
+      }
+    },
+    "/v1/owner/studio/preflight": {
+      "post": {
+        "operationId": "preflight_v1_owner_studio_preflight_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Origin"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Csrf-Token"
+            }
+          },
+          {
+            "in": "header",
+            "name": "cf-access-jwt-assertion",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cf-Access-Jwt-Assertion"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudioRequestV1"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VisualPlan"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Preflight",
         "tags": [
           "owner-studio"
         ]
@@ -15922,6 +16084,65 @@
           }
         },
         "summary": "List Versions"
+      }
+    },
+    "/v1/studio/preflight": {
+      "post": {
+        "operationId": "agent_preflight_v1_studio_preflight_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudioRequestV1"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VisualPlan"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Agent Preflight",
+        "tags": [
+          "studio"
+        ]
       }
     },
     "/v1/studio/requests": {

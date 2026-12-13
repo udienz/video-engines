@@ -23,6 +23,7 @@ from ve_api.studio import requests as studio_requests
 from ve_api.studio import workflow as studio_workflow
 from ve_api.studio.credentials import CurrentStudioAgent
 from ve_api.studio.models import RequestOutcome, StudioRequestV1
+from ve_api.studio.preflight import STYLES, VisualPlan, inspect_request, preset_defaults
 from ve_artifacts import StorageError
 from ve_orchestrator import app_settings
 from ve_orchestrator.errors import NotFoundError, UnprocessableError
@@ -48,6 +49,7 @@ class PresetView(BaseModel):
     brand_id: str
     format: str
     defaults: dict[str, object]
+    visual_styles: dict[str, str] = STYLES
 
 
 def _key(value: str | None) -> str:
@@ -96,6 +98,12 @@ def list_presets(request: Request, who: CurrentOwner) -> list[PresetView]:
     return [PresetView(**row._mapping) for row in rows]
 
 
+@owner_router.post("/preflight")
+def preflight(request: Request, body: StudioRequestV1, who: CurrentOwner) -> VisualPlan:
+    with request.app.state.engine.connect() as conn:
+        return inspect_request(preset_defaults(conn, body), body)
+
+
 @owner_router.post("/requests", status_code=201)
 def owner_create_request(
     request: Request,
@@ -111,6 +119,14 @@ def owner_create_request(
 def owner_read_request(request: Request, request_id: UUID, who: CurrentOwner) -> RequestView:
     with request.app.state.engine.connect() as conn:
         return _view(studio_requests.read_request(conn, request_id))
+
+
+@agent_router.post("/preflight")
+def agent_preflight(
+    request: Request, body: StudioRequestV1, caller: CurrentStudioAgent
+) -> VisualPlan:
+    with request.app.state.engine.connect() as conn:
+        return inspect_request(preset_defaults(conn, body), body, studio_requests.AGENT_MODE)
 
 
 @agent_router.post("/requests", status_code=201)

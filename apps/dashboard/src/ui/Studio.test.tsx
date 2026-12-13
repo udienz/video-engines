@@ -11,6 +11,7 @@ const PRESET = {
   brand_id: "sains",
   format: "short",
   defaults: { gate_policy: "assisted" },
+  visual_styles: {auto: "Otomatis", "cartoon-2.5d": "Kartun 2.5D (belum tersedia)"},
 };
 
 const detail = (over: Record<string, unknown> = {}) => ({
@@ -49,6 +50,7 @@ beforeEach(() => {
     "GET /api/v1/owner/session": { subject: "sub", display_name: "Operator", csrf_token: "t" },
     "GET /api/v1/owner/summary": { orchestrator_active: true, storage_ready: true },
     "GET /api/v1/owner/studio/presets": [PRESET],
+    "POST /api/v1/owner/studio/preflight": { style: "auto", width: 1080, height: 1920, seconds: 60, language: "id", blockers: [] },
     "POST /api/v1/owner/studio/requests": { request_id: "r1", status: "accepted", video_id: null, replayed: false },
     [`GET /api/v1/owner/studio/videos/${VIDEO}`]: detail(),
     [`GET /api/v1/owner/studio/videos/${VIDEO}/document`]: {
@@ -110,6 +112,19 @@ describe("Buat Video", () => {
     expect(screen.getByText(/Setelah lolos QC, video diunggah sebagai privat/)).toBeTruthy();
     fireEvent.change(box, { target: { value: "Kenapa langit biru?" } });
     const form = box.closest("form") as HTMLFormElement;
+    const path = "POST /api/v1/owner/studio/preflight";
+    const ok = replies[path];
+    replies[path] = { style: "cartoon-2.5d", blockers: ["Worker belum tersedia"] };
+    fireEvent.click(screen.getByLabelText(/Kartun 2.5D/));
+    fireEvent.submit(form);
+    expect(await screen.findByText("Worker belum tersedia")).toBeTruthy();
+    expect(posts[0].body).toMatchObject({ overrides: {visual_style: "cartoon-2.5d"} });
+    fireEvent.click(screen.getByLabelText("Otomatis", {selector:"input"}));
+    expect(screen.queryByText("Worker belum tersedia")).toBeNull();
+    replies[path] = ok;
+    fireEvent.submit(form);
+    expect(await screen.findByText("Rencana produksi")).toBeTruthy();
+    expect(posts.filter((p) => p.path.endsWith("/requests"))).toHaveLength(0);
     fireEvent.submit(form);
     fireEvent.submit(form);
     await waitFor(() => expect(screen.getByText("Permintaan diterima")).toBeTruthy());
