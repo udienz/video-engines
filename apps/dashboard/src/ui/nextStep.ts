@@ -6,6 +6,9 @@ export type Waiting = "owner" | "runner" | "system" | "editorial" | "none";
 
 /** What the owner can do about it. Studio buttons on the Studio page, links elsewhere. */
 export type Action =
+  | "open_editorial"
+  | "refresh"
+  | "open_audit"
   | "promote"
   | "approve_script"
   | "request_changes"
@@ -91,7 +94,7 @@ function awaiting(place: string, video?: VideoState): NextStep {
 /** `place` is where the owner decides publication: Studio's Terbit tab, or the QC menu for Git Videos. */
 function production(engine: EngineState | null, place: string, video?: VideoState): NextStep {
   if (!engine) {
-    return { now: "Paket sudah dikirim; Video Engines belum mencatat penerimaannya.", waiting: "system", actions: [] };
+    return { now: "Penerimaan paket belum tercatat. Muat ulang status. Jika tetap kosong, minta administrator memeriksa pengiriman dengan ID video ini.", waiting: "system", actions: ["refresh", "open_audit"] };
   }
   const publication = engine.stages?.publication ?? "none";
   switch (engine.status) {
@@ -170,22 +173,29 @@ function baseStep(video: VideoState): NextStep {
     return {
       now:
         status === "approved_for_handoff"
-          ? "Paket siap dikirim dari Video Editorial (Git); engine belum menerimanya."
-          : "Video ini dikerjakan di repositori video-editorial (Git), bukan di Studio: naskah dan paket disiapkan di sana. Untuk mengerjakannya dari dashboard, adopsi ke Studio dulu (perintah legacy adopt).",
+          ? "Penerimaan belum tercatat. Periksa bukti pengiriman di Video Editorial sebelum mengirim ulang."
+          : "Video ini dikerjakan di repositori video-editorial. Studio hanya bisa membacanya. Untuk beralih ke Studio, minta pengelola mengonfirmasi revisi terbaru dan memperbarui daftar kepemilikan di Git.",
       waiting: "editorial",
-      actions: [],
+      actions: ["open_editorial"],
     };
   }
   const held = video.tasks.find((t) => t.status === "hold");
   if (held) {
     return {
-      now: `Task "${kindLabel(held.kind)}" ditahan${held.hold_reason ? `: ${held.hold_reason}` : ""}. Periksa input dan log runner di waktu kegagalan. Setelah penyebabnya teratasi, buka Task dan isi alasan untuk mencoba lagi.`,
+      now: `Task "${kindLabel(held.kind)}" ditahan${held.hold_reason?.trim() ? `: ${held.hold_reason}` : ". Penyebab tidak tercatat"}. Periksa input dan log runner di waktu kegagalan. Setelah penyebabnya teratasi, buka Task dan isi alasan untuk mencoba lagi.`,
       waiting: "owner",
       actions: ["retry_task", "open_tasks"],
     };
   }
   if (status === "revision_required") {
     const revision = [...video.tasks].reverse().find((t) => t.kind === "revise");
+    if (revision?.status === "cancelled") {
+      return {
+        now: "Revisi dibatalkan. Kirim catatan baru untuk melanjutkan revisi tanpa menghapus riwayat sebelumnya.",
+        waiting: "owner",
+        actions: ["request_changes", "open_tasks"],
+      };
+    }
     if (revision?.status === "failed") {
       return {
         now: `Revisi gagal. ${revision.hold_reason || "Periksa log runner."} Kirim catatan perbaikan untuk membuat revisi baru.`,
@@ -228,10 +238,10 @@ function baseStep(video: VideoState): NextStep {
   }
   switch (status) {
     case "draft":
-      return { now: "Video masih draf dan belum ada task yang menulis naskahnya.", waiting: "owner", actions: ["open_tasks"] };
+      return { now: "Draf ini belum memiliki task aktif. Periksa riwayat dan laporkan ID video kepada administrator.", waiting: "owner", actions: ["open_tasks", "open_audit"] };
     case "in_review":
     case "revision_required":
-      return { now: "Naskah menunggu revisi, tetapi tidak ada task yang mengerjakannya. Periksa tab Task.", waiting: "owner", actions: ["open_tasks"] };
+      return { now: "Tidak ada revisi aktif atau tindakan yang tersedia. Periksa riwayat dan laporkan ID video kepada administrator.", waiting: "owner", actions: ["open_tasks", "open_audit"] };
     case "approved":
       return { now: "Naskah disetujui, tetapi tidak ada paket yang sedang disusun. Susun paket ulang.", waiting: "owner", actions: ["repackage"] };
     case "on_hold":
@@ -258,7 +268,7 @@ export function fromStudio(video: Detail): VideoState {
   return {
     ownerRejected: !!rejected?.decided_by && rejected.decided_by !== "studio-policy",
     gateFailure: rejected?.reason,
-    studio: video.owner !== "git",
+    studio: video.owner === "studio",
     editorialStatus: video.editorial_status,
     shadow: video.shadow,
     pendingGate:

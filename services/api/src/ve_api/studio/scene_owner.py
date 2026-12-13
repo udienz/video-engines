@@ -28,7 +28,7 @@ from sqlalchemy import Connection, text
 
 from ve_api.owner_auth import CurrentOwner
 from ve_api.studio import ingest, scenes, workflow
-from ve_api.studio.owner import _refuse, _video
+from ve_api.studio.owner import _refuse, _studio_owned
 from ve_orchestrator import artifacts
 from ve_orchestrator.errors import ConflictError, NotFoundError, UnprocessableError
 from ve_orchestrator.execution.transitions import utcnow
@@ -106,13 +106,6 @@ _ASSET_COLUMNS = (
     "a.id, a.path, x.sha256, x.size_bytes, x.media_type, a.locked, a.stale_upstream, "
     "a.candidate_of, a.provenance, a.created_at"
 )
-
-
-def _studio_owned(conn: Connection, video_id: str) -> Any:
-    video = _video(conn, video_id)
-    if video.owner != "studio":
-        raise _refuse("This Video is edited in Git; adopt it in Studio first", "studio.git_owned")
-    return video
 
 
 def _assets(conn: Connection, video_id: str, scene_id: str) -> list[AssetView]:

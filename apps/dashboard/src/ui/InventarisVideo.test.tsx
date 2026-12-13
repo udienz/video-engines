@@ -110,8 +110,9 @@ beforeEach(() => {
     urls.push(request.url);
     if (request.method === "POST") posted.push(JSON.parse(await request.clone().text()));
     const reply = replies[`${request.method} ${new URL(request.url).pathname}`];
+    if (reply instanceof Response) return reply;
     if (reply === undefined) {
-      return new Response(JSON.stringify({ error: { code: "x", message: "no" } }), { status: 404 });
+      return new Response(JSON.stringify({ error: { code: new URL(request.url).pathname.includes("/studio/videos/") ? "studio.video_not_found" : "x", message: "no" } }), { status: 404 });
     }
     return new Response(JSON.stringify(reply), { headers: { "content-type": "application/json" } });
   });
@@ -251,11 +252,20 @@ describe("Langkah berikutnya di Inventaris", () => {
     expect(await screen.findByRole("heading", { name: "Langkah berikutnya" })).toBeTruthy();
     expect(screen.getByText(/dikerjakan di repositori video-editorial/)).toBeTruthy();
     expect(screen.getByText("Video Editorial (Git)")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Buka sumber di Video Editorial" }).getAttribute("href"))
+      .toBe("https://github.com/udienz/video-editorial/tree/main/videos/matahari-lenyap_id_short_std");
+    expect(posted).toEqual([]);
   });
 
   it("links a Studio Video to its Studio page with the step Studio computes", async () => {
     replies["GET /api/v1/owner/inventory/matahari-lenyap_id_short_std/1.0"] = { item: draft, timeline: [] };
-    replies["GET /api/v1/owner/studio/videos/matahari-lenyap_id_short_std"] = {
+    const path = "GET /api/v1/owner/studio/videos/matahari-lenyap_id_short_std";
+    replies[path] = Response.json({ error: { code: "service.unavailable", message: "Unavailable" } }, { status: 503 });
+    window.location.hash = "#/inventaris/matahari-lenyap_id_short_std/1.0";
+    render(<App />);
+    expect(await screen.findByText("service.unavailable")).toBeTruthy();
+    expect(screen.queryByText("Video Editorial (Git)")).toBeNull();
+    replies[path] = {
       video_id: "matahari-lenyap_id_short_std",
       owner: "studio",
       shadow: true,
@@ -265,8 +275,7 @@ describe("Langkah berikutnya di Inventaris", () => {
       tasks: [],
       production: null,
     };
-    window.location.hash = "#/inventaris/matahari-lenyap_id_short_std/1.0";
-    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "Coba lagi" }));
     expect(await screen.findByText(/Video shadow/)).toBeTruthy();
     expect(screen.getByRole("link", { name: "Buka di Studio" }).getAttribute("href")).toBe(
       "#/studio/matahari-lenyap_id_short_std",

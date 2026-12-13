@@ -121,6 +121,18 @@ describe("Buat Video", () => {
 });
 
 describe("Detail Video", () => {
+  it("keeps an imported draft in Git until a maintainer confirms adoption", async () => {
+    replies[`GET /api/v1/owner/studio/videos/${VIDEO}`] = detail({ owner: "git", editorial_status: "draft", gates: [] });
+    window.location.hash = `#/studio/${VIDEO}`;
+    render(<App />);
+    expect((await screen.findByRole("link", { name: "Buka sumber di Video Editorial" })).getAttribute("href"))
+      .toBe(`https://github.com/udienz/video-editorial/tree/main/videos/${VIDEO}`);
+    expect(screen.getByRole("link", { name: "Minta adopsi lewat GitHub" }).getAttribute("href")).toContain(VIDEO);
+    expect(screen.queryByText("Hentikan Video ini")).toBeNull();
+    expect(screen.queryByText("Simpan preset")).toBeNull();
+    expect(posts).toEqual([]);
+  });
+
   it("shows the script gate only while it waits, and approving posts the decision", async () => {
     window.location.hash = `#/studio/${VIDEO}`;
     render(<App />);
@@ -181,6 +193,13 @@ describe("Otonomi", () => {
     window.location.hash = `#/studio/${VIDEO}`;
     render(<App />);
     expect(await screen.findByText(/Siap terbit: naskah dan paket berjalan sendiri/)).toBeTruthy();
+    replies[`GET /api/v1/owner/studio/videos/${VIDEO}`] = detail({
+      mode: "automatic", editorial_status: "approved_for_handoff", gates: autoGate,
+      production: { packages: [{ status: "accepted" }] },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Muat ulang status" }));
+    expect(await screen.findByText(/Paket diterima Video Engines/)).toBeTruthy();
+    expect(posts).toEqual([]);
     expect(screen.queryByRole("button", { name: "Setujui naskah" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Minta perubahan naskah" }));
     fireEvent.change(screen.getByLabelText("Apa yang perlu diubah?"), { target: { value: "Persingkat." } });

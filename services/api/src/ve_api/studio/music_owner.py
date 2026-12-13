@@ -22,7 +22,7 @@ from sqlalchemy import text
 
 from ve_api.owner_auth import CurrentOwner
 from ve_api.studio import ingest, workflow
-from ve_api.studio.scene_owner import _studio_owned
+from ve_api.studio.owner import _studio_owned
 from ve_orchestrator import artifacts
 from ve_orchestrator.errors import NotFoundError, UnprocessableError
 from ve_orchestrator.execution.transitions import utcnow

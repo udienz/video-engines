@@ -1,11 +1,12 @@
 import { useCallback, useId, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
-import { api, unwrap } from "../../api/client";
+import { api, ApiError, unwrap } from "../../api/client";
+import { Failure } from "../parts";
 import { useResource } from "../hooks";
 import { fromStudio, nextStep, WAITING_LABEL, type NextStep, type VideoState } from "../nextStep";
 
 /** What is happening to the Video now, who it waits for, and what the owner can do. */
-export function NextStepPanel({ step, children }: { step: NextStep; children?: ReactNode }) {
+export function NextStepPanel({ step, videoId, children }: { step: NextStep; videoId: string; children?: ReactNode }) {
   const id = useId();
   return (
     <section className="panel" aria-labelledby={`${id}-title`}>
@@ -17,6 +18,19 @@ export function NextStepPanel({ step, children }: { step: NextStep; children?: R
           {WAITING_LABEL[step.waiting]}
         </span>
       </p>
+      {step.actions.includes("open_editorial") && (
+        <div className="actions">
+          <a href={`https://github.com/udienz/video-editorial/tree/main/videos/${encodeURIComponent(videoId)}`}>
+            Buka sumber di Video Editorial
+          </a>
+          <a href={`https://github.com/udienz/video-editorial/issues/new?title=${encodeURIComponent("Permintaan adopsi Studio untuk " + videoId)}`}>
+            Minta adopsi lewat GitHub
+          </a>
+        </div>
+      )}
+      {step.actions.includes("open_audit") && (
+        <a href={`#/audit/studio_video/${encodeURIComponent(videoId)}`}>Riwayat audit video</a>
+      )}
       {children}
     </section>
   );
@@ -35,12 +49,16 @@ export function VideoNextStep({ videoId, fallback }: { videoId: string; fallback
   );
   // Until Studio answers, say nothing rather than a Git hint that may be wrong.
   if (!studio.data && !studio.error) return null;
-  const owned = studio.data && studio.data.owner !== "git" ? studio.data : undefined;
-  if (!owned) return <NextStepPanel step={nextStep(fallback)} />;
-  const step = nextStep(fromStudio(owned));
+  if (studio.error && !(studio.error instanceof ApiError && studio.error.status === 404 && studio.error.code === "studio.video_not_found")) {
+    return <Failure error={studio.error} onRetry={studio.reload} />;
+  }
+  if (!studio.data || studio.error || studio.data.owner === "git") {
+    return <NextStepPanel videoId={videoId} step={nextStep(fallback)} />;
+  }
+  const step = nextStep(fromStudio(studio.data));
   const tab = step.actions.includes("open_publish") ? "?tab=terbit" : "";
   return (
-    <NextStepPanel step={step}>
+    <NextStepPanel videoId={videoId} step={step}>
       <p>
         <Button asChild className="no-underline">
           <a href={`#/studio/${encodeURIComponent(videoId)}${tab}`}>Buka di Studio</a>
