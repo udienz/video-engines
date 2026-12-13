@@ -1,0 +1,142 @@
+"""Validate explicit visual requirements before creating an editorial task."""
+
+import re
+from difflib import get_close_matches
+from typing import Any, cast
+
+from pydantic import BaseModel
+from sqlalchemy import Connection, text
+
+from ve_api.studio.materialize import mentioned_skills
+from ve_api.studio.models import StudioRequestV1
+from ve_orchestrator.errors import NotFoundError, UnprocessableError
+
+
+class VisualPlan(BaseModel):
+    style: str
+    fps: int
+    width: int
+    height: int
+    seconds: int
+    language: str
+    blockers: list[str]
+    skill: str | None
+
+
+STYLES = {
+    "auto": "Otomatis",
+    "cartoon-2d": "Kartun 2D (belum tersedia)",
+    "cartoon-2.5d": "Kartun 2.5D (belum tersedia)",
+    "full-3d": "Full 3D (belum tersedia)",
+}
+ALIASES = ("cartoon-3d-short", "claude-animated-shorts")
+
+
+def preset_defaults(conn: Connection, body: StudioRequestV1) -> dict[str, Any]:
+    defaults = conn.execute(
+        text("SELECT defaults FROM studio_preset WHERE preset_key = :p AND active"),
+        {"p": body.preset_key},
+    ).scalar_one_or_none()
+    if defaults is None:
+        raise NotFoundError("No active preset with this key", code="studio.preset_not_found")
+    return cast(dict[str, Any], defaults)
+
+
+def inspect_request(
+    defaults: dict[str, Any], body: StudioRequestV1, forced_mode: str | None = None
+) -> VisualPlan:
+    if forced_mode and body.mode not in (None, forced_mode):
+        raise UnprocessableError(
+            f"This caller can only use mode {forced_mode}", code="studio.mode_not_allowed"
+        )
+    options = body.overrides or {}
+    seconds = options.get("target_duration_seconds", defaults["target_seconds"])
+    blockers: list[str] = []
+    if type(seconds) is not int or seconds <= 0:
+        blockers.append("Masukkan durasi dalam detik bulat positif.")
+        seconds = defaults["target_seconds"]
+    width, height = defaults["width"], defaults["height"]
+    language = body.language or defaults["language"]
+    brief = body.input_text.casefold() if body.input_type == "brief" else ""
+    direction = options.get("editorial_direction")
+    if isinstance(direction, str):
+        brief += "\n" + direction.casefold()
+    # Keep negative instructions and incidental mentions out of the positive intent.
+    brief = re.sub(
+        r"\b(?:tanpa|jangan(?: gunakan| pakai)?|without|no)\s+"
+        r"(?:(?:kartun|cartoon)\s*(?:2[.,]5|2|3)\s*d|animasi karakter|full[ -]?3d)\b",
+        "",
+        brief,
+    )
+    style = options.get("visual_style", "auto")
+    if not isinstance(style, str) or style not in STYLES:
+        blockers.append("Gaya tidak dikenal. Periksa pilihan gaya visual.")
+        style = "auto"
+    for name in mentioned_skills(brief):
+        if name not in ALIASES and get_close_matches(name, ALIASES, cutoff=0.84):
+            blockers.append(f"Periksa /{name}. Apakah maksud Anda /cartoon-3d-short?")
+    skill = None
+    if re.search(
+        r"(?<![\w-])(?:claude[ -]animated[ -]shorts|cartoon[ -]3d[ -]short)(?![\w-])", brief
+    ):
+        skill = ALIASES[0]
+    if style == "auto" and re.search(r"\b(?:kartun|cartoon)[ -]*2[ -]*d\b", brief):
+        style = "cartoon-2d"
+    if re.search(r"\bfull[ -]?3d\b", brief):
+        if style in ("cartoon-2d", "cartoon-2.5d") or skill:
+            blockers.append("Full 3D berbeda dari kartun 2.5D. Sesuaikan brief atau pilihan.")
+        style = "full-3d"
+    elif style == "auto" and (
+        skill
+        or re.search(
+            r"\b(?:kartun|cartoon)[ -]*(?:2[.,]5|3)[ -]*d\b|"
+            r"\b(?:animasi karakter|karakter bergerak|character animation|3d cartoon)\b",
+            brief,
+        )
+    ):
+        style = "cartoon-2.5d"
+    if skill and style == "full-3d" and not re.search(r"\bfull[ -]?3d\b", brief):
+        blockers.append("Skill cartoon-3d-short memakai karakter datar. Sesuaikan gaya atau brief.")
+    # No bundle version through v4 can express a required character track.
+    if style != "auto":
+        blockers.append(
+            "Worker belum mendukung animasi karakter ini. Tunggu dukungan animasi "
+            "atau ubah gaya dan brief jika animasi tidak wajib."
+        )
+    if width >= height and re.search(
+        r"\b(?:9\s*:\s*16|1080\s*[x\u00d7]\s*1920|youtube shorts|"
+        r"(?:format|video|orientasi)[: ]+(?:vertikal|vertical))\b",
+        brief,
+    ):
+        blockers.append("Brief meminta video vertikal. Pilih preset vertikal atau ubah brief.")
+    if height >= width and re.search(
+        r"\b(?:16\s*:\s*9|1920\s*[x\u00d7]\s*1080|"
+        r"(?:format|video|orientasi)[: ]+horizontal)\b",
+        brief,
+    ):
+        blockers.append("Brief meminta video horizontal. Pilih preset horizontal atau ubah brief.")
+    for value, unit in re.findall(
+        r"\b(?:durasi|berdurasi|duration)\s*:?\s*(\d{1,5})\s*(detik|menit|seconds?|minutes?)\b",
+        brief,
+    ):
+        if int(value) * (60 if unit.startswith("m") else 1) != seconds:
+            blockers.append("Durasi brief berbeda. Sesuaikan Durasi target di Pengaturan lanjutan.")
+            break
+    for name, code in (("indonesia", "id"), ("inggris", "en")):
+        if (
+            re.search(
+                rf"(?m)(?:^\s*bahasa[: ]+|\bdalam bahasa |\bberbahasa |\bbahasa:\s*){name}\b", brief
+            )
+            and language.split("-")[0] != code
+        ):
+            blockers.append("Bahasa berbeda dari brief. Sesuaikan pilihan Bahasa.")
+    return VisualPlan(
+        style=style,
+        fps=defaults["fps"],
+        skill=skill,
+        width=width,
+        height=height,
+        seconds=seconds,
+        language=language,
+        blockers=blockers,
+    )

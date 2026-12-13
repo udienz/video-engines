@@ -823,6 +823,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/owner/studio/preflight": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preflight */
+        post: operations["preflight_v1_owner_studio_preflight_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/owner/studio/presets": {
         parameters: {
             query?: never;
@@ -1628,6 +1645,23 @@ export interface paths {
         get: operations["list_versions_v1_owner_workflows__workflow_id__versions_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/studio/preflight": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Agent Preflight */
+        post: operations["agent_preflight_v1_studio_preflight_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2858,6 +2892,18 @@ export interface components {
             preset_key: string;
             /** Title */
             title: string;
+            /**
+             * Visual Styles
+             * @default {
+             *       "auto": "Otomatis",
+             *       "cartoon-2.5d": "Kartun 2.5D (belum tersedia)",
+             *       "cartoon-2d": "Kartun 2D (belum tersedia)",
+             *       "full-3d": "Full 3D (belum tersedia)"
+             *     }
+             */
+            visual_styles: {
+                [key: string]: string;
+            };
         };
         /** PreviewBody */
         PreviewBody: {
@@ -3840,6 +3886,25 @@ export interface components {
             source: "video_editorial" | "git_repository" | "studio" | "engine";
             /** Url */
             url: string | null;
+        };
+        /** VisualPlan */
+        VisualPlan: {
+            /** Blockers */
+            blockers: string[];
+            /** Fps */
+            fps: number;
+            /** Height */
+            height: number;
+            /** Language */
+            language: string;
+            /** Seconds */
+            seconds: number;
+            /** Skill */
+            skill: string | null;
+            /** Style */
+            style: string;
+            /** Width */
+            width: number;
         };
         /** VoiceEngineOption */
         VoiceEngineOption: {
@@ -5593,6 +5658,43 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CostSummary"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preflight_v1_owner_studio_preflight_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StudioRequestV1"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VisualPlan"];
                 };
             };
             /** @description Validation Error */
@@ -7434,6 +7536,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Version"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    agent_preflight_v1_studio_preflight_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StudioRequestV1"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VisualPlan"];
                 };
             };
             /** @description Validation Error */

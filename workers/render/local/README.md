@@ -30,3 +30,68 @@ Not run by CI yet. Rendering a real scene needs Chrome (`--browser PATH` or the 
 ## Evidence
 
 One 4-core machine without GPU: a 10 s scene (300 frames, 1080x1920, 30 fps) of the `orbit_object` template rendered in 69.7 s, H.264 yuv420p; two 5 s scenes rendered twice gave identical frame hashes. Not measured on the target host.
+
+## Timun Mas development preview
+
+The standalone Chase composition draws original SVG characters over a Three.js forest.
+A moving perspective camera follows the chase. The composition exercises the local
+renderer only. It does not register a production template or change the bundle contract.
+
+From the remotion directory, with dependencies installed and CHROME pointing to the
+headless shell, choose an empty output directory outside Git.
+
+```sh
+out=$(mktemp -d)
+node_modules/.bin/remotion render src/prototype/Chase.tsx Chase "$out/chase.mp4" \
+  --browser-executable="$CHROME" --gl=swangle --concurrency=1 --crf=18
+python3 src/prototype/score.py "$out/score.wav"
+ffmpeg -i "$out/chase.mp4" -i "$out/score.wav" -map 0:v -map 1:a \
+  -c:v copy -c:a aac -movflags faststart "$out/preview.mp4"
+```
+
+Check the running cycle, backward glance near 3 seconds, reach at 5.7 seconds
+and raised pouch after 6.6 seconds. The preview is ten seconds at 360×640 and
+30 fps. The soundtrack contains original synthesized music and footsteps.
+
+## Adapter preview
+
+The integration experiment uses the local Remotion dependencies above, its headless shell,
+FFmpeg, the Python development workspace with the render worker voice extra and an
+Indonesian Piper model. Use a scratch directory outside both repositories. Generate
+score.wav as above. In the editorial checkout run the following with its Python environment.
+
+```sh
+python scripts/chase_preview.py "$out" --score "$out/score.wav"
+```
+
+From the Engines root, set VOICE to the local model path. This example reuses the test
+store and task context, so no gateway, dispatch, production credentials or upload is involved.
+The output inspector and the renderer are real. For another attempt use a fresh directory.
+
+```sh
+PYTHONPATH=tests/unit python - "$out" "$VOICE" <<'PY'
+import json, shutil, sys
+from pathlib import Path
+from test_render_adapter import BASE, context
+from ve_contracts.narration import text_sha256
+from ve_worker import WorkerSettings
+from ve_worker_render import audio_archive, narration, piper_voice
+from ve_worker_render.adapter import RenderAdapter, RenderSettings
+
+d, voice = map(Path, sys.argv[1:])
+scene = narration.parse_script((d / "narration.json").read_bytes())["scenes"][0]
+wav = d / "voice.wav"
+times = piper_voice.piper(voice)(scene["narration"], wav)
+archive = d / "narration.zip"
+audio_archive.write_archive(archive, {"engine": "piper", "model": voice.stem}, [{
+    "id": scene["id"], "wav": wav, "text_sha256": text_sha256(scene["narration"]),
+    "sentence_seconds": times,
+}])
+task = context(d, d / "chase.zip", {"scale": 1 / 3}, narration=archive)
+settings = WorkerSettings(storage_dir=d, scratch_dir=d, **BASE)
+local = RenderSettings(node_modules=Path("workers/render/local/remotion/node_modules").resolve())
+video = RenderAdapter(settings, local, allow_chase_preview=True).execute(task)["video"]
+shutil.copy(video.path, d / "preview.mp4")
+(d / "provenance.json").write_text(json.dumps(video.provenance))
+PY
+```

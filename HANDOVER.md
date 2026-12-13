@@ -2,6 +2,30 @@
 
 Update this file after every finished task. A new session should be able to continue from here alone.
 
+## Local worker preview (#350, 2026-12-13)
+
+The [development profile](docs/architecture/render-bundle.md#development-profile-for-character-animation-v5)
+uses the fixture from video-editorial #189. Only the local adapter constructor enables it.
+No Studio scheduling or deployment. The local adapter rendered 289 frames at 360×640
+with Indonesian Piper narration, sentence cues, music and captioned action. Dell scope
+elapsed 42 seconds, peak memory 1,499,742,208 bytes, two cores. The test store supplied
+the artifacts. Inspect the MP4 before considering any further template or capability rollout.
+
+## Studio visual preflight (#345) and development preview (#346), 2026-12-13
+
+The owner and agent preflight routes share checks with request creation. The dashboard
+uses preset style labels and requires preview before submission. New develop tasks
+carry input.visual_plan and input.input_type. Coordinate with video-editorial #184.
+Character tracks remain unavailable in bundle v4. No production activation or deployment.
+
+See [local preview instructions](workers/render/local/README.md#timun-mas-development-preview).
+Dell development render of 300 frames at 360×640 took 34 seconds with two CPUs,
+one browser render and software WebGL. The scope recorded 56.99 CPU seconds and
+1,595,904,000 bytes peak memory. The highest two-second sample of the temporary
+directory was 52,552 KiB excluding build cache. Audio synthesis and mux ran separately.
+Inspect the preview before planning worker integration. This measurement does not
+predict 1080p performance.
+
 ## Studio package recovery (#347)
 
 After #344, angka-waktu passed intake but its captionless v1 bundle failed render. The pumice simulation lacked taxonomy.themes. See the [Studio runbook](docs/runbooks/studio-production.md#recover-a-studio-video) for unresolved fields. Video Editorial handles captionless stills and unique theme matches at package time.

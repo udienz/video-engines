@@ -238,3 +238,25 @@ The format table above, the render worker README (task parameters, reason codes,
 ## Known gaps
 
 Captions are timed per sentence by the voice and by text length inside a sentence, not per word; in a version 1 bundle the pictures of a scene share its time evenly, so a picture can lag the sentence about it. [Version 2](#version-2) ties each shot to narration words and fixes this ([#160](https://github.com/udienz/video-engines/issues/160)). A whole bundle has not been rendered at 1080x1920 on the target host.
+
+## Development profile for character animation (v5)
+
+The local Chase preview accepts one 1080×1920 scene at 30 fps with Remotion.
+Only a trusted local caller constructing `RenderAdapter(…, allow_chase_preview=True)`
+can enable this path. The default adapter, Studio and ordinary CLI keep v1–4.
+There is no job parameter or environment switch for the preview.
+
+The single shot contains exactly `id`, `words` spanning the full narration,
+`transition_in` with a zero-duration cut, and `template` equal to
+`timun-mas-chase@1`. The worker rejects alternative templates, images, clips
+and extra shot properties. The executable entry is fixed by the adapter.
+The optional music object follows v4.
+
+Supply 8–12 seconds of speech with four timed sentences. Their roles in order
+are running, looking back, the pursuit and reaching for the pouch. Timing must
+match the WAV within 100 ms. Each cue needs at least six frames. The caption
+and pose timeline use the same boundaries. Provenance records the template and
+sentence timings. An executed template still needs visual review.
+
+See the [development command](../../workers/render/local/README.md#adapter-preview).
+Do not send this profile to intake or advertise it as a production capability.

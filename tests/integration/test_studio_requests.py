@@ -15,6 +15,7 @@ from test_owner_api import _register_owner_session, _settings
 
 from ve_api.app import create_app
 from ve_api.studio.credentials import enroll, revoke
+from ve_api.studio.materialize import build_manifest
 from ve_api.studio.presets import sync_presets
 from ve_artifacts import FilesystemStore
 from ve_orchestrator.artifacts import StorageSettings
@@ -75,6 +76,31 @@ def _count(engine: Engine, sql: str) -> int:
 
 def test_replay_and_conflict(api: TestClient, engine: Engine) -> None:
     agent = _token(engine, "agent", "request")
+    preview = api.post(
+        "/v1/studio/preflight",
+        headers=agent,
+        json={**BODY, "input_text": "https://github.com/mromidev/claude-animated-shorts"},
+    )
+    assert preview.json()["skill"] == "cartoon-3d-short"
+    assert preview.json()["blockers"]
+    for brief in (
+        "/claude-animated-shorts Jaka Linglung",
+        "/cartoon-3d-short Timun Mas",
+        "Kartun 3D Timun Mas",
+        "Durasi 600 detik",
+        "Format 16:9",
+        "/carton-3d-short",
+        "Buat dalam bahasa Inggris",
+        "Full 3D",
+        "Kartun 2D",
+        "1920x1080",
+    ):
+        blocked = _post(api, agent, "k1", {**BODY, "input_text": brief})
+        assert blocked.status_code == 422
+        assert blocked.json()["error"]["code"] == "studio.visual_conflict"
+    assert _count(engine, "SELECT count(*) FROM studio_task") == 0
+    for overrides in ({"visual_style": "full-3d"}, {"editorial_direction": "Kartun 3D"}):
+        assert _post(api, agent, "k1", {**BODY, "overrides": overrides}).status_code == 422
     first = _post(api, agent, "k1")
     assert first.status_code == 201 and first.json()["replayed"] is False
     again = _post(api, agent, "k1")
@@ -132,11 +158,40 @@ def test_owner_gets_preset_mode_and_lists_presets(api: TestClient, engine: Engin
     assert [p["preset_key"] for p in api.get("/v1/owner/studio/presets").json()] == [
         "science-short"
     ]
-    made = api.post("/v1/owner/studio/requests", json=BODY, headers=headers)
+    plan = api.post(
+        "/v1/owner/studio/preflight",
+        json={**BODY, "input_text": "Kartun 3D berdurasi 60 detik"},
+        headers=headers,
+    )
+    assert plan.json()["style"] == "cartoon-2.5d"
+    assert len(plan.json()["blockers"]) == 2
+    assert _count(engine, "SELECT count(*) FROM studio_request") == 0
+    for kind, content in (
+        ("brief", "Gerak horizontal tanpa kartun 3D"),
+        ("raw_script", "Kartun 3D durasi 60 detik"),
+    ):
+        safe = api.post(
+            "/v1/owner/studio/preflight",
+            json={**BODY, "input_type": kind, "input_text": content},
+            headers=headers,
+        )
+        assert safe.json()["blockers"] == []
+    corrected = {
+        **BODY,
+        "input_text": "Legenda berdurasi 60 detik",
+        "overrides": {"target_duration_seconds": 60, "content_category": "Legenda"},
+    }
+    made = api.post("/v1/owner/studio/requests", json=corrected, headers=headers)
     assert made.status_code == 201
     read = api.get(f"/v1/owner/studio/requests/{made.json()['request_id']}")
     assert read.status_code == 200 and read.json()["status"] == "accepted"
     with engine.connect() as conn:
+        task_id = conn.execute(text("SELECT task_id FROM studio_task")).scalar_one()
+        files = build_manifest(conn, task_id)
+        task = json.loads(next(f.body for f in files if f.path == ".studio/task.json" and f.body))
+        assert task["input"]["visual_plan"]["seconds"] == 60
+        assert task["input"]["input_type"] == "brief"
+        assert task["overrides"]["content_category"] == "Legenda"
         assert conn.execute(text("SELECT mode FROM studio_request")).scalar_one() == "assisted"
     unknown = api.post(
         "/v1/owner/studio/requests",

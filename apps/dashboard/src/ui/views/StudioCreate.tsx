@@ -1,5 +1,6 @@
 import { useCallback, useId, useRef, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { api, unwrap, type Schemas } from "../../api/client";
@@ -35,6 +36,9 @@ function Form({ presets }: { presets: Preset[] }) {
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<Error>();
   const [accepted, setAccepted] = useState<Schemas["RequestView"]>();
+  const [plan, setPlan] = useState<Schemas["VisualPlan"]>();
+  const preset = presets.find((item) => item.preset_key === presetKey);
+  const styles = preset?.visual_styles ?? {};
   const key = useRef(newKey());
   const [label, help, placeholder] = INPUT_TYPES[inputType];
 
@@ -49,27 +53,38 @@ function Form({ presets }: { presets: Preset[] }) {
       const value = data.get(name);
       if (typeof value === "string" && value.trim()) overrides[name] = kind === "number" ? Number(value) : value.trim();
     }
+    const category = String(data.get("category") ?? "").trim();
+    if (category) overrides.content_category = category;
     const language = data.get("language");
     setSending(true);
     setError(undefined);
     try {
+      const style = data.get("style");
+      if (style && style !== "auto") overrides.visual_style = style;
+      const body: Schemas["StudioRequestV1"] = {
+        input_type: inputType,
+        input_text: String(data.get("input_text") ?? "").trim(),
+        preset_key: presetKey,
+        // Optional fields are omitted, never null: the contract rejects an explicit null.
+        ...(typeof language === "string" && language ? { language } : {}),
+        mode: chosenMode as "automatic" | "assisted" | "manual",
+        ...(Object.keys(overrides).length ? { overrides } : {}),
+      };
+      if (!plan || plan.blockers.length) {
+        setPlan(await unwrap(api.POST("/v1/owner/studio/preflight", { body })));
+        return;
+      }
       const reply = await unwrap(
         api.POST("/v1/owner/studio/requests", {
           params: { header: { "idempotency-key": key.current } },
-          body: {
-            input_type: inputType,
-            input_text: String(data.get("input_text") ?? "").trim(),
-            preset_key: presetKey,
-            // Optional fields are omitted, never null: the contract rejects an explicit null.
-            ...(typeof language === "string" && language ? { language } : {}),
-            mode: chosenMode as "automatic" | "assisted" | "manual",
-            ...(Object.keys(overrides).length ? { overrides } : {}),
-          },
+          body,
         }),
       );
+      setPlan(undefined);
       setAccepted(reply);
       key.current = newKey();
     } catch (failure) {
+      setPlan(undefined);
       setError(failure as Error);
     } finally {
       setSending(false);
@@ -99,85 +114,108 @@ function Form({ presets }: { presets: Preset[] }) {
   }
 
   return (
-    <form className="panel" onSubmit={submit} aria-busy={sending}>
-      <div className="fields">
-        <div className="field">
-          <label htmlFor={ids[0]}>Jenis masukan</label>
-          <NativeSelect
-            id={ids[0]}
-            value={inputType}
-            onChange={(e) => setInputType(e.target.value as "brief" | "raw_script")}
-          >
-            {Object.entries(INPUT_TYPES).map(([value, [text]]) => (
-              <option key={value} value={value}>
-                {text}
-              </option>
-            ))}
-          </NativeSelect>
-        </div>
-        <div className="field wide">
-          <label htmlFor={ids[1]}>{label}</label>
-          <span className="muted" id={`${ids[1]}-help`}>
-            {help}
-          </span>
-          <Textarea
-            id={ids[1]}
-            name="input_text"
-            required
-            minLength={3}
-            rows={8}
-            placeholder={placeholder}
-            aria-describedby={`${ids[1]}-help`}
-          />
-        </div>
-        <div className="field">
-          <label htmlFor={ids[2]}>Preset</label>
-          <NativeSelect id={ids[2]} value={presetKey} onChange={(e) => setPresetKey(e.target.value)}>
-            {presets.map((item) => (
-              <option key={item.preset_key} value={item.preset_key}>
-                {item.title}
-              </option>
-            ))}
-          </NativeSelect>
-          <span className="muted">Menentukan brand dan format.</span>
-        </div>
-        <div className="field">
-          <label htmlFor={ids[3]}>Bahasa</label>
-          <NativeSelect id={ids[3]} name="language" defaultValue="">
-            {LANGUAGES.map(([value, text]) => (
-              <option key={value} value={value}>
-                {text}
-              </option>
-            ))}
-          </NativeSelect>
-        </div>
-        <div className="field">
-          <label htmlFor={ids[4]}>Mode</label>
-          <NativeSelect id={ids[4]} value={chosenMode} onChange={(e) => setMode(e.target.value)}>
-            {MODE_KEYS.map((value) => (
-              <option key={value} value={value}>
-                {MODES[value][0]}
-              </option>
-            ))}
-          </NativeSelect>
-          <span className="muted">{MODES[chosenMode]?.[1]}</span>
-        </div>
-      </div>
-      <details className="advanced">
-        <summary>Pengaturan lanjutan</summary>
+    <form className="panel" onSubmit={submit} onChange={() => setPlan(undefined)} aria-busy={sending}>
+      <fieldset disabled={sending} className="studio-inputs">
         <div className="fields">
-          {ADVANCED.map(([name, text, kind]) => (
-            <div className="field" key={name}>
-              <label htmlFor={`${ids[0]}-${name}`}>{text}</label>
-              <input id={`${ids[0]}-${name}`} name={name} type={kind} min={kind === "number" ? 5 : undefined} />
-            </div>
-          ))}
+          <div className="field">
+            <label htmlFor={ids[0]}>Jenis masukan</label>
+            <NativeSelect
+              id={ids[0]}
+              value={inputType}
+              onChange={(e) => setInputType(e.target.value as "brief" | "raw_script")}
+            >
+              {Object.entries(INPUT_TYPES).map(([value, [text]]) => (
+                <option key={value} value={value}>
+                  {text}
+                </option>
+              ))}
+            </NativeSelect>
+          </div>
+          <div className="field wide">
+            <label htmlFor={ids[1]}>{label}</label>
+            <span className="muted" id={`${ids[1]}-help`}>
+              {help}
+            </span>
+            <Textarea
+              id={ids[1]}
+              name="input_text"
+              required
+              minLength={3}
+              rows={8}
+              placeholder={placeholder}
+              aria-describedby={`${ids[1]}-help`}
+            />
+          </div>
+          <div className="field">
+            <label htmlFor={ids[2]}>Preset</label>
+            <NativeSelect id={ids[2]} value={presetKey} onChange={(e) => setPresetKey(e.target.value)}>
+              {presets.map((item) => (
+                <option key={item.preset_key} value={item.preset_key}>
+                  {item.title}
+                </option>
+              ))}
+            </NativeSelect>
+            <span className="muted">Menentukan brand dan format.</span>
+          </div>
+          <div className="field">
+            <label htmlFor={ids[3]}>Bahasa</label>
+            <NativeSelect id={ids[3]} name="language" defaultValue="">
+              {LANGUAGES.map(([value, text]) => (
+                <option key={value} value={value}>
+                  {text}
+                </option>
+              ))}
+            </NativeSelect>
+          </div>
+          <div className="field">
+            <label htmlFor={ids[4]}>Mode</label>
+            <NativeSelect id={ids[4]} value={chosenMode} onChange={(e) => setMode(e.target.value)}>
+              {MODE_KEYS.map((value) => (
+                <option key={value} value={value}>
+                  {MODES[value][0]}
+                </option>
+              ))}
+            </NativeSelect>
+            <span className="muted">{MODES[chosenMode]?.[1]}</span>
+          </div>
         </div>
-      </details>
+        <div className="field">
+          <label htmlFor={ids[0] + "-category"}>Kategori konten (opsional)</label>
+          <Input id={ids[0] + "-category"} name="category" placeholder="Misalnya legenda Indonesia atau sains" />
+        </div>
+        <fieldset className="fields">
+          <legend>Gaya visual</legend>
+          {Object.entries(styles).map(([value, title]) => (
+            <label className="visual-option" key={value}>
+              <input type="radio" name="style" value={value} defaultChecked={value === "auto"} />
+              <span>{title}</span>
+            </label>
+          ))}
+        </fieldset>
+        <details className="advanced">
+          <summary>Pengaturan lanjutan</summary>
+          <div className="fields">
+            {ADVANCED.map(([name, text, kind]) => (
+              <div className="field" key={name}>
+                <label htmlFor={`${ids[0]}-${name}`}>{text}</label>
+                <input id={`${ids[0]}-${name}`} name={name} type={kind} min={kind === "number" ? 5 : undefined} />
+              </div>
+            ))}
+          </div>
+        </details>
+      </fieldset>
+      {plan && (
+        <section role="status">
+          <h2>Rencana produksi</h2>
+          <p>{styles[plan.style] ?? plan.style} · {plan.width}×{plan.height} · {plan.seconds} detik · {plan.language}</p>
+          {plan.skill && <p>Skill yang dikenali: <code>{plan.skill}</code></p>}
+          {plan.blockers.map((message, i) => <p key={i}>{message}</p>)}
+        </section>
+      )}
       {error && <Failure error={error} />}
       <div className="actions">
         <Button type="submit" disabled={sending || !presetKey}>
-          {sending ? "Mengirim…" : "Buat Video"}
+          {sending ? "Memproses…" : plan && !plan.blockers.length ? "Buat Video" : "Periksa produksi"}
         </Button>
       </div>
     </form>

@@ -275,6 +275,39 @@ def v2(tmp_path: Path, *scenes: dict[str, Any]) -> dict[str, Any]:
     )
 
 
+def test_chase_template_is_local_only_and_bound_to_narration(tmp_path: Path) -> None:
+    public = tmp_path / "public"
+    public.mkdir()
+    chase = {
+        "id": "chase",
+        "words": [0, 7],
+        "template": "timun-mas-chase@1",
+        "transition_in": {"type": "cut", "duration_ms": 0},
+    }
+
+    def fixture(**changes: Any) -> Path:
+        return bundle(
+            tmp_path,
+            schema_version=5,
+            fps=30,
+            scenes=[
+                scene_v2([chase | changes], narration="Satu dua. Tiga. Empat lima. Enam tujuh.")
+            ],
+        )
+
+    with pytest.raises(render.BundleError, match="schema_version"):
+        render.unpack(fixture(), public)
+    for change in ({"image": IMAGE}, {"clip": "x.mp4"}, {"template": "unknown"}, {"script": "x"}):
+        with pytest.raises(render.BundleError, match="isolated"):
+            render.unpack(fixture(**change), public, chase_preview=True)
+    props = render.unpack(fixture(), public, chase_preview=True)
+    with pytest.raises(render.BundleError, match="timing"):
+        apply(props, tmp_path, seconds=9)
+    apply(props, tmp_path, seconds=9, spoken=[3, 1, 2, 3])
+    assert render.timeline(props)[0]["template"] == chase["template"]
+    assert props["scenes"][0]["shots"][0]["frames"] == 288
+
+
 def test_a_version_2_bundle_gives_shots_bound_to_words_and_the_same_image_once(
     tmp_path: Path,
 ) -> None:

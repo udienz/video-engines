@@ -10,13 +10,33 @@ A request asks Studio to make a video: `{input_type, input_text, preset_key, mod
 
 | Route | Caller | Notes |
 |---|---|---|
-| `GET /v1/owner/studio/presets` | owner session | Active presets |
+| `GET /v1/owner/studio/presets` | owner session | Active presets and visual style labels |
+| `POST /v1/owner/studio/preflight` | owner session, CSRF | Preview an effective request without creating a task |
+| `POST /v1/studio/preflight` | token, scope `request` | Same preview with automatic mode enforced |
 | `POST /v1/owner/studio/requests` | owner session, CSRF | Mode defaults to the preset's `gate_policy`; the dashboard form sends `automatic` unless the owner picks another mode |
 | `GET /v1/owner/studio/requests/{id}` | owner session | |
 | `POST /v1/studio/requests` | token, scope `request` | Mode is forced to `automatic`; `assisted` or `manual` is 422 `studio.mode_not_allowed` |
 | `GET /v1/studio/requests/{id}` | token, scope `request` | |
 
-`Idempotency-Key` is required (1 to 128 characters of `A-Za-z0-9._:-`). The same key and body again is a 200 replay with `replayed: true` and creates nothing. The same key with another body is 409 `studio.idempotency_conflict`. A new request answers 201, stores one `studio_task(kind=develop, status=queued)`, and writes the audit event `studio.request.created`. Nothing processes the task yet; the queue and runner protocol arrive in S2.
+Preflight takes the request body without an idempotency key. It returns the effective
+dimensions, fps, language, seconds, style, recognized cartoon skill and blockers.
+An empty blocker list means the known request checks passed. It does not reserve a
+worker or guarantee runtime availability. Bundle versions 1–4 cannot carry character
+tracks, so both APIs reject explicit cartoon and full 3D options before queueing.
+Only automatic selection is currently available for production.
+
+The dashboard reads `visual_styles` from the active preset and requests a new preview
+after a form change. Change the preset for orientation, language for narration, or
+`overrides.target_duration_seconds` for length. Keep `overrides.content_category`
+separate from `overrides.visual_style`. The deterministic checks cover known aliases,
+common explicit format, duration and language phrases, and editorial direction.
+Raw script text is content. Use explicit controls for ambiguous prose.
+Creation repeats the checks after replay detection. A 422 `studio.visual_conflict`
+creates no task, so callers can correct the request and retry the same key.
+New develop tasks store `input.visual_plan` and `input.input_type` in the runner
+manifest to preserve the selected settings.
+
+For creation, `Idempotency-Key` is required (1 to 128 characters of `A-Za-z0-9._:-`). The same key and body again is a 200 replay with `replayed: true` and creates nothing. The same key with another body is 409 `studio.idempotency_conflict`. A new request answers 201, stores one `studio_task(kind=develop, status=queued)`, and writes the audit event `studio.request.created`. Nothing processes the task yet; the queue and runner protocol arrive in S2.
 
 ### Presets
 
