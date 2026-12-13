@@ -2,6 +2,10 @@
 
 Update this file after every finished task. A new session should be able to continue from here alone.
 
+## Studio package recovery (#347)
+
+After #344, angka-waktu passed intake but its captionless v1 bundle failed render. The pumice simulation lacked taxonomy.themes. See the [Studio runbook](docs/runbooks/studio-production.md#recover-a-studio-video) for unresolved fields. Video Editorial handles captionless stills and unique theme matches at package time.
+
 ## Empty Studio targets (#343)
 
 The provider retry on angka-waktu succeeded. Intake still rejected package.target_platforms.0 because the editorial serializer turned an empty list into a blank string. See video-editorial #183 and the Studio production runbook for the automatic private destination rule.

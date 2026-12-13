@@ -358,11 +358,16 @@ def test_retry_and_cancel_only_apply_to_the_right_tasks(flow: Flow) -> None:
 
 def test_repackage_keeps_the_failed_gate_in_audit(flow: Flow) -> None:
     create(flow, "automatic")
-    held = flow.complete(flow.claim("package"), [], reports=package_reports("HOLD"))
+    reports = package_reports("HOLD")
+    reports["gates"]["gates"] = [
+        {"gate": "handoff_fields", "result": "HOLD", "reason": "taxonomy.themes"}
+    ]
+    held = flow.complete(flow.claim("package"), [], reports=reports)
     assert held.status_code == 200
     shown = flow.api.get(f"{PREFIX}/videos/{VIDEO}").json()
     gate = next(g for g in shown["gates"] if g["gate"] == "pre_handoff")
     assert "editorial gates: HOLD" in gate["problems"]
+    assert "handoff_fields: taxonomy.themes" in gate["problems"]
     assert owner_post(flow, f"/videos/{VIDEO}/tasks", {"kind": "package"}).status_code == 200
     previous = flow.one("SELECT before FROM audit_event WHERE action = 'studio.task.triggered'")
     assert previous["reason"] == "gate.pre_handoff_failed"

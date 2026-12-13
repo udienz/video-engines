@@ -53,6 +53,7 @@ export interface VideoState {
   scriptAuto?: boolean;
   ownerRejected?: boolean;
   gateFailure?: string | null;
+  missingFields?: string;
 }
 
 export const WAITING_LABEL: Record<Waiting, string> = {
@@ -245,6 +246,13 @@ function baseStep(video: VideoState): NextStep {
     case "approved":
       return { now: "Naskah disetujui, tetapi tidak ada paket yang sedang disusun. Susun paket ulang.", waiting: "owner", actions: ["repackage"] };
     case "on_hold":
+      if (video.missingFields) {
+        return {
+          now: `Paket belum lengkap. Kolom yang perlu diperbaiki: ${video.missingFields}. Minta pengelola melengkapi data topik atau metadata publikasi, lalu susun ulang paket.`,
+          waiting: "owner",
+          actions: ["repackage", "open_audit"],
+        };
+      }
       if (video.gateFailure?.startsWith("destination.")) {
         return {
           now: `Paket ditahan (${video.gateFailure}). Periksa platform dan brand di Ringkasan. Koreksi target paket atau minta administrator menyiapkan tujuan publikasi sebelum menyusun ulang.`,
@@ -275,6 +283,7 @@ export function fromStudio(video: Detail): VideoState {
   return {
     ownerRejected: !!rejected?.decided_by && rejected.decided_by !== "studio-policy",
     gateFailure: rejected?.reason,
+    missingFields: rejected?.problems?.find((p) => p.startsWith("handoff_fields: "))?.slice("handoff_fields: ".length),
     studio: video.owner === "studio",
     editorialStatus: video.editorial_status,
     shadow: video.shadow,
