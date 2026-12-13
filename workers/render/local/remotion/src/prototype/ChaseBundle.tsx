@@ -17,9 +17,9 @@ type Scene = {
     shots: { template: string }[];
     cues: { text: string; start: number; frames: number }[];
 };
-type Props = { scenes: Scene[] };
+type Props = { scenes: Scene[]; renderScale: number };
 
-const ChaseBundle = ({ scenes: [scene] }: Props) => {
+const ChaseBundle = ({ scenes: [scene], renderScale }: Props) => {
     const frame = useCurrentFrame();
     if (scene.shots[0].template !== "timun-mas-chase@1") throw new Error("Unsupported template");
     // Map the authored pose keys to run, glance, pursuit and reach sentence boundaries.
@@ -40,7 +40,7 @@ const ChaseBundle = ({ scenes: [scene] }: Props) => {
                     transform: "scale(3)",
                 }}
             >
-                <Chase time={time} />
+                <Chase time={time} pixelRatio={3 * renderScale} />
             </div>
             <Sequence from={scene.cues[0].start}>
                 <Audio src={staticFile(scene.audio)} />
@@ -74,7 +74,7 @@ registerRoot(() => (
         height={1920}
         fps={30}
         durationInFrames={300}
-        defaultProps={{ scenes: [] } as Props}
+        defaultProps={{ scenes: [], renderScale: 1 } as Props}
         calculateMetadata={({ props }) => ({ durationInFrames: props.scenes[0].frames })}
     />
 ));

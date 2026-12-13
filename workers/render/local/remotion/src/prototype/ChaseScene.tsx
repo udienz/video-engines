@@ -1,6 +1,6 @@
 import React from "react";
 import { useThree } from "@react-three/fiber";
-import { AbsoluteFill, useCurrentFrame, useVideoConfig } from "remotion";
+import { AbsoluteFill, cancelRender, useCurrentFrame, useVideoConfig } from "remotion";
 import { ThreeCanvas } from "@remotion/three";
 
 const ramp = (t: number, start: number, end: number) => {
@@ -18,9 +18,24 @@ function TrackingCamera({ t }: { t: number }) {
     }, [camera, t]);
     return null;
 }
-function Forest({ t }: { t: number }) {
+function Forest({ t, pixelRatio }: { t: number; pixelRatio: number }) {
     return (
-        <ThreeCanvas width={360} height={640} camera={{ position: [0, 1.8, 6], fov: 51 }} gl={{ antialias: true }}>
+        <ThreeCanvas
+            width={360}
+            height={640}
+            dpr={pixelRatio}
+            camera={{ position: [0, 1.8, 6], fov: 51 }}
+            gl={{ antialias: true }}
+            onCreated={({ gl }) => {
+                const { drawingBufferWidth, drawingBufferHeight } = gl.getContext();
+                if (
+                    Math.abs(drawingBufferWidth - 360 * pixelRatio) > 1 ||
+                    Math.abs(drawingBufferHeight - 640 * pixelRatio) > 1
+                ) {
+                    cancelRender(new Error(`Unexpected forest buffer: ${drawingBufferWidth}x${drawingBufferHeight}`));
+                }
+            }}
+        >
             <TrackingCamera t={t} />
             <color attach="background" args={["#ffedab"]} />
             <fog attach="fog" args={["#ffe7a4", 5, 22]} />
@@ -175,13 +190,13 @@ function Runner({ t, giant }: { t: number; giant: boolean }) {
     );
 }
 
-export const Chase = ({ time }: { time?: number }) => {
+export const Chase = ({ time, pixelRatio = 1 }: { time?: number; pixelRatio?: number }) => {
     const { durationInFrames } = useVideoConfig();
     const frame = useCurrentFrame();
     const t = time ?? (frame * 10) / durationInFrames;
     return (
         <AbsoluteFill>
-            <Forest t={t} />
+            <Forest t={t} pixelRatio={pixelRatio} />
             <svg viewBox="0 0 360 640" style={{ position: "absolute", inset: 0 }}>
                 <g
                     transform={`translate(180 400) scale(${1 + 0.13 * ramp(t, 2, 3) - 0.13 * ramp(t, 4, 5)}) translate(-180 -400)`}

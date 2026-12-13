@@ -27,7 +27,11 @@ BASE: dict[str, Any] = {
 
 
 def adapter(
-    tmp_path: Path, script: str, inspector: Callable[[Path, float], Any] | None = None
+    tmp_path: Path,
+    script: str,
+    inspector: Callable[[Path, float], Any] | None = None,
+    *,
+    chase_preview: bool = False,
 ) -> RenderAdapter:
     """``script`` replaces the remotion program; the output path is its fourth argument."""
     program = tmp_path / "node_modules" / ".bin" / "remotion"
@@ -38,6 +42,7 @@ def adapter(
     return RenderAdapter(
         settings,
         RenderSettings(node_modules=tmp_path / "node_modules"),
+        allow_chase_preview=chase_preview,
         inspector=inspector or (lambda *_: None),  # the stand-in writes text, not video
     )
 
@@ -89,10 +94,35 @@ def test_a_bundle_becomes_a_video_output(tmp_path: Path) -> None:
     output = render.execute(ctx)["video"]
     assert output.path.read_text() == "video"
     assert output.provenance["duration_seconds"] == 1.6
-    assert json.loads((ctx.scratch / "props.json").read_text())["scenes"][0]["frames"] == 40
+    props = json.loads((ctx.scratch / "props.json").read_text())
+    assert props["scenes"][0]["frames"] == 40
+    assert "renderScale" not in props
     assert render.capabilities()[0]["status"] == "validated"
     scenes = output.provenance["timeline"]
     assert scenes[0]["start_seconds"] == 0.0 and scenes[0]["end_seconds"] == 1.6
+
+
+@pytest.mark.parametrize("scale", [1 / 3, 2 / 3, 1.0])
+def test_chase_buffer_uses_task_scale(tmp_path: Path, scale: float) -> None:
+    text = "Lari. Menoleh. Dikejar. Mengambil."
+    shot = {
+        "id": "A",
+        "template": "timun-mas-chase@1",
+        "words": [0, 4],
+        "transition_in": {"type": "cut", "duration_ms": 0},
+    }
+    source = bundle(
+        tmp_path,
+        schema_version=5,
+        fps=30,
+        scenes=[{"narration": text, "shots": [shot]}],
+        renderScale=0.25,
+    )
+    audio = narration_zip(tmp_path / "voice.zip", [text], seconds=9, spoken=[3, 1, 2, 3])
+    ctx = context(tmp_path, source, {"scale": scale}, narration=audio)
+    adapter(tmp_path, 'printf video > "$4"', chase_preview=True).execute(ctx)
+    props = json.loads((ctx.scratch / "props.json").read_text())
+    assert props["renderScale"] == scale
 
 
 @pytest.mark.parametrize(

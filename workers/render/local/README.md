@@ -95,3 +95,28 @@ shutil.copy(video.path, d / "preview.mp4")
 (d / "provenance.json").write_text(json.dumps(video.provenance))
 PY
 ```
+
+### Chase output resolution
+
+In the adapter example, set the task scale to 1/3, 2/3 or 1 for 360×640,
+720×1280 or 1080×1920. Use a fresh task directory for each run. The scene uses
+a 360×640 layout. The adapter supplies the output scale to the composition,
+which sets the Three.js pixel ratio to three times that scale. The canvas
+checks its WebGL drawing buffer at creation and stops on a mismatch larger
+than one pixel. The standalone composition keeps its original preview size.
+
+Dell development measurements on 2026-12-13 used the same 289-frame chase,
+Piper WAV, four sentence cues and score. Runs were sequential with software
+WebGL, one renderer, two CPU cores and a 4 GiB memory limit. The timer covered
+the local adapter harness, including staging, rendering, encoding and mixing.
+It excluded voice and score generation. The process monitor sampled completion
+and scratch usage every two seconds. Each row represents one run.
+
+| Output | Wall time | CPU time | Scope peak RAM | Sampled directory peak | MP4 bytes |
+|---|---:|---:|---:|---:|---:|
+| 720×1280 | 91 s | 169.0 s | 1.09 GiB | 58,160 KiB | 3,457,793 |
+| 1080×1920 | 149 s | 282.5 s | 1.47 GiB | 60,236 KiB | 5,388,535 |
+
+Both files decoded with H.264 video and AAC audio. The timeline matched
+the 360×640 reference. These measurements cover one development template.
+They do not establish throughput for a full episode or production workers.
