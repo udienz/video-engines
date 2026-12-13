@@ -245,6 +245,13 @@ function baseStep(video: VideoState): NextStep {
     case "approved":
       return { now: "Naskah disetujui, tetapi tidak ada paket yang sedang disusun. Susun paket ulang.", waiting: "owner", actions: ["repackage"] };
     case "on_hold":
+      if (video.gateFailure?.startsWith("destination.")) {
+        return {
+          now: `Paket ditahan (${video.gateFailure}). Periksa platform dan brand di Ringkasan. Koreksi target paket atau minta administrator menyiapkan tujuan publikasi sebelum menyusun ulang.`,
+          waiting: "owner",
+          actions: ["repackage"],
+        };
+      }
       return {
         now: `Paket ditahan. ${HOLD_HELP[video.gateFailure ?? ""] ?? "Periksa log pengiriman dan data paket."} ${video.gateFailure || "Penyebab tidak tercatat."} Susun ulang setelah penyebabnya teratasi.`,
         waiting: "owner",

@@ -53,6 +53,7 @@ const REASONS: Record<string, string> = {
   "definition.projection_unavailable": "Definisi workflow sedang dibangun ulang",
   "destination.unresolved": "Belum ada tujuan publikasi untuk platform dan brand paket ini",
   "destination.disabled": "Tujuan publikasi nonaktif",
+  "destination.credential_rejected": "Kredensial tujuan publikasi ditolak",
   "destination.credential_missing": "Tujuan publikasi belum punya kredensial",
   "credential.rejected": "Platform menolak kredensial; sambungkan ulang",
   "publish.credential_missing": "Kredensial tujuan atau klien OAuth belum lengkap",

@@ -583,6 +583,25 @@
         "title": "AuditPage",
         "type": "object"
       },
+      "Blocker": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "detail": {
+            "additionalProperties": true,
+            "title": "Detail",
+            "type": "object"
+          }
+        },
+        "required": [
+          "code",
+          "detail"
+        ],
+        "title": "Blocker",
+        "type": "object"
+      },
       "Capability": {
         "properties": {
           "capability": {
@@ -5119,6 +5138,16 @@
             },
             "title": "Depends On",
             "type": "array"
+          },
+          "destination_blocker": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Blocker"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "id": {
             "format": "uuid",
