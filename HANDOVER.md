@@ -2,6 +2,12 @@
 
 Update this file after every finished task. A new session should be able to continue from here alone.
 
+## Chase HD benchmark (#351, 2026-12-13)
+
+The local adapter rendered the same narrated shot at 720×1280 and 1080×1920.
+See [measurements and reproduction](workers/render/local/README.md#chase-output-resolution).
+The development-only constructor switch and the Studio block remain in place.
+
 ## Local worker preview (#350, 2026-12-13)
 
 The [development profile](docs/architecture/render-bundle.md#development-profile-for-character-animation-v5)

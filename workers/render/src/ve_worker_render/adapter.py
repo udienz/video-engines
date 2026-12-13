@@ -198,6 +198,8 @@ class RenderAdapter:
         if renderer == "hyperframes":
             code = self._render_hyperframes(props, public, target, ctx, errors)
         else:
+            if chase_preview:
+                props["renderScale"] = params.scale
             props_file = ctx.scratch / "props.json"
             props_file.write_text(json.dumps(props, ensure_ascii=False))
             argv = bundle.command(
