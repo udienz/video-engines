@@ -5,25 +5,37 @@ import {
     Composition,
     interpolate,
     Sequence,
+    Series,
     registerRoot,
     staticFile,
     useCurrentFrame,
 } from "remotion";
-import { Chase } from "./ChaseScene";
+import { Chase, type Plan } from "./ChaseScene";
 
 type Scene = {
     frames: number;
     audio: string;
-    shots: { template: string }[];
+    shots: ({ template: "timun-mas-chase@1" } | ({ template: "story-run@1" } & Plan))[];
     cues: { text: string; start: number; frames: number }[];
 };
 type Props = { scenes: Scene[]; renderScale: number };
 
-const ChaseBundle = ({ scenes: [scene], renderScale }: Props) => {
+const ChaseBundle = ({ scenes, renderScale }: Props) => (
+    <Series>
+        {scenes.map((scene, index) => (
+            <Series.Sequence key={index} durationInFrames={scene.frames}>
+                <Shot scene={scene} renderScale={renderScale} />
+            </Series.Sequence>
+        ))}
+    </Series>
+);
+
+const Shot = ({ scene, renderScale }: { scene: Scene; renderScale: number }) => {
     const frame = useCurrentFrame();
-    if (scene.shots[0].template !== "timun-mas-chase@1") throw new Error("Unsupported template");
+    const plan = scene.shots[0];
+    const playback = plan.template === "story-run@1" ? { plan, cues: scene.cues } : undefined;
     // Map the authored pose keys to run, glance, pursuit and reach sentence boundaries.
-    const time = interpolate(
+    const time = playback ? frame * 10 / scene.frames : interpolate(
         frame,
         [0, ...scene.cues.slice(1).map((c) => c.start), scene.frames],
         [0, 2.2, 4.2, 5, 10],
@@ -40,7 +52,7 @@ const ChaseBundle = ({ scenes: [scene], renderScale }: Props) => {
                     transform: "scale(3)",
                 }}
             >
-                <Chase time={time} pixelRatio={3 * renderScale} />
+                <Chase playback={playback} time={time} pixelRatio={3 * renderScale} />
             </div>
             <Sequence from={scene.cues[0].start}>
                 <Audio src={staticFile(scene.audio)} />
@@ -75,6 +87,6 @@ registerRoot(() => (
         fps={30}
         durationInFrames={300}
         defaultProps={{ scenes: [], renderScale: 1 } as Props}
-        calculateMetadata={({ props }) => ({ durationInFrames: props.scenes[0].frames })}
+        calculateMetadata={({ props }) => ({ durationInFrames: props.scenes.reduce((sum, scene) => sum + scene.frames, 0) })}
     />
 ));

@@ -867,3 +867,41 @@ def test_git_draft_rejects_studio_writes_until_adoption(flow: Flow, tmp_path: Pa
     assert flow.one("SELECT package_revision FROM intake_record") == "2.1"
     assert flow.one("SELECT count(*) FROM studio_task") == 1
     assert flow.one("SELECT count(*) FROM studio_task_attempt WHERE outcome='failed'") == 1
+
+
+def test_chase_preview_needs_dev_piper_and_dedicated_worker(flow: Flow, tmp_path: Path) -> None:
+    from execsupport import FakeWorker
+
+    from ve_api import workflows
+    from ve_orchestrator.execution.transitions import utcnow
+
+    path = "/chase-preview"
+    app: Any = flow.api.app
+    state = app.state
+    state.settings = state.settings.model_copy(
+        update={"environment": "prod", "chase_preview_dir": tmp_path}
+    )
+    assert not flow.api.get(PREFIX + path).json()["enabled"]
+    assert owner_post(flow, path).status_code == 404
+    state.settings = state.settings.model_copy(update={"environment": "dev"})
+    definition = Path("config/workflows/studio-chase-dev.json").read_bytes()
+    (tmp_path / "workflow.json").write_bytes(definition)
+    (tmp_path / "chase.zip").write_bytes(b"test bundle")
+    (tmp_path / "narration.json").write_bytes(b"{}")
+    workflows.publish(flow.engine, "studio-chase-dev", json.loads(definition), "owner-sub")
+    for capability in ("media.tts", "media.render.chase"):
+        worker = FakeWorker.register(
+            flow.engine, state.execution, capability, capabilities=(capability,)
+        )
+        worker.beat(utcnow(), {"storage_ready": True})
+    assert owner_post(flow, path).status_code == 409
+    with flow.engine.begin() as conn:
+        conn.execute(
+            text("""UPDATE worker_capability SET details='{"engine":"piper"}'
+            WHERE capability='media.tts'""")
+        )
+    assert flow.api.get(PREFIX + path).json()["available"]
+    started = owner_post(flow, path)
+    assert started.status_code == 201, started.text
+    assert flow.api.get(PREFIX + path).json()["instance_id"] == started.json()["instance_id"]
+    assert owner_post(flow, path).status_code == 409

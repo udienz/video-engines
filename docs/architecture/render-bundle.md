@@ -241,18 +241,18 @@ Captions are timed per sentence by the voice and by text length inside a sentenc
 
 ## Development profile for character animation (v5)
 
-The local Chase preview accepts one 1080×1920 scene at 30 fps with Remotion.
-Only a trusted local caller constructing `RenderAdapter(…, allow_chase_preview=True)`
-can enable this path. The default adapter, Studio and ordinary CLI keep v1–4.
-There is no job parameter or environment switch for the preview.
+The development profile accepts 1080×1920 scenes at 30 fps with Remotion.
+The local harness and [dedicated development worker](studio.md#timun-mas-development-preview)
+construct `RenderAdapter(…, allow_chase_preview=True)` and accept only v5.
+The ordinary adapter and CLI accept versions 1 through 4. A task cannot switch profiles.
 
-The single shot contains exactly `id`, `words` spanning the full narration,
+The original single-scene shot contains exactly `id`, `words` spanning the full narration,
 `transition_in` with a zero-duration cut, and `template` equal to
-`timun-mas-chase@1`. The worker rejects alternative templates, images, clips
+`timun-mas-chase@1`. The worker rejects unknown templates, images, clips
 and extra shot properties. The executable entry is fixed by the adapter.
 The optional music object follows v4.
 
-Supply 8–12 seconds of speech with four timed sentences. Their roles in order
+For `timun-mas-chase@1`, supply 8 to 12 seconds of speech with four timed sentences. Their roles in order
 are running, looking back, the pursuit and reaching for the pouch. Timing must
 match the WAV within 100 ms. Each cue needs at least six frames. The caption
 and pose timeline use the same boundaries. Provenance records the template and
@@ -260,3 +260,31 @@ sentence timings. An executed template still needs visual review.
 
 See the [development command](../../workers/render/local/README.md#adapter-preview).
 Do not send this profile to intake or advertise it as a production capability.
+
+
+### Reusable story shots
+
+For a story, use `story-run@1` for **every** scene. Each scene has one shot
+covering every word with a zero-duration cut. Keep the four fields above and
+add `environment` (`rice-fields` or `forest`) and `actors`. Each actor has one
+action for each sentence, split at whitespace after a period, question mark
+or exclamation mark. At least one character must appear. Leave absent
+characters out of the map.
+
+| Actor | Actions |
+| --- | --- |
+| `timun-mas` | `walk`, `run`, `look-back`, `reach`, `carry` |
+| `buto-ijo` | `walk`, `run`, `look-back` |
+
+Characters move forward. A glance turns the head and a reach lifts the pouch.
+Use `carry` to keep it visible in later sentences. The shot starts a fresh
+local animation clock. Within it, changes in cadence preserve stride phase.
+Each scene has its own WAV, lead and tail. Sentence cues drive captions and
+actions. The worker checks the cue count, six-frame minimum and 100 ms
+audio tolerance before rendering. The artifact timeline records each
+environment and sentence's actions on the full video clock.
+
+To review motion, sample frames within each cue and across cuts. Compare
+feet to hips, head direction to torso, and the pouch to the hand. Camera
+movement by itself cannot verify an action. Check that the last sentence
+of a scene is audible before the next scene starts.

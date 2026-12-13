@@ -803,6 +803,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/owner/studio/chase-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Status */
+        get: operations["status_v1_owner_studio_chase_preview_get"];
+        put?: never;
+        /** Start */
+        post: operations["start_v1_owner_studio_chase_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/owner/studio/costs": {
         parameters: {
             query?: never;
@@ -2025,6 +2043,24 @@ export interface components {
             capability: string;
             /** Status */
             status: string;
+        };
+        /** ChasePreview */
+        ChasePreview: {
+            /** Artifact Id */
+            artifact_id?: string | null;
+            /**
+             * Available
+             * @default false
+             */
+            available: boolean;
+            /** Enabled */
+            enabled: boolean;
+            /** Instance Id */
+            instance_id?: string | null;
+            /** Reason */
+            reason?: string | null;
+            /** State */
+            state?: string | null;
         };
         /** ChooseBody */
         ChooseBody: {
@@ -5625,6 +5661,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SceneResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    status_v1_owner_studio_chase_preview_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChasePreview"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_v1_owner_studio_chase_preview_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChasePreview"];
                 };
             };
             /** @description Validation Error */

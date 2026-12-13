@@ -31,7 +31,13 @@ def main() -> int:
     stop = threading.Event()
     signal.signal(signal.SIGTERM, lambda *_: stop.set())
     signal.signal(signal.SIGINT, lambda *_: stop.set())
-    Worker(settings, TASKS[task](settings)).run_forever(stop)
+    if task == "render" and os.environ.get("VE_CHASE_PREVIEW") == "1":
+        if os.environ.get("VE_ENVIRONMENT") != "dev":
+            raise SystemExit("Chase previews require an isolated dev worker")
+        adapter = RenderAdapter(settings, allow_chase_preview=True)
+        Worker(settings, adapter).run_forever(stop)
+    else:
+        Worker(settings, TASKS[task](settings)).run_forever(stop)
     return 0
 
 

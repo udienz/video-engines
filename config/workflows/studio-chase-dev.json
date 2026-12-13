@@ -1,0 +1,101 @@
+{
+  "schema_version": 2,
+  "name": "studio-chase-dev",
+  "instance_inputs": [
+    {
+      "id": "render-bundle",
+      "asset": {
+        "role": "render-bundle"
+      },
+      "artifact_type": "render.bundle",
+      "contract_version": 1
+    },
+    {
+      "id": "narration-script",
+      "asset": {
+        "role": "narration-script"
+      },
+      "artifact_type": "narration.script",
+      "contract_version": 1
+    }
+  ],
+  "tasks": [
+    {
+      "id": "narrate",
+      "task_type": "media.tts",
+      "task_class": "tts",
+      "requires": {
+        "capabilities": [
+          "media.tts"
+        ]
+      },
+      "parameters": {
+        "engine": "piper",
+        "model": "id_ID-news_tts-medium",
+        "nfe": 32
+      },
+      "inputs": [
+        {
+          "name": "script",
+          "instance_input": "narration-script",
+          "artifact_type": "narration.script",
+          "contract_version": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "narration",
+          "artifact_type": "audio.narration",
+          "contract_version": 1
+        }
+      ]
+    },
+    {
+      "id": "render",
+      "task_type": "media.render",
+      "task_class": "render",
+      "requires": {
+        "capabilities": [
+          "media.render.chase"
+        ]
+      },
+      "inputs": [
+        {
+          "name": "bundle",
+          "instance_input": "render-bundle",
+          "artifact_type": "render.bundle",
+          "contract_version": 1
+        },
+        {
+          "name": "narration",
+          "artifact_type": "audio.narration",
+          "contract_version": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "video",
+          "artifact_type": "media.video",
+          "contract_version": 1
+        }
+      ],
+      "parameters": {
+        "scale": 0.6666666666666666
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "narrated",
+      "from": "narrate",
+      "to": "render",
+      "artifacts": [
+        {
+          "name": "narration",
+          "artifact_type": "audio.narration",
+          "contract_version": 1
+        }
+      ]
+    }
+  ]
+}

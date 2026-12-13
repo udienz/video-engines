@@ -271,3 +271,70 @@ Not built: an automatic upload as `unlisted` or `public` (see the decision recor
 ## Not built yet
 
 Sound effects, music that changes per scene, a loudness check of the final mix, and everything that needs the host or production: the old timer and sender switch-off, the 30-day window, and the shadow period of S6. Nothing in S9 to S12 or ST4 and ST14 has been heard on the target host.
+
+## Timun Mas development preview
+
+On **Studio → Buat Video**, the separate **Buat cuplikan Timun Mas** button uses
+an operator-selected [development bundle](render-bundle.md#development-profile-for-character-animation-v5).
+It ignores the brief and creates no editorial request, intake or publishing job.
+The owner session and CSRF checks are the same as for other Studio writes.
+
+Use a separate development Compose project with its own secrets, ports and volumes.
+Start from a working development dashboard with owner login. Build the ordinary
+`video-engines/worker-render:dev` image from this revision first. The development
+image reuses its Chromium and installs the locked local Three.js dependencies.
+Generate the fixture once with the editorial checkout at 78fa1ed or a compatible revision.
+Set EDITORIAL to its absolute path and use an empty secrets/chase directory.
+
+```sh
+mkdir -p secrets/chase
+python workers/render/local/remotion/src/prototype/score.py secrets/chase/score.wav
+python "$EDITORIAL/scripts/chase_preview.py" "$PWD/secrets/chase" --score "$PWD/secrets/chase/score.wav"
+```
+
+Keep the project's existing owner login and port settings. Include the chase overlay last.
+The following example assumes development OIDC is already configured.
+
+```sh
+chase_compose() {
+  docker compose -p studio-chase-dev -f infrastructure/compose/compose.dev.yaml \
+    -f infrastructure/compose/compose.oidc.yaml \
+    -f infrastructure/compose/compose.chase-dev.yaml --profile render "$@"
+}
+chase_compose build worker-render
+chase_compose up -d --no-build
+chase_compose exec -T api python -m ve_api.workflows publish \
+  --key studio-chase-dev --file - < config/workflows/studio-chase-dev.json
+```
+
+Use the API and dashboard from this revision. The overlay selects Piper and dedicates
+the render worker to `media.render.chase`. Keep other TTS engines out of this project.
+The API requires the dev environment and the operator-mounted fixture directory.
+GET and POST at `/v1/owner/studio/chase-preview` check the published definition
+against the mounted copy and use scheduler eligibility for both tasks.
+Only one preview may run at a time. Reload the page to see the latest run.
+On success the player reads the promoted MP4 through the owner artifact endpoint.
+The ordinary brief form and the production worker retain their existing limits.
+
+
+### Two-scene preview
+
+Use this alternative fixture to switch from a rice field to a forest. From the
+Engines root, with the workspace Python environment active, choose a fresh
+directory. The score must come from the bundled development composer.
+
+```sh
+python workers/render/local/remotion/src/prototype/score.py secrets/story-score.wav
+python scripts/story_preview.py config/examples/timun-mas-story.json secrets/story \
+  --score secrets/story-score.wav
+export VE_CHASE_INPUT_DIR="$PWD/secrets/story"
+```
+
+Use the same development Compose commands above with the variable exported
+before starting the API. Recreate the API container after switching fixtures
+because it mounts the two input files individually. Start the example from
+the same Studio button. To change the sequence, edit a copy of the
+[example plan](../../config/examples/timun-mas-story.json) and package it
+in another directory. See [story shots](render-bundle.md#reusable-story-shots)
+for the supported actors and actions. This developer tool prepares a local
+fixture only. It never submits a brief or runs code from the plan.

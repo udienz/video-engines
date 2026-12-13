@@ -1,0 +1,12 @@
+[
+  {
+    "environment": "rice-fields",
+    "narration": "Timun Mas berjalan di tepi sawah. Ia menoleh.",
+    "actors": {"timun-mas": ["walk", "look-back"]}
+  },
+  {
+    "environment": "forest",
+    "narration": "Buto Ijo mengejarnya sampai ke hutan. Timun Mas meraih bungkusan. Ia menggenggamnya erat.",
+    "actors": {"timun-mas": ["run", "reach", "carry"], "buto-ijo": ["run", "run", "run"]}
+  }
+]

@@ -21,6 +21,7 @@ import tempfile
 import time
 import zipfile
 from collections.abc import Callable
+from itertools import pairwise
 from pathlib import Path
 from typing import Any
 
@@ -209,6 +210,25 @@ def normalize_clip(source: Path, target: Path, start_ms: int, fps: int) -> int:
 
 
 CHASE_TEMPLATE = "timun-mas-chase@1"
+STORY_TEMPLATE = "story-run@1"
+ACTIONS = {
+    "timun-mas": ("walk", "run", "look-back", "reach", "carry"),
+    "buto-ijo": ("walk", "run", "look-back"),
+}
+
+
+def _story_plan(shot: dict[str, Any], narration: str) -> dict[str, Any]:
+    environment = shot["environment"]
+    actors = shot["actors"]
+    count = len(sentences(narration))
+    if environment not in ("forest", "rice-fields") or not isinstance(actors, dict) or not actors:
+        raise BundleError("a story needs a known environment and at least one actor")
+    for actor, actions in actors.items():
+        if actor not in ACTIONS or not isinstance(actions, list) or len(actions) != count:
+            raise BundleError("each known actor needs one action per sentence")
+        if any(action not in ACTIONS[actor] for action in actions):
+            raise BundleError(f"unsupported action for {actor}")
+    return {"environment": environment, "actors": actors}
 
 
 def unpack(
@@ -229,7 +249,7 @@ def unpack(
         with zipfile.ZipFile(bundle) as archive:
             document = json.loads(_read(archive, "bundle.json"))
             version = document.get("schema_version")
-            if version not in (1, 2, 3, 4) and not (chase_preview and version == 5):
+            if version not in ((5,) if chase_preview else (1, 2, 3, 4)):
                 raise BundleError("unsupported bundle schema_version")
             renderer = document.get("renderer", "remotion")
             if renderer not in RENDERERS:
@@ -240,8 +260,8 @@ def unpack(
             scenes = document.get("scenes")
             if not isinstance(scenes, list) or not 1 <= len(scenes) <= MAX_SCENES:
                 raise BundleError(f"a bundle holds 1 to {MAX_SCENES} scenes")
-            if version == 5 and (renderer != "remotion" or fps != 30 or len(scenes) != 1):
-                raise BundleError("the chase preview requires Remotion, 30 fps and one scene")
+            if version == 5 and (renderer != "remotion" or fps != 30):
+                raise BundleError("the chase preview requires Remotion at 30 fps")
             names: dict[str, str] = {}
 
             def image_name(image: Any) -> str:
@@ -303,6 +323,12 @@ def unpack(
                         "images": [names[i] for i in images],
                     }
                 )
+            if (
+                version == 5
+                and len(out) > 1
+                and any(scene["shots"][0]["template"] != STORY_TEMPLATE for scene in out)
+            ):
+                raise BundleError("multi-scene animation requires story-run@1 throughout")
             track = _music(archive, document, public) if version >= 4 else None
     except (zipfile.BadZipFile, json.JSONDecodeError, AttributeError) as exc:
         raise BundleError(f"not a render bundle: {exc}") from None
@@ -402,14 +428,20 @@ def _scene_v2(
             "motion": motion,
         }
         if chase_preview:
+            template = shot.get("template")
+            fields = {"id", "template", "words", "transition_in"}
+            if template == STORY_TEMPLATE:
+                fields.update(("environment", "actors"))
             if (
                 len(shots) != 1
-                or shot.get("template") != CHASE_TEMPLATE
-                or set(shot) != {"id", "template", "words", "transition_in"}
+                or template not in (CHASE_TEMPLATE, STORY_TEMPLATE)
+                or set(shot) != fields
                 or transition != {"type": "cut", "duration_ms": 0}
             ):
-                raise BundleError("expected one isolated timun-mas-chase@1 shot")
-            item["template"] = CHASE_TEMPLATE
+                raise BundleError("expected one isolated animation shot")
+            item["template"] = template
+            if template == STORY_TEMPLATE:
+                item.update(_story_plan(shot, narration))
         elif "template" in shot:
             raise BundleError("a template requires the development preview profile")
         elif "clip" in shot:
@@ -536,14 +568,22 @@ def apply_narration(
         scene["frames"] = math.ceil((LEAD_SECONDS + seconds + TAIL_SECONDS) * props["fps"])
         timed = cues(scene["narration"], entry.get("sentence_seconds"), props["fps"])
         if scene.get("shots") and "template" in scene["shots"][0]:
+            legacy = scene["shots"][0]["template"] == CHASE_TEMPLATE
+            # Share rounded boundaries so the action and caption switch on the same frame.
+            if timed and not legacy:
+                for left, right in pairwise(timed):
+                    left["frames"] = right["start"] - left["start"]
+                timed[-1]["frames"] = (
+                    round((LEAD_SECONDS + seconds) * props["fps"]) - timed[-1]["start"]
+                )
             if (
                 not timed
-                or len(timed) != 4
+                or (legacy and len(timed) != 4)
                 or any(cue["frames"] < 6 for cue in timed)
                 or abs(sum(entry["sentence_seconds"]) - seconds) > 0.1
             ):
-                raise BundleError("the chase preview requires four accurate sentence timings")
-            if not 8 <= seconds <= 12:
+                raise BundleError("animation requires accurate sentence timings")
+            if legacy and not 8 <= seconds <= 12:
                 raise BundleError("the chase preview needs 8 to 12 seconds of speech")
         if timed is not None:
             scene["cues"] = timed
@@ -575,6 +615,11 @@ def timeline(props: dict[str, Any]) -> list[dict[str, Any]]:
                 }
                 for cue in scene["cues"]
             ]
+        if entry.get("template") == STORY_TEMPLATE:
+            shot = scene["shots"][0]
+            entry["environment"] = shot["environment"]
+            for index, cue in enumerate(entry["sentences"]):
+                cue["actions"] = {actor: track[index] for actor, track in shot["actors"].items()}
         out.append(entry)
         at += scene["frames"]
     return out

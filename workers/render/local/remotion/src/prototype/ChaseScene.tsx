@@ -18,7 +18,61 @@ function TrackingCamera({ t }: { t: number }) {
     }, [camera, t]);
     return null;
 }
-function Forest({ t, pixelRatio }: { t: number; pixelRatio: number }) {
+export type Action = "walk" | "run" | "look-back" | "reach" | "carry";
+export type Plan = {
+    environment: "forest" | "rice-fields";
+    actors: Partial<Record<"timun-mas" | "buto-ijo", Action[]>>;
+};
+type Pose = { action: Action; progress: number; phase: number };
+
+function RiceFields() {
+    return (
+        <>
+            {[-14, -3, 9, 18].map((x, i) => (
+                <mesh key={x} position={[x, 1, -13 - i % 2 * 3]}>
+                    <coneGeometry args={[9, 7 + i % 2 * 3, 12]} />
+                    <meshStandardMaterial color="#52808b" />
+                </mesh>
+            ))}
+            {[0, 1, 2, 3].map((row) => (
+                <mesh key={row} position={[0, 0.14 + row * 0.2, -3.8 - row * 2]}>
+                    <boxGeometry args={[50, 0.28 + row * 0.4, 1.88]} />
+                    <meshStandardMaterial color={row % 2 ? "#bad347" : "#83b452"} />
+                </mesh>
+            ))}
+            {[-10, -4, 3, 10].map((x) => (
+                <group key={x} position={[x, 0.6, -5]}>
+                    <mesh position={[0, 0.85, 0]}>
+                        <boxGeometry args={[2.7, 1.7, 2]} />
+                        <meshStandardMaterial color="#ffc181" />
+                    </mesh>
+                    <mesh position={[0, 2.25, 0]} rotation={[0, Math.PI / 4, 0]}>
+                        <coneGeometry args={[2.65, 1.55, 4]} />
+                        <meshStandardMaterial color="#ba533b" />
+                    </mesh>
+                    {[-0.83, 0.97].map((side) => (
+                        <group key={side} position={[side, 1.01, 1.02]}>
+                            <mesh>
+                                <boxGeometry args={[0.48, 0.55, 0.04]} />
+                                <meshStandardMaterial color="#583b39" />
+                            </mesh>
+                            <mesh position={[0, 0, 0.03]}>
+                                <boxGeometry args={[0.035, 0.55, 0.04]} />
+                                <meshStandardMaterial color="#f5a24e" />
+                            </mesh>
+                        </group>
+                    ))}
+                    <mesh position={[0.2, 0.62, 1.01]}>
+                        <boxGeometry args={[0.65, 1.24, 0.06]} />
+                        <meshStandardMaterial color="#693a34" />
+                    </mesh>
+                </group>
+            ))}
+        </>
+    );
+}
+
+function Landscape({ t, pixelRatio, fields }: { t: number; pixelRatio: number; fields: boolean }) {
     return (
         <ThreeCanvas
             width={360}
@@ -37,8 +91,8 @@ function Forest({ t, pixelRatio }: { t: number; pixelRatio: number }) {
             }}
         >
             <TrackingCamera t={t} />
-            <color attach="background" args={["#ffedab"]} />
-            <fog attach="fog" args={["#ffe7a4", 5, 22]} />
+            <color attach="background" args={[fields ? "#9de0ed" : "#ffedab"]} />
+            <fog attach="fog" args={["#ffe7a4", 5, fields ? 32 : 22]} />
             <hemisphereLight args={["#fff7be", "#687c64", 1.7]} />
             <directionalLight position={[5, 8, 2]} intensity={2} />
             <mesh rotation={[-Math.PI / 2, 0, 0]}>
@@ -49,7 +103,7 @@ function Forest({ t, pixelRatio }: { t: number; pixelRatio: number }) {
                 <planeGeometry args={[60, 5.6]} />
                 <meshStandardMaterial color="#eeae5c" />
             </mesh>
-            {[0, 1, 2].map((row) => (
+            {fields ? <RiceFields /> : [0, 1, 2].map((row) => (
                 <group key={row} position={[0, 0, -3 - row * 4]}>
                     {Array.from({ length: 17 }, (_, i) => {
                         const x = i * 2 + row * 0.7 - 16;
@@ -83,13 +137,24 @@ function Forest({ t, pixelRatio }: { t: number; pixelRatio: number }) {
     );
 }
 
-function Runner({ t, giant }: { t: number; giant: boolean }) {
-    const phase = t * Math.PI * (giant ? 2.8 : 4);
-    const stride = Math.sin(phase);
+function Runner({ t, giant, pose }: { t: number; giant: boolean; pose?: Pose }) {
+    const walking = pose?.action === "walk";
+    const progress = pose?.progress ?? 0;
+    const phase = pose?.phase ?? t * Math.PI * (giant ? 2.8 : 4);
+    const stride = Math.sin(phase) * (walking ? 0.55 : 1);
     const blink = !giant && [2.4, 4.4, 5.72, 8.36].some((at) => Math.abs(t - at) < 0.055);
-    const look = giant ? 0 : ramp(t, 2.2, 2.6) - ramp(t, 4.2, 4.6);
-    const reach = giant ? 0 : ramp(t, 5, 5.65) - ramp(t, 6, 6.65);
-    const hold = giant ? 0 : ramp(t, 6, 6.65);
+    let look = giant ? 0 : ramp(t, 2.2, 2.6) - ramp(t, 4.2, 4.6);
+    let reach = giant ? 0 : ramp(t, 5, 5.65) - ramp(t, 6, 6.65);
+    let hold = giant ? 0 : ramp(t, 6, 6.65);
+    if (pose) {
+        look = pose.action === "look-back" ? ramp(progress, 0, 0.2) - ramp(progress, 0.8, 1) : 0;
+        hold = pose.action === "carry" ? 1 : 0;
+        reach = 0;
+        if (pose.action === "reach") {
+            hold = ramp(progress, 0.45, 0.85);
+            reach = ramp(progress, 0, 0.4) - hold;
+        }
+    }
     const x = giant ? 102 + 12 * Math.sin(t * 0.9) : 221 + 17 * Math.sin(t * 1.6);
     const y = giant ? 443 : 539;
     const scale = giant ? 1.24 : 1.06;
@@ -111,7 +176,7 @@ function Runner({ t, giant }: { t: number; giant: boolean }) {
                 {[-1, 1].map((side) => {
                     const swing = stride * side;
                     const foot = swing * 42 - 5;
-                    const lift = -7 - 24 * Math.max(0, Math.cos(phase) * side);
+                    const lift = -7 - (walking ? 10 : 24) * Math.max(0, Math.cos(phase) * side);
                     return (
                         <g key={side}>
                             {limb(
@@ -179,8 +244,8 @@ function Runner({ t, giant }: { t: number; giant: boolean }) {
                 </g>
                 {limb(`M-15 -106 Q-39 -70 ${handX} ${handY}`, skin, 15)}
                 <circle cx={handX} cy={handY} r="10" fill={skin} />
-                {!giant && t >= 5.8 && (
-                    <g transform={`translate(${handX} ${handY - 9}) scale(${ramp(t, 5.8, 6.12)})`}>
+                {!giant && (pose ? hold > 0 : t >= 5.8) && (
+                    <g transform={`translate(${handX} ${handY - 9}) scale(${pose ? Math.min(1, 4 * hold) : ramp(t, 5.8, 6.12)})`}>
                         <path d="M-9 -24 L9 -24 L5 -16 Q27 5 0 6 Q-23 5 -6 -16Z" fill="#fcf496" />
                         <path d="M-8 -16 H8" stroke="#d43428" strokeWidth="4" />
                     </g>
@@ -190,19 +255,46 @@ function Runner({ t, giant }: { t: number; giant: boolean }) {
     );
 }
 
-export const Chase = ({ time, pixelRatio = 1 }: { time?: number; pixelRatio?: number }) => {
-    const { durationInFrames } = useVideoConfig();
+type Playback = {
+    plan: Plan;
+    cues: { start: number; frames: number }[];
+};
+
+export const Chase = ({ time, pixelRatio = 1, playback }: { time?: number; pixelRatio?: number; playback?: Playback }) => {
+    const { durationInFrames, fps } = useVideoConfig();
     const frame = useCurrentFrame();
     const t = time ?? (frame * 10) / durationInFrames;
+    const fields = playback?.plan.environment === "rice-fields";
+    const travel = fields ? t * 0.35 : t;
+    function runner(actor: keyof Plan["actors"]) {
+        const giant = actor === "buto-ijo";
+        if (!playback) return <Runner t={t} giant={giant} />;
+        const actions = playback.plan.actors[actor];
+        if (!actions) return null;
+        const { cues } = playback;
+        // Integrate steps over prior cues so changing pace never resets the feet.
+        let phase = 0;
+        let index = 0;
+        for (const [i, cue] of cues.entries()) {
+            const start = i === 0 ? 0 : cue.start;
+            if (frame < start) break;
+            const elapsed = Math.min(frame, cues[i + 1]?.start ?? frame) - start;
+            phase += (elapsed / fps) * Math.PI * (actions[i] === "walk" ? 2 : giant ? 2.8 : 4);
+            index = i;
+        }
+        const cue = cues[index];
+        const progress = Math.min(1, Math.max(0, (frame - cue.start) / (cue.frames - 1)));
+        return <Runner t={t} giant={giant} pose={{ action: actions[index], progress, phase }} />;
+    }
     return (
         <AbsoluteFill>
-            <Forest t={t} pixelRatio={pixelRatio} />
+            <Landscape t={travel} pixelRatio={pixelRatio} fields={fields} />
             <svg viewBox="0 0 360 640" style={{ position: "absolute", inset: 0 }}>
                 <g
-                    transform={`translate(180 400) scale(${1 + 0.13 * ramp(t, 2, 3) - 0.13 * ramp(t, 4, 5)}) translate(-180 -400)`}
+                    transform={`translate(180 400) scale(${1 + 0.13 * ramp(travel, 2, 3) - 0.13 * ramp(travel, 4, 5)}) translate(-180 -400)`}
                 >
-                    <Runner t={t} giant />
-                    <Runner t={t} giant={false} />
+                    {runner("buto-ijo")}
+                    {runner("timun-mas")}
                 </g>
                 {Array.from({ length: 19 }, (_, i) => (
                     <ellipse
@@ -211,7 +303,7 @@ export const Chase = ({ time, pixelRatio = 1 }: { time?: number; pixelRatio?: nu
                         ry="3"
                         fill="#fff3af"
                         opacity=".58"
-                        cx={400 - ((t * 328 + i * 71) % 440)}
+                        cx={400 - ((travel * 328 + i * 71) % 440)}
                         cy={445 + i * 9}
                     />
                 ))}
@@ -220,7 +312,7 @@ export const Chase = ({ time, pixelRatio = 1 }: { time?: number; pixelRatio?: nu
                         key={i}
                         d="M0 0 Q-43 -18 -55 -87 Q-10 -65 0 0"
                         fill={i % 2 ? "#155849" : "#0c403c"}
-                        transform={`translate(${520 - ((t * 435 + i * 52) % 728)} 670) rotate(${(i % 3) * 29})`}
+                        transform={`translate(${520 - ((travel * 435 + i * 52) % 728)} 670) rotate(${(i % 3) * 29})`}
                     />
                 ))}
             </svg>
