@@ -508,6 +508,13 @@ def after_package(
         problems.append("the package report is missing")
     if gates.get("outcome") != "AUTO_ACCEPT":
         problems.append(f"editorial gates: {gates.get('outcome')}")
+        checks = gates.get("gates")
+        for check in checks if isinstance(checks, list) else []:
+            if isinstance(check, dict) and check.get("gate") == "handoff_fields":
+                fields = check.get("reason")
+                if isinstance(fields, str) and re.fullmatch(r"[a-z_., ]{1,300}", fields):
+                    problems.append(f"handoff_fields: {fields}")
+                    break
     if package is not None and package.get("id") != video_id:
         problems.append("the package names another Video")
     if problems:

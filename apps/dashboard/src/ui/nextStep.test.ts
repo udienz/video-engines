@@ -56,6 +56,7 @@ describe("nextStep", () => {
       editorialStatus: "revision_required",
       tasks: [{ kind: "revise", status: "cancelled" }],
     })).actions).toEqual(["request_changes", "open_tasks"]);
+    expect(nextStep(studio({ editorialStatus: "on_hold", missingFields: "taxonomy.themes" })).now).toContain("taxonomy.themes");
     expect(nextStep(studio({ editorialStatus: "on_hold", gateFailure: "destination.unresolved" })).now).toContain("Koreksi target");
     expect(nextStep(studio({ editorialStatus: "on_hold", gateFailure: "studio.brand_mismatch" })).now).toContain("Pilih preset");
     expect(nextStep(studio({
