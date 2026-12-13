@@ -18,7 +18,7 @@ from sqlalchemy import Engine, text
 from ve_api import intake
 from ve_api.studio import inventory, production, workflow
 from ve_artifacts import ArtifactStore
-from ve_orchestrator import app_settings, destinations, notifications
+from ve_orchestrator import app_settings, destinations, notifications, publication
 from ve_orchestrator.execution.transitions import utcnow
 from ve_persistence import audit
 
@@ -74,6 +74,7 @@ def build_body(engine: Engine, plan: workflow.SendPlan, now: datetime) -> tuple[
         video = conn.execute(
             text(
                 "SELECT v.video_revision, v.next_package_seq, v.language, v.format, v.edition, "
+                "v.mode, v.gate_policy, "
                 "f.family_id, f.family_slug, f.topic_id, p.brand_id FROM studio_video v "
                 "JOIN studio_family f USING (family_id) "
                 "JOIN studio_preset p USING (preset_key) WHERE v.video_id = :v"
@@ -81,10 +82,36 @@ def build_body(engine: Engine, plan: workflow.SendPlan, now: datetime) -> tuple[
             {"v": plan.video_id},
         ).one_or_none()
         refs = _artifact_refs(conn, plan.video_id)
+        reported = plan.package
+        # Older runners serialized [] as [""]. Never replace an explicit platform.
+        if (
+            video is not None
+            and plan.package.get("target_platforms") in (None, [], [""])
+            and workflow.script_auto(video.mode, video.gate_policy or {})
+            and (video.gate_policy or {}).get("stop_at") == workflow.STOP_PUBLISH
+        ):
+            # Replays must use the original target even if channel settings changed.
+            prior = conn.scalar(
+                text(
+                    "SELECT package FROM intake_record WHERE package_id=:v AND package_revision=:r"
+                ),
+                {"v": plan.video_id, "r": f"{video.video_revision}.{video.next_package_seq}"},
+            )
+            if prior is not None:
+                reported = {**reported, "target_platforms": prior.get("target_platforms")}
+            else:
+                eligible = [
+                    d.platform
+                    for d in destinations.list_all(conn)
+                    if d.brand_id == video.brand_id
+                    and d.auto_private
+                    and d.platform in publication.PRIVATE_PLATFORMS
+                ]
+                if len(eligible) == 1:
+                    reported = {**reported, "target_platforms": eligible}
     if video is None:
         return None
     revision = f"{video.video_revision}.{video.next_package_seq}"
-    reported = plan.package
     reported_assets = {a.get("asset_id"): a for a in reported.get("assets", [])}
     if set(reported_assets) != set(ASSET_PATHS) or len(reported.get("assets", [])) != len(
         ASSET_PATHS
@@ -190,7 +217,7 @@ def send(
         return str(standing)
     if credential is None:
         return _hold(engine, plan, revision_number, "studio.credential_missing", {})
-    parsed = intake.parse(body) if plan.package.get("target_platforms") else None
+    parsed = intake.parse(body)
     if isinstance(parsed, tuple):
         # A previously accepted revision must still reach intake for replay after a crash.
         with engine.connect() as conn:
@@ -252,7 +279,10 @@ def send(
                 inventory.report_status(conn, plan.video_id, "approved_for_handoff", now)
                 notifications.enqueue_studio_accepted(conn, plan.video_id, revision, now=now)
         return "approved_for_handoff"
-    errors = [getattr(e, "code", str(e)) for e in (getattr(result, "errors", None) or [])][:5]
+    errors = [
+        f"{e.code} ({e.path})" if e.path else e.code
+        for e in (getattr(result, "errors", None) or [])[:5]
+    ]
     return _hold(
         engine,
         plan,

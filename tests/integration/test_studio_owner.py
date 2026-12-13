@@ -166,7 +166,7 @@ def send_package(
         },
     ]
     reports = package_reports()
-    if platforms:
+    if platforms is not None:
         reports["package"]["target_platforms"] = platforms
     if brand:
         reports["package"]["brand_id"] = brand
@@ -371,9 +371,25 @@ def test_repackage_keeps_the_failed_gate_in_audit(flow: Flow) -> None:
     assert send_package(flow).json()["video_status"] == "approved_for_handoff"
 
 
+@pytest.mark.parametrize("targets", [[], [""], None])
+def test_automatic_empty_targets_use_only_an_opted_in_destination(
+    flow: Flow, targets: list[str] | None
+) -> None:
+    create(flow, "automatic")
+    ready_destination(flow.engine, "youtube", brand=PRESET["brand_id"])
+    with flow.engine.begin() as conn:
+        conn.execute(text("UPDATE publishing_destination SET auto_private=true WHERE id='youtube'"))
+    done = send_package(flow, platforms=targets)
+    assert done.json()["video_status"] == "approved_for_handoff", done.text
+    assert flow.one("SELECT package->'target_platforms' FROM intake_record") == ["youtube"]
+    assert flow.one("SELECT count(*) FROM workflow_instance") == 1
+
+
 def test_wrong_targets_stop_before_intake_until_the_package_is_corrected(flow: Flow) -> None:
     create(flow, "automatic")
     ready_destination(flow.engine, "youtube", brand=PRESET["brand_id"])
+    with flow.engine.begin() as conn:
+        conn.execute(text("UPDATE publishing_destination SET auto_private=true WHERE id='youtube'"))
     held = send_package(flow, platforms=["youtube", "instagram", "tiktok"])
     assert held.json()["video_status"] == "on_hold", held.text
     assert flow.one("SELECT count(*) FROM intake_record") == 0

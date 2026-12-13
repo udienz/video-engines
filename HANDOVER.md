@@ -2,6 +2,10 @@
 
 Update this file after every finished task. A new session should be able to continue from here alone.
 
+## Empty Studio targets (#343)
+
+The provider retry on angka-waktu succeeded. Intake still rejected package.target_platforms.0 because the editorial serializer turned an empty list into a blank string. See video-editorial #183 and the Studio production runbook for the automatic private destination rule.
+
 ## Destination readiness ([#341](https://github.com/udienz/video-engines/issues/341), 2026-12-13)
 
 Read-only production queries found six Instagram holds on revision 1.1 of `paradoks-olbers_id_short_std` and three on 1.2. Both packages requested YouTube, Instagram and TikTok for science. Only YouTube was configured. Neither narration task reached a worker. Confirm the intended targets before following the [recovery steps](docs/runbooks/studio-production.md#recover-a-studio-video). No production changes or retries.
