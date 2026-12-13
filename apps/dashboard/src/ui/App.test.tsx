@@ -261,6 +261,24 @@ describe("dashboard", () => {
     expect(screen.queryByRole("button", { name: "Ulangi task Transcode" })).toBeNull();
   });
 
+  it("names the current destination blocking a cancelled task without offering restart", async () => {
+    detail([{
+      ...task,
+      state: "CANCELLED",
+      state_reason_code: "cancel.owner",
+      destination_blocker: {
+        code: "destination.unresolved",
+        detail: { platform: "instagram", brand_id: "science" },
+      },
+      actions: [],
+    }]);
+    window.location.hash = `#/jobs/${JOB}`;
+    render(<App />);
+    expect(await screen.findByText(/Platform instagram. Brand science. Minta administrator/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Ulangi task Transcode" })).toBeNull();
+    expect(writes()).toEqual([]);
+  });
+
   it("shows the code when the API refuses an action", async () => {
     replies[`POST /api/v1/owner/tasks/${task.id}/cancel`] = json(
       { error: { code: "task.already_finished", message: "The task already finished" } },

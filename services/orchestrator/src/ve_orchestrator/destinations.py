@@ -202,6 +202,11 @@ def blocker(conn: Connection, instance_id: UUID) -> Blocker | None:
     ).scalar_one_or_none()
     if package is None:
         return None
+    return package_blocker(conn, package)
+
+
+def package_blocker(conn: Connection, package: dict[str, Any]) -> Blocker | None:
+    """Check each requested destination against the current configuration."""
     platforms = package.get("target_platforms") or []
     if not platforms:
         return None

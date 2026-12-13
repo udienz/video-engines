@@ -8,6 +8,7 @@ writes the audit events; this module decides nothing on its own.
 
 from __future__ import annotations
 
+import logging
 from datetime import datetime
 from typing import Annotated, Any, Literal
 from uuid import UUID
@@ -22,16 +23,18 @@ from ve_artifacts import StorageError
 from ve_orchestrator import (
     app_settings,
     artifacts,
+    destinations,
     footage_credits,
     publication,
     publish_metadata,
     publishing,
 )
-from ve_orchestrator.errors import NotFoundError
+from ve_orchestrator.errors import ConflictError, NotFoundError
 from ve_orchestrator.execution import control
 from ve_orchestrator.execution.states import TERMINAL, State
 from ve_persistence.schema import TASK_STATES, WORKFLOW_INSTANCE_STATES
 
+log = logging.getLogger(__name__)
 router = APIRouter(prefix="/v1/owner", tags=["owner-operations"])
 
 MAX_PAGE = 100
@@ -112,6 +115,7 @@ class Task(BaseModel):
     last_heartbeat_at: datetime | None
     depends_on: list[str]
     actions: list[Literal["retry", "cancel"]]
+    destination_blocker: destinations.Blocker | None = None
 
 
 class TaskPage(BaseModel):
@@ -508,8 +512,20 @@ def _actions(row: dict[str, Any]) -> list[Literal["retry", "cancel"]]:
     return actions
 
 
-def _task(row: dict[str, Any]) -> Task:
-    return Task(**row, actions=_actions(row))
+def _tasks(conn: Connection, rows: list[dict[str, Any]]) -> list[Task]:
+    blockers: dict[UUID, destinations.Blocker | None] = {}
+    tasks = []
+    for row in rows:
+        task = Task(**row, actions=_actions(row))
+        if "retry" in task.actions:
+            instance = task.workflow_instance_id
+            if instance not in blockers:
+                blockers[instance] = destinations.blocker(conn, instance)
+            task.destination_blocker = blockers[instance]
+            if task.destination_blocker:
+                task.actions.remove("retry")
+        tasks.append(task)
+    return tasks
 
 
 def _one_task(conn: Connection, task_id: UUID, owner: str) -> Task:
@@ -518,7 +534,7 @@ def _one_task(conn: Connection, task_id: UUID, owner: str) -> Task:
     )
     if not rows:
         raise NotFoundError("Task not found", code="task.not_found")
-    return _task(rows[0])
+    return _tasks(conn, rows)[0]
 
 
 def _one_instance(conn: Connection, instance_id: UUID, owner: str) -> dict[str, Any]:
@@ -659,10 +675,11 @@ def get_instance(request: Request, instance_id: UUID, who: CurrentOwner) -> Inst
             limit=MAX_WORKERS,
         )
         now = _now(conn)
+        visible = _tasks(conn, tasks)
     return InstanceDetail(
         instance=InstanceSummary(**row),
         version_number=row["version_number"],
-        tasks=[_task(t) for t in tasks],
+        tasks=visible,
         can_cancel=row["state"] in ("PENDING", "RUNNING", "BLOCKED"),
         server_time=now,
     )
@@ -694,8 +711,8 @@ def list_tasks(
             limit=limit + 1,
         )
         now = _now(conn)
-    items, following = _page(rows, limit)
-    return TaskPage(items=[_task(r) for r in items], next=following, server_time=now)
+        items, following = _page(rows, limit)
+        return TaskPage(items=_tasks(conn, items), next=following, server_time=now)
 
 
 @router.get("/tasks/{task_id}")
@@ -1054,6 +1071,13 @@ def retry_task(
 ) -> TaskStateReply:
     with request.app.state.engine.begin() as conn:
         task = _one_task(conn, task_id, who.subject)
+        if blocker := task.destination_blocker:
+            log.warning("Task %s retry refused: %s", task_id, blocker.code)
+            raise ConflictError(
+                "Correct the publishing destination or submit a corrected package revision",
+                code=blocker.code,
+                details=blocker.detail,
+            )
         retry = (
             control.restart_cancelled_task
             if task.state == State.CANCELLED

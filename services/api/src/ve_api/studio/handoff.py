@@ -18,7 +18,7 @@ from sqlalchemy import Engine, text
 from ve_api import intake
 from ve_api.studio import inventory, production, workflow
 from ve_artifacts import ArtifactStore
-from ve_orchestrator import app_settings, notifications
+from ve_orchestrator import app_settings, destinations, notifications
 from ve_orchestrator.execution.transitions import utcnow
 from ve_persistence import audit
 
@@ -190,6 +190,23 @@ def send(
         return str(standing)
     if credential is None:
         return _hold(engine, plan, revision_number, "studio.credential_missing", {})
+    parsed = intake.parse(body) if plan.package.get("target_platforms") else None
+    if isinstance(parsed, tuple):
+        # A previously accepted revision must still reach intake for replay after a crash.
+        with engine.connect() as conn:
+            accepted = conn.scalar(
+                text("SELECT 1 FROM intake_record WHERE package_id = :v AND package_revision = :r"),
+                {"v": plan.video_id, "r": revision},
+            )
+            blocked = (
+                None
+                if accepted
+                else destinations.package_blocker(conn, parsed[0].package.model_dump())
+            )
+        if blocked:
+            detail = blocked.detail
+            errors = [f"platform={detail.get('platform')}, brand={detail.get('brand_id')}"]
+            return _hold(engine, plan, revision_number, blocked.code, {**detail, "errors": errors})
     # The owner's voice profile (managed settings studio.tts.*) as a copy of the render workflow.
     base_key = render_key or workflow_key
     with engine.connect() as conn:

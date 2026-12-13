@@ -1976,6 +1976,15 @@ export interface components {
             /** Next */
             next: number | null;
         };
+        /** Blocker */
+        Blocker: {
+            /** Code */
+            code: string;
+            /** Detail */
+            detail: {
+                [key: string]: unknown;
+            };
+        };
         /** Capability */
         Capability: {
             /** Capability */
@@ -3476,6 +3485,7 @@ export interface components {
             actions: ("retry" | "cancel")[];
             /** Depends On */
             depends_on: string[];
+            destination_blocker?: components["schemas"]["Blocker"] | null;
             /**
              * Id
              * Format: uuid

@@ -584,8 +584,16 @@ def _ready_production(engine: Engine, package: dict[str, Any] | None) -> Any:
     return instance
 
 
-def test_a_package_with_a_missing_destination_is_held_before_any_work(engine: Engine) -> None:
-    instance = _ready_production(engine, {"brand_id": "science", "target_platforms": ["youtube"]})
+@pytest.mark.parametrize("cancel", [False, True])
+def test_a_package_with_a_missing_destination_is_held_before_any_work(
+    engine: Engine, client: TestClient, cancel: bool
+) -> None:
+    platforms = ["youtube", "instagram", "tiktok"]
+    instance = _ready_production(engine, {"brand_id": "science", "target_platforms": platforms})
+    add(engine, "youtube-science")
+    with engine.begin() as conn:
+        destinations.change(conn, "youtube-science", actor=OWNER, enabled=True)
+        credentials.store(conn, Vault(KEY), "destination:youtube-science", SECRET, actor=OWNER)
     assert _dispatch(engine) == 0
     first = _first_task(engine, instance)
     with engine.connect() as conn:
@@ -594,6 +602,30 @@ def test_a_package_with_a_missing_destination_is_held_before_any_work(engine: En
         ).one()
         assert (row.state, row.state_reason_code) == ("HOLD", "destination.unresolved")
         assert conn.execute(text("SELECT count(*) FROM notification")).scalar_one() == 1
+
+    path = f"/v1/owner/tasks/{first}"
+    if cancel:
+        assert client.post(f"{path}/cancel", headers=WRITE, json={}).status_code == 200
+    for platform in platforms[1:]:
+        task = client.get(f"/v1/owner/instances/{instance}").json()["tasks"][0]
+        assert "retry" not in task["actions"]
+        assert task["destination_blocker"]["detail"] == {
+            "platform": platform,
+            "brand_id": "science",
+        }
+        denied = client.post(f"{path}/retry", headers=WRITE, json={"reason": "try again"})
+        assert (
+            denied.status_code == 409 and denied.json()["error"]["code"] == "destination.unresolved"
+        )
+        assert client.get(path).json()["task"]["state"] == ("CANCELLED" if cancel else "HOLD")
+        add(engine, platform, platform)
+        with engine.begin() as conn:
+            destinations.change(conn, platform, actor=OWNER, enabled=True)
+            credentials.store(conn, Vault(KEY), f"destination:{platform}", SECRET, actor=OWNER)
+    assert "retry" in client.get(path).json()["task"]["actions"]
+    assert client.post(f"{path}/retry", headers=WRITE, json={"reason": "fixed"}).status_code == 200
+    assert _dispatch(engine) == 1
+    assert len(client.get(path).json()["attempts"]) == 1
 
 
 def test_fixing_the_destination_and_retrying_lets_the_production_run(engine: Engine) -> None:

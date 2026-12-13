@@ -1,13 +1,23 @@
 import { api, unwrap, type Schemas } from "../api/client";
-import { nodeLabel } from "./labels";
+import { nodeLabel, reasonLabel } from "./labels";
 import { ReasonAction } from "./parts";
 
 /** Only the actions the API offers for this task; the state rules stay on the server. */
 export function TaskActions({ task, done }: { task: Schemas["Task"]; done: () => void }) {
+  const blocker = task.destination_blocker;
   const path = { task_id: task.id };
   const subject = `task ${nodeLabel(task.node_id)}`;
   return (
     <div className="actions">
+      {blocker && (
+        <p>
+          {blocker.code !== task.state_reason_code && `${reasonLabel(blocker.code)}. `}
+          {typeof blocker.detail.platform === "string" && `Platform ${blocker.detail.platform}. `}
+          {typeof blocker.detail.brand_id === "string" && `Brand ${blocker.detail.brand_id}. `}
+          Minta administrator menyiapkan semua tujuan publikasi, lalu muat ulang halaman.
+          Jika target keliru, kirim revisi paket dengan tujuan yang benar.
+        </p>
+      )}
       {task.actions.includes("retry") && (
         <ReasonAction
           label="Ulangi"

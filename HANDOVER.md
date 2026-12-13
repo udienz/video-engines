@@ -2,6 +2,10 @@
 
 Update this file after every finished task. A new session should be able to continue from here alone.
 
+## Destination readiness ([#341](https://github.com/udienz/video-engines/issues/341), 2026-12-13)
+
+Read-only production queries found six Instagram holds on revision 1.1 of `paradoks-olbers_id_short_std` and three on 1.2. Both packages requested YouTube, Instagram and TikTok for science. Only YouTube was configured. Neither narration task reached a worker. Confirm the intended targets before following the [recovery steps](docs/runbooks/studio-production.md#recover-a-studio-video). No production changes or retries.
+
 ## Studio recovery ([#339](https://github.com/udienz/video-engines/issues/339), follow-up to #338, 2026-12-13)
 
 - Git drafts had no next action and the abandon endpoint accepted Git edits. The dashboard links to the source and adoption request form. Owner writes now lock and check ownership. Operators still import the latest checkout and update the registry through the [existing procedure](docs/runbooks/studio-production.md#2-presets-legacy-import-adoption).

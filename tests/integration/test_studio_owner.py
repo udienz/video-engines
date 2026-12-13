@@ -12,6 +12,7 @@ from typing import Any
 
 import httpx
 import pytest
+from execsupport import ready_destination
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
 from sqlalchemy import Engine, text
@@ -140,7 +141,13 @@ def test_assisted_review_asks_for_changes_then_approves(flow: Flow, terminal: st
     assert flow.one("SELECT count(*) FROM workflow_instance") == 1
 
 
-def send_package(flow: Flow, narration: str = NARRATION, *, brand: str | None = None) -> Any:
+def send_package(
+    flow: Flow,
+    narration: str = NARRATION,
+    *,
+    brand: str | None = None,
+    platforms: list[str] | None = None,
+) -> Any:
     claim = flow.claim("package")
     bundle = b"zip-bytes"
     script = json.dumps({"scenes": [{"id": "S1", "narration": narration}]}).encode()
@@ -159,6 +166,8 @@ def send_package(flow: Flow, narration: str = NARRATION, *, brand: str | None = 
         },
     ]
     reports = package_reports()
+    if platforms:
+        reports["package"]["target_platforms"] = platforms
     if brand:
         reports["package"]["brand_id"] = brand
     return flow.complete(claim, files, reports=reports)
@@ -360,6 +369,29 @@ def test_repackage_keeps_the_failed_gate_in_audit(flow: Flow) -> None:
     assert previous["report"]["server"]["problems"] == gate["problems"]
     assert flow.one("SELECT count(*) FROM intake_record") == 0
     assert send_package(flow).json()["video_status"] == "approved_for_handoff"
+
+
+def test_wrong_targets_stop_before_intake_until_the_package_is_corrected(flow: Flow) -> None:
+    create(flow, "automatic")
+    ready_destination(flow.engine, "youtube", brand=PRESET["brand_id"])
+    held = send_package(flow, platforms=["youtube", "instagram", "tiktok"])
+    assert held.json()["video_status"] == "on_hold", held.text
+    assert flow.one("SELECT count(*) FROM intake_record") == 0
+    assert flow.one("SELECT count(*) FROM workflow_instance") == 0
+    shown = flow.api.get(f"{PREFIX}/videos/{VIDEO}").json()
+    gate = next(g for g in shown["gates"] if g["gate"] == "pre_handoff")
+    assert gate["reason"] == "destination.unresolved"
+    assert "instagram" in gate["problems"][0]
+    assets = "SELECT array_agg(artifact_id ORDER BY path) FROM studio_asset"
+    before = flow.one(assets)
+    assert owner_post(flow, f"/videos/{VIDEO}/tasks", {"kind": "package"}).status_code == 200
+    reports = package_reports()
+    reports["package"]["target_platforms"] = ["youtube"]
+    done = flow.complete(flow.claim("package"), [], reports=reports)
+    assert done.json()["video_status"] == "approved_for_handoff", done.text
+    assert flow.one(assets) == before
+    assert flow.one("SELECT package->'target_platforms' FROM intake_record") == ["youtube"]
+    assert flow.one("SELECT count(*) FROM workflow_instance") == 1
 
 
 def test_correcting_the_preset_reuses_the_held_package(flow: Flow, tmp_path: Path) -> None:
