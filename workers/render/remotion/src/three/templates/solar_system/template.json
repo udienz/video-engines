@@ -3,7 +3,7 @@
   "title": "A schematic Sun–Earth orbit, delayed signal, and tangent path",
   "keywords": ["matahari", "bumi", "orbit", "cahaya", "gravitasi", "sun", "earth", "orbit", "light", "gravity"],
   "kinds": ["animation_scientific", "animation_explanatory"],
-  "min_ms": 4000, "max_ms": 20000,
+  "min_ms": 3000, "max_ms": 20000,
   "cost_class": "low", "concurrency": 2, "deterministic": true,
   "params": {
     "phase": { "type": "string", "enum": ["orbit", "signal", "tangent"], "default": "orbit" },
