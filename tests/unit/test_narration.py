@@ -16,7 +16,7 @@ import pytest
 from ve_artifacts import Measured
 from ve_contracts import narration as contract
 from ve_worker import TaskContext, TaskFailureError, WorkerSettings
-from ve_worker_render import audio_archive, f5_voice, piper_voice
+from ve_worker_render import audio_archive, f5_voice, libra_voice
 from ve_worker_render.narration import TtsAdapter, TtsSettings
 
 BASE: dict[str, Any] = {
@@ -25,7 +25,7 @@ BASE: dict[str, Any] = {
     "worker_token": "x",
     "node_token": "x",
 }
-PARAMS = {"engine": "f5", "model": f5_voice.VOICE, "nfe": 32}
+PARAMS = {"engine": "libra", "model": libra_voice.VOICE, "voice": "nina"}
 SCRIPT = {
     "schema_version": 1,
     "language": "id",
@@ -134,7 +134,8 @@ def test_the_same_script_gives_the_same_archive_bytes(tmp_path: Path) -> None:
         ({"engine": "f5", "model": f5_voice.VOICE}, "tts.invalid_parameters"),  # nfe is required
         ({**PARAMS, "engine": "espeak"}, "tts.invalid_parameters"),
         ({**PARAMS, "model": "another-model"}, "tts.model_mismatch"),
-        ({**PARAMS, "engine": "piper"}, "tts.engine_unavailable"),  # this worker speaks F5 only
+        ({"engine": "piper", "model": "legacy", "nfe": 8}, "tts.engine_unavailable"),
+        ({"engine": "f5", "model": f5_voice.VOICE, "nfe": 32}, "tts.engine_unavailable"),
     ],
 )
 def test_parameters_that_do_not_fit_this_worker_fail_for_good(
@@ -147,29 +148,13 @@ def test_parameters_that_do_not_fit_this_worker_fail_for_good(
     assert voice.texts == []  # nothing was spoken, and no other voice stepped in
 
 
-def test_a_worker_without_f5_never_falls_back_to_piper(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    def forbidden(_: Path) -> None:
-        raise AssertionError("Piper must be named by the workflow, never chosen by the worker")
-
-    monkeypatch.setattr(piper_voice, "piper", forbidden)
-    tts = adapter(tmp_path, f5_dir=tmp_path / "none", f5_vocoder_dir=tmp_path / "none")
+def test_a_worker_without_libra_fails_before_synthesis(tmp_path: Path) -> None:
+    tts = adapter(tmp_path, libra_dir=tmp_path / "none")
     (report,) = tts.capabilities()
-    assert report["status"] == "failed" and report["details"]["engine"] == "f5"
+    assert report["status"] == "failed" and report["details"]["engine"] == "libra"
     with pytest.raises(TaskFailureError) as failure:
         tts.execute(context(tmp_path, script_file(tmp_path), PARAMS))
     assert failure.value.reason_code == "tts.engine_unavailable"
-
-
-def test_piper_is_spoken_only_when_the_worker_and_the_workflow_both_name_it(
-    tmp_path: Path,
-) -> None:
-    voice = Voice()
-    piper_params = {"engine": "piper", "model": "id_ID-news_tts-medium", "nfe": 8}
-    tts = adapter(tmp_path, voice, voice_engine="piper")
-    output = tts.execute(context(tmp_path, script_file(tmp_path), piper_params))["narration"]
-    assert output.provenance["engine"] == "piper" and len(voice.texts) == 2
 
 
 @pytest.mark.parametrize(
@@ -219,7 +204,7 @@ def test_libra_is_spoken_when_named_with_its_voice_and_the_result_carries_no_nfe
 
 # --- the spoken-scene cache (ST4) --------------------------------------------------------------
 
-LIBRA = {"engine": "libra", "model": "Libra-TTS", "voice": "nina"}
+LIBRA = PARAMS
 
 
 def _spoken(tmp_path: Path, document: dict[str, Any], voice: Voice, params=LIBRA, **settings: Any):
@@ -269,13 +254,15 @@ def test_another_voice_language_or_text_is_a_miss(tmp_path: Path) -> None:
     assert other_pronunciation.texts == ["Tentang rim."]  # scene 1 is unchanged, scene 2 is not
 
 
-def test_only_a_measured_engine_uses_the_cache(tmp_path: Path) -> None:
+def test_a_refused_engine_cannot_populate_the_cache(tmp_path: Path) -> None:
     cache = tmp_path / "cache"
-    for _ in range(2):
-        voice = Voice()
-        _spoken(tmp_path, SCRIPT, voice, params=PARAMS, scene_cache_dir=cache)
-        assert len(voice.texts) == 2  # F5 speaks every time: its repeatability was not measured
-    assert not cache.exists()
+    voice = Voice()
+    params = {"engine": "f5", "model": f5_voice.VOICE, "nfe": 32}
+    with pytest.raises(TaskFailureError):
+        adapter(tmp_path, voice, scene_cache_dir=cache).execute(
+            context(tmp_path, script_file(tmp_path), params)
+        )
+    assert not voice.texts and not cache.exists()
 
 
 def test_a_damaged_cache_entry_is_spoken_again_and_never_fails_the_task(tmp_path: Path) -> None:

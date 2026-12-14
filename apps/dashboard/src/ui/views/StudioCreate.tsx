@@ -250,12 +250,12 @@ function ChasePreview() {
   }
 
   return (
-    <section className="panel" aria-label="Uji animasi Timun Mas">
-      <h2>Timun Mas dan Buto Ijo · Uji animasi</h2>
-      <p>Uji pengembangan ini memakai adegan pengejaran sekitar 10 detik dengan naskah tetap.</p>
+    <section className="panel" aria-label="Uji animasi Danau Toba">
+      <h2>Legenda Danau Toba</h2>
+      <p>Legenda Indonesia · Pratinjau pengembangan sekitar satu menit.</p>
       {preview.artifact_id && (
         <video controls playsInline width="270" className="max-w-full"
-          aria-label="Timun Mas berlari dikejar Buto Ijo" src={contentUrl(preview.artifact_id)} />
+          aria-label="Pratinjau Legenda Danau Toba" src={contentUrl(preview.artifact_id)} />
       )}
       <p role="status">{poll ? "Menyiapkan suara dan merender animasi…" :
         preview.reason ? `Proses berhenti (${preview.reason}).` :
@@ -263,7 +263,7 @@ function ChasePreview() {
       {error && <Failure error={error} />}
       {status.error && <Failure error={status.error} />}
       <div className="actions">
-        <Button disabled={sending || poll || !preview.available} onClick={start}>Buat cuplikan Timun Mas</Button>
+        <Button disabled={sending || poll || !preview.available} onClick={start}>Buat Video</Button>
         {!poll && !preview.available && <Button onClick={status.reload}>Periksa lagi</Button>}
       </div>
     </section>

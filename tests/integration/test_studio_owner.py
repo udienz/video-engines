@@ -869,7 +869,7 @@ def test_git_draft_rejects_studio_writes_until_adoption(flow: Flow, tmp_path: Pa
     assert flow.one("SELECT count(*) FROM studio_task_attempt WHERE outcome='failed'") == 1
 
 
-def test_chase_preview_needs_dev_piper_and_dedicated_worker(flow: Flow, tmp_path: Path) -> None:
+def test_chase_preview_needs_dev_libra_and_dedicated_worker(flow: Flow, tmp_path: Path) -> None:
     from execsupport import FakeWorker
 
     from ve_api import workflows
@@ -897,7 +897,7 @@ def test_chase_preview_needs_dev_piper_and_dedicated_worker(flow: Flow, tmp_path
     assert owner_post(flow, path).status_code == 409
     with flow.engine.begin() as conn:
         conn.execute(
-            text("""UPDATE worker_capability SET details='{"engine":"piper"}'
+            text("""UPDATE worker_capability SET details='{"engine":"libra"}'
             WHERE capability='media.tts'""")
         )
     assert flow.api.get(PREFIX + path).json()["available"]

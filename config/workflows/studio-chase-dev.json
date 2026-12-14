@@ -30,9 +30,9 @@
         ]
       },
       "parameters": {
-        "engine": "piper",
-        "model": "id_ID-news_tts-medium",
-        "nfe": 32
+        "engine": "libra",
+        "model": "Libra-TTS",
+        "voice": "nina"
       },
       "inputs": [
         {
@@ -80,7 +80,7 @@
         }
       ],
       "parameters": {
-        "scale": 0.6666666666666666
+        "scale": 1
       }
     }
   ],

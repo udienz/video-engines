@@ -11,9 +11,8 @@ from typing import Any
 
 import pytest
 
-from ve_worker import WorkerSettings
 from ve_worker_render import f5_voice
-from ve_worker_render.narration import TtsAdapter, TtsSettings
+from ve_worker_render.narration import TtsSettings
 
 RATE = 24000
 
@@ -83,20 +82,6 @@ def test_each_sentence_is_spoken_and_timed_into_one_wav(
         assert clip.getnframes() == RATE * 6
 
 
-def test_a_worker_without_the_f5_files_reports_what_is_missing(tmp_path: Path) -> None:
-    settings = WorkerSettings(
-        storage_dir=tmp_path,
-        gateway_url="http://gateway",
-        agent_url="http://agent",
-        worker_token="x",
-        node_token="x",
-    )
-    tts = TtsAdapter(
-        settings,
-        TtsSettings(f5_dir=tmp_path / "tts", f5_vocoder_dir=tmp_path / "vocos"),
-    )
-    (report,) = tts.capabilities()
-    assert report["status"] == "failed" and report["reason_code"] == "tts.engine_unavailable"
-    assert "voice" in report["details"]["missing"]
-    assert report["details"]["engine"] == "f5"  # the default voice; Piper is never the fallback
-    assert tts.runtime()["voice"] == f5_voice.VOICE
+def test_worker_refuses_f5_even_with_model_files() -> None:
+    with pytest.raises(ValueError, match="voice_engine"):
+        TtsSettings.model_validate({"voice_engine": "f5"})

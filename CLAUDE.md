@@ -6,6 +6,10 @@ These instructions apply to Claude Code, ChatGPT, and other AI coding agents wor
 
 Use Libra TTS exclusively for all speech synthesis. Never use Piper for any purpose, including tests, previews, benchmarks or fallback. If Libra is unavailable, stop synthesis and report the error. This supersedes earlier examples and instructions.
 
+## Development animation previews
+
+The first Danau Toba render failed at frame zero because the legacy four-cue interpolation ran on a two-sentence shot. Keep that interpolation exclusive to the legacy chase template. For story shots, drive captions and actions with their own sentence timings.
+
 ## Git rules for All agents
 For all agents:
 

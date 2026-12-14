@@ -2,9 +2,17 @@
 
 Update this file after every finished task. A new session should be able to continue from here alone.
 
-## Phase 4 paused (2026-12-14)
+## Phase 4 development validated (2026-12-14)
 
-Use only Libra TTS. Never use Piper for any purpose. The development preview below predates this rule. Do not run it until the workflow, capability query, compose settings and worker enforce Libra. The ten-scene draft lives in the workspace under `project/video-studio/timun-mas-episode.draft.json`. Timing and rendering remain pending.
+[Danau Toba](docs/architecture/studio.md#danau-toba-development-preview) ran in the isolated
+`ve-chase352` project. Workflow `8d24f9b1-bfec-4838-aac1-4e2fc06a2feb` promoted
+`4acc112e-d063-4859-bdd6-f3fce90d9e9d`. Libra Nina spoke 49.36 seconds in ten scenes.
+After fixing frame-zero interpolation we retried only the render through the owner API.
+Keep the API and orchestrator on matching revisions for task retries.
+FFprobe measured 1,800 frames at 30 fps, 1080 × 1920, H.264/AAC.
+Headless Chromium played past the first seven seconds and reached the end after a seek.
+All 18 captions and action maps matched the plan. The development fixture uses
+layered SVG in Remotion. Production remains unchanged.
 
 ## Two-scene development preview (2026-12-14)
 
@@ -21,7 +29,7 @@ episode and production selection remain outside this preview.
 
 ## Studio development chase (2026-12-14)
 
-[Setup and scope](docs/architecture/studio.md#timun-mas-development-preview).
+[Setup and scope](docs/architecture/studio.md#danau-toba-development-preview).
 On Dell, a browser with a test owner session started workflow
 `6773120f-cdaf-4f8a-95a8-b202d542075a` on an isolated Compose project.
 Piper and the dedicated render worker completed through the gateway in 168 seconds.

@@ -103,10 +103,10 @@ describe("Buat Video", () => {
     replies[`POST ${path}`] = { enabled: true, state: "PENDING" };
     window.location.hash = "#/studio/baru";
     render(<App />);
-    const button = await screen.findByText("Buat cuplikan Timun Mas");
+    const button = await screen.findByText("Buat Video");
     replies[`GET ${path}`] = { enabled: true, state: "SUCCEEDED", artifact_id: "clip" };
     fireEvent.click(button);
-    const video = await screen.findByLabelText("Timun Mas berlari dikejar Buto Ijo");
+    const video = await screen.findByLabelText("Pratinjau Legenda Danau Toba");
     expect(video.getAttribute("src")).toBe("/api/v1/owner/artifacts/clip/content");
     expect(posts.map((post) => post.path)).toEqual([path]);
   });
@@ -116,7 +116,7 @@ describe("Buat Video", () => {
     window.location.hash = "#/studio/baru";
     render(<App />);
     expect(await screen.findByLabelText("Brief video")).toBeTruthy();
-    expect(screen.queryByText("Buat cuplikan Timun Mas")).toBeNull();
+    expect(screen.queryByText("Buat Video")).toBeNull();
     fireEvent.change(screen.getByLabelText("Jenis masukan"), { target: { value: "raw_script" } });
     expect(screen.getByLabelText("Naskah mentah")).toBeTruthy();
     expect(screen.getByText(/Tempel naskah yang sudah ada/)).toBeTruthy();

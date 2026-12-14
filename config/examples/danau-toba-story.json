@@ -1,0 +1,12 @@
+[
+{"environment":"river","narration":"Pagi itu, Toba memancing di sungai. Seekor ikan emas melompat!","actors":{"toba":["fish","watch"],"ikan-emas":["swim","jump"]}},
+{"environment":"riverbank","narration":"Di tepi sungai, ikan itu berubah menjadi seorang perempuan.","actors":{"toba":["watch"],"putri":["transform"]}},
+{"environment":"village","narration":"Aku mau menikah denganmu. Tapi rahasiakan asal usulku.","actors":{"toba":["listen","nod"],"putri":["speak","speak"]}},
+{"environment":"yard","narration":"Toba berjanji. Mereka punya anak bernama Samosir.","actors":{"toba":["nod","smile"],"putri":["smile","watch"],"samosir":["watch","smile"]}},
+{"environment":"kitchen","narration":"Suatu siang, Ibu menitipkan bekal untuk Ayah kepada Samosir.","actors":{"putri":["give"],"samosir":["receive"]}},
+{"environment":"trail","narration":"Samosir lapar. Bekal Ayah ia makan sampai hampir habis.","actors":{"samosir":["walk","eat"]}},
+{"environment":"field","narration":"Toba marah. Dasar anak ikan!","actors":{"toba":["look","shout"],"samosir":["give","startle"]}},
+{"environment":"yard","narration":"Samosir berlari pulang sambil menangis. Ibu tahu Toba melanggar janji.","actors":{"samosir":["run","speak"],"putri":["watch","listen"]}},
+{"environment":"hill","narration":"Cepat naik ke bukit, Nak! Hujan deras mengguyur lembah.","actors":{"putri":["point","watch"],"samosir":["look","climb"]}},
+{"environment":"lake","narration":"Air memenuhi lembah, membentuk Danau Toba. Bukit itu menjadi Pulau Samosir.","actors":{"samosir":["watch","watch"]}}
+]

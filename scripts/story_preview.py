@@ -1,4 +1,4 @@
-"""Package a local development story and its matching Piper script. No intake or rendering."""
+"""Package a local development story and its matching Libra script. No intake or rendering."""
 
 import argparse
 import json
@@ -29,7 +29,9 @@ def build(plan: Path, directory: Path, score: Path) -> None:
     document = {
         "schema_version": 5,
         "renderer": "remotion",
-        "title": "Timun Mas dan Buto Ijo",
+        "title": "Legenda Danau Toba"
+        if scenes[0]["shots"][0]["environment"] in bundle.TOBA_ENVIRONMENTS
+        else "Timun Mas dan Buto Ijo",
         "width": 1080,
         "height": 1920,
         "fps": 30,
