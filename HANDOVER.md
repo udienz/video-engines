@@ -12,6 +12,20 @@ workers and both active definitions still needs production validation. Follow th
 [rollout order](docs/runbooks/production-intake.md) after deployment approval.
 Keep render-only tests isolated from automatic private uploads.
 
+## Phase 5 development validated (2026-12-14)
+
+The [Studio style cards](docs/architecture/studio.md) use the preset's style labels.
+The two silent samples come from the Danau Toba and Timun Mas development renders.
+Chromium checked both clips, keyboard selection, focus return, reduced motion,
+the production blocker and automatic preflight. All 30 Studio tests passed.
+Only automatic selection can pass production preflight today.
+
+Workflow `33ae6cc8-1188-48ba-89d1-c02769d11618` promoted Danau Toba revision
+`a9978d6e-35f5-4b50-bfb2-66e6bde6d1b6` in 210.39 seconds. The father frowns
+before shouting. Mother and child look worried during the storm. The 1,800-frame
+render preserves the previous AAC stream and all 18 subtitle cues. The player
+reached the end after seeking. Human review and production acceptance remain open.
+
 ## Phase 4 development validated (2026-12-14)
 
 [Danau Toba](docs/architecture/studio.md#danau-toba-development-preview) ran in the isolated

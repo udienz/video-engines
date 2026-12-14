@@ -132,6 +132,14 @@ describe("Buat Video", () => {
     const path = "POST /api/v1/owner/studio/preflight";
     const ok = replies[path];
     replies[path] = { style: "cartoon-2.5d", blockers: ["Worker belum tersedia"] };
+    const preview = screen.getByRole("button", { name: "Putar cuplikan Timun Mas" });
+    expect(document.querySelector(".style-sample")).toBeNull();
+    fireEvent.click(preview);
+    expect(await screen.findByRole("dialog")).toBeTruthy();
+    expect(document.querySelector(".style-sample")?.getAttribute("src")).toBe("/styles/sawah.mp4");
+    expect(posts).toHaveLength(0);
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     fireEvent.click(screen.getByLabelText(/Kartun 2.5D/));
     fireEvent.submit(form);
     expect(await screen.findByText("Worker belum tersedia")).toBeTruthy();
