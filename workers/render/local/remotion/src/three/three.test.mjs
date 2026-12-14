@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import { resolveParams } from "./common/params.ts";
 import { poseAt } from "./common/camera.ts";
 import { itemAt, MAX_RADIUS } from "./templates/phyllotaxis/layout.ts";
+import { earthPosition, ORBIT_RADIUS, SIGNAL_ARRIVAL, signalRadius } from "./templates/solar_system/state.ts";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const templatesDir = path.join(here, "templates");
@@ -120,4 +121,27 @@ test("phyllotaxis: 137.5 degrees and 90 degrees lay the items out differently", 
     return best;
   };
   assert.ok(gap(137.5) > gap(90) * 1.2, `${gap(137.5)} vs ${gap(90)}`);
+});
+
+test("solar system: schema bounds phases and orbit turns", () => {
+  const solar = manifests.find((m) => m.dir === "solar_system").manifest;
+  assert.deepEqual(resolveParams(solar, { phase: "signal", turns: 1 }), { phase: "signal", turns: 1, background: "night" });
+  assert.throws(() => resolveParams(solar, { phase: "teleport" }), /must be one of/);
+  assert.throws(() => resolveParams(solar, { turns: 3 }), /from 0.25 to 2/);
+});
+
+test("solar system: the signal travels outward while Earth orbits, then Earth follows a tangent", () => {
+  const before = earthPosition("signal", SIGNAL_ARRIVAL * 0.8, 0.75);
+  const expected = earthPosition("orbit", SIGNAL_ARRIVAL * 0.8, 0.75);
+  assert.deepEqual(before, expected);
+  assert.equal(signalRadius(0), 0);
+  assert.equal(signalRadius(SIGNAL_ARRIVAL), ORBIT_RADIUS);
+
+  const a = earthPosition("signal", SIGNAL_ARRIVAL + 0.04, 0.75);
+  const b = earthPosition("signal", SIGNAL_ARRIVAL + 0.08, 0.75);
+  const c = earthPosition("signal", SIGNAL_ARRIVAL + 0.12, 0.75);
+  const ab = [b[0] - a[0], b[2] - a[2]];
+  const bc = [c[0] - b[0], c[2] - b[2]];
+  assert.ok(Math.abs(ab[0] * bc[1] - ab[1] * bc[0]) < 1e-10, "post-arrival path is straight");
+  assert.deepEqual(a, earthPosition("signal", SIGNAL_ARRIVAL + 0.04, 0.75));
 });
