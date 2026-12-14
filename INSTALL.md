@@ -2,7 +2,7 @@
 
 This guide takes you from a fresh Linux machine to Video Engines running in production, ending with the MVP acceptance checklist. Every command here exists in this repository.
 
-**Status (2026-12-14): this guide is written from the design, CI, and tests on the temporary VPS. No step has been run on the target production host (the owner's Dell 5070).** Steps that have not been run on the target host say so. Do not record the MVP or production readiness as reached until the [acceptance checklist](#mvp-acceptance-checklist) is filled in with evidence from the real host.
+**Status (2026-12-14):** The production control plane and workers have been brought up on the Dell 5070. The landscape render path was validated there at 1920×1080 and 2560×1440. This guide has not been followed end to end on a fresh host. Keep the MVP acceptance checklist open until each item has evidence from the target host.
 
 To run on a development machine (local, no dedicated disk), use the plain `make up` flow described in the [Developer Environment](docs/development.md).
 
@@ -64,7 +64,7 @@ Edit `.env`:
 | `VE_RENDER_MEMORY_LIMIT`, `VE_RENDER_CONCURRENCY` | Values measured on the host | Compose defaults are 1500m and 1 |
 | `VE_RENDER_WITH_HYPERFRAMES`, `VE_RENDER_RENDERERS` | `0` / `remotion` unless the owner chooses HyperFrames | The second renderer is opt-in |
 | `VE_HOST_ARTIFACTS_DIR` | An absolute path on the dedicated disk, e.g. `/srv/video-engines/artifacts` | Production Compose bind-mounts `staging/` and `objects/` here |
-| `VE_PRODUCTION_NODE_NAME` | `video-engine-primary` | Production worker/dispatch identity |
+| `VE_PRODUCTION_NODE_NAME` | Choose a stable node name, such as `dell-node` | Production worker/dispatch identity. Use the same value when generating node secrets. |
 | `VE_IMAGE_TAG` | The 12-character SHA of the checked-out commit | A reproducible image tag |
 
 ---
@@ -148,20 +148,20 @@ Services and ports checked:
 | dispatch-agent | 8300 | `/healthz` |
 | ingress | 443 | Uses the internal certificate; `/metrics` is always refused |
 
-> **Not yet run on the target host.** Compose runs in CI and on the temporary VPS, not on the target Dell 5070. See [MVP Host Bring-up](docs/runbooks/mvp-host-bringup.md) for the status of each step.
+> The commands above describe a fresh-host installation. Existing production deployments may use a different topology. See [MVP Host Bring-up](docs/runbooks/mvp-host-bringup.md) for host-specific validation status.
 
 ---
 
 ## 5. Sign in and enter credentials
 
-Credentials live in the database, are entered once in the dashboard (**Pengaturan** / Settings), are write-only, and are encrypted with `ve_credential_key`.
+Credentials live in the database, are entered once in the dashboard (**Settings**), are write-only, and are encrypted with `ve_credential_key`.
 
 | Credential | Where | What you need | Status |
 |---|---|---|---|
 | Owner sign-in | authentik client per [Owner Access](docs/runbooks/owner-access.md) | OIDC client and the owner's `sub` | Worked on the temporary VPS; the LAN path and Cloudflare Access are untested |
 | Pexels key `footage.pexels_api_key` | Settings | Pexels API key | Never run against Pexels |
 | Pixabay key `footage.pixabay_api_key` | Settings | Pixabay API key | Never run against Pixabay |
-| Google OAuth, then **Sambungkan** (Connect) per YouTube destination | Settings, Publishing tab | Google Cloud project, redirect `<public origin>/api/v1/owner/oauth/callback` | Never run against YouTube |
+| Google OAuth, then connect each YouTube destination | Settings, Publishing tab | Google Cloud project, redirect `<public origin>/api/v1/owner/oauth/callback` | Never run against YouTube |
 | Telegram bot token and chat ID | Secret file + `VE_NOTIFY_TELEGRAM_CHAT_ID`, or the dashboard | A bot and a chat ID | No message sent from a real host yet |
 
 ---

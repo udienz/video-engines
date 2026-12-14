@@ -32,6 +32,8 @@ Before substantive work, read:
 6. Read `UI-DESIGN-RULES.md`
 7. For whatever reason never use piper TTS, use LIBRA TTS for anything.
 
+When resuming work in a worktree, verify its actual path with `git worktree list` and run commands from that path. If `rg` is unavailable, use `grep` or `find`; do not stop before trying an available tool.
+
 Do not scan the whole repository by default. Follow the domain map and inspect only relevant code.
 
 ## Navigation map
