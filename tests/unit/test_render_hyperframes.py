@@ -177,12 +177,24 @@ def test_the_capability_names_what_an_enabled_renderer_lacks(tmp_path: Path) -> 
         renderers="remotion,hyperframes",
         hyperframes_node_modules=tmp_path / "none",
     )
-    (report,) = RenderAdapter(settings, both).capabilities()
+    report = next(
+        item
+        for item in RenderAdapter(settings, both).capabilities()
+        if item["capability"] == "media.render"
+    )
     assert report["status"] == "failed" and "hyperframes" in report["details"]["missing"]
     assert report["details"]["renderers"] == ["remotion", "hyperframes"]
     only = RenderSettings(node_modules=tmp_path, renderers="hyperframes")
-    (report,) = RenderAdapter(settings, only).capabilities()
+    report = next(
+        item
+        for item in RenderAdapter(settings, only).capabilities()
+        if item["capability"] == "media.render"
+    )
     assert "remotion" not in report["details"]["missing"]
     typo = RenderSettings(node_modules=tmp_path, renderers="remotion,hyperframe")
-    (report,) = RenderAdapter(settings, typo).capabilities()
+    report = next(
+        item
+        for item in RenderAdapter(settings, typo).capabilities()
+        if item["capability"] == "media.render"
+    )
     assert "renderers" in report["details"]["missing"]

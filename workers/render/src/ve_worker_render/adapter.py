@@ -81,10 +81,12 @@ class RenderAdapter:
         render: RenderSettings | None = None,
         *,
         allow_chase_preview: bool = False,
+        three_d_only: bool = False,
         inspector: Callable[[Path, float, tuple[int, int]], Any] = output.inspect,
     ) -> None:
         # Opt in only from a dedicated development worker or local harness.
         self._allow_chase_preview = allow_chase_preview
+        self._three_d_only = three_d_only
         self._render = render or RenderSettings()
         self._inspect = inspector
         self._profiler = Profiler(
@@ -127,15 +129,35 @@ class RenderAdapter:
 
     def capabilities(self) -> list[dict[str, Any]]:
         missing = self._missing()
+        three_missing = self._three_d_missing()
         report: dict[str, Any] = {
-            "capability": "media.render.chase" if self._allow_chase_preview else CAPABILITY,
+            "capability": "media.render.chase"
+            if self._allow_chase_preview
+            else ("media.render.3d" if self._three_d_only else CAPABILITY),
             "version": ADAPTER_VERSION,
             "status": "failed" if missing else "validated",
             "details": {"path": "cpu", "missing": missing, "renderers": list(self._render.enabled)},
         }
         if missing:
             report["reason_code"] = "render.tool_missing"
+        if not self._three_d_only:
+            return [report]
+        report["status"] = "failed" if missing or three_missing else "validated"
+        report["details"]["templates"] = ["exploded_assembly@1", "orbit_object@1", "phyllotaxis@1"]
+        report["details"]["missing"] = [*missing, *three_missing]
+        if missing or three_missing:
+            report["reason_code"] = "render.three_d_unavailable"
         return [report]
+
+    def _three_d_missing(self) -> list[str]:
+        missing = []
+        for package in ("three", "@remotion/three", "@react-three/fiber"):
+            if not (self._render.node_modules / package / "package.json").is_file():
+                missing.append(package)
+        for template in ("exploded_assembly", "orbit_object", "phyllotaxis"):
+            if not (bundle.THREE_TEMPLATES_DIR / template / "template.json").is_file():
+                missing.append(template)
+        return missing
 
     def telemetry(self) -> dict[str, Any]:
         return self._profiler.telemetry()
@@ -166,7 +188,24 @@ class RenderAdapter:
             props = bundle.unpack(
                 source, public, check=ctx.check, chase_preview=self._allow_chase_preview
             )
-            chase_preview = any("template" in shot for shot in props["scenes"][0].get("shots", []))
+            templates = [
+                shot.get("template")
+                for scene in props["scenes"]
+                for shot in scene.get("shots", [])
+                if "template" in shot
+            ]
+            production_three = any(
+                template not in ("timun-mas-chase@1", "story-run@1") for template in templates
+            )
+            if self._three_d_only and not production_three:
+                raise TaskFailureError("render.three_d_required", failure_class="fatal")
+            if production_three and not self._three_d_only:
+                raise TaskFailureError("render.three_d_worker_required", failure_class="fatal")
+            chase_preview = any(
+                shot.get("template") in ("timun-mas-chase@1", "story-run@1")
+                for scene in props["scenes"]
+                for shot in scene.get("shots", [])
+            )
             renderer = props.pop("renderer")
             fallback = props.pop("renderer_reason")
             track = props.pop("music")

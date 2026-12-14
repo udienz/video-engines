@@ -624,6 +624,35 @@ def test_production_info_names_the_voice_and_renderer_before_and_after_the_send(
     assert flow.api.get(f"{PREFIX}/videos/nope_id_short_std/production-info").status_code == 404
 
 
+def test_full_3d_studio_video_uses_the_isolated_render_workflow(
+    flow: Flow, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("ve_api.studio.routes.three_d_worker_available", lambda *_: True)
+    made = owner_post(
+        flow,
+        "/requests",
+        {
+            **BODY,
+            "mode": "assisted",
+            "input_text": "Full 3D scene showing why the sky is blue.",
+        },
+        key="full-3d",
+    )
+    assert made.status_code == 201, made.text
+    assert flow.complete(flow.claim("develop"), develop_files()).status_code == 200
+    definition = json.loads(
+        (Path(__file__).parents[2] / "config/workflows/production-render-3d.json").read_text()
+    )
+    workflows.publish(flow.engine, "production-render-3d", definition, "owner-sub")
+    owner_post(flow, f"/videos/{VIDEO}/gates/script_review", {"decision": "approve"})
+    assert send_package(flow).json()["video_status"] == "approved_for_handoff"
+    selected = flow.one(
+        "SELECT d.key FROM intake_record r JOIN workflow_instance i "
+        "ON i.id = r.workflow_instance_id JOIN workflow_definition d ON d.id = i.workflow_id"
+    )
+    assert selected == "production-render-3d"
+
+
 # --- production settings: the image router key, the renderer, the voice -----------------------
 
 ROUTER_KEY = "sk-router-key-that-must-never-leak"

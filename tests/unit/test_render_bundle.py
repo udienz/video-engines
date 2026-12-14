@@ -87,6 +87,69 @@ def test_images_are_written_under_generated_names_only(tmp_path: Path) -> None:
     assert not (tmp_path / "a.svg").exists()
 
 
+def test_version_6_validates_and_places_a_production_3d_shot(tmp_path: Path) -> None:
+    source = bundle(
+        tmp_path,
+        schema_version=6,
+        renderer="remotion",
+        scenes=[
+            {
+                "narration": NARRATION,
+                "screen_text": "Fibonacci spiral",
+                "shots": [
+                    {
+                        "id": "phyllotaxis",
+                        "words": [0, 7],
+                        "transition_in": {"type": "cut", "duration_ms": 0},
+                        "template": "phyllotaxis@1",
+                        "params": {"count": 80, "angle_deg": 137.5},
+                    }
+                ],
+            }
+        ],
+    )
+    public = tmp_path / "public"
+    public.mkdir()
+    props = render.unpack(source, public)
+    assert props["scenes"][0]["shots"][0]["template"] == "phyllotaxis@1"
+    assert props["scenes"][0]["shots"][0]["params"] == {
+        "count": 80,
+        "angle_deg": 137.5,
+    }
+    apply(props, tmp_path, seconds=2.0, spoken=[1.0, 1.0])
+    assert props["scenes"][0]["shots"][0]["frames"] == 65
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"template": "unknown@1"},
+        {"template": "../orbit_object@1"},
+        {"template": "orbit_object@1", "params": {"turns": 5}},
+        {"template": "orbit_object@1", "params": {"shape": "unknown"}},
+        {"template": "orbit_object@1", "area": "window"},
+        {"template": "orbit_object@1", "camera": {"move": "orbit", "from": {"dist": float("inf")}}},
+        {"template": "orbit_object@1", "seed": True},
+    ],
+)
+def test_version_6_refuses_invalid_3d_shots(tmp_path: Path, changes: dict[str, Any]) -> None:
+    shot = {
+        "id": "3d",
+        "words": [0, 7],
+        "transition_in": {"type": "cut", "duration_ms": 0},
+        "template": "orbit_object@1",
+    } | changes
+    with pytest.raises(render.BundleError):
+        render.unpack(
+            bundle(
+                tmp_path,
+                schema_version=6,
+                scenes=[{"narration": NARRATION, "shots": [shot]}],
+            ),
+            tmp_path,
+        )
+
+
 @pytest.mark.parametrize(
     "changes",
     [

@@ -214,6 +214,7 @@ def normalize_clip(
 
 CHASE_TEMPLATE = "timun-mas-chase@1"
 STORY_TEMPLATE = "story-run@1"
+THREE_TEMPLATES_DIR = REMOTION_DIR / "src" / "three" / "templates"
 ACTIONS = {
     "timun-mas": ("walk", "run", "look-back", "reach", "carry"),
     "buto-ijo": ("walk", "run", "look-back"),
@@ -290,7 +291,7 @@ def unpack(
         with zipfile.ZipFile(bundle) as archive:
             document = json.loads(_read(archive, "bundle.json"))
             version = document.get("schema_version")
-            if version not in ((5,) if chase_preview else (1, 2, 3, 4)):
+            if version not in ((5,) if chase_preview else (1, 2, 3, 4, 6)):
                 raise BundleError("unsupported bundle schema_version")
             renderer = document.get("renderer", "remotion")
             if renderer not in RENDERERS:
@@ -306,6 +307,8 @@ def unpack(
                 raise BundleError(f"a bundle holds 1 to {MAX_SCENES} scenes")
             if version == 5 and (renderer != "remotion" or fps != 30):
                 raise BundleError("the chase preview requires Remotion at 30 fps")
+            if version == 6 and renderer != "remotion":
+                raise BundleError("3D templates require Remotion")
             names: dict[str, str] = {}
 
             def image_name(image: Any) -> str:
@@ -354,8 +357,9 @@ def unpack(
                             scene,
                             image_name,
                             seen_shots,
-                            clip_item if version in (3, 4) else None,
+                            clip_item if version in (3, 4, 6) else None,
                             chase_preview=version == 5,
+                            three_d=version == 6,
                         )
                     )
                     continue
@@ -422,6 +426,7 @@ def _scene_v2(
     clip_item: Callable[[Any, int], tuple[str, int]] | None = None,
     *,
     chase_preview: bool = False,
+    three_d: bool = False,
 ) -> dict[str, Any]:
     """One version 2 or 3 scene: shots bound to the words of the narration.
 
@@ -493,6 +498,8 @@ def _scene_v2(
                 item.update(_story_plan(shot, narration))
                 if item["environment"] in TOBA_ENVIRONMENTS:
                     item["toba"] = True
+        elif three_d and "template" in shot:
+            _three_shot(shot, item, transition)
         elif "template" in shot:
             raise BundleError("a template requires the development preview profile")
         elif "clip" in shot:
@@ -526,6 +533,116 @@ def _scene_v2(
         "images": [],
         "shots": out,
     }
+
+
+def _three_shot(shot: dict[str, Any], item: dict[str, Any], transition: Any) -> None:
+    """Validate a production 3D template shot against its bundled manifest."""
+    import math
+
+    template = shot.get("template")
+    if (
+        not isinstance(template, str)
+        or "@" not in template
+        or not template.rsplit("@", 1)[0].replace("_", "").isalnum()
+    ):
+        raise BundleError("a 3D shot needs a versioned template")
+    template_id, version_text = template.rsplit("@", 1)
+    if not version_text.isdigit():
+        raise BundleError("a 3D shot needs a versioned template")
+    manifest_path = THREE_TEMPLATES_DIR / template_id / "template.json"
+    try:
+        manifest = json.loads(manifest_path.read_text())
+    except (OSError, json.JSONDecodeError):
+        raise BundleError(f"unsupported 3D template: {template!r}") from None
+    if manifest.get("id") != template_id or manifest.get("version") != int(version_text):
+        raise BundleError(f"unsupported 3D template: {template!r}")
+    if set(shot) - {
+        "id",
+        "kind",
+        "words",
+        "transition_in",
+        "screen_text",
+        "template",
+        "params",
+        "camera",
+        "seed",
+        "area",
+    }:
+        raise BundleError("a 3D shot has unsupported fields")
+    if transition != {"type": "cut", "duration_ms": 0}:
+        raise BundleError("a 3D shot requires a zero-duration cut")
+    params = shot.get("params", {})
+    if not isinstance(params, dict):
+        raise BundleError("3D shot params must be an object")
+    specs = manifest.get("params", {})
+    if set(params) - set(specs):
+        raise BundleError(f"{template}: unknown parameter")
+    for name, spec in specs.items():
+        value = params.get(name, spec.get("default"))
+        if spec["type"] == "string":
+            valid = isinstance(value, str) and value in spec["enum"]
+        else:
+            valid = (
+                isinstance(value, (int, float))
+                and not isinstance(value, bool)
+                and math.isfinite(value)
+                and spec["min"] <= value <= spec["max"]
+                and (spec["type"] != "integer" or isinstance(value, int))
+            )
+        if not valid:
+            raise BundleError(f"{template}: invalid parameter {name!r}")
+    area = shot.get("area", "full")
+    if area not in ("full", "image"):
+        raise BundleError("3D shot area must be full or image")
+    seed = shot.get("seed", 0)
+    if not isinstance(seed, int) or isinstance(seed, bool) or not 0 <= seed <= 2**31 - 1:
+        raise BundleError("3D shot seed must be an integer from 0 to 2147483647")
+    camera = shot.get("camera")
+    if camera is not None:
+        if (
+            not isinstance(camera, dict)
+            or set(camera) - {"move", "from", "to", "ease"}
+            or camera.get("move") not in ("orbit", "dolly", "fly", "static")
+            or camera.get("ease", "smooth") not in ("linear", "smooth")
+        ):
+            raise BundleError("3D shot camera is invalid")
+        vector_fields = {"target"}
+        scalar_fields = {"fov"}
+        if camera["move"] == "orbit":
+            scalar_fields.update(("angle", "dist", "height"))
+        else:
+            vector_fields.add("pos")
+        for endpoint in ("from", "to"):
+            value = camera.get(endpoint)
+            if value is None:
+                continue
+            if not isinstance(value, dict) or set(value) - vector_fields - scalar_fields:
+                raise BundleError("3D shot camera is invalid")
+            for key, number in value.items():
+                if key in vector_fields:
+                    valid = (
+                        isinstance(number, list)
+                        and len(number) == 3
+                        and all(
+                            isinstance(part, (int, float))
+                            and not isinstance(part, bool)
+                            and math.isfinite(part)
+                            and -400 <= part <= 400
+                            for part in number
+                        )
+                    )
+                else:
+                    valid = (
+                        isinstance(number, (int, float))
+                        and not isinstance(number, bool)
+                        and math.isfinite(number)
+                        and (-400 <= number <= 400 if key != "fov" else 10 <= number <= 100)
+                    )
+                if not valid:
+                    raise BundleError("3D shot camera is invalid")
+    item.update({"template": template, "params": params, "area": area, "seed": seed})
+    if camera is not None:
+        item["camera"] = camera
 
 
 def cues(text: str, spoken: list[float] | None, fps: int) -> list[dict[str, Any]] | None:
@@ -640,6 +757,20 @@ def apply_narration(
             scene["cues"] = timed
         if "shots" in scene:
             place_shots(scene, timed, props["fps"])
+            for shot in scene["shots"]:
+                if "template" not in shot:
+                    continue
+                template_id = shot["template"].rsplit("@", 1)[0]
+                manifest_path = THREE_TEMPLATES_DIR / template_id / "template.json"
+                if not manifest_path.is_file():  # development-only previews have no 3D manifest
+                    continue
+                manifest = json.loads(manifest_path.read_text())
+                duration_ms = shot["frames"] * 1000 / props["fps"]
+                if not manifest["min_ms"] <= duration_ms <= manifest["max_ms"]:
+                    raise BundleError(
+                        f"{shot['template']} needs {manifest['min_ms']} to "
+                        f"{manifest['max_ms']} ms; this shot is {duration_ms:.0f} ms"
+                    )
         total += scene["frames"] / props["fps"]
     # Spread spare frames across the episode without changing speech or cue durations.
     scenes = props["scenes"]
@@ -701,6 +832,10 @@ def command(
     *,
     chase_preview: bool = False,
 ) -> list[str]:
+    plan = json.loads(props.read_text())
+    has_three = any(
+        "template" in shot for scene in plan["scenes"] for shot in scene.get("shots", [])
+    )
     return [
         str(node_modules / ".bin" / "remotion"),
         "render",
@@ -714,6 +849,7 @@ def command(
         f"--scale={scale}",
         f"--concurrency={concurrency}",
         "--log=warn",
+        *(["--gl=swangle"] if has_three and not chase_preview else []),
         *(["--gl=swangle"] if chase_preview else []),
     ]
 
