@@ -10,7 +10,7 @@ Repositori ini **bukan renderer khusus YouTube Shorts**. Platform dirancang agar
 
 Jika baru mengenal proyek ini, ikuti urutan berikut:
 
-0. [Panduan Instalasi](INSTALL.md): memasang dan menjalankan dari mesin Linux yang baru.
+0. [Panduan Instalasi Production](INSTALL.md): dari host Linux kosong sampai tumpukan production, dengan checklist penerimaan MVP.
 1. [Getting Started](docs/getting-started.md): tujuan platform, prasyarat, status saat ini, dan cara memahami proyek ini.
    Untuk menjalankan kode: [Lingkungan Developer](docs/development.md).
 2. [Visualisasi sistem](docs/visualizations/README.md): topologi, komponen, pipeline, DAG, lifecycle, dan deployment dalam diagram.
