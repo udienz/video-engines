@@ -381,6 +381,7 @@ describe("dashboard", () => {
               id: 1,
               destination: "youtube",
               decision: "APPROVED",
+              qc_override: false,
               decided_by: "owner",
               reason: null,
               created_at: NOW,
@@ -504,6 +505,7 @@ describe("destination defaults and the handoff form", () => {
               id: 1,
               destination: "youtube",
               decision: "APPROVED",
+              qc_override: false,
               decided_by: "owner",
               reason: null,
               created_at: NOW,
@@ -587,6 +589,7 @@ describe("destination defaults and the handoff form", () => {
               id: 1,
               destination: "youtube",
               decision: "APPROVED",
+              qc_override: false,
               decided_by: "owner",
               reason: null,
               created_at: NOW,
@@ -1585,7 +1588,7 @@ describe("confirming a decision", () => {
         {
           ...review,
           decisions: [
-            { id: 1, destination: "youtube", decision: "APPROVED", decided_by: "owner", reason: null, created_at: NOW },
+            { id: 1, destination: "youtube", decision: "APPROVED", qc_override: false, decided_by: "owner", reason: null, created_at: NOW },
           ],
           publications: [
             {

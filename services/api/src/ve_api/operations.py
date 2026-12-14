@@ -241,6 +241,7 @@ class Decision(BaseModel):
     id: int
     destination: str
     decision: str
+    qc_override: bool
     decided_by: str
     reason: str | None
     created_at: datetime
@@ -340,6 +341,7 @@ class ApprovalRequest(BaseModel):
     artifact_id: UUID
     destination: Destination
     decision: Literal["APPROVED", "REJECTED"]
+    qc_override: bool = False
     reason: str | None = Field(default=None, max_length=2000)
 
 
@@ -1001,7 +1003,8 @@ def list_reviews(
         )
         decisions = _rows(
             conn,
-            "SELECT artifact_id, id, destination, decision, decided_by, reason, created_at "
+            "SELECT artifact_id, id, destination, decision, qc_override, decided_by, reason, "
+            "created_at "
             "FROM approval WHERE artifact_id = ANY(:ids) ORDER BY id DESC",
             ids=ids,
         )
@@ -1133,6 +1136,7 @@ def create_approval(request: Request, body: ApprovalRequest, who: CurrentOwner) 
             decision=body.decision,
             actor=who.actor,
             reason=body.reason,
+            qc_override=body.qc_override,
         )
     return ApprovalReply(approval_id=approval_id)
 

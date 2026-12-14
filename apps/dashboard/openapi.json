@@ -34,6 +34,11 @@
             "title": "Destination",
             "type": "string"
           },
+          "qc_override": {
+            "default": false,
+            "title": "Qc Override",
+            "type": "boolean"
+          },
           "reason": {
             "anyOf": [
               {
@@ -996,6 +1001,10 @@
             "title": "Id",
             "type": "integer"
           },
+          "qc_override": {
+            "title": "Qc Override",
+            "type": "boolean"
+          },
           "reason": {
             "anyOf": [
               {
@@ -1012,6 +1021,7 @@
           "id",
           "destination",
           "decision",
+          "qc_override",
           "decided_by",
           "reason",
           "created_at"
