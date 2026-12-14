@@ -131,6 +131,23 @@ def test_agent_reads_only_its_own_request(api: TestClient, engine: Engine) -> No
     assert api.get(f"/v1/studio/requests/{made}", headers=other).status_code == 404
 
 
+def test_full_3d_request_requires_a_live_3d_worker(
+    api: TestClient, engine: Engine, monkeypatch
+) -> None:
+    agent = _token(engine, "agent", "request")
+    monkeypatch.setattr("ve_api.studio.routes.three_d_worker_available", lambda *_: True)
+    body = {
+        **BODY,
+        "input_text": "Jelaskan bagaimana daun tersusun pada bunga matahari.",
+        "overrides": {"visual_style": "full-3d"},
+    }
+    plan = api.post("/v1/studio/preflight", json=body, headers=agent)
+    assert plan.status_code == 200
+    assert plan.json()["style"] == "full-3d" and plan.json()["blockers"] == []
+    created = _post(api, agent, "3d-live", body)
+    assert created.status_code == 201
+
+
 def test_tokens(api: TestClient, engine: Engine) -> None:
     agent = _token(engine, "agent", "request")
     runner = _token(engine, "runner", "runner")

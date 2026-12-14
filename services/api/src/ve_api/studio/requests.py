@@ -38,6 +38,7 @@ def create_request(
     forced_mode: str | None = None,
     schedule_key: str | None = None,
     shadow: bool = False,
+    three_d_available: bool = False,
 ) -> RequestOutcome:
     """``forced_mode`` is set for agents: they run automatic only."""
     actor_id = f"{actor.type}:{actor.id}"
@@ -53,7 +54,7 @@ def create_request(
         return _replay(existing, digest)
 
     defaults = preset_defaults(conn, body)
-    plan = inspect_request(defaults, body, forced_mode)
+    plan = inspect_request(defaults, body, forced_mode, three_d_available=three_d_available)
     if plan.blockers:
         raise UnprocessableError(" ".join(plan.blockers), code="studio.visual_conflict")
     mode = forced_mode or body.mode or defaults["gate_policy"]
@@ -114,7 +115,12 @@ def create_request(
         action="studio.request.created",
         entity_type="studio_request",
         entity_id=request_id,
-        after={"preset_key": body.preset_key, "mode": mode, "input_type": body.input_type},
+        after={
+            "preset_key": body.preset_key,
+            "mode": mode,
+            "input_type": body.input_type,
+            "visual_style": plan.style,
+        },
     )
     return RequestOutcome(request_id, "accepted", None, replayed=False)
 

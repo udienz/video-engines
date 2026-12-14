@@ -27,6 +27,8 @@ This task never speaks. It refuses audio spoken from other text than the bundle'
 
 The workflow [`production-render`](../../config/workflows/production-render.json) runs `narrate` (`media.tts`), then this task, then `media.qc`. It has no transcode step: the renderer already writes H.264 and AAC at the delivery size.
 
+The isolated `worker-render-3d` deployment sets `VE_RENDER_3D_ONLY=1`. It advertises only `media.render.3d`, rejects bundles without a production 3D template, and requires the pinned Remotion, Three.js, React Three Fiber, and template manifests. Its workflow is [`production-render-3d`](../../config/workflows/production-render-3d.json): 1920×1080, H.264/AAC, up to 600 seconds. Give this worker its own Gateway identity and scratch directory; do not reuse the ordinary render worker token or mount.
+
 ## `media.tts`
 
 The same image runs [the Libra narrator](src/ve_worker_render/narration.py) with `VE_RENDER_TASK=tts`. It reads one `narration.script` and writes one `audio.narration` archive. If Libra is unavailable, synthesis stops.

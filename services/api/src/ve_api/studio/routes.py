@@ -23,7 +23,14 @@ from ve_api.studio import requests as studio_requests
 from ve_api.studio import workflow as studio_workflow
 from ve_api.studio.credentials import CurrentStudioAgent
 from ve_api.studio.models import RequestOutcome, StudioRequestV1
-from ve_api.studio.preflight import STYLES, VisualPlan, inspect_request, preset_defaults
+from ve_api.studio.preflight import (
+    STYLES,
+    VisualPlan,
+    inspect_request,
+    preset_defaults,
+    three_d_worker_available,
+    visual_styles,
+)
 from ve_artifacts import StorageError
 from ve_orchestrator import app_settings
 from ve_orchestrator.errors import NotFoundError, UnprocessableError
@@ -71,7 +78,14 @@ def _create(
 ) -> RequestView:
     with request.app.state.engine.begin() as conn:
         outcome = studio_requests.create_request(
-            conn, actor=actor, key=_key(key), body=body, forced_mode=forced_mode
+            conn,
+            actor=actor,
+            key=_key(key),
+            body=body,
+            forced_mode=forced_mode,
+            three_d_available=three_d_worker_available(
+                conn, request.app.state.execution.lease_seconds
+            ),
         )
     response.status_code = 200 if outcome.replayed else 201
     return _view(outcome)
@@ -95,13 +109,15 @@ def list_presets(request: Request, who: CurrentOwner) -> list[PresetView]:
                 "WHERE active ORDER BY preset_key"
             )
         ).all()
-    return [PresetView(**row._mapping) for row in rows]
+        available_3d = three_d_worker_available(conn, request.app.state.execution.lease_seconds)
+    return [PresetView(**row._mapping, visual_styles=visual_styles(available_3d)) for row in rows]
 
 
 @owner_router.post("/preflight")
 def preflight(request: Request, body: StudioRequestV1, who: CurrentOwner) -> VisualPlan:
     with request.app.state.engine.connect() as conn:
-        return inspect_request(preset_defaults(conn, body), body)
+        available_3d = three_d_worker_available(conn, request.app.state.execution.lease_seconds)
+        return inspect_request(preset_defaults(conn, body), body, three_d_available=available_3d)
 
 
 @owner_router.post("/requests", status_code=201)
@@ -126,7 +142,13 @@ def agent_preflight(
     request: Request, body: StudioRequestV1, caller: CurrentStudioAgent
 ) -> VisualPlan:
     with request.app.state.engine.connect() as conn:
-        return inspect_request(preset_defaults(conn, body), body, studio_requests.AGENT_MODE)
+        available_3d = three_d_worker_available(conn, request.app.state.execution.lease_seconds)
+        return inspect_request(
+            preset_defaults(conn, body),
+            body,
+            studio_requests.AGENT_MODE,
+            three_d_available=available_3d,
+        )
 
 
 @agent_router.post("/requests", status_code=201)

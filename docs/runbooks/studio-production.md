@@ -46,6 +46,14 @@ The session runs `claude` with `bypassPermissions`, so two users keep the Studio
 - Old path: `systemctl enable --now video-editorial-sender.timer`.
 - Schema: restore the dump taken in step 1 and the previous `VE_IMAGE_TAG` (an older image refuses the newer schema).
 
+## 7. Dedicated 3D render worker
+
+`production-render-3d` is selected automatically for a Studio request whose `overrides.visual_style` is `full-3d`. Publish [`config/workflows/production-render-3d.json`](../../config/workflows/production-render-3d.json) under the same key before accepting such requests. Keep `intake.render_workflow_key` on the regular `production-render` workflow; the Studio handoff chooses the 3D key per request.
+
+On the control plane, enroll `dell-render-3d` for node `dell-node` with `ve_worker_gateway.enroll`, then copy its mode-0400 token into `/etc/video-engines-node/worker-render-3d/ve_worker_token` on the Dell. On the Dell, create `/var/lib/ve-scratch/render-3d` for uid 10001, build the dedicated service from the release checkout, and start only `worker-render-3d` with `docker compose -p video-engines-node -f infrastructure/compose/compose.dell-node.yaml up -d --build --wait worker-render-3d`. Do not reuse the regular worker identity or scratch directory.
+
+Verify the worker reports `media.render.3d` as `validated`, and that the ordinary render worker reports only `media.render`. A full-3D Studio request must remain blocked when the dedicated worker is offline. Roll back by stopping `worker-render-3d`, reverting the API/workflow release, and revoking `dell-render-3d`; already accepted jobs retain their pinned workflow version.
+
 ## Recover a Studio Video
 
 Open the Video as an owner. These actions also work on existing records. Never change a status directly in SQL.

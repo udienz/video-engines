@@ -156,6 +156,14 @@ The producer (`scripts/build_bundle.py` in `udienz/video-editorial`) writes vers
 
 Not done: sound effects per scene, music that changes with the scene, loudness normalization of the final mix, and listening to a real render on the host. The track and its license come from the owner; we do not ship music.
 
+## Version 6: deterministic 3D template shots
+
+Version 6 adds versioned templates to narration-bound shots. The worker accepts the reviewed templates `orbit_object@1`, `exploded_assembly@1`, and `phyllotaxis@1`; each template is fixed worker code selected by its manifest. Bundles provide parameters and bounded camera motion, never executable code, models, textures, or URLs. Unknown parameters and values outside the manifest ranges are rejected. The shot remains tied to a contiguous word range and is bounded by the template's duration limits.
+
+Version 6 uses Remotion and software WebGL (`swangle`). The dedicated render worker advertises only `media.render.3d` and requires a 3D shot in every accepted bundle. The regular render worker continues to advertise only `media.render` and refuses production 3D templates. Studio offers Full 3D only while an online worker reports the validated capability. The `production-render-3d` workflow is limited to 1920×1080 and 600 seconds; the regular `production-render` workflow remains independent.
+
+The templates are deterministic and intentionally procedural. They do not imply a physically accurate simulation unless the selected template and its inputs model that claim. Production and target-host validation are tracked separately from contract tests.
+
 ## Choosing the renderer
 
 - Status: **Implemented in the worker, off by default.** The field, the refusal of an unknown value, `render.renderer_unavailable`, the HyperFrames adapter, and the image build argument exist and are tested with a stand-in browser; one real HyperFrames render of a bundle ran on a development host (see [Implementation status](#implementation-status-1)). Measured on the target host on 2026-12-12 (one bundle, one run per cell; see the [worker README](../../workers/render/README.md#resources)): HyperFrames took 311 s against Remotion's 265 s at 6 CPUs and 431 s against 382 s at 1 CPU, with about 40 % less memory (1.3 GB against 2.3 GB). No limit is set yet and the default renderer stays Remotion. Issue [#175](https://github.com/udienz/video-engines/issues/175)

@@ -237,10 +237,18 @@ def send(
     # The owner's voice profile (managed settings studio.tts.*) as a copy of the render workflow.
     base_key = render_key or workflow_key
     with engine.connect() as conn:
-        override, video_format = conn.execute(
-            text("SELECT tts_override, format FROM studio_video WHERE video_id = :v"),
+        override, video_format, visual_style = conn.execute(
+            text(
+                "SELECT v.tts_override, v.format, "
+                "COALESCE(NULLIF(r.overrides->>'visual_style', 'auto'), "
+                "t.input->'visual_plan'->>'style', 'auto') "
+                "FROM studio_video v LEFT JOIN studio_request r ON r.video_id = v.video_id "
+                "LEFT JOIN studio_task t ON t.request_id = r.request_id AND t.kind = 'develop' "
+                "WHERE v.video_id = :v"
+            ),
             {"v": plan.video_id},
         ).one()
+    base_key = "production-render-3d" if visual_style == "full-3d" else render_key or workflow_key
     voiced = production.render_workflow(
         engine,
         base_key,
@@ -248,7 +256,7 @@ def send(
         override,
         long_form=video_format == "long",
     )
-    if voiced != base_key:
+    if voiced != base_key or visual_style == "full-3d":
         render_key = voiced
     outcome = intake.submit(
         intake.Intake(engine, store, provider, workflow_key, render_key),

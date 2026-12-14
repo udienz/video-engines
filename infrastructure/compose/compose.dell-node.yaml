@@ -69,6 +69,44 @@ services:
         - "import os,sys,time; sys.exit(0 if time.time()-os.path.getmtime('/tmp/worker-alive')<60 else 1)"
       <<: *health
 
+  worker-render-3d:
+    image: video-engines/worker-render:${VE_RENDER_3D_IMAGE_TAG:-production-3d}
+    build:
+      context: ../..
+      dockerfile: infrastructure/docker/worker-render.Dockerfile
+      args:
+        WITH_F5: "0"
+        WITH_LIBRA: "0"
+        WITH_HYPERFRAMES: "0"
+    command: ["python", "-m", "ve_worker_render"]
+    restart: unless-stopped
+    networks: [uplink]
+    mem_limit: ${VE_RENDER_3D_MEMORY_LIMIT:-8g}
+    cpus: ${VE_RENDER_3D_CPUS:-5.4}
+    shm_size: 512m
+    environment:
+      VE_LOG_LEVEL: ${VE_LOG_LEVEL:-INFO}
+      VE_SECRETS_DIR: /run/worker-token
+      VE_TRANSPORT: gateway
+      VE_GATEWAY_URL: http://10.77.0.2:18100
+      VE_SCRATCH_DIR: /var/lib/ve-scratch
+      VE_HEALTH_FILE: /tmp/worker-alive
+      VE_RENDER_TASK: render
+      VE_RENDER_3D_ONLY: "1"
+      VE_ENVIRONMENT: production
+      VE_RENDER_CONCURRENCY: "1"
+      VE_RENDER_RENDERERS: remotion
+    volumes:
+      - /etc/video-engines-node/worker-render-3d:/run/worker-token:ro
+      - /var/lib/ve-scratch/render-3d:/var/lib/ve-scratch
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import os,sys,time; sys.exit(0 if time.time()-os.path.getmtime('/tmp/worker-alive')<60 else 1)"
+      <<: *health
+
   worker-tts:
     image: video-engines/worker-render:dev-f5-hf
     command: ["python", "-m", "ve_worker_render"]

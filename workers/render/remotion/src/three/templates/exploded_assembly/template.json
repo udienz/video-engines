@@ -1,0 +1,15 @@
+{
+  "id": "exploded_assembly", "version": 1,
+  "title": "Parts of an assembly move apart and rejoin",
+  "keywords": ["mekanisme", "komponen", "rakitan", "roda gigi", "mechanism", "component", "assembly", "gear"],
+  "kinds": ["animation_scientific", "animation_explanatory"],
+  "min_ms": 3000, "max_ms": 20000,
+  "cost_class": "low", "concurrency": 2, "deterministic": true,
+  "params": {
+    "parts": { "type": "integer", "min": 2, "max": 12, "default": 6 },
+    "spread": { "type": "number", "min": 0, "max": 1, "default": 0.7 },
+    "color": { "type": "string", "enum": ["teal", "amber", "violet", "slate"], "default": "amber" },
+    "background": { "type": "string", "enum": ["night", "dusk", "paper"], "default": "night" }
+  },
+  "camera": { "move": "orbit", "from": { "angle": 0.6, "dist": 17, "height": 3 }, "to": { "angle": -0.3, "dist": 15, "height": 2 }, "ease": "smooth" }
+}

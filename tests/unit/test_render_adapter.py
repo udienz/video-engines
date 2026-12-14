@@ -164,10 +164,26 @@ def test_without_the_tools_the_capability_fails(tmp_path: Path) -> None:
     (report,) = render.capabilities()
     assert report["status"] == "failed" and "remotion" in report["details"]["missing"]
     assert report["capability"] == "media.render"
+    three_d = RenderAdapter(settings, RenderSettings(node_modules=tmp_path), three_d_only=True)
+    (report,) = three_d.capabilities()
+    assert report["capability"] == "media.render.3d"
+    assert report["status"] == "failed" and "three" in report["details"]["missing"]
     chase = adapter(tmp_path, "exit 0", chase_preview=True)
-    (report,) = chase.capabilities()
+    report = next(c for c in chase.capabilities() if c["capability"] == "media.render.chase")
     assert report["capability"] == "media.render.chase"
     assert report["status"] == "failed" and "three" in report["details"]["missing"]
+
+
+def test_production_3d_uses_the_bundle_composition_and_software_webgl(tmp_path: Path) -> None:
+    from ve_worker_render import bundle as render_bundle
+
+    props = tmp_path / "props.json"
+    props.write_text(json.dumps({"scenes": [{"shots": [{"template": "orbit_object@1"}]}]}))
+    argv = render_bundle.command(
+        tmp_path / "node_modules", tmp_path, props, tmp_path / "out.mp4", 1, 1
+    )
+    assert argv[2].endswith("workers/render/remotion/src/index.tsx")
+    assert "--gl=swangle" in argv
 
 
 def test_a_rendered_file_that_fails_inspection_is_never_handed_on(tmp_path: Path) -> None:

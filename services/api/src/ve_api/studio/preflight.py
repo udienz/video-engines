@@ -27,9 +27,31 @@ STYLES = {
     "auto": "Otomatis",
     "cartoon-2d": "Kartun 2D (belum tersedia)",
     "cartoon-2.5d": "Kartun 2.5D (belum tersedia)",
-    "full-3d": "Full 3D (belum tersedia)",
+    "full-3d": "Full 3D",
 }
 ALIASES = ("cartoon-3d-short", "claude-animated-shorts")
+
+
+def three_d_worker_available(conn: Connection, lease_seconds: int) -> bool:
+    return bool(
+        conn.scalar(
+            text(
+                "SELECT EXISTS (SELECT 1 FROM worker_capability c "
+                "JOIN worker w ON w.id=c.worker_id "
+                "WHERE c.capability='media.render.3d' AND c.status='validated' "
+                "AND w.state IN ('ONLINE','DRAINING') "
+                "AND w.last_heartbeat_at > now() - make_interval(secs => :lease))"
+            ),
+            {"lease": lease_seconds},
+        )
+    )
+
+
+def visual_styles(available_3d: bool) -> dict[str, str]:
+    return {
+        **STYLES,
+        "full-3d": f"Full 3D ({'tersedia' if available_3d else 'belum tersedia'})",
+    }
 
 
 def preset_defaults(conn: Connection, body: StudioRequestV1) -> dict[str, Any]:
@@ -43,7 +65,11 @@ def preset_defaults(conn: Connection, body: StudioRequestV1) -> dict[str, Any]:
 
 
 def inspect_request(
-    defaults: dict[str, Any], body: StudioRequestV1, forced_mode: str | None = None
+    defaults: dict[str, Any],
+    body: StudioRequestV1,
+    forced_mode: str | None = None,
+    *,
+    three_d_available: bool = False,
 ) -> VisualPlan:
     if forced_mode and body.mode not in (None, forced_mode):
         raise UnprocessableError(
@@ -97,12 +123,14 @@ def inspect_request(
         style = "cartoon-2.5d"
     if skill and style == "full-3d" and not re.search(r"\bfull[ -]?3d\b", brief):
         blockers.append("Skill cartoon-3d-short memakai karakter datar. Sesuaikan gaya atau brief.")
-    # No bundle version through v4 can express a required character track.
-    if style != "auto":
+    # Character animation is still development-only; version 6 supports procedural 3D scenes.
+    if style in ("cartoon-2d", "cartoon-2.5d"):
         blockers.append(
             "Worker belum mendukung animasi karakter ini. Tunggu dukungan animasi "
             "atau ubah gaya dan brief jika animasi tidak wajib."
         )
+    elif style == "full-3d" and not three_d_available:
+        blockers.append("Worker Full 3D belum online. Coba lagi setelah worker 3D tersedia.")
     if width >= height and re.search(
         r"\b(?:9\s*:\s*16|1080\s*[x\u00d7]\s*1920|youtube shorts|"
         r"(?:format|video|orientasi)[: ]+(?:vertikal|vertical))\b",

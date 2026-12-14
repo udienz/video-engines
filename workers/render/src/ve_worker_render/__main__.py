@@ -36,6 +36,11 @@ def main() -> int:
             raise SystemExit("Chase previews require an isolated dev worker")
         adapter = RenderAdapter(settings, allow_chase_preview=True)
         Worker(settings, adapter).run_forever(stop)
+    elif task == "render" and os.environ.get("VE_RENDER_3D_ONLY") == "1":
+        if os.environ.get("VE_ENVIRONMENT") != "production":
+            raise SystemExit("3D rendering requires an isolated production worker")
+        adapter = RenderAdapter(settings, three_d_only=True)
+        Worker(settings, adapter).run_forever(stop)
     else:
         Worker(settings, TASKS[task](settings)).run_forever(stop)
     return 0
