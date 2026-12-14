@@ -72,7 +72,8 @@ def test_an_inactive_or_unseen_schedule_does_not_fire(flow: Flow) -> None:
     assert flow.one("SELECT next_fire_at IS NOT NULL FROM studio_schedule") is True
 
 
-def test_the_brief_becomes_a_request_once_and_develop_follows(flow: Flow) -> None:
+@pytest.mark.parametrize("status", ["queued", "claimed", "hold", "cancelled"])
+def test_the_brief_becomes_a_request_once_and_develop_follows(flow: Flow, status: str) -> None:
     schedule(flow, mode="assisted")
     claimed = flow.claim("discover")
     done = flow.complete(claimed, brief("Kenapa api lilin bulat"))
@@ -85,6 +86,40 @@ def test_the_brief_becomes_a_request_once_and_develop_follows(flow: Flow) -> Non
         == 1
     )
     assert flow.one("SELECT actor FROM studio_request").startswith("system:schedule:daily")
+    last_fired = flow.one("SELECT last_fired_at FROM studio_schedule")
+    with flow.engine.begin() as conn:
+        conn.execute(
+            text("UPDATE studio_task SET status = :s WHERE kind = 'develop'"), {"s": status}
+        )
+        conn.execute(text("UPDATE studio_schedule SET next_fire_at = now() - interval '1 minute'"))
+        assert fire_due(conn, utcnow()) == (1 if status == "cancelled" else 0)
+    if status != "cancelled":
+        assert flow.one("SELECT last_fired_at FROM studio_schedule") == last_fired
+
+
+@pytest.mark.parametrize(
+    "status,blocked",
+    [
+        ("in_review", True),
+        ("approved", True),
+        ("on_hold", True),
+        ("approved_for_handoff", False),
+        ("rejected", False),
+        ("superseded", False),
+    ],
+)
+def test_resume_first_waits_for_the_scheduled_video_to_reach_intake(
+    flow: Flow,
+    status: str,
+    blocked: bool,
+) -> None:
+    schedule(flow, mode="assisted")
+    assert flow.complete(flow.claim("discover"), brief("Api lilin")).status_code == 200
+    assert flow.complete(flow.claim("develop"), develop_files()).status_code == 200
+    with flow.engine.begin() as conn:
+        conn.execute(text("UPDATE studio_video SET editorial_status = :s"), {"s": status})
+        conn.execute(text("UPDATE studio_schedule SET next_fire_at = now() - interval '1 minute'"))
+        assert fire_due(conn, utcnow()) == (0 if blocked else 1)
 
 
 def test_a_title_that_exists_is_run_once_more_without_it_then_held(flow: Flow) -> None:

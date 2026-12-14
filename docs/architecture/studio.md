@@ -131,7 +131,19 @@ A gate decision only applies to a gate that is still `pending` (409 `studio.gate
 
 ## Built in S6: schedules that make Videos on their own
 
-`studio_schedule` rows fire themselves; there is no timer in the engine. Every claim first calls `schedule.fire_due`: for each active schedule whose `next_fire_at` has come, it queues one `discover` task (with the preset, the mode, the `shadow` flag, and `existing_titles`, the titles of every Topic and Family) and moves `next_fire_at` to the next occurrence of its cron (five fields, Asia/Jakarta, `studio/cron.py`). A missed occurrence is not made up, and a schedule does not fire while its previous `discover` task is still open.
+`studio_schedule` rows fire themselves; there is no timer in the engine. Every claim first calls `schedule.fire_due`: for each active schedule whose `next_fire_at` has come, it queues one `discover` task (with the preset, the mode, the `shadow` flag, and `existing_titles`, the titles of every Topic and Family) and moves `next_fire_at` to the next occurrence of its cron (five fields, Asia/Jakarta, `studio/cron.py`). A missed occurrence is not made up.
+
+Resume-First applies to all editorial work of the same schedule, including shadow work.
+An open discovery or development task (`queued`, `claimed`, `hold`), or a Video that has
+not reached `approved_for_handoff`, blocks a new topic. The existing queue resumes tasks
+in priority and age order, using the stored documents and assets. A hold is not retried
+without limit: resolve its cause and use the task retry action. An explicitly cancelled
+request without a Video, or a rejected or superseded Video, no longer blocks discovery.
+Work from another schedule or an unrelated manual request does not block this schedule.
+The skip logs `studio.schedule.resume_pending` and leaves `last_fired_at` unchanged.
+After intake accepts the package, production continues through the ordinary Video Engines
+jobs while the scheduler may start another topic at its next occurrence. No content PR or
+Git sender is involved; Git remains the source for runner code, prompts and policy.
 
 A runner session writes one brief to `research/briefs/`. On completion, `workflow.after_discover` takes its `title` (front matter or first heading) and creates a request from it, idempotent per `schedule:<key>:<slot>` (the slot is the occurrence's local time, because a schedule may fire several times a day), with `studio_request.schedule_key` and `shadow` set. The Video then follows the normal path.
 
