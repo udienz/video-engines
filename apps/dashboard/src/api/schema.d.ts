@@ -1874,8 +1874,11 @@ export interface components {
             decision: "APPROVED" | "REJECTED";
             /** Destination */
             destination: string;
-            /** Qc Override */
-            qc_override?: boolean;
+            /**
+             * Qc Override
+             * @default false
+             */
+            qc_override: boolean;
             /** Reason */
             reason?: string | null;
         };

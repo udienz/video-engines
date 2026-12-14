@@ -1003,7 +1003,8 @@ def list_reviews(
         )
         decisions = _rows(
             conn,
-            "SELECT artifact_id, id, destination, decision, qc_override, decided_by, reason, created_at "
+            "SELECT artifact_id, id, destination, decision, qc_override, decided_by, reason, "
+            "created_at "
             "FROM approval WHERE artifact_id = ANY(:ids) ORDER BY id DESC",
             ids=ids,
         )
