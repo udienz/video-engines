@@ -58,7 +58,7 @@ A worker call is accepted only if the attempt is the task's current one, still a
 |---|---|---|
 | `claim` | `DISPATCHED` to `CLAIMED`, starts the lease | Idempotent for the same worker, so a duplicate message is harmless. A claim after the dispatch lease expired fails with `attempt.lease_expired` |
 | `start` | `CLAIMED` to `RUNNING`, sets the deadline | The execution clock starts here, not at dispatch and not during backoff |
-| `heartbeat` | Renews the lease | Never moves the deadline. The reply says whether a stop was requested and the grace period |
+| `heartbeat` | Renews the lease | After the lease and grace period expire, the gateway returns `attempt.lease_expired` even before reconciliation. A heartbeat never moves the deadline. The reply says whether a stop was requested and the grace period |
 | `report_progress` | Stores phase and, only if given, a percentage | Never renews the lease. A percentage outside 0 to 100 is refused; nothing is invented |
 | `complete` | `RUNNING` (or `CANCEL_REQUESTED`) to `SUCCEEDED` | Every output the node declares must be a `PROMOTED` artifact of the declared type, else `result.artifact_invalid` and nothing changes. A `qc.report` output must also pass the [QC checks](qc-and-approval.md#qc-results), else `result.report_invalid`. Idempotent |
 | `fail` | Applies the failure policy | If a stop was pending, the failure counts as the confirmation |
