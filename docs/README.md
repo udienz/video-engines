@@ -13,6 +13,7 @@ Dokumentasi untuk memahami, mengembangkan, dan mengoperasikan platform Video Eng
 
 ## Mengembangkan dan melacak pekerjaan
 
+- [Panduan Instalasi](../INSTALL.md): dari mesin Linux baru sampai tumpukan berjalan.
 - [Lingkungan Developer](development.md): menjalankan layanan, tes, dan Compose di komputer sendiri.
 - [Implementation Roadmap](implementation-roadmap.md): status tiap milestone beserta buktinya.
 - [GitHub milestones](https://github.com/udienz/video-engines/milestones) dan [issues](https://github.com/udienz/video-engines/issues): roadmap dan daftar tugas yang sedang berjalan.
