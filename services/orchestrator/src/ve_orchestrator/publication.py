@@ -111,9 +111,7 @@ def passing_qc(conn: Connection, artifact_id: UUID, instance_id: UUID) -> list[i
     return evidence
 
 
-def _qc_for_approval(
-    conn: Connection, artifact_id: UUID, target: Any, governing: Any
-) -> list[int]:
+def _qc_for_approval(conn: Connection, artifact_id: UUID, target: Any, governing: Any) -> list[int]:
     evidence, failed = _qc_evidence(conn, artifact_id, target.instance_id)
     if failed and not governing.qc_override:
         raise ConflictError(
