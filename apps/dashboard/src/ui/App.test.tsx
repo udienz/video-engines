@@ -868,6 +868,8 @@ describe("navigation and the owner", () => {
   });
 
   it("folds the sidebar, remembers it in this browser, and survives blocked storage", async () => {
+    // The jsdom of Vitest 5 answers matchMedia as a 1024px screen, which starts the sidebar folded.
+    stubWidth(1440);
     const first = render(<App />);
     fireEvent.click(await screen.findByRole("button", { name: "Ciutkan sidebar" }));
 
