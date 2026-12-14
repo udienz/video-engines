@@ -3,7 +3,8 @@
 A claim fires every due schedule first, so no timer lives in the engine: a ``discover`` task is
 queued, a runner picks a topic, and the brief it writes becomes a Studio request (see
 ``workflow.after_discover``). A schedule fires at most once per occurrence (a missed occurrence is
-not made up), and not while its previous ``discover`` task is still open.
+not made up). Resume-First waits for this schedule's existing editorial work to reach intake
+or be explicitly closed before starting another topic. The queue resumes the existing tasks.
 
     python -m ve_api.studio.schedule set --key daily --cron "35 3,9,15,21 * * *" \
         --preset science-short --mode automatic [--shadow] [--inactive]
@@ -61,7 +62,19 @@ def fire_due(conn: Connection, now: datetime) -> int:
     fired = 0
     for row in rows:
         following = cron.next_after(cron.parse(row.cron), now)
-        if row.next_fire_at is not None and not _discover_open(conn, row.schedule_key):
+        pending = _editorial_open(conn, row.schedule_key)
+        should_fire = row.next_fire_at is not None and not pending
+        if pending:
+            log.info(
+                "Resume existing editorial work before discovering another topic",
+                extra={
+                    "fields": {
+                        "code": "studio.schedule.resume_pending",
+                        "schedule_key": row.schedule_key,
+                    }
+                },
+            )
+        if should_fire:
             slot = row.next_fire_at.astimezone(cron.ZONE).strftime("%Y-%m-%dT%H:%M")
             task = {
                 "schedule_key": row.schedule_key,
@@ -107,20 +120,27 @@ def fire_due(conn: Connection, now: datetime) -> int:
             {
                 "next": following,
                 "now": now,
-                "fired": row.next_fire_at is not None,
+                "fired": should_fire,
                 "k": row.schedule_key,
             },
         )
     return fired
 
 
-def _discover_open(conn: Connection, schedule_key: str) -> bool:
+def _editorial_open(conn: Connection, schedule_key: str) -> bool:
     return (
         conn.execute(
             text(
                 "SELECT 1 FROM studio_task WHERE kind = 'discover' "
                 "AND status IN ('queued', 'claimed', 'hold') "
-                "AND input->>'schedule_key' = :k LIMIT 1"
+                "AND input->>'schedule_key' = :k "
+                "UNION ALL "
+                "SELECT 1 FROM studio_request r LEFT JOIN studio_video v USING (video_id) "
+                "WHERE r.schedule_key = :k AND ("
+                "v.editorial_status NOT IN ('approved_for_handoff', 'rejected', 'superseded') "
+                "OR (r.video_id IS NULL AND EXISTS ("
+                "SELECT 1 FROM studio_task t WHERE t.request_id = r.request_id "
+                "AND t.status IN ('queued', 'claimed', 'hold')))) LIMIT 1"
             ),
             {"k": schedule_key},
         ).first()
