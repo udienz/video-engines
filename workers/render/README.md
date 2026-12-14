@@ -1,6 +1,6 @@
 # render
 
-The render worker (`ve_worker_render`): one editorial render bundle in, one vertical MP4 out. Remotion draws the scenes over a narration that was spoken once by the TTS task (or HyperFrames, when the bundle asks for it and the worker offers it). Part of [M9](../../docs/implementation-roadmap.md#milestone-9-hands-off-production) ([#160](https://github.com/udienz/video-engines/issues/160)).
+The render worker (`ve_worker_render`): one editorial render bundle in, one portrait or landscape MP4 out. Remotion draws the scenes over a narration that was spoken once by the TTS task (or HyperFrames, when the bundle asks for it and the worker offers it). Part of [M9](../../docs/implementation-roadmap.md#milestone-9-hands-off-production) ([#160](https://github.com/udienz/video-engines/issues/160)).
 
 Start it with `make up-render` in development, or `python -m ve_worker_render` with the [worker settings](../../packages/worker-sdk/README.md). CI uses `make up-render-ci` to build only the render worker with `VE_RENDER_WITH_F5=0`; it does not start the TTS worker or install the F5/Torch stack. This does not change the development or production voice configuration.
 
@@ -12,7 +12,7 @@ Start it with `make up-render` in development, or `python -m ve_worker_render` w
 | Capability | `media.render` version `1`, `validated` only when every enabled renderer is present |
 | Input slots | `bundle`: a `render.bundle` artifact; `narration`: the `audio.narration` artifact of the `media.tts` task |
 | Output slot | `video`: MP4 with H.264 and AAC |
-| Parameters | `scale` (0.25 to 1, default 1, which is 1080x1920), `max_seconds` (longest narration, up to 600, default 180) |
+| Parameters | `scale` (0.25 to 1, default 1 uses the bundle dimensions), `max_seconds` (longest narration, up to 600, default 180 for portrait and 600 for landscape) |
 | Timeout | The central `render` task class timeout (`VE_EXEC_TIMEOUTS_SECONDS`, 90 minutes by default) |
 | Progress | Phases `stage`, `narrate` (read the narration), `render`. No percentage |
 | Cancellation | The renderer's process group, browser included, is terminated, then killed after 5 seconds |

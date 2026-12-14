@@ -113,6 +113,8 @@ def scene(**changes: Any) -> dict[str, Any]:
 @pytest.mark.parametrize(
     "changes",
     [
+        {"width": 1920, "height": 1080},
+        {"width": 2560, "height": 1440},
         {"fps": 24},
         {"fps": 30},
         {"title": "x" * render.MAX_TEXT},
@@ -129,12 +131,16 @@ def test_the_limits_of_contract_version_1_are_accepted(
     public.mkdir()
     props = render.unpack(bundle(tmp_path, **({"scenes": [scene()]} | changes)), public)
     assert props["scenes"]
+    assert render.duration_limit(props) == (600 if "width" in changes else 180)
 
 
 @pytest.mark.parametrize(
     "changes",
     [
-        {"width": 1920, "height": 1080},
+        {"width": 3840, "height": 2160},
+        {"width": 1920, "height": 1200},
+        {"width": 1936, "height": 1089},
+        {"width": 0, "height": 0},
         {"fps": 60},
         {"title": ""},
         {"title": "x" * (render.MAX_TEXT + 1)},
@@ -523,7 +529,7 @@ def test_narrate_places_the_shots_of_a_version_2_scene(tmp_path: Path) -> None:
 def fake_transcode(
     calls: list[tuple[int, int]] | None = None, frames: int = 30
 ) -> render.Transcode:
-    def run(source: Path, target: Path, start_ms: int, fps: int) -> int:
+    def run(source: Path, target: Path, start_ms: int, fps: int, area: tuple[int, int]) -> int:
         assert source.read_bytes().startswith(b"CLIP")
         if calls is not None:
             calls.append((start_ms, fps))
@@ -628,7 +634,7 @@ def test_the_clip_limits_are_enforced_before_the_file_is_prepared(
 
 
 def test_a_clip_the_transcoder_refuses_refuses_the_bundle(tmp_path: Path) -> None:
-    def refuse(source: Path, target: Path, start_ms: int, fps: int) -> int:
+    def refuse(source: Path, target: Path, start_ms: int, fps: int, area: tuple[int, int]) -> int:
         raise render.BundleError("a clip could not be read as video")
 
     with pytest.raises(render.BundleError, match="read as video"):

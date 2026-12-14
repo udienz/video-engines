@@ -41,7 +41,12 @@ def results(report: dict[str, Any]) -> dict[str, bool]:
     return {f["rule"]: f["passed"] for f in report["findings"]}
 
 
-def test_a_good_video_passes_and_names_what_it_checked(clip: Path, tmp_path: Path) -> None:  # noqa: F811
+@pytest.mark.parametrize("wide", [False, True])
+def test_a_good_video_passes_and_names_what_it_checked(
+    clip: Path,  # noqa: F811
+    tmp_path: Path,
+    wide: bool,
+) -> None:
     parameters = {
         "width": 320,
         "height": 240,
@@ -51,11 +56,18 @@ def test_a_good_video_passes_and_names_what_it_checked(clip: Path, tmp_path: Pat
         "min_duration_seconds": 0.5,
         "max_duration_seconds": 5,
     }
+    if wide:
+        clip = make_clip(tmp_path / "wide.mp4", seconds=0.7, size="2560x1440")
+        parameters.update(width=1080, height=1920, allow_landscape=True)
     ctx = context(tmp_path, clip, parameters)
     report = check(ctx)
     assert report["verdict"] == "PASS" and all(results(report).values())
     assert report["subject"]["sha256"] == ctx.inputs[0]["sha256"]
-    assert {"media.decodes", "media.width", "media.max_duration"} <= set(results(report))
+    assert {
+        "media.decodes",
+        "media.landscape" if wide else "media.width",
+        "media.max_duration",
+    } <= set(results(report))
 
 
 def test_each_broken_rule_is_named(clip: Path, tmp_path: Path) -> None:  # noqa: F811

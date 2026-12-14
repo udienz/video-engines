@@ -42,11 +42,14 @@ def streams(path: Path) -> list[str]:
     return done.stdout.split()
 
 
-def test_a_clip_is_cropped_to_the_shot_trimmed_and_loses_its_sound(tmp_path: Path) -> None:
+@pytest.mark.parametrize("area", [render.SHOT_AREA, (1920, 1080)])
+def test_a_clip_is_cropped_to_the_shot_trimmed_and_loses_its_sound(
+    tmp_path: Path, area: tuple[int, int]
+) -> None:
     source, target = make(tmp_path / "in.mp4"), tmp_path / "out.mp4"
-    frames = render.normalize_clip(source, target, 1000, 25)
+    frames = render.normalize_clip(source, target, 1000, 25, area)
     probe = render._probe(target)
-    assert (probe["width"], probe["height"]) == render.SHOT_AREA
+    assert (probe["width"], probe["height"]) == area
     assert streams(target) == ["video"]  # the clip's own audio is gone
     assert abs(frames - 50) <= 2  # 3 s source, started at 1 s, 25 fps
 

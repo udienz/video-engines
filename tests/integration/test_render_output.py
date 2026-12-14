@@ -23,9 +23,10 @@ def make(
     return path
 
 
-def test_a_full_size_h264_video_with_audio_passes(tmp_path: Path) -> None:
-    found = output.inspect(make(tmp_path / "a.mp4"), 1.0)
-    assert (found["width"], found["height"]) == (1080, 1920) and found["duration"] > 0.5
+@pytest.mark.parametrize("size", [(1080, 1920), (1920, 1080), (2560, 1440)])
+def test_a_full_size_h264_video_with_audio_passes(tmp_path: Path, size: tuple[int, int]) -> None:
+    found = output.inspect(make(tmp_path / "a.mp4", size=f"{size[0]}x{size[1]}"), 1.0, size)
+    assert (found["width"], found["height"]) == size and found["duration"] > 0.5
 
 
 def test_a_scaled_render_is_checked_against_its_scale(tmp_path: Path) -> None:

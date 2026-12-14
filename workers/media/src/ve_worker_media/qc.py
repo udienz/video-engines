@@ -22,6 +22,7 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from ve_contracts.models import QcReportV1
+from ve_contracts.video_size import landscape
 from ve_worker import OutputObject, TaskContext, TaskFailureError
 from ve_worker_media.transcode import INPUT_LIMITS, PROBE_TIMEOUT_SECONDS, run_ffmpeg
 
@@ -36,6 +37,7 @@ REPORT_TYPE = "qc.report"
 class QcParameters(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid", frozen=True)
 
+    allow_landscape: bool = False
     width: int | None = Field(default=None, ge=1, le=15360)
     height: int | None = Field(default=None, ge=1, le=15360)
     min_duration_seconds: float | None = Field(default=None, ge=0)
@@ -90,9 +92,24 @@ def evaluate(probe: dict[str, Any] | None, params: QcParameters) -> list[dict[st
         _finding("media.duration_known", duration > 0),
     ]
     video, found_audio = video or {}, audio or {}
+    width, height = video.get("width"), video.get("height")
+    if params.allow_landscape and width and height and width > height:
+        findings.append(
+            _finding(
+                "media.landscape",
+                landscape(width, height),
+                "16:9 up to 2560x1440",
+                f"{width}x{height}",
+            )
+        )
+    else:
+        if params.width is not None:
+            findings.append(_finding("media.width", width == params.width, params.width, width))
+        if params.height is not None:
+            findings.append(
+                _finding("media.height", height == params.height, params.height, height)
+            )
     for rule, wanted, actual in (
-        ("media.width", params.width, video.get("width")),
-        ("media.height", params.height, video.get("height")),
         ("media.video_codec", params.video_codec, video.get("codec_name")),
         ("media.audio_codec", params.audio_codec, found_audio.get("codec_name")),
     ):

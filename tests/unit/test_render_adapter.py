@@ -29,7 +29,7 @@ BASE: dict[str, Any] = {
 def adapter(
     tmp_path: Path,
     script: str,
-    inspector: Callable[[Path, float], Any] | None = None,
+    inspector: Callable[[Path, float, tuple[int, int]], Any] | None = None,
     *,
     chase_preview: bool = False,
 ) -> RenderAdapter:
@@ -133,6 +133,7 @@ def test_chase_buffer_uses_task_scale(tmp_path: Path, scale: float) -> None:
         ("kill -9 $$", {}, {}, "render.killed"),
         ("exit 0", {"scale": 4.0}, {}, "render.invalid_parameters"),
         ("exit 0", {"max_seconds": 1.0}, {}, "render.too_long"),
+        ("exit 0", {"max_seconds": 1.0}, {"width": 1920, "height": 1080}, "render.too_long"),
         ("exit 0", {}, {"scenes": []}, "render.bundle_invalid"),
     ],
 )
@@ -172,7 +173,8 @@ def test_without_the_tools_the_capability_fails(tmp_path: Path) -> None:
 def test_a_rendered_file_that_fails_inspection_is_never_handed_on(tmp_path: Path) -> None:
     seen: list[tuple[Path, float]] = []
 
-    def refuse(path: Path, scale: float) -> None:
+    def refuse(path: Path, scale: float, size: tuple[int, int]) -> None:
+        assert size == (1080, 1920)
         seen.append((path, scale))
         raise output.OutputError("codec")
 
@@ -185,7 +187,7 @@ def test_a_rendered_file_that_fails_inspection_is_never_handed_on(tmp_path: Path
 
 
 def test_inspection_is_skipped_when_nothing_was_rendered(tmp_path: Path) -> None:
-    def never(path: Path, scale: float) -> None:
+    def never(path: Path, scale: float, size: tuple[int, int]) -> None:
         raise AssertionError("an empty file is refused before it is inspected")
 
     ctx = context(tmp_path, bundle(tmp_path), {})

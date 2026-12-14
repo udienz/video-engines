@@ -134,15 +134,28 @@ def test_a_worker_that_cannot_encode_does_not_attract_transcodes(tmp_path: Path)
     assert report["reason_code"] == "probe.encode_failed"
 
 
+@pytest.mark.parametrize("wide", [False, True])
 def test_a_clip_is_transcoded_to_the_requested_profile(
-    adapter: TranscodeAdapter, clip: Path, tmp_path: Path
+    adapter: TranscodeAdapter, clip: Path, tmp_path: Path, wide: bool
 ) -> None:
-    run = Run(tmp_path, clip, {"width": 160, "height": 90, "fps": 5, "preset": "ultrafast"})
+    if wide:
+        clip = make_clip(tmp_path / "wide.mp4", seconds=0.4, size="1920x1080")
+    run = Run(
+        tmp_path,
+        clip,
+        {
+            "width": 1080 if wide else 160,
+            "height": 1920 if wide else 90,
+            "allow_landscape": wide,
+            "fps": 5,
+            "preset": "ultrafast",
+        },
+    )
     output = adapter.execute(run.ctx)["video"]
-    assert video_stream(output.path) == "h264,160,90,5/1"
+    assert video_stream(output.path) == ("h264,1920,1080,5/1" if wide else "h264,160,90,5/1")
     assert output.path.parent == run.scratch
     assert (output.artifact_type, output.media_type) == ("media.video", "video/mp4")
-    assert output.provenance["parameters"]["width"] == 160
+    assert output.provenance["parameters"]["width"] == (1920 if wide else 160)
     assert output.provenance["inputs"] == ["source-artifact"]
     assert output.provenance["acceleration"] == "cpu"
     assert run.phases[0][0] == "stage" and run.phases[-1][0] == "verify"

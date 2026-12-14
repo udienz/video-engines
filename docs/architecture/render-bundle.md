@@ -20,7 +20,7 @@ A zip file with `bundle.json` at the top and the image files it names.
 | `schema_version` | `1`. Any other value is refused |
 | `title` | Text, 1 to 1000 characters |
 | `fps` | `24`, `25`, or `30` |
-| `width`, `height` | `1080` and `1920`. Other sizes are refused until a deliverable needs them |
+| `width`, `height` | 1080x1920 or even 16:9 dimensions up to 2560x1440 (for example, 1920x1080). The version 5 chase preview remains 1080x1920 |
 | `scenes` | 1 to 40 scenes, in play order |
 | `scenes[].narration` | Text, 1 to 1000 characters. The voice reads it and decides how long the scene lasts |
 | `scenes[].screen_text` | Text, 1 to 1000 characters |
@@ -64,7 +64,7 @@ A version 2 scene carries `shots` instead of `images`. Other scene fields are as
 | `scenes[].shots` | 1 to 40 shots, in play order |
 | `shots[].id` | Text, at most 64 characters, unique in the bundle |
 | `shots[].kind` | Optional text, at most 64 characters, for audit and QC only. The renderer does not read it |
-| `shots[].image` | Path of a file in the zip ending in `.svg`, `.png`, or `.jpg`. Same size limit as version 1. The image fills the 1080x1180 picture area and is cropped to fit (`cover`), never stretched, so photos of any aspect ratio are safe |
+| `shots[].image` | Path of a file in the zip ending in `.svg`, `.png`, or `.jpg`. Same size limit as version 1. The image fills the picture area (1080x1180 for portrait, 70% of each dimension for landscape) and is cropped to fit (`cover`), never stretched, so photos of any aspect ratio are safe |
 | `shots[].words` | `[from, to]`: the shot starts at word `from` of the scene's narration and ends before word `to`. A word is a run of non-space characters. Across a scene the shots must cover the words contiguously, from 0 to the word count |
 | `shots[].transition_in` | `{type, duration_ms}` with `type` one of `cut`, `crossfade`, `dip` and `duration_ms` from 0 to 1000. The first shot of the bundle must be `cut` |
 | `shots[].motion` | `none` (default) or `slow_push`, a slow zoom from 1.0 to 1.06 over the shot. Version 1 has no motion |
@@ -97,7 +97,7 @@ Version 3 is version 2 plus one thing: a shot may hold a clip instead of an imag
 | `clip` | Path of an `.mp4` file in the zip. A shot has `clip` or `image`, never both |
 | `clip_start_ms` | Optional, 0 to 300000, default 0. Where in the clip the shot starts |
 
-The clips are files in the same zip, so the bundle stays one asset and one workflow input. The shot's length comes from its narration words, as in version 2. The worker prepares every clip before the render with FFmpeg: trim from `clip_start_ms`, at most 20 s, scale and crop to the picture area (1080x1180, cover), the video frame rate of the bundle, H.264, **no audio** (a clip never adds sound), and then Remotion plays that file muted. When a shot is longer than its clip the last frame is held; when it is shorter the clip is cut at the shot.
+The clips are files in the same zip, so the bundle stays one asset and one workflow input. The shot's length comes from its narration words, as in version 2. The worker prepares every clip before the render with FFmpeg: trim from `clip_start_ms`, at most 20 s, scale and crop to 1080x1180 for portrait or the bundle dimensions for landscape, the video frame rate of the bundle, H.264, **no audio** (a clip never adds sound), and then Remotion plays that file muted. When a shot is longer than its clip the last frame is held; when it is shorter the clip is cut at the shot.
 
 | Limit | Value (starting values, not measured) |
 |---|---|
@@ -169,7 +169,7 @@ The `/video` skill in `claude-project` renders with Remotion or HyperFrames ([`h
 3. **One task, one workflow.** `media.render` and `production-render` do not change. The renderer is data inside the bundle, chosen by the producer; the scheduler does not read it.
 4. **The worker declares which renderers it has.** A setting lists the enabled renderers (default: only `remotion`). A bundle that asks for HyperFrames at a worker that offers Remotion but not HyperFrames is drawn by Remotion (the props are the same) and the provenance records `renderer_requested` and `renderer_fallback: unavailable`. Any other bundle that asks for a renderer the worker does not have fails with a fatal code, `render.renderer_unavailable` (no fallback from Remotion to HyperFrames: a bundle with clips needs Remotion). The capability `media.render` is `validated` only when every enabled renderer, the voice file, and Piper are present, so a worker never claims what it cannot do.
 5. **What both renderers must guarantee**, so a bundle means the same thing under either:
-   - Output: MP4 with H.264 and AAC, 1080x1920 at the bundle's fps, then the same `media.qc` checks.
+   - Output: MP4 with H.264 and AAC, at the dimensions and fps specified in the bundle, then the same `media.qc` checks.
    - Narration: the `audio.narration` artifact of the TTS task, the same WAV files for both renderers. HyperFrames' own voice is not used (it has no Indonesian voice).
    - Captions and scene timing: the same per-sentence cues, computed by the worker and handed to the renderer.
    - Bundle trust: only the files `bundle.json` names are read, images under generated names, no code from the bundle executed, no network route outside the worker.
@@ -210,7 +210,7 @@ The two masters differ by 0.43 on average (worst 0.61) on a 0 to 255 scale over 
 - **Memory.** It was not measured for either renderer in that test. In the engine, Remotion was killed at a 1200 MiB limit for one 8 s scene at 1080x1920 and finished with a 1500 MiB limit (#160). HyperFrames also runs Chrome, so its limit has to be measured, not assumed.
 - **The target host.** Nothing was measured on a 2-core host or the Dell 5070 that is now the target node, and nothing on a video longer than about 110 s.
 - **Determinism across machines.** It was checked for one scene on one machine.
-- **3D and landscape scenes.** Not tried with either renderer.
+- **3D and landscape scenes.** The original benchmark covered neither. See [render worker](../../workers/render/README.md) for current dimensions.
 
 ### Measurement before any limit is set
 
