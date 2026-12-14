@@ -13,7 +13,7 @@ Dokumentasi untuk memahami, mengembangkan, dan mengoperasikan platform Video Eng
 
 ## Mengembangkan dan melacak pekerjaan
 
-- [Panduan Instalasi Production](../INSTALL.md): dari host Linux kosong sampai tumpukan production dan checklist penerimaan MVP.
+- [Production Installation Guide](../INSTALL.md): from a fresh Linux host to the production stack and the MVP acceptance checklist.
 - [Lingkungan Developer](development.md): menjalankan layanan, tes, dan Compose di komputer sendiri.
 - [Implementation Roadmap](implementation-roadmap.md): status tiap milestone beserta buktinya.
 - [GitHub milestones](https://github.com/udienz/video-engines/milestones) dan [issues](https://github.com/udienz/video-engines/issues): roadmap dan daftar tugas yang sedang berjalan.

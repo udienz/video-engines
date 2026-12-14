@@ -1,91 +1,91 @@
-# Panduan Instalasi Production
+# Production Installation Guide
 
-Panduan ini membawa Anda dari mesin Linux yang baru sampai Video Engines berjalan di production, lengkap dengan checklist penerimaan MVP. Setiap perintah ada di repositori ini.
+This guide takes you from a fresh Linux machine to Video Engines running in production, ending with the MVP acceptance checklist. Every command here exists in this repository.
 
-**Status (2026-12-14): panduan ini ditulis berdasarkan desain, CI, dan uji di VPS sementara. Belum ada langkah yang dijalankan di host target produksi (Dell 5070 milik pemilik).** Bagian yang belum dijalankan di host target disebutkan di tiap langkah. Jangan catat MVP atau production readiness sebagai tercapai sampai [checklist penerimaan](#checklist-penerimaan-mvp) terisi dengan bukti dari host nyata.
+**Status (2026-12-14): this guide is written from the design, CI, and tests on the temporary VPS. No step has been run on the target production host (the owner's Dell 5070).** Steps that have not been run on the target host say so. Do not record the MVP or production readiness as reached until the [acceptance checklist](#mvp-acceptance-checklist) is filled in with evidence from the real host.
 
-Untuk menjalankan di mesin development (lokal, tanpa disk khusus), gunakan `make up` biasa seperti yang dijelaskan di [Lingkungan Developer](docs/development.md).
+To run on a development machine (local, no dedicated disk), use the plain `make up` flow described in the [Developer Environment](docs/development.md).
 
 ---
 
-## 0. Periksa host lebih dulu
+## 0. Check the host first
 
-Jalankan ini sebelum apa pun. Skrip ini hanya membaca; ia tidak menjalankan container, tidak menulis berkas, dan tidak mencetak secret. Kode keluar 1 bila ada yang gagal.
+Run this before anything else. The script only reads: it starts no containers, writes no files, and prints no secrets. It exits with code 1 if anything fails.
 
 ```bash
 python3 scripts/preflight.py --production --render \
   --secrets-dir /etc/video-engines/secrets --env-file .env
 ```
 
-`FAIL` menghentikan instalasi; `WARN` perlu dibaca.
+A `FAIL` stops the installation; a `WARN` needs to be read.
 
-### Prasyarat host
+### Host prerequisites
 
-| Kebutuhan | Nilai | Sumber |
+| Requirement | Value | Source |
 |---|---|---|
-| Arsitektur | x86-64 Linux | — |
-| OS | Linux apa saja yang menjalankan Docker Engine. Image memakai Debian bookworm; CI memakai Ubuntu 24.04 | `Dockerfile` |
-| RAM | Minimal 4 GB (control plane + worker media). 8 GB bila render dengan F5 (model F5 saja bisa puncak 3,3 GB) | [render README](workers/render/README.md) |
-| Disk | Minimal 20 GiB bebas untuk image (render image ~1,7 GB; ~7,7 GB dengan F5), ditambah disk khusus artefak | `scripts/preflight.py` |
-| Docker | Engine 24 atau lebih baru, Compose v2 2.17+ (butuh `--wait`), dijalankan user yang bisa menjangkau daemon | `scripts/preflight.py` |
-| Alat host | `make`, `git`, `python3` 3.11 atau lebih baru. `ffmpeg` hanya untuk `make test-integration` | [development.md](docs/development.md) |
-| Versi yang dipatok di image | Python 3.13, Node 22, PostgreSQL 19.0, Redis 8.4.0, Remotion dari `package-lock.json` | Dockerfile dan `compose.dev.yaml` |
-| Jaringan | Keluar ke Docker Hub dan Hugging Face saat build; keluar ke penyedia stock dan Google saat `footage` dan publisher berjalan. Worker tidak punya rute keluar | [Worker Gateway](docs/architecture/worker-gateway.md) |
+| Architecture | x86-64 Linux | — |
+| OS | Any Linux that runs Docker Engine. Images use Debian bookworm; CI uses Ubuntu 24.04 | `Dockerfile` |
+| RAM | At least 4 GB (control plane + media worker). 8 GB when rendering with F5 (the F5 model alone can peak at 3.3 GB) | [render README](workers/render/README.md) |
+| Disk | At least 20 GiB free for images (render image ~1.7 GB; ~7.7 GB with F5), plus a dedicated artifacts disk | `scripts/preflight.py` |
+| Docker | Engine 24 or newer, Compose v2 2.17+ (needs `--wait`), run by a user who can reach the daemon | `scripts/preflight.py` |
+| Host tools | `make`, `git`, `python3` 3.11 or newer. `ffmpeg` only for `make test-integration` | [development.md](docs/development.md) |
+| Versions pinned in images | Python 3.13, Node 22, PostgreSQL 19.0, Redis 8.4.0, Remotion from `package-lock.json` | Dockerfile and `compose.dev.yaml` |
+| Network | Outbound to Docker Hub and Hugging Face at build time; outbound to stock providers and Google while `footage` and the publisher run. Workers have no outbound route | [Worker Gateway](docs/architecture/worker-gateway.md) |
 
 ---
 
-## 1. Ambil kode
+## 1. Get the code
 
 ```bash
 git clone https://github.com/udienz/video-engines.git
 cd video-engines
-git checkout <SHA rilis>      # selalu commit tertentu di host production, bukan branch yang bergerak
+git checkout <release SHA>      # always a specific commit on a production host, never a moving branch
 ```
 
 ---
 
-## 2. Buat konfigurasi
+## 2. Create the configuration
 
 ```bash
-make env-production    # menyalin config/.env.production.example ke .env (tidak menimpa yang sudah ada)
+make env-production    # copies config/.env.production.example to .env (does not overwrite an existing file)
 ```
 
-Jika `.env` sudah ada dari development, cadangkan dan ganti dengan `config/.env.production.example` sebelum lanjut.
+If `.env` already exists from development, back it up and replace it with `config/.env.production.example` before continuing.
 
 Edit `.env`:
 
-| Variabel | Isi | Alasan |
+| Variable | Value | Why |
 |---|---|---|
-| `VE_ENVIRONMENT` | `prod` | Layanan menolak nilai `change-me` di mode prod |
-| `VE_INGRESS_BIND`, `VE_INGRESS_ADDRESS` | Alamat LAN host | HTTPS ingress melayani LAN; jangan `0.0.0.0` |
-| `VE_OWNER_SUBJECT`, `VE_OIDC_*`, `VE_OWNER_PUBLIC_ORIGIN` | Per [Owner Access](docs/runbooks/owner-access.md#api-configuration) | Login pemilik |
-| `VE_INTAKE_WORKFLOW_KEY` | `production` (atau isi dari dashboard) | Intake menjawab 503 selama kosong |
-| `VE_NOTIFY_TELEGRAM_CHAT_ID` | Chat ID | Notifikasi HOLD; juga butuh file token bot |
-| `VE_RENDER_MEMORY_LIMIT`, `VE_RENDER_CONCURRENCY` | Nilai terukur di host | Default Compose adalah 1500m, 1 |
-| `VE_RENDER_WITH_HYPERFRAMES`, `VE_RENDER_RENDERERS` | `0` / `remotion` kecuali pemilik memilih HyperFrames | Renderer kedua adalah opt-in |
-| `VE_HOST_ARTIFACTS_DIR` | Path absolut di disk khusus, misal `/srv/video-engines/artifacts` | Compose production mengikat `staging/` dan `objects/` di sini |
-| `VE_PRODUCTION_NODE_NAME` | `video-engine-primary` | Identitas worker/dispatch production |
-| `VE_IMAGE_TAG` | SHA commit 12 karakter yang di-checkout | Tag image yang reproducible |
+| `VE_ENVIRONMENT` | `prod` | Services reject `change-me` values in prod mode |
+| `VE_INGRESS_BIND`, `VE_INGRESS_ADDRESS` | The host's LAN address | The HTTPS ingress serves the LAN; do not use `0.0.0.0` |
+| `VE_OWNER_SUBJECT`, `VE_OIDC_*`, `VE_OWNER_PUBLIC_ORIGIN` | Per [Owner Access](docs/runbooks/owner-access.md#api-configuration) | Owner sign-in |
+| `VE_INTAKE_WORKFLOW_KEY` | `production` (or set it from the dashboard) | Intake answers 503 while empty |
+| `VE_NOTIFY_TELEGRAM_CHAT_ID` | Chat ID | HOLD notifications; also needs the bot token file |
+| `VE_RENDER_MEMORY_LIMIT`, `VE_RENDER_CONCURRENCY` | Values measured on the host | Compose defaults are 1500m and 1 |
+| `VE_RENDER_WITH_HYPERFRAMES`, `VE_RENDER_RENDERERS` | `0` / `remotion` unless the owner chooses HyperFrames | The second renderer is opt-in |
+| `VE_HOST_ARTIFACTS_DIR` | An absolute path on the dedicated disk, e.g. `/srv/video-engines/artifacts` | Production Compose bind-mounts `staging/` and `objects/` here |
+| `VE_PRODUCTION_NODE_NAME` | `video-engine-primary` | Production worker/dispatch identity |
+| `VE_IMAGE_TAG` | The 12-character SHA of the checked-out commit | A reproducible image tag |
 
 ---
 
-## 3. Siapkan disk artefak dan secret
+## 3. Prepare the artifacts disk and secrets
 
-### Disk artefak
+### Artifacts disk
 
-Mount disk khusus sebelum membuat direktori artefak. Jangan inisialisasi storage pada mount point yang tidak terpasang.
+Mount the dedicated disk before creating the artifact directories. Never initialize storage on a mountpoint that is not mounted.
 
 ```bash
 set -a; . ./.env; set +a
-findmnt -T "$VE_HOST_ARTIFACTS_DIR" -o SOURCE,TARGET,FSTYPE    # pastikan disk yang benar
+findmnt -T "$VE_HOST_ARTIFACTS_DIR" -o SOURCE,TARGET,FSTYPE    # confirm it is the right disk
 sudo install -d -o 10001 -g 10001 -m 0750 \
   "$VE_HOST_ARTIFACTS_DIR/staging" \
   "$VE_HOST_ARTIFACTS_DIR/objects"
 ```
 
-### Secret
+### Secrets
 
-Secret adalah berkas, bukan variabel lingkungan ([Secret Handling](docs/decisions/mvp-secret-handling.md)). Compose memasang tiap berkas di `/run/secrets` hanya ke layanan yang memerlukannya; worker tidak menerima secret database atau Redis.
+Secrets are files, not environment variables ([Secret Handling](docs/decisions/mvp-secret-handling.md)). Compose mounts each file under `/run/secrets` only into the services that need it; workers receive no database or Redis secret.
 
 ```bash
 sudo make secrets \
@@ -95,11 +95,11 @@ sudo make secrets \
   SECRETS_ARGS=--external
 ```
 
-Perintah ini membangkitkan secret internal (password database dan URL, credential key, Redis ACL, token node) dan meminta secret eksternal: OIDC client secret, token bot Telegram, dan token Cloudflare tunnel. Ia tidak pernah menimpa berkas yang sudah ada dan tidak pernah mencetak nilainya.
+This generates the internal secrets (database password and URL, credential key, Redis ACL, node tokens) and asks for the external ones: the OIDC client secret, the Telegram bot token, and the Cloudflare tunnel token. It never overwrites an existing file and never prints a value.
 
-> **Cadangkan `ve_credential_key` di luar host.** Tanpa kunci ini semua kredensial yang disimpan di dashboard (API key footage, OAuth Google, token bot Telegram) tidak bisa dibaca.
+> **Back up `ve_credential_key` off the host.** Without this key, every credential stored in the dashboard (footage API keys, Google OAuth, the Telegram bot token) becomes unreadable.
 
-Jalankan `preflight.py` lagi setelah langkah ini untuk memastikan semua berkas secret terbaca:
+Run `preflight.py` again after this step to confirm every secret file is readable:
 
 ```bash
 python3 scripts/preflight.py --production --render \
@@ -108,80 +108,80 @@ python3 scripts/preflight.py --production --render \
 
 ---
 
-## 4. Jalankan control plane
+## 4. Start the control plane
 
 ```bash
 make compose-production-config \
   SECRETS_DIR=/etc/video-engines/secrets SECRETS_MODE=
 
 make storage-init-production \
-  SECRETS_DIR=/etc/video-engines/secrets SECRETS_MODE=    # sekali saja, setelah verifikasi findmnt
+  SECRETS_DIR=/etc/video-engines/secrets SECRETS_MODE=    # once only, after verifying with findmnt
 
 make up-production \
   SECRETS_DIR=/etc/video-engines/secrets SECRETS_MODE=
 ```
 
-`make up-production` menjalankan PostgreSQL, Redis, `migrate` (menerapkan migrasi), `storage-init` (memeriksa store), `api`, `orchestrator`, `footage`, `worker-gateway`, `dispatch-agent` di bawah `VE_PRODUCTION_NODE_NAME`, dan ingress. Worker echo development tidak aktif secara default.
+`make up-production` starts PostgreSQL, Redis, `migrate` (applies migrations), `storage-init` (checks the store), `api`, `orchestrator`, `footage`, `worker-gateway`, `dispatch-agent` under `VE_PRODUCTION_NODE_NAME`, and the ingress. The development echo worker is off by default.
 
 ```bash
-make ps-production                              # semua layanan harus healthy
-curl -fsS http://127.0.0.1:8000/readyz         # API; dependensi yang gagal disebutkan berdasarkan kode
+make ps-production                              # every service must be healthy
+curl -fsS http://127.0.0.1:8000/readyz         # API; failing dependencies are named by code
 make smoke-production \
-  SECRETS_DIR=/etc/video-engines/secrets SECRETS_MODE=    # harus berakhir SUCCEEDED
+  SECRETS_DIR=/etc/video-engines/secrets SECRETS_MODE=    # must end in SUCCEEDED
 ```
 
-Ekspor sertifikat root CA ingress ke perangkat yang perlu mengakses dashboard via HTTPS:
+Export the ingress root CA certificate to any device that needs to reach the dashboard over HTTPS:
 
 ```bash
 make ingress-ca-production \
   SECRETS_DIR=/etc/video-engines/secrets
 ```
 
-Layanan dan port yang diperiksa:
+Services and ports checked:
 
-| Layanan | Port | Endpoint |
+| Service | Port | Endpoints |
 |---|---|---|
 | api | 8000 | `/healthz`, `/readyz` |
-| orchestrator | 8200 | `/healthz`, `/readyz`, `/metrics` (hanya dari dalam jaringan Compose) |
+| orchestrator | 8200 | `/healthz`, `/readyz`, `/metrics` (only from inside the Compose network) |
 | worker-gateway | 8100 | `/healthz`, `/readyz` |
 | footage | 8210 | `/healthz`, `/readyz` |
 | dispatch-agent | 8300 | `/healthz` |
-| ingress | 443 | Pakai sertifikat internal; `/metrics` selalu ditolak |
+| ingress | 443 | Uses the internal certificate; `/metrics` is always refused |
 
-> **Belum dijalankan di host target.** Compose berjalan di CI dan di VPS sementara, bukan di Dell 5070 target. Lihat [MVP Host Bring-up](docs/runbooks/mvp-host-bringup.md) untuk status setiap langkah.
+> **Not yet run on the target host.** Compose runs in CI and on the temporary VPS, not on the target Dell 5070. See [MVP Host Bring-up](docs/runbooks/mvp-host-bringup.md) for the status of each step.
 
 ---
 
-## 5. Login dan isi kredensial
+## 5. Sign in and enter credentials
 
-Kredensial disimpan di database, diisi sekali di dashboard (**Pengaturan**), write-only, dan dienkripsi dengan `ve_credential_key`.
+Credentials live in the database, are entered once in the dashboard (**Pengaturan** / Settings), are write-only, and are encrypted with `ve_credential_key`.
 
-| Kredensial | Lokasi | Yang diperlukan | Status |
+| Credential | Where | What you need | Status |
 |---|---|---|---|
-| Login pemilik | Klien authentik per [Owner Access](docs/runbooks/owner-access.md) | OIDC client dan `sub` pemilik | Berhasil di VPS sementara; jalur LAN dan Cloudflare Access belum diuji |
-| Kunci Pexels `footage.pexels_api_key` | Pengaturan | API key Pexels | Belum pernah dijalankan ke Pexels |
-| Kunci Pixabay `footage.pixabay_api_key` | Pengaturan | API key Pixabay | Belum pernah dijalankan ke Pixabay |
-| Google OAuth lalu **Sambungkan** per tujuan YouTube | Pengaturan, tab Publikasi | Google Cloud project, redirect `<public origin>/api/v1/owner/oauth/callback` | Belum pernah dijalankan ke YouTube |
-| Token bot Telegram dan chat ID | Berkas secret + `VE_NOTIFY_TELEGRAM_CHAT_ID`, atau dashboard | Bot dan chat ID | Belum ada pesan terkirim di host nyata |
+| Owner sign-in | authentik client per [Owner Access](docs/runbooks/owner-access.md) | OIDC client and the owner's `sub` | Worked on the temporary VPS; the LAN path and Cloudflare Access are untested |
+| Pexels key `footage.pexels_api_key` | Settings | Pexels API key | Never run against Pexels |
+| Pixabay key `footage.pixabay_api_key` | Settings | Pixabay API key | Never run against Pixabay |
+| Google OAuth, then **Sambungkan** (Connect) per YouTube destination | Settings, Publishing tab | Google Cloud project, redirect `<public origin>/api/v1/owner/oauth/callback` | Never run against YouTube |
+| Telegram bot token and chat ID | Secret file + `VE_NOTIFY_TELEGRAM_CHAT_ID`, or the dashboard | A bot and a chat ID | No message sent from a real host yet |
 
 ---
 
-## 6. Tambahkan worker
+## 6. Add workers
 
 ```bash
 make probe-production \
-  SECRETS_DIR=/etc/video-engines/secrets SECRETS_MODE=    # buktikan apa yang bisa dilakukan CPU ini
+  SECRETS_DIR=/etc/video-engines/secrets SECRETS_MODE=    # prove what this CPU can do
 
 make up-production-media \
-  SECRETS_DIR=/etc/video-engines/secrets SECRETS_MODE=    # worker FFmpeg: transcode dan QC
+  SECRETS_DIR=/etc/video-engines/secrets SECRETS_MODE=    # FFmpeg worker: transcode and QC
 
 make up-production-render \
-  SECRETS_DIR=/etc/video-engines/secrets SECRETS_MODE=    # worker render + TTS; image ~7,7 GB dengan F5, build pertama lama
+  SECRETS_DIR=/etc/video-engines/secrets SECRETS_MODE=    # render + TTS worker; ~7.7 GB image with F5, first build is slow
 ```
 
-**Kebijakan suara:** proyek ini **hanya memakai Libra TTS** untuk semua sintesis suara dan tidak pernah memakai Piper, termasuk untuk uji atau cadangan. Bila Libra tidak tersedia, sintesis berhenti dan melaporkan galat. Lihat [runbook narasi](docs/runbooks/narration.md).
+**Voice policy:** this project uses **Libra TTS only** for all speech synthesis and never uses Piper, including for tests or fallback. If Libra is unavailable, synthesis stops and reports an error. See the [narration runbook](docs/runbooks/narration.md).
 
-Pastikan kapabilitas worker berstatus `validated` di dashboard (Workers) atau lewat:
+Confirm the worker capabilities are `validated` in the dashboard (Workers) or with:
 
 ```bash
 curl -fsS -H "Authorization: Bearer <owner-token>" \
@@ -190,110 +190,110 @@ curl -fsS -H "Authorization: Bearer <owner-token>" \
 
 ---
 
-## 7. Buka intake untuk editorial
+## 7. Open intake to editorial
 
 ```bash
 make submitter-production \
-  SECRETS_DIR=/etc/video-engines/secrets SECRETS_MODE=    # menulis ve_submitter_token
+  SECRETS_DIR=/etc/video-engines/secrets SECRETS_MODE=    # writes ve_submitter_token
 
 make publish-workflow-production \
   WORKFLOW=production-master \
   SECRETS_DIR=/etc/video-engines/secrets SECRETS_MODE=
 ```
 
-Berikan `secrets/ve_submitter_token` ke scheduler editorial melalui secret store-nya. Untuk scheduler cloud, tambahkan forwarding nginx dari [Intake Reachable from Outside](docs/decisions/mvp-public-intake.md).
+Give `secrets/ve_submitter_token` to the editorial scheduler through its own secret store. For a cloud scheduler, add the nginx forwarding from [Intake Reachable from Outside](docs/decisions/mvp-public-intake.md).
 
 ---
 
-## 8. Siapkan backup
+## 8. Set up backups
 
-Siapkan sebelum production pertama karena artefak hanya ada sekali di antara dua backup.
+Set this up before the first production run, because an artifact exists only once between two backups.
 
-1. Pasang `restic` dan `rclone` di host, buat `/etc/video-engines/backup.env` (mode 0600) seperti yang dijelaskan di [Backup README](infrastructure/backup/README.md).
-2. Buktikan password Restic, lalu:
+1. Install `restic` and `rclone` on the host and create `/etc/video-engines/backup.env` (mode 0600) as described in the [Backup README](infrastructure/backup/README.md).
+2. Prove the Restic password against the repository, then:
    ```bash
    make restic-password-production \
      SECRETS_DIR=/etc/video-engines/secrets SECRETS_MODE=
    ```
-3. Jalankan `VE_BACKUP_ENV_FILE=/etc/video-engines/backup.env infrastructure/backup/host-test.sh` — harus membuat snapshot, merestorenya, dan memverifikasi setiap artefak yang sudah dipromosikan. Pastikan minimal satu artefak sudah dipromosikan sebelum menjalankan ini.
-4. Jadwalkan backup harian (contoh cron ada di Backup README) dan jalankan `verify-restore.sh` terjadwal juga.
+3. Run `VE_BACKUP_ENV_FILE=/etc/video-engines/backup.env infrastructure/backup/host-test.sh`. It must create a snapshot, restore it, and verify every promoted artifact. At least one promoted artifact must exist, so run it after the first production.
+4. Schedule the daily backup (a cron example is in the Backup README) and run `verify-restore.sh` on a schedule too.
 
-> Belum pernah diuji dari tujuan off-site nyata.
+> Restoring from the real off-site destination has not been done.
 
 ---
 
-## 9. Pemantauan
+## 9. Monitoring
 
-Belum ada stack koleksi yang di-deploy. Yang tersedia sekarang: log JSON dengan correlation ID, `/metrics` pada setiap layanan dari dalam jaringan Compose, notifikasi HOLD via Telegram atau webhook, dan tampilan **Attention** di dashboard.
+No collection stack is deployed. What exists today: JSON logs with correlation IDs, `/metrics` on every service from inside the Compose network, HOLD notifications by Telegram or webhook, and the dashboard **Attention** view.
 
 ```bash
 make ps-production
 make logs-production
 set -a; . ./.env; set +a
-df -h /var/lib/docker /etc/video-engines "$VE_HOST_ARTIFACTS_DIR"    # peringatan di 80%
+df -h /var/lib/docker /etc/video-engines "$VE_HOST_ARTIFACTS_DIR"    # warn at 80 percent
 ```
 
 ---
 
-## 10. Upgrade dan rollback
+## 10. Upgrade and roll back
 
-Lihat [Deployment, Upgrade, and Rollback](docs/runbooks/deployment.md). Sebelum upgrade:
+Use [Deployment, Upgrade, and Rollback](docs/runbooks/deployment.md). Before an upgrade:
 
-1. Jalankan `python3 scripts/preflight.py --production --render`.
-2. Ambil backup terverifikasi.
-3. `git pull --ff-only`, perbarui `VE_IMAGE_TAG` di `.env` ke SHA commit baru.
+1. Run `python3 scripts/preflight.py --production --render`.
+2. Take a verified backup.
+3. `git pull --ff-only`, then update `VE_IMAGE_TAG` in `.env` to the new commit SHA.
 4. `make up-production SECRETS_DIR=/etc/video-engines/secrets SECRETS_MODE=`.
 
-Rollback dengan migrasi baru: restore database dari backup sebelum upgrade, lalu jalankan `make up-production` dengan SHA lama. Rollback belum pernah dilatih di host.
+To roll back across a new migration, restore the database taken before the upgrade, then run `make up-production` with the old SHA. A rollback has not been rehearsed on a host.
 
 ---
 
-## Masalah umum
+## Troubleshooting
 
-| Gejala | Penyebab | Jalan keluar |
+| Symptom | Likely cause | Do |
 |---|---|---|
-| `make up-production` berhenti di `migrate` | Revisi database dari skema lebih lama | Buat ulang database; lihat [Roadmap](docs/implementation-roadmap.md) |
-| `/readyz` 503 `storage.unavailable` | Store belum di-mount atau penanda hilang | Verifikasi `findmnt`; baru jalankan `make storage-init-production` sekali. Jangan inisialisasi mount point yang tidak terpasang |
-| Intake menjawab 503 | Belum ada workflow key | Isi di Pengaturan atau `.env` |
-| Intake menjawab 401 | Token submitter hilang atau dicabut | Jalankan `make submitter-production` lagi, berikan berkas baru ke editorial |
-| Footage gagal `footage.credential_missing` | Kunci provider belum diisi | Isi di Pengaturan |
-| `footage.rate_limited` | Kuota provider habis | Tunggu; layanan backoff dan cache 24 jam |
-| Render task HOLD `render.renderer_unavailable` | Bundle meminta renderer yang tidak ditawarkan worker | Aktifkan renderer di `VE_RENDER_RENDERERS` dan rebuild |
-| Render OOM-killed | Memory limit terlalu rendah | Naikkan `VE_RENDER_MEMORY_LIMIT`; 1500m adalah nilai terkecil yang berhasil menyelesaikan satu scene |
-| Tidak ada worker yang mengambil task | `scheduling.no_eligible_worker` | Cek state worker, heartbeat, dan kapabilitas `validated` |
-| Google **Sambungkan** ditolak | Request bukan dari public origin | Mulai dari `VE_OWNER_PUBLIC_ORIGIN` dan daftarkan callback di Google Cloud |
-| Backup `wrong password or no key found` | Berkas password Restic salah | Lihat Backup README, bagian "The restic password in the dashboard" |
-| Notifikasi HOLD tidak sampai ke Telegram | Token atau chat ID hilang | Cek berkas secret dan `VE_NOTIFY_TELEGRAM_CHAT_ID`; pesan tersimpan tertunda sampai diisi |
+| `make up-production` stops at `migrate` | Database revision from an older schema | Recreate the database; see the [Roadmap](docs/implementation-roadmap.md) |
+| `/readyz` 503 `storage.unavailable` | Store not mounted or marker missing | Verify `findmnt`; only then run `make storage-init-production` once. Never initialize an unmounted mountpoint |
+| Intake answers 503 | No intake workflow key | Set it in Settings or `.env` |
+| Intake answers 401 | Submitter token missing or revoked | Run `make submitter-production` again and give the new file to editorial |
+| Footage request fails `footage.credential_missing` | Provider key not entered | Enter it in Settings |
+| `footage.rate_limited` | Provider quota | Wait; the service backs off and caches for 24 hours |
+| Render task HOLD `render.renderer_unavailable` | The bundle asks for a renderer the worker does not offer | Enable the renderer in `VE_RENDER_RENDERERS` and rebuild |
+| Render OOM-killed | Memory limit too low | Raise `VE_RENDER_MEMORY_LIMIT`; 1500m is the smallest value that finished one scene |
+| No worker picks up a task | `scheduling.no_eligible_worker` | Check worker state, heartbeat, and the `validated` capability |
+| Google **Sambungkan** (Connect) refuses | Request not from the public origin | Start it from `VE_OWNER_PUBLIC_ORIGIN` and register the callback in Google Cloud |
+| Backup `wrong password or no key found` | The Restic password file holds a wrong value | See the Backup README, "The restic password in the dashboard" |
+| HOLD, nothing arrives in Telegram | Token or chat ID missing | Check the secret file and `VE_NOTIFY_TELEGRAM_CHAT_ID`; messages stay pending until set |
 
 ---
 
-## Checklist penerimaan MVP
+## MVP acceptance checklist
 
-MVP dianggap tercapai ketika setiap kotak terisi bukti (output perintah, link run, atau catatan bertanggal). Kotak yang hanya diuji dengan mock tetap terbuka. Bukti dicatat di [Implementation Roadmap](docs/implementation-roadmap.md) dan [release checklist](docs/runbooks/release-checklist.md).
+The MVP is reached when every box has evidence (command output, run link, or a dated note). Leave a box open when it was only tested with a mock. Evidence goes in the [Implementation Roadmap](docs/implementation-roadmap.md) and the [release checklist](docs/runbooks/release-checklist.md).
 
-- [ ] `scripts/preflight.py --production --render` tidak ada `FAIL` di host target
-- [ ] `make up-production` healthy dan `make smoke-production` berakhir `SUCCEEDED` di host target
-- [ ] Pemilik login lewat jalur LAN dan jalur remote
-- [ ] Satu permintaan footage nyata (Pexels atau Pixabay) mengembalikan kandidat dengan provenance di host
-- [ ] Satu klip stock nyata dijuri, di-bundle sebagai versi 3, dan dirender
-- [ ] `make up-production-media` dan `make up-production-render` healthy; worker render mengiklankan `media.render` sebagai `validated`; satu video minimal 5 menit dirender dengan narasi sinkron dan caption
-- [ ] Waktu, puncak memori, dan ukuran output tertulis di render README
-- [ ] QC lulus; halaman approval menampilkan kredit footage; deskripsi YouTube memuat kredit
-- [ ] Satu private upload sampai ke channel YouTube uji; link video dicatat
-- [ ] Satu notifikasi HOLD sampai ke Telegram
-- [ ] Satu paket berjalan dari scheduler editorial ke video selesai tanpa langkah manual
-- [ ] Backup berhasil di-restore dari tujuan off-site dan setiap artefak terverifikasi
-- [ ] NAS atau store yang dipilih lulus pemeriksaan kegagalan di host
-- [ ] Rollback dilatih
-- [ ] Pemilik menyetujui rilis
+- [ ] `scripts/preflight.py --production --render` has no `FAIL` on the target host
+- [ ] `make up-production` is healthy and `make smoke-production` ends in `SUCCEEDED` on the target host
+- [ ] The owner signs in over the LAN path and over the remote path
+- [ ] One real footage request (Pexels or Pixabay) returns candidates with provenance, on the host
+- [ ] One real stock clip is judged, bundled as version 3, and rendered
+- [ ] `make up-production-media` and `make up-production-render` are healthy; the render worker advertises `media.render` as `validated`; one video of at least five minutes renders, with narration in sync and captions
+- [ ] The measured time, peak memory, and output size are written in the render README
+- [ ] QC passes; the approval page lists footage credits; the YouTube description carries them
+- [ ] One private upload reaches a test YouTube channel; the video link is recorded
+- [ ] One HOLD notification reaches Telegram
+- [ ] A package goes from the editorial scheduler to a finished video with no manual step
+- [ ] A backup is restored from the off-site destination and every promoted artifact verifies
+- [ ] NAS or the chosen store passes the failure checks on the host
+- [ ] A rollback is rehearsed
+- [ ] The owner approves the release
 
 ---
 
-## Langkah berikutnya
+## Next steps
 
-- [MVP Host Bring-up](docs/runbooks/mvp-host-bringup.md): runbook lengkap dengan status setiap langkah.
-- [Lingkungan Developer](docs/development.md): menjalankan di mesin lokal tanpa disk khusus.
-- [Owner Access](docs/runbooks/owner-access.md): setup login pemilik.
-- [Narration Runbook](docs/runbooks/narration.md): memilih dan mengonfigurasi mesin TTS.
-- [Backup](infrastructure/backup/README.md): prosedur backup dan restore lengkap.
-- [AGENTS.md](AGENTS.md): aturan kerja kontributor.
+- [MVP Host Bring-up](docs/runbooks/mvp-host-bringup.md): the full runbook with the status of every step.
+- [Developer Environment](docs/development.md): run on a local machine without a dedicated disk.
+- [Owner Access](docs/runbooks/owner-access.md): set up owner sign-in.
+- [Narration Runbook](docs/runbooks/narration.md): choosing and configuring the TTS engine.
+- [Backup](infrastructure/backup/README.md): the full backup and restore procedure.
+- [AGENTS.md](AGENTS.md): working rules for contributors.
