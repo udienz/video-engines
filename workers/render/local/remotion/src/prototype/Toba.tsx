@@ -26,6 +26,7 @@ function Actor({
     t,
     u,
     flip,
+    tense,
 }: {
     name: string;
     action: string;
@@ -34,19 +35,32 @@ function Actor({
     t: number;
     u: number;
     flip: boolean;
+    tense: boolean;
 }) {
     const child = name === "samosir",
         mother = name === "putri";
+    const angry = name === "toba" && tense;
+    const crying = child && (action === "run" || action === "speak");
+    const lean =
+        action === "shout"
+            ? 9 * Math.sin(Math.PI * u)
+            : action === "startle"
+              ? -10 * Math.sin(Math.PI * u)
+              : action === "climb"
+                ? 10
+                : tense
+                  ? 4
+                  : 0;
     const walking = ["run", "walk", "climb"].includes(action);
-    const step = walking ? Math.sin(t * (action === "run" ? 15 : 9)) : 0;
-    const talk = ["speak", "shout"].includes(action);
+    const step = walking ? Math.sin(2 * Math.PI * u * (action === "run" ? 4 : 3)) : 0;
+    const talk = ["speak", "shout", "point"].includes(action) && u > 0 && u < 1;
     const arm =
         action === "point"
-            ? -48
+            ? -48 + 6 * Math.sin(10 * u)
             : action === "eat"
               ? -65 * u
               : action === "shout"
-                ? -32
+                ? -32 + 15 * Math.cos(8 * u)
                 : action === "fish"
                   ? 8
                   : walking
@@ -61,7 +75,7 @@ function Actor({
         >
             <ellipse rx="41" ry="7" fill="#182639" opacity=".22" />
             <g
-                transform={`translate(0 ${-7 * Math.abs(step) + 2 * Math.sin(3 * t) - (action === "startle" ? 22 * Math.sin(Math.PI * u) : 0)})`}
+                transform={`translate(0 ${-7 * Math.abs(step) + 2 * Math.sin(3 * t) - (action === "startle" ? 22 * Math.sin(Math.PI * u) : 0)}) rotate(${lean} 0 -40)`}
             >
                 {[-1, 1].map((i) => (
                     <g key={i} transform={`translate(${i * 10} -42) rotate(${i * step * 34})`}>
@@ -113,20 +127,33 @@ function Actor({
                         <ellipse cx="13" cy="19" rx="8" ry={5 + 4 * Math.sin(t * 23)} fill={ink} />
                     ) : (
                         <path
-                            d={
-                                action === "startle" || action === "run"
-                                    ? "M5 21Q13 12 21 21"
-                                    : "M5 16Q13 24 21 16"
-                            }
+                            d={tense ? "M5 21Q13 12 21 21" : "M5 16Q13 24 21 16"}
                             fill="none"
                             stroke={ink}
                             strokeWidth="3"
                         />
                     )}
-                    {action === "shout" && (
-                        <path d="M-10 -12L6 -6M20 -6L34 -12" stroke={ink} strokeWidth="5" />
+                    {angry && <path d="M-10 -12L6 -6M20 -6L34 -12" stroke={ink} strokeWidth="5" />}
+                    {tense && !angry && (
+                        <path
+                            d="M-11 -7Q-3 -8 4 -14M19 -14Q25 -8 34 -7"
+                            stroke={ink}
+                            strokeWidth="4"
+                            fill="none"
+                            strokeLinecap="round"
+                        />
                     )}
-                    {action === "run" && <path d="M-4 10L-9 28" stroke="#a8eafa" strokeWidth="5" />}
+                    {crying &&
+                        [-4, 26].map((i) => (
+                            <ellipse
+                                key={i}
+                                cx={i}
+                                cy={10 + ((t * 38 + i + 5) % 19)}
+                                rx="3"
+                                ry="5"
+                                fill="#b2efff"
+                            />
+                        ))}
                 </g>
             </g>
         </g>
@@ -233,7 +260,7 @@ export function Toba({ plan, cues, frames }: { plan: TobaPlan; cues: Cue[]; fram
                                   ? 160 + 135 * u
                                   : 160
                               : e === "trail"
-                                ? 67 + 110 * clamp(p * 2)
+                                ? 67 + 110 * (idx ? 1 : u)
                                 : action === "run"
                                   ? 315 - 95 * u
                                   : e === "yard" && list.includes("smile")
@@ -265,7 +292,10 @@ export function Toba({ plan, cues, frames }: { plan: TobaPlan; cues: Cue[]; fram
                                     y={y}
                                     t={t}
                                     u={u}
-                                    flip={x > 190 && !hill && e !== "trail"}
+                                    tense={
+                                        hill || lake || e === "field" || (e === "yard" && !plan.actors.toba)
+                                    }
+                                    flip={hill && child ? !idx : x > 190 && !hill && e !== "trail"}
                                 />
                             </g>
                             {magic &&

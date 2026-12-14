@@ -7,6 +7,7 @@ import { api, contentUrl, unwrap, type Schemas } from "../../api/client";
 import { useResource } from "../hooks";
 import { Failure, Loaded } from "../parts";
 import { INPUT_TYPES, MODES, MODE_KEYS } from "../studioLabels";
+import { VisualStyles } from "./VisualStyles";
 
 type Preset = Schemas["PresetView"];
 
@@ -183,15 +184,7 @@ function Form({ presets }: { presets: Preset[] }) {
           <label htmlFor={ids[0] + "-category"}>Kategori konten (opsional)</label>
           <Input id={ids[0] + "-category"} name="category" placeholder="Misalnya legenda Indonesia atau sains" />
         </div>
-        <fieldset className="fields">
-          <legend>Gaya visual</legend>
-          {Object.entries(styles).map(([value, title]) => (
-            <label className="visual-option" key={value}>
-              <input type="radio" name="style" value={value} defaultChecked={value === "auto"} />
-              <span>{title}</span>
-            </label>
-          ))}
-        </fieldset>
+        <VisualStyles key={presetKey} styles={styles} />
         <details className="advanced">
           <summary>Pengaturan lanjutan</summary>
           <div className="fields">

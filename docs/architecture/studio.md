@@ -25,8 +25,19 @@ worker or guarantee runtime availability. Bundle versions 1–4 cannot carry cha
 tracks, so both APIs reject explicit cartoon and full 3D options before queueing.
 Only automatic selection is currently available for production.
 
-The dashboard reads `visual_styles` from the active preset and requests a new preview
-after a form change. Change the preset for orientation, language for narration, or
+The dashboard builds its style cards from the active preset's `visual_styles`.
+Changing a field clears the previous plan. **Periksa produksi** runs preflight
+again. The automatic option leaves the style override unset. Explicit selections
+keep the API's availability labels and pass through the same checks.
+
+The dashboard serves silent development excerpts from `public/styles`. The
+2D example uses the Danau Toba SVG scene. The 2.5D example uses the Timun Mas
+rice field and forest render. Each poster comes from its clip. Opening a sample
+loads the video on demand without creating a request or starting a render.
+Reduced motion leaves playback paused. The automatic option has no single
+visual treatment, and full 3D has no verified sample.
+
+Change the preset for orientation, language for narration, or
 `overrides.target_duration_seconds` for length. Keep `overrides.content_category`
 separate from `overrides.visual_style`. The deterministic checks cover known aliases,
 common explicit format, duration and language phrases, and editorial direction.

@@ -10,6 +10,8 @@ Use Libra TTS exclusively for all speech synthesis. Never use Piper for any purp
 
 The first Danau Toba render failed at frame zero because the legacy four-cue interpolation ran on a two-sentence shot. Keep that interpolation exclusive to the legacy chase template. For story shots, drive captions and actions with their own sentence timings.
 
+When testing playback, allow more time than the target playback position. A seven-second timeout expired while waiting for the playhead to pass seven seconds in the Phase 5 browser check.
+
 ## Git rules for All agents
 For all agents:
 
