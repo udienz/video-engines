@@ -20,27 +20,30 @@ A task output of artifact type `qc.report` is a [`qc-report` v1](../../packages/
 
 When the worker reports the result, the Gateway reads the report from the store (at most 256 KiB) and the engine accepts it only if it satisfies the contract and its subject is an input of that task with the same content. Otherwise the whole result is refused with `result.report_invalid` and nothing changes. An accepted report becomes an immutable `qc_result` row bound to the task, the attempt, the report artifact, and the checked artifact, with a `qc.recorded` audit event.
 
-A failed check is a successful task with a `FAIL` verdict. It does not hold the workflow; it closes approval. A later pass does not undo it, because two checks may share a checker and apply different rules.
+A failed check is a successful task with a `FAIL` verdict. It does not hold the workflow; it closes ordinary approval. A later pass does not undo it, because two checks may share a checker and apply different rules. We decided the owner may explicitly approve with a QC override and a required reason. The approval records the override and the exact QC result IDs. A new QC result after that decision makes the override stale and requires the owner to review again. This does not change the immutable QC results.
 
 ## The gate
 
 | Step | Allowed when |
 |---|---|
-| Decide `APPROVED` | The destination is enabled and holds a credential ([destinations](../decisions/mvp-publishing-destinations.md)); for an intake package, its `brand_id` is the destination's brand (`destination.brand_mismatch`, and `destination.brand_unknown` when the package names none); the actor is a person, the artifact is a promoted output of a workflow that succeeded, nothing was handed off to that destination, the production itself checked it, and every QC result of the artifact is `PASS` |
+| Decide `APPROVED` | The destination is enabled and holds a credential ([destinations](../decisions/mvp-publishing-destinations.md)); for an intake package, its `brand_id` is the destination's brand (`destination.brand_mismatch`, and `destination.brand_unknown` when the package names none); the actor is a person, the artifact is a promoted output of a workflow that succeeded, nothing was handed off to that destination, and the production itself checked it. Every QC result must be `PASS` unless the owner records an explicit QC override with a reason. |
 | Decide `REJECTED` | The same, without the QC conditions |
-| Hand off | The latest decision for that artifact and destination is `APPROVED`, and QC still passes |
+| Hand off | The latest decision for that artifact and destination is `APPROVED`; QC passes, or the approval contains a current owner override covering the exact QC result IDs |
 
 | Code | Meaning |
 |---|---|
 | `approval.requires_owner` | The actor is not a person |
 | `approval.not_reviewable` | The artifact or its workflow is not ready for review |
 | `approval.qc_missing`, `approval.qc_failed` | QC is absent or failed |
+| `approval.qc_override_stale` | QC results changed after the owner override; review and approve again |
 | `approval.already_handed_off` | The decision is final after a handoff |
 | `publication.not_approved` | No governing approval |
 
 A decision is append-only and covers one artifact (with its SHA-256) and one destination. The latest one governs. A handoff happens once per artifact and destination; repeating it returns the first one. An editorial `AUTO_ACCEPT` and a passing QC are never an approval.
 
-## Why it cannot be bypassed
+The dashboard's QC review shows failed measurements with expected values and provides a correction path. Studio-owned Videos link to the Studio script review. Editorial-owned Videos link to their source and open a prefilled correction request containing the QC findings. A correction creates a new package revision; it never rewrites the existing artifact or report.
+
+## Why non-owner routes cannot bypass the gate
 
 - Only the owner API calls the gate, and it requires the owner session, Origin, and CSRF token. Worker and submitter tokens do not authenticate there.
 - The module refuses actors that are not people. The one exception, `auto_hand_off`, takes no actor, writes only `AUTO_APPROVED`, and runs only for a destination with `auto_private` on, a platform with a private upload (YouTube), passing QC, a matching brand, no earlier decision of any kind, and, for a Studio Video, `gate_policy.stop_at = publish` with `studio.publish.privacy` private ([Studio autonomy](studio.md#autonomy-stop_at-and-the-schedule-switch)). It records its evaluated conditions in `approval.policy`.
@@ -53,7 +56,6 @@ A decision is append-only and covers one artifact (with its SHA-256) and one des
 
 | Choice | Default |
 |---|---|
-| Overriding a failed check | Not possible. Fix the cause and produce again |
 | Scope of a decision | One artifact and one destination (a configured destination ID, such as `youtube-science`) |
 | Which checks run | Set per deliverable in the parameters of the [`media.qc`](../../workers/media/README.md) task. With none, the video must be readable and decode completely |
 | After a handoff | Final. Withdrawing from a platform arrives with the publishing adapters |

@@ -2,7 +2,7 @@
 
 Design: docs/architecture/qc-and-approval.md. This module is the only writer of ``approval``
 and ``publication``; database triggers refuse a handoff without a governing approval even if
-some other code tries. QC passing is necessary and never sufficient.
+some other code tries. Passing QC or an explicit owner override is necessary and never sufficient.
 
 The one exception is ``auto_hand_off``: an automatic private upload on a destination whose owner
 opted in (docs/architecture/automatic-private-handoff.md). It is the only writer of
@@ -18,7 +18,7 @@ from uuid import UUID
 from sqlalchemy import Connection, Engine, insert, select, text
 
 from ve_orchestrator import app_settings, destinations, video_finality
-from ve_orchestrator.errors import ConflictError, NotFoundError
+from ve_orchestrator.errors import ConflictError, NotFoundError, UnprocessableError
 from ve_persistence import audit
 from ve_persistence.schema import (
     AUTO_ACTOR,
@@ -80,11 +80,10 @@ def reviewable(conn: Connection, artifact_id: UUID) -> Any:
     return row
 
 
-def passing_qc(conn: Connection, artifact_id: UUID, instance_id: UUID) -> list[int]:
-    """Every QC result of the artifact must pass, and its own production must have checked it.
-
-    A later pass never hides a failure: two checks may share a checker and apply other rules.
-    """
+def _qc_evidence(
+    conn: Connection, artifact_id: UUID, instance_id: UUID
+) -> tuple[list[int], list[str]]:
+    """Return every QC result and its failed checkers; require a check from this production."""
     results = conn.execute(
         select(
             qc_result.c.id,
@@ -99,11 +98,34 @@ def passing_qc(conn: Connection, artifact_id: UUID, instance_id: UUID) -> list[i
     if not any(r.workflow_instance_id == instance_id for r in results):
         raise ConflictError("No QC result for this artifact", code="approval.qc_missing")
     failed = sorted({r.checker for r in results if r.verdict != "PASS"})
+    return [int(r.id) for r in results], failed
+
+
+def passing_qc(conn: Connection, artifact_id: UUID, instance_id: UUID) -> list[int]:
+    """Every QC result must pass; a later pass never hides an earlier failure."""
+    evidence, failed = _qc_evidence(conn, artifact_id, instance_id)
     if failed:
         raise ConflictError(
             "QC did not pass", code="approval.qc_failed", details={"checkers": failed}
         )
-    return [int(r.id) for r in results]
+    return evidence
+
+
+def _qc_for_approval(
+    conn: Connection, artifact_id: UUID, target: Any, governing: Any
+) -> list[int]:
+    evidence, failed = _qc_evidence(conn, artifact_id, target.instance_id)
+    if failed and not governing.qc_override:
+        raise ConflictError(
+            "QC did not pass", code="approval.qc_failed", details={"checkers": failed}
+        )
+    if failed and list(governing.qc_result_ids) != evidence:
+        raise ConflictError(
+            "QC changed after the owner override; review it again",
+            code="approval.qc_override_stale",
+            details={"checkers": failed},
+        )
+    return evidence
 
 
 def _require_brand(
@@ -163,8 +185,9 @@ def decide(
     decision: Decision,
     actor: audit.Actor,
     reason: str | None = None,
+    qc_override: bool = False,
 ) -> int:
-    """Record the owner's decision. An approval needs passing QC and a ready destination."""
+    """Record the owner's decision; failed QC needs an explicit, reasoned override."""
     _require_person(actor)
     _lock(conn, artifact_id, destination)
     target = reviewable(conn, artifact_id)
@@ -173,12 +196,30 @@ def decide(
             "The artifact was already handed off to this destination",
             code="approval.already_handed_off",
         )
+    if qc_override and decision != "APPROVED":
+        raise UnprocessableError(
+            "A QC override can only be used when approving", code="approval.qc_override_invalid"
+        )
     if decision == "APPROVED":
         video_finality.require_open(conn, target.instance_id, prefix="approval")
         # Before the owner approves, the destination must exist, be enabled, and hold a credential.
         ready = destinations.require_ready(conn, destination)
         _require_brand(conn, target.instance_id, ready)
-    evidence = passing_qc(conn, artifact_id, target.instance_id) if decision == "APPROVED" else []
+    evidence: list[int] = []
+    if decision == "APPROVED":
+        if qc_override:
+            if not reason or not reason.strip():
+                raise UnprocessableError(
+                    "Give a reason for overriding failed QC",
+                    code="approval.override_reason_required",
+                )
+            evidence, failed = _qc_evidence(conn, artifact_id, target.instance_id)
+            if not failed:
+                raise UnprocessableError(
+                    "QC passes; an override is not needed", code="approval.qc_override_unneeded"
+                )
+        else:
+            evidence = passing_qc(conn, artifact_id, target.instance_id)
     previous = _governing(conn, artifact_id, destination)
     approval_id: int = conn.execute(
         insert(approval)
@@ -188,6 +229,7 @@ def decide(
             artifact_sha256=target.sha256,
             destination=destination,
             decision=decision,
+            qc_override=qc_override,
             decided_by=actor.id,
             reason=reason,
             qc_result_ids=evidence,
@@ -204,6 +246,7 @@ def decide(
         after={
             "approval_id": approval_id,
             "decision": decision,
+            "qc_override": qc_override,
             "destination": destination,
             "sha256": target.sha256,
             "qc_result_ids": evidence,
@@ -231,8 +274,8 @@ def hand_off(
     video_finality.require_open(
         conn, target.instance_id, prefix="publication", destination=destination
     )
-    # A failing check recorded after the approval withdraws its ground.
-    passing_qc(conn, artifact_id, target.instance_id)
+    # New QC evidence after an override requires a fresh owner review.
+    _qc_for_approval(conn, artifact_id, target, governing)
     publication_id: UUID = conn.execute(
         insert(publication)
         .values(

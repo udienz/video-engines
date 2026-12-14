@@ -950,6 +950,13 @@ approval = Table(
     Column("destination", Text, nullable=False),
     Column("decision", Text, nullable=False),
     Column(
+        "qc_override",
+        Boolean,
+        nullable=False,
+        server_default=text("false"),
+        comment="The owner explicitly approved despite failed QC",
+    ),
+    Column(
         "decided_by",
         Text,
         nullable=False,
@@ -965,6 +972,11 @@ approval = Table(
     _created_at(),
     UniqueConstraint("id", "artifact_id", "destination"),
     CheckConstraint(_in("decision", APPROVAL_DECISIONS), name="decision_valid"),
+    CheckConstraint(
+        "NOT qc_override OR (decision = 'APPROVED' AND length(btrim(coalesce(reason, ''))) > 0 "
+        "AND jsonb_array_length(qc_result_ids) > 0)",
+        name="qc_override_requires_reason",
+    ),
     CheckConstraint(
         "(decision = 'AUTO_APPROVED' AND policy IS NOT NULL "
         "AND policy ->> 'visibility' = 'private' "

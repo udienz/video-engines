@@ -76,6 +76,11 @@ const REASONS: Record<string, string> = {
   "publish.thumbnail_refused": "Platform menolak gambar thumbnail",
   "publish.error": "Kesalahan tak terduga saat upload",
   "destination.brand_unknown": "Paket tidak menyebut brand, jadi tujuan publikasi tidak bisa dipilih",
+  "approval.qc_failed": "QC gagal; periksa temuan sebelum menyetujui atau gunakan override dengan alasan",
+  "approval.qc_override_stale": "Hasil QC berubah setelah override; tinjau dan setujui ulang",
+  "approval.override_reason_required": "Isi alasan untuk override QC",
+  "approval.qc_override_invalid": "Override QC hanya berlaku untuk persetujuan",
+  "approval.qc_override_unneeded": "QC sudah lolos; override tidak diperlukan",
 };
 
 /** The words for a reason code, or the code itself when there are none. */

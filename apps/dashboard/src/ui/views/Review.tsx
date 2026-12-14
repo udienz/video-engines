@@ -37,6 +37,60 @@ function choices(item: Item, destinations: Destination[]): Destination[] {
   return item.package_id == null ? ready : [];
 }
 
+function qcFailureLines(item: Item): string[] {
+  const failed = item.qc
+    .flatMap((result) => result.findings)
+    .filter((finding) => finding.passed === false);
+  const width = failed.find((finding) => finding.rule === "media.width");
+  const height = failed.find((finding) => finding.rule === "media.height");
+  const lines: string[] = [];
+  if (width && height) {
+    lines.push(
+      `Dimensi video terukur ${String(width.actual)} × ${String(height.actual)} px; ` +
+        `diharapkan ${String(width.expected)} × ${String(height.expected)} px.`,
+    );
+  }
+  const labels: Record<string, string> = {
+    "media.readable": "Berkas video dapat dibaca",
+    "media.video_stream": "Stream video tersedia",
+    "media.duration_known": "Durasi video tersedia",
+    "media.width": "Lebar video",
+    "media.height": "Tinggi video",
+    "media.video_codec": "Codec video",
+    "media.audio_codec": "Codec audio",
+    "media.audio_stream": "Stream audio tersedia",
+    "media.decodes": "Seluruh video dapat di-decode",
+  };
+  for (const finding of failed) {
+    if (width && height && (finding === width || finding === height)) continue;
+    const label = labels[String(finding.rule)] ?? String(finding.rule ?? "Pemeriksaan QC");
+    const measured = finding.actual == null ? "tidak tersedia" : String(finding.actual);
+    const expected = finding.expected == null ? null : String(finding.expected);
+    lines.push(`${label}: terukur ${measured}${expected ? `; diharapkan ${expected}` : ""}.`);
+  }
+  return lines;
+}
+
+function correctionIssueUrl(item: Item, failures: string[]): string {
+  const title = `Koreksi QC ${item.package_id} r${item.package_revision ?? "?"}`;
+  const body = [
+    "Video Engines menemukan kegagalan QC pada hasil produksi ini.",
+    "",
+    `Package: ${item.package_id}`,
+    `Package revision: ${item.package_revision ?? "unknown"}`,
+    `Artifact: ${item.artifact.id}`,
+    `Workflow: ${item.workflow_instance_id}`,
+    "",
+    "Temuan QC:",
+    ...failures.map((failure) => `- ${failure}`),
+    "",
+    "Mohon koreksi sumber video dan kirim package revision baru melalui Editorial Intake. " +
+      "Artifact dan hasil QC lama tetap menjadi riwayat.",
+  ].join("\n");
+  const query = new URLSearchParams({ title, body });
+  return `https://github.com/udienz/video-editorial/issues/new?${query}`;
+}
+
 const EMPTY = "–";
 
 /** A decision that cannot be taken back is asked about first, naming what and where. */
@@ -95,6 +149,7 @@ function Output({
   const card = useRef<HTMLDivElement>(null);
   const last = useRef<() => Promise<unknown>>(null);
   const { artifact } = item;
+  const qcFailures = qcFailureLines(item);
   const options = choices(item, destinations);
   const valid = options.some((d) => d.id === destination);
   // Decisions arrive newest first, so the first one for a destination governs it.
@@ -125,11 +180,17 @@ function Output({
     }
   }
 
-  const decide = (decision: "APPROVED" | "REJECTED") =>
+  const decide = (decision: "APPROVED" | "REJECTED", qcOverride = false) =>
     send(() =>
       unwrap(
         api.POST("/v1/owner/approvals", {
-          body: { artifact_id: artifact.id, destination, decision, reason: reason || null },
+          body: {
+            artifact_id: artifact.id,
+            destination,
+            decision,
+            reason: reason || null,
+            qc_override: qcOverride,
+          },
         }),
       ),
     );
@@ -153,6 +214,49 @@ function Output({
             {artifact.sha256?.slice(0, 16)}
           </code>
         </p>
+        {!item.qc_passed && (
+          <section className="failure" aria-labelledby={`${ids}-qc-error`}>
+            <h3 id={`${ids}-qc-error`}>QC gagal: perlu koreksi</h3>
+            <p>Video belum bisa diserahkan ke publikasi. Temuan yang gagal:</p>
+            {qcFailures.length ? (
+              <ul>
+                {qcFailures.map((failure) => <li key={failure}>{failure}</li>)}
+              </ul>
+            ) : (
+              <p>
+                Laporan memberi verdict gagal tanpa rincian temuan. Buka laporan QC lengkap di bawah.
+              </p>
+            )}
+            {item.studio_video_id ? (
+              <p>
+                <a href={`#/studio/${encodeURIComponent(item.studio_video_id)}?tab=naskah`}>
+                  Buka koreksi di Studio
+                </a>
+              </p>
+            ) : item.package_id ? (
+              <p>
+                <a
+                  href={`https://github.com/udienz/video-editorial/tree/main/videos/${encodeURIComponent(item.package_id)}`}
+                  rel="noreferrer noopener"
+                  target="_blank"
+                >
+                  Buka sumber Editorial
+                </a>{" "}
+                <a
+                  href={correctionIssueUrl(item, qcFailures)}
+                  rel="noreferrer noopener"
+                  target="_blank"
+                >
+                  Buat permintaan koreksi dengan rincian QC
+                </a>
+              </p>
+            ) : (
+              <p>
+                Sumber koreksi tidak tercatat untuk artifact ini. Gunakan ID artifact saat meminta bantuan.
+              </p>
+            )}
+          </section>
+        )}
         {artifact.media_type?.startsWith("video/") && (
           <video controls preload="metadata" src={contentUrl(artifact.id)} aria-label={item.title} />
         )}
@@ -225,7 +329,9 @@ function Output({
             key: d.id,
             cells: [
               d.destination,
-              <Badge value={d.decision} />,
+              <>
+                <Badge value={d.decision} /> {d.qc_override && <Badge value="QC override" />}
+              </>,
               d.decided_by,
               d.reason ?? EMPTY,
               when(d.created_at),
@@ -357,7 +463,9 @@ function Output({
             Hanya tujuan yang aktif dan punya kredensial yang tampil. Satu keputusan untuk satu tujuan.
             {options.length === 0 && item.package_id == null && " Tambahkan tujuan di Pengaturan."}
           </p>
-          <label htmlFor={`${ids}-reason`}>Alasan (opsional)</label>
+          <label htmlFor={`${ids}-reason`}>
+            Alasan {item.qc_passed ? "(opsional)" : "(wajib untuk override QC)"}
+          </label>
           <Input
             id={`${ids}-reason`}
             name="reason"
@@ -371,9 +479,7 @@ function Output({
             hasThumbnail={item.has_thumbnail}
             {...{ edits, setEdits, publishAt, setPublishAt }}
           />
-          {!item.qc_passed && (
-            <p id={`${ids}-closed`}>Persetujuan ditutup karena pemeriksaan kualitas gagal.</p>
-          )}
+          {!item.qc_passed && <p id={`${ids}-closed`}>Persetujuan biasa ditutup karena QC gagal.</p>}
           <div className="actions">
             <Confirm
               title={`Setujui untuk ${destinationName}?`}
@@ -391,6 +497,27 @@ function Output({
             >
               Anda menyetujui &ldquo;{item.title}&rdquo; untuk {destinationName}. Keputusan ini final.
             </Confirm>
+            {!item.qc_passed && (
+              <Confirm
+                title={`Setujui ${item.title} dengan override QC?`}
+                label="Override QC dan setujui"
+                onConfirm={() => void decide("APPROVED", true)}
+                trigger={
+                  <Button
+                    variant="outline"
+                    aria-label={`Override QC dan setujui ${item.title}`}
+                    aria-describedby={`${ids}-closed`}
+                    disabled={busy || !valid || published || !reason.trim()}
+                  >
+                    Override QC dan setujui
+                  </Button>
+                }
+              >
+                QC gagal dengan temuan: {qcFailures.join(" ")} Alasan override Anda akan dicatat bersama
+                artifact dan hasil QC yang ditinjau. Pastikan koreksi memang tidak diperlukan sebelum
+                melanjutkan.
+              </Confirm>
+            )}
             <Confirm
               title={`Tolak untuk ${destinationName}?`}
               label="Tolak"

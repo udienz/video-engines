@@ -1874,6 +1874,8 @@ export interface components {
             decision: "APPROVED" | "REJECTED";
             /** Destination */
             destination: string;
+            /** Qc Override */
+            qc_override?: boolean;
             /** Reason */
             reason?: string | null;
         };
@@ -2169,6 +2171,8 @@ export interface components {
             destination: string;
             /** Id */
             id: number;
+            /** Qc Override */
+            qc_override: boolean;
             /** Reason */
             reason: string | null;
         };
