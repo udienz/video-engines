@@ -12,7 +12,7 @@ import logging
 import random
 from collections import Counter
 from collections.abc import Callable, Sequence
-from datetime import datetime, timedelta
+from datetime import datetime
 
 from sqlalchemy import Engine, text
 
@@ -35,19 +35,6 @@ TIMEOUT = "timeout_stop"
 REMINDER = "hold_reminder"
 PROJECTION_REBUILT = "projection_rebuilt"
 PROJECTION_FAILED = "projection_rebuild_failed"
-
-
-def _expired(
-    attempt_state: str, lease: datetime | None, now: datetime, settings: ExecutionSettings
-) -> bool:
-    if lease is None:
-        return False
-    if attempt_state == "DISPATCHED":
-        return lease < now
-    return (
-        attempt_state in ("CLAIMED", "RUNNING")
-        and lease + timedelta(seconds=settings.lease_grace_seconds) < now
-    )
 
 
 def reconcile(
@@ -137,7 +124,7 @@ def reconcile(
                 attempt, task = attempts.load_attempt(conn, attempt_id)
             except NotFoundError:
                 continue
-            if not _expired(attempt.state, attempt.lease_expires_at, now, settings):
+            if not attempts.lease_expired(attempt.state, attempt.lease_expires_at, now, settings):
                 continue
             attempts.expire_attempt(conn, attempt, task, settings, now=now, rng=rng)
         done[EXPIRED] += 1

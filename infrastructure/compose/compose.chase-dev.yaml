@@ -1,4 +1,4 @@
-# Isolated dev stack only. Start with --profile render and a Piper TTS worker.
+# Isolated dev stack only. Start with --profile render and a Libra TTS worker.
 services:
   api:
     environment:
@@ -8,7 +8,7 @@ services:
       - ${VE_CHASE_INPUT_DIR:-../../secrets/chase}/narration.json:/opt/chase-input/narration.json:ro
       - ../../config/workflows/studio-chase-dev.json:/opt/chase-input/workflow.json:ro
   worker-render:
-    image: video-engines/chase-preview:dev
+    image: ${VE_CHASE_IMAGE:-video-engines/chase-preview:dev}
     build:
       dockerfile: infrastructure/docker/chase-dev.Dockerfile
     environment:
@@ -18,5 +18,7 @@ services:
     mem_limit: 4g
     cpus: 2
   worker-tts:
+    image: ${VE_CHASE_IMAGE:-video-engines/chase-preview:dev}
+    build: !reset null
     environment:
-      VE_RENDER_VOICE_ENGINE: piper
+      VE_RENDER_VOICE_ENGINE: libra

@@ -175,6 +175,10 @@ def test_a_fenced_execution_can_no_longer_report(engine: Engine) -> None:
     assert (
         sum(reconcile(engine, CFG, now=at(70), rng=HALF).values()) == 0
     )  # lease 60 s + grace 15 s: not yet
+    # A late heartbeat must not revive the attempt before the next scheduler tick.
+    with pytest.raises(ConflictError) as late:
+        worker.heartbeat(attempt.id, 1, at(79))
+    assert late.value.code == "attempt.lease_expired"
     assert reconcile(engine, CFG, now=at(79), rng=HALF)["lease_expired"] == 1
     after = task(engine, t0)
     assert (after.state, after.generation, after.state_reason_code) == (
@@ -209,7 +213,9 @@ def test_a_fenced_execution_can_no_longer_report(engine: Engine) -> None:
         worker.claim(attempt.id, at(113))  # the old message arrives late
     worker.claim(new.id, at(113))
     worker.start(new.id, 3, at(113))
-    worker.complete(new.id, 3, at(114))
+    # The exact grace boundary still permits renewal.
+    assert worker.heartbeat(new.id, 3, at(188)).lease_expires_at == at(248)
+    worker.complete(new.id, 3, at(189))
     assert workflow_state(engine, instance) == "SUCCEEDED"
 
 

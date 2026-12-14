@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import wave
 import zipfile
+from copy import deepcopy
 from pathlib import Path
 from typing import Any
 
@@ -331,6 +332,7 @@ def test_story_actions_follow_each_scenes_sentence_clock(tmp_path: Path) -> None
 
     for invalid in (
         {"environment": "unknown"},
+        {"environment": "lake"},
         {"actors": {}},
         {"actors": {"unknown": ["walk", "walk"]}},
         {"actors": {"buto-ijo": ["run", "reach"]}},
@@ -342,6 +344,11 @@ def test_story_actions_follow_each_scenes_sentence_clock(tmp_path: Path) -> None
             story(**invalid)
     with pytest.raises(render.BundleError, match="timing"):
         apply(story(), tmp_path, spoken=[0.1, 0.9])
+    lake = story(environment="lake", actors={"samosir": ["watch", "watch"]})
+    assert lake["scenes"][1]["shots"][0]["toba"] is True
+    lake["scenes"] = [deepcopy(lake["scenes"][1]) for _ in range(10)]
+    assert apply(lake, tmp_path, seconds=5, spoken=[2, 3]) == 60
+    assert all(s["frames"] == s["shots"][0]["frames"] == 180 for s in lake["scenes"])
     props = story()
     apply(props, tmp_path, seconds=3, spoken=[1, 2])
     first, second = render.timeline(props)

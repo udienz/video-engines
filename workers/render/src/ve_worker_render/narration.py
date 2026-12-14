@@ -1,10 +1,6 @@
 """``media.tts``: one narration script in, one narration audio archive out, spoken once.
 
-This is the only place the platform turns text into production audio. F5-TTS Indonesia v2 is the
-voice, and Libra TTS (``engine: libra``, language read from the script) is the engine that replaces
-it once it is validated on the host. Piper is the last-resort fallback: a workflow must name it
-(``engine: piper``) and the worker must be configured for it; a worker never switches to it
-because F5 is missing.
+Only Libra TTS may synthesize speech. An unavailable model fails the task.
 
 Contract (task type ``media.tts``, task class ``tts``):
 
@@ -37,7 +33,7 @@ from ve_contracts.narration import (
 )
 from ve_worker import OutputObject, TaskContext, TaskFailureError, WorkerSettings
 from ve_worker.profile import Profiler
-from ve_worker_render import audio_archive, f5_voice, libra_voice, piper_voice, scene_cache
+from ve_worker_render import audio_archive, f5_voice, libra_voice, scene_cache
 from ve_worker_render.audio_archive import Speak
 
 log = logging.getLogger("ve_worker_render")
@@ -57,17 +53,12 @@ class TtsSettings(BaseSettings):
 
     model_config = SettingsConfigDict(env_prefix="VE_RENDER_", extra="ignore", frozen=True)
 
-    # F5 is the voice. "piper" is the last-resort fallback and must be named here; a worker
-    # without the F5 files reports it as missing and never falls back by itself.
-    voice_engine: Literal["f5", "libra", "piper"] = "f5"
-    voice: Path = Path("/opt/voices/id_ID-news_tts-medium.onnx")  # the Piper voice
-    f5_dir: Path = Path("/opt/f5/tts")
-    f5_vocoder_dir: Path = Path("/opt/f5/vocos")
+    voice_engine: Literal["libra"] = "libra"
     libra_dir: Path = Path("/opt/libra")
     # A folder on a persistent volume where spoken scenes are kept, so that a script with one scene
     # changed speaks one scene. Unset: every scene is spoken (see scene_cache).
     scene_cache_dir: Path | None = None
-    # Share of the cores F5 may use; the rest stays for the host.
+    # Share of the cores Libra may use; the rest stays for the host.
     cpu_fraction: float = Field(default=0.9, gt=0, le=1)
 
 
@@ -143,33 +134,17 @@ class TtsAdapter:
         )
 
     def model_name(self) -> str:
-        if self._tts.voice_engine == "f5":
-            return f5_voice.VOICE
-        if self._tts.voice_engine == "libra":
-            return libra_voice.VOICE
-        return self._tts.voice.stem
+        return libra_voice.VOICE
 
     def _missing(self) -> list[str]:
         if self._speaker is not None:
             return []
         missing = []
-        if self._tts.voice_engine == "f5":
-            files = f5_voice.model_files(self._tts.f5_dir, self._tts.f5_vocoder_dir)
-            if not all(path.is_file() for path in files):
-                missing.append("voice")
-            if importlib.util.find_spec("f5_tts") is None:
-                missing.append("f5_tts")
-        elif self._tts.voice_engine == "libra":
-            if not all(path.is_file() for path in libra_voice.model_files(self._tts.libra_dir)):
-                missing.append("voice")
-            for module in ("libra_tts", "onnxruntime"):
-                if importlib.util.find_spec(module) is None:
-                    missing.append(module)
-        else:
-            if not self._tts.voice.is_file():
-                missing.append("voice")
-            if importlib.util.find_spec("piper") is None:
-                missing.append("piper")
+        if not all(path.is_file() for path in libra_voice.model_files(self._tts.libra_dir)):
+            missing.append("voice")
+        for module in ("libra_tts", "onnxruntime"):
+            if importlib.util.find_spec(module) is None:
+                missing.append(module)
         return missing
 
     def runtime(self) -> dict[str, Any]:
@@ -207,12 +182,7 @@ class TtsAdapter:
                 language,
                 f5_voice.threads(self._tts.cpu_fraction),
             )
-        if params.engine == "f5":
-            assert params.nfe is not None  # noqa: S101 - the parameters validator requires it
-            return f5_voice.f5(
-                self._tts.f5_dir, self._tts.f5_vocoder_dir, params.nfe, self._tts.cpu_fraction
-            )
-        return piper_voice.piper(self._tts.voice)
+        raise TaskFailureError("tts.engine_unavailable", failure_class="fatal")
 
     def _language(self, params: TtsParameters, script: dict[str, Any]) -> str | None:
         """The language the script names, for an engine that speaks more than one."""
@@ -241,6 +211,12 @@ class TtsAdapter:
             raise TaskFailureError(
                 "tts.invalid_parameters", failure_class="fatal", detail={"fields": problems}
             ) from None
+        if params.engine != "libra":
+            raise TaskFailureError(
+                "tts.engine_unavailable",
+                failure_class="fatal",
+                detail={"wanted": params.engine, "offered": "libra"},
+            )
         outputs = {slot["name"]: slot for slot in ctx.spec.get("outputs", [])}
         if set(outputs) != {OUTPUT_SLOT} or [i["name"] for i in ctx.inputs] != [INPUT_SLOT]:
             raise TaskFailureError(

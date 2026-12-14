@@ -1,4 +1,4 @@
-# Opt-in development renderer. The base supplies Piper, Chromium and the worker SDK.
+# Opt-in development renderer. The base supplies Libra, Chromium and the worker SDK.
 FROM video-engines/worker-render:dev
 USER root
 WORKDIR /opt/chase

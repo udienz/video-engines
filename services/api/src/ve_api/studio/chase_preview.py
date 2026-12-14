@@ -77,11 +77,11 @@ def _status(conn: Connection, directory: Path, settings: ExecutionSettings) -> C
     ):
         return result
     workers = load_workers(conn)
-    piper = set(
+    libra = set(
         conn.scalars(
             text("""
         SELECT worker_id FROM worker_capability WHERE capability='media.tts'
-        AND status='validated' AND details->>'engine'='piper'
+        AND status='validated' AND details->>'engine'='libra'
     """)
         )
     )
@@ -89,7 +89,7 @@ def _status(conn: Connection, directory: Path, settings: ExecutionSettings) -> C
     result.available = all(
         any(
             check_eligibility(task, worker, now, settings) is None
-            and (task["task_type"] != "media.tts" or worker.id in piper)
+            and (task["task_type"] != "media.tts" or worker.id in libra)
             for worker in workers
         )
         for task in definition["tasks"]

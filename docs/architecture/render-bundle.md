@@ -242,7 +242,7 @@ Captions are timed per sentence by the voice and by text length inside a sentenc
 ## Development profile for character animation (v5)
 
 The development profile accepts 1080×1920 scenes at 30 fps with Remotion.
-The local harness and [dedicated development worker](studio.md#timun-mas-development-preview)
+The local harness and [dedicated development worker](studio.md#danau-toba-development-preview)
 construct `RenderAdapter(…, allow_chase_preview=True)` and accept only v5.
 The ordinary adapter and CLI accept versions 1 through 4. A task cannot switch profiles.
 
@@ -266,10 +266,19 @@ Do not send this profile to intake or advertise it as a production capability.
 
 For a story, use `story-run@1` for **every** scene. Each scene has one shot
 covering every word with a zero-duration cut. Keep the four fields above and
-add `environment` (`rice-fields` or `forest`) and `actors`. Each actor has one
+add `environment` and `actors`. Each actor has one
 action for each sentence, split at whitespace after a period, question mark
 or exclamation mark. At least one character must appear. Leave absent
 characters out of the map.
+
+The [Danau Toba plan](../../config/examples/danau-toba-story.json) uses
+`river`, `riverbank`, `village`, `yard`, `kitchen`, `trail`, `field`, `hill` and `lake`.
+Its cast consists of `toba`, `ikan-emas`, `putri` and `samosir`. The worker
+checks their actions against the allowlist in `bundle.py`. For ten Danau Toba
+scenes lasting 50 to 60 seconds including the standard pauses, the worker
+distributes spare frames across the scene tails to reach one minute.
+
+The earlier `rice-fields` and `forest` scenes use these actors.
 
 | Actor | Actions |
 | --- | --- |

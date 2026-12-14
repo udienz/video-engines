@@ -29,14 +29,14 @@ The workflow [`production-render`](../../config/workflows/production-render.json
 
 ## `media.tts`
 
-The same image runs a second worker with `VE_RENDER_TASK=tts`: [`narration.py`](src/ve_worker_render/narration.py). One `narration.script` in, one `audio.narration` zip out. Libra is the production voice (the workflow names it); F5 and Piper run only when the workflow names it and the worker is set to it, and a worker never switches by itself. Contract, reuse, reason codes: [Narration Lifecycle](../../docs/architecture/narration-lifecycle.md). Operation: [Narration runbook](../../docs/runbooks/narration.md).
+The same image runs [the Libra narrator](src/ve_worker_render/narration.py) with `VE_RENDER_TASK=tts`. It reads one `narration.script` and writes one `audio.narration` archive. If Libra is unavailable, synthesis stops.
 
 | Item | Value |
 |---|---|
 | Task type and class | `media.tts`, `tts` (timeout 5400 s by default) |
 | Capability | `media.tts` version `1`, `validated` only when the configured engine is present |
 | Input slot, output slot | `script` (`narration.script`), `narration` (`audio.narration`) |
-| Parameters (all required for the engine) | `engine` (`f5`, `libra`, or `piper`), `model`, and `nfe` (8 to 64) for F5 and Piper or `voice` (one of `nina`, `sofia`, `aliya`, `maya`, `omar`, `jon`, `bob`, `sam`) for Libra; another engine's parameter is refused |
+| Required parameters | `engine: libra`, `model: Libra-TTS` and `voice` (one of `nina`, `sofia`, `aliya`, `maya`, `omar`, `jon`, `bob`, `sam`) |
 | Libra language | Read from the script's `language`, which must be one of the model's 16 (a script in another language fails with `tts.language_unsupported`) |
 
 ## Worker settings
@@ -45,14 +45,13 @@ The same image runs a second worker with `VE_RENDER_TASK=tts`: [`narration.py`](
 |---|---|---|
 | `VE_RENDER_CONCURRENCY` | 1 | Browser tabs Remotion renders with |
 | `VE_RENDER_TASK` | `render` | `render` or `tts`: which worker this container is |
-| `VE_RENDER_VOICE` | `/opt/voices/id_ID-news_tts-medium.onnx` | TTS worker only: the Piper voice, with its `.json` beside it |
+| `VE_RENDER_LIBRA_DIR` | `/opt/libra` | Directory containing the Libra model |
 | `VE_RENDER_NODE_MODULES` | `node_modules` of the Remotion project | Where `remotion` is installed |
 | `VE_RENDER_RENDERERS` | `remotion` | Renderers this worker offers, comma-separated: `remotion`, `hyperframes`. A bundle's `renderer` field must be one of them, except that `hyperframes` is drawn by Remotion when only Remotion is offered (`renderer_requested` and `renderer_fallback: unavailable` in the provenance) |
 | `VE_RENDER_HYPERFRAMES_DIR`, `VE_RENDER_HYPERFRAMES_NODE_MODULES` | `workers/render/hyperframes` in a checkout | The HyperFrames project and its `node_modules`; the image sets the first |
 | `VE_RENDER_REMOTION_DIR` | `workers/render/remotion` in a checkout | The Remotion project; the image sets it |
-| `VE_RENDER_VOICE_ENGINE` | `f5` in the worker, `libra` in the dev compose | `f5`, `libra`, or `piper`, the last-resort fallback that must be named; it is never chosen when the named engine is missing. One worker speaks one engine: a Video whose own voice names another engine fails with `tts.engine_unavailable` unless a worker offers it. `f5` needs an image built with `VE_RENDER_WITH_F5=1` (compose default); without its files the capability reports `voice` and `f5_tts` missing |
-| `VE_RENDER_F5_DIR`, `VE_RENDER_F5_VOCODER_DIR` | `/opt/f5/tts`, `/opt/f5/vocos` | Where the image keeps the F5 checkpoint, vocab, reference voice, and vocoder |
-| `VE_RENDER_CPU_FRACTION` | 0.9 | Share of the usable cores F5 may use (torch threads) |
+| `VE_RENDER_VOICE_ENGINE` | `libra` | Workers reject any other value at startup. |
+| `VE_RENDER_CPU_FRACTION` | 0.9 | Share of the usable cores for Libra inference |
 | `VE_RENDER_WITH_LIBRA` | 1 in compose | Build argument: adds Libra (ONNX, CPU) beside F5 in the same image |
 | `VE_RENDER_WITH_F5` | 1 in compose; 0 in `make up-render-ci` | Build argument: adds torch (CPU), the pinned F5 packages, and the weights; CI omits them because it tests rendering from a prebuilt narration artifact |
 | `VE_RENDER_CPUS` | `1` in compose, 0.9 times the cores with `make up-render` | Compose CPU limit (5.4 on the 6-core Dell 5070). Docker refuses a value above the cores of the host |
@@ -61,7 +60,7 @@ The same image runs a second worker with `VE_RENDER_TASK=tts`: [`narration.py`](
 
 ## F5 narration
 
-F5-TTS Indonesia v2 was the voice of every video until 2026-12-12, when the production workflow moved to Libra; it is still supported ([decision](../../docs/decisions/mvp-f5-in-render-worker.md)). `f5_voice.py` speaks each sentence of a scene, joins them into one WAV, and returns one duration per sentence, so captions are timed as with Piper. On the CPU it takes about 30 minutes for 90 s of video (measured 2026-12-08 on the Dell 5070 with the editorial tools: 83 s of voice in 28 min, 93 s in 32 min), and a retry of the render does not synthesize again (the narration is an artifact), and a new revision with the same narration takes the earlier artifact. The number belongs to the TTS worker; it has not been measured with the separate task. The synthesis process peaked at 3.3 GB of memory for a short scene (measured 2026-12-08, not yet for the longest scene), so plan 8 GB for the host.
+The [original F5 decision](../../docs/decisions/mvp-f5-in-render-worker.md) describes the previous narrator. The worker retains the historical adapter ID `f5-narration`. Read `engine`, `model` and `voice` in artifact provenance to identify the actual synthesizer.
 
 ## Image
 

@@ -214,17 +214,55 @@ STORY_TEMPLATE = "story-run@1"
 ACTIONS = {
     "timun-mas": ("walk", "run", "look-back", "reach", "carry"),
     "buto-ijo": ("walk", "run", "look-back"),
+    "toba": ("fish", "listen", "look", "nod", "shout", "smile", "watch"),
+    "ikan-emas": ("jump", "swim"),
+    "putri": ("give", "listen", "point", "smile", "speak", "transform", "watch"),
+    "samosir": (
+        "climb",
+        "eat",
+        "give",
+        "look",
+        "receive",
+        "run",
+        "smile",
+        "speak",
+        "startle",
+        "walk",
+        "watch",
+    ),
 }
+
+
+TOBA_ENVIRONMENTS = (
+    "river",
+    "riverbank",
+    "village",
+    "yard",
+    "kitchen",
+    "trail",
+    "field",
+    "hill",
+    "lake",
+)
 
 
 def _story_plan(shot: dict[str, Any], narration: str) -> dict[str, Any]:
     environment = shot["environment"]
     actors = shot["actors"]
     count = len(sentences(narration))
-    if environment not in ("forest", "rice-fields") or not isinstance(actors, dict) or not actors:
+    if (
+        environment not in ("forest", "rice-fields", *TOBA_ENVIRONMENTS)
+        or not isinstance(actors, dict)
+        or not actors
+    ):
         raise BundleError("a story needs a known environment and at least one actor")
     for actor, actions in actors.items():
-        if actor not in ACTIONS or not isinstance(actions, list) or len(actions) != count:
+        if (
+            (actor in ("timun-mas", "buto-ijo")) != (environment in ("forest", "rice-fields"))
+            or actor not in ACTIONS
+            or not isinstance(actions, list)
+            or len(actions) != count
+        ):
             raise BundleError("each known actor needs one action per sentence")
         if any(action not in ACTIONS[actor] for action in actions):
             raise BundleError(f"unsupported action for {actor}")
@@ -442,6 +480,8 @@ def _scene_v2(
             item["template"] = template
             if template == STORY_TEMPLATE:
                 item.update(_story_plan(shot, narration))
+                if item["environment"] in TOBA_ENVIRONMENTS:
+                    item["toba"] = True
         elif "template" in shot:
             raise BundleError("a template requires the development preview profile")
         elif "clip" in shot:
@@ -590,6 +630,16 @@ def apply_narration(
         if "shots" in scene:
             place_shots(scene, timed, props["fps"])
         total += scene["frames"] / props["fps"]
+    # Spread spare frames across the episode without changing speech or cue durations.
+    scenes = props["scenes"]
+    if len(scenes) == 10 and all(s.get("shots") and s["shots"][0].get("toba") for s in scenes):
+        spare = 60 * props["fps"] - sum(s["frames"] for s in scenes)
+        if 0 < spare <= len(scenes) * props["fps"]:
+            gap, remainder = divmod(spare, len(scenes))
+            for index, scene in enumerate(scenes):
+                scene["frames"] += gap + int(index < remainder)
+                scene["shots"][0]["frames"] = scene["frames"]
+            total = 60.0
     return total, manifest
 
 

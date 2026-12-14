@@ -135,6 +135,9 @@ def test_a_worker_without_the_libra_files_reports_what_is_missing(tmp_path: Path
     assert report["status"] == "failed" and report["reason_code"] == "tts.engine_unavailable"
     assert "voice" in report["details"]["missing"] and report["details"]["engine"] == "libra"
     assert tts.runtime()["voice"] == libra_voice.VOICE
+    for engine in ("f5", "piper"):
+        with pytest.raises(ValueError, match="voice_engine"):
+            TtsSettings.model_validate({"voice_engine": engine})
 
 
 def test_the_voices_of_the_contract_are_the_voices_of_the_adapter() -> None:
@@ -153,7 +156,7 @@ def test_the_voice_options_of_the_settings_are_what_the_workers_and_the_workflow
 
     assert contract.VOICE_MODELS["f5"] == f5_voice.VOICE
     assert contract.VOICE_MODELS["libra"] == libra_voice.VOICE
-    assert contract.VOICE_MODELS["piper"] == TtsSettings().voice.stem
+    assert TtsSettings().voice_engine == "libra"
     assert tuple(contract.VOICE_MODELS) == contract.ENGINES
     for nfe in (contract.NFE_MIN, contract.NFE_MAX, contract.F5_NFE_DEFAULT, contract.PIPER_NFE):
         assert TtsParameters.model_validate({**F5, "nfe": nfe}).nfe == nfe
@@ -165,3 +168,8 @@ def test_the_voice_options_of_the_settings_are_what_the_workers_and_the_workflow
     )
     (tts,) = [t for t in workflow["tasks"] if t["task_type"] == "media.tts"]
     assert tts["parameters"] == {**PARAMS, "voice": "nina"}
+    preview = json.loads(
+        (Path(__file__).parents[2] / "config/workflows/studio-chase-dev.json").read_text()
+    )
+    (narrate,) = [t for t in preview["tasks"] if t["task_type"] == "media.tts"]
+    assert narrate["parameters"] == tts["parameters"]

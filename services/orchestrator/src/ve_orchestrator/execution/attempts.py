@@ -225,6 +225,19 @@ def start(
     return deadline
 
 
+def lease_expired(
+    attempt_state: str, lease: datetime | None, now: datetime, settings: ExecutionSettings
+) -> bool:
+    if lease is None:
+        return False
+    if attempt_state == "DISPATCHED":
+        return lease < now
+    return (
+        attempt_state in ("CLAIMED", "RUNNING")
+        and lease + timedelta(seconds=settings.lease_grace_seconds) < now
+    )
+
+
 def heartbeat(
     conn: Connection,
     attempt_id: UUID,
@@ -240,6 +253,12 @@ def heartbeat(
     require_current(
         attempt, task, worker_id=worker_id, generation=generation, operation="heartbeat"
     )
+    if lease_expired(attempt.state, attempt.lease_expires_at, now, settings):
+        raise ConflictError(
+            "The heartbeat arrived after the lease and grace period expired",
+            code="attempt.lease_expired",
+            details={"attempt_id": str(attempt.id)},
+        )
     lease = now + timedelta(seconds=settings.lease_seconds)
     conn.execute(
         update(task_attempt)

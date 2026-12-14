@@ -11,11 +11,12 @@ import {
     useCurrentFrame,
 } from "remotion";
 import { Chase, type Plan } from "./ChaseScene";
+import { Toba, type TobaPlan } from "./Toba";
 
 type Scene = {
     frames: number;
     audio: string;
-    shots: ({ template: "timun-mas-chase@1" } | ({ template: "story-run@1" } & Plan))[];
+    shots: ({ template: "timun-mas-chase@1" } | ({ template: "story-run@1" } & (Plan | TobaPlan)))[];
     cues: { text: string; start: number; frames: number }[];
 };
 type Props = { scenes: Scene[]; renderScale: number };
@@ -33,9 +34,10 @@ const ChaseBundle = ({ scenes, renderScale }: Props) => (
 const Shot = ({ scene, renderScale }: { scene: Scene; renderScale: number }) => {
     const frame = useCurrentFrame();
     const plan = scene.shots[0];
-    const playback = plan.template === "story-run@1" ? { plan, cues: scene.cues } : undefined;
+    const toba = plan.template === "story-run@1" && "toba" in plan ? plan : undefined;
+    const playback = plan.template === "story-run@1" && !("toba" in plan) ? { plan, cues: scene.cues } : undefined;
     // Map the authored pose keys to run, glance, pursuit and reach sentence boundaries.
-    const time = playback ? frame * 10 / scene.frames : interpolate(
+    const time = playback || toba ? frame * 10 / scene.frames : interpolate(
         frame,
         [0, ...scene.cues.slice(1).map((c) => c.start), scene.frames],
         [0, 2.2, 4.2, 5, 10],
@@ -52,7 +54,7 @@ const Shot = ({ scene, renderScale }: { scene: Scene; renderScale: number }) => 
                     transform: "scale(3)",
                 }}
             >
-                <Chase playback={playback} time={time} pixelRatio={3 * renderScale} />
+                {toba ? <Toba plan={toba} cues={scene.cues} frames={scene.frames} /> : <Chase playback={playback} time={time} pixelRatio={3 * renderScale} />}
             </div>
             <Sequence from={scene.cues[0].start}>
                 <Audio src={staticFile(scene.audio)} />
