@@ -1,9 +1,9 @@
 import React from "react";
-import {AbsoluteFill, Audio, Composition, Freeze, Img, OffthreadVideo, Sequence, interpolate, registerRoot, staticFile, useCurrentFrame} from "remotion";
+import {AbsoluteFill, Audio, Composition, Freeze, Img, OffthreadVideo, Sequence, interpolate, registerRoot, staticFile, useCurrentFrame, useVideoConfig} from "remotion";
 
 type Cue = {text: string; start: number; frames: number};
 // Versi 2: shot terikat ke kata narasi. `start` dan `frames` dihitung dari awal adegan; `fade` dalam frame.
-// Versi 3: shot berisi `clip` (sudah dinormalkan worker: H.264 tanpa suara, 1080x1180) dengan `clipFrames` frame, bukan `image`.
+// Versi 3: shot berisi `clip` (sudah dinormalkan worker: H.264 tanpa suara, sesuai area gambar) dengan `clipFrames` frame, bukan `image`.
 type Shot = {image?: string; clip?: string; clipFrames?: number; start: number; frames: number; transition: "cut" | "crossfade" | "dip"; fade: number; motion: "none" | "slow_push"; screenText?: string};
 type Scene = {id: string; narration: string; screenText: string; images: string[]; shots?: Shot[]; audio: string; frames: number; cues?: Cue[]};
 type Props = {title: string; width: number; height: number; fps: number; scenes: Scene[]};
@@ -32,14 +32,22 @@ const ClipPlayer: React.FC<{src: string; frames: number}> = ({src, frames}) => {
 
 // Gambar satu shot. `crossfade` memudar masuk di atas shot sebelumnya; `dip` diatur oleh lapisan hitam
 // (lihat dipOpacity). `slow_push` memperbesar pelan selama shot.
+const usePicture = () => {
+  const {width, height} = useVideoConfig();
+  return width > height
+    ? {top: height * 0.12, left: width * 0.15, width: width * 0.7, height: height * 0.7}
+    : {top: 300, left: 0, width, height: 1180};
+};
+
 const ShotView: React.FC<{shot: Shot}> = ({shot}) => {
   const frame = useCurrentFrame();
+  const picture = usePicture();
   if (frame < shot.start) return null;
   const into = frame - shot.start;
   const opacity = shot.transition === "crossfade" && shot.fade > 0 ? interpolate(into, [0, shot.fade], [0, 1], {extrapolateRight: "clamp"}) : 1;
   const scale = shot.motion === "slow_push" ? interpolate(into, [0, shot.frames], [1, 1.06], {extrapolateRight: "clamp"}) : 1;
   return (
-    <div style={{position: "absolute", top: 300, left: 0, width: 1080, height: 1180, overflow: "hidden", opacity}}>
+    <div style={{position: "absolute", ...picture, overflow: "hidden", opacity}}>
       {shot.clip ? (
         <div style={{width: "100%", height: "100%", transform: `scale(${scale})`}}>
           <Sequence from={shot.start}>
@@ -64,6 +72,9 @@ const dipOpacity = (frame: number, shots: Shot[]) =>
 
 const SceneView: React.FC<{scene: Scene}> = ({scene}) => {
   const frame = useCurrentFrame();
+  const picture = usePicture();
+  const {width, height} = useVideoConfig();
+  const wide = width > height;
   const each = scene.frames / Math.max(1, scene.images.length);
   const shot = scene.shots?.find((s) => frame < s.start + s.frames) ?? scene.shots?.[scene.shots.length - 1];
   const screenText = shot?.screenText ?? scene.screenText;
@@ -77,14 +88,14 @@ const SceneView: React.FC<{scene: Scene}> = ({scene}) => {
   const caption = parts.find((p) => (seen += p.length + 1) > at) ?? parts[parts.length - 1];
   return (
     <AbsoluteFill style={{backgroundColor: "#0b1020", color: "#e8ecf6", fontFamily: font}}>
-      <div style={{position: "absolute", top: 150, left: 60, right: 60, fontSize: 40, textAlign: "center"}}>{screenText}</div>
+      <div style={{position: "absolute", top: wide ? height * 0.025 : 150, left: 60, right: 60, fontSize: wide ? height * 0.04 : 40, textAlign: "center"}}>{screenText}</div>
       {scene.shots?.map((s, i) => <ShotView key={i} shot={s} />)}
       {scene.shots ? <AbsoluteFill style={{backgroundColor: "#000", opacity: dipOpacity(frame, scene.shots)}} /> : null}
       {scene.images.map((image, i) => {
         const opacity = i === 0 ? 1 : interpolate(frame, [i * each - 8, i * each + 8], [0, 1], {extrapolateLeft: "clamp", extrapolateRight: "clamp"});
-        return <Img key={i} src={staticFile(image)} style={{position: "absolute", top: 300, left: 0, width: 1080, height: 1180, opacity}} />;
+        return <Img key={i} src={staticFile(image)} style={{position: "absolute", ...picture, opacity}} />;
       })}
-      <div style={{position: "absolute", top: 1510, left: 60, right: 60, fontSize: 46, lineHeight: 1.35, textAlign: "center"}}>{caption}</div>
+      <div style={{position: "absolute", top: wide ? height * 0.85 : 1510, left: 60, right: 60, fontSize: wide ? height * 0.043 : 46, lineHeight: 1.35, textAlign: "center"}}>{caption}</div>
       <Audio src={staticFile(scene.audio)} />
     </AbsoluteFill>
   );
@@ -107,7 +118,6 @@ const Bundle: React.FC<Props> = ({scenes}) => {
   );
 };
 
-// Tata letak dirancang pada 1080×1920; ukuran lain diperoleh lewat --scale.
 registerRoot(() => (
   <Composition
     id="Bundle"
@@ -117,6 +127,6 @@ registerRoot(() => (
     fps={25}
     durationInFrames={1}
     defaultProps={{title: "", width: 1080, height: 1920, fps: 25, scenes: []} as Props}
-    calculateMetadata={({props}) => ({fps: props.fps, durationInFrames: Math.max(1, props.scenes.reduce((n, s) => n + s.frames, 0))})}
+    calculateMetadata={({props}) => ({width: props.width, height: props.height, fps: props.fps, durationInFrames: Math.max(1, props.scenes.reduce((n, s) => n + s.frames, 0))})}
   />
 ));

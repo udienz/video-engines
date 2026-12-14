@@ -68,8 +68,10 @@ class RenderSettings(BaseSettings):
 class RenderParameters(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid", frozen=True)
 
-    scale: float = Field(default=1.0, ge=0.25, le=1.0, description="1.0 renders 1080x1920")
-    max_seconds: float = Field(default=180.0, gt=0, le=600, description="Longest narration")
+    scale: float = Field(
+        default=1.0, ge=0.25, le=1.0, description="1.0 renders at the bundle resolution"
+    )
+    max_seconds: float | None = Field(default=None, gt=0, le=600, description="Longest narration")
 
 
 class RenderAdapter:
@@ -79,7 +81,7 @@ class RenderAdapter:
         render: RenderSettings | None = None,
         *,
         allow_chase_preview: bool = False,
-        inspector: Callable[[Path, float], Any] = output.inspect,
+        inspector: Callable[[Path, float, tuple[int, int]], Any] = output.inspect,
     ) -> None:
         # Opt in only from a dedicated development worker or local harness.
         self._allow_chase_preview = allow_chase_preview
@@ -197,7 +199,7 @@ class RenderAdapter:
         except (bundle.BundleError, audio_archive.NarrationError) as exc:
             log.error("bundle refused: %s", json.dumps(str(exc))[1:-1])
             raise TaskFailureError("render.bundle_invalid", failure_class="fatal") from None
-        if seconds > params.max_seconds:
+        if seconds > (params.max_seconds or bundle.duration_limit(props)):
             raise TaskFailureError(
                 "render.too_long", failure_class="fatal", detail={"seconds": round(seconds, 1)}
             )
@@ -235,7 +237,7 @@ class RenderAdapter:
             target = self._mix_music(track, public, target, ctx, errors)
         ctx.progress("verify")
         try:
-            self._inspect(target, params.scale)
+            self._inspect(target, params.scale, (props["width"], props["height"]))
         except output.OutputError as exc:
             log.error("render output refused: %s", exc.reason)
             raise TaskFailureError(

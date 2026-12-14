@@ -22,7 +22,6 @@ HYPERFRAMES_DIR = Path(
     os.environ.get("VE_RENDER_HYPERFRAMES_DIR")
     or Path(__file__).resolve().parents[2] / "hyperframes"
 )
-SUPPORTED_SIZE = (1080, 1920)
 
 
 def unsupported(props: dict[str, Any], scale: float) -> str | None:
@@ -38,7 +37,7 @@ def unsupported(props: dict[str, Any], scale: float) -> str | None:
 def check(props: dict[str, Any], scale: float) -> None:
     """Refuse what this renderer does not draw, before any time is spent."""
     if scale != 1.0:
-        raise BundleError("the HyperFrames renderer draws 1080x1920 only (scale 1.0)")
+        raise BundleError("the HyperFrames renderer needs native size (scale 1.0)")
     for scene in props["scenes"]:
         if any("clip" in shot for shot in scene.get("shots", [])):
             raise BundleError("clips (bundle version 3) need the remotion renderer")
@@ -64,6 +63,10 @@ def project(props: dict[str, Any], public: Path, target: Path) -> Path:
     page = page.replace("__DURATION__", str(total / props["fps"])).replace(
         "__FPS__", str(props["fps"])
     )
+    page = page.replace("__WIDTH__", str(props["width"])).replace(
+        "__HEIGHT__", str(props["height"])
+    )
+    page = page.replace("__WIDE__", "true" if props["width"] > props["height"] else "false")
     # The props are JSON inside a script element: "</" must not close it.
     page = page.replace("__PROPS__", json.dumps(drawn, ensure_ascii=False).replace("</", "<\\/"))
     (target / "index.html").write_text(page, encoding="utf-8")

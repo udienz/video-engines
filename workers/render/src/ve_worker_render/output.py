@@ -14,7 +14,7 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
-BASE_SIZE = (1080, 1920)  # the only size the bundle format allows; scale shrinks it
+BASE_SIZE = (1080, 1920)
 PROBE_SECONDS = 30
 SIZE_TOLERANCE = 2  # pixels; an encoder may round a scaled size to an even number
 
@@ -27,7 +27,7 @@ class OutputError(Exception):
         self.reason = reason
 
 
-def inspect(path: Path, scale: float) -> dict[str, Any]:
+def inspect(path: Path, scale: float, size: tuple[int, int] = BASE_SIZE) -> dict[str, Any]:
     """Raise ``OutputError`` unless ``path`` is the video this render should have produced."""
     ffprobe = shutil.which("ffprobe")
     if ffprobe is None:
@@ -53,7 +53,7 @@ def inspect(path: Path, scale: float) -> dict[str, Any]:
     stream = streams[0]
     if stream.get("codec_name") != "h264":
         raise OutputError("codec")
-    expected = (BASE_SIZE[0] * scale, BASE_SIZE[1] * scale)
+    expected = (size[0] * scale, size[1] * scale)
     width, height = int(stream["width"]), int(stream["height"])
     if abs(width - expected[0]) > SIZE_TOLERANCE or abs(height - expected[1]) > SIZE_TOLERANCE:
         raise OutputError("size")

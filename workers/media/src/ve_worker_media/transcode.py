@@ -30,6 +30,7 @@ from typing import IO, Any, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
+from ve_contracts.video_size import landscape
 from ve_worker import OutputObject, TaskContext, TaskFailureError, WorkerSettings
 from ve_worker.profile import CAPABILITY_SOFTWARE, Profiler
 
@@ -51,6 +52,7 @@ PROGRESS_SECONDS = 2.0
 class TranscodeParameters(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid", frozen=True)
 
+    allow_landscape: bool = False
     width: int | None = Field(default=None, ge=16, le=7680, multiple_of=2)
     height: int | None = Field(default=None, ge=16, le=7680, multiple_of=2)
     fps: int | None = Field(default=None, ge=1, le=120)
@@ -71,6 +73,7 @@ class TranscodeParameters(BaseModel):
 class MediaInfo:
     duration_seconds: float | None
     has_video: bool
+    size: tuple[int, int] = (0, 0)
 
 
 def command(source: Path, target: Path, params: TranscodeParameters) -> list[str]:
@@ -93,7 +96,13 @@ def command(source: Path, target: Path, params: TranscodeParameters) -> list[str
 def probe_media(path: Path) -> MediaInfo | None:
     """What FFprobe can read from the file, or None when it cannot."""
     argv = ["ffprobe", "-v", "error", *INPUT_LIMITS]
-    argv += ["-show_entries", "format=duration:stream=codec_type", "-of", "json", str(path)]
+    argv += [
+        "-show_entries",
+        "format=duration:stream=codec_type,width,height",
+        "-of",
+        "json",
+        str(path),
+    ]
     try:
         done = subprocess.run(  # noqa: S603  fixed argv, no shell
             argv, capture_output=True, text=True, timeout=PROBE_TIMEOUT_SECONDS, check=False
@@ -103,12 +112,18 @@ def probe_media(path: Path) -> MediaInfo | None:
         report = json.loads(done.stdout)
     except (subprocess.TimeoutExpired, ValueError):
         return None
-    streams = [s.get("codec_type") for s in report.get("streams", [])]
+    video: dict[str, Any] = next(
+        (s for s in report.get("streams", []) if s.get("codec_type") == "video"), {}
+    )
     try:
         duration = float(report.get("format", {}).get("duration", ""))
     except ValueError:
         duration = 0.0
-    return MediaInfo(duration if duration > 0 else None, "video" in streams)
+    return MediaInfo(
+        duration if duration > 0 else None,
+        bool(video),
+        (video.get("width", 0), video.get("height", 0)),
+    )
 
 
 def _follow(stream: IO[str], position: list[float]) -> None:
@@ -232,6 +247,10 @@ class TranscodeAdapter:
         if info is None or not info.has_video:
             raise TaskFailureError("ffmpeg.input_unreadable", failure_class="fatal")
 
+        if params.allow_landscape and info.size[0] > info.size[1]:
+            if not landscape(*info.size):
+                raise TaskFailureError("ffmpeg.invalid_parameters", failure_class="fatal")
+            params = params.model_copy(update={"width": info.size[0], "height": info.size[1]})
         target = ctx.scratch / "output.mp4"
         errors = ctx.scratch / "ffmpeg.log"
         code = run_ffmpeg(command(source, target, params), ctx, info.duration_seconds, errors)

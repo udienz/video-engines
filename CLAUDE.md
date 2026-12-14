@@ -163,6 +163,7 @@ Before writing any platform adapter (YouTube, Instagram, TikTok, and later ones)
 - Do not mark a task, backup, restore, deployment, or test successful unless verified.
 - Keep proposals distinct from accepted decisions.
 
+- Check the destination's `auto_private` setting before sending test packages. Production intake uploaded test renders to YouTube privately after QC because the sender's handoff text did not control distribution. For a render-only test, use isolated workers without a publishing destination.
 - For the Studio preview, mount the workflow and fixture files individually. A nested workflow mount failed on a fresh read-only fixture directory because Docker could not create its mount point. Check with a newly generated fixture.
 - For narrated animation, round shared sentence boundaries once. Rounding the start and duration separately produced one-frame overlaps in the story timeline. Test adjacent fractional durations.
 

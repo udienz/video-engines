@@ -2,6 +2,16 @@
 
 Update this file after every finished task. A new session should be able to continue from here alone.
 
+## Landscape delivery, isolated host validation (2026-12-14)
+
+[Issue #361](https://github.com/udienz/video-engines/issues/361). The previous production
+worker rejected the 1920x1080 bundle after narration. On Dell, isolated Remotion renders
+using the new composition and Libra audio passed output inspection and full media QC
+at 1920x1080 (425.34 s) and 2560x1440 (422.98 s). The API upload path with the new
+workers and both active definitions still needs production validation. Follow the
+[rollout order](docs/runbooks/production-intake.md) after deployment approval.
+Keep render-only tests isolated from automatic private uploads.
+
 ## Phase 4 development validated (2026-12-14)
 
 [Danau Toba](docs/architecture/studio.md#danau-toba-development-preview) ran in the isolated

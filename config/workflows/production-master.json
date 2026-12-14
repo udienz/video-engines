@@ -22,6 +22,7 @@
         ]
       },
       "parameters": {
+        "allow_landscape": true,
         "width": 1080,
         "height": 1920
       },
@@ -51,6 +52,7 @@
         ]
       },
       "parameters": {
+        "allow_landscape": true,
         "width": 1080,
         "height": 1920,
         "video_codec": "h264",

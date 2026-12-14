@@ -40,14 +40,17 @@ def wav(path: Path, seconds: float, rate: int = 8000, channels: int = 1) -> None
 
 def test_what_this_renderer_does_not_draw_is_refused_before_any_time_is_spent() -> None:
     hf.check(props(), 1.0)
-    with pytest.raises(BundleError, match="1080x1920"):
+    with pytest.raises(BundleError, match="scale"):
         hf.check(props(), 0.5)
     with pytest.raises(BundleError, match="remotion"):
         hf.check(props([{"clip": "clip0.mp4", "start": 0, "frames": 50}]), 1.0)
 
 
+@pytest.mark.parametrize(("width", "height"), [(1080, 1920), (2560, 1440)])
 def test_the_page_holds_the_props_as_data_and_a_script_end_tag_cannot_break_out(
     tmp_path: Path,
+    width: int,
+    height: int,
 ) -> None:
     public = tmp_path / "public"
     public.mkdir()
@@ -55,8 +58,14 @@ def test_the_page_holds_the_props_as_data_and_a_script_end_tag_cannot_break_out(
     (public / "image1.svg").write_text("<svg/>")
     narration = 'Awas </script><script>alert(1)</script> "kutip"'
     shots = [{"image": "image1.svg", "start": 0, "frames": 50}]
-    page = hf.project(props(shots, narration), public, tmp_path / "hf")
+    page = hf.project(
+        props(shots, narration) | dict(width=width, height=height), public, tmp_path / "hf"
+    )
     html = (page / "index.html").read_text()
+    assert (
+        f'data-width="{width}" data-height="{height}" data-wide="{str(width > height).lower()}"'
+        in html
+    )
     assert html.count("</script>") == 2  # the props and the module: the narration closes neither
     start = html.index('id="props">') + len('id="props">')
     data = json.loads(html[start : html.index("</script>", start)].replace("<\\/", "</"))

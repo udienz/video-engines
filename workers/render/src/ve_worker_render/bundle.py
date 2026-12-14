@@ -26,6 +26,7 @@ from pathlib import Path
 from typing import Any
 
 from ve_contracts.narration import text_sha256
+from ve_contracts.video_size import landscape
 from ve_worker_render import music
 from ve_worker_render.audio_archive import (
     NarrationError,
@@ -77,7 +78,7 @@ SHOT_AREA = (1080, 1180)  # the picture area of a scene, the size a clip is crop
 CLIP_TIMEOUT_SECONDS = 120
 
 # Turns one clip into the bounded format: (source, target, start_ms, fps) -> frames in the target.
-Transcode = Callable[[Path, Path, int, int], int]
+Transcode = Callable[[Path, Path, int, int, tuple[int, int]], int]
 
 
 class BundleError(ValueError):
@@ -144,7 +145,9 @@ def _probe(path: Path) -> dict[str, Any]:
     return probed
 
 
-def normalize_clip(source: Path, target: Path, start_ms: int, fps: int) -> int:
+def normalize_clip(
+    source: Path, target: Path, start_ms: int, fps: int, area: tuple[int, int] = SHOT_AREA
+) -> int:
     """Trim a clip, crop it to the picture area, drop its audio, and re-encode it.
 
     The result is H.264 without sound at the size of a shot, at most ``MAX_CLIP_SECONDS`` long,
@@ -160,7 +163,7 @@ def normalize_clip(source: Path, target: Path, start_ms: int, fps: int) -> int:
         raise BundleError(f"a clip must last more than 0 and at most {MAX_CLIP_SOURCE_SECONDS}s")
     if start_ms / 1000 >= found["duration"]:
         raise BundleError("clip_start_ms is at or after the end of the clip")
-    width, height = SHOT_AREA
+    width, height = area
     try:
         done = subprocess.run(  # noqa: S603
             [
@@ -293,8 +296,11 @@ def unpack(
             if renderer not in RENDERERS:
                 raise BundleError(f"unsupported renderer: {str(renderer)[:40]!r}")
             fps, width, height = (document.get(k) for k in ("fps", "width", "height"))
-            if fps not in (24, 25, 30) or (width, height) != (1080, 1920):
-                raise BundleError("this renderer supports 1080x1920 at 24, 25, or 30 fps")
+            wide = landscape(width, height) and version != 5
+            if fps not in (24, 25, 30) or (not wide and (width, height) != (1080, 1920)):
+                raise BundleError(
+                    "expected 1080x1920 or even 16:9 up to 2560x1440 at 24, 25, or 30 fps"
+                )
             scenes = document.get("scenes")
             if not isinstance(scenes, list) or not 1 <= len(scenes) <= MAX_SCENES:
                 raise BundleError(f"a bundle holds 1 to {MAX_SCENES} scenes")
@@ -330,7 +336,12 @@ def unpack(
                         raw = Path(scratch) / "clip.mp4"
                         raw.write_bytes(_read(archive, clip, MAX_CLIP_BYTES))
                         target = public / f"clip{number}.mp4"
-                        clips[key] = (target.name, transcode(raw, target, start_ms, fps))
+                        clips[key] = (
+                            target.name,
+                            transcode(
+                                raw, target, start_ms, fps, (width, height) if wide else SHOT_AREA
+                            ),
+                        )
                 return clips[key]
 
             out = []
@@ -675,6 +686,11 @@ def timeline(props: dict[str, Any]) -> list[dict[str, Any]]:
     return out
 
 
+def duration_limit(props: dict[str, Any]) -> float:
+    """Default narration budget when the workflow has no explicit limit."""
+    return 600.0 if props["width"] > props["height"] else 180.0
+
+
 def command(
     node_modules: Path,
     public: Path,
@@ -710,7 +726,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--node-modules", type=Path, default=REMOTION_DIR / "node_modules")
     parser.add_argument("--scale", type=float, default=1.0)
     parser.add_argument("--concurrency", type=int, default=1)
-    parser.add_argument("--max-seconds", type=float, default=180.0)
+    parser.add_argument("--max-seconds", type=float)
     args = parser.parse_args(argv)
     with tempfile.TemporaryDirectory() as directory:
         public = Path(directory) / "public"
@@ -718,8 +734,9 @@ def main(argv: list[str] | None = None) -> int:
         try:
             props = unpack(args.bundle, public)
             seconds, _ = apply_narration(props, public, args.narration)
-            if seconds > args.max_seconds:
-                raise BundleError(f"narration lasts {seconds:.1f}s, over {args.max_seconds}s")
+            limit = args.max_seconds if args.max_seconds is not None else duration_limit(props)
+            if seconds > limit:
+                raise BundleError(f"narration lasts {seconds:.1f}s, over {limit}s")
         except (BundleError, NarrationError, OSError) as exc:
             print(f"failed: {exc}", file=sys.stderr)
             return 1
