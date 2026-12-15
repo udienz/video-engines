@@ -311,6 +311,7 @@ def send(
                     lease_seconds,
                     animation.CAPABILITY,
                     template,
+                    online_only=True,
                 )
             if not supported:
                 return _hold(

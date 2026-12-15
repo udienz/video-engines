@@ -79,7 +79,7 @@ function SceneElement({ element, cues, frame }: { element: Element; cues: Cue[];
     } else if (element.type === "line" || element.type === "arrow" || element.type === "flow") {
         shape = <line x1={element.x} y1={element.y} x2={element.x + element.width} y2={element.y + element.height} stroke={stroke} strokeWidth={strokeWidth} markerEnd={element.type === "line" ? undefined : "url(#scene-deck-arrow)"} />;
     } else if (element.type === "label") {
-        shape = <text x={x} y={y} fill={fill} fontFamily="DejaVu Sans, sans-serif" fontSize={element.font_size ?? 24} dominantBaseline="hanging">{element.text}</text>;
+        shape = <text x={element.x} y={element.y} fill={fill} fontFamily="DejaVu Sans, sans-serif" fontSize={element.font_size ?? 24} dominantBaseline="hanging">{element.text}</text>;
     } else {
         shape = <rect x={element.x} y={element.y} width={element.width} height={element.height} rx={element.type === "layer" ? 10 : 0} fill={fill} stroke={stroke} strokeWidth={strokeWidth} />;
     }

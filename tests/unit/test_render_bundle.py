@@ -521,6 +521,19 @@ def test_versioned_25d_story_uses_per_scene_params_and_narration_timing(tmp_path
         render.STORY_25D_TEMPLATE,
         render.STORY_25D_TEMPLATE,
     ]
+    mixed = deepcopy(scenes)
+    first_shot = mixed[0]["shots"][0]
+    first_shot["template"] = render.STORY_TEMPLATE
+    first_shot.pop("params")
+    first_shot.update(
+        environment="forest", actors={"timun-mas": ["run", "look-back"]}
+    )
+    with pytest.raises(render.BundleError, match="one story template throughout"):
+        render.unpack(
+            bundle(tmp_path, schema_version=5, fps=30, scenes=mixed),
+            public,
+            animation_worker=True,
+        )
 
     timings = [[0.45, 0.75], [0.3, 0.6, 0.9]]
     audio_entries = []
@@ -640,6 +653,42 @@ def test_versioned_scene_deck_accepts_only_bounded_declarative_primitives(tmp_pa
             public,
             animation_worker=True,
         )
+
+    invalid_cases = [
+        (
+            "41 elements",
+            lambda p: p["elements"].extend(
+                [{**deepcopy(p["elements"][0]), "id": f"extra-{index}"} for index in range(39)]
+            ),
+        ),
+        ("duplicate ids", lambda p: p["elements"][1].update(id=p["elements"][0]["id"])),
+        ("outside canvas", lambda p: p["elements"][0].update(x=350, width=20)),
+        ("bad tween range", lambda p: p["elements"][0]["tween"].update(to_sentence=0)),
+        ("bad camera", lambda p: p["camera"].update(move="orbit")),
+        ("NaN", lambda p: p["elements"][0].update(x=float("nan"))),
+        ("Infinity", lambda p: p["elements"][0].update(y=float("inf"))),
+        (
+            "missing label text",
+            lambda p: (p["elements"][0].update(type="label"), p["elements"][0].pop("text")),
+        ),
+        ("121 character label", lambda p: p["elements"][0].update(text="x" * 121)),
+    ]
+    for case, change in invalid_cases:
+        broken = deepcopy(plan)
+        change(broken)
+        broken_shots = deepcopy(shots)
+        broken_shots[0]["params"] = broken
+        with pytest.raises(render.BundleError):
+            render.unpack(
+                bundle(
+                    tmp_path,
+                    schema_version=5,
+                    fps=30,
+                    scenes=[scene_v2([shot], narration=narration) for shot in broken_shots],
+                ),
+                public,
+                animation_worker=True,
+            )
 
 
 def test_a_version_2_bundle_gives_shots_bound_to_words_and_the_same_image_once(

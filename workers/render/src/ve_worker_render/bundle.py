@@ -667,7 +667,7 @@ def _scene_v2(
             elif template in (STORY_25D_TEMPLATE, SCENE_DECK_TEMPLATE):
                 fields.add("params")
             allowed_templates = (
-                (STORY_TEMPLATE, STORY_25D_TEMPLATE, SCENE_DECK_TEMPLATE)
+                (CHASE_TEMPLATE, STORY_TEMPLATE, STORY_25D_TEMPLATE, SCENE_DECK_TEMPLATE)
                 if animation_worker
                 else (CHASE_TEMPLATE, STORY_TEMPLATE, STORY_25D_TEMPLATE, SCENE_DECK_TEMPLATE)
             )

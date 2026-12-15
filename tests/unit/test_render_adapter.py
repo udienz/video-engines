@@ -190,6 +190,27 @@ def test_chase_buffer_uses_task_scale(tmp_path: Path, scale: float) -> None:
     assert props["renderScale"] == scale
 
 
+def test_animation_worker_reports_story_required_for_chase_template(tmp_path: Path) -> None:
+    text = "Lari. Menoleh."
+    shot = {
+        "id": "A",
+        "template": "timun-mas-chase@1",
+        "words": [0, len(text.split())],
+        "transition_in": {"type": "cut", "duration_ms": 0},
+    }
+    source = bundle(
+        tmp_path,
+        schema_version=5,
+        fps=30,
+        scenes=[{"narration": text, "shots": [shot]}],
+    )
+    audio = narration_zip(tmp_path / "voice.zip", [text], seconds=2)
+    ctx = context(tmp_path, source, {}, narration=audio)
+    with pytest.raises(TaskFailureError) as failure:
+        adapter(tmp_path, "exit 0", animation_worker=True).execute(ctx)
+    assert failure.value.reason_code == "render.animation_story_required"
+
+
 @pytest.mark.parametrize(
     ("script", "parameters", "changes", "reason"),
     [

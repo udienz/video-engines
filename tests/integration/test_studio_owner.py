@@ -719,7 +719,7 @@ def _publish_render_workflow(flow: Flow, key: str, *, wrong_capability: bool = F
 def test_studio_handoff_uses_the_requested_isolated_render_workflow(
     flow: Flow, monkeypatch: pytest.MonkeyPatch, style: str, failure: str | None
 ) -> None:
-    monkeypatch.setattr("ve_api.studio.routes.worker_available", lambda *_: True)
+    monkeypatch.setattr("ve_api.studio.routes.worker_available", lambda *_, **__: True)
     state = flow.api.app.state
     state.settings = state.settings.model_copy(update={"studio_animation_2d_enabled": True})
     made = owner_post(
@@ -774,10 +774,11 @@ def test_nondefault_animation_template_requires_live_worker_capability(
     template_available: bool,
     expected_status: str,
 ) -> None:
-    monkeypatch.setattr("ve_api.studio.routes.worker_available", lambda *_: True)
+    availability = {"value": template_available}
+    monkeypatch.setattr("ve_api.studio.routes.worker_available", lambda *_, **__: True)
     monkeypatch.setattr(
         "ve_api.studio.handoff.preflight.worker_available",
-        lambda *_: template_available,
+        lambda *_, **__: availability["value"],
     )
     state = flow.api.app.state
     state.settings = state.settings.model_copy(update={"studio_animation_2d_enabled": True})
@@ -806,6 +807,16 @@ def test_nondefault_animation_template_requires_live_worker_capability(
             == "studio.animation_template_unavailable"
         )
         assert flow.one("SELECT count(*) FROM intake_record") == 0
+        availability["value"] = True
+        retried = owner_post(flow, f"/videos/{VIDEO}/tasks", {"kind": "package"})
+        assert retried.status_code == 200, retried.text
+        resent = send_package(
+            flow,
+            bundle=_story_bundle(template),
+            animation_profile=True,
+        )
+        assert resent.json()["video_status"] == "approved_for_handoff", resent.text
+        assert flow.one("SELECT count(*) FROM intake_record") == 1
 
 
 def test_only_animation_worker_can_claim_studio_cartoon_render(
