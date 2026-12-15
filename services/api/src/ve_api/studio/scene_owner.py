@@ -400,6 +400,23 @@ def visual(
     with request.app.state.engine.begin() as conn:
         video = _studio_owned(conn, video_id)
         current = _current_for(conn, video_id, scene_id, body.asset_id)
+        if (
+            body.template
+            and conn.execute(
+                text(
+                    "SELECT count(*) FROM studio_asset "
+                    "WHERE scope_type = 'video' AND scope_id = :v "
+                    "AND scene_id = :s AND candidate_of IS NULL AND superseded_by IS NULL"
+                ),
+                {"v": video_id, "s": scene_id},
+            ).scalar_one()
+            > 1
+        ):
+            raise UnprocessableError(
+                "3D visuals require exactly one active picture in this scene. Keep the current "
+                "multi-picture scene or reduce it to one picture before selecting a 3D visual.",
+                code="studio.visual_multi_image",
+            )
         if current.locked:
             raise _refuse("Unlock this scene before changing its visual", "studio.asset_locked")
         if conn.execute(

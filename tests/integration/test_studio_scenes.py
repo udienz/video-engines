@@ -309,6 +309,22 @@ def test_select_registered_visual_and_materialize_for_packaging(flow: Flow, monk
         f"{url}/upload", content=data, headers={**headers, "Content-Type": "model/gltf-binary"}
     )
     assert made.status_code == 201, made.text
+    extra_picture = upload(flow, png("blue")).json()["asset_id"]
+    with flow.engine.begin() as conn:
+        conn.execute(
+            text("UPDATE studio_asset SET candidate_of = NULL WHERE id = :id"),
+            {"id": extra_picture},
+        )
+    refused = flow.api.post(f"{url}/visual", json=selected, headers=headers)
+    assert refused.status_code == 422
+    assert refused.json()["error"]["code"] == "studio.visual_multi_image"
+    assert "exactly one active picture" in refused.json()["error"]["message"]
+    assert {picture["id"] for picture in scenes(flow)[0]["current"]} == {current, extra_picture}
+    with flow.engine.begin() as conn:
+        conn.execute(
+            text("UPDATE studio_asset SET candidate_of = :parent WHERE id = :id"),
+            {"id": extra_picture, "parent": current},
+        )
     saved = flow.api.post(f"{url}/visual", json=selected, headers=headers)
     assert saved.status_code == 200, saved.text
     with flow.engine.begin() as conn:
