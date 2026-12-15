@@ -177,6 +177,8 @@ test("scene-deck renders stories with three or five sentence cues", () => {
     if (name === "./ChaseScene") return { Chase: () => null };
     if (name === "./SceneDeck") return { SceneDeck: () => null };
     if (name === "./Toba") return { Toba: () => null };
+    if (name === "../Caption") return { Caption: () => null };
+    if (name === "../../../shared/frame-state.js") return { captionWordsAt: () => [] };
     return require(name);
   };
   new Function("require", "exports", compiled)(mockedRequire, exports);
@@ -197,6 +199,32 @@ test("scene-deck renders stories with three or five sentence cues", () => {
       React.createElement(component, { scenes: [scene], renderScale: 1 }),
     ), `${sentenceCount} sentence cues`);
   }
+});
+
+test("dynamic caption markup uses a transparent per-line scrim, two-line cap, and contrasting keyword pill", () => {
+  const source = readFileSync(path.join(here, "../Caption.tsx"), "utf8");
+  const compiled = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
+  }).outputText;
+  const exports = {};
+  const require = createRequire(import.meta.url);
+  new Function("require", "exports", compiled)((name) => name === "react" ? { __esModule: true, default: React } : require(name), exports);
+  const markup = renderToStaticMarkup(React.createElement(exports.Caption, {
+    words: [
+      { word: "Light", keyword: false },
+      { word: "bright", keyword: true, highlightOpacity: 0.25 },
+      { word: "rainbow", keyword: true, highlightOpacity: 1 },
+      { word: "over", keyword: false },
+      { word: "dark", keyword: false },
+      { word: "clouds", keyword: false },
+    ],
+  }));
+
+  assert.match(markup, /background-color:rgba\(8,14,26,\.82\)/);
+  assert.match(markup, /max-height:2\.56em/);
+  assert.match(markup, /color:#ffffff;background-color:rgba\(250,204,21,0\.25\)/);
+  assert.match(markup, /background-color:rgba\(250,204,21,1\)/);
+  assert.match(markup, /color:#191919;background-color:rgba\(250,204,21,1\)/);
 });
 
 test("phyllotaxis: item n sits at n * angle and radius c * sqrt(n), and the outermost item reaches the maximum radius", () => {

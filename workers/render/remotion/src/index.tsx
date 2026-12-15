@@ -1,6 +1,8 @@
 import React from "react";
 import {ThreeShot} from "./three/ThreeShot";
+import {Caption} from "../../local/remotion/src/Caption";
 import {AbsoluteFill, Audio, Composition, Freeze, Img, OffthreadVideo, Sequence, interpolate, registerRoot, staticFile, useCurrentFrame, useVideoConfig} from "remotion";
+import {captionAt} from "../../hyperframes/scene-state.js";
 
 type Cue = {text: string; start: number; frames: number};
 // Versi 2: shot terikat ke kata narasi. `start` dan `frames` dihitung dari awal adegan; `fade` dalam frame.
@@ -96,9 +98,14 @@ const SceneView: React.FC<{scene: Scene}> = ({scene}) => {
   const parts = chunks(text);
   const span = cue?.frames ?? scene.frames;
   const into = Math.max(0, Math.min(frame - (cue?.start ?? 0), span - 1));
-  let seen = 0;
   const at = (into / span) * text.length;
-  const caption = parts.find((p) => (seen += p.length + 1) > at) ?? parts[parts.length - 1];
+  let chunkStart = 0;
+  let caption = parts[parts.length - 1];
+  for (const part of parts) {
+    if (chunkStart + part.length + 1 > at) { caption = part; break; }
+    chunkStart += part.length + 1;
+  }
+  const captionWords = captionAt(caption, (at - chunkStart) / Math.max(1, caption.length));
   return (
     <AbsoluteFill style={{backgroundColor: "#0b1020", color: "#e8ecf6", fontFamily: font}}>
       <div style={{position: "absolute", top: wide ? height * 0.025 : 150, left: 60, right: 60, fontSize: wide ? height * 0.04 : 40, textAlign: "center"}}>{screenText}</div>
@@ -108,7 +115,9 @@ const SceneView: React.FC<{scene: Scene}> = ({scene}) => {
         const opacity = i === 0 ? 1 : interpolate(frame, [i * each - 8, i * each + 8], [0, 1], {extrapolateLeft: "clamp", extrapolateRight: "clamp"});
         return <Img key={i} src={staticFile(image)} style={{position: "absolute", ...picture, opacity}} />;
       })}
-      <div style={{position: "absolute", top: wide ? height * 0.85 : 1510, left: 60, right: 60, fontSize: wide ? height * 0.043 : 46, lineHeight: 1.35, textAlign: "center"}}>{caption}</div>
+      <div style={{position: "absolute", top: wide ? height * 0.84 : height * 0.78, left: "6%", right: "6%", textAlign: "center"}}>
+        <Caption words={captionWords} fontSize={wide ? height * 0.043 : 46} />
+      </div>
       <Audio src={staticFile(scene.audio)} />
     </AbsoluteFill>
   );

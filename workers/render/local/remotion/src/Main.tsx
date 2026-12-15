@@ -1,6 +1,7 @@
 import { AbsoluteFill, Img, staticFile, useCurrentFrame } from "remotion";
 import { COLORS, FONT, frameState } from "../../shared/frame-state.js";
 import { ThreeShot } from "./three/ThreeShot";
+import { Caption } from "./Caption";
 
 export const Main = ({ plan }: { plan: any }) => {
   const s = frameState(plan, useCurrentFrame());
@@ -19,11 +20,7 @@ export const Main = ({ plan }: { plan: any }) => {
         <div style={{ position: "absolute", left: text.x, top: text.y, width: text.w, height: text.h, boxSizing: "border-box",
                       padding: "48px 64px", display: "flex", flexDirection: "column", justifyContent: "center", gap: 40, textAlign: "center" }}>
           <div style={{ fontSize: 60, fontWeight: 700, lineHeight: 1.15, color: light ? "#ffffff" : COLORS.ink, opacity: s.headlineOpacity }}>{s.headline}</div>
-          <div style={{ fontSize: 54, fontWeight: 700, lineHeight: 1.3, color: light ? "#d7dde8" : COLORS.dim }}>
-            {s.captions.map((c: any, i: number) => (
-              <span key={i} style={{ color: c.active ? (light ? "#ffd27a" : COLORS.accent) : undefined }}>{c.word} </span>
-            ))}
-          </div>
+          <Caption words={s.captions} fontSize="clamp(32px, 4.5vw, 54px)" />
         </div>
       </AbsoluteFill>
     );
@@ -40,11 +37,7 @@ export const Main = ({ plan }: { plan: any }) => {
       <div style={{ position: "absolute", left: text.x, top: text.y, width: text.w, height: text.h, boxSizing: "border-box",
                     padding: "48px 64px", display: "flex", flexDirection: "column", justifyContent: "center", gap: 40, textAlign: "center" }}>
         <div style={{ fontSize: 60, fontWeight: 700, lineHeight: 1.15, color: COLORS.ink, opacity: s.headlineOpacity }}>{s.headline}</div>
-        <div style={{ fontSize: 54, fontWeight: 700, lineHeight: 1.3, color: COLORS.dim }}>
-          {s.captions.map((c: any, i: number) => (
-            <span key={i} style={{ color: c.active ? COLORS.accent : COLORS.dim }}>{c.word} </span>
-          ))}
-        </div>
+        <Caption words={s.captions} fontSize="clamp(32px, 4.5vw, 54px)" />
       </div>
     </AbsoluteFill>
   );

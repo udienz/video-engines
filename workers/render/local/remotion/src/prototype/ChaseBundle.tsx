@@ -13,6 +13,8 @@ import {
 import { Chase, type Plan } from "./ChaseScene";
 import { SceneDeck, type SceneDeckPlan } from "./SceneDeck";
 import { Toba, type TobaPlan } from "./Toba";
+import { Caption } from "../Caption";
+import { captionWordsAt } from "../../../shared/frame-state.js";
 
 type Scene = {
     frames: number;
@@ -77,20 +79,8 @@ const Shot = ({ scene, renderScale }: { scene: Scene; renderScale: number }) => 
                 <Audio src={staticFile(scene.audio)} />
             </Sequence>
             {cue && (
-                <div style={{ position: "absolute", top: 150, left: 66, right: 66, textAlign: "center" }}>
-                    <span
-                        style={{
-                            font: "bold 54px/1.5 DejaVu Sans",
-                            color: "white",
-                            backgroundColor: "#172720eb",
-                            boxDecorationBreak: "clone",
-                            WebkitBoxDecorationBreak: "clone",
-                            padding: "6px 18px",
-                            borderRadius: 12,
-                        }}
-                    >
-                        {cue.text}
-                    </span>
+                <div style={{ position: "absolute", top: "8%", left: "6%", right: "6%", textAlign: "center" }}>
+                    <Caption words={captionWordsAt(cue.text, (frame - cue.start) / Math.max(1, cue.frames))} />
                 </div>
             )}
         </AbsoluteFill>

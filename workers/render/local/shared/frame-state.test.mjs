@@ -40,3 +40,27 @@ test("a scene with no pictures does not divide by zero", () => {
 test("same plan and frame always give the same state", () => {
   assert.deepEqual(frameState(plan, 27), frameState(plan, 27));
 });
+
+test("caption highlight follows meaningful timed words and fades between keywords", () => {
+  const captionPlan = { scenes: [{
+    id: "S1", start_frame: 0, frames: 20, screen_text: "",
+    images: [],
+    words: [
+      { word: "The", start: 0, end: 5, chunk: 0 },
+      { word: "bright", start: 5, end: 10, chunk: 0 },
+      { word: "rainbow", start: 10, end: 15, chunk: 0 },
+      { word: "is", start: 15, end: 17, chunk: 0 },
+      { word: "beautiful", start: 17, end: 20, chunk: 0 },
+    ],
+  }] };
+
+  const first = frameState(captionPlan, 1).captions;
+  assert.equal(first.find((word) => word.keyword)?.word, "bright");
+  assert.equal(first.find((word) => word.keyword)?.highlightOpacity, 0);
+
+  const transition = frameState(captionPlan, 10).captions;
+  assert.equal(transition.find((word) => word.keyword)?.word, "rainbow");
+  assert.equal(transition.find((word) => word.keyword)?.highlightOpacity, 0);
+  assert.equal(transition.find((word) => word.outgoing)?.word, "bright");
+  assert.ok(transition.find((word) => word.outgoing)?.highlightOpacity > 0);
+});
