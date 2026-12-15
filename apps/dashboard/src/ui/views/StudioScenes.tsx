@@ -68,6 +68,7 @@ function SceneCard({
   select: (scene: Scene, picture: Picture) => void;
 }) {
   const [notes, setNotes] = useState("");
+  const [model, setModel] = useState<File>();
   const noteId = useId();
   const fileId = useId();
   const single = scene.current.length === 1 ? scene.current[0] : undefined;
@@ -176,6 +177,22 @@ function SceneCard({
               if (file) void act.run(() => sendImage(videoId, scene.scene_id, file, single?.id));
             }}
           />
+          {single && (
+            <details>
+              <summary>Ilustrasi konseptual dari Sculta</summary>
+              <label htmlFor={`${fileId}-model`}>Sumber Sculta-Pipe (.sculta)</label>
+              <input id={`${fileId}-model`} type="file" accept=".sculta" disabled={act.busy}
+                onChange={(event) => setModel(event.target.files?.[0])} />
+              {model && (
+                <Button type="button" variant="outline" disabled={act.busy}
+                  onClick={() => void act.run(() => sendImage(videoId, scene.scene_id,
+                    new File([model], model.name, {type: "text/x-sculta"}), single.id))}>
+                  {act.error ? "Coba lagi dengan Sculta" : "Buat pilihan dengan Sculta"}
+                </Button>
+              )}
+              <p>Gambar saat ini tetap dipakai sampai Anda memilih penggantinya.</p>
+            </details>
+          )}
           {scene.current.length > 1 && <p>Scene ini punya beberapa gambar; pembuatan ulang dan unggahan perlu satu gambar saja.</p>}
         </div>
       )}
