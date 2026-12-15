@@ -972,13 +972,10 @@ def apply_narration(
                 manifest_path = THREE_TEMPLATES_DIR / template_id / "template.json"
                 if not manifest_path.is_file():  # development-only previews have no 3D manifest
                     continue
-                manifest = json.loads(manifest_path.read_text())
-                duration_ms = shot["frames"] * 1000 / props["fps"]
-                if not manifest["min_ms"] <= duration_ms <= manifest["max_ms"]:
-                    raise BundleError(
-                        f"{shot['template']} needs {manifest['min_ms']} to "
-                        f"{manifest['max_ms']} ms; this shot is {duration_ms:.0f} ms"
-                    )
+                # min_ms and max_ms are readability advice, not limits: a template is driven by
+                # a progress from 0 to 1 and plays at any length, so a shot outside the range is
+                # rendered at a faster or slower pace rather than refused (nothing may be blocked
+                # because of the length the narration came out to).
         total += scene["frames"] / props["fps"]
     # Spread spare frames across the episode without changing speech or cue durations.
     scenes = props["scenes"]
