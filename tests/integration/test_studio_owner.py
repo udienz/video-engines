@@ -406,7 +406,7 @@ def test_wrong_targets_stop_before_intake_until_the_package_is_corrected(flow: F
     ready_destination(flow.engine, "youtube", brand=PRESET["brand_id"])
     with flow.engine.begin() as conn:
         conn.execute(text("UPDATE publishing_destination SET auto_private=true WHERE id='youtube'"))
-    held = send_package(flow, platforms=["youtube", "instagram", "tiktok"])
+    held = send_package(flow, platforms=["instagram", "tiktok"])  # youtube is ready, these are not
     assert held.json()["video_status"] == "on_hold", held.text
     assert flow.one("SELECT count(*) FROM intake_record") == 0
     assert flow.one("SELECT count(*) FROM workflow_instance") == 0
