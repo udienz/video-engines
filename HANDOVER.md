@@ -2,6 +2,22 @@
 
 Update this file after every finished task. A new session should be able to continue from here alone.
 
+## Studio cartoon 2D routing, W2b (2026-12-15)
+
+[#389](https://github.com/udienz/video-engines/issues/389) follows merged worker #384.
+Studio routes cartoon-2d to production-render-animation. Intake requires the
+pinned render task to use media.render.animation. Package claims specify a
+portrait v5 Remotion bundle with one story-run@1 shot per scene. The handoff
+rejects incompatible bundles. W3 owns the storyboard-to-bundle conversion.
+The focused integration test dispatches an approved Studio fixture through the
+Gateway and proves standard and 3D workers cannot claim the animation job.
+No render or production change was performed.
+
+Keep VE_STUDIO_ANIMATION_2D_ENABLED off in production. The next acceptance step
+belongs to Claude after compatible packaging is available. Publish the workflow
+in isolation and verify one real Studio job routes, renders and passes QC before
+opening the gate. See the [rollout gate](docs/runbooks/studio-production.md#cartoon-2d-routing-and-rollout-gate).
+
 ## Studio and Editorial integration, M7 (2026-12-15)
 
 [Engines #380](https://github.com/udienz/video-engines/pull/380) and

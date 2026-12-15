@@ -66,3 +66,26 @@ Open the Video as an owner. These actions also work on existing records. Never c
 - **Package on hold.** Read the gate details in Ringkasan. For `studio.brand_mismatch`, select a preset matching the package brand. For missing credentials, ask an administrator to restore the Studio submitter credential. Rebuild only after correcting the problem. The original report remains in the `studio.task.triggered` audit event. The new package must pass the checks again.
 - **Failed task.** A failed attempt stays closed. If the latest revision task failed or was cancelled and the Video still needs revision, send new correction notes. For a failed package, use the rebuild action when the script is approved and no package task is open. For production failures open the job and use only the actions offered there.
 - **Rejected script or handoff.** Both actions require an explanation. The gate and audit event store it. Choose **Minta perubahan naskah** and describe the correction, even if an older rejection has no reason. The previous gate stays on its revision. Review and approve the corrected script before packaging. Manual mode still requires approval before sending. Abandoned, superseded and finalized Videos cannot use this recovery path.
+
+### Cartoon 2D routing and rollout gate
+
+Publish the [animation workflow](../../config/workflows/production-render-animation.json)
+under `production-render-animation` in the isolated acceptance environment. This
+workflow keeps the existing narration and QC stages. Its render task requires
+`media.render.animation` and its QC profile expects 1080×1920.
+
+Studio package claims for `cartoon-2d` expose the required profile as
+`input.render_bundle`, also materialized in `.studio/task.json`. The packager
+must emit a version 5 Remotion bundle at 1080×1920 and 30 fps with exactly one
+`story-run@1` shot in each scene. The Editorial storyboard-to-story conversion
+is W3. Studio holds incompatible packages with `studio.animation_bundle_incompatible`.
+Regenerate the approved package with the compatible packager, then retry handoff.
+A missing or misrouted workflow yields `studio.animation_workflow_unavailable`.
+Publish the verified definition and retry. The animation adapter still validates
+the complete bundle against its supported story contract.
+
+`VE_STUDIO_ANIMATION_2D_ENABLED` defaults to false on the API. Set it only for
+the isolated acceptance job. Verify the matched worker finishes that job and
+inspect its QC before enabling the setting in production. The Studio option also
+requires a live validated `story-run@1` capability. Keep the animation service
+stopped and the flag off until that acceptance and the deployment approval.

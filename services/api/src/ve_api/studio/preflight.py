@@ -128,7 +128,7 @@ def inspect_request(
         blockers.append("Skill cartoon-3d-short memakai karakter datar. Sesuaikan gaya atau brief.")
     if style == "cartoon-2d" and not animation_2d_available:
         blockers.append(
-            "Worker animasi belum online. Coba lagi setelah worker animasi tersedia, "
+            "Studio 2D belum dibuka atau worker animasi belum online. Coba lagi setelah tersedia, "
             "atau ubah gaya dan brief jika animasi tidak wajib."
         )
     elif style == "cartoon-2.5d" and not animation_2_5d_available:

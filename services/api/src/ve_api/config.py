@@ -10,6 +10,8 @@ from ve_shared.config import CredentialSettings, DatabaseSettings, Port, Service
 
 class ApiSettings(ServiceSettings, DatabaseSettings, CredentialSettings):
     http_port: Port = 8000
+    # Enable only after the isolated Studio-to-worker acceptance job passes.
+    studio_animation_2d_enabled: bool = False
     chase_preview_dir: Path | None = None
     # The published workflow an accepted package starts. Intake answers 503 while unset.
     intake_workflow_key: str | None = None

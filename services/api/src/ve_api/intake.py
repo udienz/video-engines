@@ -80,6 +80,7 @@ class Intake:
     workflow_key: str | None
     # Used instead of workflow_key for a package that carries a render bundle.
     render_workflow_key: str | None = None
+    required_render_capability: str | None = None
 
 
 RENDER_BUNDLE_ROLE = "render-bundle"
@@ -705,6 +706,7 @@ def _accept(
                     for a in verified
                 ],
                 storage_provider=intake.provider,
+                required_render_capability=intake.required_render_capability,
             )
         except (NotFoundError, UnavailableError) as exc:
             raise UnavailableError(
