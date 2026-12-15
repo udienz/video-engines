@@ -48,7 +48,7 @@ const Shot = ({ scene, renderScale }: { scene: Scene; renderScale: number }) => 
           ? { plan, cues: scene.cues }
           : undefined;
     // Map the authored pose keys to run, glance, pursuit and reach sentence boundaries.
-    const time = playback || toba ? frame * 10 / scene.frames : interpolate(
+    const time = deck || playback || toba ? frame * 10 / scene.frames : interpolate(
         frame,
         [0, ...scene.cues.slice(1).map((c) => c.start), scene.frames],
         [0, 2.2, 4.2, 5, 10],

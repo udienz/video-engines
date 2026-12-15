@@ -125,6 +125,58 @@ test("scene-deck label tween moves once with its parent group", () => {
   assert.match(markup, /translate\(150 20\).*translate\(-10 -20\)/);
 });
 
+test("scene-deck renders stories with three or five sentence cues", () => {
+  const source = readFileSync(path.join(here, "../prototype/ChaseBundle.tsx"), "utf8");
+  const compiled = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
+  }).outputText;
+  const exports = {};
+  const wrapper = ({ children }) => React.createElement(React.Fragment, null, children);
+  const series = Object.assign(wrapper, { Sequence: wrapper });
+  let component;
+  const require = createRequire(import.meta.url);
+  const mockedRequire = (name) => {
+    if (name === "remotion") {
+      return {
+        AbsoluteFill: wrapper,
+        Audio: () => null,
+        Composition: () => null,
+        interpolate: (_frame, input, output) => {
+          assert.equal(input.length, output.length, "Remotion interpolation ranges must match");
+          return output[0];
+        },
+        registerRoot: (root) => { component = root().props.component; },
+        Sequence: wrapper,
+        Series: series,
+        staticFile: (file) => file,
+        useCurrentFrame: () => 0,
+      };
+    }
+    if (name === "./ChaseScene") return { Chase: () => null };
+    if (name === "./SceneDeck") return { SceneDeck: () => null };
+    if (name === "./Toba") return { Toba: () => null };
+    return require(name);
+  };
+  new Function("require", "exports", compiled)(mockedRequire, exports);
+
+  for (const sentenceCount of [3, 5]) {
+    const cues = Array.from({ length: sentenceCount }, (_, index) => ({
+      text: `Sentence ${index + 1}`,
+      start: index * 10,
+      frames: 10,
+    }));
+    const scene = {
+      frames: sentenceCount * 10,
+      audio: "audio.wav",
+      shots: [{ template: "scene-deck@1", params: {} }],
+      cues,
+    };
+    assert.doesNotThrow(() => renderToStaticMarkup(
+      React.createElement(component, { scenes: [scene], renderScale: 1 }),
+    ), `${sentenceCount} sentence cues`);
+  }
+});
+
 test("phyllotaxis: item n sits at n * angle and radius c * sqrt(n), and the outermost item reaches the maximum radius", () => {
   const count = 100;
   const first = itemAt(1, count, 137.5, "all", 0);

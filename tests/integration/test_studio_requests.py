@@ -14,6 +14,7 @@ from sqlalchemy.exc import DBAPIError
 from test_owner_api import _register_owner_session, _settings
 
 from ve_api.app import create_app
+from ve_api.studio.animation import template_capability
 from ve_api.studio.credentials import enroll, revoke
 from ve_api.studio.materialize import build_manifest
 from ve_api.studio.presets import sync_presets
@@ -151,7 +152,7 @@ def test_full_3d_request_requires_a_live_3d_worker(
     assert blocked["style"] == "cartoon-2d" and any(
         "worker animasi" in b for b in blocked["blockers"]
     )
-    available.add(("media.render.animation.template.scene-deck@1", None))
+    available.add((template_capability("scene-deck@1"), None))
     blocked = api.post("/v1/studio/preflight", json=animation, headers=agent).json()
     assert blocked["blockers"]
     assert _post(api, agent, "2d-closed", animation).status_code == 422
@@ -217,7 +218,7 @@ def test_owner_gets_preset_mode_and_lists_presets(
     monkeypatch.setattr(
         "ve_api.studio.routes.worker_available",
         lambda _conn, _lease, capability, template=None, **kwargs: (
-            capability == "media.render.animation.template.scene-deck@1"
+            capability == template_capability("scene-deck@1")
             and template is None
             and kwargs.get("online_only") is True
         ),
