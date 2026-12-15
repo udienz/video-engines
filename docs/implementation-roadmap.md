@@ -301,7 +301,9 @@ Yang dikerjakan:
 
 Bukti CI untuk pekerjaan ini ada di run PR #114 pada [Milestone 7](#milestone-7-dashboard-qc-approval-and-publishing-handoff).
 
-Belum terpenuhi: run di hardware pemilik (#47), NAS (#89), benchmark (#49), token Telegram (#83), dan persetujuan rilis dari pemilik.
+Belum terpenuhi pada catatan awal: run di hardware pemilik (#47), NAS (#89), benchmark (#49), token Telegram (#83), dan persetujuan rilis dari pemilik.
+
+**Pembaruan 15 Desember 2026 — #47 host validation:** workflow Studio produksi `jaka-linglung-bledug-kuwu_en_short_std` revision 1.1 (`f4d0b446-3747-4be0-9bb0-cacb9557e7f0`) completed on Dell production. TTS used Libra `en-US`; render and QC succeeded. Promoted audio (5,824,945 bytes, SHA-256 `1ab2a11c…`), video (81,044,380 bytes, SHA-256 `47fd3c9b…`), and QC report (807 bytes, SHA-256 `419142aa…`) were read back from RustFS and matched database metadata. QC PASS verified readable media, video/audio streams, duration, 1080x1920, H.264/AAC and decode. This is host and production-runtime evidence for #47's hardware run; it does not establish owner content acceptance or authorize publication. Existing artifacts were reused; no new synthesis, render, QC override, or publication was performed. The initial #47 blocker is superseded by this evidence.
 
 **Exit criteria:** acceptance test wajib lulus, prosedur operasi teruji, dan bukti kesiapan rilis disetujui pemilik.
 

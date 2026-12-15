@@ -225,25 +225,22 @@ def test_only_known_and_valid_settings_are_stored(engine: Engine) -> None:
             ("studio.image.price_usd", "-1"),
             ("studio.image.model", "bad model"),
             ("studio.tts.engine", "espeak"),
+            ("studio.tts.engine", "f5"),
+            ("studio.tts.engine", "piper"),
             ("studio.tts.model", "libra-1"),
             ("studio.tts.voice", "nobody"),
-            ("studio.tts.nfe", "7"),
         ):
             raises_code("setting.invalid", app_settings.put, conn, key, value, actor=OWNER)
         app_settings.put(conn, "studio.render.renderer", "remotion", actor=OWNER)
         app_settings.put(conn, "studio.image.model", "openai/gpt-image-1", actor=OWNER)
-        # A voice model, voice, or step count must fit the stored engine; the engine itself is
-        # never refused for what is stored beside it (the dashboard saves the engine first).
-        app_settings.put(conn, "studio.tts.engine", "f5", actor=OWNER)
-        for key, value in (("studio.tts.voice", "nina"), ("studio.tts.model", "Libra-TTS")):
-            raises_code(
-                "studio.tts_combination_invalid", app_settings.put, conn, key, value, actor=OWNER
-            )
-        app_settings.put(conn, "studio.tts.model", "F5-TTS-INDO-FINETUNE-V2", actor=OWNER)
-        app_settings.put(conn, "studio.tts.nfe", "32", actor=OWNER)
+        # Production settings expose only the deployed Libra worker's profile.
         app_settings.put(conn, "studio.tts.engine", "libra", actor=OWNER)
+        for key, value in (("studio.tts.model", "F5-TTS-INDO-FINETUNE-V2"),):
+            raises_code(
+                "setting.invalid", app_settings.put, conn, key, value, actor=OWNER
+            )
         raises_code(
-            "studio.tts_combination_invalid",
+            "setting.unknown",
             app_settings.put,
             conn,
             "studio.tts.nfe",
@@ -833,12 +830,12 @@ def test_execution_values_are_edited_through_the_owner_api(client: TestClient) -
 def test_the_production_options_are_the_values_the_settings_accept(client: TestClient) -> None:
     options = client.get("/v1/owner/production-options").json()
     engines = {e["engine"]: e for e in options["voice_engines"]}
-    assert list(engines) == ["f5", "libra", "piper"]
+    assert list(engines) == ["libra"]
     assert engines["libra"]["model"] == "Libra-TTS" and "nina" in engines["libra"]["voices"]
-    assert [e["uses_nfe"] for e in engines.values()] == [True, False, False]
+    assert engines["libra"]["uses_nfe"] is False
     assert options["renderers"] == ["hyperframes", "remotion"]
     assert options["image_strategies"] == ["ai_first", "stock_first"]
-    assert (options["nfe_min"], options["nfe_max"]) == (8, 64)
+    assert (options["nfe_min"], options["nfe_max"]) == (8, 64)  # legacy schema fields
     refused = client.put(
         "/v1/owner/managed-settings/studio.tts.engine", json={"value": "espeak"}, headers=WRITE
     )

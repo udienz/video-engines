@@ -60,18 +60,16 @@ The same image runs [the Libra narrator](src/ve_worker_render/narration.py) with
 | `VE_RENDER_MEMORY_LIMIT`, `VE_TTS_MEMORY_LIMIT` | `1500m` render, `5g` TTS in compose | Compose memory limits of the two containers |
 | `VE_TTS_CPUS` | 1 | Compose CPU limit of the TTS worker; `make up-render` sets 0.9 times the host's cores |
 
-## F5 narration
+## Historical synthesis provenance
 
-The [original F5 decision](../../docs/decisions/mvp-f5-in-render-worker.md) describes the previous narrator. The worker retains the historical adapter ID `f5-narration`. Read `engine`, `model` and `voice` in artifact provenance to identify the actual synthesizer.
+F5 and Piper values in older workflow records and artifacts are historical. New production synthesis accepts Libra only; the worker fails other engine requests with `tts.engine_unavailable` before speaking. Existing valid narration archives remain readable and reusable. Do not build or configure a fallback engine.
 
 ## Image
 
-[`worker-render.Dockerfile`](../../infrastructure/docker/worker-render.Dockerfile) holds everything a render needs, so the worker runs without a route outside. Python packages come from `uv.lock` (extra `voice`), Node packages from `remotion/package-lock.json`, and the Indonesian voice `id_ID-news_tts-medium` from a pinned revision of [rhasspy/piper-voices](https://huggingface.co/rhasspy/piper-voices) with checksums.
+[`worker-render.Dockerfile`](../../infrastructure/docker/worker-render.Dockerfile) holds everything a render needs, so the worker runs without a route outside. Python packages come from `uv.lock` (extra `voice`), and Node packages from `remotion/package-lock.json`. Production TTS model files are Libra and are fetched at their pinned revision with checksums.
 
 Licences to keep in mind:
 
-- `piper-tts` 1.8.0 declares GPL-3.0-or-later on PyPI.
-- We checked the voice licence on 2026-11-28. The voice's model card gives its dataset licence only as "See URL", so check it again before relying on it beyond our own videos.
 - Remotion has its own licence terms for companies; read them before using it beyond our own use.
 
 ## Local render tools

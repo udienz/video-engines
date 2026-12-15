@@ -150,14 +150,12 @@ F5 = {"engine": "f5", "model": "F5-TTS-INDO-FINETUNE-V2"}
 
 
 def test_the_voice_options_of_the_settings_are_what_the_workers_and_the_workflow_hold() -> None:
-    """The Studio settings offer ``VOICE_MODELS`` and the step range from the contract; each value
-    is the worker's own, so a form built from them cannot name what a worker refuses."""
-    from ve_worker_render import f5_voice
+    """Production settings offer the active worker model, while legacy audio params remain parseable."""
 
-    assert contract.VOICE_MODELS["f5"] == f5_voice.VOICE
     assert contract.VOICE_MODELS["libra"] == libra_voice.VOICE
     assert TtsSettings().voice_engine == "libra"
     assert tuple(contract.VOICE_MODELS) == contract.ENGINES
+    assert contract.DEFAULT_ENGINE == "libra"
     for nfe in (contract.NFE_MIN, contract.NFE_MAX, contract.F5_NFE_DEFAULT, contract.PIPER_NFE):
         assert TtsParameters.model_validate({**F5, "nfe": nfe}).nfe == nfe
     for nfe in (contract.NFE_MIN - 1, contract.NFE_MAX + 1):

@@ -21,7 +21,7 @@ from pydantic import ValidationError
 from sqlalchemy import Connection, Engine, delete, func, select
 from sqlalchemy.dialects.postgresql import insert
 
-from ve_contracts.narration import ENGINES, LIBRA_VOICES, NFE_MAX, NFE_MIN, VOICE_MODELS
+from ve_contracts.narration import ENGINES, LIBRA_VOICES, VOICE_MODELS
 from ve_orchestrator.errors import UnprocessableError
 from ve_orchestrator.execution.settings import ExecutionSettings
 from ve_persistence import audit
@@ -84,10 +84,6 @@ def _one_of(*allowed: str) -> Callable[[Any], bool]:
     return lambda value: value in allowed
 
 
-def _nfe(value: Any) -> bool:
-    return bool(NFE_MIN <= value <= NFE_MAX)
-
-
 def _positive(value: Any) -> bool:
     return bool(value > 0)
 
@@ -143,10 +139,9 @@ IMAGE_STRATEGY_DEFAULT = "ai_first"
 RENDERERS = ("hyperframes", "remotion")
 RENDERER_DEFAULT = "hyperframes"
 PRODUCTION_GROUP = "Studio: Produksi"
-# A voice value that does not fit the engine stored beside it (a Libra voice with engine f5, the
-# model of another engine, steps with a Libra engine).
+# A voice value that does not fit the selected production engine.
 TTS_COMBINATION_CODE = "studio.tts_combination_invalid"
-VOICE_KEYS = ("studio.tts.model", "studio.tts.voice", "studio.tts.nfe")
+VOICE_KEYS = ("studio.tts.model", "studio.tts.voice")
 EXEC_PREFIX = "exec."
 TIMEOUT_PREFIX = "exec.timeout."
 
@@ -263,7 +258,7 @@ def _definitions() -> dict[str, Definition]:
             "studio.tts.engine",
             "Voice engine of Studio renders; empty: the voice of the production workflow",
             _one_of(*ENGINES),
-            "f5, libra, or piper",
+            "libra",
             PRODUCTION_GROUP,
         ),
         Definition(
@@ -280,14 +275,6 @@ def _definitions() -> dict[str, Definition]:
             _one_of(*LIBRA_VOICES),
             "a Libra voice: " + ", ".join(LIBRA_VOICES),
             PRODUCTION_GROUP,
-        ),
-        Definition(
-            "studio.tts.nfe",
-            "Diffusion steps (F5 only)",
-            _nfe,
-            f"a whole number from {NFE_MIN} to {NFE_MAX}",
-            PRODUCTION_GROUP,
-            "integer",
         ),
         Definition(
             "publish.youtube.privacy",
@@ -386,7 +373,6 @@ def _check_voice_fits_engine(stored_values: dict[str, Any], key: str) -> None:
     fits = {
         "studio.tts.model": value == VOICE_MODELS[engine],
         "studio.tts.voice": engine == "libra",
-        "studio.tts.nfe": engine == "f5",
     }.get(key, True)
     if not fits:
         raise UnprocessableError(

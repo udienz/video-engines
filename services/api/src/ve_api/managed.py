@@ -133,7 +133,7 @@ class VoiceEngineOption(BaseModel):
     model: str
     # The preset voices of the engine; empty when it has none (Libra only).
     voices: list[str]
-    # Whether the engine takes diffusion steps (F5 only).
+    # Legacy response hint; production options expose Libra only.
     uses_nfe: bool
 
 
@@ -345,7 +345,7 @@ def production_options(who: CurrentOwner) -> ProductionOptions:
                 engine=engine,
                 model=model,
                 voices=list(LIBRA_VOICES) if engine == "libra" else [],
-                uses_nfe=engine == "f5",
+                uses_nfe=False,
             )
             for engine, model in VOICE_MODELS.items()
         ],
