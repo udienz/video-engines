@@ -206,24 +206,32 @@ def blocker(conn: Connection, instance_id: UUID) -> Blocker | None:
 
 
 def package_blocker(conn: Connection, package: dict[str, Any]) -> Blocker | None:
-    """Check each requested destination against the current configuration."""
+    """Why a package has nowhere to go, or ``None`` when one requested destination is ready.
+
+    A platform without a destination (or one that is not ready) is skipped, not an error: the
+    video still goes to the destinations that are ready. Only a package none of whose requested
+    platforms can be reached is held, with the first reason found.
+    """
     platforms = package.get("target_platforms") or []
     if not platforms:
         return None
     brand = package.get("brand_id")
     if brand is None:
         return Blocker("destination.brand_unknown", {"target_platforms": platforms})
+    first: Blocker | None = None
     for platform in platforms:
         try:
             found = resolve(conn, platform, brand)
         except ConflictError as exc:
-            return Blocker(exc.code, exc.details)
-        if found.readiness != "ready":
-            return Blocker(
-                f"destination.{found.readiness}",
-                {"destination": found.id, "platform": platform, "brand_id": brand},
-            )
-    return None
+            first = first or Blocker(exc.code, exc.details)
+            continue
+        if found.readiness == "ready":
+            return None
+        first = first or Blocker(
+            f"destination.{found.readiness}",
+            {"destination": found.id, "platform": platform, "brand_id": brand},
+        )
+    return first
 
 
 def require_ready(conn: Connection, destination_id: str) -> Destination:

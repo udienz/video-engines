@@ -583,12 +583,8 @@ def _ready_production(engine: Engine, package: dict[str, Any] | None) -> Any:
 def test_a_package_with_a_missing_destination_is_held_before_any_work(
     engine: Engine, client: TestClient, cancel: bool
 ) -> None:
-    platforms = ["youtube", "instagram", "tiktok"]
+    platforms = ["instagram", "tiktok"]  # none has a destination yet
     instance = _ready_production(engine, {"brand_id": "science", "target_platforms": platforms})
-    add(engine, "youtube-science")
-    with engine.begin() as conn:
-        destinations.change(conn, "youtube-science", actor=OWNER, enabled=True)
-        credentials.store(conn, Vault(KEY), "destination:youtube-science", SECRET, actor=OWNER)
     assert _dispatch(engine) == 0
     first = _first_task(engine, instance)
     with engine.connect() as conn:
@@ -601,7 +597,7 @@ def test_a_package_with_a_missing_destination_is_held_before_any_work(
     path = f"/v1/owner/tasks/{first}"
     if cancel:
         assert client.post(f"{path}/cancel", headers=WRITE, json={}).status_code == 200
-    for platform in platforms[1:]:
+    for platform in platforms[:1]:
         task = client.get(f"/v1/owner/instances/{instance}").json()["tasks"][0]
         assert "retry" not in task["actions"]
         assert task["destination_blocker"]["detail"] == {
@@ -621,6 +617,22 @@ def test_a_package_with_a_missing_destination_is_held_before_any_work(
     assert client.post(f"{path}/retry", headers=WRITE, json={"reason": "fixed"}).status_code == 200
     assert _dispatch(engine) == 1
     assert len(client.get(path).json()["attempts"]) == 1
+
+
+def test_platforms_without_a_destination_are_skipped_when_one_is_ready(engine: Engine) -> None:
+    platforms = ["youtube", "instagram", "tiktok"]
+    instance = _ready_production(engine, {"brand_id": "science", "target_platforms": platforms})
+    add(engine, "youtube-science")
+    with engine.begin() as conn:
+        destinations.change(conn, "youtube-science", actor=OWNER, enabled=True)
+        credentials.store(conn, Vault(KEY), "destination:youtube-science", SECRET, actor=OWNER)
+    assert _dispatch(engine) == 1
+    with engine.connect() as conn:
+        state = conn.execute(
+            text("SELECT state FROM task_instance WHERE id = :t"),
+            {"t": _first_task(engine, instance)},
+        ).scalar_one()
+    assert state != "HOLD"
 
 
 def test_fixing_the_destination_and_retrying_lets_the_production_run(engine: Engine) -> None:
