@@ -12,7 +12,10 @@ byte for byte on the submitted branches. Verify all entries after merge and run
 the isolated packaging and render smoke in the [Sculta runbook](docs/decisions/sculta.md)
 before enabling Studio selection. Nine isolated Studio tests, 56 Editorial tests
 and 12 subtests passed. Engines lint, types, dashboard types and docs passed.
-M7 still needs cross-repository smoke, CI and review. Browser model preview is absent.
+The paired fixture package revealed a regression for unchanged scenes with multiple images.
+The companion fixes preserve those scenes and their timing. The corrected ZIP unpacked
+with its GLB digest and the original image lists. 108 bundle and 13 Editorial tests passed.
+Check refreshed CI and review. Browser model preview is absent.
 No merge, deploy or publication. M3 remains with pane 1:1. The five-hour
 allowance reached checkpoint mode. Start with CI results and reviewer feedback
 on both drafts, then run a packaging-to-render smoke in an isolated Studio.
