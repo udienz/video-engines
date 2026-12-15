@@ -135,10 +135,10 @@ def test_full_3d_request_requires_a_live_3d_worker(
     api: TestClient, engine: Engine, monkeypatch
 ) -> None:
     agent = _token(engine, "agent", "request")
-    available = {"media.render.3d"}
+    available = {("media.render.3d", None)}
     monkeypatch.setattr(
         "ve_api.studio.routes.worker_available",
-        lambda _conn, _lease, capability: capability in available,
+        lambda _conn, _lease, capability, template=None: (capability, template) in available,
     )
     animation = {
         **BODY,
@@ -149,9 +149,15 @@ def test_full_3d_request_requires_a_live_3d_worker(
     assert blocked["style"] == "cartoon-2d" and any(
         "worker animasi" in b for b in blocked["blockers"]
     )
-    available.add("media.render.animation")
+    available.add(("media.render.animation", "story-run@1"))
     ready = api.post("/v1/studio/preflight", json=animation, headers=agent).json()
     assert ready["style"] == "cartoon-2d" and ready["blockers"] == []
+    two_point_five_d = {
+        **animation,
+        "overrides": {"visual_style": "cartoon-2.5d"},
+    }
+    unavailable = api.post("/v1/studio/preflight", json=two_point_five_d, headers=agent).json()
+    assert any("2.5D" in blocker for blocker in unavailable["blockers"])
     body = {
         **BODY,
         "input_text": "Jelaskan bagaimana daun tersusun pada bunga matahari.",
@@ -202,11 +208,13 @@ def test_owner_gets_preset_mode_and_lists_presets(
     assert len(plan.json()["blockers"]) == 2
     monkeypatch.setattr(
         "ve_api.studio.routes.worker_available",
-        lambda _conn, _lease, capability: capability == "media.render.animation",
+        lambda _conn, _lease, capability, template=None: (
+            capability == "media.render.animation" and template == "story-run@1"
+        ),
     )
     live = api.get("/v1/owner/studio/presets").json()[0]["visual_styles"]
     assert live["cartoon-2d"] == "Kartun 2D (tersedia)"
-    assert live["cartoon-2.5d"] == "Kartun 2.5D (tersedia)"
+    assert live["cartoon-2.5d"] == "Kartun 2.5D (belum tersedia)"
     assert live["full-3d"] == "Full 3D (belum tersedia)"
     assert _count(engine, "SELECT count(*) FROM studio_request") == 0
     for kind, content in (

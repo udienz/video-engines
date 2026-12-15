@@ -629,7 +629,7 @@ def test_full_3d_studio_video_uses_the_isolated_render_workflow(
 ) -> None:
     monkeypatch.setattr(
         "ve_api.studio.routes.worker_available",
-        lambda _conn, _lease, capability: capability == "media.render.3d",
+        lambda _conn, _lease, capability, template=None: capability == "media.render.3d",
     )
     made = owner_post(
         flow,

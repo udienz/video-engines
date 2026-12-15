@@ -170,7 +170,7 @@ class RenderAdapter:
                 report["capability"] = "media.render.animation"
                 report["status"] = "failed" if missing or animation_missing else "validated"
                 report["details"]["missing"] = [*missing, *animation_missing]
-                report["details"]["templates"] = ["story-run@1", "timun-mas-chase@1"]
+                report["details"]["templates"] = ["story-run@1"]
                 if missing or animation_missing:
                     report["reason_code"] = "render.animation_unavailable"
             return [report]
@@ -198,7 +198,7 @@ class RenderAdapter:
         for dependency in ("three", "@remotion/three", "@react-three/fiber"):
             if not (self._render.node_modules / dependency / "package.json").is_file():
                 missing.append(dependency)
-        for component in ("ChaseBundle", "ChaseScene"):
+        for component in ("ChaseBundle", "ChaseScene", "Toba"):
             if not (self._render.node_modules.parent / f"src/prototype/{component}.tsx").is_file():
                 missing.append(component)
         return missing
@@ -230,7 +230,11 @@ class RenderAdapter:
         public.mkdir()
         try:
             props = bundle.unpack(
-                source, public, check=ctx.check, chase_preview=self._allow_chase_preview
+                source,
+                public,
+                check=ctx.check,
+                chase_preview=self._allow_chase_preview,
+                animation_worker=self._animation_worker,
             )
             templates = [
                 shot.get("template")
@@ -238,6 +242,10 @@ class RenderAdapter:
                 for shot in scene.get("shots", [])
                 if "template" in shot
             ]
+            if self._animation_worker and (
+                not templates or any(template != "story-run@1" for template in templates)
+            ):
+                raise TaskFailureError("render.animation_story_required", failure_class="fatal")
             production_three = any(
                 template not in ("timun-mas-chase@1", "story-run@1") for template in templates
             )
@@ -305,12 +313,15 @@ class RenderAdapter:
                 params.scale,
                 self._render.concurrency,
                 chase_preview=chase_preview,
+                animation_worker=self._animation_worker,
             )
             code = run_renderer(
                 argv,
                 ctx,
                 errors,
-                cwd=self._render.node_modules.resolve().parent if chase_preview else None,
+                cwd=self._render.node_modules.resolve().parent
+                if chase_preview or self._animation_worker
+                else None,
             )
         if code != 0:
             self._fail(code, errors)

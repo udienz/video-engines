@@ -31,7 +31,21 @@ def main() -> int:
     stop = threading.Event()
     signal.signal(signal.SIGTERM, lambda *_: stop.set())
     signal.signal(signal.SIGINT, lambda *_: stop.set())
-    if task == "render" and os.environ.get("VE_CHASE_PREVIEW") == "1":
+    render_modes = (
+        os.environ.get("VE_CHASE_PREVIEW") == "1",
+        os.environ.get("VE_RENDER_3D_ONLY") == "1",
+        os.environ.get("VE_RENDER_ANIMATION_ONLY") == "1",
+    )
+    if task != "render" and os.environ.get("VE_RENDER_ANIMATION_ONLY") == "1":
+        raise SystemExit("VE_RENDER_ANIMATION_ONLY requires VE_RENDER_TASK=render")
+    if task == "render" and sum(render_modes) > 1:
+        raise SystemExit("render worker modes are mutually exclusive")
+    if task == "render" and os.environ.get("VE_RENDER_ANIMATION_ONLY") == "1":
+        if os.environ.get("VE_ENVIRONMENT") != "production":
+            raise SystemExit("animation rendering requires an isolated production worker")
+        adapter = RenderAdapter(settings, animation_worker=True)
+        Worker(settings, adapter).run_forever(stop)
+    elif task == "render" and os.environ.get("VE_CHASE_PREVIEW") == "1":
         if os.environ.get("VE_ENVIRONMENT") != "dev":
             raise SystemExit("Chase previews require an isolated dev worker")
         adapter = RenderAdapter(settings, allow_chase_preview=True)

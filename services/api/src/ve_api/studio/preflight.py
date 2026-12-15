@@ -27,26 +27,30 @@ STYLES = ("auto", "cartoon-2d", "cartoon-2.5d", "full-3d")
 ALIASES = ("cartoon-3d-short", "claude-animated-shorts")
 
 
-def worker_available(conn: Connection, lease_seconds: int, capability: str) -> bool:
+def worker_available(
+    conn: Connection, lease_seconds: int, capability: str, template: str | None = None
+) -> bool:
     return bool(
         conn.scalar(
             text(
                 "SELECT EXISTS (SELECT 1 FROM worker_capability c "
                 "JOIN worker w ON w.id=c.worker_id "
                 "WHERE c.capability=:capability AND c.status='validated' "
+                "AND (CAST(:template AS text) IS NULL OR c.details @> "
+                "jsonb_build_object('templates', jsonb_build_array(CAST(:template AS text)))) "
                 "AND w.state IN ('ONLINE','DRAINING') "
                 "AND w.last_heartbeat_at > now() - make_interval(secs => :lease))"
             ),
-            {"capability": capability, "lease": lease_seconds},
+            {"capability": capability, "lease": lease_seconds, "template": template},
         )
     )
 
 
-def visual_styles(animation_available: bool, available_3d: bool) -> dict[str, str]:
+def visual_styles(available_2d: bool, available_2_5d: bool, available_3d: bool) -> dict[str, str]:
     return {
         "auto": "Otomatis",
-        "cartoon-2d": f"Kartun 2D ({'tersedia' if animation_available else 'belum tersedia'})",
-        "cartoon-2.5d": f"Kartun 2.5D ({'tersedia' if animation_available else 'belum tersedia'})",
+        "cartoon-2d": f"Kartun 2D ({'tersedia' if available_2d else 'belum tersedia'})",
+        "cartoon-2.5d": f"Kartun 2.5D ({'tersedia' if available_2_5d else 'belum tersedia'})",
         "full-3d": f"Full 3D ({'tersedia' if available_3d else 'belum tersedia'})",
     }
 
@@ -66,7 +70,8 @@ def inspect_request(
     body: StudioRequestV1,
     forced_mode: str | None = None,
     *,
-    animation_available: bool = False,
+    animation_2d_available: bool = False,
+    animation_2_5d_available: bool = False,
     three_d_available: bool = False,
 ) -> VisualPlan:
     if forced_mode and body.mode not in (None, forced_mode):
@@ -121,9 +126,14 @@ def inspect_request(
         style = "cartoon-2.5d"
     if skill and style == "full-3d" and not re.search(r"\bfull[ -]?3d\b", brief):
         blockers.append("Skill cartoon-3d-short memakai karakter datar. Sesuaikan gaya atau brief.")
-    if style in ("cartoon-2d", "cartoon-2.5d") and not animation_available:
+    if style == "cartoon-2d" and not animation_2d_available:
         blockers.append(
             "Worker animasi belum online. Coba lagi setelah worker animasi tersedia, "
+            "atau ubah gaya dan brief jika animasi tidak wajib."
+        )
+    elif style == "cartoon-2.5d" and not animation_2_5d_available:
+        blockers.append(
+            "Worker animasi 2.5D belum online. Coba lagi setelah worker 2.5D tersedia, "
             "atau ubah gaya dan brief jika animasi tidak wajib."
         )
     elif style == "full-3d" and not three_d_available:
