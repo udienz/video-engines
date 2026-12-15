@@ -525,9 +525,7 @@ def test_versioned_25d_story_uses_per_scene_params_and_narration_timing(tmp_path
     first_shot = mixed[0]["shots"][0]
     first_shot["template"] = render.STORY_TEMPLATE
     first_shot.pop("params")
-    first_shot.update(
-        environment="forest", actors={"timun-mas": ["run", "look-back"]}
-    )
+    first_shot.update(environment="forest", actors={"timun-mas": ["run", "look-back"]})
     with pytest.raises(render.BundleError, match="one story template throughout"):
         render.unpack(
             bundle(tmp_path, schema_version=5, fps=30, scenes=mixed),
@@ -673,7 +671,7 @@ def test_versioned_scene_deck_accepts_only_bounded_declarative_primitives(tmp_pa
         ),
         ("121 character label", lambda p: p["elements"][0].update(text="x" * 121)),
     ]
-    for case, change in invalid_cases:
+    for _case, change in invalid_cases:
         broken = deepcopy(plan)
         change(broken)
         broken_shots = deepcopy(shots)

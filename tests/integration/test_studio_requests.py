@@ -138,7 +138,9 @@ def test_full_3d_request_requires_a_live_3d_worker(
     available = {("media.render.3d", None)}
     monkeypatch.setattr(
         "ve_api.studio.routes.worker_available",
-        lambda _conn, _lease, capability, template=None, **kwargs: (capability, template) in available,
+        lambda _conn, _lease, capability, template=None, **kwargs: (
+            (capability, template) in available
+        ),
     )
     animation = {
         **BODY,
