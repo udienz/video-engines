@@ -76,8 +76,7 @@ def _animation_2d_available(conn: Any, request: Request) -> bool:
         and worker_available(
             conn,
             request.app.state.execution.lease_seconds,
-            animation.CAPABILITY,
-            animation.SCENE_DECK_TEMPLATE,
+            animation.template_capability(animation.SCENE_DECK_TEMPLATE),
             online_only=True,
         )
     )
@@ -102,8 +101,8 @@ def _create(
             animation_2_5d_available=worker_available(
                 conn,
                 request.app.state.execution.lease_seconds,
-                "media.render.animation",
-                "timun-mas-chase@1",
+                animation.template_capability(animation.STORY_25D_TEMPLATE),
+                online_only=True,
             ),
             three_d_available=worker_available(
                 conn, request.app.state.execution.lease_seconds, "media.render.3d"
@@ -135,8 +134,8 @@ def list_presets(request: Request, who: CurrentOwner) -> list[PresetView]:
         animation_2_5d_available = worker_available(
             conn,
             request.app.state.execution.lease_seconds,
-            "media.render.animation",
-            "timun-mas-chase@1",
+            animation.template_capability(animation.STORY_25D_TEMPLATE),
+            online_only=True,
         )
         available_3d = worker_available(
             conn, request.app.state.execution.lease_seconds, "media.render.3d"
@@ -159,8 +158,8 @@ def preflight(request: Request, body: StudioRequestV1, who: CurrentOwner) -> Vis
         animation_2_5d_available = worker_available(
             conn,
             request.app.state.execution.lease_seconds,
-            "media.render.animation",
-            "timun-mas-chase@1",
+            animation.template_capability(animation.STORY_25D_TEMPLATE),
+            online_only=True,
         )
         available_3d = worker_available(
             conn, request.app.state.execution.lease_seconds, "media.render.3d"
@@ -200,8 +199,8 @@ def agent_preflight(
         animation_2_5d_available = worker_available(
             conn,
             request.app.state.execution.lease_seconds,
-            "media.render.animation",
-            "timun-mas-chase@1",
+            animation.template_capability(animation.STORY_25D_TEMPLATE),
+            online_only=True,
         )
         available_3d = worker_available(
             conn, request.app.state.execution.lease_seconds, "media.render.3d"

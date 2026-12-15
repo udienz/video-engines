@@ -30,6 +30,14 @@ Changing a field clears the previous plan. **Periksa produksi** runs preflight
 again. The automatic option leaves the style override unset. Explicit selections
 keep the API's availability labels and pass through the same checks.
 
+At handoff, `cartoon-2d` and `cartoon-2.5d` use the isolated
+`production-render-animation` workflow; the latter requires `story-run-2.5d@1`
+in every scene. Each style sends a render profile with an explicit template allowlist.
+The selected template also becomes a required worker capability on the render task,
+so a worker that reports only the generic animation capability cannot claim it.
+`full-3d` uses `production-render-3d`. The worker must be online and advertise each
+selected animation template before the package is sent.
+
 The dashboard serves silent development excerpts from `public/styles`. The
 2D example uses the Danau Toba SVG scene. The 2.5D example uses the Timun Mas
 rice field and forest render. Each poster comes from its clip. Opening a sample

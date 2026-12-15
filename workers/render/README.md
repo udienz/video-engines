@@ -31,6 +31,8 @@ The isolated `worker-render-3d` deployment sets `VE_RENDER_3D_ONLY=1`. It advert
 
 The isolated animation worker uses `VE_RENDER_ANIMATION_ONLY=1` and requires `VE_ENVIRONMENT=production`. Its `animation` Docker target installs the local Remotion prototype and pinned Three.js dependencies into `/opt/remotion-animation`. It advertises `story-run@1`; `story-run-2.5d@1` and `scene-deck@1` are added only when their component checksums match `local/remotion/src/prototype/SHA256SUMS`. The bounded scene deck uses declarative SVG primitives and does not evaluate bundle markup or scripts. It refuses the dev-only `timun-mas-chase@1` format. Keep it separate from the general render and 3D workers, with a dedicated Gateway identity and scratch directory. The Dell Compose service limits it to two CPUs and 4 GiB of memory.
 
+The worker keeps the generic `media.render.animation` capability for Studio preflight and separately advertises `media.render.animation.template.<template>` for each validated template. Template-specific workflow tasks require the latter, so older workers with only the generic capability cannot claim a template-bound render.
+
 ## `media.tts`
 
 The same image runs [the Libra narrator](src/ve_worker_render/narration.py) with `VE_RENDER_TASK=tts`. It reads one `narration.script` and writes one `audio.narration` archive. If Libra is unavailable, synthesis stops.

@@ -10,11 +10,16 @@ from typing import Any
 from sqlalchemy import Connection, text
 
 STYLE = "cartoon-2d"
+STYLE_25D = "cartoon-2.5d"
 CAPABILITY = "media.render.animation"
 TEMPLATE = "story-run@1"
 STORY_25D_TEMPLATE = "story-run-2.5d@1"
 SCENE_DECK_TEMPLATE = "scene-deck@1"
 TEMPLATES = (TEMPLATE, STORY_25D_TEMPLATE, SCENE_DECK_TEMPLATE)
+STYLE_TEMPLATES = {
+    STYLE: (TEMPLATE, SCENE_DECK_TEMPLATE),
+    STYLE_25D: (STORY_25D_TEMPLATE,),
+}
 WORKFLOW = "production-render-animation"
 PROFILE = {
     "schema_version": 5,
@@ -28,6 +33,35 @@ PROFILE = {
 }
 MAX_DOCUMENT = 2 * 1024 * 1024
 MAX_SCENES = 40
+TEMPLATE_CAPABILITY_PREFIX = f"{CAPABILITY}.template."
+
+
+def workflow_for_style(style: str) -> str | None:
+    """Return the isolated render workflow for an animation style."""
+    if style in (STYLE, STYLE_25D):
+        return WORKFLOW
+    if style == "full-3d":
+        return "production-render-3d"
+    return None
+
+
+def templates_for_style(style: str) -> tuple[str, ...]:
+    return STYLE_TEMPLATES.get(style, ())
+
+
+def profile_for_style(style: str) -> dict[str, Any] | None:
+    templates = templates_for_style(style)
+    if not templates:
+        return None
+    return {**PROFILE, "template": templates[0], "templates": list(templates)}
+
+
+def template_capability(template: str) -> str:
+    if template not in TEMPLATES:
+        raise ValueError(f"unsupported animation template: {template}")
+    # Workflow capability names follow the contract's dotted-segment syntax; template versions
+    # use @ in bundles, so express that delimiter as a version segment here.
+    return TEMPLATE_CAPABILITY_PREFIX + template.replace("@", ".v")
 
 
 def visual_style(conn: Connection, video_id: str) -> str:

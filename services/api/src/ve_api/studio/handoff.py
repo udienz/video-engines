@@ -280,7 +280,8 @@ def send(
             {"v": plan.video_id},
         ).one()
         visual_style = animation.visual_style(conn, plan.video_id)
-    wants_animation = visual_style == animation.STYLE
+    wants_animation = visual_style in (animation.STYLE, animation.STYLE_25D)
+    required_render_capability: str | None = None
     if wants_animation and not accepted:
         if not getattr(defaults, "studio_animation_2d_enabled", False):
             return _hold(engine, plan, revision_number, "studio.animation_2d_disabled", {})
@@ -300,17 +301,29 @@ def send(
                 plan,
                 revision_number,
                 "studio.animation_bundle_incompatible",
-                {"expected": animation.PROFILE, "recovery": "Package the approved story again."},
+                {
+                    "expected": animation.profile_for_style(visual_style),
+                    "recovery": "Package the approved story again.",
+                },
             )
+        allowed_templates = animation.templates_for_style(visual_style)
+        if not allowed_templates or any(
+            template not in allowed_templates for template in templates
+        ):
+            return _hold(
+                engine,
+                plan,
+                revision_number,
+                "studio.animation_bundle_incompatible",
+                {"expected_templates": allowed_templates, "actual_templates": templates},
+            )
+        required_render_capability = animation.template_capability(templates[0])
         for template in templates:
-            if template == animation.TEMPLATE:
-                continue
             with engine.connect() as conn:
                 supported = preflight.worker_available(
                     conn,
                     lease_seconds,
-                    animation.CAPABILITY,
-                    template,
+                    animation.template_capability(template),
                     online_only=True,
                 )
             if not supported:
@@ -328,9 +341,7 @@ def send(
                         ),
                     },
                 )
-    special_key = {"full-3d": "production-render-3d", animation.STYLE: animation.WORKFLOW}.get(
-        visual_style
-    )
+    special_key = animation.workflow_for_style(visual_style)
     base_key = special_key or render_key or workflow_key
     voiced = production.render_workflow(
         engine,
@@ -338,6 +349,7 @@ def send(
         getattr(defaults, "owner_subject", None),
         override,
         long_form=video_format == "long",
+        render_capability=required_render_capability,
     )
     if voiced != base_key or special_key:
         render_key = voiced
@@ -349,7 +361,7 @@ def send(
                 provider,
                 workflow_key,
                 render_key,
-                required_render_capability=animation.CAPABILITY if wants_animation else None,
+                required_render_capability=required_render_capability,
             ),
             body,
             actor=ACTOR,

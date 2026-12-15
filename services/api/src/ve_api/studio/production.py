@@ -168,18 +168,32 @@ def override_profile(raw: dict[str, Any]) -> dict[str, Any]:
         raise ValueError("voice") from None
 
 
-def derived_key(base_key: str, profile: dict[str, Any] | None) -> str:
-    canonical = json.dumps({"base": base_key, "voice": profile}, sort_keys=True)
+def derived_key(
+    base_key: str, profile: dict[str, Any] | None, render_capability: str | None = None
+) -> str:
+    identity: dict[str, Any] = {"base": base_key, "voice": profile}
+    if render_capability:
+        identity["render_capability"] = render_capability
+    canonical = json.dumps(identity, sort_keys=True)
     return DERIVED_PREFIX + hashlib.sha256(canonical.encode()).hexdigest()[:12]
 
 
 def derived_definition(
-    base: dict[str, Any], profile: dict[str, Any] | None, key: str, *, long_form: bool
+    base: dict[str, Any],
+    profile: dict[str, Any] | None,
+    key: str,
+    *,
+    long_form: bool,
+    render_capability: str | None = None,
 ) -> dict[str, Any] | None:
     """The base workflow with the profile as the parameters of its ``media.tts`` tasks."""
     tasks = base.get("tasks")
     if not isinstance(tasks, list) or not any(
         isinstance(t, dict) and t.get("task_type") == "media.tts" for t in tasks
+    ):
+        return None
+    if render_capability and not any(
+        isinstance(t, dict) and t.get("task_type") == "media.render" for t in tasks
     ):
         return None
     derived = copy.deepcopy(base)
@@ -189,6 +203,8 @@ def derived_definition(
             task["parameters"] = dict(profile)
         if long_form and task.get("task_type") == "media.render":
             task.setdefault("parameters", {}).setdefault("max_seconds", 600)
+        if render_capability and task.get("task_type") == "media.render":
+            task.setdefault("requires", {})["capabilities"] = [render_capability]
     return derived
 
 
@@ -199,6 +215,7 @@ def render_workflow(
     override: dict[str, Any] | None = None,
     *,
     long_form: bool = False,
+    render_capability: str | None = None,
 ) -> str | None:
     """The workflow a Studio package starts: the base one, or its copy with the owner's voice.
 
@@ -214,7 +231,7 @@ def render_workflow(
         return base_key
     with engine.connect() as conn:
         profile = override or voice_profile(app_settings.stored(conn))
-        if profile is None and not long_form:
+        if profile is None and not long_form and render_capability is None:
             return base_key
         payload = conn.execute(
             text(
@@ -225,8 +242,14 @@ def render_workflow(
         ).scalar_one_or_none()
     if not isinstance(payload, dict):
         return base_key
-    key = derived_key(base_key, profile) + ("-long" if long_form else "")
-    definition = derived_definition(payload, profile, key, long_form=long_form)
+    key = derived_key(base_key, profile, render_capability) + ("-long" if long_form else "")
+    definition = derived_definition(
+        payload,
+        profile,
+        key,
+        long_form=long_form,
+        render_capability=render_capability,
+    )
     if definition is None:
         return base_key
     from ve_api import workflows
