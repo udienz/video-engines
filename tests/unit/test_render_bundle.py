@@ -409,8 +409,8 @@ def test_chase_template_is_local_only_and_bound_to_narration(tmp_path: Path) -> 
         render.unpack(fixture(), public)
     with pytest.raises(render.BundleError, match="schema_version"):
         render.unpack(bundle(tmp_path), public, chase_preview=True)
-    with pytest.raises(render.BundleError, match="story-run"):
-        render.unpack(fixture(), public, animation_worker=True)
+    animation_props = render.unpack(fixture(), public, animation_worker=True)
+    assert animation_props["scenes"][0]["shots"][0]["template"] == render.CHASE_TEMPLATE
     for change in ({"image": IMAGE}, {"clip": "x.mp4"}, {"template": "unknown"}, {"script": "x"}):
         with pytest.raises(render.BundleError, match="isolated"):
             render.unpack(fixture(**change), public, chase_preview=True)
@@ -521,6 +521,17 @@ def test_versioned_25d_story_uses_per_scene_params_and_narration_timing(tmp_path
         render.STORY_25D_TEMPLATE,
         render.STORY_25D_TEMPLATE,
     ]
+    mixed = deepcopy(scenes)
+    first_shot = mixed[0]["shots"][0]
+    first_shot["template"] = render.STORY_TEMPLATE
+    first_shot.pop("params")
+    first_shot.update(environment="forest", actors={"timun-mas": ["run", "look-back"]})
+    with pytest.raises(render.BundleError, match="one story template throughout"):
+        render.unpack(
+            bundle(tmp_path, schema_version=5, fps=30, scenes=mixed),
+            public,
+            animation_worker=True,
+        )
 
     timings = [[0.45, 0.75], [0.3, 0.6, 0.9]]
     audio_entries = []
@@ -565,6 +576,117 @@ def test_versioned_25d_story_uses_per_scene_params_and_narration_timing(tmp_path
             public,
             animation_worker=True,
         )
+
+
+def test_versioned_scene_deck_accepts_only_bounded_declarative_primitives(tmp_path: Path) -> None:
+    narration = "Batuan mengendap. Lapisan terbentuk."
+    plan = {
+        "background": "#edf5f7",
+        "camera": {"move": "pan-right"},
+        "elements": [
+            {
+                "id": "sediment-layer",
+                "type": "layer",
+                "x": 40,
+                "y": 300,
+                "width": 280,
+                "height": 64,
+                "fill": "#c77952",
+                "text": "Sedimen",
+                "tween": {
+                    "property": "y",
+                    "from": 420,
+                    "to": 300,
+                    "from_sentence": 0,
+                    "to_sentence": 1,
+                },
+            },
+            {
+                "id": "flow-arrow",
+                "type": "flow",
+                "x": 180,
+                "y": 230,
+                "width": 0,
+                "height": 60,
+                "stroke": "#244b66",
+                "stroke_width": 4,
+            },
+        ],
+    }
+    shots = [
+        {
+            "id": f"deck-{index}",
+            "template": render.SCENE_DECK_TEMPLATE,
+            "words": [0, len(narration.split())],
+            "transition_in": {"type": "cut", "duration_ms": 0},
+            "params": plan,
+        }
+        for index in (1, 2)
+    ]
+    source = bundle(
+        tmp_path,
+        schema_version=5,
+        fps=30,
+        scenes=[scene_v2([shot], narration=narration) for shot in shots],
+    )
+    public = tmp_path / "public"
+    public.mkdir()
+    props = render.unpack(source, public, animation_worker=True)
+    assert [scene["shots"][0]["template"] for scene in props["scenes"]] == [
+        render.SCENE_DECK_TEMPLATE,
+        render.SCENE_DECK_TEMPLATE,
+    ]
+    assert props["scenes"][0]["shots"][0]["params"] == plan
+
+    invalid = deepcopy(shots)
+    invalid[0]["params"]["elements"][0]["fill"] = "url(https://example.invalid/paint)"
+    with pytest.raises(render.BundleError, match="six-digit hex color"):
+        render.unpack(
+            bundle(
+                tmp_path,
+                schema_version=5,
+                fps=30,
+                scenes=[scene_v2([shot], narration=narration) for shot in invalid],
+            ),
+            public,
+            animation_worker=True,
+        )
+
+    invalid_cases = [
+        (
+            "41 elements",
+            lambda p: p["elements"].extend(
+                [{**deepcopy(p["elements"][0]), "id": f"extra-{index}"} for index in range(39)]
+            ),
+        ),
+        ("duplicate ids", lambda p: p["elements"][1].update(id=p["elements"][0]["id"])),
+        ("outside canvas", lambda p: p["elements"][0].update(x=350, width=20)),
+        ("bad tween range", lambda p: p["elements"][0]["tween"].update(to_sentence=0)),
+        ("bad camera", lambda p: p["camera"].update(move="orbit")),
+        ("NaN", lambda p: p["elements"][0].update(x=float("nan"))),
+        ("Infinity", lambda p: p["elements"][0].update(y=float("inf"))),
+        (
+            "missing label text",
+            lambda p: (p["elements"][0].update(type="label"), p["elements"][0].pop("text")),
+        ),
+        ("121 character label", lambda p: p["elements"][0].update(text="x" * 121)),
+    ]
+    for _case, change in invalid_cases:
+        broken = deepcopy(plan)
+        change(broken)
+        broken_shots = deepcopy(shots)
+        broken_shots[0]["params"] = broken
+        with pytest.raises(render.BundleError):
+            render.unpack(
+                bundle(
+                    tmp_path,
+                    schema_version=5,
+                    fps=30,
+                    scenes=[scene_v2([shot], narration=narration) for shot in broken_shots],
+                ),
+                public,
+                animation_worker=True,
+            )
 
 
 def test_a_version_2_bundle_gives_shots_bound_to_words_and_the_same_image_once(

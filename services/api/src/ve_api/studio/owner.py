@@ -556,6 +556,7 @@ def decide_handoff(
         request.app.state.storage.provider,
         plan,
         request.app.state.settings,
+        lease_seconds=request.app.state.execution.lease_seconds,
     )
     return Result(video_id=video_id, editorial_status=status)
 

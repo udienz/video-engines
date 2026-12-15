@@ -190,6 +190,27 @@ def test_chase_buffer_uses_task_scale(tmp_path: Path, scale: float) -> None:
     assert props["renderScale"] == scale
 
 
+def test_animation_worker_reports_story_required_for_chase_template(tmp_path: Path) -> None:
+    text = "Lari. Menoleh."
+    shot = {
+        "id": "A",
+        "template": "timun-mas-chase@1",
+        "words": [0, len(text.split())],
+        "transition_in": {"type": "cut", "duration_ms": 0},
+    }
+    source = bundle(
+        tmp_path,
+        schema_version=5,
+        fps=30,
+        scenes=[{"narration": text, "shots": [shot]}],
+    )
+    audio = narration_zip(tmp_path / "voice.zip", [text], seconds=2)
+    ctx = context(tmp_path, source, {}, narration=audio)
+    with pytest.raises(TaskFailureError) as failure:
+        adapter(tmp_path, "exit 0", animation_worker=True).execute(ctx)
+    assert failure.value.reason_code == "render.animation_story_required"
+
+
 @pytest.mark.parametrize(
     ("script", "parameters", "changes", "reason"),
     [
@@ -294,6 +315,35 @@ def test_without_the_tools_the_capability_fails(tmp_path: Path) -> None:
     )
     (report,) = ready.capabilities()
     assert report["details"]["templates"] == ["story-run@1", "story-run-2.5d@1"]
+    deck = prototype / "SceneDeck.tsx"
+    deck.write_text("verified scene deck component")
+    deck_checksum = hashlib.sha256(deck.read_bytes()).hexdigest()
+    composition.write_text("verified animation composition")
+    composition_checksum = hashlib.sha256(composition.read_bytes()).hexdigest()
+    checksum = checksums["ChaseScene.tsx"]
+    (prototype / "SHA256SUMS").write_text(
+        f"{composition_checksum}  ChaseBundle.tsx\n"
+        f"{checksum}  ChaseScene.tsx\n"
+        f"{deck_checksum}  SceneDeck.tsx\n"
+    )
+    (report,) = ready.capabilities()
+    assert report["details"]["templates"] == [
+        "story-run@1",
+        "story-run-2.5d@1",
+        "scene-deck@1",
+    ]
+    (prototype / "SHA256SUMS").write_text(
+        f"{composition_checksum}  ChaseBundle.tsx\n"
+        f"{checksum}  ChaseScene.tsx\n"
+        f"{'0' * 64}  SceneDeck.tsx\n"
+    )
+    (report,) = ready.capabilities()
+    assert report["details"]["templates"] == ["story-run@1", "story-run-2.5d@1"]
+    (prototype / "SHA256SUMS").write_text(
+        f"{composition_checksum}  ChaseBundle.tsx\n"
+        f"{checksum}  ChaseScene.tsx\n"
+        f"{deck_checksum}  SceneDeck.tsx\n"
+    )
     for component in (scene, composition):
         original = component.read_bytes()
         component.write_bytes(original + b"tampered")
@@ -301,7 +351,11 @@ def test_without_the_tools_the_capability_fails(tmp_path: Path) -> None:
         assert report["details"]["templates"] == ["story-run@1"]
         component.write_bytes(original)
         (report,) = ready.capabilities()
-        assert report["details"]["templates"] == ["story-run@1", "story-run-2.5d@1"]
+        assert report["details"]["templates"] == [
+            "story-run@1",
+            "story-run-2.5d@1",
+            "scene-deck@1",
+        ]
     (prototype / "SHA256SUMS").write_text(f"{'0' * 64}  ChaseScene.tsx\n")
     (report,) = ready.capabilities()
     assert report["details"]["templates"] == ["story-run@1"]

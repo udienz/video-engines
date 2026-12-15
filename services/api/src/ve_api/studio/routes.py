@@ -77,7 +77,8 @@ def _animation_2d_available(conn: Any, request: Request) -> bool:
             conn,
             request.app.state.execution.lease_seconds,
             animation.CAPABILITY,
-            animation.TEMPLATE,
+            animation.SCENE_DECK_TEMPLATE,
+            online_only=True,
         )
     )
 

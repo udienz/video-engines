@@ -11,6 +11,7 @@ import {
     useCurrentFrame,
 } from "remotion";
 import { Chase, type Plan } from "./ChaseScene";
+import { SceneDeck, type SceneDeckPlan } from "./SceneDeck";
 import { Toba, type TobaPlan } from "./Toba";
 
 type Scene = {
@@ -20,6 +21,7 @@ type Scene = {
         | { template: "timun-mas-chase@1" }
         | ({ template: "story-run@1" } & (Plan | TobaPlan))
         | { template: "story-run-2.5d@1"; params: Plan }
+        | { template: "scene-deck@1"; params: SceneDeckPlan }
     )[];
     cues: { text: string; start: number; frames: number }[];
 };
@@ -39,6 +41,7 @@ const Shot = ({ scene, renderScale }: { scene: Scene; renderScale: number }) => 
     const frame = useCurrentFrame();
     const plan = scene.shots[0];
     const toba = plan.template === "story-run@1" && "toba" in plan ? plan : undefined;
+    const deck = plan.template === "scene-deck@1" ? plan.params : undefined;
     const playback = plan.template === "story-run-2.5d@1"
         ? { plan: plan.params, cues: scene.cues }
         : plan.template === "story-run@1" && !("toba" in plan)
@@ -62,7 +65,13 @@ const Shot = ({ scene, renderScale }: { scene: Scene; renderScale: number }) => 
                     transform: "scale(3)",
                 }}
             >
-                {toba ? <Toba plan={toba} cues={scene.cues} frames={scene.frames} /> : <Chase playback={playback} time={time} pixelRatio={3 * renderScale} />}
+                {deck ? (
+                    <SceneDeck plan={deck} cues={scene.cues} frames={scene.frames} />
+                ) : toba ? (
+                    <Toba plan={toba} cues={scene.cues} frames={scene.frames} />
+                ) : (
+                    <Chase playback={playback} time={time} pixelRatio={3 * renderScale} />
+                )}
             </div>
             <Sequence from={scene.cues[0].start}>
                 <Audio src={staticFile(scene.audio)} />

@@ -138,7 +138,9 @@ def test_full_3d_request_requires_a_live_3d_worker(
     available = {("media.render.3d", None)}
     monkeypatch.setattr(
         "ve_api.studio.routes.worker_available",
-        lambda _conn, _lease, capability, template=None: (capability, template) in available,
+        lambda _conn, _lease, capability, template=None, **kwargs: (
+            (capability, template) in available
+        ),
     )
     animation = {
         **BODY,
@@ -149,7 +151,7 @@ def test_full_3d_request_requires_a_live_3d_worker(
     assert blocked["style"] == "cartoon-2d" and any(
         "worker animasi" in b for b in blocked["blockers"]
     )
-    available.add(("media.render.animation", "story-run@1"))
+    available.add(("media.render.animation", "scene-deck@1"))
     blocked = api.post("/v1/studio/preflight", json=animation, headers=agent).json()
     assert blocked["blockers"]
     assert _post(api, agent, "2d-closed", animation).status_code == 422
@@ -214,8 +216,10 @@ def test_owner_gets_preset_mode_and_lists_presets(
     assert len(plan.json()["blockers"]) == 2
     monkeypatch.setattr(
         "ve_api.studio.routes.worker_available",
-        lambda _conn, _lease, capability, template=None: (
-            capability == "media.render.animation" and template == "story-run@1"
+        lambda _conn, _lease, capability, template=None, **kwargs: (
+            capability == "media.render.animation"
+            and template == "scene-deck@1"
+            and kwargs.get("online_only") is True
         ),
     )
     assert (

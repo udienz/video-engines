@@ -654,9 +654,39 @@ def _story_bundle(template: str = "story-run@1") -> bytes:
                                     "id": "S1-A",
                                     "template": template,
                                     "words": [0, len(NARRATION.split())],
-                                    "environment": "forest",
-                                    "actors": {"timun-mas": ["walk"]},
                                     "transition_in": {"type": "cut", "duration_ms": 0},
+                                    **(
+                                        {
+                                            "params": {
+                                                "background": "#edf5f7",
+                                                "camera": {"move": "static"},
+                                                "elements": [
+                                                    {
+                                                        "id": "sediment",
+                                                        "type": "layer",
+                                                        "x": 40,
+                                                        "y": 300,
+                                                        "width": 280,
+                                                        "height": 64,
+                                                        "fill": "#c77952",
+                                                        "text": "Sediment",
+                                                    }
+                                                ],
+                                            }
+                                        }
+                                        if template == "scene-deck@1"
+                                        else {
+                                            "params": {
+                                                "environment": "forest",
+                                                "actors": {"timun-mas": ["walk"]},
+                                            }
+                                        }
+                                        if template == "story-run-2.5d@1"
+                                        else {
+                                            "environment": "forest",
+                                            "actors": {"timun-mas": ["walk"]},
+                                        }
+                                    ),
                                 }
                             ],
                         }
@@ -689,7 +719,7 @@ def _publish_render_workflow(flow: Flow, key: str, *, wrong_capability: bool = F
 def test_studio_handoff_uses_the_requested_isolated_render_workflow(
     flow: Flow, monkeypatch: pytest.MonkeyPatch, style: str, failure: str | None
 ) -> None:
-    monkeypatch.setattr("ve_api.studio.routes.worker_available", lambda *_: True)
+    monkeypatch.setattr("ve_api.studio.routes.worker_available", lambda *_, **__: True)
     state = flow.api.app.state
     state.settings = state.settings.model_copy(update={"studio_animation_2d_enabled": True})
     made = owner_post(
@@ -732,6 +762,63 @@ def test_studio_handoff_uses_the_requested_isolated_render_workflow(
         )
 
 
+@pytest.mark.parametrize("template", ["scene-deck@1", "story-run-2.5d@1"])
+@pytest.mark.parametrize(
+    "template_available, expected_status",
+    [(True, "approved_for_handoff"), (False, "on_hold")],
+)
+def test_nondefault_animation_template_requires_live_worker_capability(
+    flow: Flow,
+    monkeypatch: pytest.MonkeyPatch,
+    template: str,
+    template_available: bool,
+    expected_status: str,
+) -> None:
+    availability = {"value": template_available}
+    monkeypatch.setattr("ve_api.studio.routes.worker_available", lambda *_, **__: True)
+    monkeypatch.setattr(
+        "ve_api.studio.handoff.preflight.worker_available",
+        lambda *_, **__: availability["value"],
+    )
+    state = flow.api.app.state
+    state.settings = state.settings.model_copy(update={"studio_animation_2d_enabled": True})
+    made = owner_post(
+        flow,
+        "/requests",
+        {**BODY, "mode": "assisted", "overrides": {"visual_style": "cartoon-2d"}},
+        key="scene-deck",
+    )
+    assert made.status_code == 201, made.text
+    assert flow.complete(flow.claim("develop"), develop_files()).status_code == 200
+    _publish_render_workflow(flow, "production-render-animation")
+    owner_post(flow, f"/videos/{VIDEO}/gates/script_review", {"decision": "approve"})
+
+    sent = send_package(
+        flow,
+        bundle=_story_bundle(template),
+        animation_profile=True,
+    )
+    assert sent.json()["video_status"] == expected_status, sent.text
+    if template_available:
+        assert flow.one("SELECT count(*) FROM intake_record") == 1
+    else:
+        assert (
+            flow.one("SELECT reason FROM studio_gate WHERE gate = 'pre_handoff'")
+            == "studio.animation_template_unavailable"
+        )
+        assert flow.one("SELECT count(*) FROM intake_record") == 0
+        availability["value"] = True
+        retried = owner_post(flow, f"/videos/{VIDEO}/tasks", {"kind": "package"})
+        assert retried.status_code == 200, retried.text
+        resent = send_package(
+            flow,
+            bundle=_story_bundle(template),
+            animation_profile=True,
+        )
+        assert resent.json()["video_status"] == "approved_for_handoff", resent.text
+        assert flow.one("SELECT count(*) FROM intake_record") == 1
+
+
 def test_only_animation_worker_can_claim_studio_cartoon_render(
     flow: Flow,
     gateway_client: TestClient,  # noqa: F811
@@ -763,12 +850,30 @@ def test_only_animation_worker_can_claim_studio_cartoon_render(
                     {
                         "capability": capability,
                         "status": "validated",
-                        "details": {"templates": ["story-run@1"]},
+                        "details": {
+                            "templates": (
+                                ["story-run@1", "scene-deck@1"]
+                                if capability == "media.render.animation"
+                                else ["story-run@1"]
+                            )
+                        },
                     }
                 ]
             ).status_code
             == 200
         )
+    with flow.engine.begin() as conn:
+        conn.execute(text("UPDATE worker SET state='DRAINING' WHERE id=:w"), {"w": animated.id})
+    draining = owner_post(
+        flow,
+        "/requests",
+        {**BODY, "mode": "assisted", "overrides": {"visual_style": "cartoon-2d"}},
+        key="animation-dispatch",
+    )
+    assert draining.status_code == 422
+    assert draining.json()["error"]["code"] == "studio.visual_conflict"
+    with flow.engine.begin() as conn:
+        conn.execute(text("UPDATE worker SET state='ONLINE' WHERE id=:w"), {"w": animated.id})
     made = owner_post(
         flow,
         "/requests",

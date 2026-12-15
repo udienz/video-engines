@@ -219,6 +219,7 @@ def normalize_clip(
 CHASE_TEMPLATE = "timun-mas-chase@1"
 STORY_TEMPLATE = "story-run@1"
 STORY_25D_TEMPLATE = "story-run-2.5d@1"
+SCENE_DECK_TEMPLATE = "scene-deck@1"
 THREE_TEMPLATES_DIR = REMOTION_DIR / "src" / "three" / "templates"
 ACTIONS = {
     "timun-mas": ("walk", "run", "look-back", "reach", "carry"),
@@ -244,6 +245,9 @@ STORY_25D_ACTIONS = {
     "timun-mas": ACTIONS["timun-mas"],
     "buto-ijo": ACTIONS["buto-ijo"],
 }
+SCENE_DECK_TYPES = {"rect", "circle", "ellipse", "line", "arrow", "label", "layer", "flow"}
+SCENE_DECK_COLORS = re.compile(r"^#[0-9a-fA-F]{6}$")
+SCENE_DECK_ID = re.compile(r"^[A-Za-z0-9_-]{1,48}$")
 
 
 TOBA_ENVIRONMENTS = (
@@ -299,6 +303,125 @@ def _story_25d_plan(shot: dict[str, Any], narration: str) -> dict[str, Any]:
         ):
             raise BundleError(f"story-run-2.5d@1 {actor} needs one supported action per sentence")
     return {"environment": params["environment"], "actors": actors}
+
+
+def _scene_deck_plan(shot: dict[str, Any], narration: str) -> dict[str, Any]:
+    params = shot.get("params")
+    if not isinstance(params, dict) or set(params) != {"background", "camera", "elements"}:
+        raise BundleError("scene-deck@1 params need background, camera, and elements only")
+    background = params["background"]
+    camera = params["camera"]
+    elements = params["elements"]
+    if not isinstance(background, str) or not SCENE_DECK_COLORS.fullmatch(background):
+        raise BundleError("scene-deck@1 background must be a six-digit hex color")
+    if (
+        not isinstance(camera, dict)
+        or set(camera) != {"move"}
+        or camera["move"]
+        not in (
+            "static",
+            "pan-left",
+            "pan-right",
+            "zoom-in",
+            "zoom-out",
+        )
+    ):
+        raise BundleError("scene-deck@1 camera move is unsupported")
+    if not isinstance(elements, list) or not 1 <= len(elements) <= 40:
+        raise BundleError("scene-deck@1 needs 1 to 40 elements")
+    ids: set[str] = set()
+    sentence_count = len(sentences(narration))
+    for element in elements:
+        required = {"id", "type", "x", "y", "width", "height"}
+        optional = {"fill", "stroke", "stroke_width", "text", "text_color", "font_size", "tween"}
+        if (
+            not isinstance(element, dict)
+            or not required <= set(element)
+            or set(element) - required - optional
+        ):
+            raise BundleError("scene-deck@1 element has unknown or missing fields")
+        identity, kind = element["id"], element["type"]
+        if (
+            not isinstance(identity, str)
+            or not SCENE_DECK_ID.fullmatch(identity)
+            or identity in ids
+        ):
+            raise BundleError("scene-deck@1 element ids must be unique simple names")
+        ids.add(identity)
+        if not isinstance(kind, str) or kind not in SCENE_DECK_TYPES:
+            raise BundleError("scene-deck@1 element type is unsupported")
+        for key, maximum in (("x", 360), ("width", 360), ("y", 640), ("height", 640)):
+            value = element[key]
+            if isinstance(value, bool) or not isinstance(value, (int, float)):
+                raise BundleError(f"scene-deck@1 {key} must be a finite number")
+            if (key in ("x", "y") and not 0 <= value <= maximum) or (
+                key in ("width", "height") and not 0 <= value <= maximum
+            ):
+                raise BundleError(f"scene-deck@1 {key} is outside the 360x640 canvas")
+        if element["x"] + element["width"] > 360 or element["y"] + element["height"] > 640:
+            raise BundleError("scene-deck@1 element is outside the 360x640 canvas")
+        for key in ("fill", "stroke", "text_color"):
+            if key in element and (
+                not isinstance(element[key], str) or not SCENE_DECK_COLORS.fullmatch(element[key])
+            ):
+                raise BundleError(f"scene-deck@1 {key} must be a six-digit hex color")
+        if "stroke_width" in element and (
+            isinstance(element["stroke_width"], bool)
+            or not isinstance(element["stroke_width"], (int, float))
+            or not 0 <= element["stroke_width"] <= 16
+        ):
+            raise BundleError("scene-deck@1 stroke_width must be from 0 to 16")
+        if "text" in element and (
+            not isinstance(element["text"], str)
+            or not element["text"].strip()
+            or len(element["text"]) > 120
+        ):
+            raise BundleError("scene-deck@1 text must be 1 to 120 characters")
+        if kind == "label" and ("text" not in element or "fill" not in element):
+            raise BundleError("scene-deck@1 labels need text and fill")
+        if kind in {"rect", "circle", "ellipse", "layer"} and "fill" not in element:
+            raise BundleError(f"scene-deck@1 {kind} needs fill")
+        if kind in {"line", "arrow", "flow"} and "stroke" not in element:
+            raise BundleError(f"scene-deck@1 {kind} needs stroke")
+        if kind in {"circle", "ellipse"} and (element["width"] <= 0 or element["height"] <= 0):
+            raise BundleError(f"scene-deck@1 {kind} needs positive width and height")
+        if "font_size" in element and (
+            isinstance(element["font_size"], bool)
+            or not isinstance(element["font_size"], int)
+            or not 12 <= element["font_size"] <= 64
+        ):
+            raise BundleError("scene-deck@1 font_size must be from 12 to 64")
+        tween = element.get("tween")
+        if tween is not None:
+            if not isinstance(tween, dict) or set(tween) != {
+                "property",
+                "from",
+                "to",
+                "from_sentence",
+                "to_sentence",
+            }:
+                raise BundleError("scene-deck@1 tween fields are invalid")
+            prop = tween["property"]
+            if not isinstance(prop, str) or prop not in ("x", "y", "opacity", "scale"):
+                raise BundleError("scene-deck@1 tween property is unsupported")
+            start, end = tween["from_sentence"], tween["to_sentence"]
+            if (
+                isinstance(start, bool)
+                or not isinstance(start, int)
+                or isinstance(end, bool)
+                or not isinstance(end, int)
+                or not 0 <= start < end < sentence_count
+            ):
+                raise BundleError("scene-deck@1 tween sentence range is invalid")
+            low, high = {"x": (0, 360), "y": (0, 640), "opacity": (0, 1), "scale": (0.1, 4)}[prop]
+            if any(
+                isinstance(tween[key], bool)
+                or not isinstance(tween[key], (int, float))
+                or not low <= tween[key] <= high
+                for key in ("from", "to")
+            ):
+                raise BundleError(f"scene-deck@1 tween {prop} values are out of range")
+    return params
 
 
 def unpack(
@@ -431,7 +554,8 @@ def unpack(
                 and len(out) > 1
                 and (
                     len({scene["shots"][0]["template"] for scene in out}) != 1
-                    or out[0]["shots"][0]["template"] not in (STORY_TEMPLATE, STORY_25D_TEMPLATE)
+                    or out[0]["shots"][0]["template"]
+                    not in (STORY_TEMPLATE, STORY_25D_TEMPLATE, SCENE_DECK_TEMPLATE)
                 )
             ):
                 raise BundleError("multi-scene animation requires one story template throughout")
@@ -540,12 +664,13 @@ def _scene_v2(
             fields = {"id", "template", "words", "transition_in"}
             if template == STORY_TEMPLATE:
                 fields.update(("environment", "actors"))
-            elif template == STORY_25D_TEMPLATE:
+            elif template in (STORY_25D_TEMPLATE, SCENE_DECK_TEMPLATE):
                 fields.add("params")
             allowed_templates = (
-                (STORY_TEMPLATE, STORY_25D_TEMPLATE)
-                if animation_worker
-                else (CHASE_TEMPLATE, STORY_TEMPLATE, STORY_25D_TEMPLATE)
+                CHASE_TEMPLATE,
+                STORY_TEMPLATE,
+                STORY_25D_TEMPLATE,
+                SCENE_DECK_TEMPLATE,
             )
             if (
                 len(shots) != 1
@@ -565,6 +690,8 @@ def _scene_v2(
                     item["toba"] = True
             elif template == STORY_25D_TEMPLATE:
                 item["params"] = _story_25d_plan(shot, narration)
+            elif template == SCENE_DECK_TEMPLATE:
+                item["params"] = _scene_deck_plan(shot, narration)
         elif three_d and "template" in shot:
             _three_shot(shot, item, transition)
         elif "template" in shot:

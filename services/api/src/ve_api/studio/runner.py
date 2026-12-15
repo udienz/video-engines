@@ -252,6 +252,7 @@ def complete(
             request.app.state.storage.provider,
             plan,
             request.app.state.settings,
+            lease_seconds=request.app.state.execution.lease_seconds,
         )
     return result
 

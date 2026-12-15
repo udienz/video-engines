@@ -28,7 +28,12 @@ ALIASES = ("cartoon-3d-short", "claude-animated-shorts")
 
 
 def worker_available(
-    conn: Connection, lease_seconds: int, capability: str, template: str | None = None
+    conn: Connection,
+    lease_seconds: int,
+    capability: str,
+    template: str | None = None,
+    *,
+    online_only: bool = False,
 ) -> bool:
     return bool(
         conn.scalar(
@@ -39,9 +44,15 @@ def worker_available(
                 "AND (CAST(:template AS text) IS NULL OR c.details @> "
                 "jsonb_build_object('templates', jsonb_build_array(CAST(:template AS text)))) "
                 "AND w.state IN ('ONLINE','DRAINING') "
+                "AND (NOT :online_only OR w.state='ONLINE') "
                 "AND w.last_heartbeat_at > now() - make_interval(secs => :lease))"
             ),
-            {"capability": capability, "lease": lease_seconds, "template": template},
+            {
+                "capability": capability,
+                "lease": lease_seconds,
+                "template": template,
+                "online_only": online_only,
+            },
         )
     )
 

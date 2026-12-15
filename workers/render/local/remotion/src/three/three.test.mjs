@@ -6,6 +6,10 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
+import { createRequire } from "node:module";
+import ts from "typescript";
+import React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { resolveParams } from "./common/params.ts";
 import { poseAt } from "./common/camera.ts";
 import { itemAt, MAX_RADIUS } from "./templates/phyllotaxis/layout.ts";
@@ -78,13 +82,47 @@ test("manifests match SHA256SUMS (canonical copy lives in video-editorial templa
   }
 });
 
-test("the 2.5D template reuses its checked original SVG character component", () => {
+test("versioned animation components match their prototype checksums", () => {
   const prototypeDir = path.resolve(here, "../prototype");
-  const [line] = readFileSync(path.join(prototypeDir, "SHA256SUMS"), "utf8").trim().split("\n");
-  const [hash, file] = line.split(/\s+/);
-  const actual = createHash("sha256").update(readFileSync(path.join(prototypeDir, file))).digest("hex");
-  assert.equal(file, "ChaseScene.tsx");
-  assert.equal(actual, hash);
+  const lines = readFileSync(path.join(prototypeDir, "SHA256SUMS"), "utf8").trim().split("\n");
+  assert.deepEqual(lines.map((line) => line.split(/\s+/)[1]), ["ChaseBundle.tsx", "ChaseScene.tsx", "SceneDeck.tsx"]);
+  for (const line of lines) {
+    const [hash, file] = line.split(/\s+/);
+    const actual = createHash("sha256").update(readFileSync(path.join(prototypeDir, file))).digest("hex");
+    assert.equal(actual, hash, file);
+  }
+});
+
+test("scene-deck label tween moves once with its parent group", () => {
+  const source = readFileSync(path.join(here, "../prototype/SceneDeck.tsx"), "utf8");
+  const compiled = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
+  }).outputText;
+  const exports = {};
+  const require = createRequire(import.meta.url);
+  const mockedRequire = (name) => name === "remotion"
+    ? {
+      AbsoluteFill: ({ children, ...props }) => React.createElement("div", props, children),
+      interpolate: (value, input, output) => output[0] + (value - input[0]) / (input[1] - input[0]) * (output[1] - output[0]),
+      useCurrentFrame: () => 10,
+    }
+    : require(name);
+  new Function("require", "exports", compiled)(mockedRequire, exports);
+  const markup = renderToStaticMarkup(React.createElement(exports.SceneDeck, {
+    plan: {
+      background: "#ffffff",
+      camera: { move: "static" },
+      elements: [{
+        id: "moving-label", type: "label", x: 10, y: 20, width: 100, height: 30,
+        fill: "#000000", text: "Label",
+        tween: { property: "x", from: 100, to: 200, from_sentence: 0, to_sentence: 1 },
+      }],
+    },
+    cues: [{ start: 0, frames: 20 }, { start: 20, frames: 20 }],
+    frames: 30,
+  }));
+  assert.match(markup, /<text x="10" y="20"/);
+  assert.match(markup, /translate\(150 20\).*translate\(-10 -20\)/);
 });
 
 test("phyllotaxis: item n sits at n * angle and radius c * sqrt(n), and the outermost item reaches the maximum radius", () => {

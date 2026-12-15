@@ -43,6 +43,13 @@ scene, with explicit environment and per-sentence actor-action parameters. Its
 character source is checked by `src/prototype/SHA256SUMS`. The old
 `timun-mas-chase@1` single-scene format remains a development preview.
 
+For explanatory scenes without a fixed story cast, `scene-deck@1` uses a
+bounded set of SVG shapes, labels, diagram layers, arrows, and sentence-boundary
+tweens. The worker checks the parameters before Remotion receives them; bundle
+text is rendered as text and cannot provide markup, CSS, fonts, or external
+assets. The template component must match `src/prototype/SHA256SUMS` before the
+animation capability advertises it.
+
 From the remotion directory, with dependencies installed and CHROME pointing to the
 headless shell, choose an empty output directory outside Git.
 

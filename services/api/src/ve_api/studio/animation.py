@@ -12,6 +12,9 @@ from sqlalchemy import Connection, text
 STYLE = "cartoon-2d"
 CAPABILITY = "media.render.animation"
 TEMPLATE = "story-run@1"
+STORY_25D_TEMPLATE = "story-run-2.5d@1"
+SCENE_DECK_TEMPLATE = "scene-deck@1"
+TEMPLATES = (TEMPLATE, STORY_25D_TEMPLATE, SCENE_DECK_TEMPLATE)
 WORKFLOW = "production-render-animation"
 PROFILE = {
     "schema_version": 5,
@@ -21,6 +24,7 @@ PROFILE = {
     "height": 1920,
     "fps": 30,
     "capability": CAPABILITY,
+    "templates": list(TEMPLATES),
 }
 MAX_DOCUMENT = 2 * 1024 * 1024
 MAX_SCENES = 40
@@ -42,35 +46,40 @@ def visual_style(conn: Connection, video_id: str) -> str:
     return str(value) if value else "auto"
 
 
-def compatible(path: Path) -> bool:
-    """Check the routing profile without extracting archives or executing the packager."""
+def bundle_templates(path: Path) -> tuple[str, ...] | None:
+    """Return one supported v5 template when the animation profile is compatible."""
     try:
         with zipfile.ZipFile(path) as bundle:
             entries = [info for info in bundle.infolist() if info.filename == "bundle.json"]
             if len(entries) != 1 or not 0 < entries[0].file_size <= MAX_DOCUMENT:
-                return False
+                return None
             with bundle.open(entries[0]) as stream:
                 data = stream.read(MAX_DOCUMENT + 1)
             if len(data) > MAX_DOCUMENT:
-                return False
+                return None
             document: Any = json.loads(data)
     except (ValueError, OSError, NotImplementedError, RuntimeError, zipfile.BadZipFile):
-        return False
+        return None
     if not isinstance(document, dict) or any(
         document.get(key) != PROFILE[key]
         for key in ("schema_version", "renderer", "width", "height", "fps")
     ):
-        return False
+        return None
     scenes = document.get("scenes")
-    return (
-        isinstance(scenes, list)
-        and 0 < len(scenes) <= MAX_SCENES
-        and all(
-            isinstance(scene, dict)
-            and isinstance(shots := scene.get("shots"), list)
-            and len(shots) == 1
-            and isinstance(shots[0], dict)
-            and shots[0].get("template") == TEMPLATE
-            for scene in scenes
-        )
-    )
+    if not isinstance(scenes, list) or not 0 < len(scenes) <= MAX_SCENES:
+        return None
+    templates: list[str] = []
+    for scene in scenes:
+        shots = scene.get("shots") if isinstance(scene, dict) else None
+        if not isinstance(shots, list) or len(shots) != 1 or not isinstance(shots[0], dict):
+            return None
+        template = shots[0].get("template")
+        if template not in TEMPLATES or (templates and templates[-1] != template):
+            return None
+        templates.append(template)
+    return (templates[0],)
+
+
+def compatible(path: Path) -> bool:
+    """Check the routing profile without extracting archives or executing the packager."""
+    return bundle_templates(path) is not None
