@@ -714,12 +714,16 @@ def _publish_render_workflow(flow: Flow, key: str, *, wrong_capability: bool = F
         ("cartoon-2d", "studio.animation_2d_disabled"),
         ("cartoon-2d", "studio.animation_bundle_incompatible"),
         ("cartoon-2d", "studio.animation_workflow_unavailable"),
+        ("cartoon-2.5d", None),
+        ("cartoon-2.5d", "studio.animation_bundle_incompatible"),
+        ("cartoon-2.5d", "studio.animation_workflow_unavailable"),
     ],
 )
 def test_studio_handoff_uses_the_requested_isolated_render_workflow(
     flow: Flow, monkeypatch: pytest.MonkeyPatch, style: str, failure: str | None
 ) -> None:
     monkeypatch.setattr("ve_api.studio.routes.worker_available", lambda *_, **__: True)
+    monkeypatch.setattr("ve_api.studio.handoff.preflight.worker_available", lambda *_, **__: True)
     state = flow.api.app.state
     state.settings = state.settings.model_copy(update={"studio_animation_2d_enabled": True})
     made = owner_post(
@@ -741,12 +745,16 @@ def test_studio_handoff_uses_the_requested_isolated_render_workflow(
         _story_bundle(
             "timun-mas-chase@1"
             if failure == "studio.animation_bundle_incompatible"
+            else "story-run-2.5d@1"
+            if style == "cartoon-2.5d"
             else "story-run@1"
         )
-        if style == "cartoon-2d"
+        if style in ("cartoon-2d", "cartoon-2.5d")
         else b"legacy Full 3D fixture"
     )
-    sent = send_package(flow, bundle=draft_bundle, animation_profile=style == "cartoon-2d")
+    sent = send_package(
+        flow, bundle=draft_bundle, animation_profile=style in ("cartoon-2d", "cartoon-2.5d")
+    )
     if failure:
         assert sent.json()["video_status"] == "on_hold", sent.text
         assert flow.one("SELECT reason FROM studio_gate WHERE gate = 'pre_handoff'") == failure

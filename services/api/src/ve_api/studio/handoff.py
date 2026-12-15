@@ -280,7 +280,7 @@ def send(
             {"v": plan.video_id},
         ).one()
         visual_style = animation.visual_style(conn, plan.video_id)
-    wants_animation = visual_style == animation.STYLE
+    wants_animation = visual_style in (animation.STYLE, animation.STYLE_25D)
     if wants_animation and not accepted:
         if not getattr(defaults, "studio_animation_2d_enabled", False):
             return _hold(engine, plan, revision_number, "studio.animation_2d_disabled", {})
@@ -301,6 +301,15 @@ def send(
                 revision_number,
                 "studio.animation_bundle_incompatible",
                 {"expected": animation.PROFILE, "recovery": "Package the approved story again."},
+            )
+        expected_template = animation.required_template(visual_style)
+        if expected_template and templates != (expected_template,):
+            return _hold(
+                engine,
+                plan,
+                revision_number,
+                "studio.animation_bundle_incompatible",
+                {"expected_template": expected_template, "actual_templates": templates},
             )
         for template in templates:
             if template == animation.TEMPLATE:
@@ -328,9 +337,7 @@ def send(
                         ),
                     },
                 )
-    special_key = {"full-3d": "production-render-3d", animation.STYLE: animation.WORKFLOW}.get(
-        visual_style
-    )
+    special_key = animation.workflow_for_style(visual_style)
     base_key = special_key or render_key or workflow_key
     voiced = production.render_workflow(
         engine,

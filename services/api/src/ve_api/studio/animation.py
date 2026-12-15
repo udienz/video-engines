@@ -10,6 +10,7 @@ from typing import Any
 from sqlalchemy import Connection, text
 
 STYLE = "cartoon-2d"
+STYLE_25D = "cartoon-2.5d"
 CAPABILITY = "media.render.animation"
 TEMPLATE = "story-run@1"
 STORY_25D_TEMPLATE = "story-run-2.5d@1"
@@ -28,6 +29,23 @@ PROFILE = {
 }
 MAX_DOCUMENT = 2 * 1024 * 1024
 MAX_SCENES = 40
+
+
+def workflow_for_style(style: str) -> str | None:
+    """Return the isolated render workflow for an animation style."""
+    if style in (STYLE, STYLE_25D):
+        return WORKFLOW
+    if style == "full-3d":
+        return "production-render-3d"
+    return None
+
+
+def required_template(style: str) -> str | None:
+    if style == STYLE:
+        return None  # story-run@1 and scene-deck@1 are both valid for 2D.
+    if style == STYLE_25D:
+        return STORY_25D_TEMPLATE
+    return None
 
 
 def visual_style(conn: Connection, video_id: str) -> str:
