@@ -146,7 +146,9 @@ def identity(source: bytes, size: int) -> dict[str, Any]:
     return data
 
 
-def publish(state: Any, actor: Any, name: str, data: bytes) -> dict[str, Any]:
+def publish(
+    state: Any, actor: Any, name: str, data: bytes, *, artifact_type: str = "studio.asset"
+) -> dict[str, Any]:
     store = state.store
     upload = store.upload(min(LIMIT, state.storage.max_artifact_bytes))
     try:
@@ -157,7 +159,7 @@ def publish(state: Any, actor: Any, name: str, data: bytes) -> dict[str, Any]:
             state.storage,
             upload,
             measured,
-            artifact_type="studio.asset",
+            artifact_type=artifact_type,
             media_type={
                 "model.glb": "model/gltf-binary",
                 "alpha.png": "image/png",

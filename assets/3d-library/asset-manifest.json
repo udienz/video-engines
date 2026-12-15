@@ -40,6 +40,18 @@
           "bytes": 812365,
           "sha256": "03921f2ea8f7bd9be837460c899a6e79f0eff795df1c83f914fd888a5fa40fc0",
           "derivation": "FFmpeg Lanczos resize to 4096x2048, JPEG quality 3; single-threaded conversion."
+        },
+        {
+          "role": "validated_repacked_glb",
+          "filename": "blue-marble-1k.glb",
+          "media_type": "model/gltf-binary",
+          "bytes": 478572,
+          "sha256": "2871aa781b7d0a23116237992830ead03a4ab2da9f27c5cc67cdf7e23c5537bb",
+          "geometry": {
+            "indexed_triangles": 2208
+          },
+          "screen_credit": "Blue Marble: NASA Earth Observatory",
+          "derivation": "Pinned NASA JPEG resized to 1024×512 with Lanczos, embedded as PNG in a UV sphere. Reproduce with scripts/build_blue_marble_glb.py."
         }
       ],
       "validation": {

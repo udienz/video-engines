@@ -334,6 +334,37 @@ def test_select_registered_visual_and_materialize_for_packaging(flow: Flow, monk
         selection = files[".studio/scene-visuals.json"].body
         assert selection is not None and json.loads(selection)["S1"]["models"] == [digest]
         conn.execute(text("UPDATE studio_task SET status='failed' WHERE task_id=:id"), {"id": task})
+    # Import through the operator path without uploading a per-scene candidate.
+    import os
+    from pathlib import Path
+
+    from ve_api.studio.register_curated_model import register
+    from ve_contracts.curated_models import credit_for
+
+    state = flow.api.app.state
+    rock = Path(__file__).resolve().parents[2] / "assets/3d-library/rock_09_1k.glb"
+    stored = register(state, "polyhaven-rock-09-1k", rock)
+    assert stored["triangles"] == 12416
+    assert register(state, "polyhaven-rock-09-1k", rock) == stored
+    listing = flow.api.get(f"{PREFIX}/videos/{VIDEO}/scenes").json()
+    assert listing["models"][stored["sha256"]]["id"] == stored["id"]
+    curated = {**selected, "models": [stored["sha256"]]}
+    assert flow.api.post(f"{url}/visual", json=curated, headers=headers).status_code == 200
+    with flow.engine.begin() as conn:
+        conn.execute(text("UPDATE studio_task SET status='failed' WHERE kind='package'"))
+    if globe := os.environ.get("VE_TEST_BLUE_MARBLE_GLB"):
+        earth = register(state, "earth-blue-marble-2004-01-4k", Path(globe))
+        assert earth["triangles"] == 2208
+        assert credit_for([earth["sha256"]]) == "Blue Marble: NASA Earth Observatory"
+        curated["models"] = [earth["sha256"]]
+        blocked = flow.api.post(f"{url}/visual", json=curated, headers=headers)
+        assert blocked.json()["error"]["code"] == "model.rights_confirmation_required"
+        allowed = flow.api.post(
+            f"{url}/visual", json={**curated, "factual_use_confirmed": True}, headers=headers
+        )
+        assert allowed.status_code == 200, allowed.text
+        with flow.engine.begin() as conn:
+            conn.execute(text("UPDATE studio_task SET status='failed' WHERE kind='package'"))
     reset = flow.api.post(f"{url}/visual", json={"asset_id": current}, headers=headers)
     assert reset.status_code == 200, reset.text
     (scene,) = scenes(flow)

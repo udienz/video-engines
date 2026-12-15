@@ -3966,6 +3966,11 @@ export interface components {
              * Format: uuid
              */
             asset_id: string;
+            /**
+             * Factual Use Confirmed
+             * @default false
+             */
+            factual_use_confirmed: boolean;
             /** Models */
             models?: string[];
             /** Params */

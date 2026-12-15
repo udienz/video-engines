@@ -154,5 +154,7 @@ ENV PATH=/opt/venv/bin:${PATH} \
     DO_NOT_TRACK=1 \
     VE_STORAGE_DIR=/var/lib/video-engines/artifacts \
     VE_SCRATCH_DIR=/var/lib/video-engines/scratch
+COPY assets/3d-library/asset-manifest.json /opt/video-engines/assets/3d-library/asset-manifest.json
+
 USER ve
 CMD ["python", "-m", "ve_worker_render"]
