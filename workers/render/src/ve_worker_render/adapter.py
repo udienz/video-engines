@@ -104,11 +104,13 @@ class RenderAdapter:
         *,
         allow_chase_preview: bool = False,
         three_d_only: bool = False,
+        animation_worker: bool = False,
         inspector: Callable[[Path, float, tuple[int, int]], Any] = output.inspect,
     ) -> None:
         # Opt in only from a dedicated development worker or local harness.
         self._allow_chase_preview = allow_chase_preview
         self._three_d_only = three_d_only
+        self._animation_worker = animation_worker
         self._render = render or RenderSettings()
         self._inspect = inspector
         self._profiler = Profiler(
@@ -163,6 +165,14 @@ class RenderAdapter:
         if missing:
             report["reason_code"] = "render.tool_missing"
         if not self._three_d_only:
+            if self._animation_worker:
+                animation_missing = self._animation_missing()
+                report["capability"] = "media.render.animation"
+                report["status"] = "failed" if missing or animation_missing else "validated"
+                report["details"]["missing"] = [*missing, *animation_missing]
+                report["details"]["templates"] = ["story-run@1", "timun-mas-chase@1"]
+                if missing or animation_missing:
+                    report["reason_code"] = "render.animation_unavailable"
             return [report]
         report["status"] = "failed" if missing or three_missing else "validated"
         report["details"]["templates"] = [f"{name}@1" for name in THREE_TEMPLATES]
@@ -179,6 +189,18 @@ class RenderAdapter:
         for template in THREE_TEMPLATES:
             if not (bundle.THREE_TEMPLATES_DIR / template / "template.json").is_file():
                 missing.append(template)
+        return missing
+
+    def _animation_missing(self) -> list[str]:
+        missing = []
+        if self._render.enabled != ("remotion",):
+            missing.append("remotion-only")
+        for dependency in ("three", "@remotion/three", "@react-three/fiber"):
+            if not (self._render.node_modules / dependency / "package.json").is_file():
+                missing.append(dependency)
+        for component in ("ChaseBundle", "ChaseScene"):
+            if not (self._render.node_modules.parent / f"src/prototype/{component}.tsx").is_file():
+                missing.append(component)
         return missing
 
     def telemetry(self) -> dict[str, Any]:
