@@ -167,6 +167,15 @@ def test_without_the_tools_the_capability_fails(tmp_path: Path) -> None:
     three_d = RenderAdapter(settings, RenderSettings(node_modules=tmp_path), three_d_only=True)
     (report,) = three_d.capabilities()
     assert report["capability"] == "media.render.3d"
+    assert report["details"]["templates"] == [
+        "city_blocks@1",
+        "exploded_assembly@1",
+        "orbit_object@1",
+        "phone_mockup@1",
+        "phyllotaxis@1",
+        "solar_system@1",
+        "wave_field@1",
+    ]
     assert report["status"] == "failed" and "three" in report["details"]["missing"]
     chase = adapter(tmp_path, "exit 0", chase_preview=True)
     report = next(c for c in chase.capabilities() if c["capability"] == "media.render.chase")

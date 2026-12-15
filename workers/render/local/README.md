@@ -13,7 +13,7 @@ Shot renderers that read a `plan.json` written by the editorial skill `/video` (
 
 A scene in `plan.json` may carry `shots` (written by `make_plan.py` from `video.visual_plan`, shots whose `animation_brief.render.mode` is `3d`). Remotion draws them with Three.js through react-three-fiber:
 
-- Templates are in `remotion/src/three/templates/<id>/`: `template.json` (manifest: parameters with ranges, camera default, duration limits) and `index.tsx`. The reviewed catalogue includes `orbit_object@1`, `exploded_assembly@1`, `phyllotaxis@1` (leaves or seeds placed one by one around a stem at a fixed angle, 137.5 degrees by default; label `konseptual`), and `solar_system@1` (schematic Sun–Earth orbit, delayed signal, and tangent path; not to scale). The manifests are a copy of the canonical catalogue in `udienz/video-editorial` (`templates/scene-3d/`); `SHA256SUMS` next to them is checked by the Node test, so change both repos together.
+- Templates are in `remotion/src/three/templates/<id>/`: `template.json` (manifest: parameters with ranges, camera default, duration limits) and `index.tsx`. The reviewed catalogue includes `phone_mockup@1`, `city_blocks@1`, `wave_field@1`, `orbit_object@1`, `exploded_assembly@1`, `phyllotaxis@1` (leaves or seeds placed one by one around a stem at a fixed angle, 137.5 degrees by default; label `konseptual`), and `solar_system@1` (schematic Sun–Earth orbit, delayed signal, and tangent path; not to scale). The manifests are a copy of the canonical catalogue in `udienz/video-editorial` (`templates/scene-3d/`); `SHA256SUMS` next to them is checked by the Node test, so change both repos together.
 - A shot names `template@version`, `params`, a `camera`, a `seed`, and an `area` (`full` frame or the `image` box). The adapter refuses unknown or out-of-range parameters and an unknown template, and stops the render when a probe frame comes out black.
 - Everything drawn is a pure function of the frame number, the parameters, and the seed. Templates must not use `Math.random`, `Date.now`, `performance.now`, or `useFrame`; a test checks it.
 - HyperFrames refuses plans with 3D shots (`renderer_unsupported`).
@@ -120,3 +120,11 @@ and scratch usage every two seconds. Each row represents one run.
 Both files decoded with H.264 video and AAC audio. The timeline matched
 the 360×640 reference. These measurements cover one development template.
 They do not establish throughput for a full episode or production workers.
+
+## Procedural shots
+
+These WebGL scenes use the existing frame clock, camera, color and background controls. Each accepts 2 to 20 seconds. The implementations use local geometry and require no remote media.
+
+- `phone_mockup@1` rotates a handset with a synthetic display. Set `turns` from 0 to 2. Inspired by the [Remotion starter](https://github.com/remotion-dev/template-three/tree/3c7181e).
+- `city_blocks@1` raises 49 buildings in one instanced mesh. Set `floors` from 3 to 12 and reuse the shot seed for the same skyline. Inspired by the [pmndrs city generator](https://github.com/pmndrs/react-three-examples/tree/b3fb717/src/examples/scene/generator-city).
+- `wave_field@1` moves 625 instanced markers along two sine waves. Set `cycles` from 1 to 5. Inspired by [Three.js point waves](https://github.com/mrdoob/three.js/blob/d849e5c/examples/webgl_points_waves.html).

@@ -1,0 +1,60 @@
+{
+  "id": "phone_mockup",
+  "version": 1,
+  "title": "Rotating phone with a procedural display",
+  "keywords": [
+    "ponsel",
+    "smartphone",
+    "handphone"
+  ],
+  "kinds": [
+    "animation_scientific",
+    "animation_explanatory"
+  ],
+  "min_ms": 2000,
+  "max_ms": 20000,
+  "cost_class": "low",
+  "concurrency": 2,
+  "deterministic": true,
+  "params": {
+    "turns": {
+      "type": "number",
+      "min": 0,
+      "max": 2,
+      "default": 1
+    },
+    "color": {
+      "type": "string",
+      "enum": [
+        "teal",
+        "amber",
+        "violet",
+        "slate"
+      ],
+      "default": "teal"
+    },
+    "background": {
+      "type": "string",
+      "enum": [
+        "night",
+        "dusk",
+        "paper"
+      ],
+      "default": "night"
+    }
+  },
+  "camera": {
+    "move": "orbit",
+    "from": {
+      "angle": -0.5,
+      "dist": 11,
+      "height": 1
+    },
+    "to": {
+      "angle": 0.5,
+      "dist": 11,
+      "height": 1
+    },
+    "ease": "smooth"
+  }
+}

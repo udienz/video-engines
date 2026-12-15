@@ -1,0 +1,61 @@
+{
+  "id": "city_blocks",
+  "version": 1,
+  "title": "Seeded city skyline",
+  "keywords": [
+    "perkotaan",
+    "gedung",
+    "skyscraper",
+    "skyline"
+  ],
+  "kinds": [
+    "animation_scientific",
+    "animation_explanatory"
+  ],
+  "min_ms": 2000,
+  "max_ms": 20000,
+  "cost_class": "low",
+  "concurrency": 2,
+  "deterministic": true,
+  "params": {
+    "color": {
+      "type": "string",
+      "enum": [
+        "teal",
+        "amber",
+        "violet",
+        "slate"
+      ],
+      "default": "teal"
+    },
+    "background": {
+      "type": "string",
+      "enum": [
+        "night",
+        "dusk",
+        "paper"
+      ],
+      "default": "night"
+    },
+    "floors": {
+      "type": "integer",
+      "min": 3,
+      "max": 12,
+      "default": 8
+    }
+  },
+  "camera": {
+    "move": "orbit",
+    "from": {
+      "angle": -0.5,
+      "dist": 15,
+      "height": 9
+    },
+    "to": {
+      "angle": 0.5,
+      "dist": 15,
+      "height": 9
+    },
+    "ease": "smooth"
+  }
+}
