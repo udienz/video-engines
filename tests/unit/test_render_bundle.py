@@ -409,8 +409,8 @@ def test_chase_template_is_local_only_and_bound_to_narration(tmp_path: Path) -> 
         render.unpack(fixture(), public)
     with pytest.raises(render.BundleError, match="schema_version"):
         render.unpack(bundle(tmp_path), public, chase_preview=True)
-    with pytest.raises(render.BundleError, match="story-run"):
-        render.unpack(fixture(), public, animation_worker=True)
+    animation_props = render.unpack(fixture(), public, animation_worker=True)
+    assert animation_props["scenes"][0]["shots"][0]["template"] == render.CHASE_TEMPLATE
     for change in ({"image": IMAGE}, {"clip": "x.mp4"}, {"template": "unknown"}, {"script": "x"}):
         with pytest.raises(render.BundleError, match="isolated"):
             render.unpack(fixture(**change), public, chase_preview=True)
