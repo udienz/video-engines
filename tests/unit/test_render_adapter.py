@@ -284,10 +284,24 @@ def test_without_the_tools_the_capability_fails(tmp_path: Path) -> None:
     assert report["status"] == "validated"
     assert report["details"]["templates"] == ["story-run@1"]
     scene = prototype / "ChaseScene.tsx"
-    checksum = hashlib.sha256(scene.read_bytes()).hexdigest()
-    (prototype / "SHA256SUMS").write_text(f"{checksum}  ChaseScene.tsx\n")
+    composition = prototype / "ChaseBundle.tsx"
+    checksums = {
+        name: hashlib.sha256((prototype / name).read_bytes()).hexdigest()
+        for name in ("ChaseScene.tsx", "ChaseBundle.tsx")
+    }
+    (prototype / "SHA256SUMS").write_text(
+        "".join(f"{checksums[name]}  {name}\n" for name in checksums)
+    )
     (report,) = ready.capabilities()
     assert report["details"]["templates"] == ["story-run@1", "story-run-2.5d@1"]
+    for component in (scene, composition):
+        original = component.read_bytes()
+        component.write_bytes(original + b"tampered")
+        (report,) = ready.capabilities()
+        assert report["details"]["templates"] == ["story-run@1"]
+        component.write_bytes(original)
+        (report,) = ready.capabilities()
+        assert report["details"]["templates"] == ["story-run@1", "story-run-2.5d@1"]
     (prototype / "SHA256SUMS").write_text(f"{'0' * 64}  ChaseScene.tsx\n")
     (report,) = ready.capabilities()
     assert report["details"]["templates"] == ["story-run@1"]
