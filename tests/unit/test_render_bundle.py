@@ -90,6 +90,50 @@ def test_images_are_written_under_generated_names_only(tmp_path: Path) -> None:
     assert not (tmp_path / "a.svg").exists()
 
 
+@pytest.mark.parametrize(
+    ("seconds", "words", "outside"),
+    [(3.0, [[0, 2], [2, 8]], "shorter"), (25.0, [[0, 8]], "longer")],
+)
+def test_a_3d_shot_outside_the_template_range_is_still_rendered(
+    tmp_path: Path, seconds: float, words: list[list[int]], outside: str
+) -> None:
+    """min_ms and max_ms of a 3D template are advice; the narration decides the shot length."""
+    shots = [
+        {
+            "id": f"shot{index}",
+            "words": span,
+            "transition_in": {"type": "cut", "duration_ms": 0},
+            "template": "solar_system@1" if index == 0 else "phyllotaxis@1",
+        }
+        for index, span in enumerate(words)
+    ]
+    source = bundle(
+        tmp_path,
+        schema_version=6,
+        renderer="remotion",
+        scenes=[
+            {
+                "narration": "satu dua tiga empat lima enam tujuh delapan",
+                "screen_text": "Tata surya",
+                "shots": shots,
+            }
+        ],
+    )
+    public = tmp_path / "public"
+    public.mkdir()
+    props = render.unpack(source, public)
+    apply(props, tmp_path, seconds=seconds, spoken=[seconds])
+    manifest = json.loads(
+        (render.THREE_TEMPLATES_DIR / "solar_system" / "template.json").read_text()
+    )
+    shot = props["scenes"][0]["shots"][0]
+    duration_ms = shot["frames"] * 1000 / props["fps"]
+    if outside == "shorter":
+        assert duration_ms < manifest["min_ms"]
+    else:
+        assert duration_ms > manifest["max_ms"]
+
+
 def test_version_6_validates_and_places_a_production_3d_shot(tmp_path: Path) -> None:
     source = bundle(
         tmp_path,
