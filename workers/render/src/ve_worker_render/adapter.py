@@ -183,7 +183,9 @@ class RenderAdapter:
                     report,
                     *(
                         {
-                            "capability": f"{report['capability']}.template.{template}",
+                            "capability": (
+                                f"{report['capability']}.template.{template.replace('@', '.v')}"
+                            ),
                             "version": ADAPTER_VERSION,
                             "status": "validated",
                             "details": {"template": template},

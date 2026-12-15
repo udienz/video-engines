@@ -14,6 +14,7 @@ from typing import Any
 import pytest
 from test_render_bundle import bundle, narration_zip
 
+from ve_api.studio.animation import template_capability
 from ve_artifacts import Measured
 from ve_worker import TaskCancelledError, TaskContext, TaskFailureError, WorkerSettings
 from ve_worker_render import output
@@ -304,12 +305,22 @@ def test_without_the_tools_the_capability_fails(tmp_path: Path) -> None:
     def reports() -> dict[str, dict[str, Any]]:
         return {item["capability"]: item for item in ready.capabilities()}
 
+    def assert_template_capability_contract(
+        capabilities: dict[str, dict[str, Any]],
+    ) -> None:
+        templates = capabilities["media.render.animation"]["details"]["templates"]
+        advertised = {
+            name for name in capabilities if name.startswith("media.render.animation.template.")
+        }
+        assert advertised == {template_capability(template) for template in templates}
+
     capabilities = reports()
+    assert_template_capability_contract(capabilities)
     report = capabilities["media.render.animation"]
     assert report["capability"] == "media.render.animation"
     assert report["status"] == "validated"
     assert report["details"]["templates"] == ["story-run@1"]
-    assert capabilities["media.render.animation.template.story-run@1"]["details"] == {
+    assert capabilities[template_capability("story-run@1")]["details"] == {
         "template": "story-run@1"
     }
     scene = prototype / "ChaseScene.tsx"
@@ -322,9 +333,10 @@ def test_without_the_tools_the_capability_fails(tmp_path: Path) -> None:
         "".join(f"{checksums[name]}  {name}\n" for name in checksums)
     )
     capabilities = reports()
+    assert_template_capability_contract(capabilities)
     report = capabilities["media.render.animation"]
     assert report["details"]["templates"] == ["story-run@1", "story-run-2.5d@1"]
-    assert "media.render.animation.template.story-run-2.5d@1" in capabilities
+    assert template_capability("story-run-2.5d@1") in capabilities
     deck = prototype / "SceneDeck.tsx"
     deck.write_text("verified scene deck component")
     deck_checksum = hashlib.sha256(deck.read_bytes()).hexdigest()
@@ -337,22 +349,24 @@ def test_without_the_tools_the_capability_fails(tmp_path: Path) -> None:
         f"{deck_checksum}  SceneDeck.tsx\n"
     )
     capabilities = reports()
+    assert_template_capability_contract(capabilities)
     report = capabilities["media.render.animation"]
     assert report["details"]["templates"] == [
         "story-run@1",
         "story-run-2.5d@1",
         "scene-deck@1",
     ]
-    assert "media.render.animation.template.scene-deck@1" in capabilities
+    assert template_capability("scene-deck@1") in capabilities
     (prototype / "SHA256SUMS").write_text(
         f"{composition_checksum}  ChaseBundle.tsx\n"
         f"{checksum}  ChaseScene.tsx\n"
         f"{'0' * 64}  SceneDeck.tsx\n"
     )
     capabilities = reports()
+    assert_template_capability_contract(capabilities)
     report = capabilities["media.render.animation"]
     assert report["details"]["templates"] == ["story-run@1", "story-run-2.5d@1"]
-    assert "media.render.animation.template.scene-deck@1" not in capabilities
+    assert template_capability("scene-deck@1") not in capabilities
     (prototype / "SHA256SUMS").write_text(
         f"{composition_checksum}  ChaseBundle.tsx\n"
         f"{checksum}  ChaseScene.tsx\n"
@@ -362,27 +376,30 @@ def test_without_the_tools_the_capability_fails(tmp_path: Path) -> None:
         original = component.read_bytes()
         component.write_bytes(original + b"tampered")
         capabilities = reports()
+        assert_template_capability_contract(capabilities)
         report = capabilities["media.render.animation"]
         assert report["details"]["templates"] == ["story-run@1"]
         assert set(capabilities) == {
             "media.render.animation",
-            "media.render.animation.template.story-run@1",
+            template_capability("story-run@1"),
         }
         component.write_bytes(original)
         capabilities = reports()
+        assert_template_capability_contract(capabilities)
         report = capabilities["media.render.animation"]
         assert report["details"]["templates"] == [
             "story-run@1",
             "story-run-2.5d@1",
             "scene-deck@1",
         ]
-        assert "media.render.animation.template.scene-deck@1" in capabilities
+        assert template_capability("scene-deck@1") in capabilities
     (prototype / "SHA256SUMS").write_text(f"{'0' * 64}  ChaseScene.tsx\n")
     capabilities = reports()
+    assert_template_capability_contract(capabilities)
     report = capabilities["media.render.animation"]
     assert report["details"]["templates"] == ["story-run@1"]
-    assert "media.render.animation.template.story-run-2.5d@1" not in capabilities
-    assert "media.render.animation.template.scene-deck@1" not in capabilities
+    assert template_capability("story-run-2.5d@1") not in capabilities
+    assert template_capability("scene-deck@1") not in capabilities
     chase = adapter(tmp_path, "exit 0", chase_preview=True)
     report = next(c for c in chase.capabilities() if c["capability"] == "media.render.chase")
     assert report["capability"] == "media.render.chase"
