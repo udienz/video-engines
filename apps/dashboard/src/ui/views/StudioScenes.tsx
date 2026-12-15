@@ -1,4 +1,4 @@
-import { useCallback, useId, useState } from "react";
+import { lazy, Suspense, useCallback, useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { api, csrf, unwrap, ApiError, type Schemas } from "../../api/client";
@@ -54,6 +54,7 @@ function Thumb({ picture, scene, what }: { picture: Picture; scene: Scene; what:
 
 type Parameter = { default: string | number; enum?: string[]; type: string; min?: number; max?: number };
 type Templates = Record<string, { title: string; params: Record<string, Parameter>; model_count: number }>;
+const ModelPreview = lazy(() => import("./ModelPreview"));
 type Models = Record<string, { label: string; sha256: string; screen_credit?: string }>;
 
 function SceneVisual({videoId, scene, current, templates, models, act}: {
@@ -67,6 +68,7 @@ function SceneVisual({videoId, scene, current, templates, models, act}: {
   const details = templates[template];
   const count = details?.model_count ?? 0;
   const [factual, setFactual] = useState(false);
+  const [previewIndex, setPreviewIndex] = useState<number>();
   const needsCredit = digests.slice(0, count).some(sha => Boolean(models[sha]?.screen_credit));
   const path = {video_id: videoId, scene_id: scene.scene_id};
   return (
@@ -75,7 +77,7 @@ function SceneVisual({videoId, scene, current, templates, models, act}: {
       <fieldset disabled={act.busy || current.locked}>
         <label>Template
           <select value={template} onChange={event => {
-            setTemplate(event.target.value); setParams({}); setDigests([]);
+            setTemplate(event.target.value); setParams({}); setDigests([]); setPreviewIndex(undefined);
           }}>
             <option value="">Pakai gambar adegan</option>
             {Object.entries(templates).map(([id, entry]) => <option key={id} value={id}>{entry.title}</option>)}
@@ -107,14 +109,29 @@ function SceneVisual({videoId, scene, current, templates, models, act}: {
           </label>
         )}
         {Array.from({length: count}, (_, index) => (
-          <label key={index}>Model {index + 1}
+          <div key={index}>
+            <label>Model {index + 1}
             <select value={digests[index] ?? ""} onChange={event => {
               const next = [...digests]; next[index] = event.target.value; setDigests(next);
             }}>
               <option value="">Pilih model</option>
               {Object.entries(models).map(([sha, model]) => <option key={sha} value={sha}>{model.label}</option>)}
             </select>
-          </label>
+            </label>
+            {models[digests[index]] && (
+              <Button type="button" variant="outline" aria-expanded={previewIndex === index}
+                onClick={() => setPreviewIndex(previewIndex === index ? undefined : index)}>
+                {previewIndex === index ? "Tutup pratinjau" : "Pratinjau model"}
+              </Button>
+            )}
+            {previewIndex === index && models[digests[index]] && (
+              <Suspense fallback={<p role="status">Memuat pratinjau…</p>}>
+                <ModelPreview key={digests[index]} digest={digests[index]}
+                  label={models[digests[index]].label}
+                  url={`/api/v1/owner/studio/videos/${encodeURIComponent(videoId)}/models/${digests[index]}`} />
+              </Suspense>
+            )}
+          </div>
         ))}
         {needsCredit && (
           <label>

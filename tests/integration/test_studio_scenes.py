@@ -348,6 +348,18 @@ def test_select_registered_visual_and_materialize_for_packaging(flow: Flow, monk
     assert register(state, "polyhaven-rock-09-1k", rock) == stored
     listing = flow.api.get(f"{PREFIX}/videos/{VIDEO}/scenes").json()
     assert listing["models"][stored["sha256"]]["id"] == stored["id"]
+    assert listing["templates"]["model_showcase@1"]["model_count"] == 1
+    assert listing["templates"]["scale_comparison@1"]["model_count"] == 2
+    preview = f"{PREFIX}/videos/{VIDEO}/models/{stored['sha256']}"
+    fetched = flow.api.get(preview)
+    assert fetched.status_code == 200
+    assert fetched.headers["cache-control"] == "private, no-store"
+    assert hashlib.sha256(fetched.content).hexdigest() == stored["sha256"]
+    assert flow.api.get(preview.replace(stored["sha256"], "a" * 64)).status_code == 404
+    cookie = flow.api.cookies.get("ve_owner_session")
+    flow.api.cookies.delete("ve_owner_session", domain="lan.internal", path="/")
+    assert flow.api.get(preview).status_code == 401
+    flow.api.cookies.set("ve_owner_session", cookie, domain="lan.internal", path="/")
     curated = {**selected, "models": [stored["sha256"]]}
     assert flow.api.post(f"{url}/visual", json=curated, headers=headers).status_code == 200
     with flow.engine.begin() as conn:

@@ -2,6 +2,25 @@
 
 Update this file after every finished task. A new session should be able to continue from here alone.
 
+## Browser model preview and Studio smoke, M7 (2026-12-15)
+
+[#387](https://github.com/udienz/video-engines/issues/387). This branch depends on
+[#386](https://github.com/udienz/video-engines/pull/386). Merge compatible changes
+and keep the feature off until the images and Editorial runner are ready. The real
+Studio dashboard and API ran on Dell loopback with disposable PostgreSQL, Redis and
+filesystem storage. Browser validation uncovered missing template model counts.
+The API now supplies them. Chromium under the ingress CSP loaded Rock 09 textures,
+accepted keyboard camera movement and saved the selection. Packaging exported the
+selected digest and verified bytes. The Editorial packager consumed those files
+in an isolated handoff fixture, and Remotion rendered 50 frames at 1080×1920.
+This smoke used silence and no publishing destination. The runner transport and
+production artifact-provider integration were not exercised end to end.
+
+The production API was inspected read-only. Its image was m7-3d-d8a62fa with
+Studio 3D selection disabled. Claude owns any image build and rollout.
+Review and CI are required, then run the [isolated rollout smoke](docs/decisions/sculta.md)
+against the intended provider and matching images before enabling Studio selection.
+
 ## Curated model registration, M3 runtime (2026-12-15)
 
 [#385](https://github.com/udienz/video-engines/issues/385). Rock 09 came from merged #382.

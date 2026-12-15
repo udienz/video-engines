@@ -16,7 +16,9 @@ import json
 import re
 import warnings
 from datetime import datetime
+from pathlib import Path as LocalPath
 from pathlib import PurePosixPath
+from tempfile import TemporaryDirectory
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
@@ -29,6 +31,7 @@ from sqlalchemy import Connection, text
 from ve_api.owner_auth import CurrentOwner
 from ve_api.studio import ingest, scene_models, scenes, sculta, workflow
 from ve_api.studio.owner import _refuse, _studio_owned
+from ve_artifacts import Measured, StorageError, object_key
 from ve_contracts.model import validate as validate_model
 from ve_orchestrator import artifacts
 from ve_orchestrator.errors import ConflictError, NotFoundError, UnprocessableError
@@ -193,6 +196,44 @@ def list_scenes(request: Request, video_id: str, _: CurrentOwner) -> SceneList:
         scenes=sorted(out, key=lambda s: s.position),
         templates=scene_models.templates() if scene_models.enabled() else {},
         models=models,
+    )
+
+
+@router.get("/videos/{video_id}/models/{digest}", response_model=None)
+def model_content(
+    request: Request,
+    video_id: str,
+    digest: Annotated[str, Path(pattern=r"^[a-f0-9]{64}$")],
+    _: CurrentOwner,
+) -> Response:
+    state = request.app.state
+    if not scene_models.enabled():
+        raise NotFoundError("Studio 3D selection is disabled", code="model.disabled")
+    with state.engine.begin() as conn:
+        _studio_owned(conn, video_id)
+        ref = scene_models.available(conn, video_id, state.storage.provider).get(digest)
+    if not ref:
+        raise NotFoundError("Choose a registered model for this video", code="model.missing")
+    try:
+        key = object_key(UUID(ref["id"]))
+        if not 0 < ref["bytes"] <= sculta.LIMIT:
+            raise StorageError("model size is outside its preview limit")
+        with TemporaryDirectory() as directory:
+            readable = LocalPath(directory) / "preview.glb"
+            state.store.fetch(key, readable, Measured(ref["bytes"], digest))
+            data = readable.read_bytes()
+    except StorageError as exc:
+        raise ConflictError(
+            "Restore the verified model in artifact storage and retry", code="model.integrity"
+        ) from exc
+    return Response(
+        data,
+        media_type="model/gltf-binary",
+        headers={
+            "Cache-Control": "private, no-store",
+            "X-Content-Type-Options": "nosniff",
+            "Content-Security-Policy": "sandbox",
+        },
     )
 
 
