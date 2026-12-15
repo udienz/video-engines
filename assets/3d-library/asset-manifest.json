@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "purpose": "M3 curated asset source and integrity manifest; this is not a runtime registry.",
-  "usage": "Source payloads are referenced, not committed. Re-fetch each source and verify SHA-256 before registration or use.",
+  "usage": "Source payloads are referenced, not committed. The validated Rock 09 GLB is included; re-fetch original sources and verify SHA-256 before regenerating or replacing it.",
   "assets": [
     {
       "id": "earth-blue-marble-2004-01-4k",
@@ -51,14 +51,15 @@
       "id": "polyhaven-rock-09-1k",
       "name": "Rock 09, glTF 2.0, 1K textures",
       "intended_milestones": ["M5", "M6"],
-      "status": "curated_pending_m2_registration_storage_and_renderer_validation",
+      "status": "repacked_glb_m2_validated_pending_runtime_registration_and_renderer_validation",
       "source": {
         "publisher": "Poly Haven",
         "asset_page": "https://polyhaven.com/a/rock_09",
         "license_page": "https://polyhaven.com/en/license",
         "author": "Jenelle van Heerden",
         "revision": "1560e10c5800cc570d6e0a692fb5300443f72156",
-        "files_api": "https://api.polyhaven.com/files/rock_09"
+        "files_api": "https://api.polyhaven.com/files/rock_09",
+        "info_api": "https://api.polyhaven.com/info/rock_09"
       },
       "rights": {
         "license": "CC0 1.0 Universal",
@@ -72,7 +73,8 @@
         "materials": 1,
         "indexed_triangles": 12416,
         "source_listing_polycount": 23280,
-        "discrepancy": "The source listing/API polycount (23,280) differs from the downloaded glTF indexed triangle count (12,416); reconcile before registration."
+        "source_listing_scope": "Poly Haven info API asset-level metadata; it reports lods=true and does not provide a per-export count.",
+        "reconciliation": "The official 1k glTF node is rock_09_LOD0 and its index accessor has 37,248 entries; the M2 validator returns 12,416 triangles for the repacked GLB. The live Poly Haven info API reports 23,280 for the asset and lods=true. The 1k/2k/4k/8k glTF descriptors all reference the same geometry buffer MD5 (6f2f71c9ca594566c1a3b29da27293a1). Record 12,416 as the measured delivered mesh count and retain 23,280 as separate asset-level source metadata; do not alter the geometry to force matching counts."
       },
       "files": [
         {
@@ -113,11 +115,62 @@
           "bytes": 757031,
           "sha256": "2195b5c7da3a23af2a5f93dbb20f38bc069028509b106397bc8d2aee0bc55729",
           "remote_path": "textures/rock_09_nor_gl_1k.jpg"
+        },
+        {
+          "role": "validated_repacked_glb",
+          "filename": "rock_09_1k.glb",
+          "media_type": "model/gltf-binary",
+          "bytes": 3873660,
+          "sha256": "82095a723f1f78d1ccf21c8277f73ea25ebb2bbbfc53da8a938cf45115e5f0ae",
+          "embedded_images": [
+            {
+              "name": "rock_09_nor_gl",
+              "source_filename": "textures/rock_09_nor_gl_1k.jpg",
+              "media_type": "image/png",
+              "width": 1024,
+              "height": 1024,
+              "bytes": 1503693,
+              "sha256": "154f40c6aeab51a1b4ccb114da6c1d0b34ee98107e7e005dc70b61fd5b995949"
+            },
+            {
+              "name": "rock_09_diff",
+              "source_filename": "textures/rock_09_diff_1k.jpg",
+              "media_type": "image/png",
+              "width": 1024,
+              "height": 1024,
+              "bytes": 1324334,
+              "sha256": "4ad07f05f3fa8b00bc4eb88f95c960331b63769f6ecfd3dbd00c5a75599f80eb"
+            },
+            {
+              "name": "rock_09_rough",
+              "source_filename": "textures/rock_09_arm_1k.jpg",
+              "media_type": "image/png",
+              "width": 1024,
+              "height": 1024,
+              "bytes": 757279,
+              "sha256": "e11bb51d04fc1c9d8457466476fc261e9afb1dea5ee93fa55781739162a8a346"
+            }
+          ],
+          "derivation": "Geometry unchanged from the official Poly Haven 1k glTF and rock_09.bin. External JPEG texture resources were decoded and embedded as PNG buffer views; no rescaling or color transformation."
         }
       ],
       "validation": {
-        "verified": ["source API file sizes and MD5 values", "local SHA-256 for every downloaded file", "glTF 2.0 JSON", "all relative buffer and texture references resolve", "indexed geometry and PBR material references"],
-        "deferred": ["polycount discrepancy resolution", "M2 storage registration", "renderer loading", "scene-level visual validation"]
+        "verified": [
+          "source API file sizes and MD5 values",
+          "local SHA-256 for every downloaded file",
+          "glTF 2.0 JSON",
+          "all relative buffer and texture references resolve",
+          "indexed geometry and PBR material references",
+          "M2 static glTF validator accepts the repacked GLB and returns 12,416 indexed triangles",
+          "all three embedded texture images are PNG at 1024x1024 and the full GLB is below the M2 8 MiB limit",
+          "GLB JSON and binary chunks are self-contained with no external URIs",
+          "Poly Haven API asset-level polycount and delivered GLB triangle count are recorded as separate measurements with evidence"
+        ],
+        "deferred": [
+          "runtime registration",
+          "renderer loading",
+          "scene-level visual validation"
+        ]
       }
     }
   ],
@@ -139,7 +192,7 @@
     }
   ],
   "limitations": [
-    "The manifest is source curation evidence, not proof of storage, registry, renderer, or production acceptance.",
-    "M6 multi-asset registration and renderer validation remain gated on M2."
+    "The manifest and GLB are M3 curation and M2 local-validation evidence, not proof of renderer or production acceptance.",
+    "Runtime registration, renderer loading, and scene-level visual validation remain pending; this asset-only change does not register or enable the model."
   ]
 }
