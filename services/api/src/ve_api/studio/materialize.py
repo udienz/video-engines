@@ -15,6 +15,8 @@ from uuid import UUID
 
 from sqlalchemy import Connection, text
 
+from ve_artifacts import object_key
+
 ORIGINAL_INPUT_PATH = "original-input.md"
 TASK_PATH = ".studio/task.json"
 
@@ -99,6 +101,41 @@ def build_manifest(conn: Connection, task_id: UUID) -> list[MaterialFile]:
             files.append(
                 MaterialFile(
                     asset.path, asset.sha256, asset.size_bytes, "asset", object_key=asset.object_key
+                )
+            )
+    if task.kind == "package":
+        selected = {}
+        models: set[str] = set()
+        for row in conn.execute(
+            text(
+                "SELECT scene_id, provenance->'visual' AS visual FROM studio_asset WHERE "
+                "scope_type='video' AND scope_id=:v "
+                "AND candidate_of IS NULL AND superseded_by IS NULL "
+                "AND scene_id IS NOT NULL AND provenance ? 'visual' ORDER BY path"
+            ),
+            {"v": task.video_id},
+        ):
+            visual = row.visual
+            selected[row.scene_id] = {**visual, "models": [r["sha256"] for r in visual["models"]]}
+            for ref in visual["models"]:
+                sha = ref["sha256"]
+                if sha not in models:
+                    files.append(
+                        MaterialFile(
+                            f".studio/models/{sha}.glb",
+                            sha,
+                            ref["bytes"],
+                            "asset",
+                            object_key=object_key(ref["id"]),
+                        )
+                    )
+                    models.add(sha)
+        if selected:
+            files.append(
+                _generated(
+                    ".studio/scene-visuals.json",
+                    "task",
+                    json.dumps(selected, sort_keys=True).encode(),
                 )
             )
     files += _topic_documents(conn, task.video_id)

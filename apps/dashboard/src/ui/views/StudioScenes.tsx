@@ -52,16 +52,92 @@ function Thumb({ picture, scene, what }: { picture: Picture; scene: Scene; what:
   );
 }
 
+type Parameter = { default: string | number; enum?: string[]; type: string; min?: number; max?: number };
+type Templates = Record<string, { title: string; params: Record<string, Parameter>; model_count: number }>;
+type Models = Record<string, { label: string; sha256: string }>;
+
+function SceneVisual({videoId, scene, current, templates, models, act}: {
+  videoId: string; scene: Scene; current: Picture; templates: Templates; models: Models;
+  act: ReturnType<typeof useAct>;
+}) {
+  const saved = scene.visual as {template: string; params: Record<string, string | number>; models: {sha256: string}[]} | undefined;
+  const [template, setTemplate] = useState(saved?.template ?? "");
+  const [params, setParams] = useState(saved?.params ?? {});
+  const [digests, setDigests] = useState<string[]>(saved?.models.map(m => m.sha256) ?? []);
+  const details = templates[template];
+  const count = details?.model_count ?? 0;
+  const path = {video_id: videoId, scene_id: scene.scene_id};
+  return (
+    <details>
+      <summary>Visual 3D konseptual</summary>
+      <fieldset disabled={act.busy || current.locked}>
+        <label>Template
+          <select value={template} onChange={event => {
+            setTemplate(event.target.value); setParams({}); setDigests([]);
+          }}>
+            <option value="">Pakai gambar adegan</option>
+            {Object.entries(templates).map(([id, entry]) => <option key={id} value={id}>{entry.title}</option>)}
+          </select>
+        </label>
+        {Object.entries(details?.params ?? {}).map(([name, rule]) => (
+          <label key={name}>{name.replaceAll("_", " ")}
+            {rule.enum ? (
+              <select value={params[name] ?? rule.default} onChange={event => setParams({...params, [name]: event.target.value})}>
+                {rule.enum.map(option => <option key={option}>{option}</option>)}
+              </select>
+            ) : (
+              <input type="number" min={rule.min} max={rule.max} step={rule.type === "integer" ? 1 : "any"}
+                value={params[name] ?? rule.default} onChange={event => {
+                  const value = event.target.valueAsNumber;
+                  if (Number.isFinite(value)) setParams({...params, [name]: value});
+                }} />
+            )}
+          </label>
+        ))}
+        {count > 0 && (
+          <label>Daftarkan model GLB atau glTF mandiri
+            <input type="file" accept=".glb,.gltf" onChange={event => {
+              const file = event.target.files?.[0];
+              event.target.value = "";
+              if (file) void act.run(() => sendImage(videoId, scene.scene_id,
+                new File([file], file.name, {type: "model/gltf-binary"}), current.id));
+            }} />
+          </label>
+        )}
+        {Array.from({length: count}, (_, index) => (
+          <label key={index}>Model {index + 1}
+            <select value={digests[index] ?? ""} onChange={event => {
+              const next = [...digests]; next[index] = event.target.value; setDigests(next);
+            }}>
+              <option value="">Pilih model</option>
+              {Object.entries(models).map(([sha, model]) => <option key={sha} value={sha}>{model.label}</option>)}
+            </select>
+          </label>
+        ))}
+        <Button type="button" variant="outline" disabled={Array.from({length: count}, (_, i) => digests[i]).some(sha => !sha || !(sha in models))}
+          onClick={() => void act.run(() => unwrap(api.POST("/v1/owner/studio/videos/{video_id}/scenes/{scene_id}/visual", {
+            params: {path}, body: {asset_id: current.id, template: template || null, params, models: digests.slice(0, count)},
+          })))}>
+          Simpan visual
+        </Button>
+      </fieldset>
+      {current.locked && <p>Buka kunci gambar adegan untuk mengubah visual.</p>}
+    </details>
+  );
+}
+
 function SceneCard({
   videoId,
   scene,
   editable,
   act,
   selected,
-  select,
+  select, templates, models,
 }: {
   videoId: string;
   scene: Scene;
+  templates: Templates;
+  models: Models;
   editable: boolean;
   act: ReturnType<typeof useAct>;
   selected: Picture | undefined;
@@ -193,6 +269,7 @@ function SceneCard({
               <p>Gambar saat ini tetap dipakai sampai Anda memilih penggantinya.</p>
             </details>
           )}
+          {single && Object.keys(templates).length > 0 && <SceneVisual videoId={videoId} scene={scene} current={single} templates={templates} models={models} act={act} />}
           {scene.current.length > 1 && <p>Scene ini punya beberapa gambar; pembuatan ulang dan unggahan perlu satu gambar saja.</p>}
         </div>
       )}
@@ -230,6 +307,8 @@ export function Scenes({ videoId, reloadVideo }: { videoId: string; reloadVideo:
                     key={scene.scene_id}
                     videoId={videoId}
                     scene={scene}
+                    templates={(list.templates ?? {}) as Templates}
+                    models={(list.models ?? {}) as Models}
                     editable={list.owner === "studio"}
                     act={act}
                     selected={chosen?.picture}

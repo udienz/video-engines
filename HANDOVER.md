@@ -2,6 +2,24 @@
 
 Update this file after every finished task. A new session should be able to continue from here alone.
 
+## Studio and Editorial integration, M7 (2026-12-15)
+
+[Engines #380](https://github.com/udienz/video-engines/pull/380) and
+[Editorial #200](https://github.com/udienz/video-editorial/pull/200) are reciprocal drafts.
+Merge order after review and green CI is Engines #375, #377, #380, then Editorial #200
+after confirming the templates on Engines main. Three checksum manifests matched
+byte for byte on the submitted branches. Verify all entries after merge and run
+the isolated packaging and render smoke in the [Sculta runbook](docs/decisions/sculta.md)
+before enabling Studio selection. Nine isolated Studio tests, 56 Editorial tests
+and 12 subtests passed. Engines lint, types, dashboard types and docs passed.
+The paired fixture package revealed a regression for unchanged scenes with multiple images.
+The companion fixes preserve those scenes and their timing. The corrected ZIP unpacked
+with its GLB digest and the original image lists. 108 bundle and 13 Editorial tests passed.
+Check refreshed CI and review. Browser model preview is absent.
+No merge, deploy or publication. M3 remains with pane 1:1. The five-hour
+allowance reached checkpoint mode. Start with CI results and reviewer feedback
+on both drafts, then run a packaging-to-render smoke in an isolated Studio.
+
 ## Domain templates, M4–M6 (2026-12-15)
 
 [#376](https://github.com/udienz/video-engines/issues/376), branch

@@ -354,7 +354,9 @@ def unpack(
             out = []
             seen_shots: set[str] = set()
             for index, scene in enumerate(scenes):
-                if version >= 2:
+                if version >= 2 and not (
+                    version == 6 and "images" in scene and "shots" not in scene
+                ):
                     out.append(
                         _scene_v2(
                             index,
@@ -408,7 +410,7 @@ def unpack(
         raise BundleError(f"not a render bundle: {exc}") from None
     except music.MusicError as exc:
         raise BundleError(str(exc)) from None
-    if version >= 2 and out[0]["shots"][0]["transition"] != "cut":
+    if version >= 2 and out[0].get("shots") and out[0]["shots"][0]["transition"] != "cut":
         raise BundleError("the first shot of a bundle must start with a cut")
     reason = document.get(
         "renderer_reason"

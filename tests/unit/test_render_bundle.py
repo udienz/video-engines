@@ -115,6 +115,18 @@ def test_version_6_validates_and_places_a_production_3d_shot(tmp_path: Path) -> 
     public.mkdir()
     props = render.unpack(source, public)
     assert props["scenes"][0]["shots"][0]["template"] == "phyllotaxis@1"
+    source2 = bundle(
+        tmp_path,
+        schema_version=6,
+        scenes=[
+            {
+                "narration": "Original narration",
+                "screen_text": "Follow the pictures",
+                "images": ["assets/../a.svg", "assets/../a.svg"],
+            },
+        ],
+    )
+    assert render.unpack(source2, public)["scenes"][0]["images"] == ["image0.svg", "image0.svg"]
     assert props["scenes"][0]["shots"][0]["params"] == {
         "count": 80,
         "angle_deg": 137.5,

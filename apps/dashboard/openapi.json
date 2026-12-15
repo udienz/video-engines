@@ -4400,6 +4400,11 @@
       },
       "SceneList": {
         "properties": {
+          "models": {
+            "additionalProperties": true,
+            "title": "Models",
+            "type": "object"
+          },
           "owner": {
             "title": "Owner",
             "type": "string"
@@ -4410,6 +4415,11 @@
             },
             "title": "Scenes",
             "type": "array"
+          },
+          "templates": {
+            "additionalProperties": true,
+            "title": "Templates",
+            "type": "object"
           },
           "video_id": {
             "title": "Video Id",
@@ -4526,6 +4536,18 @@
           "task_open": {
             "title": "Task Open",
             "type": "boolean"
+          },
+          "visual": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Visual"
           },
           "visual_brief": {
             "anyOf": [
@@ -6339,6 +6361,44 @@
           "package_revision"
         ],
         "title": "VideoTimelineEvent",
+        "type": "object"
+      },
+      "VisualBody": {
+        "properties": {
+          "asset_id": {
+            "format": "uuid",
+            "title": "Asset Id",
+            "type": "string"
+          },
+          "models": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 2,
+            "title": "Models",
+            "type": "array"
+          },
+          "params": {
+            "additionalProperties": true,
+            "title": "Params",
+            "type": "object"
+          },
+          "template": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Template"
+          }
+        },
+        "required": [
+          "asset_id"
+        ],
+        "title": "VisualBody",
         "type": "object"
       },
       "VisualPlan": {
@@ -14092,6 +14152,115 @@
           }
         },
         "summary": "Upload",
+        "tags": [
+          "owner-studio-scenes"
+        ]
+      }
+    },
+    "/v1/owner/studio/videos/{video_id}/scenes/{scene_id}/visual": {
+      "post": {
+        "operationId": "visual_v1_owner_studio_videos__video_id__scenes__scene_id__visual_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "video_id",
+            "required": true,
+            "schema": {
+              "title": "Video Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "scene_id",
+            "required": true,
+            "schema": {
+              "title": "Scene Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Origin"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Csrf-Token"
+            }
+          },
+          {
+            "in": "header",
+            "name": "cf-access-jwt-assertion",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cf-Access-Jwt-Assertion"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VisualBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SceneResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Visual",
         "tags": [
           "owner-studio-scenes"
         ]
