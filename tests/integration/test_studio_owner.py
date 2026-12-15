@@ -149,13 +149,13 @@ def send_package(
     brand: str | None = None,
     platforms: list[str] | None = None,
     bundle: bytes = b"zip-bytes",
-    animation_profile: bool = False,
+    animation_profile: str | None = None,
 ) -> Any:
     claim = flow.claim("package")
     if animation_profile:
         from ve_api.studio.animation import PROFILE
 
-        assert claim["input"]["visual_style"] == "cartoon-2d"
+        assert claim["input"]["visual_style"] == animation_profile
         assert claim["input"]["render_bundle"] == PROFILE
         assert claim["production"]["renderer"] == "remotion"
     script = json.dumps({"scenes": [{"id": "S1", "narration": narration}]}).encode()
@@ -753,7 +753,7 @@ def test_studio_handoff_uses_the_requested_isolated_render_workflow(
         else b"legacy Full 3D fixture"
     )
     sent = send_package(
-        flow, bundle=draft_bundle, animation_profile=style in ("cartoon-2d", "cartoon-2.5d")
+        flow, bundle=draft_bundle, animation_profile=style if style != "full-3d" else None
     )
     if failure:
         assert sent.json()["video_status"] == "on_hold", sent.text
@@ -804,7 +804,7 @@ def test_nondefault_animation_template_requires_live_worker_capability(
     sent = send_package(
         flow,
         bundle=_story_bundle(template),
-        animation_profile=True,
+        animation_profile="cartoon-2d",
     )
     assert sent.json()["video_status"] == expected_status, sent.text
     if template_available:
@@ -821,7 +821,7 @@ def test_nondefault_animation_template_requires_live_worker_capability(
         resent = send_package(
             flow,
             bundle=_story_bundle(template),
-            animation_profile=True,
+            animation_profile="cartoon-2d",
         )
         assert resent.json()["video_status"] == "approved_for_handoff", resent.text
         assert flow.one("SELECT count(*) FROM intake_record") == 1
@@ -892,7 +892,7 @@ def test_only_animation_worker_can_claim_studio_cartoon_render(
     assert flow.complete(flow.claim("develop"), develop_files()).status_code == 200
     _publish_render_workflow(flow, "production-render-animation")
     owner_post(flow, f"/videos/{VIDEO}/gates/script_review", {"decision": "approve"})
-    sent = send_package(flow, bundle=_story_bundle(), animation_profile=True)
+    sent = send_package(flow, bundle=_story_bundle(), animation_profile="cartoon-2d")
     assert sent.json()["video_status"] == "approved_for_handoff", sent.text
 
     narration = flow.one("SELECT id FROM task_instance WHERE node_id='narrate'")
