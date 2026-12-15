@@ -169,8 +169,6 @@ def test_without_the_tools_the_capability_fails(tmp_path: Path) -> None:
     assert report["capability"] == "media.render.3d"
     assert report["details"]["templates"] == [
         "biological_cell@1",
-        "biological_cell@1",
-        "biological_cell@1",
         "city_blocks@1",
         "dna_helix@1",
         "earth_globe@1",

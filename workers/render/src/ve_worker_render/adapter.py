@@ -43,8 +43,6 @@ CAPABILITY = "media.render"
 ADAPTER = "remotion-bundle"
 THREE_TEMPLATES = (
     "biological_cell",
-    "biological_cell",
-    "biological_cell",
     "city_blocks",
     "dna_helix",
     "earth_globe",
