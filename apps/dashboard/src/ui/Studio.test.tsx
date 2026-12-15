@@ -11,7 +11,11 @@ const PRESET = {
   brand_id: "sains",
   format: "short",
   defaults: { gate_policy: "assisted" },
-  visual_styles: {auto: "Otomatis", "cartoon-2.5d": "Kartun 2.5D (belum tersedia)"},
+  visual_styles: {
+    auto: "Otomatis",
+    "cartoon-2d": "Kartun 2D (tersedia)",
+    "cartoon-2.5d": "Kartun 2.5D (belum tersedia)",
+  },
 };
 
 const detail = (over: Record<string, unknown> = {}) => ({
@@ -131,7 +135,17 @@ describe("Buat Video", () => {
     const form = box.closest("form") as HTMLFormElement;
     const path = "POST /api/v1/owner/studio/preflight";
     const ok = replies[path];
-    replies[path] = { style: "cartoon-2.5d", blockers: ["Worker belum tersedia"] };
+    replies[path] = {
+      style: "cartoon-2.5d",
+      blockers: ["Worker animasi 2.5D belum online. Coba lagi setelah worker 2.5D tersedia, atau ubah gaya dan brief jika animasi tidak wajib."],
+    };
+    expect(screen.getByLabelText("Kartun 2D (tersedia)")).toBeTruthy();
+    expect(screen.getByLabelText("Kartun 2.5D (belum tersedia)")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Putar cuplikan Legenda Danau Toba" }));
+    expect(await screen.findByRole("dialog")).toBeTruthy();
+    expect(document.querySelector(".style-sample")?.getAttribute("src")).toBe("/styles/toba.mp4");
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     const preview = screen.getByRole("button", { name: "Putar cuplikan Timun Mas" });
     expect(document.querySelector(".style-sample")).toBeNull();
     fireEvent.click(preview);
@@ -142,10 +156,11 @@ describe("Buat Video", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     fireEvent.click(screen.getByLabelText(/Kartun 2.5D/));
     fireEvent.submit(form);
-    expect(await screen.findByText("Worker belum tersedia")).toBeTruthy();
+    const blocker = await screen.findByRole("alert");
+    expect(blocker.textContent).toContain("Worker animasi 2.5D belum online");
     expect(posts[0].body).toMatchObject({ overrides: {visual_style: "cartoon-2.5d"} });
     fireEvent.click(screen.getByLabelText("Otomatis", {selector:"input"}));
-    expect(screen.queryByText("Worker belum tersedia")).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
     replies[path] = ok;
     fireEvent.submit(form);
     expect(await screen.findByText("Rencana produksi")).toBeTruthy();
