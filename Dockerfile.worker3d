@@ -1,0 +1,7 @@
+FROM video-engines/worker-render:production-3d-d8a62fa
+LABEL org.opencontainers.image.revision="452f8e8"
+COPY workers/render/remotion/src/three/ /opt/remotion/src/three/
+COPY workers/render/remotion/src/index.tsx /opt/remotion/src/index.tsx
+COPY workers/render/src/ve_worker_render/ /opt/venv/lib/python3.13/site-packages/ve_worker_render/
+COPY packages/contracts/src/ve_contracts/ /opt/venv/lib/python3.13/site-packages/ve_contracts/
+COPY assets/3d-library/asset-manifest.json /opt/video-engines/assets/3d-library/asset-manifest.json
