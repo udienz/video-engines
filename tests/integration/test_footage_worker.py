@@ -4,7 +4,7 @@ The control plane searches (providers replaced by a fake transport); the worker 
 and sends files. These tests prove the flow, the fencing of a worker that lost its claim, that the
 Gateway checks the bytes itself and takes provenance from the saved hit, and that no provider key
 reaches the worker. They do not prove a Dell worker or a real provider: the worker code and the
-live calls are separate steps (docs/decisions/mvp-footage-worker-on-dell.md).
+live calls are separate steps (docs/architecture/worker-gateway.md).
 """
 
 from __future__ import annotations

@@ -10,14 +10,14 @@ Everything that only the owner can provide, in one list. Other work does not wai
 | A2 | A Google Cloud project with an OAuth client, the redirect `<public origin>/api/v1/owner/oauth/callback` registered, and a test channel; then press **Sambungkan** once | The first YouTube upload, private ([#133](https://github.com/udienz/video-engines/issues/133), [#169](https://github.com/udienz/video-engines/issues/169)) | Dashboard, Pengaturan, tab Publikasi |
 | A3 | A Telegram bot token and the chat ID | The first HOLD notification ([#83](https://github.com/udienz/video-engines/issues/83)) | Secret file `ve_notify_telegram_bot_token` and `VE_NOTIFY_TELEGRAM_CHAT_ID`, or the dashboard |
 | A4 | The engine host reachable from the editorial scheduler, and the submitter token from `make submitter` put in the scheduler's secret store | A package reaching the engine with no manual step ([#161](https://github.com/udienz/video-engines/issues/161), [#163](https://github.com/udienz/video-engines/issues/163)) | [Production Workflow and Intake](production-intake.md) |
-| A5 | The authentik OIDC client, the owner's `sub`, and the second redirect for the LAN | Owner sign-in on the LAN and remote paths ([#44](https://github.com/udienz/video-engines/issues/44)) | [Owner Access](owner-access.md) |
+| A5 | The authentik OIDC client, the owner's `sub`, and the second redirect for the LAN | Owner sign-in on the LAN and remote paths ([#44](https://github.com/udienz/video-engines/issues/44)) | [Owner Access](https://github.com/udienz/claude-project/blob/main/project/video-engines/docs-dell/owner-access.md) |
 | A6 | A GitHub token with the `workflow` scope, or the owner applies the patch from [#202](https://github.com/udienz/video-engines/issues/202) | Workflow hardening for the engine (SHA pins, permissions, timeouts) | The patch is complete; nothing else is needed |
 
 ## B. Infrastructure
 
 | # | Action | Unblocks |
 |---|---|---|
-| B1 | The target server (Dell 5070) with Linux, Docker, and a user that may run Compose | Every host-bound item in the [acceptance checklist](mvp-host-bringup.md#mvp-acceptance-checklist) |
+| B1 | The target server (Dell 5070) with Linux, Docker, and a user that may run Compose | Every host-bound item in the [acceptance checklist](https://github.com/udienz/claude-project/blob/main/project/video-engines/docs-dell/mvp-host-bringup.md#mvp-acceptance-checklist) |
 | B2 | The storage mount: a dedicated durable disk at a stable path for the MVP (a NAS only if you want one) | [#89](https://github.com/udienz/video-engines/issues/89), [Storage decision](../decisions/mvp-storage-evolution-and-retention.md) |
 | B3 | Deployment access for the validation run (SSH or a session on the host) and permission to start the stack there | The first real run: [#47](https://github.com/udienz/video-engines/issues/47), [#163](https://github.com/udienz/video-engines/issues/163) |
 | B4 | A window on the host for measurements: a render of at least five minutes with Piper timed apart, and the iGPU probe if wanted | [#49](https://github.com/udienz/video-engines/issues/49), [#36](https://github.com/udienz/video-engines/issues/36), [#175](https://github.com/udienz/video-engines/issues/175) |

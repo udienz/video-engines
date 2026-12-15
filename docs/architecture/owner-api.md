@@ -2,7 +2,7 @@
 
 - Status: Implemented for issues [#62](https://github.com/udienz/video-engines/issues/62) and [#45](https://github.com/udienz/video-engines/issues/45)
 - Code: [`ve_api.routes`](../../services/api/src/ve_api/routes.py) (authoring), [`ve_api.operations`](../../services/api/src/ve_api/operations.py) (operations and the approval gate)
-- Authentication: [Owner Access](../runbooks/owner-access.md)
+- Authentication: [Owner Access](https://github.com/udienz/claude-project/blob/main/project/video-engines/docs-dell/owner-access.md)
 
 Paths are as the API serves them; the ingress adds the `/api` prefix. Every route except login and callback needs the owner session. Writes also need `Origin` and `X-CSRF-Token`. The full schema is at `/openapi.json`.
 
@@ -44,3 +44,10 @@ Errors use the shared shape with a stable `code`. Lists are pages of at most 100
 Task responses list the `actions` the engine allows, so clients do not copy the state rules. `server_time` lets a client compute heartbeat age without trusting its own clock.
 
 Artifact content is shown inline only for a fixed list of video, audio, and image types. Everything else downloads as `application/octet-stream`, because the stored media type comes from a worker or a submitter. Responses carry `nosniff` and a sandbox content security policy.
+
+## Owner authentication smoke checks
+
+Use the ingress origin for `/api/v1/owner/login` and confirm
+`/api/v1/owner/session` returns 200 after signing in. An unauthenticated
+`POST /api/v1/owner/workflows` with a valid JSON body must return 401.
+Use the protected POST as the authentication probe.

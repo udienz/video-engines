@@ -1,6 +1,6 @@
 """The footage worker: claim a searched request, download its files, send them, close it.
 
-Design: docs/decisions/mvp-footage-worker-on-dell.md. The worker talks only to the Worker Gateway
+Design: docs/architecture/worker-gateway.md. The worker talks only to the Worker Gateway
 with its bearer token. It reads no database, holds no provider key, and writes no store.
 """
 

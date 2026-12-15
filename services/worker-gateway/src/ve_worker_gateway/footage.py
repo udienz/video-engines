@@ -1,6 +1,6 @@
 """Footage calls of the Worker Gateway: a worker downloads what the control plane searched for.
 
-Design: docs/decisions/mvp-footage-worker-on-dell.md. The worker holds only its bearer token. It
+Design: docs/architecture/worker-gateway.md. The worker holds only its bearer token. It
 claims a searched request, downloads each hit's file itself, and sends the bytes here; the
 control plane checks them (``ve_orchestrator.footage_remote``). Every call after the claim
 carries the claim's generation.

@@ -5,7 +5,7 @@ The repository now has two Compose modes:
 - **Development:** `infrastructure/compose/compose.dev.yaml`. CI and the temporary VPS use this topology; `make up` starts the development echo worker.
 - **Production:** `infrastructure/compose/compose.dev.yaml` plus `infrastructure/compose/compose.production.yaml`. The overlay reuses the service definitions, switches the application environment and node identity, disables the echo worker by default, and binds artifact staging/objects to `VE_HOST_ARTIFACTS_DIR` on a dedicated host disk. PostgreSQL and Caddy retain separate named Docker volumes.
 
-The production overlay is configuration-validated by `make compose-config`, but it has **not** been booted or acceptance-tested on the target host. Do not call the system production-ready until the [MVP Host Bring-up](mvp-host-bringup.md) checklist passes on that host. RustFS is not required for this first filesystem-backed deployment; its S3 adapter is a later migration.
+The production overlay is configuration-validated by `make compose-config`, but it has **not** been booted or acceptance-tested on the target host. Do not call the system production-ready until the [MVP Host Bring-up](https://github.com/udienz/claude-project/blob/main/project/video-engines/docs-dell/mvp-host-bringup.md) checklist passes on that host. RustFS is not required for this first filesystem-backed deployment; its S3 adapter is a later migration.
 
 ## Before you start
 

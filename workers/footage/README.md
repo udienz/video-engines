@@ -1,6 +1,6 @@
 # footage
 
-Downloads the stock photos and clips that the control plane searched for. The package (`ve_worker_footage`) is a pull worker on the [Worker Gateway](../../docs/architecture/worker-gateway.md#footage-calls) with the capability `media.footage`. Decided in [MVP Footage Worker on the Dell Node](../../docs/decisions/mvp-footage-worker-on-dell.md).
+Downloads the stock photos and clips that the control plane searched for. The package (`ve_worker_footage`) is a pull worker on the [Worker Gateway](../../docs/architecture/worker-gateway.md#footage-calls) with the capability `media.footage`. Decided in [MVP Footage Worker on the Dell Node](https://github.com/udienz/claude-project/blob/main/project/video-engines/docs-dell/mvp-footage-worker-on-dell.md).
 
 It holds one bearer token and nothing else: no database, Redis, store, vault, or provider key. Search, the 24-hour cache, rate limits, and license filtering stay in the control plane (`VE_FOOTAGE_MODE=remote`). Start it with `python -m ve_worker_footage` and the [worker settings](../../packages/worker-sdk/README.md) (`VE_TRANSPORT=gateway`).
 
