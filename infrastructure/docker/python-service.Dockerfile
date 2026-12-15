@@ -38,5 +38,7 @@ ENV PATH=/opt/venv/bin:${PATH} \
     PYTHONUNBUFFERED=1 \
     VE_SERVICE_MODULE=${SERVICE_MODULE} \
     VE_HTTP_HOST=0.0.0.0
+COPY assets/3d-library/asset-manifest.json /opt/video-engines/assets/3d-library/asset-manifest.json
+
 USER ve
 CMD ["sh", "-c", "exec python -m \"$VE_SERVICE_MODULE\""]

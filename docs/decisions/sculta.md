@@ -158,3 +158,37 @@ bundle schema 6 and the model digest, then render and inspect a frame. Verify a
 missing digest is refused, reselect the stored model, and repeat the package.
 Disable authoring with the feature flag if recovery is needed. Existing selections
 still materialize so queued packages can finish with the compatible runner.
+
+## Register curated assets
+
+The [M3 manifest](../../assets/3d-library/asset-manifest.json) pins the Rock 09 GLB
+and the restricted Blue Marble derivative. Use an isolated database and artifact
+store for validation. For a rollout, run the operator commands from a checkout
+with the exact reviewed manifest, using the intended API database and storage
+configuration. The API image and render-worker image both need that manifest.
+
+```bash
+uv run --locked python -m ve_api.studio.register_curated_model \
+  polyhaven-rock-09-1k assets/3d-library/rock_09_1k.glb
+uv run --locked python scripts/build_blue_marble_glb.py \
+  /path/to/pinned-nasa-january-source.jpg /path/to/private/blue-marble-1k.glb
+uv run --locked python -m ve_api.studio.register_curated_model \
+  earth-blue-marble-2004-01-4k /path/to/private/blue-marble-1k.glb
+```
+
+Fetch the exact JPEG from the manifest. Keep the NASA JPEG and derivative in
+approved storage. Do not distribute either as a standalone asset. The operator
+command validates the size, digest and M2 geometry and safely reuses a prior
+registration. The Studio scene selector lists promoted entries from the configured
+provider and lets videos share them. Select Blue Marble only for factual,
+non-promotional scenes. Confirm that use in Studio and keep the renderer's
+visible Blue Marble credit. Consider separate rights review for any expanded use.
+If the local derivation yields different bytes, stop and check the locked Pillow
+version and source digest before refreshing the manifest through review.
+
+After the compatible worker and API are available, register on the intended
+provider. In a draft Studio scene, select a registered model and package it
+through the compatible Editorial runner. Verify schema 6, model digest, rendered
+texture and the NASA credit. For rollback, disable Studio model selection and
+retain the registered artifacts so existing packs can still render. Neither
+installation nor registration on production was performed by this task.

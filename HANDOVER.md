@@ -11,6 +11,19 @@ image builds, the acceptance run and rollout. Track ownership in
 [claude-project](https://github.com/udienz/claude-project/blob/main/project/COORDINATION.md).
 Use [the Studio runbook](docs/runbooks/studio-production.md) for existing recovery.
 
+## Curated model registration, M3 runtime (2026-12-15)
+
+[#385](https://github.com/udienz/video-engines/issues/385). Rock 09 came from merged #382.
+The operator import verifies the manifest and registers both models in the existing
+artifact provider. The restricted NASA prototype is generated locally and stays out of
+Git. Studio requires explicit factual, non-promotional use and Remotion displays the
+NASA credit. The Dell validation used disposable PostgreSQL, Redis and filesystem
+storage. Nine Studio integration tests and 110 targeted unit tests passed.
+Isolated Remotion rendered both models in one 4 s, 100-frame 1080×1920 output.
+Frame inspection confirmed both textures and the NASA credit. Production observations
+were read-only. Production imports, image builds and rollout are outside this run.
+Next validate the real Studio packaging path on the host and browser model preview.
+
 ## Studio cartoon 2D routing, W2b (2026-12-15)
 
 [#389](https://github.com/udienz/video-engines/issues/389) follows merged worker #384.

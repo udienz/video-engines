@@ -54,7 +54,7 @@ function Thumb({ picture, scene, what }: { picture: Picture; scene: Scene; what:
 
 type Parameter = { default: string | number; enum?: string[]; type: string; min?: number; max?: number };
 type Templates = Record<string, { title: string; params: Record<string, Parameter>; model_count: number }>;
-type Models = Record<string, { label: string; sha256: string }>;
+type Models = Record<string, { label: string; sha256: string; screen_credit?: string }>;
 
 function SceneVisual({videoId, scene, current, templates, models, act}: {
   videoId: string; scene: Scene; current: Picture; templates: Templates; models: Models;
@@ -66,6 +66,8 @@ function SceneVisual({videoId, scene, current, templates, models, act}: {
   const [digests, setDigests] = useState<string[]>(saved?.models.map(m => m.sha256) ?? []);
   const details = templates[template];
   const count = details?.model_count ?? 0;
+  const [factual, setFactual] = useState(false);
+  const needsCredit = digests.slice(0, count).some(sha => Boolean(models[sha]?.screen_credit));
   const path = {video_id: videoId, scene_id: scene.scene_id};
   return (
     <details>
@@ -114,9 +116,15 @@ function SceneVisual({videoId, scene, current, templates, models, act}: {
             </select>
           </label>
         ))}
-        <Button type="button" variant="outline" disabled={Array.from({length: count}, (_, i) => digests[i]).some(sha => !sha || !(sha in models))}
+        {needsCredit && (
+          <label>
+            <input type="checkbox" checked={factual} onChange={event => setFactual(event.target.checked)} />
+            Saya memakai Blue Marble untuk informasi faktual tanpa promosi. Kredit NASA tampil pada adegan.
+          </label>
+        )}
+        <Button type="button" variant="outline" disabled={(needsCredit && !factual) || Array.from({length: count}, (_, i) => digests[i]).some(sha => !sha || !(sha in models))}
           onClick={() => void act.run(() => unwrap(api.POST("/v1/owner/studio/videos/{video_id}/scenes/{scene_id}/visual", {
-            params: {path}, body: {asset_id: current.id, template: template || null, params, models: digests.slice(0, count)},
+            params: {path}, body: {asset_id: current.id, template: template || null, params, models: digests.slice(0, count), factual_use_confirmed: factual},
           })))}>
           Simpan visual
         </Button>

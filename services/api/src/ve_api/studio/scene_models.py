@@ -10,6 +10,7 @@ from typing import Any
 
 from sqlalchemy import Connection, text
 
+from ve_contracts.curated_models import ARTIFACT_TYPE, catalog
 from ve_orchestrator.errors import UnprocessableError
 
 _LOCAL = Path(__file__).resolve().parents[5] / "workers/render/remotion/src/three/templates"
@@ -28,7 +29,7 @@ def templates() -> dict[str, Any]:
     return {f"{m['id']}@{m['version']}": m for m in entries}
 
 
-def available(conn: Connection, video_id: str) -> dict[str, Any]:
+def available(conn: Connection, video_id: str, provider: str) -> dict[str, Any]:
     rows = conn.execute(
         text(
             "SELECT path, provenance FROM studio_asset WHERE scope_type='video' "
@@ -43,11 +44,36 @@ def available(conn: Connection, video_id: str) -> dict[str, Any]:
             refs[mesh["sha256"]] = {**mesh, "label": Path(row.path).stem}
         for ref in row.provenance.get("registered_models", []):
             refs[ref["sha256"]] = ref
+    curated = {r["sha256"]: r for r in catalog().values()}
+    for digest, record in curated.items():
+        if record.get("screen_credit") and digest in refs:
+            refs[digest]["screen_credit"] = record["screen_credit"]
+        imported = conn.execute(
+            text(
+                "SELECT id, size_bytes FROM artifact WHERE state='PROMOTED' AND "
+                "storage_provider=:provider AND artifact_type=:kind AND sha256=:sha "
+                "ORDER BY id LIMIT 1"
+            ),
+            {"provider": provider, "kind": ARTIFACT_TYPE, "sha": digest},
+        ).one_or_none()
+        if imported and imported.size_bytes == record["bytes"]:
+            refs[digest] = {
+                "id": str(imported.id),
+                "bytes": imported.size_bytes,
+                "sha256": digest,
+                "label": record["label"],
+                "screen_credit": record.get("screen_credit"),
+            }
     return refs
 
 
 def selection(
-    template: str, params: dict[str, Any], digests: list[str], refs: dict[str, Any]
+    template: str,
+    params: dict[str, Any],
+    digests: list[str],
+    refs: dict[str, Any],
+    *,
+    factual_use_confirmed: bool = False,
 ) -> dict[str, Any]:
     spec = templates().get(template)
     if spec is None or params.keys() - spec["params"].keys():
@@ -70,4 +96,9 @@ def selection(
             )
     if len(digests) != MODEL_COUNTS.get(template, 0) or any(d not in refs for d in digests):
         raise UnprocessableError(FALLBACK, code="model.missing")
+    if any(refs[d].get("screen_credit") for d in digests) and not factual_use_confirmed:
+        raise UnprocessableError(
+            "Confirm factual, non-promotional use and keep the NASA credit.",
+            code="model.rights_confirmation_required",
+        )
     return {"template": template, "params": params, "models": [refs[d] for d in digests]}

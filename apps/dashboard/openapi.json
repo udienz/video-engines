@@ -6366,6 +6366,11 @@
             "title": "Asset Id",
             "type": "string"
           },
+          "factual_use_confirmed": {
+            "default": false,
+            "title": "Factual Use Confirmed",
+            "type": "boolean"
+          },
           "models": {
             "items": {
               "type": "string"

@@ -27,6 +27,7 @@ from itertools import pairwise
 from pathlib import Path
 from typing import Any
 
+from ve_contracts.curated_models import credit_for
 from ve_contracts.model import validate as validate_model
 from ve_contracts.narration import text_sha256
 from ve_contracts.video_size import landscape
@@ -683,6 +684,8 @@ def _three_shot(shot: dict[str, Any], item: dict[str, Any], transition: Any) -> 
         ):
             raise BundleError("model.missing: select a registered SHA-256 asset")
         item["models"] = models
+        if credit := credit_for(models):
+            item["modelCredit"] = credit
     elif "models" in shot:
         raise BundleError("model.unsupported: this template does not accept models")
     item.update({"template": template, "params": params, "area": area, "seed": seed})

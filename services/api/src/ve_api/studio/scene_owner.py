@@ -159,7 +159,11 @@ def list_scenes(request: Request, video_id: str, _: CurrentOwner) -> SceneList:
             )
         }
         out: list[SceneView] = []
-        models = scene_models.available(conn, video_id) if scene_models.enabled() else {}
+        models = (
+            scene_models.available(conn, video_id, request.app.state.storage.provider)
+            if scene_models.enabled()
+            else {}
+        )
         for scene_id in narration:
             row = stored.get(scene_id)
             assets = _assets(conn, video_id, scene_id)
@@ -369,7 +373,9 @@ def _register_model(
     with state.engine.begin() as conn:
         _studio_owned(conn, video_id)
         _current_for(conn, video_id, scene_id, current.id)
-        if ref["sha256"] not in scene_models.available(conn, video_id):
+        if ref["sha256"] not in scene_models.available(
+            conn, video_id, request.app.state.storage.provider
+        ):
             conn.execute(
                 text(
                     "UPDATE studio_asset SET provenance = jsonb_set("
@@ -387,6 +393,7 @@ class VisualBody(BaseModel):
     template: str | None = None
     params: dict[str, Any] = Field(default_factory=dict)
     models: list[str] = Field(default_factory=list, max_length=2)
+    factual_use_confirmed: bool = False
 
 
 @router.post("/videos/{video_id}/scenes/{scene_id}/visual")
@@ -432,7 +439,11 @@ def visual(
             )
         selected = (
             scene_models.selection(
-                body.template, body.params, body.models, scene_models.available(conn, video_id)
+                body.template,
+                body.params,
+                body.models,
+                scene_models.available(conn, video_id, request.app.state.storage.provider),
+                factual_use_confirmed=body.factual_use_confirmed,
             )
             if body.template
             else None
