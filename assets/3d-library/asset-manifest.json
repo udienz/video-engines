@@ -1,0 +1,145 @@
+{
+  "schema_version": 1,
+  "purpose": "M3 curated asset source and integrity manifest; this is not a runtime registry.",
+  "usage": "Source payloads are referenced, not committed. Re-fetch each source and verify SHA-256 before registration or use.",
+  "assets": [
+    {
+      "id": "earth-blue-marble-2004-01-4k",
+      "name": "Blue Marble: Next Generation, January 2004 (4K derivative)",
+      "intended_milestones": ["M4", "M6"],
+      "status": "curated_pending_m2_registration_storage_and_renderer_validation",
+      "source": {
+        "publisher": "NASA Earth Observatory",
+        "page": "https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/base-map/",
+        "original_url": "https://assets.science.nasa.gov/content/dam/science/esd/eo/images/bmng/bmng-base/january/world.200401.3x5400x2700.jpg",
+        "credit": "Blue Marble: Next Generation (January 2004), NASA Earth Observatory; Stöckli et al. (2006)."
+      },
+      "rights": {
+        "policy": "NASA media usage guidelines",
+        "policy_url": "https://www.nasa.gov/nasa-brand-center/images-and-media/",
+        "permission": "Use only in factual editorial, non-promotional video output. Credit NASA source; do not imply NASA endorsement. Check third-party rights before any changed or expanded use.",
+        "redistribution": "Do not redistribute the source as a standalone asset. Promotional use requires separate rights review."
+      },
+      "files": [
+        {
+          "role": "source",
+          "filename": "world.200401.3x5400x2700.jpg",
+          "media_type": "image/jpeg",
+          "width": 5400,
+          "height": 2700,
+          "bytes": 1884678,
+          "sha256": "99f5faad74efe985fbf1714c8be7296ca9999759a1215b65f99b7f1df278dde5",
+          "url": "https://assets.science.nasa.gov/content/dam/science/esd/eo/images/bmng/bmng-base/january/world.200401.3x5400x2700.jpg"
+        },
+        {
+          "role": "derived_texture",
+          "filename": "earth-blue-marble-2004-01-4k.jpg",
+          "media_type": "image/jpeg",
+          "width": 4096,
+          "height": 2048,
+          "bytes": 812365,
+          "sha256": "03921f2ea8f7bd9be837460c899a6e79f0eff795df1c83f914fd888a5fa40fc0",
+          "derivation": "FFmpeg Lanczos resize to 4096x2048, JPEG quality 3; single-threaded conversion."
+        }
+      ],
+      "validation": {
+        "verified": ["JPEG signature and dimensions", "4K derivative decodes as JPEG", "visual suitability for a globe texture"],
+        "deferred": ["M2 storage registration", "renderer loading", "scene-level visual validation"]
+      }
+    },
+    {
+      "id": "polyhaven-rock-09-1k",
+      "name": "Rock 09, glTF 2.0, 1K textures",
+      "intended_milestones": ["M5", "M6"],
+      "status": "curated_pending_m2_registration_storage_and_renderer_validation",
+      "source": {
+        "publisher": "Poly Haven",
+        "asset_page": "https://polyhaven.com/a/rock_09",
+        "license_page": "https://polyhaven.com/en/license",
+        "author": "Jenelle van Heerden",
+        "revision": "1560e10c5800cc570d6e0a692fb5300443f72156",
+        "files_api": "https://api.polyhaven.com/files/rock_09"
+      },
+      "rights": {
+        "license": "CC0 1.0 Universal",
+        "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "permission": "Commercial use, modification, and redistribution permitted; attribution optional."
+      },
+      "format": "glTF 2.0",
+      "geometry": {
+        "meshes": 1,
+        "nodes": 1,
+        "materials": 1,
+        "indexed_triangles": 12416,
+        "source_listing_polycount": 23280,
+        "discrepancy": "The source listing/API polycount (23,280) differs from the downloaded glTF indexed triangle count (12,416); reconcile before registration."
+      },
+      "files": [
+        {
+          "filename": "rock_09_1k.gltf",
+          "bytes": 2745,
+          "sha256": "636e57eb0090889627da18edaec202ff9f65f83101b94f91b7da4d21dc080ab9",
+          "remote_path": "rock_09_1k.gltf"
+        },
+        {
+          "filename": "rock_09.bin",
+          "bytes": 286592,
+          "sha256": "780c37d6fc11ca3a01c3763535ef883908b6007271a46bd446d2289ded820751",
+          "remote_path": "rock_09.bin"
+        },
+        {
+          "filename": "textures/rock_09_arm_1k.jpg",
+          "media_type": "image/jpeg",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 322950,
+          "sha256": "594e2cec49e6bb40bd9bab2649e37dcc261079456cf4d6f680f56770c19db5ea",
+          "remote_path": "textures/rock_09_arm_1k.jpg"
+        },
+        {
+          "filename": "textures/rock_09_diff_1k.jpg",
+          "media_type": "image/jpeg",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 595103,
+          "sha256": "afb7ae5ae82238d304aba589391ac6bc87f7cf1dbfe50980c21f762cfdd87efd",
+          "remote_path": "textures/rock_09_diff_1k.jpg"
+        },
+        {
+          "filename": "textures/rock_09_nor_gl_1k.jpg",
+          "media_type": "image/jpeg",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 757031,
+          "sha256": "2195b5c7da3a23af2a5f93dbb20f38bc069028509b106397bc8d2aee0bc55729",
+          "remote_path": "textures/rock_09_nor_gl_1k.jpg"
+        }
+      ],
+      "validation": {
+        "verified": ["source API file sizes and MD5 values", "local SHA-256 for every downloaded file", "glTF 2.0 JSON", "all relative buffer and texture references resolve", "indexed geometry and PBR material references"],
+        "deferred": ["polycount discrepancy resolution", "M2 storage registration", "renderer loading", "scene-level visual validation"]
+      }
+    }
+  ],
+  "rejected_candidates": [
+    {
+      "id": "polyhaven-shrub-sorrel-01",
+      "status": "rejected",
+      "reason": "glTF material declares alphaMode MASK but does not reference the separate alpha texture; foliage cards would render opaque."
+    },
+    {
+      "id": "polyhaven-shrub-03",
+      "status": "rejected",
+      "reason": "glTF material declares alphaMode MASK while its referenced base-color image is JPEG and no alpha image is referenced; foliage cards would render opaque."
+    },
+    {
+      "id": "natural-earth-1-50m-shaded-relief",
+      "status": "rejected",
+      "reason": "Public-domain raster visually inspected; its pale uncolored ocean is unsuitable as a standalone Earth globe texture without additional water treatment."
+    }
+  ],
+  "limitations": [
+    "The manifest is source curation evidence, not proof of storage, registry, renderer, or production acceptance.",
+    "M6 multi-asset registration and renderer validation remain gated on M2."
+  ]
+}
