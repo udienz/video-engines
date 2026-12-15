@@ -637,6 +637,7 @@ def test_versioned_scene_deck_accepts_only_bounded_declarative_primitives(tmp_pa
                 "height": 64,
                 "fill": "#c77952",
                 "text": "Sedimen",
+                "depth": 0,
                 "tween": {
                     "property": "y",
                     "from": 420,
@@ -654,6 +655,7 @@ def test_versioned_scene_deck_accepts_only_bounded_declarative_primitives(tmp_pa
                 "height": 60,
                 "stroke": "#244b66",
                 "stroke_width": 4,
+                "depth": 1,
             },
         ],
     }
@@ -707,6 +709,8 @@ def test_versioned_scene_deck_accepts_only_bounded_declarative_primitives(tmp_pa
         ("outside canvas", lambda p: p["elements"][0].update(x=350, width=20)),
         ("bad tween range", lambda p: p["elements"][0]["tween"].update(to_sentence=0)),
         ("bad camera", lambda p: p["camera"].update(move="orbit")),
+        ("depth outside range", lambda p: p["elements"][0].update(depth=1.1)),
+        ("depth is not numeric", lambda p: p["elements"][1].update(depth="near")),
         ("NaN", lambda p: p["elements"][0].update(x=float("nan"))),
         ("Infinity", lambda p: p["elements"][0].update(y=float("inf"))),
         (

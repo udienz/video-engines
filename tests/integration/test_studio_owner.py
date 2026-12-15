@@ -796,7 +796,11 @@ def test_studio_handoff_uses_the_requested_isolated_render_workflow(
 
 @pytest.mark.parametrize(
     "template, style",
-    [("scene-deck@1", "cartoon-2d"), ("story-run-2.5d@1", "cartoon-2.5d")],
+    [
+        ("scene-deck@1", "cartoon-2d"),
+        ("story-run-2.5d@1", "cartoon-2.5d"),
+        ("scene-deck@1", "cartoon-2.5d"),
+    ],
 )
 @pytest.mark.parametrize(
     "template_available, expected_status",
@@ -861,6 +865,7 @@ def test_nondefault_animation_template_requires_live_worker_capability(
         ("cartoon-2d", "story-run@1"),
         ("cartoon-2d", "scene-deck@1"),
         ("cartoon-2.5d", "story-run-2.5d@1"),
+        ("cartoon-2.5d", "scene-deck@1"),
     ],
 )
 def test_only_worker_advertising_the_selected_animation_template_can_claim_render(

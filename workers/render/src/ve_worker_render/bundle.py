@@ -333,7 +333,16 @@ def _scene_deck_plan(shot: dict[str, Any], narration: str) -> dict[str, Any]:
     sentence_count = len(sentences(narration))
     for element in elements:
         required = {"id", "type", "x", "y", "width", "height"}
-        optional = {"fill", "stroke", "stroke_width", "text", "text_color", "font_size", "tween"}
+        optional = {
+            "fill",
+            "stroke",
+            "stroke_width",
+            "text",
+            "text_color",
+            "font_size",
+            "tween",
+            "depth",
+        }
         if (
             not isinstance(element, dict)
             or not required <= set(element)
@@ -350,6 +359,13 @@ def _scene_deck_plan(shot: dict[str, Any], narration: str) -> dict[str, Any]:
         ids.add(identity)
         if not isinstance(kind, str) or kind not in SCENE_DECK_TYPES:
             raise BundleError("scene-deck@1 element type is unsupported")
+        if "depth" in element and (
+            isinstance(element["depth"], bool)
+            or not isinstance(element["depth"], (int, float))
+            or not math.isfinite(element["depth"])
+            or not 0 <= element["depth"] <= 1
+        ):
+            raise BundleError("scene-deck@1 depth must be from 0 to 1")
         for key, maximum in (("x", 360), ("width", 360), ("y", 640), ("height", 640)):
             value = element[key]
             if isinstance(value, bool) or not isinstance(value, (int, float)):
