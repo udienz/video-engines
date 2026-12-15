@@ -19,7 +19,16 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import text
 
 from ve_api.asset_store import store_asset
-from ve_api.studio import handoff, ingest, materialize, production, queue, scenes, workflow
+from ve_api.studio import (
+    animation,
+    handoff,
+    ingest,
+    materialize,
+    production,
+    queue,
+    scenes,
+    workflow,
+)
 from ve_api.studio.credentials import CurrentStudioRunner
 from ve_contracts.models import StudioCompleteV1
 from ve_orchestrator.artifacts import StorageSettings
@@ -73,6 +82,8 @@ def _claim_view(conn: Any, claimed: queue.Claim, vault: Any) -> dict[str, Any]:
     # answer carries them: they are not stored with the task and not audited.
     settings = production.for_claim(conn, vault, claimed.kind)
     if settings is not None:
+        if claimed.kind == "package" and claimed.input.get("visual_style") == animation.STYLE:
+            settings["renderer"] = animation.PROFILE["renderer"]
         view["production"] = settings
     return view
 
