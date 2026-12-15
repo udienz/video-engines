@@ -288,6 +288,28 @@ def test_without_the_tools_the_capability_fails(tmp_path: Path) -> None:
     (prototype / "SHA256SUMS").write_text(f"{checksum}  ChaseScene.tsx\n")
     (report,) = ready.capabilities()
     assert report["details"]["templates"] == ["story-run@1", "story-run-2.5d@1"]
+    deck = prototype / "SceneDeck.tsx"
+    deck.write_text("verified scene deck component")
+    deck_checksum = hashlib.sha256(deck.read_bytes()).hexdigest()
+    composition = prototype / "ChaseBundle.tsx"
+    composition.write_text("verified animation composition")
+    composition_checksum = hashlib.sha256(composition.read_bytes()).hexdigest()
+    (prototype / "SHA256SUMS").write_text(
+        f"{composition_checksum}  ChaseBundle.tsx\n"
+        f"{checksum}  ChaseScene.tsx\n"
+        f"{deck_checksum}  SceneDeck.tsx\n"
+    )
+    (report,) = ready.capabilities()
+    assert report["details"]["templates"] == [
+        "story-run@1",
+        "story-run-2.5d@1",
+        "scene-deck@1",
+    ]
+    (prototype / "SHA256SUMS").write_text(
+        f"{checksum}  ChaseScene.tsx\n{'0' * 64}  SceneDeck.tsx\n"
+    )
+    (report,) = ready.capabilities()
+    assert report["details"]["templates"] == ["story-run@1", "story-run-2.5d@1"]
     (prototype / "SHA256SUMS").write_text(f"{'0' * 64}  ChaseScene.tsx\n")
     (report,) = ready.capabilities()
     assert report["details"]["templates"] == ["story-run@1"]

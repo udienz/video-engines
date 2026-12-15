@@ -135,6 +135,7 @@ function production(engine: EngineState | null, place: string, video?: VideoStat
 const HOLD_HELP: Record<string, string> = {
   "studio.brand_mismatch": "Merek paket berbeda dari preset. Pilih preset yang sesuai di Ringkasan.",
   "studio.package_assets_invalid": "Berkas paket tidak sesuai. Periksa aset dan naskah narasi.",
+  "studio.animation_template_unavailable": "Worker animasi online belum mengiklankan template ini. Tunggu worker yang mendukung template tersebut, lalu susun ulang paket.",
   "studio.credential_missing": "Kredensial pengiriman tidak tersedia. Minta administrator memulihkannya.",
   "gate.pre_handoff_failed": "Pemeriksaan paket gagal. Perbaiki berkas atau data editorial yang tercantum.",
   "intake.rejected": "Video Engines menolak paket. Periksa kesalahan pengiriman di Ringkasan.",

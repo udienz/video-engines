@@ -252,7 +252,7 @@ Captions are timed per sentence by the voice and by text length inside a sentenc
 The development profile accepts 1080×1920 scenes at 30 fps with Remotion.
 The local harness and [dedicated development worker](studio.md#danau-toba-development-preview)
 construct `RenderAdapter(…, allow_chase_preview=True)` and accept v5. The isolated
-production animation worker also accepts v5, but only its advertised story templates;
+production animation worker also accepts v5, but only its advertised animation templates;
 the ordinary adapter and CLI accept versions 1 through 4 and 6. A task cannot switch profiles.
 
 The original single-scene shot contains exactly `id`, `words` spanning the full narration,
@@ -308,6 +308,26 @@ character component; the animation capability advertises this template only
 when that checksum and the Remotion/Three.js runtime dependencies are available. The prior
 `story-run@1` and single-scene, four-sentence `timun-mas-chase@1` contracts
 remain unchanged.
+
+### Generic 2D scene deck
+
+For explanatory scenes without the fixed `story-run@1` cast and environments,
+use `scene-deck@1` in schema version 5. Each scene has one full-narration shot
+and a `params` object containing only `background`, `camera`, and `elements`.
+The background and paint values are six-digit hex colors. Camera movement is one
+of `static`, `pan-left`, `pan-right`, `zoom-in`, or `zoom-out`. A scene has 1 to
+40 uniquely named elements on a 360×640 logical canvas. The bounded element
+types are `rect`, `circle`, `ellipse`, `line`, `arrow`, `label`, `layer`, and
+`flow`; labels are plain text. Optional sentence-boundary tweens move or scale
+elements, or change opacity. Arbitrary markup, URLs, CSS, fonts, and external
+assets are not accepted. Multiple scenes use `scene-deck@1` consistently.
+
+The worker draws these declarative primitives with the existing Remotion
+animation composition. The capability advertises `scene-deck@1` only when its
+component checksum in `workers/render/local/remotion/src/prototype/SHA256SUMS`
+matches. This template does not require Three.js; the isolated worker still
+requires its configured animation dependencies. Existing `story-run@1` and
+`story-run-2.5d@1` bundles are unchanged.
 
 | Actor | Actions |
 | --- | --- |

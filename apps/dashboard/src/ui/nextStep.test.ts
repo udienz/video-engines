@@ -59,6 +59,7 @@ describe("nextStep", () => {
     expect(nextStep(studio({ editorialStatus: "on_hold", missingFields: "taxonomy.themes" })).now).toContain("taxonomy.themes");
     expect(nextStep(studio({ editorialStatus: "on_hold", gateFailure: "destination.unresolved" })).now).toContain("Koreksi target");
     expect(nextStep(studio({ editorialStatus: "on_hold", gateFailure: "studio.brand_mismatch" })).now).toContain("Pilih preset");
+    expect(nextStep(studio({ editorialStatus: "on_hold", gateFailure: "studio.animation_template_unavailable" })).now).toContain("Tunggu worker yang mendukung template");
     expect(nextStep(studio({
       editorialStatus: "revision_required",
       tasks: [{ kind: "revise", status: "failed" }],

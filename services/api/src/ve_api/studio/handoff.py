@@ -18,7 +18,7 @@ from typing import Any
 from sqlalchemy import Engine, text
 
 from ve_api import intake
-from ve_api.studio import animation, inventory, production, workflow
+from ve_api.studio import animation, inventory, preflight, production, workflow
 from ve_artifacts import ArtifactStore, Measured, StorageError
 from ve_orchestrator import app_settings, destinations, notifications, publication
 from ve_orchestrator.errors import UnavailableError
@@ -179,10 +179,10 @@ def build_body(engine: Engine, plan: workflow.SendPlan, now: datetime) -> tuple[
 
 def _verified_animation_bundle(
     engine: Engine, store: ArtifactStore, provider: str, ref: str | None
-) -> bool:
+) -> tuple[str, ...] | None:
     identity = intake.ASSET_REF.fullmatch(ref or "")
     if identity is None:
-        return False
+        return None
     with engine.connect() as conn:
         artifact = conn.execute(
             text(
@@ -193,20 +193,26 @@ def _verified_animation_bundle(
             {"id": identity["id"], "sha": identity["sha256"], "provider": provider},
         ).one_or_none()
     if artifact is None:
-        return False
+        return None
     try:
         with TemporaryDirectory() as directory:
             bundle = Path(directory) / "bundle.zip"
             store.fetch(
                 artifact.object_key, bundle, Measured(artifact.size_bytes, identity["sha256"])
             )
-            return animation.compatible(bundle)
+            return animation.bundle_templates(bundle)
     except StorageError:
-        return False
+        return None
 
 
 def send(
-    engine: Engine, store: ArtifactStore, provider: str, plan: workflow.SendPlan, defaults: Any
+    engine: Engine,
+    store: ArtifactStore,
+    provider: str,
+    plan: workflow.SendPlan,
+    defaults: Any,
+    *,
+    lease_seconds: float = 120,
 ) -> str:
     """Submit the package and record the outcome. Returns the Video's new status."""
     now = utcnow()
@@ -287,7 +293,8 @@ def send(
             ),
             None,
         )
-        if not _verified_animation_bundle(engine, store, provider, ref):
+        templates = _verified_animation_bundle(engine, store, provider, ref)
+        if templates is None:
             return _hold(
                 engine,
                 plan,
@@ -295,6 +302,31 @@ def send(
                 "studio.animation_bundle_incompatible",
                 {"expected": animation.PROFILE, "recovery": "Package the approved story again."},
             )
+        for template in templates:
+            if template == animation.TEMPLATE:
+                continue
+            with engine.connect() as conn:
+                supported = preflight.worker_available(
+                    conn,
+                    lease_seconds,
+                    animation.CAPABILITY,
+                    template,
+                )
+            if not supported:
+                return _hold(
+                    engine,
+                    plan,
+                    revision_number,
+                    "studio.animation_template_unavailable",
+                    {
+                        "template": template,
+                        "reason_code": "render.animation_unavailable",
+                        "recovery": (
+                            f"Wait for an online animation worker to advertise {template}, "
+                            "then retry packaging."
+                        ),
+                    },
+                )
     special_key = {"full-3d": "production-render-3d", animation.STYLE: animation.WORKFLOW}.get(
         visual_style
     )

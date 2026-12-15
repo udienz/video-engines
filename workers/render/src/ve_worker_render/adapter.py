@@ -171,6 +171,8 @@ class RenderAdapter:
                 templates = [] if missing or animation_missing else [bundle.STORY_TEMPLATE]
                 if templates and self._story_25d_available():
                     templates.append(bundle.STORY_25D_TEMPLATE)
+                if templates and self._scene_deck_available():
+                    templates.append(bundle.SCENE_DECK_TEMPLATE)
                 report["capability"] = "media.render.animation"
                 report["status"] = "failed" if missing or animation_missing else "validated"
                 report["details"]["missing"] = [*missing, *animation_missing]
@@ -224,6 +226,25 @@ class RenderAdapter:
         except OSError:
             return False
 
+    def _scene_deck_available(self) -> bool:
+        prototype = self._render.node_modules.parent / "src/prototype"
+        sums = prototype / "SHA256SUMS"
+        try:
+            checksums = {}
+            for line in sums.read_text().splitlines():
+                parts = line.split(maxsplit=1)
+                if len(parts) == 2:
+                    checksums[parts[1].lstrip("* ")] = parts[0]
+            for name in ("ChaseBundle.tsx", "ChaseScene.tsx", "SceneDeck.tsx"):
+                component = prototype / name
+                if not component.is_file() or hashlib.sha256(
+                    component.read_bytes()
+                ).hexdigest() != checksums.get(name):
+                    return False
+            return True
+        except OSError:
+            return False
+
     def telemetry(self) -> dict[str, Any]:
         return self._profiler.telemetry()
 
@@ -266,14 +287,24 @@ class RenderAdapter:
             if self._animation_worker and (
                 not templates
                 or any(
-                    template not in (bundle.STORY_TEMPLATE, bundle.STORY_25D_TEMPLATE)
+                    template
+                    not in (
+                        bundle.STORY_TEMPLATE,
+                        bundle.STORY_25D_TEMPLATE,
+                        bundle.SCENE_DECK_TEMPLATE,
+                    )
                     for template in templates
                 )
             ):
                 raise TaskFailureError("render.animation_story_required", failure_class="fatal")
             production_three = any(
                 template
-                not in (bundle.CHASE_TEMPLATE, bundle.STORY_TEMPLATE, bundle.STORY_25D_TEMPLATE)
+                not in (
+                    bundle.CHASE_TEMPLATE,
+                    bundle.STORY_TEMPLATE,
+                    bundle.STORY_25D_TEMPLATE,
+                    bundle.SCENE_DECK_TEMPLATE,
+                )
                 for template in templates
             )
             if self._three_d_only and not production_three:
@@ -282,7 +313,12 @@ class RenderAdapter:
                 raise TaskFailureError("render.three_d_worker_required", failure_class="fatal")
             chase_preview = any(
                 shot.get("template")
-                in (bundle.CHASE_TEMPLATE, bundle.STORY_TEMPLATE, bundle.STORY_25D_TEMPLATE)
+                in (
+                    bundle.CHASE_TEMPLATE,
+                    bundle.STORY_TEMPLATE,
+                    bundle.STORY_25D_TEMPLATE,
+                    bundle.SCENE_DECK_TEMPLATE,
+                )
                 for scene in props["scenes"]
                 for shot in scene.get("shots", [])
             )
