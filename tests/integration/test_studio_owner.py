@@ -862,6 +862,18 @@ def test_only_animation_worker_can_claim_studio_cartoon_render(
             ).status_code
             == 200
         )
+    with flow.engine.begin() as conn:
+        conn.execute(text("UPDATE worker SET state='DRAINING' WHERE id=:w"), {"w": animated.id})
+    draining = owner_post(
+        flow,
+        "/requests",
+        {**BODY, "mode": "assisted", "overrides": {"visual_style": "cartoon-2d"}},
+        key="animation-dispatch",
+    )
+    assert draining.status_code == 422
+    assert draining.json()["error"]["code"] == "studio.visual_conflict"
+    with flow.engine.begin() as conn:
+        conn.execute(text("UPDATE worker SET state='ONLINE' WHERE id=:w"), {"w": animated.id})
     made = owner_post(
         flow,
         "/requests",
