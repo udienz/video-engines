@@ -850,7 +850,13 @@ def test_only_animation_worker_can_claim_studio_cartoon_render(
                     {
                         "capability": capability,
                         "status": "validated",
-                        "details": {"templates": ["story-run@1"]},
+                        "details": {
+                            "templates": (
+                                ["story-run@1", "scene-deck@1"]
+                                if capability == "media.render.animation"
+                                else ["story-run@1"]
+                            )
+                        },
                     }
                 ]
             ).status_code

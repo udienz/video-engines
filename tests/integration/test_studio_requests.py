@@ -151,7 +151,7 @@ def test_full_3d_request_requires_a_live_3d_worker(
     assert blocked["style"] == "cartoon-2d" and any(
         "worker animasi" in b for b in blocked["blockers"]
     )
-    available.add(("media.render.animation", "story-run@1"))
+    available.add(("media.render.animation", "scene-deck@1"))
     blocked = api.post("/v1/studio/preflight", json=animation, headers=agent).json()
     assert blocked["blockers"]
     assert _post(api, agent, "2d-closed", animation).status_code == 422
