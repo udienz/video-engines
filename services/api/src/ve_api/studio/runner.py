@@ -82,7 +82,10 @@ def _claim_view(conn: Any, claimed: queue.Claim, vault: Any) -> dict[str, Any]:
     # answer carries them: they are not stored with the task and not audited.
     settings = production.for_claim(conn, vault, claimed.kind)
     if settings is not None:
-        if claimed.kind == "package" and claimed.input.get("visual_style") == animation.STYLE:
+        if claimed.kind == "package" and claimed.input.get("visual_style") in (
+            animation.STYLE,
+            animation.STYLE_25D,
+        ):
             settings["renderer"] = animation.PROFILE["renderer"]
         view["production"] = settings
     return view

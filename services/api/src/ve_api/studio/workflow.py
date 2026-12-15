@@ -426,8 +426,9 @@ def enqueue_package(conn: Connection, video_id: str, now: datetime) -> UUID:
     )
     inventory.report_status(conn, video_id, "approved", now)
     package_input: dict[str, Any] = {"video_id": video_id}
-    if animation.visual_style(conn, video_id) == animation.STYLE:
-        package_input.update(visual_style=animation.STYLE, render_bundle=animation.PROFILE)
+    visual_style = animation.visual_style(conn, video_id)
+    if visual_style in (animation.STYLE, animation.STYLE_25D):
+        package_input.update(visual_style=visual_style, render_bundle=animation.PROFILE)
     task_id: UUID = conn.execute(
         text(
             "INSERT INTO studio_task (video_id, kind, max_attempts, input) "
