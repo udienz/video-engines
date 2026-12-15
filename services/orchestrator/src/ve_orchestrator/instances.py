@@ -71,6 +71,7 @@ def create_instance(
     priority: int = 50,
     assets: Sequence[InstanceAsset] = (),
     storage_provider: str | None = None,
+    required_render_capability: str | None = None,
 ) -> UUID:
     """Create an instance of the workflow's active version with its tasks and dependencies.
 
@@ -78,6 +79,8 @@ def create_instance(
     from). ``priority`` is the numeric value of a priority level; 50 is NORMAL in the
     execution defaults. ``assets`` are the verified assets that the definition's instance
     inputs select from; a declaration that cannot be filled refuses the instance.
+    ``required_render_capability`` constrains the pinned version's render tasks
+    for intake paths already bound to a specific bundle profile.
     """
     # Shared row locks: publish, rollback, and projection rebuild take exclusive
     # locks on the same rows, so the version read here cannot change underneath.
@@ -113,6 +116,20 @@ def create_instance(
         raise UnavailableError(
             "Definition schema is not supported", code=exc.code, details=exc.details
         ) from None
+    if required_render_capability is not None:
+        renders = [
+            task
+            for task in upgraded.payload["tasks"]
+            if task["task_class"] == "render" or task["task_type"] == "media.render"
+        ]
+        if not renders or any(
+            task.get("requires", {}).get("capabilities") != [required_render_capability]
+            for task in renders
+        ):
+            raise UnavailableError(
+                "Workflow render tasks require a different worker capability",
+                code="workflow.render_capability_mismatch",
+            )
     ensure_normalization(conn, version_id, upgraded)
     pinned = resolve(conn, upgraded.payload.get("instance_inputs", []), assets, storage_provider)
 

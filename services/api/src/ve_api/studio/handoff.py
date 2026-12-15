@@ -11,14 +11,17 @@ from __future__ import annotations
 
 import json
 from datetime import datetime
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Any
 
 from sqlalchemy import Engine, text
 
 from ve_api import intake
-from ve_api.studio import inventory, production, workflow
-from ve_artifacts import ArtifactStore
+from ve_api.studio import animation, inventory, production, workflow
+from ve_artifacts import ArtifactStore, Measured, StorageError
 from ve_orchestrator import app_settings, destinations, notifications, publication
+from ve_orchestrator.errors import UnavailableError
 from ve_orchestrator.execution.transitions import utcnow
 from ve_persistence import audit
 
@@ -174,6 +177,34 @@ def build_body(engine: Engine, plan: workflow.SendPlan, now: datetime) -> tuple[
     return json.dumps(body).encode(), revision
 
 
+def _verified_animation_bundle(
+    engine: Engine, store: ArtifactStore, provider: str, ref: str | None
+) -> bool:
+    identity = intake.ASSET_REF.fullmatch(ref or "")
+    if identity is None:
+        return False
+    with engine.connect() as conn:
+        artifact = conn.execute(
+            text(
+                "SELECT object_key,size_bytes FROM artifact WHERE id=:id AND sha256=:sha "
+                "AND state='PROMOTED' AND storage_provider=:provider "
+                "AND artifact_type='render.bundle'"
+            ),
+            {"id": identity["id"], "sha": identity["sha256"], "provider": provider},
+        ).one_or_none()
+    if artifact is None:
+        return False
+    try:
+        with TemporaryDirectory() as directory:
+            bundle = Path(directory) / "bundle.zip"
+            store.fetch(
+                artifact.object_key, bundle, Measured(artifact.size_bytes, identity["sha256"])
+            )
+            return animation.compatible(bundle)
+    except StorageError:
+        return False
+
+
 def send(
     engine: Engine, store: ArtifactStore, provider: str, plan: workflow.SendPlan, defaults: Any
 ) -> str:
@@ -218,6 +249,7 @@ def send(
     if credential is None:
         return _hold(engine, plan, revision_number, "studio.credential_missing", {})
     parsed = intake.parse(body)
+    accepted = None
     if isinstance(parsed, tuple):
         # A previously accepted revision must still reach intake for replay after a crash.
         with engine.connect() as conn:
@@ -237,18 +269,36 @@ def send(
     # The owner's voice profile (managed settings studio.tts.*) as a copy of the render workflow.
     base_key = render_key or workflow_key
     with engine.connect() as conn:
-        override, video_format, visual_style = conn.execute(
-            text(
-                "SELECT v.tts_override, v.format, "
-                "COALESCE(NULLIF(r.overrides->>'visual_style', 'auto'), "
-                "t.input->'visual_plan'->>'style', 'auto') "
-                "FROM studio_video v LEFT JOIN studio_request r ON r.video_id = v.video_id "
-                "LEFT JOIN studio_task t ON t.request_id = r.request_id AND t.kind = 'develop' "
-                "WHERE v.video_id = :v"
-            ),
+        override, video_format = conn.execute(
+            text("SELECT tts_override, format FROM studio_video WHERE video_id=:v"),
             {"v": plan.video_id},
         ).one()
-    base_key = "production-render-3d" if visual_style == "full-3d" else render_key or workflow_key
+        visual_style = animation.visual_style(conn, plan.video_id)
+    wants_animation = visual_style == animation.STYLE
+    if wants_animation and not accepted:
+        if not getattr(defaults, "studio_animation_2d_enabled", False):
+            return _hold(engine, plan, revision_number, "studio.animation_2d_disabled", {})
+        assets = parsed[0].package.assets if isinstance(parsed, tuple) else []
+        ref = next(
+            (
+                a.artifact_ref
+                for a in assets
+                if a.asset_id == "AST-RENDER-BUNDLE" and a.role == intake.RENDER_BUNDLE_ROLE
+            ),
+            None,
+        )
+        if not _verified_animation_bundle(engine, store, provider, ref):
+            return _hold(
+                engine,
+                plan,
+                revision_number,
+                "studio.animation_bundle_incompatible",
+                {"expected": animation.PROFILE, "recovery": "Package the approved story again."},
+            )
+    special_key = {"full-3d": "production-render-3d", animation.STYLE: animation.WORKFLOW}.get(
+        visual_style
+    )
+    base_key = special_key or render_key or workflow_key
     voiced = production.render_workflow(
         engine,
         base_key,
@@ -256,14 +306,32 @@ def send(
         override,
         long_form=video_format == "long",
     )
-    if voiced != base_key or visual_style == "full-3d":
+    if voiced != base_key or special_key:
         render_key = voiced
-    outcome = intake.submit(
-        intake.Intake(engine, store, provider, workflow_key, render_key),
-        body,
-        actor=ACTOR,
-        credential_id=credential,
-    )
+    try:
+        outcome = intake.submit(
+            intake.Intake(
+                engine,
+                store,
+                provider,
+                workflow_key,
+                render_key,
+                required_render_capability=animation.CAPABILITY if wants_animation else None,
+            ),
+            body,
+            actor=ACTOR,
+            credential_id=credential,
+        )
+    except UnavailableError as exc:
+        if not wants_animation or exc.code != "intake.not_configured":
+            raise
+        return _hold(
+            engine,
+            plan,
+            revision_number,
+            "studio.animation_workflow_unavailable",
+            {"reason_code": exc.code, "workflow": render_key},
+        )
     result = outcome.result
     if outcome.http_status in (200, 201):
         with engine.begin() as conn:

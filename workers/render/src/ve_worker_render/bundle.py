@@ -284,6 +284,7 @@ def unpack(
     check: Callable[[], None] = lambda: None,
     *,
     chase_preview: bool = False,
+    animation_worker: bool = False,
 ) -> dict[str, Any]:
     """Validate the bundle and extract its images into ``public`` under generated names.
 
@@ -295,7 +296,7 @@ def unpack(
         with zipfile.ZipFile(bundle) as archive:
             document = json.loads(_read(archive, "bundle.json"))
             version = document.get("schema_version")
-            if version not in ((5,) if chase_preview else (1, 2, 3, 4, 6)):
+            if version not in ((5,) if chase_preview or animation_worker else (1, 2, 3, 4, 6)):
                 raise BundleError("unsupported bundle schema_version")
             renderer = document.get("renderer", "remotion")
             if renderer not in RENDERERS:
@@ -310,7 +311,7 @@ def unpack(
             if not isinstance(scenes, list) or not 1 <= len(scenes) <= MAX_SCENES:
                 raise BundleError(f"a bundle holds 1 to {MAX_SCENES} scenes")
             if version == 5 and (renderer != "remotion" or fps != 30):
-                raise BundleError("the chase preview requires Remotion at 30 fps")
+                raise BundleError("animation requires Remotion at 30 fps")
             if version == 6 and renderer != "remotion":
                 raise BundleError("3D templates require Remotion")
             names: dict[str, str] = {}
@@ -365,7 +366,8 @@ def unpack(
                             image_name,
                             seen_shots,
                             clip_item if version in (3, 4, 6) else None,
-                            chase_preview=version == 5,
+                            chase_preview=version == 5 and chase_preview,
+                            animation_worker=version == 5 and animation_worker,
                             three_d=version == 6,
                         )
                     )
@@ -450,6 +452,7 @@ def _scene_v2(
     clip_item: Callable[[Any, int], tuple[str, int]] | None = None,
     *,
     chase_preview: bool = False,
+    animation_worker: bool = False,
     three_d: bool = False,
 ) -> dict[str, Any]:
     """One version 2 or 3 scene: shots bound to the words of the narration.
@@ -505,18 +508,25 @@ def _scene_v2(
             "fadeMs": transition["duration_ms"],
             "motion": motion,
         }
-        if chase_preview:
+        if chase_preview or animation_worker:
             template = shot.get("template")
             fields = {"id", "template", "words", "transition_in"}
             if template == STORY_TEMPLATE:
                 fields.update(("environment", "actors"))
+            allowed_templates = (
+                (STORY_TEMPLATE,) if animation_worker else (CHASE_TEMPLATE, STORY_TEMPLATE)
+            )
             if (
                 len(shots) != 1
-                or template not in (CHASE_TEMPLATE, STORY_TEMPLATE)
+                or template not in allowed_templates
                 or set(shot) != fields
                 or transition != {"type": "cut", "duration_ms": 0}
             ):
-                raise BundleError("expected one isolated animation shot")
+                raise BundleError(
+                    "expected one isolated story-run shot"
+                    if animation_worker
+                    else "expected one isolated animation shot"
+                )
             item["template"] = template
             if template == STORY_TEMPLATE:
                 item.update(_story_plan(shot, narration))
@@ -869,6 +879,7 @@ def command(
     concurrency: int,
     *,
     chase_preview: bool = False,
+    animation_worker: bool = False,
 ) -> list[str]:
     plan = json.loads(props.read_text())
     has_three = any(
@@ -878,17 +889,17 @@ def command(
         str(node_modules / ".bin" / "remotion"),
         "render",
         str(node_modules.parent / "src/prototype/ChaseBundle.tsx")
-        if chase_preview
+        if chase_preview or animation_worker
         else str(REMOTION_DIR / "src" / "index.tsx"),
-        "ChaseBundle" if chase_preview else "Bundle",
+        "ChaseBundle" if chase_preview or animation_worker else "Bundle",
         str(target),
         f"--props={props}",
         f"--public-dir={public}",
         f"--scale={scale}",
         f"--concurrency={concurrency}",
         "--log=warn",
-        *(["--gl=swangle"] if has_three and not chase_preview else []),
-        *(["--gl=swangle"] if chase_preview else []),
+        *(["--gl=swangle"] if has_three and not (chase_preview or animation_worker) else []),
+        *(["--gl=swangle"] if chase_preview or animation_worker else []),
     ]
 
 

@@ -135,7 +135,35 @@ def test_full_3d_request_requires_a_live_3d_worker(
     api: TestClient, engine: Engine, monkeypatch
 ) -> None:
     agent = _token(engine, "agent", "request")
-    monkeypatch.setattr("ve_api.studio.routes.three_d_worker_available", lambda *_: True)
+    available = {("media.render.3d", None)}
+    monkeypatch.setattr(
+        "ve_api.studio.routes.worker_available",
+        lambda _conn, _lease, capability, template=None: (capability, template) in available,
+    )
+    animation = {
+        **BODY,
+        "input_text": "Buat kartun 2D tentang warna langit.",
+        "overrides": {"visual_style": "cartoon-2d"},
+    }
+    blocked = api.post("/v1/studio/preflight", json=animation, headers=agent).json()
+    assert blocked["style"] == "cartoon-2d" and any(
+        "worker animasi" in b for b in blocked["blockers"]
+    )
+    available.add(("media.render.animation", "story-run@1"))
+    blocked = api.post("/v1/studio/preflight", json=animation, headers=agent).json()
+    assert blocked["blockers"]
+    assert _post(api, agent, "2d-closed", animation).status_code == 422
+    api.app.state.settings = api.app.state.settings.model_copy(
+        update={"studio_animation_2d_enabled": True}
+    )
+    ready = api.post("/v1/studio/preflight", json=animation, headers=agent).json()
+    assert ready["style"] == "cartoon-2d" and ready["blockers"] == []
+    two_point_five_d = {
+        **animation,
+        "overrides": {"visual_style": "cartoon-2.5d"},
+    }
+    unavailable = api.post("/v1/studio/preflight", json=two_point_five_d, headers=agent).json()
+    assert any("2.5D" in blocker for blocker in unavailable["blockers"])
     body = {
         **BODY,
         "input_text": "Jelaskan bagaimana daun tersusun pada bunga matahari.",
@@ -167,14 +195,16 @@ def test_agent_is_automatic_only(api: TestClient, engine: Engine) -> None:
         assert conn.execute(text("SELECT mode FROM studio_request")).scalar_one() == "automatic"
 
 
-def test_owner_gets_preset_mode_and_lists_presets(api: TestClient, engine: Engine) -> None:
+def test_owner_gets_preset_mode_and_lists_presets(
+    api: TestClient, engine: Engine, monkeypatch
+) -> None:
     _register_owner_session(engine, "owner-token", "owner-csrf")
     api.cookies.set("ve_owner_session", "owner-token", domain="lan.internal", path="/")
     api.cookies.set("ve_owner_csrf", "owner-csrf", domain="lan.internal", path="/")
     headers = {"Origin": ORIGIN, "X-CSRF-Token": "owner-csrf", "Idempotency-Key": "o1"}
-    assert [p["preset_key"] for p in api.get("/v1/owner/studio/presets").json()] == [
-        "science-short"
-    ]
+    presets = api.get("/v1/owner/studio/presets").json()
+    assert [p["preset_key"] for p in presets] == ["science-short"]
+    assert presets[0]["visual_styles"]["cartoon-2d"] == "Kartun 2D (belum tersedia)"
     plan = api.post(
         "/v1/owner/studio/preflight",
         json={**BODY, "input_text": "Kartun 3D berdurasi 60 detik"},
@@ -182,6 +212,24 @@ def test_owner_gets_preset_mode_and_lists_presets(api: TestClient, engine: Engin
     )
     assert plan.json()["style"] == "cartoon-2.5d"
     assert len(plan.json()["blockers"]) == 2
+    monkeypatch.setattr(
+        "ve_api.studio.routes.worker_available",
+        lambda _conn, _lease, capability, template=None: (
+            capability == "media.render.animation" and template == "story-run@1"
+        ),
+    )
+    assert (
+        api.get("/v1/owner/studio/presets")
+        .json()[0]["visual_styles"]["cartoon-2d"]
+        .endswith("(belum tersedia)")
+    )
+    api.app.state.settings = api.app.state.settings.model_copy(
+        update={"studio_animation_2d_enabled": True}
+    )
+    live = api.get("/v1/owner/studio/presets").json()[0]["visual_styles"]
+    assert live["cartoon-2d"] == "Kartun 2D (tersedia)"
+    assert live["cartoon-2.5d"] == "Kartun 2.5D (belum tersedia)"
+    assert live["full-3d"] == "Full 3D (belum tersedia)"
     assert _count(engine, "SELECT count(*) FROM studio_request") == 0
     for kind, content in (
         ("brief", "Gerak horizontal tanpa kartun 3D"),

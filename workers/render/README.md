@@ -22,12 +22,14 @@ This task never speaks. It refuses audio spoken from other text than the bundle'
 
 | Reason code | Class |
 |---|---|
-| `render.invalid_parameters`, `task.contract_mismatch`, `render.bundle_invalid`, `render.narration_mismatch`, `render.renderer_unavailable` (the bundle names a renderer this worker does not offer and Remotion cannot stand in for it), `render.too_long`, `render.failed`, `render.output_invalid`, `render.music_failed` (the mix of a version 4 music track did not finish) | fatal |
+| `render.invalid_parameters`, `task.contract_mismatch`, `render.bundle_invalid`, `render.narration_mismatch`, `render.renderer_unavailable` (the bundle names a renderer this worker does not offer and Remotion cannot stand in for it), `render.animation_story_required` (the isolated animation worker received a bundle without `story-run@1`), `render.too_long`, `render.failed`, `render.output_invalid`, `render.music_failed` (the mix of a version 4 music track did not finish) | fatal |
 | `render.killed` (stopped by a signal, for example the memory limit), `storage.scratch_full`, `storage.unavailable` | transient |
 
 The workflow [`production-render`](../../config/workflows/production-render.json) runs `narrate` (`media.tts`), then this task, then `media.qc`. It has no transcode step: the renderer already writes H.264 and AAC at the delivery size.
 
 The isolated `worker-render-3d` deployment sets `VE_RENDER_3D_ONLY=1`. It advertises only `media.render.3d`, rejects bundles without a production 3D template, and requires the pinned Remotion, Three.js, React Three Fiber, and reviewed template manifests (`phone_mockup@1`, `city_blocks@1`, `wave_field@1`, `orbit_object@1`, `exploded_assembly@1`, `phyllotaxis@1`, and `solar_system@1`). The Sun–Earth template is schematic, not to scale. Its workflow is [`production-render-3d`](../../config/workflows/production-render-3d.json): 1920×1080, H.264/AAC, up to 600 seconds. Give this worker its own Gateway identity and scratch directory; do not reuse the ordinary render worker token or mount.
+
+The isolated animation worker uses `VE_RENDER_ANIMATION_ONLY=1` and requires `VE_ENVIRONMENT=production`. Its `animation` Docker target installs the local Remotion prototype and pinned Three.js dependencies into `/opt/remotion-animation`; it advertises only `media.render.animation` with `story-run@1` and refuses other animation templates. Keep it separate from the general render and 3D workers, with a dedicated Gateway identity and scratch directory. The Dell Compose service limits it to two CPUs and 4 GiB of memory. This worker does not enable the `timun-mas-chase@1` 2.5D template.
 
 ## `media.tts`
 
@@ -47,6 +49,7 @@ The same image runs [the Libra narrator](src/ve_worker_render/narration.py) with
 |---|---|---|
 | `VE_RENDER_CONCURRENCY` | 1 | Browser tabs Remotion renders with |
 | `VE_RENDER_TASK` | `render` | `render` or `tts`: which worker this container is |
+| `VE_RENDER_ANIMATION_ONLY` | unset | `1` selects the isolated production worker for `story-run@1`; requires `VE_ENVIRONMENT=production` |
 | `VE_RENDER_LIBRA_DIR` | `/opt/libra` | Directory containing the Libra model |
 | `VE_RENDER_NODE_MODULES` | `node_modules` of the Remotion project | Where `remotion` is installed |
 | `VE_RENDER_RENDERERS` | `remotion` | Renderers this worker offers, comma-separated: `remotion`, `hyperframes`. A bundle's `renderer` field must be one of them, except that `hyperframes` is drawn by Remotion when only Remotion is offered (`renderer_requested` and `renderer_fallback: unavailable` in the provenance) |

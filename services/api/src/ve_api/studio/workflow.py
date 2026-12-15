@@ -21,7 +21,7 @@ from uuid import UUID
 
 from sqlalchemy import Connection, text
 
-from ve_api.studio import inventory, requests, scenes, schedule
+from ve_api.studio import animation, inventory, requests, scenes, schedule
 from ve_api.studio.queue import Attempt
 from ve_contracts.models import StudioRequestV1
 from ve_orchestrator import notifications
@@ -425,12 +425,15 @@ def enqueue_package(conn: Connection, video_id: str, now: datetime) -> UUID:
         {"v": video_id, "n": now},
     )
     inventory.report_status(conn, video_id, "approved", now)
+    package_input: dict[str, Any] = {"video_id": video_id}
+    if animation.visual_style(conn, video_id) == animation.STYLE:
+        package_input.update(visual_style=animation.STYLE, render_bundle=animation.PROFILE)
     task_id: UUID = conn.execute(
         text(
             "INSERT INTO studio_task (video_id, kind, max_attempts, input) "
             "VALUES (:v, 'package', :m, CAST(:i AS jsonb)) RETURNING task_id"
         ),
-        {"v": video_id, "m": PACKAGE_TASK_ATTEMPTS, "i": json.dumps({"video_id": video_id})},
+        {"v": video_id, "m": PACKAGE_TASK_ATTEMPTS, "i": json.dumps(package_input)},
     ).scalar_one()
     return task_id
 

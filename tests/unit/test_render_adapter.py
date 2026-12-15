@@ -32,6 +32,7 @@ def adapter(
     inspector: Callable[[Path, float, tuple[int, int]], Any] | None = None,
     *,
     chase_preview: bool = False,
+    animation_worker: bool = False,
 ) -> RenderAdapter:
     """``script`` replaces the remotion program; the output path is its fourth argument."""
     program = tmp_path / "node_modules" / ".bin" / "remotion"
@@ -43,6 +44,7 @@ def adapter(
         settings,
         RenderSettings(node_modules=tmp_path / "node_modules"),
         allow_chase_preview=chase_preview,
+        animation_worker=animation_worker,
         inspector=inspector or (lambda *_: None),  # the stand-in writes text, not video
     )
 
@@ -100,6 +102,36 @@ def test_a_bundle_becomes_a_video_output(tmp_path: Path) -> None:
     assert render.capabilities()[0]["status"] == "validated"
     scenes = output.provenance["timeline"]
     assert scenes[0]["start_seconds"] == 0.0 and scenes[0]["end_seconds"] == 1.6
+
+    story_tmp = tmp_path / "story"
+    story_tmp.mkdir()
+    story_text = "Satu dua. Tiga empat."
+    story = bundle(
+        story_tmp,
+        schema_version=5,
+        fps=30,
+        scenes=[
+            {
+                "narration": story_text,
+                "shots": [
+                    {
+                        "id": "field",
+                        "template": "story-run@1",
+                        "words": [0, 4],
+                        "transition_in": {"type": "cut", "duration_ms": 0},
+                        "environment": "rice-fields",
+                        "actors": {"timun-mas": ["walk", "look-back"]},
+                    }
+                ],
+            }
+        ],
+    )
+    narration = narration_zip(story_tmp / "story-narration.zip", [story_text], spoken=[0.5, 0.5])
+    story_context = context(story_tmp, story, {}, narration=narration)
+    story_render = adapter(story_tmp, 'printf story > "$4"', animation_worker=True)
+    assert story_render.execute(story_context)["video"].path.read_text() == "story"
+    story_props = json.loads((story_context.scratch / "props.json").read_text())
+    assert story_props["scenes"][0]["shots"][0]["template"] == "story-run@1"
 
 
 @pytest.mark.parametrize("scale", [1 / 3, 2 / 3, 1.0])
@@ -190,10 +222,65 @@ def test_without_the_tools_the_capability_fails(tmp_path: Path) -> None:
         "wave_field@1",
     ]
     assert report["status"] == "failed" and "three" in report["details"]["missing"]
+    animation = RenderAdapter(
+        settings, RenderSettings(node_modules=tmp_path), animation_worker=True
+    )
+    (report,) = animation.capabilities()
+    assert report["capability"] == "media.render.animation"
+    assert report["status"] == "failed" and report["reason_code"] == "render.animation_unavailable"
+    assert "ChaseBundle" in report["details"]["missing"]
+
+    modules = tmp_path / "ready" / "node_modules"
+    (modules / ".bin").mkdir(parents=True)
+    (modules / ".bin/remotion").touch()
+    for dependency in ("three", "@remotion/three", "@react-three/fiber"):
+        package = modules / dependency / "package.json"
+        package.parent.mkdir(parents=True)
+        package.touch()
+    prototype = modules.parent / "src/prototype"
+    prototype.mkdir(parents=True)
+    for component in ("ChaseBundle", "ChaseScene", "Toba"):
+        (prototype / f"{component}.tsx").touch()
+    ready = RenderAdapter(
+        WorkerSettings(storage_dir=tmp_path / "ready", **BASE),
+        RenderSettings(node_modules=modules),
+        animation_worker=True,
+    )
+    (report,) = ready.capabilities()
+    assert report["capability"] == "media.render.animation"
+    assert report["status"] == "validated"
+    assert report["details"]["templates"] == ["story-run@1"]
     chase = adapter(tmp_path, "exit 0", chase_preview=True)
     report = next(c for c in chase.capabilities() if c["capability"] == "media.render.chase")
     assert report["capability"] == "media.render.chase"
     assert report["status"] == "failed" and "three" in report["details"]["missing"]
+
+
+def test_animation_worker_mode_requires_production(monkeypatch: pytest.MonkeyPatch) -> None:
+    from ve_worker_render import __main__ as render_main
+
+    monkeypatch.setenv("VE_RENDER_TASK", "render")
+    monkeypatch.setenv("VE_RENDER_ANIMATION_ONLY", "1")
+    monkeypatch.setenv("VE_ENVIRONMENT", "dev")
+    monkeypatch.setenv("VE_TRANSPORT", "gateway")
+    monkeypatch.setenv("VE_GATEWAY_URL", "http://gateway")
+    monkeypatch.setenv("VE_WORKER_TOKEN", "test-token")
+    with pytest.raises(SystemExit, match="isolated production worker"):
+        render_main.main()
+
+    seen: dict[str, Any] = {}
+
+    class WorkerStub:
+        def __init__(self, _settings: WorkerSettings, adapter: RenderAdapter) -> None:
+            seen["adapter"] = adapter
+
+        def run_forever(self, _stop: threading.Event) -> None:
+            seen["started"] = True
+
+    monkeypatch.setenv("VE_ENVIRONMENT", "production")
+    monkeypatch.setattr(render_main, "Worker", WorkerStub)
+    render_main.main()
+    assert seen["started"] and seen["adapter"]._animation_worker
 
 
 def test_production_3d_uses_the_bundle_composition_and_software_webgl(tmp_path: Path) -> None:

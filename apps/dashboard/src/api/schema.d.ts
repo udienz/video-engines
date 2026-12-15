@@ -2954,12 +2954,7 @@ export interface components {
             title: string;
             /**
              * Visual Styles
-             * @default {
-             *       "auto": "Otomatis",
-             *       "cartoon-2.5d": "Kartun 2.5D (belum tersedia)",
-             *       "cartoon-2d": "Kartun 2D (belum tersedia)",
-             *       "full-3d": "Full 3D"
-             *     }
+             * @description Visual style labels with availability from live render worker capabilities.
              */
             visual_styles: {
                 [key: string]: string;
