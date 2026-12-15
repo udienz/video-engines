@@ -23,6 +23,7 @@ type Element = {
     text_color?: string;
     font_size?: number;
     tween?: Tween;
+    depth?: number;
 };
 export type SceneDeckPlan = {
     background: string;
@@ -53,11 +54,19 @@ function transformFor(element: Element, cues: Cue[], frame: number) {
     return { x, y, opacity, scale };
 }
 
-function SceneElement({ element, cues, frame }: { element: Element; cues: Cue[]; frame: number }) {
+function SceneElement({ element, cues, frame, cameraX, cameraZoom }: {
+    element: Element;
+    cues: Cue[];
+    frame: number;
+    cameraX: number;
+    cameraZoom: number;
+}) {
     const { x, y, opacity, scale } = transformFor(element, cues, frame);
     const fill = element.fill ?? "none";
     const stroke = element.stroke ?? "none";
     const strokeWidth = element.stroke_width ?? 2;
+    const depth = element.depth ?? 1;
+    const parallaxZoom = 1 + (cameraZoom - 1) * depth;
     const label = element.text ? (
         <text
             x={element.x + element.width / 2}
@@ -87,7 +96,11 @@ function SceneElement({ element, cues, frame }: { element: Element; cues: Cue[];
         <g
             key={element.id}
             opacity={opacity}
-            transform={`translate(${x} ${y}) scale(${scale}) translate(${-element.x} ${-element.y})`}
+            transform={
+                `translate(${cameraX * depth} 0) translate(180 320) ` +
+                `scale(${parallaxZoom}) translate(-180 -320) translate(${x} ${y}) ` +
+                `scale(${scale}) translate(${-element.x} ${-element.y})`
+            }
         >
             {shape}
             {element.type !== "label" && label}
@@ -111,6 +124,7 @@ export function SceneDeck({
         : camera === "pan-right" ? interpolate(progress, [0, 1], [-12, 12]) : 0;
     const zoom = camera === "zoom-in" ? interpolate(progress, [0, 1], [1, 1.18])
         : camera === "zoom-out" ? interpolate(progress, [0, 1], [1.18, 1]) : 1;
+    const layered = plan.elements.some((element) => element.depth !== undefined);
     return (
         <AbsoluteFill style={{ backgroundColor: plan.background }}>
             <svg viewBox="0 0 360 640" width={360} height={640} style={{ position: "absolute", inset: 0 }}>
@@ -119,8 +133,17 @@ export function SceneDeck({
                         <path d="M0 0 L8 4 L0 8Z" fill="context-stroke" />
                     </marker>
                 </defs>
-                <g transform={`translate(${x} 0) translate(180 320) scale(${zoom}) translate(-180 -320)`}>
-                    {plan.elements.map((element) => <SceneElement key={element.id} element={element} cues={cues} frame={frame} />)}
+                <g transform={layered ? undefined : `translate(${x} 0) translate(180 320) scale(${zoom}) translate(-180 -320)`}>
+                    {plan.elements.map((element) => (
+                        <SceneElement
+                            key={element.id}
+                            element={element}
+                            cues={cues}
+                            frame={frame}
+                            cameraX={layered ? x : 0}
+                            cameraZoom={layered ? zoom : 1}
+                        />
+                    ))}
                 </g>
             </svg>
         </AbsoluteFill>

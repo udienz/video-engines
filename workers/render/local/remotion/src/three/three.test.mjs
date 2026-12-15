@@ -123,6 +123,28 @@ test("scene-deck label tween moves once with its parent group", () => {
   }));
   assert.match(markup, /<text x="10" y="20"/);
   assert.match(markup, /translate\(150 20\).*translate\(-10 -20\)/);
+
+  const parallaxMarkup = renderToStaticMarkup(React.createElement(exports.SceneDeck, {
+    plan: {
+      background: "#ffffff",
+      camera: { move: "pan-right" },
+      elements: [
+        {
+          id: "background", type: "rect", x: 0, y: 0, width: 360, height: 640,
+          fill: "#ffffff", depth: 0,
+        },
+        {
+          id: "foreground", type: "rect", x: 10, y: 20, width: 100, height: 30,
+          fill: "#000000", depth: 1,
+        },
+      ],
+    },
+    cues: [],
+    frames: 30,
+  }));
+  assert.match(parallaxMarkup, /translate\(0 0\) translate\(180 320\) scale\(1\)/);
+  assert.match(parallaxMarkup, /translate\(-3\.724137931034482 0\)/);
+  assert.match(parallaxMarkup, /<\/defs><g><g opacity=/);
 });
 
 test("scene-deck renders stories with three or five sentence cues", () => {
