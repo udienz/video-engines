@@ -42,13 +42,25 @@ log = logging.getLogger("ve_worker_render")
 CAPABILITY = "media.render"
 ADAPTER = "remotion-bundle"
 THREE_TEMPLATES = (
+    "biological_cell",
     "city_blocks",
+    "dna_helix",
+    "earth_globe",
+    "environment_diorama",
     "exploded_assembly",
+    "fractal_growth",
+    "mechanical_system",
     "model_showcase",
+    "molecular_structure",
+    "network_graph",
+    "optics_lab",
     "orbit_object",
+    "particle_flow",
     "phone_mockup",
     "phyllotaxis",
+    "scale_comparison",
     "solar_system",
+    "terrain_cross_section",
     "wave_field",
 )
 ADAPTER_VERSION = "1"

@@ -662,11 +662,11 @@ def _three_shot(shot: dict[str, Any], item: dict[str, Any], transition: Any) -> 
                     )
                 if not valid:
                     raise BundleError("3D shot camera is invalid")
-    if template_id == "model_showcase":
+    if template_id in ("model_showcase", "scale_comparison"):
         models = shot.get("models")
         if (
             not isinstance(models, list)
-            or len(models) != 1
+            or len(models) != (2 if template_id == "scale_comparison" else 1)
             or any(not isinstance(m, str) or not re.fullmatch("[a-f0-9]{64}", m) for m in models)
         ):
             raise BundleError("model.missing: select a registered SHA-256 asset")
