@@ -211,18 +211,18 @@ class RenderAdapter:
 
     def _story_25d_available(self) -> bool:
         prototype = self._render.node_modules.parent / "src/prototype"
-        scene = prototype / "ChaseScene.tsx"
         sums = prototype / "SHA256SUMS"
         try:
-            expected = None
+            expected: dict[str, str] = {}
             for line in sums.read_text().splitlines():
                 parts = line.split(maxsplit=1)
-                if len(parts) == 2 and parts[1].lstrip("* ") == scene.name:
-                    expected = parts[0]
-                    break
-            if expected is None:
-                return False
-            return scene.is_file() and hashlib.sha256(scene.read_bytes()).hexdigest() == expected
+                if len(parts) == 2:
+                    expected[parts[1].lstrip("* ")] = parts[0]
+            return all(
+                (path := prototype / name).is_file()
+                and expected.get(name) == hashlib.sha256(path.read_bytes()).hexdigest()
+                for name in ("ChaseScene.tsx", "ChaseBundle.tsx")
+            )
         except OSError:
             return False
 
