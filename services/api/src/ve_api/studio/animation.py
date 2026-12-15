@@ -114,6 +114,24 @@ def bundle_templates(path: Path) -> tuple[str, ...] | None:
     return (templates[0],)
 
 
+def bundle_size(path: Path) -> tuple[int, int] | None:
+    """The declared picture size of a render bundle (``width`` and ``height``), or None."""
+    try:
+        with zipfile.ZipFile(path) as bundle:
+            info = bundle.getinfo("bundle.json")
+            if not 0 < info.file_size <= MAX_DOCUMENT:
+                return None
+            document: Any = json.loads(bundle.read(info))
+    except (KeyError, ValueError, OSError, NotImplementedError, RuntimeError, zipfile.BadZipFile):
+        return None
+    if not isinstance(document, dict):
+        return None
+    width, height = document.get("width"), document.get("height")
+    if type(width) is int and type(height) is int and width > 0 and height > 0:
+        return (width, height)
+    return None
+
+
 def compatible(path: Path) -> bool:
     """Check the routing profile without extracting archives or executing the packager."""
     return bundle_templates(path) is not None
