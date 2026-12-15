@@ -81,6 +81,10 @@ const REASONS: Record<string, string> = {
   "approval.override_reason_required": "Isi alasan untuk override QC",
   "approval.qc_override_invalid": "Override QC hanya berlaku untuk persetujuan",
   "approval.qc_override_unneeded": "QC sudah lolos; override tidak diperlukan",
+  "tts.engine_unavailable": "Mesin selain Libra tidak didukung. Pilih Libra; pastikan kapabilitas worker TTS tervalidasi sebelum mengulang task narasi.",
+  "tts.language_unsupported": "Bahasa naskah tidak didukung model Libra. Pilih bahasa dari model yang terpasang (termasuk id atau en), periksa log worker, lalu ulangi task narasi.",
+  "tts.model_mismatch": "Model task tidak cocok dengan worker Libra. Atur model ke Libra-TTS dan terbitkan versi workflow yang diperbarui sebelum mencoba lagi.",
+  "tts.invalid_parameters": "Parameter task narasi tidak valid. Gunakan engine Libra, model Libra-TTS, dan suara yang didukung; periksa detail task lalu ulangi.",
 };
 
 /** The words for a reason code, or the code itself when there are none. */
@@ -223,10 +227,9 @@ const SETTING_TEXT: Record<string, [string, string]> = {
   "studio.image.price_usd": ["Harga satu gambar AI (USD)", "angka 0 sampai 100"],
   "studio.image.strategy": ["Sumber gambar adegan", "AI dulu atau stok dulu"],
   "studio.render.renderer": ["Renderer video", "HyperFrames atau Remotion"],
-  "studio.tts.engine": ["Mesin suara (TTS)", "F5, Libra, atau Piper"],
+  "studio.tts.engine": ["Mesin suara (TTS)", "Libra TTS"],
   "studio.tts.model": ["Model suara", "model milik mesin yang dipilih"],
   "studio.tts.voice": ["Suara Libra", "salah satu suara bawaan Libra"],
-  "studio.tts.nfe": ["Langkah difusi F5 (nfe)", "angka bulat 8 sampai 64"],
 };
 
 /** One line under a field: what it does and when it applies. Replaces the short "Isi: ..." hint. */
@@ -242,13 +245,11 @@ const SETTING_HELP: Record<string, string> = {
   "studio.render.renderer":
     "Bundel berklip atau berukuran selain 1080x1920 tetap memakai Remotion. Berlaku untuk paket yang dikirim berikutnya; video yang sudah dirender tidak berubah.",
   "studio.tts.engine":
-    "Mesin yang membacakan narasi. Kosong: suara alur produksi (F5). Berlaku untuk paket yang dikirim berikutnya; video yang sudah dirender tidak berubah.",
+    "Mesin yang membacakan narasi. Kosong: suara alur produksi. Libra adalah satu-satunya mesin yang didukung.",
   "studio.tts.model":
     "Tiap mesin punya satu model, terisi otomatis saat mesin dipilih. Berlaku untuk paket yang dikirim berikutnya; video yang sudah dirender tidak berubah.",
   "studio.tts.voice":
     "Wajib untuk Libra; tanpa suara, profil belum dipakai. Berlaku untuk paket yang dikirim berikutnya; video yang sudah dirender tidak berubah.",
-  "studio.tts.nfe":
-    "Jumlah langkah F5 membentuk suara, 8 sampai 64; makin banyak makin lambat. Alur produksi memakai 32. Berlaku untuk paket yang dikirim berikutnya.",
 };
 
 export const settingHelp = (key: string): string | undefined => SETTING_HELP[key];
@@ -256,9 +257,7 @@ export const settingHelp = (key: string): string | undefined => SETTING_HELP[key
 /** The names of the fixed choices of production settings; a value with no entry is shown as it is. */
 const CHOICE_LABELS: Record<string, Record<string, string>> = {
   "studio.tts.engine": {
-    f5: "F5 (suara Indonesia)",
     libra: "Libra",
-    piper: "Piper (cadangan terakhir)",
   },
   "studio.render.renderer": {
     hyperframes: "HyperFrames (utama)",

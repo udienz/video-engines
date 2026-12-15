@@ -345,7 +345,7 @@ describe("Langkah berikutnya", () => {
   it("names the voice and renderer on the Produksi tab and says the picture model is not recorded", async () => {
     replies[`GET /api/v1/owner/studio/videos/${VIDEO}/production-info`] = {
       workflow_key: "production-render",
-      tts: { engine: "f5", model: "F5-TTS-INDO", voice: null, nfe: 32, source: "workflow" },
+      tts: { engine: "libra", model: "Libra-TTS", voice: "nina", nfe: null, source: "workflow" },
       renderer: { name: "remotion", source: "bundle", reason: "clips" },
       image_models: ["gpt-image-1"],
       voice_setting: "incomplete",
@@ -353,7 +353,7 @@ describe("Langkah berikutnya", () => {
     window.location.hash = `#/studio/${VIDEO}`;
     render(<App />);
     fireEvent.click(await screen.findByRole("tab", { name: "Produksi" }));
-    expect(await screen.findByText("f5 · F5-TTS-INDO · nfe 32")).toBeTruthy();
+    expect(await screen.findByText("libra · Libra-TTS · nina")).toBeTruthy();
     expect(screen.getByText("remotion")).toBeTruthy();
     expect(screen.getByText(/diminta paket; belum dirender/)).toBeTruthy();
     expect(screen.getByText(/Remotion karena klip/)).toBeTruthy();

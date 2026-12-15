@@ -25,8 +25,8 @@ A `FAIL` stops the installation; a `WARN` needs to be read.
 |---|---|---|
 | Architecture | x86-64 Linux | — |
 | OS | Any Linux that runs Docker Engine. Images use Debian bookworm; CI uses Ubuntu 24.04 | `Dockerfile` |
-| RAM | At least 4 GB (control plane + media worker). 8 GB when rendering with F5 (the F5 model alone can peak at 3.3 GB) | [render README](workers/render/README.md) |
-| Disk | At least 20 GiB free for images (render image ~1.7 GB; ~7.7 GB with F5), plus a dedicated artifacts disk | `scripts/preflight.py` |
+| RAM | At least 4 GB for the control plane and media/render workers; validate configured worker memory limits on the target host | [render README](workers/render/README.md) |
+| Disk | At least 20 GiB free for pinned images, plus a dedicated artifacts disk | `scripts/preflight.py` |
 | Docker | Engine 24 or newer, Compose v2 2.17+ (needs `--wait`), run by a user who can reach the daemon | `scripts/preflight.py` |
 | Host tools | `make`, `git`, `python3` 3.11 or newer. `ffmpeg` only for `make test-integration` | [development.md](docs/development.md) |
 | Versions pinned in images | Python 3.13, Node 22, PostgreSQL 19.0, Redis 8.4.0, Remotion from `package-lock.json` | Dockerfile and `compose.dev.yaml` |
@@ -176,7 +176,7 @@ make up-production-media \
   SECRETS_DIR=/etc/video-engines/secrets SECRETS_MODE=    # FFmpeg worker: transcode and QC
 
 make up-production-render \
-  SECRETS_DIR=/etc/video-engines/secrets SECRETS_MODE=    # render + TTS worker; ~7.7 GB image with F5, first build is slow
+  SECRETS_DIR=/etc/video-engines/secrets SECRETS_MODE=    # render + Libra TTS worker
 ```
 
 **Voice policy:** this project uses **Libra TTS only** for all speech synthesis and never uses Piper, including for tests or fallback. If Libra is unavailable, synthesis stops and reports an error. See the [narration runbook](docs/runbooks/narration.md).

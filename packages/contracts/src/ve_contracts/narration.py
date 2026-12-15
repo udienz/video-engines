@@ -21,24 +21,16 @@ SCRIPT_SCHEMA_VERSION = 1
 AUDIO_SCHEMA_VERSION = 1
 MANIFEST_NAME = "narration.json"
 
-# The voice engines. F5 is the voice today and Libra (one model, 16 languages, the language read
-# from the script) is the engine that replaces it; Piper is the last-resort fallback and is used
-# only when a workflow names it. Nothing picks another engine because one is missing.
-ENGINES = ("f5", "libra", "piper")
-DEFAULT_ENGINE = "f5"
+# Production synthesis uses Libra exclusively. Historical task parameters remain parseable so
+# workers can report an explicit unavailable-engine failure without synthesizing or falling back.
+ENGINES = ("libra",)
+DEFAULT_ENGINE = "libra"
 LIBRA_VOICES = ("nina", "sofia", "aliya", "maya", "omar", "jon", "bob", "sam")
-# The one model each engine's worker offers: the worker refuses any other name with
-# ``tts.model_mismatch``. Piper's is the stem of the voice file the image ships
-# (``VE_RENDER_VOICE``). The Studio production settings offer exactly these, so a model that no
-# worker has cannot be saved (tests/unit/test_render_libra.py keeps them equal to the workers').
+# Model offered by the production TTS worker.
 VOICE_MODELS = {
-    "f5": "F5-TTS-INDO-FINETUNE-V2",
     "libra": "Libra-TTS",
-    "piper": "id_ID-news_tts-medium",
 }
-# Diffusion steps of F5 (``TtsParameters.nfe``). ``F5_NFE_DEFAULT`` is the step count a Studio F5
-# profile gets when none is set (``production-render`` names Libra now). Piper ignores the steps but
-# the parameter model requires them, so a Piper profile carries the lowest value.
+# Kept for parsing historical TTS task parameters; these are not exposed as production settings.
 NFE_MIN = 8
 NFE_MAX = 64
 F5_NFE_DEFAULT = 32

@@ -7,7 +7,11 @@ import { Failure, Loaded } from "../parts";
 import { Confirm } from "../studioActions";
 import { useAct } from "../useAct";
 
-const ENGINE_LABEL: Record<string, string> = { f5: "F5", libra: "Libra", piper: "Piper (cadangan)" };
+const ENGINE_LABEL: Record<string, string> = {
+  f5: "F5 (lama, tidak didukung)",
+  libra: "Libra",
+  piper: "Piper (lama, tidak didukung)",
+};
 
 /** Pick the voice of this Video and render it again with it; "Pakai pengaturan umum" clears the choice. */
 export function VoiceChoice({
@@ -85,7 +89,7 @@ export function VoiceChoice({
                           api.PUT("/v1/owner/studio/videos/{video_id}/tts-override", {
                             params,
                             body: option
-                              ? { engine: option.engine as "f5" | "libra" | "piper", model: option.model, voice: option.voices.length ? chosenVoice : null }
+                              ? { engine: "libra", model: option.model, voice: chosenVoice }
                               : { engine: null },
                           }),
                         ),

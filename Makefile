@@ -118,7 +118,7 @@ up-media: env secrets ## Also build and start the FFmpeg worker (after make up)
 # The render worker may use at most 90% of the cores of the host, unless VE_RENDER_CPUS says otherwise.
 RENDER_CPUS ?= $(shell python3 -c "import os; print(round(os.cpu_count() * 0.9, 2))")
 
-up-render: env secrets ## Also build and start the render worker and F5 TTS worker (after make up; the image is about 1.7 GB, 7.7 GB with F5)
+up-render: env secrets ## Also build and start the render worker and Libra TTS worker (after make up)
 	VE_RENDER_CPUS=${VE_RENDER_CPUS:-$(RENDER_CPUS)} $(COMPOSE) --profile render up --detach --build --wait worker-render worker-tts
 
 up-render-ci: env secrets ## Build only the render worker without F5/Torch for CI (after make up)
@@ -134,7 +134,7 @@ up-production-media: env-production ## Build and start the production FFmpeg wor
 	$(COMPOSE_PROD) config --quiet
 	$(COMPOSE_PROD) --profile media up --detach --build --wait worker-media
 
-up-production-render: env-production ## Build and start the production render worker and the TTS worker (the F5 or Libra voice, see the narration runbook)
+up-production-render: env-production ## Build and start the production render worker and Libra TTS worker
 	@test -z "$(SECRETS_MODE)" || (echo "Production requires SECRETS_MODE=" && exit 2)
 	$(COMPOSE_PROD) config --quiet
 	$(COMPOSE_PROD) --profile render up --detach --build --wait worker-render worker-tts

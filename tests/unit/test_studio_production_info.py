@@ -4,17 +4,17 @@ from __future__ import annotations
 
 from ve_api.studio.routes import describe
 
-WORKFLOW = {"engine": "f5", "model": "F5-TTS-INDO", "nfe": 32}
+WORKFLOW = {"engine": "libra", "model": "Libra-TTS", "voice": "nina"}
 
 
 def test_before_a_render_the_workflow_and_the_bundle_are_shown() -> None:
     info = describe("production-render", {}, WORKFLOW, "hyperframes")
     assert info.tts is not None and info.renderer is not None
     assert (info.tts.engine, info.tts.model, info.tts.nfe, info.tts.voice, info.tts.source) == (
-        "f5",
-        "F5-TTS-INDO",
-        32,
+        "libra",
+        "Libra-TTS",
         None,
+        "nina",
         "workflow",
     )
     assert (info.renderer.name, info.renderer.source) == ("hyperframes", "bundle")

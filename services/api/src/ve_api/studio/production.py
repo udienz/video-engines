@@ -28,7 +28,7 @@ from pydantic import ValidationError
 from sqlalchemy import Connection, Engine, text
 
 from ve_contracts.models import StudioVoiceProfile
-from ve_contracts.narration import F5_NFE_DEFAULT, PIPER_NFE, VOICE_MODELS
+from ve_contracts.narration import VOICE_MODELS
 from ve_orchestrator import app_settings, credentials
 from ve_orchestrator.errors import ConflictError, NotFoundError, UnprocessableError
 from ve_orchestrator.vault import Vault, VaultOpenError, VaultUnavailableError
@@ -121,12 +121,7 @@ def voice_profile(stored: dict[str, Any]) -> dict[str, Any] | None:
         "engine": engine,
         "model": stored.get("studio.tts.model") or VOICE_MODELS[engine],
     }
-    if engine == "libra":
-        candidate["voice"] = stored.get("studio.tts.voice")
-    elif engine == "f5":
-        candidate["nfe"] = stored.get("studio.tts.nfe") or F5_NFE_DEFAULT
-    else:
-        candidate["nfe"] = PIPER_NFE
+    candidate["voice"] = stored.get("studio.tts.voice")
     if candidate["model"] != VOICE_MODELS[engine]:
         return None
     try:
@@ -166,12 +161,7 @@ def override_profile(raw: dict[str, Any]) -> dict[str, Any]:
     if model != VOICE_MODELS[engine]:
         raise ValueError("model")
     candidate: dict[str, Any] = {"engine": engine, "model": model}
-    if engine == "libra":
-        candidate["voice"] = raw.get("voice")
-    elif engine == "f5":
-        candidate["nfe"] = raw.get("nfe") or F5_NFE_DEFAULT
-    else:
-        candidate["nfe"] = PIPER_NFE
+    candidate["voice"] = raw.get("voice")
     try:
         return StudioVoiceProfile.model_validate(candidate).model_dump(exclude_none=True)
     except ValidationError:

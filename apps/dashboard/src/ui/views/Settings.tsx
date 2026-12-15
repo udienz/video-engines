@@ -123,7 +123,6 @@ type Options = Schemas["ProductionOptions"];
 const ENGINE = "studio.tts.engine";
 const MODEL = "studio.tts.model";
 const VOICE = "studio.tts.voice";
-const NFE = "studio.tts.nfe";
 
 /** What the voice settings say about the profile they make, or nothing when it can be applied. */
 function voiceProblem(get: (key: string) => string, options: Options | undefined) {
@@ -282,7 +281,6 @@ export function Settings() {
       [ENGINE]: next,
       [MODEL]: option?.model ?? "",
       [VOICE]: option?.voices.includes(was(VOICE)) ? was(VOICE) : "",
-      [NFE]: option?.uses_nfe ? was(NFE) || String(options.data?.nfe_default ?? "") : "",
     };
   }
 
@@ -293,11 +291,6 @@ export function Settings() {
       value={drafts[item.key] ?? item.stored ?? ""}
       choices={item.key.startsWith("intake.") ? workflows : undefined}
       fixed={fixedChoices(item)}
-      numeric={
-        item.key === NFE && options.data
-          ? { min: options.data.nfe_min, max: options.data.nfe_max }
-          : undefined
-      }
       busy={busy}
       error={errors[item.key]}
       onChange={(value) => {
@@ -316,9 +309,7 @@ export function Settings() {
       ? engine !== ""
       : item.key === VOICE
         ? engine === "libra"
-        : item.key === NFE
-          ? engine === "f5"
-          : true;
+        : true;
 
   function group(name: string) {
     const own = items.filter((item) => item.group === name);

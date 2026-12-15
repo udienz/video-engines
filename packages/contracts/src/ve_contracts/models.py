@@ -491,8 +491,10 @@ class StudioRequestV1(Contract):
 
 
 class StudioVoiceProfile(Contract):
-    """The voice a preset asks for. Fits ``TtsParameters`` of the render worker: Libra takes a
-    preset ``voice``; F5 and Piper take ``nfe``."""
+    """The voice recorded by a preset, including legacy profiles retained for older records.
+
+    Only Libra is available for new synthesis; task execution rejects legacy F5 and Piper profiles.
+    """
 
     engine: Literal["f5", "libra", "piper"]
     model: Annotated[str, Field(min_length=1, max_length=100)]

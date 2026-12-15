@@ -123,7 +123,7 @@ Owner routes under `/v1/owner/studio` (session and CSRF like every owner write; 
 | `POST /videos/{id}/abandon` | Close an open Video, cancel what is queued, and cancel its engine productions still running |
 | `POST /videos/{id}/promote` | Turn a shadow Video in review into a real one (removes `gate_policy.shadow`, audit event `studio.video.promoted`); 409 `studio.not_shadow` or `studio.not_promotable` otherwise. The script gate stays pending |
 | `GET /videos/{id}/production-info` | The TTS voice and renderer of the latest production (Produksi tab) |
-| `PUT /videos/{id}/tts-override` | Choose the voice (engine `f5`, `libra`, or `piper`; the engine's one model; a Libra voice or F5 steps) for this Video, stored in `studio_video.tts_override`; `engine: null` clears it. Refused with `studio.tts_invalid_<field>` when no worker could take it. Its package uses it instead of the global `studio.tts.*` profile |
+| `PUT /videos/{id}/tts-override` | Choose a Libra voice for this Video, stored in `studio_video.tts_override`; `engine: null` clears it. Unsupported engines are refused with `studio.tts_invalid_engine`. Its package uses it instead of the global `studio.tts.*` profile |
 | `POST /videos/{id}/tasks` with `kind: render` | Render again: builds and sends the package again from `approved_for_handoff` too (the pre-handoff gate is asked again), so the voice and render tasks run with the Video's voice. The global default stays Libra |
 | `POST /videos/{id}/scenes/{scene}/regenerate` with `generator: ai` | A `scene_visual` task whose input says `generator: ai`: make the picture with the image router (AI first) |
 
@@ -219,7 +219,7 @@ The group "Studio: Produksi" of the managed settings (dashboard Pengaturan, tab 
 | `studio.image.price_usd` | empty | The runner exports it as `VE_IMAGE_COST_USD`; the cost ledger (S11) takes it from the session's report as before |
 | `studio.image.strategy` | `ai_first` | Sent with the image settings. The scene skills do not read it yet (follow-up: try stock first on `stock_first`) |
 | `studio.render.renderer` | `hyperframes` | The claim of a `package` task carries `production.renderer` |
-| `studio.tts.engine`, `model`, `voice` (Libra), `nfe` (F5) | empty | Applied when Studio sends a package; the dashboard offers only the [allowed values](#production-settings) |
+| `studio.tts.engine`, `model`, `voice` (Libra) | empty | Applied when Studio sends a package; the dashboard offers only the [supported values](#production-settings) |
 
 **Image router and its key.** The key is an encrypted service credential, entered in the same tab and never returned ([decision](../decisions/studio-image-key-in-claim.md)). Only a `runner` claim of a picture task carries it; it is not stored with the task and not audited or logged. The editorial runner (`studio_client.py image-env`) writes it to a 0600 file in the task's scratch folder for the session (`VE_IMAGE_URL`, `VE_IMAGE_MODEL`, `VE_IMAGE_KEY_FILE`, `VE_IMAGE_COST_USD`) and deletes it at the end; a claim without image settings leaves the session with its user's own variables. "Uji koneksi" (`POST /v1/owner/image-router/test`) asks `GET {base_url}/models` from the API with the saved key and offers the model list as a dropdown. The address must therefore be reachable from both the API and the runner host.
 
@@ -233,15 +233,13 @@ We set the default to `hyperframes` because its path for a bundle without clips 
 
 **Long videos.** Studio reads the format from the Video record at handoff. For `long`, the derived workflow key ends in `-long` and `media.render` gets a 600-second budget unless the base workflow already specifies `max_seconds`. This applies even without a voice override. Short videos keep the worker default of 180 seconds. The renderer still expects vertical 1080×1920 input. A failed short job keeps its original limits and history. Create a separate long Video and run editorial checks again to preserve a longer story.
 
-**Allowed voice values.** They live in one place, `ve_contracts.narration`, and the render worker's own constants are checked equal to them (`tests/unit/test_render_libra.py`):
+**Production voice values.** Production settings and options come from the active Libra worker contract; historical task and preset profiles remain readable for provenance and artifact reuse, but cannot be selected for new synthesis:
 
 | Engine | Model (the only one) | Voice | `nfe` |
 |---|---|---|---|
-| `f5` | `F5-TTS-INDO-FINETUNE-V2` | none | 8 to 64, default 32 |
 | `libra` | `Libra-TTS` | required: `nina`, `sofia`, `aliya`, `maya`, `omar`, `jon`, `bob`, `sam` | none |
-| `piper` | `id_ID-news_tts-medium` | none | none (the parameter model needs a count; the profile carries 8) |
 
-`GET /v1/owner/production-options` gives the dashboard these lists (and the renderers and image strategies), so the dropdowns are not a second copy. The same values are enforced on save: an engine, model, voice, or `nfe` outside its list is `setting.invalid`; a model, voice, or `nfe` that does not fit the stored engine (a Libra voice with engine `f5`, the model of another engine) is `studio.tts_combination_invalid`. Setting the engine is never refused for what is stored beside it, because the dashboard saves the engine first and then what goes with it. An unset model is the engine's model, and F5 without `nfe` uses 32, so Libra needs only its voice.
+`GET /v1/owner/production-options` gives the dashboard this list, so the dropdown is not a second copy. The same engine and model are enforced on save. A stored legacy engine is shown as invalid and is not applied; choose Libra to recover. Worker tasks with historical non-Libra parameters fail with `tts.engine_unavailable` before synthesis and never fall back. Libra reports unsupported script languages as `tts.language_unsupported` with the rejected language in task details.
 
 **A stored value that no longer fits** (saved before these lists existed, for example the model of another engine) is not applied and not hidden: `voice_setting` is `invalid` (a model that is not the engine's) or `incomplete` (Libra without a voice), the Produksi tab of a Video says so, and Pengaturan, Produksi shows the value as "Tidak valid: <value>, pilih ulang". A claim or a package send never fails because of it: the base workflow's voice is used until the owner picks again.
 
