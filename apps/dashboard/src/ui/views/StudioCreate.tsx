@@ -202,7 +202,12 @@ function Form({ presets }: { presets: Preset[] }) {
           <h2>Rencana produksi</h2>
           <p>{styles[plan.style] ?? plan.style} · {plan.width}×{plan.height} · {plan.seconds} detik · {plan.language}</p>
           {plan.skill && <p>Skill yang dikenali: <code>{plan.skill}</code></p>}
-          {plan.blockers.map((message, i) => <p key={i}>{message}</p>)}
+          {plan.blockers.length > 0 && (
+            <div className="failure" role="alert">
+              <h3>Produksi terhalang</h3>
+              {plan.blockers.map((message, i) => <p key={i}>{message}</p>)}
+            </div>
+          )}
         </section>
       )}
       {error && <Failure error={error} />}
