@@ -153,10 +153,13 @@ def send_package(
 ) -> Any:
     claim = flow.claim("package")
     if animation_profile:
-        from ve_api.studio.animation import PROFILE
+        from ve_api.studio.animation import profile_for_style, templates_for_style
 
         assert claim["input"]["visual_style"] == animation_profile
-        assert claim["input"]["render_bundle"] == PROFILE
+        profile = claim["input"]["render_bundle"]
+        assert profile == profile_for_style(animation_profile)
+        assert profile["template"] == templates_for_style(animation_profile)[0]
+        assert profile["templates"] == list(templates_for_style(animation_profile))
         assert claim["production"]["renderer"] == "remotion"
     script = json.dumps({"scenes": [{"id": "S1", "narration": narration}]}).encode()
     flow.upload(claim, f"videos/{VIDEO}/package/render-bundle.zip", bundle)
@@ -738,12 +741,17 @@ def test_studio_handoff_uses_the_requested_isolated_render_workflow(
     _publish_render_workflow(
         flow, key, wrong_capability=failure == "studio.animation_workflow_unavailable"
     )
+    if failure == "studio.animation_workflow_unavailable":
+        monkeypatch.setattr(
+            "ve_api.studio.handoff.production.render_workflow",
+            lambda _engine, base_key, *_args, **_kwargs: base_key,
+        )
     owner_post(flow, f"/videos/{VIDEO}/gates/script_review", {"decision": "approve"})
     if failure == "studio.animation_2d_disabled":
         state.settings = state.settings.model_copy(update={"studio_animation_2d_enabled": False})
     draft_bundle = (
         _story_bundle(
-            "timun-mas-chase@1"
+            ("story-run-2.5d@1" if style == "cartoon-2d" else "story-run@1")
             if failure == "studio.animation_bundle_incompatible"
             else "story-run-2.5d@1"
             if style == "cartoon-2.5d"
@@ -761,13 +769,29 @@ def test_studio_handoff_uses_the_requested_isolated_render_workflow(
         assert flow.one("SELECT count(*) FROM intake_record") == 0
     else:
         assert sent.json()["video_status"] == "approved_for_handoff", sent.text
-        assert (
-            flow.one(
-                "SELECT d.key FROM intake_record r JOIN workflow_instance i "
-                "ON i.id = r.workflow_instance_id JOIN workflow_definition d ON d.id = i.workflow_id"
-            )
-            == key
+        workflow_key = flow.one(
+            "SELECT d.key FROM intake_record r JOIN workflow_instance i "
+            "ON i.id = r.workflow_instance_id JOIN workflow_definition d ON d.id = i.workflow_id"
         )
+        if style in ("cartoon-2d", "cartoon-2.5d"):
+            from ve_api.studio.animation import template_capability
+
+            template = "story-run-2.5d@1" if style == "cartoon-2.5d" else "story-run@1"
+            assert workflow_key != key
+            with flow.engine.connect() as conn:
+                definition = conn.execute(
+                    text(
+                        "SELECT v.payload FROM intake_record r JOIN workflow_instance i "
+                        "ON i.id=r.workflow_instance_id JOIN workflow_definition_version v "
+                        "ON v.id=i.definition_version_id"
+                    )
+                ).scalar_one()
+            render = next(
+                task for task in definition["tasks"] if task["task_type"] == "media.render"
+            )
+            assert render["requires"]["capabilities"] == [template_capability(template)]
+        else:
+            assert workflow_key == key
 
 
 @pytest.mark.parametrize("template", ["scene-deck@1", "story-run-2.5d@1"])
@@ -827,13 +851,24 @@ def test_nondefault_animation_template_requires_live_worker_capability(
         assert flow.one("SELECT count(*) FROM intake_record") == 1
 
 
-def test_only_animation_worker_can_claim_studio_cartoon_render(
+@pytest.mark.parametrize(
+    "style,template",
+    [
+        ("cartoon-2d", "story-run@1"),
+        ("cartoon-2d", "scene-deck@1"),
+        ("cartoon-2.5d", "story-run-2.5d@1"),
+    ],
+)
+def test_only_worker_advertising_the_selected_animation_template_can_claim_render(
     flow: Flow,
     gateway_client: TestClient,  # noqa: F811
+    style: str,
+    template: str,
 ) -> None:
     from execsupport import settings
     from test_worker_gateway import Worker, attempt_of
 
+    from ve_api.studio.animation import CAPABILITY, TEMPLATES, template_capability
     from ve_orchestrator.execution.dispatch import dispatch_ready
 
     def dispatch(engine: Engine) -> int:
@@ -845,12 +880,13 @@ def test_only_animation_worker_can_claim_studio_cartoon_render(
     tts = Worker(gateway_client, flow.engine, name="tts")
     regular = Worker(gateway_client, flow.engine, name="general")
     three = Worker(gateway_client, flow.engine, name="3d")
-    animated = Worker(gateway_client, flow.engine, name="animation")
+    legacy_animation = Worker(gateway_client, flow.engine, name="animation-old")
+    animated = Worker(gateway_client, flow.engine, name="animation-current")
     for worker, capability in [
         (tts, "media.tts"),
         (regular, "media.render"),
         (three, "media.render.3d"),
-        (animated, "media.render.animation"),
+        (legacy_animation, CAPABILITY),
     ]:
         assert (
             worker.register(
@@ -859,24 +895,32 @@ def test_only_animation_worker_can_claim_studio_cartoon_render(
                         "capability": capability,
                         "status": "validated",
                         "details": {
-                            "templates": (
-                                ["story-run@1", "scene-deck@1"]
-                                if capability == "media.render.animation"
-                                else ["story-run@1"]
-                            )
+                            "templates": ["story-run@1"] if capability == CAPABILITY else []
                         },
                     }
                 ]
             ).status_code
             == 200
         )
+    advertised_templates = [
+        {"capability": CAPABILITY, "status": "validated", "details": {"templates": list(TEMPLATES)}}
+    ]
+    advertised_templates.extend(
+        {
+            "capability": template_capability(item),
+            "status": "validated",
+            "details": {"template": item},
+        }
+        for item in TEMPLATES
+    )
+    assert animated.register(advertised_templates).status_code == 200
     with flow.engine.begin() as conn:
         conn.execute(text("UPDATE worker SET state='DRAINING' WHERE id=:w"), {"w": animated.id})
     draining = owner_post(
         flow,
         "/requests",
-        {**BODY, "mode": "assisted", "overrides": {"visual_style": "cartoon-2d"}},
-        key="animation-dispatch",
+        {**BODY, "mode": "assisted", "overrides": {"visual_style": style}},
+        key=f"animation-dispatch-{style}",
     )
     assert draining.status_code == 422
     assert draining.json()["error"]["code"] == "studio.visual_conflict"
@@ -885,14 +929,14 @@ def test_only_animation_worker_can_claim_studio_cartoon_render(
     made = owner_post(
         flow,
         "/requests",
-        {**BODY, "mode": "assisted", "overrides": {"visual_style": "cartoon-2d"}},
-        key="animation-dispatch",
+        {**BODY, "mode": "assisted", "overrides": {"visual_style": style}},
+        key=f"animation-dispatch-{style}",
     )
     assert made.status_code == 201, made.text
     assert flow.complete(flow.claim("develop"), develop_files()).status_code == 200
     _publish_render_workflow(flow, "production-render-animation")
     owner_post(flow, f"/videos/{VIDEO}/gates/script_review", {"decision": "approve"})
-    sent = send_package(flow, bundle=_story_bundle(), animation_profile="cartoon-2d")
+    sent = send_package(flow, bundle=_story_bundle(template), animation_profile=style)
     assert sent.json()["video_status"] == "approved_for_handoff", sent.text
 
     narration = flow.one("SELECT id FROM task_instance WHERE node_id='narrate'")
@@ -911,27 +955,16 @@ def test_only_animation_worker_can_claim_studio_cartoon_render(
         {"generation": 1, "outputs": {"narration": recorded.json()["artifact_id"]}},
     )
     assert ended.status_code == 200, ended.text
-    # Disable the animation worker briefly to prove generic and 3D cannot take the ready task.
+    # A legacy worker with only the generic capability cannot take a template-bound render.
     with flow.engine.begin() as conn:
         conn.execute(text("UPDATE worker SET state='OFFLINE' WHERE id=:w"), {"w": animated.id})
     assert dispatch(flow.engine) == 0
     assert attempt_of(flow.engine, render) is None
-    assert (
-        animated.register(
-            [
-                {
-                    "capability": "media.render.animation",
-                    "status": "validated",
-                    "details": {"templates": ["story-run@1"]},
-                }
-            ]
-        ).status_code
-        == 200
-    )
+    assert animated.register(advertised_templates).status_code == 200
     assert dispatch(flow.engine) == 1
     attempt = attempt_of(flow.engine, render)
     assert attempt.worker_id == animated.id
-    for other in (regular, three):
+    for other in (regular, three, legacy_animation):
         assert other.post(f"/attempts/{attempt.id}/claim").status_code in (403, 404, 409)
     assert animated.post(f"/attempts/{attempt.id}/claim").status_code == 200
 

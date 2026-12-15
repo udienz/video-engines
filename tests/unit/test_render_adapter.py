@@ -300,10 +300,18 @@ def test_without_the_tools_the_capability_fails(tmp_path: Path) -> None:
         RenderSettings(node_modules=modules),
         animation_worker=True,
     )
-    (report,) = ready.capabilities()
+
+    def reports() -> dict[str, dict[str, Any]]:
+        return {item["capability"]: item for item in ready.capabilities()}
+
+    capabilities = reports()
+    report = capabilities["media.render.animation"]
     assert report["capability"] == "media.render.animation"
     assert report["status"] == "validated"
     assert report["details"]["templates"] == ["story-run@1"]
+    assert capabilities["media.render.animation.template.story-run@1"]["details"] == {
+        "template": "story-run@1"
+    }
     scene = prototype / "ChaseScene.tsx"
     composition = prototype / "ChaseBundle.tsx"
     checksums = {
@@ -313,8 +321,10 @@ def test_without_the_tools_the_capability_fails(tmp_path: Path) -> None:
     (prototype / "SHA256SUMS").write_text(
         "".join(f"{checksums[name]}  {name}\n" for name in checksums)
     )
-    (report,) = ready.capabilities()
+    capabilities = reports()
+    report = capabilities["media.render.animation"]
     assert report["details"]["templates"] == ["story-run@1", "story-run-2.5d@1"]
+    assert "media.render.animation.template.story-run-2.5d@1" in capabilities
     deck = prototype / "SceneDeck.tsx"
     deck.write_text("verified scene deck component")
     deck_checksum = hashlib.sha256(deck.read_bytes()).hexdigest()
@@ -326,19 +336,23 @@ def test_without_the_tools_the_capability_fails(tmp_path: Path) -> None:
         f"{checksum}  ChaseScene.tsx\n"
         f"{deck_checksum}  SceneDeck.tsx\n"
     )
-    (report,) = ready.capabilities()
+    capabilities = reports()
+    report = capabilities["media.render.animation"]
     assert report["details"]["templates"] == [
         "story-run@1",
         "story-run-2.5d@1",
         "scene-deck@1",
     ]
+    assert "media.render.animation.template.scene-deck@1" in capabilities
     (prototype / "SHA256SUMS").write_text(
         f"{composition_checksum}  ChaseBundle.tsx\n"
         f"{checksum}  ChaseScene.tsx\n"
         f"{'0' * 64}  SceneDeck.tsx\n"
     )
-    (report,) = ready.capabilities()
+    capabilities = reports()
+    report = capabilities["media.render.animation"]
     assert report["details"]["templates"] == ["story-run@1", "story-run-2.5d@1"]
+    assert "media.render.animation.template.scene-deck@1" not in capabilities
     (prototype / "SHA256SUMS").write_text(
         f"{composition_checksum}  ChaseBundle.tsx\n"
         f"{checksum}  ChaseScene.tsx\n"
@@ -347,18 +361,28 @@ def test_without_the_tools_the_capability_fails(tmp_path: Path) -> None:
     for component in (scene, composition):
         original = component.read_bytes()
         component.write_bytes(original + b"tampered")
-        (report,) = ready.capabilities()
+        capabilities = reports()
+        report = capabilities["media.render.animation"]
         assert report["details"]["templates"] == ["story-run@1"]
+        assert set(capabilities) == {
+            "media.render.animation",
+            "media.render.animation.template.story-run@1",
+        }
         component.write_bytes(original)
-        (report,) = ready.capabilities()
+        capabilities = reports()
+        report = capabilities["media.render.animation"]
         assert report["details"]["templates"] == [
             "story-run@1",
             "story-run-2.5d@1",
             "scene-deck@1",
         ]
+        assert "media.render.animation.template.scene-deck@1" in capabilities
     (prototype / "SHA256SUMS").write_text(f"{'0' * 64}  ChaseScene.tsx\n")
-    (report,) = ready.capabilities()
+    capabilities = reports()
+    report = capabilities["media.render.animation"]
     assert report["details"]["templates"] == ["story-run@1"]
+    assert "media.render.animation.template.story-run-2.5d@1" not in capabilities
+    assert "media.render.animation.template.scene-deck@1" not in capabilities
     chase = adapter(tmp_path, "exit 0", chase_preview=True)
     report = next(c for c in chase.capabilities() if c["capability"] == "media.render.chase")
     assert report["capability"] == "media.render.chase"

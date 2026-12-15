@@ -179,6 +179,18 @@ class RenderAdapter:
                 report["details"]["templates"] = templates
                 if missing or animation_missing:
                     report["reason_code"] = "render.animation_unavailable"
+                return [
+                    report,
+                    *(
+                        {
+                            "capability": f"{report['capability']}.template.{template}",
+                            "version": ADAPTER_VERSION,
+                            "status": "validated",
+                            "details": {"template": template},
+                        }
+                        for template in templates
+                    ),
+                ]
             return [report]
         report["status"] = "failed" if missing or three_missing else "validated"
         report["details"]["templates"] = [f"{name}@1" for name in THREE_TEMPLATES]

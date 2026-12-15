@@ -281,6 +281,7 @@ def send(
         ).one()
         visual_style = animation.visual_style(conn, plan.video_id)
     wants_animation = visual_style in (animation.STYLE, animation.STYLE_25D)
+    required_render_capability: str | None = None
     if wants_animation and not accepted:
         if not getattr(defaults, "studio_animation_2d_enabled", False):
             return _hold(engine, plan, revision_number, "studio.animation_2d_disabled", {})
@@ -300,26 +301,29 @@ def send(
                 plan,
                 revision_number,
                 "studio.animation_bundle_incompatible",
-                {"expected": animation.PROFILE, "recovery": "Package the approved story again."},
+                {
+                    "expected": animation.profile_for_style(visual_style),
+                    "recovery": "Package the approved story again.",
+                },
             )
-        expected_template = animation.required_template(visual_style)
-        if expected_template and templates != (expected_template,):
+        allowed_templates = animation.templates_for_style(visual_style)
+        if not allowed_templates or any(
+            template not in allowed_templates for template in templates
+        ):
             return _hold(
                 engine,
                 plan,
                 revision_number,
                 "studio.animation_bundle_incompatible",
-                {"expected_template": expected_template, "actual_templates": templates},
+                {"expected_templates": allowed_templates, "actual_templates": templates},
             )
+        required_render_capability = animation.template_capability(templates[0])
         for template in templates:
-            if template == animation.TEMPLATE:
-                continue
             with engine.connect() as conn:
                 supported = preflight.worker_available(
                     conn,
                     lease_seconds,
-                    animation.CAPABILITY,
-                    template,
+                    animation.template_capability(template),
                     online_only=True,
                 )
             if not supported:
@@ -345,6 +349,7 @@ def send(
         getattr(defaults, "owner_subject", None),
         override,
         long_form=video_format == "long",
+        render_capability=required_render_capability,
     )
     if voiced != base_key or special_key:
         render_key = voiced
@@ -356,7 +361,7 @@ def send(
                 provider,
                 workflow_key,
                 render_key,
-                required_render_capability=animation.CAPABILITY if wants_animation else None,
+                required_render_capability=required_render_capability,
             ),
             body,
             actor=ACTOR,

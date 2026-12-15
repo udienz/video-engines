@@ -16,6 +16,10 @@ TEMPLATE = "story-run@1"
 STORY_25D_TEMPLATE = "story-run-2.5d@1"
 SCENE_DECK_TEMPLATE = "scene-deck@1"
 TEMPLATES = (TEMPLATE, STORY_25D_TEMPLATE, SCENE_DECK_TEMPLATE)
+STYLE_TEMPLATES = {
+    STYLE: (TEMPLATE, SCENE_DECK_TEMPLATE),
+    STYLE_25D: (STORY_25D_TEMPLATE,),
+}
 WORKFLOW = "production-render-animation"
 PROFILE = {
     "schema_version": 5,
@@ -29,6 +33,7 @@ PROFILE = {
 }
 MAX_DOCUMENT = 2 * 1024 * 1024
 MAX_SCENES = 40
+TEMPLATE_CAPABILITY_PREFIX = f"{CAPABILITY}.template."
 
 
 def workflow_for_style(style: str) -> str | None:
@@ -40,12 +45,21 @@ def workflow_for_style(style: str) -> str | None:
     return None
 
 
-def required_template(style: str) -> str | None:
-    if style == STYLE:
-        return None  # story-run@1 and scene-deck@1 are both valid for 2D.
-    if style == STYLE_25D:
-        return STORY_25D_TEMPLATE
-    return None
+def templates_for_style(style: str) -> tuple[str, ...]:
+    return STYLE_TEMPLATES.get(style, ())
+
+
+def profile_for_style(style: str) -> dict[str, Any] | None:
+    templates = templates_for_style(style)
+    if not templates:
+        return None
+    return {**PROFILE, "template": templates[0], "templates": list(templates)}
+
+
+def template_capability(template: str) -> str:
+    if template not in TEMPLATES:
+        raise ValueError(f"unsupported animation template: {template}")
+    return TEMPLATE_CAPABILITY_PREFIX + template
 
 
 def visual_style(conn: Connection, video_id: str) -> str:
