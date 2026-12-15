@@ -87,6 +87,16 @@ RUN if [ "$WITH_HYPERFRAMES" = "1" ]; then \
     fi
 WORKDIR /opt/remotion
 
+# The isolated production animation worker: its template source and Three.js dependencies are
+# installed separately from the general Remotion worker and are selected only by its image target.
+FROM remotion AS animation-remotion
+WORKDIR /opt/remotion-animation
+COPY workers/render/local/remotion/package.json workers/render/local/remotion/package-lock.json ./
+RUN npm ci --no-audit --no-fund \
+    && node_modules/.bin/remotion browser ensure \
+    && npm cache clean --force
+COPY workers/render/local/remotion/src ./src
+
 # The F5 files: weights only when WITH_F5=1, an empty stage otherwise.
 FROM scratch AS f5-0
 FROM scratch AS f5-1
@@ -126,7 +136,7 @@ ADD --checksum=sha256:5cf29ea9c9ba21937e01f56be683bb6f6cc0e91cb309dd77b44f3925b9
     ${LIBRA_URL}/onnx/talker.onnx /libra/onnx/talker.onnx
 FROM libra-${WITH_LIBRA} AS libra
 
-FROM remotion
+FROM remotion AS runtime
 ARG VOICE_URL
 ADD --checksum=sha256:ed8f02aa593f7af6b19acbdb8142e0da0dd72f46194eb33d38e0eb10a52597e8 --chmod=0444 \
     ${VOICE_URL}/id_ID-news_tts-medium.onnx /opt/voices/id_ID-news_tts-medium.onnx
@@ -156,3 +166,16 @@ ENV PATH=/opt/venv/bin:${PATH} \
     VE_SCRATCH_DIR=/var/lib/video-engines/scratch
 USER ve
 CMD ["python", "-m", "ve_worker_render"]
+
+# Built only for the dedicated production animation worker; normal render and TTS builds keep the
+# default runtime target and do not gain the prototype sources or their Three.js dependencies.
+FROM runtime AS animation
+USER root
+COPY --from=animation-remotion /opt/remotion-animation /opt/remotion-animation
+RUN chmod -R a+rX /opt/remotion-animation
+ENV VE_RENDER_REMOTION_DIR=/opt/remotion-animation
+USER ve
+CMD ["python", "-m", "ve_worker_render"]
+
+# Keep the default image target unchanged for existing services.
+FROM runtime AS default

@@ -84,8 +84,17 @@ def _create(
             key=_key(key),
             body=body,
             forced_mode=forced_mode,
-            animation_available=worker_available(
-                conn, request.app.state.execution.lease_seconds, "media.render.animation"
+            animation_2d_available=worker_available(
+                conn,
+                request.app.state.execution.lease_seconds,
+                "media.render.animation",
+                "story-run@1",
+            ),
+            animation_2_5d_available=worker_available(
+                conn,
+                request.app.state.execution.lease_seconds,
+                "media.render.animation",
+                "timun-mas-chase@1",
             ),
             three_d_available=worker_available(
                 conn, request.app.state.execution.lease_seconds, "media.render.3d"
@@ -113,8 +122,17 @@ def list_presets(request: Request, who: CurrentOwner) -> list[PresetView]:
                 "WHERE active ORDER BY preset_key"
             )
         ).all()
-        animation_available = worker_available(
-            conn, request.app.state.execution.lease_seconds, "media.render.animation"
+        animation_2d_available = worker_available(
+            conn,
+            request.app.state.execution.lease_seconds,
+            "media.render.animation",
+            "story-run@1",
+        )
+        animation_2_5d_available = worker_available(
+            conn,
+            request.app.state.execution.lease_seconds,
+            "media.render.animation",
+            "timun-mas-chase@1",
         )
         available_3d = worker_available(
             conn, request.app.state.execution.lease_seconds, "media.render.3d"
@@ -122,7 +140,9 @@ def list_presets(request: Request, who: CurrentOwner) -> list[PresetView]:
     return [
         PresetView(
             **row._mapping,
-            visual_styles=visual_styles(animation_available, available_3d),
+            visual_styles=visual_styles(
+                animation_2d_available, animation_2_5d_available, available_3d
+            ),
         )
         for row in rows
     ]
@@ -131,8 +151,17 @@ def list_presets(request: Request, who: CurrentOwner) -> list[PresetView]:
 @owner_router.post("/preflight")
 def preflight(request: Request, body: StudioRequestV1, who: CurrentOwner) -> VisualPlan:
     with request.app.state.engine.connect() as conn:
-        animation_available = worker_available(
-            conn, request.app.state.execution.lease_seconds, "media.render.animation"
+        animation_2d_available = worker_available(
+            conn,
+            request.app.state.execution.lease_seconds,
+            "media.render.animation",
+            "story-run@1",
+        )
+        animation_2_5d_available = worker_available(
+            conn,
+            request.app.state.execution.lease_seconds,
+            "media.render.animation",
+            "timun-mas-chase@1",
         )
         available_3d = worker_available(
             conn, request.app.state.execution.lease_seconds, "media.render.3d"
@@ -140,7 +169,8 @@ def preflight(request: Request, body: StudioRequestV1, who: CurrentOwner) -> Vis
         return inspect_request(
             preset_defaults(conn, body),
             body,
-            animation_available=animation_available,
+            animation_2d_available=animation_2d_available,
+            animation_2_5d_available=animation_2_5d_available,
             three_d_available=available_3d,
         )
 
@@ -167,8 +197,17 @@ def agent_preflight(
     request: Request, body: StudioRequestV1, caller: CurrentStudioAgent
 ) -> VisualPlan:
     with request.app.state.engine.connect() as conn:
-        animation_available = worker_available(
-            conn, request.app.state.execution.lease_seconds, "media.render.animation"
+        animation_2d_available = worker_available(
+            conn,
+            request.app.state.execution.lease_seconds,
+            "media.render.animation",
+            "story-run@1",
+        )
+        animation_2_5d_available = worker_available(
+            conn,
+            request.app.state.execution.lease_seconds,
+            "media.render.animation",
+            "timun-mas-chase@1",
         )
         available_3d = worker_available(
             conn, request.app.state.execution.lease_seconds, "media.render.3d"
@@ -177,7 +216,8 @@ def agent_preflight(
             preset_defaults(conn, body),
             body,
             studio_requests.AGENT_MODE,
-            animation_available=animation_available,
+            animation_2d_available=animation_2d_available,
+            animation_2_5d_available=animation_2_5d_available,
             three_d_available=available_3d,
         )
 

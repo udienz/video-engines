@@ -409,6 +409,8 @@ def test_chase_template_is_local_only_and_bound_to_narration(tmp_path: Path) -> 
         render.unpack(fixture(), public)
     with pytest.raises(render.BundleError, match="schema_version"):
         render.unpack(bundle(tmp_path), public, chase_preview=True)
+    with pytest.raises(render.BundleError, match="story-run"):
+        render.unpack(fixture(), public, animation_worker=True)
     for change in ({"image": IMAGE}, {"clip": "x.mp4"}, {"template": "unknown"}, {"script": "x"}):
         with pytest.raises(render.BundleError, match="isolated"):
             render.unpack(fixture(**change), public, chase_preview=True)
@@ -437,6 +439,11 @@ def test_story_actions_follow_each_scenes_sentence_clock(tmp_path: Path) -> None
         second = shot | {"id": "trees", "environment": "forest", "actors": cast} | changes
         scenes = [scene_v2([s], narration="Satu dua. Tiga empat.") for s in (shot, second)]
         source = bundle(tmp_path, schema_version=5, fps=30, scenes=scenes)
+        if not changes:
+            production = render.unpack(source, public, animation_worker=True)
+            assert all(
+                scene["shots"][0]["template"] == "story-run@1" for scene in production["scenes"]
+            )
         return render.unpack(source, public, chase_preview=True)
 
     for invalid in (
