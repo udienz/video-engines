@@ -1,3 +1,6 @@
+import { PhoneMockup } from "./templates/phone_mockup";
+import { WaveField } from "./templates/wave_field";
+import { CityBlocks } from "./templates/city_blocks";
 import React from "react";
 import { ThreeCanvas } from "@remotion/three";
 import { cancelRender } from "remotion";
@@ -36,6 +39,9 @@ export const ThreeShot: React.FC<{ shot: Shot; width: number; height: number }> 
       {manifest.id === "exploded_assembly" && <ExplodedAssembly params={params as any} progress={shot.progress} seed={shot.seed ?? 0} />}
       {manifest.id === "phyllotaxis" && <Phyllotaxis params={params as any} progress={shot.progress} />}
       {manifest.id === "solar_system" && <SolarSystem params={params as any} progress={shot.progress} />}
+      {manifest.id === "phone_mockup" && <PhoneMockup params={params as any} progress={shot.progress} />}
+      {manifest.id === "wave_field" && <WaveField params={params as any} progress={shot.progress} />}
+      {manifest.id === "city_blocks" && <CityBlocks params={params as any} progress={shot.progress} seed={shot.seed ?? 0} />}
     </ThreeCanvas>
   );
 };

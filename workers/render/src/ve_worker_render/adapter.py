@@ -41,6 +41,15 @@ log = logging.getLogger("ve_worker_render")
 
 CAPABILITY = "media.render"
 ADAPTER = "remotion-bundle"
+THREE_TEMPLATES = (
+    "city_blocks",
+    "exploded_assembly",
+    "orbit_object",
+    "phone_mockup",
+    "phyllotaxis",
+    "solar_system",
+    "wave_field",
+)
 ADAPTER_VERSION = "1"
 INPUT_SLOT = "bundle"
 NARRATION_SLOT = "narration"
@@ -143,7 +152,7 @@ class RenderAdapter:
         if not self._three_d_only:
             return [report]
         report["status"] = "failed" if missing or three_missing else "validated"
-        report["details"]["templates"] = ["exploded_assembly@1", "orbit_object@1", "phyllotaxis@1"]
+        report["details"]["templates"] = [f"{name}@1" for name in THREE_TEMPLATES]
         report["details"]["missing"] = [*missing, *three_missing]
         if missing or three_missing:
             report["reason_code"] = "render.three_d_unavailable"
@@ -154,7 +163,7 @@ class RenderAdapter:
         for package in ("three", "@remotion/three", "@react-three/fiber"):
             if not (self._render.node_modules / package / "package.json").is_file():
                 missing.append(package)
-        for template in ("exploded_assembly", "orbit_object", "phyllotaxis"):
+        for template in THREE_TEMPLATES:
             if not (bundle.THREE_TEMPLATES_DIR / template / "template.json").is_file():
                 missing.append(template)
         return missing
