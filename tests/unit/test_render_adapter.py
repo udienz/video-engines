@@ -170,6 +170,7 @@ def test_without_the_tools_the_capability_fails(tmp_path: Path) -> None:
     assert report["details"]["templates"] == [
         "city_blocks@1",
         "exploded_assembly@1",
+        "model_showcase@1",
         "orbit_object@1",
         "phone_mockup@1",
         "phyllotaxis@1",

@@ -11,9 +11,11 @@ fixed names, with size limits. Nothing from a bundle is executed.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import math
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -25,6 +27,7 @@ from itertools import pairwise
 from pathlib import Path
 from typing import Any
 
+from ve_contracts.model import validate as validate_model
 from ve_contracts.narration import text_sha256
 from ve_contracts.video_size import landscape
 from ve_worker_render import music
@@ -347,6 +350,7 @@ def unpack(
                         )
                 return clips[key]
 
+            models: set[str] = set()
             out = []
             seen_shots: set[str] = set()
             for index, scene in enumerate(scenes):
@@ -362,6 +366,23 @@ def unpack(
                             three_d=version == 6,
                         )
                     )
+                    for shot in out[-1]["shots"]:
+                        for digest in shot.get("models", []):
+                            if digest in models:
+                                continue
+                            if len(models) >= 12:
+                                raise BundleError("model.limit: use up to twelve models")
+                            name = f"models/{digest}.glb"
+                            data = _read(archive, name)
+                            if hashlib.sha256(data).hexdigest() != digest:
+                                raise BundleError("model.integrity: rebuild the registered model")
+                            try:
+                                validate_model(data)
+                            except ValueError as error:
+                                raise BundleError(str(error)) from None
+                            (public / "models").mkdir(exist_ok=True)
+                            (public / name).write_bytes(data)
+                            models.add(digest)
                     continue
                 images = scene.get("images")
                 if not isinstance(images, list) or not 1 <= len(images) <= MAX_IMAGES:
@@ -567,6 +588,7 @@ def _three_shot(shot: dict[str, Any], item: dict[str, Any], transition: Any) -> 
         "camera",
         "seed",
         "area",
+        "models",
     }:
         raise BundleError("a 3D shot has unsupported fields")
     if transition != {"type": "cut", "duration_ms": 0}:
@@ -640,6 +662,17 @@ def _three_shot(shot: dict[str, Any], item: dict[str, Any], transition: Any) -> 
                     )
                 if not valid:
                     raise BundleError("3D shot camera is invalid")
+    if template_id == "model_showcase":
+        models = shot.get("models")
+        if (
+            not isinstance(models, list)
+            or len(models) != 1
+            or any(not isinstance(m, str) or not re.fullmatch("[a-f0-9]{64}", m) for m in models)
+        ):
+            raise BundleError("model.missing: select a registered SHA-256 asset")
+        item["models"] = models
+    elif "models" in shot:
+        raise BundleError("model.unsupported: this template does not accept models")
     item.update({"template": template, "params": params, "area": area, "seed": seed})
     if camera is not None:
         item["camera"] = camera

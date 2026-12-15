@@ -5,7 +5,7 @@ import {AbsoluteFill, Audio, Composition, Freeze, Img, OffthreadVideo, Sequence,
 type Cue = {text: string; start: number; frames: number};
 // Versi 2: shot terikat ke kata narasi. `start` dan `frames` dihitung dari awal adegan; `fade` dalam frame.
 // Versi 3: shot berisi `clip` (sudah dinormalkan worker: H.264 tanpa suara, sesuai area gambar) dengan `clipFrames` frame, bukan `image`.
-type Shot = {image?: string; clip?: string; clipFrames?: number; template?: string; params?: Record<string, unknown>; camera?: Record<string, unknown>; seed?: number; start: number; frames: number; transition: "cut" | "crossfade" | "dip"; fade: number; motion: "none" | "slow_push"; screenText?: string};
+type Shot = {models?: string[]; image?: string; clip?: string; clipFrames?: number; template?: string; params?: Record<string, unknown>; camera?: Record<string, unknown>; seed?: number; start: number; frames: number; transition: "cut" | "crossfade" | "dip"; fade: number; motion: "none" | "slow_push"; screenText?: string};
 type Scene = {id: string; narration: string; screenText: string; images: string[]; shots?: Shot[]; audio: string; frames: number; cues?: Cue[]};
 type Props = {title: string; width: number; height: number; fps: number; scenes: Scene[]};
 
@@ -52,7 +52,7 @@ const ShotView: React.FC<{shot: Shot}> = ({shot}) => {
       {shot.template ? (
         <div style={{width: "100%", height: "100%", transform: `scale(${scale})`}}>
           <Sequence from={shot.start} durationInFrames={shot.frames}>
-            <ThreeShot shot={{template: shot.template, params: shot.params, camera: shot.camera, seed: shot.seed, progress: Math.max(0, Math.min(1, into / Math.max(1, shot.frames - 1)))}} width={picture.width} height={picture.height} />
+            <ThreeShot shot={{template: shot.template, models: shot.models, params: shot.params, camera: shot.camera, seed: shot.seed, progress: Math.max(0, Math.min(1, into / Math.max(1, shot.frames - 1)))}} width={picture.width} height={picture.height} />
           </Sequence>
         </div>
       ) : shot.clip ? (

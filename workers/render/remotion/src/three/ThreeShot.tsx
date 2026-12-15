@@ -1,3 +1,4 @@
+import { Model } from "./templates/model_showcase";
 import { PhoneMockup } from "./templates/phone_mockup";
 import { WaveField } from "./templates/wave_field";
 import { CityBlocks } from "./templates/city_blocks";
@@ -14,7 +15,7 @@ import { OrbitObject } from "./templates/orbit_object";
 import { Phyllotaxis } from "./templates/phyllotaxis";
 import { SolarSystem } from "./templates/solar_system";
 
-type Shot = { template: string; params?: Record<string, unknown>; camera?: any; seed?: number; progress: number };
+type Shot = { models?: string[]; template: string; params?: Record<string, unknown>; camera?: any; seed?: number; progress: number };
 
 /** The 3D picture of one plan shot. Only the shot (a pure function of the frame) decides what is drawn. */
 export const ThreeShot: React.FC<{ shot: Shot; width: number; height: number }> = ({ shot, width, height }) => {
@@ -35,6 +36,11 @@ export const ThreeShot: React.FC<{ shot: Shot; width: number; height: number }> 
   return (
     <ThreeCanvas width={Math.round(width)} height={Math.round(height)} dpr={[0.5, 1]} gl={{ antialias: true }} camera={{ position: pose.pos, fov: pose.fov }}>
       <Stage template={shot.template} pose={pose} background={background} />
+      {manifest.id === "model_showcase" && (
+        <group position={[params.x, params.y, 0]} scale={params.scale} rotation={[0, shot.progress * Math.PI * 2 * params.turns, 0]}>
+          <Model key={shot.models?.[0]} hash={shot.models?.[0] ?? ""} part={params.highlight} />
+        </group>
+      )}
       {manifest.id === "orbit_object" && <OrbitObject params={params as any} progress={shot.progress} />}
       {manifest.id === "exploded_assembly" && <ExplodedAssembly params={params as any} progress={shot.progress} seed={shot.seed ?? 0} />}
       {manifest.id === "phyllotaxis" && <Phyllotaxis params={params as any} progress={shot.progress} />}

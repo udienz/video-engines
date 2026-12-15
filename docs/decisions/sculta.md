@@ -77,3 +77,58 @@ limits, source or installation, or upload an ordinary image. Remove the variable
 to disable fresh generation. Cached outputs remain usable by source, settings
 and version. Retain the artifact store and avoid scheduling new model bundles
 before reverting workers.
+
+## Generic model contract
+
+Use `model_showcase@1` for static meshes. Keep procedural shapes on
+`orbit_object@1` so existing shots never need a file. On a version 6 shot,
+set `models` to a list containing one lowercase SHA-256 from a registered
+artifact. Package those bytes under `models/<sha256>.glb`. The worker verifies
+the digest and geometry before extraction. No registry lookup or Sculta at render
+time. The same slot accepts binary GLB or UTF-8 glTF 2 with one inline octet-stream
+buffer. Limit each to 8 MiB, 12 distinct files per bundle, 50000 instanced triangles
+per model, one scene, 256 nodes, 8 embedded PNGs up to 1024 square.
+Re-export external, compressed, animated or skinned models as static assets.
+Keep original files for future use. Rebuild a missing or corrupt bundle from
+verified storage. Inspect model errors in the render log. No automatic substitution.
+
+The adapter normalizes the bounding box, preserves names and materials, and
+uses the existing lights, orbit camera and background. Set highlight to a
+one-based mesh traversal index (zero clears it). Use turns, scale, x and y
+to compose a shot. Choose PNG for a fixed view and GLB for changing viewpoints.
+Editorial packaging and Studio model selection follow in the integration wave.
+
+## Measured on Dell
+
+In the isolated checkout install locked Remotion dependencies with npm ci under
+workers/render/remotion. Ensure its Remotion browser is installed. From the root
+run `nice -n 15 /usr/bin/python3 scripts/sculta/benchmark.py "$VE_SCULTA_HOME"`
+in a disposable writable copy with python3-psutil and Node 22. The script prints
+SHA-256 for every output. Use --models-only to reuse both GLBs. Each silent run
+includes bundling, H.264 encoding and 300 frames at 25 fps, 1080x1920, concurrency
+two. A uses orbit_object@1 with torus_knot or box as a cost proxy, B a slow PNG
+push, C the actual mesh. No assertion of identical shapes or constant load.
+
+| Model | Path | Seconds | FPS | Sampled peak MiB | Waited child CPU % |
+|---|---|---:|---:|---:|---:|
+| ring | native |0.011| n/a | missed |25.7|
+| ring | WASM |0.199| n/a |90.3|147.1|
+| ring | A |27.776|10.80|2086.3|78.0|
+| ring | B |16.329|18.37|2004.4|114.9|
+| ring | C |23.482|12.78|1851.3|93.5|
+| assembly | native |0.026| n/a | missed |19.3|
+| assembly | WASM |0.173| n/a |91.8|145.1|
+| assembly | A |22.278|13.47|2059.2|88.8|
+| assembly | B |16.245|18.47|2013.2|107.6|
+| assembly | C |21.951|13.67|2166.9|87.2|
+
+Peak RSS sums sampled processes and can double-count shared memory. CPU from
+waited children can miss detached browser work. Load was not recorded for
+the original A/B measurements before the priority correction. Final C load
+averages at start (1/5/15 min) were 5.35/3.68/2.87 and 3.19/3.42/2.83.
+The assembly references 136 unique triangles and draws 172 with instancing.
+Frame inspection at 5 s showed that the original camera hid the separate arms.
+Raising it exposed all four and the hub. An interrupted assembly run (143)
+was repeated alone. All six final files probed as 12 seconds and 300 frames.
+Both PNGs met the initial 2 MB and elapsed-time targets. No per-video AI
+call was required. Token costs and cross-host determinism were not measured.

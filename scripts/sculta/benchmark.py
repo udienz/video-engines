@@ -20,7 +20,7 @@ ROOT = Path(__file__).resolve().parents[2] / "workers/render/remotion"
 def measure(
     label: str, cmd: list[str], cwd: Path, files: list[Path], source: TextIO | None = None
 ) -> None:
-    print("load", os.getloadavg())
+    print("load", os.getloadavg(), flush=True)
     before = resource.getrusage(resource.RUSAGE_CHILDREN)
     start = time.monotonic()
     peak = 0
@@ -61,6 +61,9 @@ def measure(
 def main(base: Path) -> None:
     print("run seconds fps peak_MiB CPU%")
     for name, shape in [("ring", "torus_knot"), ("assembly", "box")]:
+        if "--assembly-only" in sys.argv and name != "assembly":
+            continue
+        glb = base / f"{name}.glb"
         for tool, cmd, outputs in [
             (
                 "native",
@@ -69,21 +72,32 @@ def main(base: Path) -> None:
             ),
             ("wasm", ["node", "alpha.mjs"], ["alpha.png"]),
         ]:
+            if "--models-only" in sys.argv:
+                continue
             with (base / f"{name}.sculta").open() as source:
                 measure(name + tool, cmd, base, [base / x for x in outputs], source)
+        if "--models-only" not in sys.argv:
+            glb.write_bytes((base / "x.glb").read_bytes())
+        digest = hashlib.sha256(glb.read_bytes()).hexdigest()
         with tempfile.TemporaryDirectory() as directory:
             work = Path(directory)
             public = work / "public"
             public.mkdir()
-            (public / "asset.png").write_bytes((base / "alpha.png").read_bytes())
+            (public / "models").mkdir()
+            (public / "models" / f"{digest}.glb").write_bytes(glb.read_bytes())
+            if "--models-only" not in sys.argv:
+                (public / "asset.png").write_bytes((base / "alpha.png").read_bytes())
             with wave.open(str(public / "silence.wav"), "wb") as audio:
                 audio.setparams((1, 2, 48000, 0, "NONE", ""))
                 audio.writeframes(bytes(12 * 96000))
             arms: list[tuple[str, dict[str, Any]]] = [
                 ("A", dict(template="orbit_object@1", params={"shape": shape})),
                 ("B", dict(image="asset.png")),
+                ("C", dict(template="model_showcase@1", models=[digest])),
             ]
             for arm, visual in arms:
+                if "--models-only" in sys.argv and arm != "C":
+                    continue
                 shot = dict(
                     start=0, frames=300, transition="cut", fade=0, motion="slow_push", **visual
                 )
@@ -113,7 +127,7 @@ def main(base: Path) -> None:
                         f"--public-dir={public}",
                         "--concurrency=2",
                         "--log=warn",
-                        *(["--gl=swangle"] if arm == "A" else []),
+                        *(["--gl=swangle"] if arm != "B" else []),
                     ],
                     ROOT,
                     [out],

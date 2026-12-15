@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import base64
+import hashlib
 import json
+import struct
 import wave
 import zipfile
 from copy import deepcopy
@@ -125,6 +128,10 @@ def test_version_6_validates_and_places_a_production_3d_shot(tmp_path: Path) -> 
     [
         {"template": "unknown@1"},
         {"template": "../orbit_object@1"},
+        {"template": "model_showcase@1"},
+        {"template": "model_showcase@1", "models": ["https://example.org/model.glb"]},
+        {"template": "model_showcase@1", "models": ["f" * 64]},
+        {"template": "orbit_object@1", "models": ["f" * 64]},
         {"template": "orbit_object@1", "params": {"turns": 5}},
         {"template": "orbit_object@1", "params": {"shape": "unknown"}},
         {"template": "orbit_object@1", "area": "window"},
@@ -798,3 +805,64 @@ def test_the_timeline_gives_start_and_end_seconds_for_scenes_and_sentences() -> 
         (1.24, 3.24),
     ]
     assert "sentences" not in timeline[1]
+
+
+def test_model_asset_is_bound_to_content_and_offline(tmp_path: Path) -> None:
+    from ve_contracts.model import validate
+
+    buf = struct.pack("<9f", 0, 0, 0, 1, 0, 0, 0, 1, 0)
+    doc = {
+        "asset": {"version": "2.0"},
+        "buffers": [{"byteLength": len(buf)}],
+        "bufferViews": [{"buffer": 0, "byteLength": len(buf)}],
+        "accessors": [{"bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3"}],
+        "meshes": [{"primitives": [{"attributes": {"POSITION": 0}}]}],
+        "nodes": [{"mesh": 0}],
+        "scenes": [{"nodes": [0]}],
+    }
+    raw = json.dumps(doc).encode()
+    raw += b" " * (-len(raw) % 4)
+    glb = (
+        struct.pack("<4s4I", b"glTF", 2, 28 + len(raw) + len(buf), len(raw), 0x4E4F534A)
+        + raw
+        + struct.pack("<2I", len(buf), 0x004E4942)
+        + buf
+    )
+    assert validate(glb) == 1
+    digest = hashlib.sha256(glb).hexdigest()
+    shot = {
+        "id": "object",
+        "words": [0, 7],
+        "transition_in": {"type": "cut", "duration_ms": 0},
+        "template": "model_showcase@1",
+        "models": [digest],
+    }
+    public = tmp_path / "public"
+    public.mkdir()
+    for data in (glb, b"wrong bytes"):
+        path = bundle(
+            tmp_path,
+            schema_version=6,
+            scenes=[{"narration": NARRATION, "screen_text": "Demo", "shots": [shot]}],
+        )
+        name = f"models/{digest}.glb"
+        with zipfile.ZipFile(path, "a") as archive:
+            archive.writestr(name, data)
+        if data == glb:
+            assert render.unpack(path, public)["scenes"][0]["shots"][0]["models"] == [digest]
+            assert (public / name).read_bytes() == glb
+        else:
+            with pytest.raises(render.BundleError, match="integrity"):
+                render.unpack(path, public)
+    doc["buffers"][0]["uri"] = (
+        "data:application/octet-stream;base64," + base64.b64encode(buf).decode()
+    )
+    assert validate(json.dumps(doc).encode()) == 1
+    for change in (
+        {"images": [{"uri": "https://example.org/a.png"}]},
+        {"nodes": [{"children": [0]}]},
+        {"materials": [{"pbrMetallicRoughness": {"metallicFactor": 2}}]},
+        {"accessors": [{"count": 99999999}]},
+    ):
+        with pytest.raises(ValueError, match="invalid"):
+            validate(json.dumps({**doc, **change}).encode())

@@ -11,8 +11,10 @@ Remotion output (1080x1920, 50 frames, 2 s, visible ring). Smoke resumed
 from stored PNG after supplying the required narration label. Missing tool,
 strict geometry and timeout recovered. Two focused unit tests passed.
 Initial 300-frame A/B ring 27.776/16.329 s and assembly 22.278/16.245 s.
-Next implement generic GLB, benchmark C and verify Studio. M3 belongs to
-pane 1:1. No production changes. Quota 64% five-hour and 49% weekly.
+Generic GLB [#374](https://github.com/udienz/video-engines/issues/374) measured 23.482 and 21.951 s.
+129 unit and eight isolated Studio integration tests passed. Lint, types and docs passed.
+Next review combined PR CI and start M4-M6 with a separate lock. M3 belongs to
+pane 1:1. No production changes. Quota 51% five-hour and 47% weekly.
 
 ## Landscape delivery, isolated host validation (2026-12-14)
 
