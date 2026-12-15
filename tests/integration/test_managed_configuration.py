@@ -236,9 +236,7 @@ def test_only_known_and_valid_settings_are_stored(engine: Engine) -> None:
         # Production settings expose only the deployed Libra worker's profile.
         app_settings.put(conn, "studio.tts.engine", "libra", actor=OWNER)
         for key, value in (("studio.tts.model", "F5-TTS-INDO-FINETUNE-V2"),):
-            raises_code(
-                "setting.invalid", app_settings.put, conn, key, value, actor=OWNER
-            )
+            raises_code("setting.invalid", app_settings.put, conn, key, value, actor=OWNER)
         raises_code(
             "setting.unknown",
             app_settings.put,
