@@ -1,6 +1,6 @@
 """The control-plane side of a footage worker: claim hits, receive files, close the request.
 
-Design: docs/decisions/mvp-footage-worker-on-dell.md. A request the loop has searched waits as
+Design: docs/architecture/worker-gateway.md. A request the loop has searched waits as
 ``searched``. A worker claims it, downloads what each hit points to, and sends every file here.
 This module checks the bytes itself (type from the bytes, size, length of a clip), takes the
 provenance from the saved hit and not from the worker, and writes the candidate. Every call after

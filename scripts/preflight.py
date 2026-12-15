@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check a host before `make up` (runbook: docs/runbooks/mvp-host-bringup.md).
+"""Check a host before `make up` (runbook: docs/runbooks/README.md).
 
     preflight.py                         development layout (secrets/, .env in the checkout)
     preflight.py --secrets-dir /etc/video-engines/secrets --env-file /etc/video-engines/.env

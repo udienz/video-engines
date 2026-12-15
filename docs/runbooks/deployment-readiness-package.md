@@ -8,7 +8,7 @@ This page is the executable-documentation index. Use the linked runbooks as the 
 
 ## 1. Hardware and operating system
 
-- [MVP Host Bring-up](mvp-host-bringup.md): hardware/OS prerequisites, host preparation, ports, user/group permissions, ingress, provider credentials, Piper, smoke tests, backup, rollback, migration, and MVP acceptance checklist.
+- [MVP Host Bring-up](https://github.com/udienz/claude-project/blob/main/project/video-engines/docs-dell/mvp-host-bringup.md): hardware/OS prerequisites, host preparation, ports, user/group permissions, ingress, provider credentials, Piper, smoke tests, backup, rollback, migration, and MVP acceptance checklist.
 - [Owner Actions](owner-actions.md): server, disk, deployment access, measurement window, provider keys, YouTube OAuth, Telegram, and workflow-scope actions.
 - Current measurements are development-host evidence only; target Dell 5070/production host resource limits are still open (#34, #49).
 
@@ -91,12 +91,12 @@ This page is the executable-documentation index. Use the linked runbooks as the 
 ## 13. Rollback and migration
 
 - [Deployment, Upgrade, and Rollback](deployment.md) describes migrations and rollback.
-- [MVP Host Bring-up](mvp-host-bringup.md) describes backup-first upgrade, migration to a new server, worker re-enrollment, and acceptance.
+- [MVP Host Bring-up](https://github.com/udienz/claude-project/blob/main/project/video-engines/docs-dell/mvp-host-bringup.md) describes backup-first upgrade, migration to a new server, worker re-enrollment, and acceptance.
 - Migration has not been rehearsed on a target host. RustFS migration requires a tested S3 adapter and verified checksum transfer.
 
 ## 14. Troubleshooting
 
-- [MVP Host Bring-up](mvp-host-bringup.md) includes health, logs, backup, rollback, and failure checks.
+- [MVP Host Bring-up](https://github.com/udienz/claude-project/blob/main/project/video-engines/docs-dell/mvp-host-bringup.md) includes health, logs, backup, rollback, and failure checks.
 - [Render Worker](../../workers/render/README.md) documents resource and renderer limits.
 - Issue #168 tracks packages that do not reach intake or do not produce a video; issue #192 tracks the footage service redeploy/retest.
 

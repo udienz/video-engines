@@ -1,6 +1,6 @@
 # Temporary VPS deployment
 
-> **Superseded on 2026-12-09:** the control plane moved to the Dell, and the VPS only forwards to it. See [Control plane on the Dell](dell-control-plane.md). The steps below describe the VPS as it was.
+> **Superseded on 2026-12-09:** the control plane moved to the Dell, and the VPS only forwards to it. See [Control plane on the Dell](https://github.com/udienz/claude-project/blob/main/project/video-engines/docs-dell/dell-control-plane.md). The steps below describe the VPS as it was.
 
 Dashboard and owner API only, without Cloudflare Access. Read [the decision](../decisions/mvp-temporary-vps-access.md) first. Run these from a checkout of `main` on the VPS.
 
@@ -11,7 +11,7 @@ make env
 sudo make secrets SECRETS_DIR=/etc/video-engines/secrets SECRETS_MODE= SECRETS_ARGS=--external
 ```
 
-Enter only the Video Engines OIDC client secret at the prompt. In `.env`, set the owner variables from [Owner Access](owner-access.md#api-configuration). Leave both Cloudflare Access variables unset, and set both redirect URI variables to `https://<public-host>/api/v1/owner/callback`, registered in authentik.
+Enter only the Video Engines OIDC client secret at the prompt. In `.env`, set the owner variables from [Owner Access](https://github.com/udienz/claude-project/blob/main/project/video-engines/docs-dell/owner-access.md#api-configuration). Leave both Cloudflare Access variables unset, and set both redirect URI variables to `https://<public-host>/api/v1/owner/callback`, registered in authentik.
 
 ## Start the services
 

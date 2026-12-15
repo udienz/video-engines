@@ -258,9 +258,9 @@ def test_access_jwks_is_cached_for_authenticated_requests(monkeypatch) -> None:
     assert calls == 1
 
 
-def test_owner_access_runbook_uses_ingress_routes_and_a_protected_write_probe() -> None:
-    runbook = Path(__file__).resolve().parents[2] / "docs/runbooks/owner-access.md"
-    text = runbook.read_text()
+def test_owner_api_documentation_uses_ingress_routes_and_a_protected_write_probe() -> None:
+    runbook = Path(__file__).resolve().parents[2] / "docs/architecture/owner-api.md"
+    text = runbook.read_text().split("## Owner authentication smoke checks", 1)[1]
 
     assert "/api/v1/owner/login" in text
     assert "/api/v1/owner/session" in text

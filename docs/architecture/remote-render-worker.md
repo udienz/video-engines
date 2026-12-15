@@ -127,7 +127,7 @@ Checked 2026-12-06. No open pull request or branch of another implementer touche
 | Dispatch | `services/orchestrator/src/ve_orchestrator/execution/{dispatch,settings}.py` | this work, batch 2 (pull nodes) | none |
 | Render adapter | `workers/render/` | this work only where a gap is proven | [#175](https://github.com/udienz/video-engines/issues/175) HyperFrames merged; no open PR |
 | Intake status | `services/api/src/ve_api/intake_status.py` | this work, batch 3 | [#75](https://github.com/udienz/video-editorial/pull/75) reads it from editorial; read-only |
-| Runbooks and test matrix | `docs/runbooks/`, `docs/testing/test-matrix.md` | this work | PR [#210](https://github.com/udienz/video-engines/pull/210) edits `mvp-host-bringup.md` and `production-intake.md`; batch 4 waits for it to merge, no overlap in batches 1 to 3 |
+| Runbooks and test matrix | `docs/runbooks/`, `docs/testing/test-matrix.md` | this work | PR [#210](https://github.com/udienz/video-engines/pull/210) edits [MVP host bring-up](https://github.com/udienz/claude-project/blob/main/project/video-engines/docs-dell/mvp-host-bringup.md) and `production-intake.md`; batch 4 waits for it to merge, no overlap in batches 1 to 3 |
 | Editorial sender | `video-editorial/scripts/send_handoff.py` | not touched | [#70](https://github.com/udienz/video-editorial/pull/70) (draft) |
 | Editorial research drafts | `video-editorial` research | not touched | [#59](https://github.com/udienz/video-editorial/pull/59) (draft) |
 | Owner regression test | `tests/integration/test_owner_operations.py` | not touched | [#211](https://github.com/udienz/video-engines/pull/211) (draft) |

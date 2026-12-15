@@ -58,7 +58,7 @@ Edit `.env`:
 |---|---|---|
 | `VE_ENVIRONMENT` | `prod` | Services reject `change-me` values in prod mode |
 | `VE_INGRESS_BIND`, `VE_INGRESS_ADDRESS` | The host's LAN address | The HTTPS ingress serves the LAN; do not use `0.0.0.0` |
-| `VE_OWNER_SUBJECT`, `VE_OIDC_*`, `VE_OWNER_PUBLIC_ORIGIN` | Per [Owner Access](docs/runbooks/owner-access.md#api-configuration) | Owner sign-in |
+| `VE_OWNER_SUBJECT`, `VE_OIDC_*`, `VE_OWNER_PUBLIC_ORIGIN` | Per [Owner Access](https://github.com/udienz/claude-project/blob/main/project/video-engines/docs-dell/owner-access.md#api-configuration) | Owner sign-in |
 | `VE_INTAKE_WORKFLOW_KEY` | `production` (or set it from the dashboard) | Intake answers 503 while empty |
 | `VE_NOTIFY_TELEGRAM_CHAT_ID` | Chat ID | HOLD notifications; also needs the bot token file |
 | `VE_RENDER_MEMORY_LIMIT`, `VE_RENDER_CONCURRENCY` | Values measured on the host | Compose defaults are 1500m and 1 |
@@ -148,7 +148,7 @@ Services and ports checked:
 | dispatch-agent | 8300 | `/healthz` |
 | ingress | 443 | Uses the internal certificate; `/metrics` is always refused |
 
-> The commands above describe a fresh-host installation. Existing production deployments may use a different topology. See [MVP Host Bring-up](docs/runbooks/mvp-host-bringup.md) for host-specific validation status.
+> The commands above describe a fresh-host installation. Existing production deployments may use a different topology. See [MVP Host Bring-up](https://github.com/udienz/claude-project/blob/main/project/video-engines/docs-dell/mvp-host-bringup.md) for host-specific validation status.
 
 ---
 
@@ -158,7 +158,7 @@ Credentials live in the database, are entered once in the dashboard (**Settings*
 
 | Credential | Where | What you need | Status |
 |---|---|---|---|
-| Owner sign-in | authentik client per [Owner Access](docs/runbooks/owner-access.md) | OIDC client and the owner's `sub` | Worked on the temporary VPS; the LAN path and Cloudflare Access are untested |
+| Owner sign-in | authentik client per [Owner Access](https://github.com/udienz/claude-project/blob/main/project/video-engines/docs-dell/owner-access.md) | OIDC client and the owner's `sub` | Worked on the temporary VPS; the LAN path and Cloudflare Access are untested |
 | Pexels key `footage.pexels_api_key` | Settings | Pexels API key | Never run against Pexels |
 | Pixabay key `footage.pixabay_api_key` | Settings | Pixabay API key | Never run against Pixabay |
 | Google OAuth, then connect each YouTube destination | Settings, Publishing tab | Google Cloud project, redirect `<public origin>/api/v1/owner/oauth/callback` | Never run against YouTube |
@@ -291,9 +291,9 @@ The MVP is reached when every box has evidence (command output, run link, or a d
 
 ## Next steps
 
-- [MVP Host Bring-up](docs/runbooks/mvp-host-bringup.md): the full runbook with the status of every step.
+- [MVP Host Bring-up](https://github.com/udienz/claude-project/blob/main/project/video-engines/docs-dell/mvp-host-bringup.md): the full runbook with the status of every step.
 - [Developer Environment](docs/development.md): run on a local machine without a dedicated disk.
-- [Owner Access](docs/runbooks/owner-access.md): set up owner sign-in.
+- [Owner Access](https://github.com/udienz/claude-project/blob/main/project/video-engines/docs-dell/owner-access.md): set up owner sign-in.
 - [Narration Runbook](docs/runbooks/narration.md): choosing and configuring the TTS engine.
 - [Backup](infrastructure/backup/README.md): the full backup and restore procedure.
 - [AGENTS.md](AGENTS.md): working rules for contributors.

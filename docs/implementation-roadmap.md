@@ -250,7 +250,7 @@ Tugas dan kategorinya: [M7 di GitHub](https://github.com/udienz/video-engines/mi
 
 **Exit criteria:** seluruh tindakan UI melewati API dan gerbang approval tidak dapat dilewati oleh worker atau dashboard.
 
-Cara kerjanya: [Owner API](architecture/owner-api.md), [QC and approval](architecture/qc-and-approval.md), [dashboard](../apps/dashboard/README.md), [Owner Access](runbooks/owner-access.md).
+Cara kerjanya: [Owner API](architecture/owner-api.md), [QC and approval](architecture/qc-and-approval.md), [dashboard](../apps/dashboard/README.md), [Owner Access](https://github.com/udienz/claude-project/blob/main/project/video-engines/docs-dell/owner-access.md).
 
 Yang dikerjakan:
 
@@ -341,7 +341,7 @@ Dikerjakan pada 2026-12-06:
 - HyperFrames sebagai perender kedua yang opt-in (#175, PR #204): gambar lewat `hyperframes render`, narasi dari WAV per adegan di-mux dengan FFmpeg, menolak bundel versi 3 dengan klip, aktif lewat `VE_RENDER_RENDERERS` dan build `WITH_HYPERFRAMES=1`. Waktu: bundel 21 detik 53,9 detik dengan HyperFrames dan 50,4 detik dengan Remotion di host WSL2, bukan host target. Build image dengan argumen itu belum pernah dijalankan.
 - Unggah privat otomatis setelah QC (#169) dan pelacakan status intake sudah ada; keduanya belum dicoba pada channel YouTube asli.
 - Narasi diucapkan sekali oleh task `media.tts` sendiri (F5), hasilnya artefak yang dipakai render: [keputusan](decisions/mvp-narration-spoken-once.md) menggantikan rekaman lama (#159 tetap terbuka untuk waktu kata dan pengukuran di host target).
-- [Paket kesiapan deploy](runbooks/mvp-host-bringup.md): `scripts/preflight.py`, [test matrix](testing/test-matrix.md), [owner actions](runbooks/owner-actions.md), dan [keputusan penyimpanan dan retensi](decisions/mvp-storage-evolution-and-retention.md).
+- [Paket kesiapan deploy](https://github.com/udienz/claude-project/blob/main/project/video-engines/docs-dell/mvp-host-bringup.md): `scripts/preflight.py`, [test matrix](testing/test-matrix.md), [owner actions](runbooks/owner-actions.md), dan [keputusan penyimpanan dan retensi](decisions/mvp-storage-evolution-and-retention.md).
 
 Exit criteria: satu paket berjalan dari `video-editorial` sampai render lolos QC tanpa langkah manual, dengan bukti dan waktu tercatat di dokumen ini.
 

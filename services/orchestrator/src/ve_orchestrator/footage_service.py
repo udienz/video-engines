@@ -45,7 +45,7 @@ EXIT_CONFIG_ERROR = 2
 class FootageSettings(ServiceSettings, DatabaseSettings, CredentialSettings):
     http_port: Port = 8210
     # "local": this process searches and downloads. "remote": it only searches and a footage
-    # worker on the Worker Gateway downloads (docs/decisions/mvp-footage-worker-on-dell.md).
+    # worker on the Worker Gateway downloads (docs/architecture/worker-gateway.md).
     footage_mode: Literal["local", "remote"] = "local"
 
 
