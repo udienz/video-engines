@@ -1308,6 +1308,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/owner/studio/videos/{video_id}/scenes/{scene_id}/visual": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Visual */
+        post: operations["visual_v1_owner_studio_videos__video_id__scenes__scene_id__visual_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/owner/studio/videos/{video_id}/tasks": {
         parameters: {
             query?: never;
@@ -3311,10 +3328,18 @@ export interface components {
         };
         /** SceneList */
         SceneList: {
+            /** Models */
+            models?: {
+                [key: string]: unknown;
+            };
             /** Owner */
             owner: string;
             /** Scenes */
             scenes: components["schemas"]["SceneView"][];
+            /** Templates */
+            templates?: {
+                [key: string]: unknown;
+            };
             /** Video Id */
             video_id: string;
         };
@@ -3350,6 +3375,10 @@ export interface components {
             strategy: string | null;
             /** Task Open */
             task_open: boolean;
+            /** Visual */
+            visual?: {
+                [key: string]: unknown;
+            } | null;
             /** Visual Brief */
             visual_brief: string | null;
         };
@@ -3929,6 +3958,22 @@ export interface components {
             source: "video_editorial" | "git_repository" | "studio" | "engine";
             /** Url */
             url: string | null;
+        };
+        /** VisualBody */
+        VisualBody: {
+            /**
+             * Asset Id
+             * Format: uuid
+             */
+            asset_id: string;
+            /** Models */
+            models?: string[];
+            /** Params */
+            params?: {
+                [key: string]: unknown;
+            };
+            /** Template */
+            template?: string | null;
         };
         /** VisualPlan */
         VisualPlan: {
@@ -6833,6 +6878,46 @@ export interface operations {
         responses: {
             /** @description Successful Response */
             201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SceneResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    visual_v1_owner_studio_videos__video_id__scenes__scene_id__visual_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                video_id: string;
+                scene_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VisualBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };

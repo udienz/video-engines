@@ -283,3 +283,42 @@ def test_an_option_from_a_task_is_judged_by_its_bytes_not_its_label(flow: Flow) 
     )
     assert ok.status_code == 200, ok.text
     assert scenes(flow)[0]["current"][0]["path"].endswith(".png")
+
+
+def test_select_registered_visual_and_materialize_for_packaging(flow: Flow, monkeypatch) -> None:
+    from sqlalchemy import text
+
+    from ve_api.studio import materialize, scene_owner, workflow
+    from ve_orchestrator.execution.transitions import utcnow
+
+    start(flow)
+    (scene,) = scenes(flow)
+    current = scene["current"][0]["id"]
+    headers = {"Origin": "https://lan.internal:8443", "X-CSRF-Token": "owner-csrf"}
+    url = f"{PREFIX}/videos/{VIDEO}/scenes/S1"
+    data = b"validated model fixture"
+    digest = hashlib.sha256(data).hexdigest()
+    selected = {"asset_id": current, "template": "model_showcase@1", "models": [digest]}
+    denied = flow.api.post(f"{url}/visual", json=selected, headers=headers)
+    assert denied.json()["error"]["code"] == "model.disabled"
+    monkeypatch.setenv("VE_STUDIO_3D_SELECTION", "1")
+    denied = flow.api.post(f"{url}/visual", json=selected, headers=headers)
+    assert denied.json()["error"]["code"] == "model.missing"
+    monkeypatch.setattr(scene_owner, "validate_model", lambda _: 1)
+    made = flow.api.post(
+        f"{url}/upload", content=data, headers={**headers, "Content-Type": "model/gltf-binary"}
+    )
+    assert made.status_code == 201, made.text
+    saved = flow.api.post(f"{url}/visual", json=selected, headers=headers)
+    assert saved.status_code == 200, saved.text
+    with flow.engine.begin() as conn:
+        task = workflow.enqueue_package(conn, VIDEO, utcnow())
+        files = {f.path: f for f in materialize.build_manifest(conn, task)}
+        assert files[f".studio/models/{digest}.glb"].sha256 == digest
+        selection = files[".studio/scene-visuals.json"].body
+        assert selection is not None and json.loads(selection)["S1"]["models"] == [digest]
+        conn.execute(text("UPDATE studio_task SET status='failed' WHERE task_id=:id"), {"id": task})
+    reset = flow.api.post(f"{url}/visual", json={"asset_id": current}, headers=headers)
+    assert reset.status_code == 200, reset.text
+    (scene,) = scenes(flow)
+    assert scene["visual"] is None and scene["current"][0]["id"] == current

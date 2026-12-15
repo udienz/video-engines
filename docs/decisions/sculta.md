@@ -132,3 +132,29 @@ Raising it exposed all four and the hub. An interrupted assembly run (143)
 was repeated alone. All six final files probed as 12 seconds and 300 frames.
 Both PNGs met the initial 2 MB and elapsed-time targets. No per-video AI
 call was required. Token costs and cross-host determinism were not measured.
+
+## Studio selection and Editorial rollout
+
+The existing scene panel can register a bounded model, select a template and its
+parameters, and refer to an existing model across scenes of the same video.
+The current picture provides the still fallback. Select it explicitly to clear
+the configured template. A model failure leaves the still artifact available.
+Browser model preview is outside this change. Confirm the model in an isolated
+render before enabling the workflow.
+
+Merge Engines #375, #377 and the Studio integration in stack order, then merge
+[Editorial #200](https://github.com/udienz/video-editorial/pull/200) after compatible
+template manifests are on Engines main and both repositories pass CI. Check
+`sha256sum -c SHA256SUMS` in each of the three catalog directories and compare
+the three checksum files byte for byte. Before enabling
+`VE_STUDIO_3D_SELECTION=1` on the owner API, verify the deployed Editorial runner
+has the matching packager and both adapters have the expected manifests. The API
+image contains the template manifests. Sculta binaries and Node are optional
+generation-host tools that an operator installs separately.
+
+Use an isolated Studio and a publishing-free worker for the rollout smoke. Select
+a registered asset and a template in an existing draft scene, package it, confirm
+bundle schema 6 and the model digest, then render and inspect a frame. Verify a
+missing digest is refused, reselect the stored model, and repeat the package.
+Disable authoring with the feature flag if recovery is needed. Existing selections
+still materialize so queued packages can finish with the compatible runner.

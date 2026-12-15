@@ -1,0 +1,73 @@
+"""Resolve owner-selected template controls and model artifacts for packaging."""
+
+from __future__ import annotations
+
+import json
+import math
+import os
+from pathlib import Path
+from typing import Any
+
+from sqlalchemy import Connection, text
+
+from ve_orchestrator.errors import UnprocessableError
+
+_LOCAL = Path(__file__).resolve().parents[5] / "workers/render/remotion/src/three/templates"
+_IMAGE = Path("/opt/video-engines/scene-templates")
+MODEL_COUNTS = {"model_showcase@1": 1, "scale_comparison@1": 2}
+FALLBACK = "Choose an available template and registered model, or keep the current picture."
+
+
+def enabled() -> bool:
+    return os.environ.get("VE_STUDIO_3D_SELECTION") == "1"
+
+
+def templates() -> dict[str, Any]:
+    source = _IMAGE if _IMAGE.is_dir() else _LOCAL
+    entries = (json.loads(path.read_bytes()) for path in sorted(source.glob("*/template.json")))
+    return {f"{m['id']}@{m['version']}": m for m in entries}
+
+
+def available(conn: Connection, video_id: str) -> dict[str, Any]:
+    rows = conn.execute(
+        text(
+            "SELECT path, provenance FROM studio_asset WHERE scope_type='video' "
+            "AND scope_id=:v AND superseded_by IS NULL ORDER BY path"
+        ),
+        {"v": video_id},
+    )
+    refs = {}
+    for row in rows:
+        mesh = row.provenance.get("outputs", {}).get("model.glb")
+        if mesh:
+            refs[mesh["sha256"]] = {**mesh, "label": Path(row.path).stem}
+        for ref in row.provenance.get("registered_models", []):
+            refs[ref["sha256"]] = ref
+    return refs
+
+
+def selection(
+    template: str, params: dict[str, Any], digests: list[str], refs: dict[str, Any]
+) -> dict[str, Any]:
+    spec = templates().get(template)
+    if spec is None or params.keys() - spec["params"].keys():
+        raise UnprocessableError(FALLBACK, code="model.template_invalid")
+    for key, value in params.items():
+        rule = spec["params"][key]
+        if rule["type"] == "string":
+            valid = isinstance(value, str) and value in rule["enum"]
+        elif rule["type"] == "integer":
+            valid = type(value) is int and rule["min"] <= value <= rule["max"]
+        else:
+            valid = (
+                type(value) in (int, float)
+                and rule["min"] <= value <= rule["max"]
+                and math.isfinite(value)
+            )
+        if not valid:
+            raise UnprocessableError(
+                f"{key} is outside the template limits. {FALLBACK}", code="model.parameter_invalid"
+            )
+    if len(digests) != MODEL_COUNTS.get(template, 0) or any(d not in refs for d in digests):
+        raise UnprocessableError(FALLBACK, code="model.missing")
+    return {"template": template, "params": params, "models": [refs[d] for d in digests]}

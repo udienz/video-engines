@@ -32,6 +32,7 @@ RUN useradd --system --uid 10001 --no-create-home --shell /usr/sbin/nologin ve \
         /var/lib/video-engines/artifacts/staging /var/lib/video-engines/artifacts/objects \
         /var/lib/video-engines/scratch
 COPY --from=build /opt/venv /opt/venv
+COPY workers/render/remotion/src/three/templates /opt/video-engines/scene-templates
 ARG SERVICE_MODULE
 ENV PATH=/opt/venv/bin:${PATH} \
     PYTHONUNBUFFERED=1 \

@@ -27,8 +27,9 @@ from pydantic import BaseModel, Field
 from sqlalchemy import Connection, text
 
 from ve_api.owner_auth import CurrentOwner
-from ve_api.studio import ingest, scenes, sculta, workflow
+from ve_api.studio import ingest, scene_models, scenes, sculta, workflow
 from ve_api.studio.owner import _refuse, _studio_owned
+from ve_contracts.model import validate as validate_model
 from ve_orchestrator import artifacts
 from ve_orchestrator.errors import ConflictError, NotFoundError, UnprocessableError
 from ve_orchestrator.execution.transitions import utcnow
@@ -71,12 +72,15 @@ class SceneView(BaseModel):
     current: list[AssetView]
     candidates: list[AssetView]
     task_open: bool
+    visual: dict[str, Any] | None = None
 
 
 class SceneList(BaseModel):
     video_id: str
     owner: str
     scenes: list[SceneView]
+    templates: dict[str, Any] = Field(default_factory=dict)
+    models: dict[str, Any] = Field(default_factory=dict)
 
 
 class ChooseBody(BaseModel):
@@ -155,6 +159,7 @@ def list_scenes(request: Request, video_id: str, _: CurrentOwner) -> SceneList:
             )
         }
         out: list[SceneView] = []
+        models = scene_models.available(conn, video_id) if scene_models.enabled() else {}
         for scene_id in narration:
             row = stored.get(scene_id)
             assets = _assets(conn, video_id, scene_id)
@@ -167,11 +172,23 @@ def list_scenes(request: Request, video_id: str, _: CurrentOwner) -> SceneList:
                     strategy=row.strategy if row else None,
                     current=[a for a in assets if a.candidate_of is None],
                     candidates=[a for a in assets if a.candidate_of is not None],
+                    visual=next(
+                        (
+                            a.provenance["visual"]
+                            for a in assets
+                            if a.candidate_of is None and "visual" in a.provenance
+                        ),
+                        None,
+                    ),
                     task_open=scene_id in open_tasks,
                 )
             )
     return SceneList(
-        video_id=video_id, owner=video.owner, scenes=sorted(out, key=lambda s: s.position)
+        video_id=video_id,
+        owner=video.owner,
+        scenes=sorted(out, key=lambda s: s.position),
+        templates=scene_models.templates() if scene_models.enabled() else {},
+        models=models,
     )
 
 
@@ -279,7 +296,7 @@ def reencode(data: bytes) -> bytes:
 def _current_for(conn: Connection, video_id: str, scene_id: str, asset_id: UUID | None) -> Any:
     rows = conn.execute(
         text(
-            "SELECT id, path, locked FROM studio_asset WHERE scope_type = 'video' AND "
+            "SELECT id, path, locked, provenance FROM studio_asset WHERE scope_type = 'video' AND "
             "scope_id = :v "
             "AND scene_id = :s AND candidate_of IS NULL AND superseded_by IS NULL ORDER BY path"
         ),
@@ -324,8 +341,110 @@ async def upload(
         return await asyncio.to_thread(
             _sculta_option, request, video_id, scene_id, who, replaces, bytes(data)
         )
+    if request.headers.get("content-type", "").split(";")[0] == "model/gltf-binary":
+        return await asyncio.to_thread(
+            _register_model, request, video_id, scene_id, who, replaces, bytes(data)
+        )
     png = await asyncio.to_thread(reencode, bytes(data))
     return await asyncio.to_thread(_store_upload, request, video_id, scene_id, who, replaces, png)
+
+
+def _register_model(
+    request: Request, video_id: str, scene_id: str, who: Any, replaces: UUID | None, data: bytes
+) -> SceneResult:
+    if not scene_models.enabled():
+        raise _refuse(
+            "Enable the compatible Editorial packager before using 3D selection", "model.disabled"
+        )
+    state = request.app.state
+    try:
+        validate_model(data)
+    except ValueError as exc:
+        raise UnprocessableError(str(exc), code="model.invalid") from exc
+    with state.engine.begin() as conn:
+        _studio_owned(conn, video_id)
+        current = _current_for(conn, video_id, scene_id, replaces)
+    ref = sculta.publish(state, who.actor, "model.glb", data)
+    ref["label"] = "GLB " + ref["sha256"][:12]
+    with state.engine.begin() as conn:
+        _studio_owned(conn, video_id)
+        _current_for(conn, video_id, scene_id, current.id)
+        if ref["sha256"] not in scene_models.available(conn, video_id):
+            conn.execute(
+                text(
+                    "UPDATE studio_asset SET provenance = jsonb_set("
+                    "provenance, '{registered_models}', "
+                    "COALESCE(provenance->'registered_models','[]'::jsonb)"
+                    "||CAST(:ref AS jsonb)) WHERE id=:id"
+                ),
+                {"id": current.id, "ref": json.dumps([ref])},
+            )
+    return SceneResult(video_id=video_id, asset_id=current.id)
+
+
+class VisualBody(BaseModel):
+    asset_id: UUID
+    template: str | None = None
+    params: dict[str, Any] = Field(default_factory=dict)
+    models: list[str] = Field(default_factory=list, max_length=2)
+
+
+@router.post("/videos/{video_id}/scenes/{scene_id}/visual")
+def visual(
+    request: Request, video_id: str, scene_id: str, body: VisualBody, who: CurrentOwner
+) -> SceneResult:
+    if not scene_models.enabled():
+        raise _refuse(
+            "Enable the compatible Editorial packager before using 3D selection", "model.disabled"
+        )
+    with request.app.state.engine.begin() as conn:
+        video = _studio_owned(conn, video_id)
+        current = _current_for(conn, video_id, scene_id, body.asset_id)
+        if current.locked:
+            raise _refuse("Unlock this scene before changing its visual", "studio.asset_locked")
+        if conn.execute(
+            text(
+                "SELECT 1 FROM studio_task WHERE video_id=:v AND kind='package' "
+                "AND status IN ('queued','claimed')"
+            ),
+            {"v": video_id},
+        ).first():
+            raise _refuse(
+                "Wait for this packaging attempt to finish before changing the visual",
+                "studio.package_busy",
+            )
+        selected = (
+            scene_models.selection(
+                body.template, body.params, body.models, scene_models.available(conn, video_id)
+            )
+            if body.template
+            else None
+        )
+        if selected is not None:
+            conn.execute(
+                text(
+                    "UPDATE studio_asset SET provenance=provenance || "
+                    "jsonb_build_object('visual',CAST(:s AS jsonb)) WHERE id=:i"
+                ),
+                {"i": current.id, "s": json.dumps(selected)},
+            )
+        else:
+            conn.execute(
+                text("UPDATE studio_asset SET provenance=provenance-'visual' WHERE id=:i"),
+                {"i": current.id},
+            )
+        repackage = video.editorial_status in ("approved", "approved_for_handoff")
+        if repackage:
+            workflow.enqueue_package(conn, video_id, utcnow())
+        audit.record(
+            conn,
+            actor=who.actor,
+            action="studio.scene.visual",
+            entity_type="studio_video",
+            entity_id=video_id,
+            after={"scene": scene_id, "template": body.template},
+        )
+    return SceneResult(video_id=video_id, asset_id=current.id, repackage=repackage)
 
 
 def _sculta_option(
@@ -483,7 +602,8 @@ def choose(
             raise NotFoundError("No such option for this scene", code="studio.asset_not_found")
         old = conn.execute(
             text(
-                "SELECT id, path, locked FROM studio_asset WHERE id = :a AND superseded_by IS NULL "
+                "SELECT id, path, locked, provenance FROM studio_asset "
+                "WHERE id = :a AND superseded_by IS NULL "
                 "AND candidate_of IS NULL FOR UPDATE"
             ),
             {"a": option.candidate_of},
@@ -530,7 +650,13 @@ def choose(
                 "p": new_path,
                 "s": scene_id,
                 "by": who.actor.id,
-                "pr": json.dumps({**option.provenance, "chosen_from": str(option.id)}),
+                "pr": json.dumps(
+                    {
+                        **option.provenance,
+                        "registered_models": old.provenance.get("registered_models", []),
+                        "chosen_from": str(option.id),
+                    }
+                ),
             },
         ).scalar_one()
         conn.execute(
