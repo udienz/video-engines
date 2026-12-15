@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import shutil
 import threading
@@ -133,6 +134,38 @@ def test_a_bundle_becomes_a_video_output(tmp_path: Path) -> None:
     story_props = json.loads((story_context.scratch / "props.json").read_text())
     assert story_props["scenes"][0]["shots"][0]["template"] == "story-run@1"
 
+    chase_25d_tmp = tmp_path / "story-25d"
+    chase_25d_tmp.mkdir()
+    chase_25d = bundle(
+        chase_25d_tmp,
+        schema_version=5,
+        fps=30,
+        scenes=[
+            {
+                "narration": story_text,
+                "shots": [
+                    {
+                        "id": "field",
+                        "template": "story-run-2.5d@1",
+                        "words": [0, 4],
+                        "transition_in": {"type": "cut", "duration_ms": 0},
+                        "params": {
+                            "environment": "rice-fields",
+                            "actors": {"timun-mas": ["walk", "look-back"]},
+                        },
+                    }
+                ],
+            }
+        ],
+    )
+    chase_25d_narration = narration_zip(
+        chase_25d_tmp / "narration.zip", [story_text], spoken=[0.5, 0.5]
+    )
+    chase_25d_context = context(chase_25d_tmp, chase_25d, {}, narration=chase_25d_narration)
+    assert story_render.execute(chase_25d_context)["video"].path.read_text() == "story"
+    chase_25d_props = json.loads((chase_25d_context.scratch / "props.json").read_text())
+    assert chase_25d_props["scenes"][0]["shots"][0]["template"] == "story-run-2.5d@1"
+
 
 @pytest.mark.parametrize("scale", [1 / 3, 2 / 3, 1.0])
 def test_chase_buffer_uses_task_scale(tmp_path: Path, scale: float) -> None:
@@ -249,6 +282,28 @@ def test_without_the_tools_the_capability_fails(tmp_path: Path) -> None:
     (report,) = ready.capabilities()
     assert report["capability"] == "media.render.animation"
     assert report["status"] == "validated"
+    assert report["details"]["templates"] == ["story-run@1"]
+    scene = prototype / "ChaseScene.tsx"
+    composition = prototype / "ChaseBundle.tsx"
+    checksums = {
+        name: hashlib.sha256((prototype / name).read_bytes()).hexdigest()
+        for name in ("ChaseScene.tsx", "ChaseBundle.tsx")
+    }
+    (prototype / "SHA256SUMS").write_text(
+        "".join(f"{checksums[name]}  {name}\n" for name in checksums)
+    )
+    (report,) = ready.capabilities()
+    assert report["details"]["templates"] == ["story-run@1", "story-run-2.5d@1"]
+    for component in (scene, composition):
+        original = component.read_bytes()
+        component.write_bytes(original + b"tampered")
+        (report,) = ready.capabilities()
+        assert report["details"]["templates"] == ["story-run@1"]
+        component.write_bytes(original)
+        (report,) = ready.capabilities()
+        assert report["details"]["templates"] == ["story-run@1", "story-run-2.5d@1"]
+    (prototype / "SHA256SUMS").write_text(f"{'0' * 64}  ChaseScene.tsx\n")
+    (report,) = ready.capabilities()
     assert report["details"]["templates"] == ["story-run@1"]
     chase = adapter(tmp_path, "exit 0", chase_preview=True)
     report = next(c for c in chase.capabilities() if c["capability"] == "media.render.chase")

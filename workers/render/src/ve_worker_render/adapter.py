@@ -20,6 +20,7 @@ is executed.
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import json
 import logging
 import os
@@ -167,10 +168,13 @@ class RenderAdapter:
         if not self._three_d_only:
             if self._animation_worker:
                 animation_missing = self._animation_missing()
+                templates = [] if missing or animation_missing else [bundle.STORY_TEMPLATE]
+                if templates and self._story_25d_available():
+                    templates.append(bundle.STORY_25D_TEMPLATE)
                 report["capability"] = "media.render.animation"
                 report["status"] = "failed" if missing or animation_missing else "validated"
                 report["details"]["missing"] = [*missing, *animation_missing]
-                report["details"]["templates"] = ["story-run@1"]
+                report["details"]["templates"] = templates
                 if missing or animation_missing:
                     report["reason_code"] = "render.animation_unavailable"
             return [report]
@@ -202,6 +206,23 @@ class RenderAdapter:
             if not (self._render.node_modules.parent / f"src/prototype/{component}.tsx").is_file():
                 missing.append(component)
         return missing
+
+    def _story_25d_available(self) -> bool:
+        prototype = self._render.node_modules.parent / "src/prototype"
+        sums = prototype / "SHA256SUMS"
+        try:
+            expected: dict[str, str] = {}
+            for line in sums.read_text().splitlines():
+                parts = line.split(maxsplit=1)
+                if len(parts) == 2:
+                    expected[parts[1].lstrip("* ")] = parts[0]
+            return all(
+                (path := prototype / name).is_file()
+                and expected.get(name) == hashlib.sha256(path.read_bytes()).hexdigest()
+                for name in ("ChaseScene.tsx", "ChaseBundle.tsx")
+            )
+        except OSError:
+            return False
 
     def telemetry(self) -> dict[str, Any]:
         return self._profiler.telemetry()
@@ -243,18 +264,25 @@ class RenderAdapter:
                 if "template" in shot
             ]
             if self._animation_worker and (
-                not templates or any(template != "story-run@1" for template in templates)
+                not templates
+                or any(
+                    template not in (bundle.STORY_TEMPLATE, bundle.STORY_25D_TEMPLATE)
+                    for template in templates
+                )
             ):
                 raise TaskFailureError("render.animation_story_required", failure_class="fatal")
             production_three = any(
-                template not in ("timun-mas-chase@1", "story-run@1") for template in templates
+                template
+                not in (bundle.CHASE_TEMPLATE, bundle.STORY_TEMPLATE, bundle.STORY_25D_TEMPLATE)
+                for template in templates
             )
             if self._three_d_only and not production_three:
                 raise TaskFailureError("render.three_d_required", failure_class="fatal")
             if production_three and not self._three_d_only:
                 raise TaskFailureError("render.three_d_worker_required", failure_class="fatal")
             chase_preview = any(
-                shot.get("template") in ("timun-mas-chase@1", "story-run@1")
+                shot.get("template")
+                in (bundle.CHASE_TEMPLATE, bundle.STORY_TEMPLATE, bundle.STORY_25D_TEMPLATE)
                 for scene in props["scenes"]
                 for shot in scene.get("shots", [])
             )

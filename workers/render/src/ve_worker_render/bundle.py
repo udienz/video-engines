@@ -218,6 +218,7 @@ def normalize_clip(
 
 CHASE_TEMPLATE = "timun-mas-chase@1"
 STORY_TEMPLATE = "story-run@1"
+STORY_25D_TEMPLATE = "story-run-2.5d@1"
 THREE_TEMPLATES_DIR = REMOTION_DIR / "src" / "three" / "templates"
 ACTIONS = {
     "timun-mas": ("walk", "run", "look-back", "reach", "carry"),
@@ -238,6 +239,10 @@ ACTIONS = {
         "walk",
         "watch",
     ),
+}
+STORY_25D_ACTIONS = {
+    "timun-mas": ACTIONS["timun-mas"],
+    "buto-ijo": ACTIONS["buto-ijo"],
 }
 
 
@@ -275,6 +280,25 @@ def _story_plan(shot: dict[str, Any], narration: str) -> dict[str, Any]:
         if any(action not in ACTIONS[actor] for action in actions):
             raise BundleError(f"unsupported action for {actor}")
     return {"environment": environment, "actors": actors}
+
+
+def _story_25d_plan(shot: dict[str, Any], narration: str) -> dict[str, Any]:
+    params = shot.get("params")
+    if not isinstance(params, dict) or set(params) != {"environment", "actors"}:
+        raise BundleError("story-run-2.5d@1 params need environment and actors only")
+    if params.get("environment") not in ("forest", "rice-fields"):
+        raise BundleError("story-run-2.5d@1 environment must be forest or rice-fields")
+    actors = params.get("actors")
+    if not isinstance(actors, dict) or not actors or set(actors) - set(STORY_25D_ACTIONS):
+        raise BundleError("story-run-2.5d@1 needs at least one supported actor")
+    for actor, actions in actors.items():
+        if (
+            not isinstance(actions, list)
+            or len(actions) != len(sentences(narration))
+            or any(action not in STORY_25D_ACTIONS[actor] for action in actions)
+        ):
+            raise BundleError(f"story-run-2.5d@1 {actor} needs one supported action per sentence")
+    return {"environment": params["environment"], "actors": actors}
 
 
 def unpack(
@@ -405,9 +429,12 @@ def unpack(
             if (
                 version == 5
                 and len(out) > 1
-                and any(scene["shots"][0]["template"] != STORY_TEMPLATE for scene in out)
+                and (
+                    len({scene["shots"][0]["template"] for scene in out}) != 1
+                    or out[0]["shots"][0]["template"] not in (STORY_TEMPLATE, STORY_25D_TEMPLATE)
+                )
             ):
-                raise BundleError("multi-scene animation requires story-run@1 throughout")
+                raise BundleError("multi-scene animation requires one story template throughout")
             track = _music(archive, document, public) if version >= 4 else None
     except (zipfile.BadZipFile, json.JSONDecodeError, AttributeError) as exc:
         raise BundleError(f"not a render bundle: {exc}") from None
@@ -513,8 +540,12 @@ def _scene_v2(
             fields = {"id", "template", "words", "transition_in"}
             if template == STORY_TEMPLATE:
                 fields.update(("environment", "actors"))
+            elif template == STORY_25D_TEMPLATE:
+                fields.add("params")
             allowed_templates = (
-                (STORY_TEMPLATE,) if animation_worker else (CHASE_TEMPLATE, STORY_TEMPLATE)
+                (STORY_TEMPLATE, STORY_25D_TEMPLATE)
+                if animation_worker
+                else (CHASE_TEMPLATE, STORY_TEMPLATE, STORY_25D_TEMPLATE)
             )
             if (
                 len(shots) != 1
@@ -532,6 +563,8 @@ def _scene_v2(
                 item.update(_story_plan(shot, narration))
                 if item["environment"] in TOBA_ENVIRONMENTS:
                     item["toba"] = True
+            elif template == STORY_25D_TEMPLATE:
+                item["params"] = _story_25d_plan(shot, narration)
         elif three_d and "template" in shot:
             _three_shot(shot, item, transition)
         elif "template" in shot:
@@ -855,11 +888,12 @@ def timeline(props: dict[str, Any]) -> list[dict[str, Any]]:
                 }
                 for cue in scene["cues"]
             ]
-        if entry.get("template") == STORY_TEMPLATE:
+        if entry.get("template") in (STORY_TEMPLATE, STORY_25D_TEMPLATE):
             shot = scene["shots"][0]
-            entry["environment"] = shot["environment"]
+            plan = shot if entry["template"] == STORY_TEMPLATE else shot["params"]
+            entry["environment"] = plan["environment"]
             for index, cue in enumerate(entry["sentences"]):
-                cue["actions"] = {actor: track[index] for actor, track in shot["actors"].items()}
+                cue["actions"] = {actor: track[index] for actor, track in plan["actors"].items()}
         out.append(entry)
         at += scene["frames"]
     return out
