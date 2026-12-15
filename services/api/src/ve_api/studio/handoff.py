@@ -177,9 +177,10 @@ def build_body(engine: Engine, plan: workflow.SendPlan, now: datetime) -> tuple[
     return json.dumps(body).encode(), revision
 
 
-def _verified_animation_bundle(
-    engine: Engine, store: ArtifactStore, provider: str, ref: str | None
-) -> tuple[str, ...] | None:
+def _read_bundle(
+    engine: Engine, store: ArtifactStore, provider: str, ref: str | None, reader: Any
+) -> Any:
+    """Fetch the promoted render bundle named by ``ref`` and return ``reader(path)``, or None."""
     identity = intake.ASSET_REF.fullmatch(ref or "")
     if identity is None:
         return None
@@ -200,9 +201,18 @@ def _verified_animation_bundle(
             store.fetch(
                 artifact.object_key, bundle, Measured(artifact.size_bytes, identity["sha256"])
             )
-            return animation.bundle_templates(bundle)
+            return reader(bundle)
     except StorageError:
         return None
+
+
+def _verified_animation_bundle(
+    engine: Engine, store: ArtifactStore, provider: str, ref: str | None
+) -> tuple[str, ...] | None:
+    result: tuple[str, ...] | None = _read_bundle(
+        engine, store, provider, ref, animation.bundle_templates
+    )
+    return result
 
 
 def send(
@@ -343,6 +353,14 @@ def send(
                 )
     special_key = animation.workflow_for_style(visual_style)
     base_key = special_key or render_key or workflow_key
+    bundle_ref = next(
+        (
+            a.artifact_ref
+            for a in (parsed[0].package.assets if isinstance(parsed, tuple) else [])
+            if a.asset_id == "AST-RENDER-BUNDLE" and a.role == intake.RENDER_BUNDLE_ROLE
+        ),
+        None,
+    )
     voiced = production.render_workflow(
         engine,
         base_key,
@@ -350,6 +368,7 @@ def send(
         override,
         long_form=video_format == "long",
         render_capability=required_render_capability,
+        size=_read_bundle(engine, store, provider, bundle_ref, animation.bundle_size),
     )
     if voiced != base_key or special_key:
         render_key = voiced
