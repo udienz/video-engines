@@ -794,7 +794,10 @@ def test_studio_handoff_uses_the_requested_isolated_render_workflow(
             assert workflow_key == key
 
 
-@pytest.mark.parametrize("template", ["scene-deck@1", "story-run-2.5d@1"])
+@pytest.mark.parametrize(
+    "template, style",
+    [("scene-deck@1", "cartoon-2d"), ("story-run-2.5d@1", "cartoon-2.5d")],
+)
 @pytest.mark.parametrize(
     "template_available, expected_status",
     [(True, "approved_for_handoff"), (False, "on_hold")],
@@ -803,6 +806,7 @@ def test_nondefault_animation_template_requires_live_worker_capability(
     flow: Flow,
     monkeypatch: pytest.MonkeyPatch,
     template: str,
+    style: str,
     template_available: bool,
     expected_status: str,
 ) -> None:
@@ -817,7 +821,7 @@ def test_nondefault_animation_template_requires_live_worker_capability(
     made = owner_post(
         flow,
         "/requests",
-        {**BODY, "mode": "assisted", "overrides": {"visual_style": "cartoon-2d"}},
+        {**BODY, "mode": "assisted", "overrides": {"visual_style": style}},
         key="scene-deck",
     )
     assert made.status_code == 201, made.text
@@ -828,7 +832,7 @@ def test_nondefault_animation_template_requires_live_worker_capability(
     sent = send_package(
         flow,
         bundle=_story_bundle(template),
-        animation_profile="cartoon-2d",
+        animation_profile=style,
     )
     assert sent.json()["video_status"] == expected_status, sent.text
     if template_available:
@@ -845,7 +849,7 @@ def test_nondefault_animation_template_requires_live_worker_capability(
         resent = send_package(
             flow,
             bundle=_story_bundle(template),
-            animation_profile="cartoon-2d",
+            animation_profile=style,
         )
         assert resent.json()["video_status"] == "approved_for_handoff", resent.text
         assert flow.one("SELECT count(*) FROM intake_record") == 1

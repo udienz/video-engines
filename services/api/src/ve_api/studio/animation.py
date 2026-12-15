@@ -59,7 +59,9 @@ def profile_for_style(style: str) -> dict[str, Any] | None:
 def template_capability(template: str) -> str:
     if template not in TEMPLATES:
         raise ValueError(f"unsupported animation template: {template}")
-    return TEMPLATE_CAPABILITY_PREFIX + template
+    # Workflow capability names follow the contract's dotted-segment syntax; template versions
+    # use @ in bundles, so express that delimiter as a version segment here.
+    return TEMPLATE_CAPABILITY_PREFIX + template.replace("@", ".v")
 
 
 def visual_style(conn: Connection, video_id: str) -> str:
