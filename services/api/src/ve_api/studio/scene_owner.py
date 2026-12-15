@@ -27,7 +27,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import Connection, text
 
 from ve_api.owner_auth import CurrentOwner
-from ve_api.studio import ingest, scenes, workflow
+from ve_api.studio import ingest, scenes, sculta, workflow
 from ve_api.studio.owner import _refuse, _studio_owned
 from ve_orchestrator import artifacts
 from ve_orchestrator.errors import ConflictError, NotFoundError, UnprocessableError
@@ -320,8 +320,43 @@ async def upload(
             raise UnprocessableError(
                 "The upload is too large", code="studio.upload_size", http_status=413
             )
+    if request.headers.get("content-type", "").split(";")[0] == "text/x-sculta":
+        return await asyncio.to_thread(
+            _sculta_option, request, video_id, scene_id, who, replaces, bytes(data)
+        )
     png = await asyncio.to_thread(reencode, bytes(data))
     return await asyncio.to_thread(_store_upload, request, video_id, scene_id, who, replaces, png)
+
+
+def _sculta_option(
+    request: Request, video_id: str, scene_id: str, who: Any, replaces: UUID | None, source: bytes
+) -> SceneResult:
+    state = request.app.state
+    meta = sculta.identity(source, 1080)
+    with state.engine.begin() as conn:
+        _studio_owned(conn, video_id)
+        current = _current_for(conn, video_id, scene_id, replaces)
+    with state.engine.begin() as conn:
+        # Bound generation across replicas without queuing requests on the API pool.
+        if not conn.execute(
+            text("SELECT pg_try_advisory_xact_lock(hashtextextended('studio.sculta',0))")
+        ).scalar_one():
+            raise sculta.failure("busy")
+        cached = conn.execute(
+            text(
+                "SELECT provenance FROM studio_asset WHERE provenance->>'source'='sculta' "
+                "AND provenance->>'cache_key'=:k ORDER BY created_at DESC LIMIT 1"
+            ),
+            {"k": meta["cache_key"]},
+        ).scalar_one_or_none()
+        result = sculta.resolve(state, who.actor, source, meta, cached)
+        image = result["outputs"]["alpha.png"]
+        _studio_owned(conn, video_id)
+        _current_for(conn, video_id, scene_id, current.id)
+        path = f"{scenes.candidate_prefix(video_id, scene_id)}sculta-{meta['cache_key'][:20]}.png"
+        return _option(
+            conn, video_id, scene_id, who, current, path, image["sha256"], UUID(image["id"]), result
+        )
 
 
 def _store_upload(
@@ -354,33 +389,59 @@ def _store_upload(
     path = f"{scenes.candidate_prefix(video_id, scene_id)}upload-{sha[:12]}.png"
     with engine.begin() as conn:
         _studio_owned(conn, video_id)
-        new_id = conn.execute(
-            text(
-                "INSERT INTO studio_asset (scope_type, scope_id, asset_id, artifact_id, path, "
-                "role, "
-                "provenance, scene_id, candidate_of) VALUES ('video', :v, :aid, :art, :p, 'asset', "
-                "CAST(:pr AS jsonb), :s, :c) ON CONFLICT (scope_type, scope_id, asset_id) DO "
-                "UPDATE "
-                "SET asset_id = EXCLUDED.asset_id RETURNING id"
-            ),
-            {
-                "v": video_id,
-                "aid": f"{path}@{sha[:12]}",
-                "art": stored.artifact_id,
-                "p": path,
-                "pr": json.dumps({"source": "owner_upload", "by": who.actor.id}),
-                "s": scene_id,
-                "c": current.id,
-            },
-        ).scalar_one()
-        audit.record(
+        return _option(
             conn,
-            actor=who.actor,
-            action="studio.scene.uploaded",
-            entity_type="studio_video",
-            entity_id=video_id,
-            after={"scene": scene_id, "asset": str(new_id), "sha256": sha},
+            video_id,
+            scene_id,
+            who,
+            current,
+            path,
+            sha,
+            stored.artifact_id,
+            {"source": "owner_upload", "by": who.actor.id},
         )
+
+
+def _option(
+    conn: Connection,
+    video_id: str,
+    scene_id: str,
+    who: Any,
+    current: Any,
+    path: str,
+    sha: str,
+    artifact_id: UUID,
+    provenance: dict[str, Any],
+) -> SceneResult:
+    new_id = conn.execute(
+        text(
+            "INSERT INTO studio_asset (scope_type, scope_id, asset_id, artifact_id, path, "
+            "role, "
+            "provenance, scene_id, candidate_of) VALUES ('video', :v, :aid, :art, :p, 'asset', "
+            "CAST(:pr AS jsonb), :s, :c) ON CONFLICT (scope_type, scope_id, asset_id) DO "
+            "UPDATE "
+            "SET asset_id = EXCLUDED.asset_id RETURNING id"
+        ),
+        {
+            "v": video_id,
+            "aid": f"{path}@{current.id}"
+            if provenance["source"] == "sculta"
+            else f"{path}@{sha[:12]}",
+            "art": artifact_id,
+            "p": path,
+            "pr": json.dumps(provenance),
+            "s": scene_id,
+            "c": current.id,
+        },
+    ).scalar_one()
+    audit.record(
+        conn,
+        actor=who.actor,
+        action="studio.scene.uploaded",
+        entity_type="studio_video",
+        entity_id=video_id,
+        after={"scene": scene_id, "asset": str(new_id), "sha256": sha},
+    )
     return SceneResult(video_id=video_id, asset_id=new_id)
 
 

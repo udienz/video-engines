@@ -106,7 +106,9 @@ def test_regenerate_asks_for_options_and_a_task_only_adds_them(flow: Flow) -> No
     assert [a["path"] for a in scene["candidates"]] == [option] and scene["task_open"] is False
 
 
-def test_an_upload_is_reencoded_and_bad_files_are_refused(flow: Flow) -> None:
+def test_an_upload_is_reencoded_and_bad_files_are_refused(
+    flow: Flow, monkeypatch: pytest.MonkeyPatch
+) -> None:
     start(flow)
     assert upload(flow, SVG).status_code == 422  # an SVG can carry scripts
     assert upload(flow, b"\x89PNG\r\n\x1a\nnot really").status_code == 422
@@ -123,6 +125,32 @@ def test_an_upload_is_reencoded_and_bad_files_are_refused(flow: Flow) -> None:
         shown.headers["x-content-type-options"] == "nosniff"
         and "sandbox" in shown.headers["content-security-policy"]
     )
+
+    from ve_api.studio import sculta
+
+    def model():
+        return flow.api.post(
+            f"{PREFIX}/videos/{VIDEO}/scenes/S1/upload",
+            content=b"a = box(1,1,1)",
+            headers={
+                "Origin": "https://lan.internal:8443",
+                "X-CSRF-Token": "owner-csrf",
+                "Content-Type": "text/x-sculta",
+            },
+        )
+
+    monkeypatch.delenv("VE_SCULTA_HOME", raising=False)
+    assert model().json()["error"]["code"] == "sculta.unavailable"
+    monkeypatch.setattr(
+        sculta, "generate", lambda *_: {"alpha.png": png("red"), "model.glb": b"mock mesh"}
+    )
+    option = model()
+    assert option.status_code == 201, option.text
+    monkeypatch.setattr(sculta, "generate", lambda *_: pytest.fail("duplicate generation"))
+    assert model().json()["asset_id"] == option.json()["asset_id"]
+    (updated,) = scenes(flow)
+    assert len(updated["candidates"]) == 2 and updated["current"] == scene["current"]
+    assert updated["candidates"][-1]["provenance"]["factuality_label"] == "konseptual"
 
 
 def test_choosing_swaps_the_picture_edits_the_manifest_and_repackages_an_approved_video(

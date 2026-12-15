@@ -44,6 +44,7 @@ ADAPTER = "remotion-bundle"
 THREE_TEMPLATES = (
     "city_blocks",
     "exploded_assembly",
+    "model_showcase",
     "orbit_object",
     "phone_mockup",
     "phyllotaxis",

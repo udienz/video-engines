@@ -22,6 +22,7 @@ Dokumentasi untuk memahami, mengembangkan, dan mengoperasikan platform Video Eng
 
 - [Arsitektur](architecture/): desain sistem dan batas domain.
 - [Keputusan](decisions/): keputusan MVP, proposal, dan keputusan yang digantikan.
+  - [Sculta authoring and rollout](decisions/sculta.md)
 - [Alur kerja](workflows/): alur operasional.
 - [Runbook](runbooks/): prosedur deployment, pemeliharaan, insiden, backup, dan restore.
 - [Pengujian](testing/README.md): peta skenario gangguan dan tes yang membuktikannya.

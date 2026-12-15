@@ -1,0 +1,5 @@
+hub = cyl(0.4, 0.6)
+east = box(0.5, 0.5, 0.4) | move(1, 0, 0)
+west = box(0.5, 0.5, 0.4) | move(-1, 0, 0)
+north = box(0.5, 0.5, 0.4) | move(0, 1, 0)
+south = box(0.5, 0.5, 0.4) | move(0, -1, 0)

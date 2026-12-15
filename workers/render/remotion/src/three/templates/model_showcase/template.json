@@ -1,0 +1,73 @@
+{
+  "id": "model_showcase",
+  "version": 1,
+  "title": "Inspect a registered model",
+  "keywords": [
+    "model_glb",
+    "model_showcase"
+  ],
+  "kinds": [
+    "animation_scientific",
+    "animation_explanatory"
+  ],
+  "min_ms": 2000,
+  "max_ms": 20000,
+  "cost_class": "medium",
+  "concurrency": 2,
+  "deterministic": true,
+  "params": {
+    "turns": {
+      "type": "number",
+      "min": 0,
+      "max": 4,
+      "default": 1
+    },
+    "background": {
+      "type": "string",
+      "enum": [
+        "night",
+        "dusk",
+        "paper"
+      ],
+      "default": "night"
+    },
+    "scale": {
+      "type": "number",
+      "min": 0.2,
+      "max": 2,
+      "default": 1
+    },
+    "x": {
+      "type": "number",
+      "min": -2,
+      "max": 2,
+      "default": 0
+    },
+    "y": {
+      "type": "number",
+      "min": -2,
+      "max": 2,
+      "default": 0
+    },
+    "highlight": {
+      "type": "integer",
+      "min": 0,
+      "max": 256,
+      "default": 0
+    }
+  },
+  "camera": {
+    "move": "orbit",
+    "from": {
+      "angle": -0.5,
+      "dist": 6.8,
+      "height": 5.8
+    },
+    "to": {
+      "angle": 0.5,
+      "dist": 6.1,
+      "height": 4.9
+    },
+    "ease": "smooth"
+  }
+}
