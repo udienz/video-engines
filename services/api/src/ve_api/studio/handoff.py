@@ -212,7 +212,7 @@ def send(
     plan: workflow.SendPlan,
     defaults: Any,
     *,
-    lease_seconds: float = 120,
+    lease_seconds: int = 120,
 ) -> str:
     """Submit the package and record the outcome. Returns the Video's new status."""
     now = utcnow()

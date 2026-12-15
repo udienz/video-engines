@@ -68,7 +68,7 @@ def bundle_templates(path: Path) -> tuple[str, ...] | None:
     scenes = document.get("scenes")
     if not isinstance(scenes, list) or not 0 < len(scenes) <= MAX_SCENES:
         return None
-    templates = []
+    templates: list[str] = []
     for scene in scenes:
         shots = scene.get("shots") if isinstance(scene, dict) else None
         if not isinstance(shots, list) or len(shots) != 1 or not isinstance(shots[0], dict):
