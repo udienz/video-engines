@@ -18,6 +18,7 @@ from sqlalchemy import text
 
 from ve_api import videos
 from ve_api.owner_auth import CurrentOwner
+from ve_api.studio import animation
 from ve_api.studio import production as studio_production
 from ve_api.studio import requests as studio_requests
 from ve_api.studio import workflow as studio_workflow
@@ -69,6 +70,18 @@ def _key(value: str | None) -> str:
     return value
 
 
+def _animation_2d_available(conn: Any, request: Request) -> bool:
+    return bool(
+        request.app.state.settings.studio_animation_2d_enabled
+        and worker_available(
+            conn,
+            request.app.state.execution.lease_seconds,
+            animation.CAPABILITY,
+            animation.TEMPLATE,
+        )
+    )
+
+
 def _create(
     request: Request,
     response: Response,
@@ -84,12 +97,7 @@ def _create(
             key=_key(key),
             body=body,
             forced_mode=forced_mode,
-            animation_2d_available=worker_available(
-                conn,
-                request.app.state.execution.lease_seconds,
-                "media.render.animation",
-                "story-run@1",
-            ),
+            animation_2d_available=_animation_2d_available(conn, request),
             animation_2_5d_available=worker_available(
                 conn,
                 request.app.state.execution.lease_seconds,
@@ -122,12 +130,7 @@ def list_presets(request: Request, who: CurrentOwner) -> list[PresetView]:
                 "WHERE active ORDER BY preset_key"
             )
         ).all()
-        animation_2d_available = worker_available(
-            conn,
-            request.app.state.execution.lease_seconds,
-            "media.render.animation",
-            "story-run@1",
-        )
+        animation_2d_available = _animation_2d_available(conn, request)
         animation_2_5d_available = worker_available(
             conn,
             request.app.state.execution.lease_seconds,
@@ -151,12 +154,7 @@ def list_presets(request: Request, who: CurrentOwner) -> list[PresetView]:
 @owner_router.post("/preflight")
 def preflight(request: Request, body: StudioRequestV1, who: CurrentOwner) -> VisualPlan:
     with request.app.state.engine.connect() as conn:
-        animation_2d_available = worker_available(
-            conn,
-            request.app.state.execution.lease_seconds,
-            "media.render.animation",
-            "story-run@1",
-        )
+        animation_2d_available = _animation_2d_available(conn, request)
         animation_2_5d_available = worker_available(
             conn,
             request.app.state.execution.lease_seconds,
@@ -197,12 +195,7 @@ def agent_preflight(
     request: Request, body: StudioRequestV1, caller: CurrentStudioAgent
 ) -> VisualPlan:
     with request.app.state.engine.connect() as conn:
-        animation_2d_available = worker_available(
-            conn,
-            request.app.state.execution.lease_seconds,
-            "media.render.animation",
-            "story-run@1",
-        )
+        animation_2d_available = _animation_2d_available(conn, request)
         animation_2_5d_available = worker_available(
             conn,
             request.app.state.execution.lease_seconds,

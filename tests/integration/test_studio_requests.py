@@ -150,6 +150,12 @@ def test_full_3d_request_requires_a_live_3d_worker(
         "worker animasi" in b for b in blocked["blockers"]
     )
     available.add(("media.render.animation", "story-run@1"))
+    blocked = api.post("/v1/studio/preflight", json=animation, headers=agent).json()
+    assert blocked["blockers"]
+    assert _post(api, agent, "2d-closed", animation).status_code == 422
+    api.app.state.settings = api.app.state.settings.model_copy(
+        update={"studio_animation_2d_enabled": True}
+    )
     ready = api.post("/v1/studio/preflight", json=animation, headers=agent).json()
     assert ready["style"] == "cartoon-2d" and ready["blockers"] == []
     two_point_five_d = {
@@ -211,6 +217,14 @@ def test_owner_gets_preset_mode_and_lists_presets(
         lambda _conn, _lease, capability, template=None: (
             capability == "media.render.animation" and template == "story-run@1"
         ),
+    )
+    assert (
+        api.get("/v1/owner/studio/presets")
+        .json()[0]["visual_styles"]["cartoon-2d"]
+        .endswith("(belum tersedia)")
+    )
+    api.app.state.settings = api.app.state.settings.model_copy(
+        update={"studio_animation_2d_enabled": True}
     )
     live = api.get("/v1/owner/studio/presets").json()[0]["visual_styles"]
     assert live["cartoon-2d"] == "Kartun 2D (tersedia)"

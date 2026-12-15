@@ -1,0 +1,145 @@
+{
+  "schema_version": 2,
+  "name": "production-render-animation",
+  "instance_inputs": [
+    {
+      "id": "render-bundle",
+      "asset": {
+        "role": "render-bundle"
+      },
+      "artifact_type": "render.bundle",
+      "contract_version": 1
+    },
+    {
+      "id": "narration-script",
+      "asset": {
+        "role": "narration-script"
+      },
+      "artifact_type": "narration.script",
+      "contract_version": 1
+    }
+  ],
+  "tasks": [
+    {
+      "id": "narrate",
+      "task_type": "media.tts",
+      "task_class": "tts",
+      "requires": {
+        "capabilities": [
+          "media.tts"
+        ]
+      },
+      "parameters": {
+        "engine": "libra",
+        "model": "Libra-TTS",
+        "voice": "nina"
+      },
+      "inputs": [
+        {
+          "name": "script",
+          "instance_input": "narration-script",
+          "artifact_type": "narration.script",
+          "contract_version": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "narration",
+          "artifact_type": "audio.narration",
+          "contract_version": 1
+        }
+      ]
+    },
+    {
+      "id": "render",
+      "task_type": "media.render",
+      "task_class": "render",
+      "requires": {
+        "capabilities": [
+          "media.render.animation"
+        ]
+      },
+      "inputs": [
+        {
+          "name": "bundle",
+          "instance_input": "render-bundle",
+          "artifact_type": "render.bundle",
+          "contract_version": 1
+        },
+        {
+          "name": "narration",
+          "artifact_type": "audio.narration",
+          "contract_version": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "video",
+          "artifact_type": "media.video",
+          "contract_version": 1
+        }
+      ],
+      "parameters": {
+        "max_seconds": 600
+      }
+    },
+    {
+      "id": "check",
+      "task_type": "media.qc",
+      "task_class": "qc",
+      "requires": {
+        "capabilities": [
+          "media.qc"
+        ]
+      },
+      "parameters": {
+        "allow_landscape": false,
+        "width": 1080,
+        "height": 1920,
+        "video_codec": "h264",
+        "audio_codec": "aac",
+        "require_audio": true
+      },
+      "inputs": [
+        {
+          "name": "video",
+          "artifact_type": "media.video",
+          "contract_version": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "report",
+          "artifact_type": "qc.report",
+          "contract_version": 1
+        }
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "id": "narrated",
+      "from": "narrate",
+      "to": "render",
+      "artifacts": [
+        {
+          "name": "narration",
+          "artifact_type": "audio.narration",
+          "contract_version": 1
+        }
+      ]
+    },
+    {
+      "id": "rendered",
+      "from": "render",
+      "to": "check",
+      "artifacts": [
+        {
+          "name": "video",
+          "artifact_type": "media.video",
+          "contract_version": 1
+        }
+      ]
+    }
+  ]
+}

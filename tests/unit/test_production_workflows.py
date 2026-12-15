@@ -17,6 +17,7 @@ WORKFLOWS = Path(__file__).resolve().parents[2] / "config" / "workflows"
     [
         ("production-master", ["master"]),
         ("production-render", ["render-bundle", "narration-script"]),
+        ("production-render-animation", ["render-bundle", "narration-script"]),
         ("production-render-3d", ["render-bundle", "narration-script"]),
     ],
 )
@@ -26,9 +27,13 @@ def test_a_production_workflow_is_valid_and_reads_its_asset_role(
     definition = json.loads((WORKFLOWS / f"{name}.json").read_text())
     assert validate_definition(definition) == []
     assert [i["asset"] for i in definition["instance_inputs"]] == [{"role": r} for r in roles]
-    if name == "production-render-3d":
+    if name in {"production-render-3d", "production-render-animation"}:
         render = next(task for task in definition["tasks"] if task["id"] == "render")
         qc = next(task for task in definition["tasks"] if task["id"] == "check")
-        assert render["requires"]["capabilities"] == ["media.render.3d"]
+        is_animation = name == "production-render-animation"
+        capability = "media.render.animation" if is_animation else "media.render.3d"
+        assert render["requires"]["capabilities"] == [capability]
         assert render["parameters"]["max_seconds"] == 600
-        assert (qc["parameters"]["width"], qc["parameters"]["height"]) == (1920, 1080)
+        assert (qc["parameters"]["width"], qc["parameters"]["height"]) == (
+            (1080, 1920) if is_animation else (1920, 1080)
+        )
