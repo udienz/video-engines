@@ -333,7 +333,9 @@ def test_without_the_tools_the_capability_fails(tmp_path: Path) -> None:
         "scene-deck@1",
     ]
     (prototype / "SHA256SUMS").write_text(
-        f"{checksum}  ChaseScene.tsx\n{'0' * 64}  SceneDeck.tsx\n"
+        f"{composition_checksum}  ChaseBundle.tsx\n"
+        f"{checksum}  ChaseScene.tsx\n"
+        f"{'0' * 64}  SceneDeck.tsx\n"
     )
     (report,) = ready.capabilities()
     assert report["details"]["templates"] == ["story-run@1", "story-run-2.5d@1"]
@@ -349,7 +351,11 @@ def test_without_the_tools_the_capability_fails(tmp_path: Path) -> None:
         assert report["details"]["templates"] == ["story-run@1"]
         component.write_bytes(original)
         (report,) = ready.capabilities()
-        assert report["details"]["templates"] == ["story-run@1", "story-run-2.5d@1"]
+        assert report["details"]["templates"] == [
+            "story-run@1",
+            "story-run-2.5d@1",
+            "scene-deck@1",
+        ]
     (prototype / "SHA256SUMS").write_text(f"{'0' * 64}  ChaseScene.tsx\n")
     (report,) = ready.capabilities()
     assert report["details"]["templates"] == ["story-run@1"]
