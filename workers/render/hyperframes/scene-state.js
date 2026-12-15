@@ -13,6 +13,33 @@ const chunks = (text) => {
   return out;
 };
 
+const STOP_WORDS = new Set("a an and are as at be been but by for from in is it its of on or that the their then there these this to was were what when where which with after before into over under ke dan di dari dengan adalah atau yang ini itu untuk pada setelah sebelum saat bagaimana karena jika maka tidak akan bisa dapat dalam oleh para sebuah seekor mereka kita kami kamu saya".split(" "));
+const meaningful = (word) => /[\p{L}\p{N}]/u.test(word) && !STOP_WORDS.has(word.toLocaleLowerCase().replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ""));
+const captionAt = (text, progress) => {
+  const words = text.trim().split(/\s+/).filter(Boolean);
+  const durations = words.map((word) => Math.max(1, word.length));
+  const elapsed = ramp(progress) * Math.max(0, durations.reduce((sum, duration) => sum + duration, 0) - 1);
+  let cursor = 0;
+  const timed = words.map((word, index) => {
+    const start = cursor;
+    cursor += durations[index];
+    return { word, start, end: cursor };
+  });
+  const active = timed.reduce((last, word, index) => word.start <= elapsed ? index : last, -1);
+  const candidates = timed.map((word, index) => meaningful(word.word) ? index : -1).filter((index) => index >= 0);
+  const keyword = candidates.filter((index) => index <= active).at(-1) ?? candidates[0] ?? Math.max(0, active);
+  const since = Math.max(0, elapsed - (timed[keyword]?.start ?? 0));
+  const opacity = ramp(since / 4);
+  const outgoing = candidates.filter((index) => index < keyword).at(-1);
+  return timed.map((word, index) => ({
+    word: word.word,
+    keyword: index === keyword,
+    active: index === active,
+    outgoing: index === outgoing && since < 4,
+    highlightOpacity: index === keyword ? opacity : index === outgoing ? 1 - opacity : 0,
+  }));
+};
+
 // Black layer of a `dip` transition: fades out at the start of a scene, full black at a shot change.
 const dipOpacity = (frame, shots) =>
   shots.reduce((most, shot, i) => {
@@ -44,14 +71,20 @@ export function frameState(props, frame) {
   const parts = chunks(text);
   const span = cue?.frames ?? scene.frames;
   const into = Math.max(0, Math.min(f - (cue?.start ?? 0), span - 1));
-  let seen = 0;
   const at = (into / span) * text.length;
-  const caption = parts.find((p) => (seen += p.length + 1) > at) ?? parts[parts.length - 1];
+  let chunkStart = 0;
+  let caption = parts[parts.length - 1];
+  for (const part of parts) {
+    if (chunkStart + part.length + 1 > at) { caption = part; break; }
+    chunkStart += part.length + 1;
+  }
   const each = scene.frames / Math.max(1, scene.images.length);
+  const captionProgress = (into - Math.max(0, chunkStart)) / Math.max(1, span * caption.length / Math.max(1, text.length));
   return {
     scene: scene.id,
     headline: shot?.screenText ?? scene.screenText,
     caption,
+    captionWords: captionAt(caption, captionProgress),
     shots: shots.map((s) => {
       if (f < s.start) return { image: s.image, opacity: 0, scale: 1 };
       const o = f - s.start;
@@ -65,3 +98,5 @@ export function frameState(props, frame) {
     images: scene.images.map((image, i) => ({ image, opacity: i === 0 ? 1 : lerp(f, i * each - 8, i * each + 8, 0, 1) })),
   };
 }
+
+export { captionAt };

@@ -66,6 +66,9 @@ WORKDIR /opt/remotion
 COPY workers/render/remotion/package.json workers/render/remotion/package-lock.json ./
 RUN npm ci --no-audit --no-fund && node_modules/.bin/remotion browser ensure && npm cache clean --force
 COPY workers/render/remotion/src ./src
+# Shared React caption component used by the standard renderer.
+COPY workers/render/local/remotion/src/Caption.tsx /opt/local/remotion/src/Caption.tsx
+COPY workers/render/local/shared/frame-state.js /opt/shared/frame-state.js
 # HyperFrames is a second renderer (docs/architecture/render-bundle.md). Off by default: its browser
 # adds about 150 MB. The browser is fetched now, at build time, to a fixed path, and telemetry is off.
 ARG WITH_HYPERFRAMES=0
@@ -143,7 +146,7 @@ ADD --checksum=sha256:ed8f02aa593f7af6b19acbdb8142e0da0dd72f46194eb33d38e0eb10a5
 ADD --checksum=sha256:1ef677072668a5e172e0759b1d3871f129009d1167f093325a17607f7add5ad7 --chmod=0444 \
     ${VOICE_URL}/id_ID-news_tts-medium.onnx.json /opt/voices/id_ID-news_tts-medium.onnx.json
 # A checkout made with a strict umask must still be readable by the unprivileged user.
-RUN chmod -R a+rX /opt/remotion/package.json /opt/remotion/package-lock.json /opt/remotion/src /opt/hyperframes \
+RUN chmod -R a+rX /opt/remotion/package.json /opt/remotion/package-lock.json /opt/remotion/src /opt/local/remotion /opt/hyperframes /opt/shared \
     && chmod 0755 /opt/voices \
     && useradd --system --uid 10001 --no-create-home --shell /usr/sbin/nologin ve \
     && install -d -o ve /var/lib/video-engines/artifacts \

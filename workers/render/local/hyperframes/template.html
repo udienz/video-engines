@@ -10,7 +10,11 @@
   #text { position: absolute; box-sizing: border-box; padding: 48px 64px; display: flex; flex-direction: column;
           justify-content: center; gap: 40px; text-align: center; }
   #headline { font-size: 60px; font-weight: 700; line-height: 1.15; }
-  #captions { font-size: 54px; font-weight: 700; line-height: 1.3; }
+  #captions { font-size: clamp(32px, 4.5vw, 54px); font-weight: 700; line-height: 1.28; max-height: 2.56em;
+              overflow: hidden; overflow-wrap: anywhere; text-shadow: 0 1px 2px rgba(0,0,0,.45); }
+  #captions .line { color: #fff; background: rgba(8,14,26,.82); border-radius: 14px; padding: .12em .32em;
+                    -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+  #captions .keyword { border-radius: .28em; padding: .04em .1em; }
 </style>
 </head>
 <body>
@@ -38,10 +42,19 @@
     for (const el of Object.values(imgs)) el.style.opacity = 0;
     for (const i of s.images) { imgs[i.src].style.opacity = i.opacity; imgs[i.src].style.transform = 'scale(' + s.zoom + ')'; }
     headline.textContent = s.headline; headline.style.opacity = s.headlineOpacity;
-    captions.replaceChildren(...s.captions.map((c) => {
-      const span = document.createElement('span'); span.textContent = c.word + ' ';
-      span.style.color = c.active ? COLORS.accent : COLORS.dim; return span;
-    }));
+    const line = document.createElement('span'); line.className = 'line';
+    s.captions.forEach((c, index) => {
+      const span = document.createElement('span'); span.textContent = c.word;
+      if (c.keyword || c.outgoing) {
+        const opacity = c.highlightOpacity ?? 0;
+        span.className = 'keyword';
+        span.style.backgroundColor = `rgba(250,204,21,${opacity})`;
+        span.style.color = opacity < 0.5 ? "#ffffff" : "#191919";
+      }
+      line.append(span);
+      if (index < s.captions.length - 1) line.append(document.createTextNode(' '));
+    });
+    captions.replaceChildren(line);
   }
   window.addEventListener('hf-seek', (e) => paint(Math.round(e.detail.time * plan.fps)));
   paint(0);

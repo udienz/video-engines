@@ -56,6 +56,19 @@ test("the camera is a pure function of progress and falls back to the template c
   assert.deepEqual(own.pos, [0, 0, 8]);
 });
 
+test("render captions preserve their words and highlight meaningful keywords by progress", async () => {
+  const source = readFileSync(new URL("../../../hyperframes/scene-state.js", import.meta.url), "utf8");
+  const { captionAt } = await import("data:text/javascript;base64," + Buffer.from(source).toString("base64"));
+  const phrase = "The bright rainbow returns after rain";
+  const early = captionAt(phrase, 0.2);
+  const later = captionAt(phrase, 0.42);
+
+  assert.equal(early.map((word) => word.word).join(" "), phrase);
+  assert.equal(early.find((word) => word.keyword)?.word, "bright");
+  assert.equal(later.find((word) => word.keyword)?.word, "rainbow");
+  assert.ok(later.find((word) => word.keyword)?.highlightOpacity > 0);
+});
+
 test("templates never read a clock, a random source, or the live render loop", () => {
   const banned = /Math\.random|Date\.now|performance\.now|useFrame|requestAnimationFrame/;
   const walk = (dir) => readdirSync(dir).flatMap((f) => {
