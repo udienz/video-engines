@@ -16,7 +16,11 @@ import { Toba, type TobaPlan } from "./Toba";
 type Scene = {
     frames: number;
     audio: string;
-    shots: ({ template: "timun-mas-chase@1" } | ({ template: "story-run@1" } & (Plan | TobaPlan)))[];
+    shots: (
+        | { template: "timun-mas-chase@1" }
+        | ({ template: "story-run@1" } & (Plan | TobaPlan))
+        | { template: "story-run-2.5d@1"; params: Plan }
+    )[];
     cues: { text: string; start: number; frames: number }[];
 };
 type Props = { scenes: Scene[]; renderScale: number };
@@ -35,7 +39,11 @@ const Shot = ({ scene, renderScale }: { scene: Scene; renderScale: number }) => 
     const frame = useCurrentFrame();
     const plan = scene.shots[0];
     const toba = plan.template === "story-run@1" && "toba" in plan ? plan : undefined;
-    const playback = plan.template === "story-run@1" && !("toba" in plan) ? { plan, cues: scene.cues } : undefined;
+    const playback = plan.template === "story-run-2.5d@1"
+        ? { plan: plan.params, cues: scene.cues }
+        : plan.template === "story-run@1" && !("toba" in plan)
+          ? { plan, cues: scene.cues }
+          : undefined;
     // Map the authored pose keys to run, glance, pursuit and reach sentence boundaries.
     const time = playback || toba ? frame * 10 / scene.frames : interpolate(
         frame,

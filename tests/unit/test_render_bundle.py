@@ -484,6 +484,89 @@ def test_story_actions_follow_each_scenes_sentence_clock(tmp_path: Path) -> None
     )
 
 
+def test_versioned_25d_story_uses_per_scene_params_and_narration_timing(tmp_path: Path) -> None:
+    first_text = "Timun berlari. Ia menoleh."
+    second_text = "Buto mengejar. Timun berlari. Hutan bergema."
+
+    def story_scene(
+        index: int, text: str, environment: str, actors: dict[str, list[str]]
+    ) -> dict[str, Any]:
+        return {
+            "narration": text,
+            "shots": [
+                {
+                    "id": f"story-{index}",
+                    "template": render.STORY_25D_TEMPLATE,
+                    "words": [0, len(text.split())],
+                    "transition_in": {"type": "cut", "duration_ms": 0},
+                    "params": {"environment": environment, "actors": actors},
+                }
+            ],
+        }
+
+    scenes = [
+        story_scene(0, first_text, "forest", {"timun-mas": ["run", "look-back"]}),
+        story_scene(
+            1,
+            second_text,
+            "rice-fields",
+            {"timun-mas": ["run", "run", "carry"], "buto-ijo": ["run", "run", "look-back"]},
+        ),
+    ]
+    source = bundle(tmp_path, schema_version=5, fps=30, scenes=scenes)
+    public = tmp_path / "public"
+    public.mkdir()
+    props = render.unpack(source, public, animation_worker=True)
+    assert [scene["shots"][0]["template"] for scene in props["scenes"]] == [
+        render.STORY_25D_TEMPLATE,
+        render.STORY_25D_TEMPLATE,
+    ]
+
+    timings = [[0.45, 0.75], [0.3, 0.6, 0.9]]
+    audio_entries = []
+    for index, (text, duration, sentence_seconds) in enumerate(
+        zip((first_text, second_text), (1.2, 1.8), timings, strict=True)
+    ):
+        wav = tmp_path / f"story-{index}.wav"
+        with wave.open(str(wav), "wb") as out:
+            out.setnchannels(1)
+            out.setsampwidth(2)
+            out.setframerate(8000)
+            out.writeframes(b"\0\0" * round(8000 * duration))
+        audio_entries.append(
+            {
+                "id": f"S{index}",
+                "wav": wav,
+                "text_sha256": text_sha256(text),
+                "sentence_seconds": sentence_seconds,
+            }
+        )
+    narration = tmp_path / "story-narration.zip"
+    audio_archive.write_archive(
+        narration,
+        {"engine": "libra", "model": "test", "voice": "nina", "reuse_key": "test"},
+        audio_entries,
+    )
+    total, _ = render.apply_narration(props, public, narration)
+    timeline = render.timeline(props)
+    assert total == pytest.approx(4.2)
+    assert [len(scene["sentences"]) for scene in timeline] == [2, 3]
+    assert timeline[0]["sentences"][1]["actions"] == {"timun-mas": "look-back"}
+    assert timeline[1]["sentences"][2]["actions"] == {
+        "timun-mas": "carry",
+        "buto-ijo": "look-back",
+    }
+
+    invalid = deepcopy(scenes)
+    invalid[0]["shots"][0]["params"]["camera"] = "unknown"
+    with pytest.raises(render.BundleError, match="params need environment and actors only"):
+        render.unpack(
+            bundle(tmp_path, schema_version=5, fps=30, scenes=invalid),
+            public,
+            animation_worker=True,
+        )
+
+
 def test_a_version_2_bundle_gives_shots_bound_to_words_and_the_same_image_once(
     tmp_path: Path,
 ) -> None:

@@ -37,6 +37,12 @@ The standalone Chase composition draws original SVG characters over a Three.js f
 A moving perspective camera follows the chase. The composition exercises the local
 renderer only. It does not register a production template or change the bundle contract.
 
+The production animation worker now also supports `story-run-2.5d@1` in schema
+version 5 bundles. It reuses the same SVG character component, one shot per
+scene, with explicit environment and per-sentence actor-action parameters. Its
+character source is checked by `src/prototype/SHA256SUMS`. The old
+`timun-mas-chase@1` single-scene format remains a development preview.
+
 From the remotion directory, with dependencies installed and CHROME pointing to the
 headless shell, choose an empty output directory outside Git.
 

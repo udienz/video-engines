@@ -78,6 +78,15 @@ test("manifests match SHA256SUMS (canonical copy lives in video-editorial templa
   }
 });
 
+test("the 2.5D template reuses its checked original SVG character component", () => {
+  const prototypeDir = path.resolve(here, "../prototype");
+  const [line] = readFileSync(path.join(prototypeDir, "SHA256SUMS"), "utf8").trim().split("\n");
+  const [hash, file] = line.split(/\s+/);
+  const actual = createHash("sha256").update(readFileSync(path.join(prototypeDir, file))).digest("hex");
+  assert.equal(file, "ChaseScene.tsx");
+  assert.equal(actual, hash);
+});
+
 test("phyllotaxis: item n sits at n * angle and radius c * sqrt(n), and the outermost item reaches the maximum radius", () => {
   const count = 100;
   const first = itemAt(1, count, 137.5, "all", 0);

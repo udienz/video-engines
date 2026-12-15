@@ -251,8 +251,9 @@ Captions are timed per sentence by the voice and by text length inside a sentenc
 
 The development profile accepts 1080×1920 scenes at 30 fps with Remotion.
 The local harness and [dedicated development worker](studio.md#danau-toba-development-preview)
-construct `RenderAdapter(…, allow_chase_preview=True)` and accept only v5.
-The ordinary adapter and CLI accept versions 1 through 4. A task cannot switch profiles.
+construct `RenderAdapter(…, allow_chase_preview=True)` and accept v5. The isolated
+production animation worker also accepts v5, but only its advertised story templates;
+the ordinary adapter and CLI accept versions 1 through 4 and 6. A task cannot switch profiles.
 
 The original single-scene shot contains exactly `id`, `words` spanning the full narration,
 `transition_in` with a zero-duration cut, and `template` equal to
@@ -267,12 +268,12 @@ and pose timeline use the same boundaries. Provenance records the template and
 sentence timings. An executed template still needs visual review.
 
 See the [development command](../../workers/render/local/README.md#adapter-preview).
-Do not send this profile to intake or advertise it as a production capability.
+Do not send the legacy `timun-mas-chase@1` format to intake or advertise it as a production capability.
 
 
 ### Reusable story shots
 
-For a story, use `story-run@1` for **every** scene. Each scene has one shot
+For a 2D story, use `story-run@1` for **every** scene. Each scene has one shot
 covering every word with a zero-duration cut. Keep the four fields above and
 add `environment` and `actors`. Each actor has one
 action for each sentence, split at whitespace after a period, question mark
@@ -287,6 +288,26 @@ scenes lasting 50 to 60 seconds including the standard pauses, the worker
 distributes spare frames across the scene tails to reach one minute.
 
 The earlier `rice-fields` and `forest` scenes use these actors.
+
+### Versioned 2.5D story template
+
+The animation worker also accepts `story-run-2.5d@1` in a schema version 5
+bundle. Each scene has exactly one shot with `id`, `template`, `words`,
+`transition_in`, and `params`. The `params` object has exactly two fields:
+`environment` (`forest` or `rice-fields`) and `actors`. `actors` contains at
+least one of `timun-mas` and `buto-ijo`; each value is one supported action per
+narration sentence. The worker refuses unknown fields, actors, environments,
+actions, or mismatched sentence counts.
+
+Every scene in a multi-scene bundle uses this same template. Sentence cues and
+scene durations come from the canonical narration audio, so scripts can vary
+in sentence count, timing, and total length within the workflow's render limit.
+The composition reuses the existing SVG character sprites and Three.js
+landscape. `workers/render/local/remotion/src/prototype/SHA256SUMS` checks the
+character component; the animation capability advertises this template only
+when that checksum and the Remotion/Three.js runtime dependencies are available. The prior
+`story-run@1` and single-scene, four-sentence `timun-mas-chase@1` contracts
+remain unchanged.
 
 | Actor | Actions |
 | --- | --- |
