@@ -190,6 +190,34 @@ def test_without_the_tools_the_capability_fails(tmp_path: Path) -> None:
         "wave_field@1",
     ]
     assert report["status"] == "failed" and "three" in report["details"]["missing"]
+    animation = RenderAdapter(
+        settings, RenderSettings(node_modules=tmp_path), animation_worker=True
+    )
+    (report,) = animation.capabilities()
+    assert report["capability"] == "media.render.animation"
+    assert report["status"] == "failed" and report["reason_code"] == "render.animation_unavailable"
+    assert "ChaseBundle" in report["details"]["missing"]
+
+    modules = tmp_path / "ready" / "node_modules"
+    (modules / ".bin").mkdir(parents=True)
+    (modules / ".bin/remotion").touch()
+    for dependency in ("three", "@remotion/three", "@react-three/fiber"):
+        package = modules / dependency / "package.json"
+        package.parent.mkdir(parents=True)
+        package.touch()
+    prototype = modules.parent / "src/prototype"
+    prototype.mkdir(parents=True)
+    for component in ("ChaseBundle", "ChaseScene"):
+        (prototype / f"{component}.tsx").touch()
+    ready = RenderAdapter(
+        WorkerSettings(storage_dir=tmp_path / "ready", **BASE),
+        RenderSettings(node_modules=modules),
+        animation_worker=True,
+    )
+    (report,) = ready.capabilities()
+    assert report["capability"] == "media.render.animation"
+    assert report["status"] == "validated"
+    assert report["details"]["templates"] == ["story-run@1", "timun-mas-chase@1"]
     chase = adapter(tmp_path, "exit 0", chase_preview=True)
     report = next(c for c in chase.capabilities() if c["capability"] == "media.render.chase")
     assert report["capability"] == "media.render.chase"

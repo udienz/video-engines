@@ -627,7 +627,10 @@ def test_production_info_names_the_voice_and_renderer_before_and_after_the_send(
 def test_full_3d_studio_video_uses_the_isolated_render_workflow(
     flow: Flow, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr("ve_api.studio.routes.three_d_worker_available", lambda *_: True)
+    monkeypatch.setattr(
+        "ve_api.studio.routes.worker_available",
+        lambda _conn, _lease, capability: capability == "media.render.3d",
+    )
     made = owner_post(
         flow,
         "/requests",
