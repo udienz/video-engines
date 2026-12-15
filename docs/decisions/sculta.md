@@ -139,8 +139,10 @@ The existing scene panel can register a bounded model, select a template and its
 parameters, and refer to an existing model across scenes of the same video.
 The current picture provides the still fallback. Select it explicitly to clear
 the configured template. A model failure leaves the still artifact available.
-Browser model preview is outside this change. Confirm the model in an isolated
-render before enabling the workflow.
+Open the model preview in the scene panel and use the angle slider to inspect it.
+The browser verifies the registered digest and decodes embedded textures locally.
+WebGL failures expose a retry and allow choosing another model.
+Confirm the selected model in an isolated render before enabling the workflow.
 
 Merge Engines #375, #377 and the Studio integration in stack order, then merge
 [Editorial #200](https://github.com/udienz/video-editorial/pull/200) after compatible

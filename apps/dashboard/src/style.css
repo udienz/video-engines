@@ -482,3 +482,18 @@ video { max-width: 100%; }
 .scene-panel { position: sticky; top: 1rem; align-self: start; border: 1px solid var(--border, #d4d4d8); border-radius: 0.5rem; padding: 1rem; overflow-wrap: anywhere; }
 .scene-panel pre { overflow-x: auto; font-size: 0.85rem; }
 @media (max-width: 52rem) { .scene-layout { grid-template-columns: minmax(0, 1fr); } .scene-panel { position: static; } }
+
+.scene-model-preview canvas {
+  display: block;
+  width: min(100%, 480px);
+  height: auto;
+  border-radius: .5rem;
+}
+
+.scene-model-preview canvas[hidden] {
+  display: none;
+}
+
+.scene-model-preview input[type="range"] {
+  width: min(100%, 480px);
+}

@@ -26,7 +26,11 @@ def enabled() -> bool:
 def templates() -> dict[str, Any]:
     source = _IMAGE if _IMAGE.is_dir() else _LOCAL
     entries = (json.loads(path.read_bytes()) for path in sorted(source.glob("*/template.json")))
-    return {f"{m['id']}@{m['version']}": m for m in entries}
+    result = {}
+    for manifest in entries:
+        key = f"{manifest['id']}@{manifest['version']}"
+        result[key] = {**manifest, "model_count": MODEL_COUNTS.get(key, 0)}
+    return result
 
 
 def available(conn: Connection, video_id: str, provider: str) -> dict[str, Any]:
