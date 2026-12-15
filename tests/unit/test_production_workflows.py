@@ -68,3 +68,22 @@ def test_qc_of_a_derived_workflow_judges_the_size_the_bundle_declares(
     assert not all(
         f["passed"] for f in evaluate(swapped, QcParameters.model_validate(params))
     )  # a wrong frame still fails
+
+
+@pytest.mark.parametrize(
+    ("size", "video_format", "fits"),
+    [
+        ((1080, 1920), "short", True),
+        ((720, 1280), "short", True),
+        ((1920, 1080), "short", False),
+        ((1920, 1080), "long", True),
+        ((1440, 810), "long", True),
+        ((1080, 1920), "long", False),
+    ],
+)
+def test_a_bundle_size_must_fit_the_orientation_of_the_video_format(
+    size: tuple[int, int], video_format: str, fits: bool
+) -> None:
+    from ve_api.studio import production
+
+    assert production.size_fits_format(size, video_format) is fits

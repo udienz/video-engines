@@ -361,6 +361,20 @@ def send(
         ),
         None,
     )
+    bundle_size = _read_bundle(engine, store, provider, bundle_ref, animation.bundle_size)
+    if bundle_size and not production.size_fits_format(bundle_size, video_format):
+        return _hold(
+            engine,
+            plan,
+            revision_number,
+            "studio.bundle_format_mismatch",
+            {
+                "format": video_format,
+                "bundle_size": f"{bundle_size[0]}x{bundle_size[1]}",
+                "expected": "landscape (16:9)" if video_format == "long" else "portrait (9:16)",
+                "recovery": "Package the approved story again at the size of its format.",
+            },
+        )
     voiced = production.render_workflow(
         engine,
         base_key,
@@ -368,7 +382,7 @@ def send(
         override,
         long_form=video_format == "long",
         render_capability=required_render_capability,
-        size=_read_bundle(engine, store, provider, bundle_ref, animation.bundle_size),
+        size=bundle_size,
     )
     if voiced != base_key or special_key:
         render_key = voiced

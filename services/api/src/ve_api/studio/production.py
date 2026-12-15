@@ -183,6 +183,11 @@ def qc_size_differs(base: dict[str, Any], size: tuple[int, int] | None) -> bool:
     return False
 
 
+def size_fits_format(size: tuple[int, int], video_format: str) -> bool:
+    """A Short is portrait (9:16 family) and a long video is landscape (16:9 family)."""
+    return (size[0] > size[1]) == (video_format == "long")
+
+
 def derived_key(
     base_key: str,
     profile: dict[str, Any] | None,
