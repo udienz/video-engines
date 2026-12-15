@@ -168,13 +168,27 @@ def test_without_the_tools_the_capability_fails(tmp_path: Path) -> None:
     (report,) = three_d.capabilities()
     assert report["capability"] == "media.render.3d"
     assert report["details"]["templates"] == [
+        "biological_cell@1",
+        "biological_cell@1",
+        "biological_cell@1",
         "city_blocks@1",
+        "dna_helix@1",
+        "earth_globe@1",
+        "environment_diorama@1",
         "exploded_assembly@1",
+        "fractal_growth@1",
+        "mechanical_system@1",
         "model_showcase@1",
+        "molecular_structure@1",
+        "network_graph@1",
+        "optics_lab@1",
         "orbit_object@1",
+        "particle_flow@1",
         "phone_mockup@1",
         "phyllotaxis@1",
+        "scale_comparison@1",
         "solar_system@1",
+        "terrain_cross_section@1",
         "wave_field@1",
     ]
     assert report["status"] == "failed" and "three" in report["details"]["missing"]

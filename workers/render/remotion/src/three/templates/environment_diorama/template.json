@@ -1,0 +1,67 @@
+{
+  "id": "environment_diorama",
+  "version": 1,
+  "title": "Low-poly ecosystem",
+  "keywords": [
+    "forest canopy",
+    "ekosistem",
+    "aliran sungai",
+    "pedesaan"
+  ],
+  "kinds": [
+    "animation_scientific",
+    "animation_explanatory"
+  ],
+  "min_ms": 2000,
+  "max_ms": 20000,
+  "cost_class": "medium",
+  "concurrency": 2,
+  "deterministic": true,
+  "params": {
+    "background": {
+      "type": "string",
+      "enum": [
+        "night",
+        "dusk",
+        "paper"
+      ],
+      "default": "night"
+    },
+    "trees": {
+      "type": "integer",
+      "min": 0,
+      "max": 18,
+      "default": 10
+    },
+    "region": {
+      "type": "string",
+      "enum": [
+        "village",
+        "forest"
+      ],
+      "default": "village"
+    },
+    "river": {
+      "type": "string",
+      "enum": [
+        "on",
+        "off"
+      ],
+      "default": "on"
+    }
+  },
+  "camera": {
+    "move": "orbit",
+    "from": {
+      "angle": -0.27,
+      "dist": 9.5,
+      "height": 2.1
+    },
+    "to": {
+      "angle": 0.27,
+      "dist": 8.7,
+      "height": 1.3
+    },
+    "ease": "smooth"
+  }
+}

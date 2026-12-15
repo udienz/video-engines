@@ -119,6 +119,27 @@ def test_version_6_validates_and_places_a_production_3d_shot(tmp_path: Path) -> 
         "count": 80,
         "angle_deg": 137.5,
     }
+    # Every shipped manifest must resolve in both adapters and reject invalid controls.
+    root = render.THREE_TEMPLATES_DIR
+    local = root.parents[3] / "local/remotion/src/three/templates"
+    for path in root.glob("*/template.json"):
+        assert path.read_bytes() == (local / path.parent.name / path.name).read_bytes()
+        manifest = json.loads(path.read_bytes())
+        name = manifest["id"]
+        assert f"/{name}/template.json" in (root.parent / "registry.ts").read_text()
+        spec = {"template": f"{name}@1"}
+        count = {"scale_comparison": 2, "model_showcase": 1}.get(name, 0)
+        if count:
+            spec["models"] = ["a" * 64] * count
+        cut = {"type": "cut", "duration_ms": 0}
+        render._three_shot(spec, {}, cut)
+        params = {
+            key: rule["enum"][-1] if "enum" in rule else rule["max"]
+            for key, rule in manifest["params"].items()
+        }
+        render._three_shot({**spec, "params": params}, {}, cut)
+        with pytest.raises(render.BundleError, match="invalid parameter"):
+            render._three_shot({**spec, "params": dict.fromkeys(params, None)}, {}, cut)
     apply(props, tmp_path, seconds=2.0, spoken=[1.0, 1.0])
     assert props["scenes"][0]["shots"][0]["frames"] == 65
 

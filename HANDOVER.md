@@ -2,6 +2,20 @@
 
 Update this file after every finished task. A new session should be able to continue from here alone.
 
+## Domain templates, M4–M6 (2026-12-15)
+
+[#376](https://github.com/udienz/video-engines/issues/376), branch
+`feat/domain-3d-1215` based on [#375](https://github.com/udienz/video-engines/pull/375).
+Twelve conceptual templates bring the total to 20, including model_showcase.
+Both adapters share identical manifests and template code. The Dell smoke rendered
+600 frames across all twelve at 1080×1920 in 64.20 s. The corrected terrain, flow and
+scale comparison rendered 150 frames in 22.04 s with two CPU cores. Frame inspection
+confirmed full terrain framing, separated particle trajectories and readable size
+labels. The globe is a graticule without geographical boundaries. Physics and biology
+are schematic. The scale comparison normalizes each mesh and uses illustrative ratios.
+No production changes. Next is M7 Studio and the separate Editorial companion PR.
+M3 assets and verification remain with pane 1:1.
+
 ## 3D library, M1 and M2 (2026-12-15)
 
 [Engines #373](https://github.com/udienz/video-engines/issues/373), branch

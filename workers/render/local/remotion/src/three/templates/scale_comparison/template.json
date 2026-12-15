@@ -1,0 +1,66 @@
+{
+  "id": "scale_comparison",
+  "version": 1,
+  "title": "Illustrative relative size",
+  "keywords": [
+    "scale comparison",
+    "perbandingan ukuran"
+  ],
+  "kinds": [
+    "animation_scientific",
+    "animation_explanatory"
+  ],
+  "min_ms": 2000,
+  "max_ms": 20000,
+  "cost_class": "medium",
+  "concurrency": 2,
+  "deterministic": true,
+  "params": {
+    "background": {
+      "type": "string",
+      "enum": [
+        "night",
+        "dusk",
+        "paper"
+      ],
+      "default": "night"
+    },
+    "ratio": {
+      "type": "number",
+      "min": 0.1,
+      "max": 2,
+      "default": 1.5
+    },
+    "focus": {
+      "type": "string",
+      "enum": [
+        "both",
+        "left",
+        "right"
+      ],
+      "default": "both"
+    },
+    "labels": {
+      "type": "string",
+      "enum": [
+        "on",
+        "off"
+      ],
+      "default": "on"
+    }
+  },
+  "camera": {
+    "move": "orbit",
+    "from": {
+      "angle": -0.27,
+      "dist": 7.6,
+      "height": 5.8
+    },
+    "to": {
+      "angle": 0.27,
+      "dist": 7.5,
+      "height": 4.6
+    },
+    "ease": "smooth"
+  }
+}
