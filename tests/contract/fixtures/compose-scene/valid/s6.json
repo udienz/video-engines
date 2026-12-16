@@ -1,0 +1,128 @@
+{
+  "projection": "perspective",
+  "background": "#172c4d",
+  "objects": [
+    {
+      "id": "ground_shake",
+      "kind": "box",
+      "color": "#495b65",
+      "size": [
+        14,
+        0.3,
+        4
+      ]
+    },
+    {
+      "id": "tower_a",
+      "kind": "box",
+      "color": "#7598bd",
+      "position": [
+        -4,
+        6,
+        0
+      ],
+      "size": [
+        2,
+        12,
+        2
+      ],
+      "segments": 16,
+      "parent": "ground_shake"
+    },
+    {
+      "id": "tower_b",
+      "kind": "box",
+      "color": "#7598bd",
+      "position": [
+        4,
+        6,
+        0
+      ],
+      "size": [
+        2,
+        12,
+        2
+      ],
+      "segments": 16,
+      "parent": "ground_shake"
+    },
+    {
+      "id": "label_a",
+      "kind": "label",
+      "color": "#ffffff",
+      "position": [
+        -4,
+        -1,
+        0
+      ],
+      "text": "Tanpa peredam",
+      "font_size": 0.65
+    },
+    {
+      "id": "label_b",
+      "kind": "label",
+      "color": "#ffffff",
+      "position": [
+        4,
+        -1,
+        0
+      ],
+      "text": "Dengan peredam",
+      "font_size": 0.65
+    }
+  ],
+  "motions": [
+    {
+      "type": "bend",
+      "target": "tower_a",
+      "axis": "x",
+      "amplitude": 0.8,
+      "profile": "quadratic",
+      "period_s": 4,
+      "damping": 0.05,
+      "phase_deg": 0
+    },
+    {
+      "type": "bend",
+      "target": "tower_b",
+      "axis": "x",
+      "amplitude": 0.8,
+      "profile": "quadratic",
+      "period_s": 4,
+      "damping": 0.6,
+      "phase_deg": 0
+    },
+    {
+      "type": "oscillate",
+      "target": "ground_shake",
+      "property": "position",
+      "axis": "x",
+      "amplitude": 0.18,
+      "period_s": 4,
+      "damping": 0
+    }
+  ],
+  "camera": {
+    "move": "orbit",
+    "from": {
+      "angle": -0.25,
+      "dist": 31,
+      "height": 3,
+      "target": [
+        0,
+        6,
+        0
+      ]
+    },
+    "to": {
+      "angle": 0.2,
+      "dist": 30,
+      "height": 4,
+      "target": [
+        0,
+        6,
+        0
+      ]
+    }
+  }
+}

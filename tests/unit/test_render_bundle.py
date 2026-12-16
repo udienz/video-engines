@@ -183,6 +183,10 @@ def test_version_6_validates_and_places_a_production_3d_shot(tmp_path: Path) -> 
         manifest = json.loads(path.read_bytes())
         name = manifest["id"]
         assert f"/{name}/template.json" in (root.parent / "registry.ts").read_text()
+        if name == "compose":
+            spec = {"template": "compose@1", "params": _compose_fixture("s2")}
+            render._three_shot(spec, {}, {"type": "cut", "duration_ms": 0})
+            continue
         spec = {"template": f"{name}@1"}
         count = {"scale_comparison": 2, "model_showcase": 1}.get(name, 0)
         if count:
@@ -198,6 +202,49 @@ def test_version_6_validates_and_places_a_production_3d_shot(tmp_path: Path) -> 
             render._three_shot({**spec, "params": dict.fromkeys(params, None)}, {}, cut)
     apply(props, tmp_path, seconds=2.0, spoken=[1.0, 1.0])
     assert props["scenes"][0]["shots"][0]["frames"] == 65
+
+
+def _compose_fixture(name: str) -> dict[str, Any]:
+    path = Path(__file__).parents[1] / f"contract/fixtures/compose-scene/valid/{name}.json"
+    result: dict[str, Any] = json.loads(path.read_text())
+    return result
+
+
+@pytest.mark.parametrize(
+    ("version", "size", "fixture"),
+    [(5, (1080, 1920), "flat"), (5, (1920, 1080), "layered"), (6, (1920, 1080), "s2")],
+)
+def test_compose_bundle(tmp_path: Path, version: int, size: tuple[int, int], fixture: str) -> None:
+    source = bundle(
+        tmp_path,
+        schema_version=version,
+        renderer="remotion",
+        fps=30,
+        width=size[0],
+        height=size[1],
+        scenes=[
+            {
+                "narration": "A scene.",
+                "shots": [
+                    {
+                        "id": "s1",
+                        "template": "compose@1",
+                        "words": [0, 2],
+                        "transition_in": {"type": "cut", "duration_ms": 0},
+                        "params": _compose_fixture(fixture),
+                    }
+                ],
+            }
+        ],
+    )
+    public = tmp_path / "public"
+    public.mkdir()
+    props = render.unpack(source, public, animation_worker=version == 5)
+    apply(props, tmp_path, seconds=2.0, spoken=[2.0])
+    shot = props["scenes"][0]["shots"][0]
+    assert shot["id"] == "s1"
+    assert shot["params"]["projection"] == _compose_fixture(fixture)["projection"]
+    assert (props["width"], props["height"]) == size
 
 
 @pytest.mark.parametrize(

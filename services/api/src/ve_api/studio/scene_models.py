@@ -28,6 +28,8 @@ def templates() -> dict[str, Any]:
     entries = (json.loads(path.read_bytes()) for path in sorted(source.glob("*/template.json")))
     result = {}
     for manifest in entries:
+        if manifest["id"] == "compose":
+            continue
         key = f"{manifest['id']}@{manifest['version']}"
         result[key] = {**manifest, "model_count": MODEL_COUNTS.get(key, 0)}
     return result

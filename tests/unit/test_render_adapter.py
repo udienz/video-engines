@@ -257,6 +257,7 @@ def test_without_the_tools_the_capability_fails(tmp_path: Path) -> None:
     assert report["details"]["templates"] == [
         "biological_cell@1",
         "city_blocks@1",
+        "compose@1",
         "dna_helix@1",
         "earth_globe@1",
         "environment_diorama@1",
@@ -400,6 +401,28 @@ def test_without_the_tools_the_capability_fails(tmp_path: Path) -> None:
     assert report["details"]["templates"] == ["story-run@1"]
     assert template_capability("story-run-2.5d@1") not in capabilities
     assert template_capability("scene-deck@1") not in capabilities
+    paths = (
+        "../three/compose/ComposeScene.tsx",
+        "../three/compose/figure.ts",
+        "../three/compose/state.ts",
+        "../three/templates/compose/template.json",
+    )
+    for name in paths:
+        component = prototype / name
+        component.parent.mkdir(parents=True, exist_ok=True)
+        component.write_text(name)
+    (prototype / "SHA256SUMS").write_text(
+        "".join(
+            f"{hashlib.sha256((prototype / name).read_bytes()).hexdigest()}  {name}\n"
+            for name in ("ChaseBundle.tsx", *paths)
+        )
+    )
+    capabilities = reports()
+    assert_template_capability_contract(capabilities)
+    compose = template_capability("compose@1")
+    assert compose in capabilities
+    (prototype / paths[0]).write_text("tampered")
+    assert compose not in reports()
     chase = adapter(tmp_path, "exit 0", chase_preview=True)
     report = next(c for c in chase.capabilities() if c["capability"] == "media.render.chase")
     assert report["capability"] == "media.render.chase"

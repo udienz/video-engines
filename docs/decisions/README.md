@@ -2,6 +2,8 @@
 
 Decision records with proposed/accepted/rejected/superseded status, context, consequences and date.
 
+- [Declarative Studio scenes](2026-12-16-compose-scene.md)
+
 - [MVP Identity and Access Model](mvp-identity-access-model.md): accepted single-user MVP with an extensible boundary for future multi-user support.
 - [Temporary VPS Access](mvp-temporary-vps-access.md): accepted temporary exception: until the mini PC is ready, the owner API on a VPS is protected by the application login alone, without Cloudflare Access.
 - [MVP Storage Model](mvp-storage-model.md): accepted hybrid storage baseline: NAS durable artifact store, local SSD workspace/scratch, Google Drive off-site backup. [RustFS storage migration proposal](mvp-storage-evolution-and-retention.md): use a dedicated local disk with the existing filesystem adapter now, then add a RustFS/S3 adapter for migration to a new server; pending owner acceptance.

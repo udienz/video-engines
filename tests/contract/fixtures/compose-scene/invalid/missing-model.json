@@ -1,0 +1,40 @@
+{
+  "projection": "perspective",
+  "background": "#172c4d",
+  "objects": [
+    {
+      "id": "tower",
+      "kind": "model",
+      "color": "#7598bd",
+      "model": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "size": 1
+    }
+  ],
+  "motions": [],
+  "ground": {
+    "color": "#495b65"
+  },
+  "camera": {
+    "move": "orbit",
+    "from": {
+      "angle": -0.25,
+      "dist": 31,
+      "height": 3,
+      "target": [
+        0,
+        6,
+        0
+      ]
+    },
+    "to": {
+      "angle": 0.2,
+      "dist": 30,
+      "height": 4,
+      "target": [
+        0,
+        6,
+        0
+      ]
+    }
+  }
+}

@@ -27,6 +27,7 @@ from itertools import pairwise
 from pathlib import Path
 from typing import Any
 
+from ve_contracts import compose_scene
 from ve_contracts.curated_models import credit_for
 from ve_contracts.model import validate as validate_model
 from ve_contracts.narration import text_sha256
@@ -220,6 +221,7 @@ CHASE_TEMPLATE = "timun-mas-chase@1"
 STORY_TEMPLATE = "story-run@1"
 STORY_25D_TEMPLATE = "story-run-2.5d@1"
 SCENE_DECK_TEMPLATE = "scene-deck@1"
+COMPOSE_TEMPLATE = "compose@1"
 THREE_TEMPLATES_DIR = REMOTION_DIR / "src" / "three" / "templates"
 ACTIONS = {
     "timun-mas": ("walk", "run", "look-back", "reach", "carry"),
@@ -465,7 +467,7 @@ def unpack(
             if renderer not in RENDERERS:
                 raise BundleError(f"unsupported renderer: {str(renderer)[:40]!r}")
             fps, width, height = (document.get(k) for k in ("fps", "width", "height"))
-            wide = landscape(width, height) and version != 5
+            wide = landscape(width, height) and (version != 5 or (width, height) == (1920, 1080))
             if fps not in (24, 25, 30) or (not wide and (width, height) != (1080, 1920)):
                 raise BundleError(
                     "expected 1080x1920 or even 16:9 up to 2560x1440 at 24, 25, or 30 fps"
@@ -571,10 +573,31 @@ def unpack(
                 and (
                     len({scene["shots"][0]["template"] for scene in out}) != 1
                     or out[0]["shots"][0]["template"]
-                    not in (STORY_TEMPLATE, STORY_25D_TEMPLATE, SCENE_DECK_TEMPLATE)
+                    not in (
+                        STORY_TEMPLATE,
+                        STORY_25D_TEMPLATE,
+                        SCENE_DECK_TEMPLATE,
+                        COMPOSE_TEMPLATE,
+                    )
                 )
             ):
                 raise BundleError("multi-scene animation requires one story template throughout")
+            if (
+                version == 5
+                and wide
+                and any(scene["shots"][0]["template"] != COMPOSE_TEMPLATE for scene in out)
+            ):
+                raise BundleError("landscape animation requires compose@1")
+            if (
+                version == 6
+                and (width, height) not in ((1080, 1920), (1920, 1080))
+                and any(
+                    shot.get("template") == COMPOSE_TEMPLATE
+                    for scene in out
+                    for shot in scene.get("shots", ())
+                )
+            ):
+                raise BundleError("compose@1 requires 1080x1920 or 1920x1080")
             track = _music(archive, document, public) if version >= 4 else None
     except (zipfile.BadZipFile, json.JSONDecodeError, AttributeError) as exc:
         raise BundleError(f"not a render bundle: {exc}") from None
@@ -680,13 +703,14 @@ def _scene_v2(
             fields = {"id", "template", "words", "transition_in"}
             if template == STORY_TEMPLATE:
                 fields.update(("environment", "actors"))
-            elif template in (STORY_25D_TEMPLATE, SCENE_DECK_TEMPLATE):
+            elif template in (STORY_25D_TEMPLATE, SCENE_DECK_TEMPLATE, COMPOSE_TEMPLATE):
                 fields.add("params")
             allowed_templates = (
                 CHASE_TEMPLATE,
                 STORY_TEMPLATE,
                 STORY_25D_TEMPLATE,
                 SCENE_DECK_TEMPLATE,
+                COMPOSE_TEMPLATE,
             )
             if (
                 len(shots) != 1
@@ -708,8 +732,12 @@ def _scene_v2(
                 item["params"] = _story_25d_plan(shot, narration)
             elif template == SCENE_DECK_TEMPLATE:
                 item["params"] = _scene_deck_plan(shot, narration)
+            elif template == COMPOSE_TEMPLATE:
+                _compose_shot(shot, item, {"flat", "layered"}, len(sentences(narration)))
         elif three_d and "template" in shot:
-            _three_shot(shot, item, transition)
+            # Sentence windows index only the narration covered by this shot.
+            shot_text = " ".join(narration.split()[words[0] : words[1]])
+            _three_shot(shot, item, transition, sentence_count=len(sentences(shot_text)))
         elif "template" in shot:
             raise BundleError("a template requires the development preview profile")
         elif "clip" in shot:
@@ -745,7 +773,35 @@ def _scene_v2(
     }
 
 
-def _three_shot(shot: dict[str, Any], item: dict[str, Any], transition: Any) -> None:
+def _compose_shot(
+    shot: dict[str, Any], item: dict[str, Any], projections: set[str], sentence_count: int | None
+) -> None:
+    params = shot.get("params")
+    if not isinstance(params, dict):
+        raise BundleError("compose@1 params: expected an object")
+    try:
+        item["params"] = compose_scene.validate(
+            params,
+            projections=projections,
+            sentence_count=sentence_count,
+            models=shot.get("models"),
+        )
+    except ValueError as error:
+        raise BundleError(str(error)) from None
+    item.update(template=COMPOSE_TEMPLATE, id=shot.get("id", "compose"))
+    if "models" in shot:
+        item["models"] = shot["models"]
+        if credit := credit_for(shot["models"]):
+            item["modelCredit"] = credit
+
+
+def _three_shot(
+    shot: dict[str, Any],
+    item: dict[str, Any],
+    transition: Any,
+    *,
+    sentence_count: int | None = None,
+) -> None:
     """Validate a production 3D template shot against its bundled manifest."""
     import math
 
@@ -766,6 +822,14 @@ def _three_shot(shot: dict[str, Any], item: dict[str, Any], transition: Any) -> 
         raise BundleError(f"unsupported 3D template: {template!r}") from None
     if manifest.get("id") != template_id or manifest.get("version") != int(version_text):
         raise BundleError(f"unsupported 3D template: {template!r}")
+    if template == COMPOSE_TEMPLATE:
+        required = {"id", "words", "transition_in", "template", "params"}
+        if set(shot) - (required | {"models"}) or ("models" in shot and shot["models"] is None):
+            raise BundleError("compose@1 shot has unsupported fields")
+        if transition != {"type": "cut", "duration_ms": 0}:
+            raise BundleError("compose@1 requires a zero-duration cut")
+        _compose_shot(shot, item, {"perspective"}, sentence_count)
+        return
     if set(shot) - {
         "id",
         "kind",

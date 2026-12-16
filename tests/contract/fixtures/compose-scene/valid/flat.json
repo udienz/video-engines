@@ -1,0 +1,101 @@
+{
+  "projection": "flat",
+  "background": "#172c4d",
+  "objects": [
+    {
+      "id": "river",
+      "kind": "polygon",
+      "color": "#3e9fe7",
+      "points": [
+        [
+          -3,
+          -4
+        ],
+        [
+          -1,
+          -4
+        ],
+        [
+          2,
+          -1
+        ],
+        [
+          0.5,
+          1
+        ]
+      ]
+    },
+    {
+      "id": "kancil",
+      "kind": "figure",
+      "body": "quadruped",
+      "height": 2,
+      "palette": {
+        "primary": "#b77139",
+        "secondary": "#372b44",
+        "skin": "#dfad82"
+      },
+      "position": [
+        -2,
+        -1,
+        1
+      ]
+    },
+    {
+      "id": "petani",
+      "kind": "figure",
+      "body": "biped",
+      "height": 2,
+      "palette": {
+        "primary": "#b77139",
+        "secondary": "#372b44",
+        "skin": "#dfad82"
+      },
+      "position": [
+        1.2,
+        0.2,
+        1
+      ]
+    },
+    {
+      "id": "caption",
+      "kind": "label",
+      "color": "#ffffff",
+      "position": [
+        0,
+        3,
+        2
+      ],
+      "text": "Kancil di tepi sungai",
+      "font_size": 0.48
+    }
+  ],
+  "motions": [
+    {
+      "type": "action",
+      "target": "kancil",
+      "action": "run"
+    },
+    {
+      "type": "path",
+      "target": "kancil",
+      "points": [
+        [
+          -2,
+          -1,
+          1
+        ],
+        [
+          0.65,
+          -0.4,
+          1
+        ]
+      ]
+    },
+    {
+      "type": "action",
+      "target": "petani",
+      "action": "look"
+    }
+  ]
+}

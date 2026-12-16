@@ -15,10 +15,11 @@ CAPABILITY = "media.render.animation"
 TEMPLATE = "story-run@1"
 STORY_25D_TEMPLATE = "story-run-2.5d@1"
 SCENE_DECK_TEMPLATE = "scene-deck@1"
-TEMPLATES = (TEMPLATE, STORY_25D_TEMPLATE, SCENE_DECK_TEMPLATE)
+COMPOSE_TEMPLATE = "compose@1"
+TEMPLATES = (TEMPLATE, STORY_25D_TEMPLATE, SCENE_DECK_TEMPLATE, COMPOSE_TEMPLATE)
 STYLE_TEMPLATES = {
-    STYLE: (TEMPLATE, SCENE_DECK_TEMPLATE),
-    STYLE_25D: (STORY_25D_TEMPLATE, SCENE_DECK_TEMPLATE),
+    STYLE: (TEMPLATE, SCENE_DECK_TEMPLATE, COMPOSE_TEMPLATE),
+    STYLE_25D: (STORY_25D_TEMPLATE, SCENE_DECK_TEMPLATE, COMPOSE_TEMPLATE),
 }
 WORKFLOW = "production-render-animation"
 PROFILE = {
@@ -95,8 +96,7 @@ def bundle_templates(path: Path) -> tuple[str, ...] | None:
     except (ValueError, OSError, NotImplementedError, RuntimeError, zipfile.BadZipFile):
         return None
     if not isinstance(document, dict) or any(
-        document.get(key) != PROFILE[key]
-        for key in ("schema_version", "renderer", "width", "height", "fps")
+        document.get(key) != PROFILE[key] for key in ("schema_version", "renderer", "fps")
     ):
         return None
     scenes = document.get("scenes")
@@ -111,6 +111,10 @@ def bundle_templates(path: Path) -> tuple[str, ...] | None:
         if template not in TEMPLATES or (templates and templates[-1] != template):
             return None
         templates.append(template)
+    size = document.get("width"), document.get("height")
+    portrait = PROFILE["width"], PROFILE["height"]
+    if size != portrait and (templates[0] != COMPOSE_TEMPLATE or size != (1920, 1080)):
+        return None
     return (templates[0],)
 
 

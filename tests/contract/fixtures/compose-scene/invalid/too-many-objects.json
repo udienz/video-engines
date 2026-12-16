@@ -1,0 +1,1009 @@
+{
+  "projection": "perspective",
+  "background": "#172c4d",
+  "objects": [
+    {
+      "id": "tower0",
+      "kind": "box",
+      "color": "#7598bd",
+      "position": [
+        0,
+        6,
+        0
+      ],
+      "size": [
+        2,
+        12,
+        2
+      ],
+      "segments": 16
+    },
+    {
+      "id": "tower1",
+      "kind": "box",
+      "color": "#7598bd",
+      "position": [
+        0,
+        6,
+        0
+      ],
+      "size": [
+        2,
+        12,
+        2
+      ],
+      "segments": 16
+    },
+    {
+      "id": "tower2",
+      "kind": "box",
+      "color": "#7598bd",
+      "position": [
+        0,
+        6,
+        0
+      ],
+      "size": [
+        2,
+        12,
+        2
+      ],
+      "segments": 16
+    },
+    {
+      "id": "tower3",
+      "kind": "box",
+      "color": "#7598bd",
+      "position": [
+        0,
+        6,
+        0
+      ],
+      "size": [
+        2,
+        12,
+        2
+      ],
+      "segments": 16
+    },
+    {
+      "id": "tower4",
+      "kind": "box",
+      "color": "#7598bd",
+      "position": [
+        0,
+        6,
+        0
+      ],
+      "size": [
+        2,
+        12,
+        2
+      ],
+      "segments": 16
+    },
+    {
+      "id": "tower5",
+      "kind": "box",
+      "color": "#7598bd",
+      "position": [
+        0,
+        6,
+        0
+      ],
+      "size": [
+        2,
+        12,
+        2
+      ],
+      "segments": 16
+    },
+    {
+      "id": "tower6",
+      "kind": "box",
+      "color": "#7598bd",
+      "position": [
+        0,
+        6,
+        0
+      ],
+      "size": [
+        2,
+        12,
+        2
+      ],
+      "segments": 16
+    },
+    {
+      "id": "tower7",
+      "kind": "box",
+      "color": "#7598bd",
+      "position": [
+        0,
+        6,
+        0
+      ],
+      "size": [
+        2,
+        12,
+        2
+      ],
+      "segments": 16
+    },
+    {
+      "id": "tower8",
+      "kind": "box",
+      "color": "#7598bd",
+      "position": [
+        0,
+        6,
+        0
+      ],
+      "size": [
+        2,
+        12,
+        2
+      ],
+      "segments": 16
+    },
+    {
+      "id": "tower9",
+      "kind": "box",
+      "color": "#7598bd",
+      "position": [
+        0,
+        6,
+        0
+      ],
+      "size": [
+        2,
+        12,
+        2
+      ],
+      "segments": 16
+    },
+    {
+      "id": "tower10",
+      "kind": "box",
+      "color": "#7598bd",
+      "position": [
+        0,
+        6,
+        0
+      ],
+      "size": [
+        2,
+        12,
+        2
+      ],
+      "segments": 16
+    },
+    {
+      "id": "tower11",
+      "kind": "box",
+      "color": "#7598bd",
+      "position": [
+        0,
+        6,
+        0
+      ],
+      "size": [
+        2,
+        12,
+        2
+      ],
+      "segments": 16
+    },
+    {
+      "id": "tower12",
+      "kind": "box",
+      "color": "#7598bd",
+      "position": [
+        0,
+        6,
+        0
+      ],
+      "size": [
+        2,
+        12,
+        2
+      ],
+      "segments": 16
+    },
+    {
+      "id": "tower13",
+      "kind": "box",
+      "color": "#7598bd",
+      "position": [
+        0,
+        6,
+        0
+      ],
+      "size": [
+        2,
+        12,
+        2
+      ],
+      "segments": 16
+    },
+    {
+      "id": "tower14",
+      "kind": "box",
+      "color": "#7598bd",
+      "position": [
+        0,
+        6,
+        0
+      ],
+      "size": [
+        2,
+        12,
+        2
+      ],
+      "segments": 16
+    },
+    {
+      "id": "tower15",
+      "kind": "box",
+      "color": "#7598bd",
+      "position": [
+        0,
+        6,
+        0
+      ],
+      "size": [
+        2,
+        12,
+        2
+      ],
+      "segments": 16
+    },
+    {
+      "id": "tower16",
+      "kind": "box",
+      "color": "#7598bd",
+      "position": [
+        0,
+        6,
+        0
+      ],
+      "size": [
+        2,
+        12,
+        2
+      ],
+      "segments": 16
+    },
+    {
+      "id": "tower17",
+      "kind": "box",
+      "color": "#7598bd",
+      "position": [
+        0,
+        6,
+        0
+      ],
+      "size": [
+        2,
+        12,
+        2
+      ],
+      "segments": 16
+    },
+    {
+      "id": "tower18",
+      "kind": "box",
+      "color": "#7598bd",
+      "position": [
+        0,
+        6,
+        0
+      ],
+      "size": [
+        2,
+        12,
+        2
+      ],
+      "segments": 16
+    },
+    {
+      "id": "tower19",
+      "kind": "box",
+      "color": "#7598bd",
+      "position": [
+        0,
+        6,
+        0
+      ],
+      "size": [
+        2,
+        12,
+        2
+      ],
+      "segments": 16
+    },
+    {
+      "id": "tower20",
+      "kind": "box",
+      "color": "#7598bd",
+      "position": [
+        0,
+        6,
+        0
+      ],
+      "size": [
+        2,
+        12,
+        2
+      ],
+      "segments": 16
+    },
+    {
+      "id": "tower21",
+      "kind": "box",
+      "color": "#7598bd",
+      "position": [
+        0,
+        6,
+        0
+      ],
+      "size": [
+        2,
+        12,
+        2
+      ],
+      "segments": 16
+    },
+    {
+      "id": "tower22",
+      "kind": "box",
+      "color": "#7598bd",
+      "position": [
+        0,
+        6,
+        0
+      ],
+      "size": [
+        2,
+        12,
+        2
+      ],
+      "segments": 16
+    },
+    {
+      "id": "tower23",
+      "kind": "box",
+      "color": "#7598bd",
+      "position": [
+        0,
+        6,
+        0
+      ],
+      "size": [
+        2,
+        12,
+        2
+      ],
+      "segments": 16
+    },
+    {
+      "id": "tower24",
+      "kind": "box",
+      "color": "#7598bd",
+      "position": [
+        0,
+        6,
+        0
+      ],
+      "size": [
+        2,
+        12,
+        2
+      ],
+      "segments": 16
+    },
+    {
+      "id": "tower25",
+      "kind": "box",
+      "color": "#7598bd",
+      "position": [
+        0,
+        6,
+        0
+      ],
+      "size": [
+        2,
+        12,
+        2
+      ],
+      "segments": 16
+    },
+    {
+      "id": "tower26",
+      "kind": "box",
+      "color": "#7598bd",
+      "position": [
+        0,
+        6,
+        0
+      ],
+      "size": [
+        2,
+        12,
+        2
+      ],
+      "segments": 16
+    },
+    {
+      "id": "tower27",
+      "kind": "box",
+      "color": "#7598bd",
+      "position": [
+        0,
+        6,
+        0
+      ],
+      "size": [
+        2,
+        12,
+        2
+      ],
+      "segments": 16
+    },
+    {
+      "id": "tower28",
+      "kind": "box",
+      "color": "#7598bd",
+      "position": [
+        0,
+        6,
+        0
+      ],
+      "size": [
+        2,
+        12,
+        2
+      ],
+      "segments": 16
+    },
+    {
+      "id": "tower29",
+      "kind": "box",
+      "color": "#7598bd",
+      "position": [
+        0,
+        6,
+        0
+      ],
+      "size": [
+        2,
+        12,
+        2
+      ],
+      "segments": 16
+    },
+    {
+      "id": "tower30",
+      "kind": "box",
+      "color": "#7598bd",
+      "position": [
+        0,
+        6,
+        0
+      ],
+      "size": [
+        2,
+        12,
+        2
+      ],
+      "segments": 16
+    },
+    {
+      "id": "tower31",
+      "kind": "box",
+      "color": "#7598bd",
+      "position": [
+        0,
+        6,
+        0
+      ],
+      "size": [
+        2,
+        12,
+        2
+      ],
+      "segments": 16
+    },
+    {
+      "id": "tower32",
+      "kind": "box",
+      "color": "#7598bd",
+      "position": [
+        0,
+        6,
+        0
+      ],
+      "size": [
+        2,
+        12,
+        2
+      ],
+      "segments": 16
+    },
+    {
+      "id": "tower33",
+      "kind": "box",
+      "color": "#7598bd",
+      "position": [
+        0,
+        6,
+        0
+      ],
+      "size": [
+        2,
+        12,
+        2
+      ],
+      "segments": 16
+    },
+    {
+      "id": "tower34",
+      "kind": "box",
+      "color": "#7598bd",
+      "position": [
+        0,
+        6,
+        0
+      ],
+      "size": [
+        2,
+        12,
+        2
+      ],
+      "segments": 16
+    },
+    {
+      "id": "tower35",
+      "kind": "box",
+      "color": "#7598bd",
+      "position": [
+        0,
+        6,
+        0
+      ],
+      "size": [
+        2,
+        12,
+        2
+      ],
+      "segments": 16
+    },
+    {
+      "id": "tower36",
+      "kind": "box",
+      "color": "#7598bd",
+      "position": [
+        0,
+        6,
+        0
+      ],
+      "size": [
+        2,
+        12,
+        2
+      ],
+      "segments": 16
+    },
+    {
+      "id": "tower37",
+      "kind": "box",
+      "color": "#7598bd",
+      "position": [
+        0,
+        6,
+        0
+      ],
+      "size": [
+        2,
+        12,
+        2
+      ],
+      "segments": 16
+    },
+    {
+      "id": "tower38",
+      "kind": "box",
+      "color": "#7598bd",
+      "position": [
+        0,
+        6,
+        0
+      ],
+      "size": [
+        2,
+        12,
+        2
+      ],
+      "segments": 16
+    },
+    {
+      "id": "tower39",
+      "kind": "box",
+      "color": "#7598bd",
+      "position": [
+        0,
+        6,
+        0
+      ],
+      "size": [
+        2,
+        12,
+        2
+      ],
+      "segments": 16
+    },
+    {
+      "id": "tower40",
+      "kind": "box",
+      "color": "#7598bd",
+      "position": [
+        0,
+        6,
+        0
+      ],
+      "size": [
+        2,
+        12,
+        2
+      ],
+      "segments": 16
+    },
+    {
+      "id": "tower41",
+      "kind": "box",
+      "color": "#7598bd",
+      "position": [
+        0,
+        6,
+        0
+      ],
+      "size": [
+        2,
+        12,
+        2
+      ],
+      "segments": 16
+    },
+    {
+      "id": "tower42",
+      "kind": "box",
+      "color": "#7598bd",
+      "position": [
+        0,
+        6,
+        0
+      ],
+      "size": [
+        2,
+        12,
+        2
+      ],
+      "segments": 16
+    },
+    {
+      "id": "tower43",
+      "kind": "box",
+      "color": "#7598bd",
+      "position": [
+        0,
+        6,
+        0
+      ],
+      "size": [
+        2,
+        12,
+        2
+      ],
+      "segments": 16
+    },
+    {
+      "id": "tower44",
+      "kind": "box",
+      "color": "#7598bd",
+      "position": [
+        0,
+        6,
+        0
+      ],
+      "size": [
+        2,
+        12,
+        2
+      ],
+      "segments": 16
+    },
+    {
+      "id": "tower45",
+      "kind": "box",
+      "color": "#7598bd",
+      "position": [
+        0,
+        6,
+        0
+      ],
+      "size": [
+        2,
+        12,
+        2
+      ],
+      "segments": 16
+    },
+    {
+      "id": "tower46",
+      "kind": "box",
+      "color": "#7598bd",
+      "position": [
+        0,
+        6,
+        0
+      ],
+      "size": [
+        2,
+        12,
+        2
+      ],
+      "segments": 16
+    },
+    {
+      "id": "tower47",
+      "kind": "box",
+      "color": "#7598bd",
+      "position": [
+        0,
+        6,
+        0
+      ],
+      "size": [
+        2,
+        12,
+        2
+      ],
+      "segments": 16
+    },
+    {
+      "id": "tower48",
+      "kind": "box",
+      "color": "#7598bd",
+      "position": [
+        0,
+        6,
+        0
+      ],
+      "size": [
+        2,
+        12,
+        2
+      ],
+      "segments": 16
+    },
+    {
+      "id": "tower49",
+      "kind": "box",
+      "color": "#7598bd",
+      "position": [
+        0,
+        6,
+        0
+      ],
+      "size": [
+        2,
+        12,
+        2
+      ],
+      "segments": 16
+    },
+    {
+      "id": "tower50",
+      "kind": "box",
+      "color": "#7598bd",
+      "position": [
+        0,
+        6,
+        0
+      ],
+      "size": [
+        2,
+        12,
+        2
+      ],
+      "segments": 16
+    },
+    {
+      "id": "tower51",
+      "kind": "box",
+      "color": "#7598bd",
+      "position": [
+        0,
+        6,
+        0
+      ],
+      "size": [
+        2,
+        12,
+        2
+      ],
+      "segments": 16
+    },
+    {
+      "id": "tower52",
+      "kind": "box",
+      "color": "#7598bd",
+      "position": [
+        0,
+        6,
+        0
+      ],
+      "size": [
+        2,
+        12,
+        2
+      ],
+      "segments": 16
+    },
+    {
+      "id": "tower53",
+      "kind": "box",
+      "color": "#7598bd",
+      "position": [
+        0,
+        6,
+        0
+      ],
+      "size": [
+        2,
+        12,
+        2
+      ],
+      "segments": 16
+    },
+    {
+      "id": "tower54",
+      "kind": "box",
+      "color": "#7598bd",
+      "position": [
+        0,
+        6,
+        0
+      ],
+      "size": [
+        2,
+        12,
+        2
+      ],
+      "segments": 16
+    },
+    {
+      "id": "tower55",
+      "kind": "box",
+      "color": "#7598bd",
+      "position": [
+        0,
+        6,
+        0
+      ],
+      "size": [
+        2,
+        12,
+        2
+      ],
+      "segments": 16
+    },
+    {
+      "id": "tower56",
+      "kind": "box",
+      "color": "#7598bd",
+      "position": [
+        0,
+        6,
+        0
+      ],
+      "size": [
+        2,
+        12,
+        2
+      ],
+      "segments": 16
+    },
+    {
+      "id": "tower57",
+      "kind": "box",
+      "color": "#7598bd",
+      "position": [
+        0,
+        6,
+        0
+      ],
+      "size": [
+        2,
+        12,
+        2
+      ],
+      "segments": 16
+    },
+    {
+      "id": "tower58",
+      "kind": "box",
+      "color": "#7598bd",
+      "position": [
+        0,
+        6,
+        0
+      ],
+      "size": [
+        2,
+        12,
+        2
+      ],
+      "segments": 16
+    },
+    {
+      "id": "tower59",
+      "kind": "box",
+      "color": "#7598bd",
+      "position": [
+        0,
+        6,
+        0
+      ],
+      "size": [
+        2,
+        12,
+        2
+      ],
+      "segments": 16
+    },
+    {
+      "id": "tower60",
+      "kind": "box",
+      "color": "#7598bd",
+      "position": [
+        0,
+        6,
+        0
+      ],
+      "size": [
+        2,
+        12,
+        2
+      ],
+      "segments": 16
+    }
+  ],
+  "motions": [],
+  "ground": {
+    "color": "#495b65"
+  },
+  "camera": {
+    "move": "orbit",
+    "from": {
+      "angle": -0.25,
+      "dist": 31,
+      "height": 3,
+      "target": [
+        0,
+        6,
+        0
+      ]
+    },
+    "to": {
+      "angle": 0.2,
+      "dist": 30,
+      "height": 4,
+      "target": [
+        0,
+        6,
+        0
+      ]
+    }
+  }
+}

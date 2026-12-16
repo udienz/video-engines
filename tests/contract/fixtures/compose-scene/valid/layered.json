@@ -1,0 +1,150 @@
+{
+  "projection": "layered",
+  "background": "#172c4d",
+  "objects": [
+    {
+      "id": "trunk0",
+      "kind": "cylinder",
+      "color": "#815a39",
+      "position": [
+        -4,
+        1,
+        -25
+      ],
+      "radius_top": 0.18,
+      "radius_bottom": 0.26,
+      "height": 2
+    },
+    {
+      "id": "canopy0",
+      "kind": "cone",
+      "color": "#65bc69",
+      "position": [
+        -4,
+        3,
+        -25
+      ],
+      "radius": 1.6,
+      "height": 3
+    },
+    {
+      "id": "trunk1",
+      "kind": "cylinder",
+      "color": "#815a39",
+      "position": [
+        0,
+        1,
+        -12
+      ],
+      "radius_top": 0.18,
+      "radius_bottom": 0.26,
+      "height": 2
+    },
+    {
+      "id": "canopy1",
+      "kind": "cone",
+      "color": "#65bc69",
+      "position": [
+        0,
+        3,
+        -12
+      ],
+      "radius": 1.6,
+      "height": 3
+    },
+    {
+      "id": "trunk2",
+      "kind": "cylinder",
+      "color": "#815a39",
+      "position": [
+        4,
+        1,
+        -4
+      ],
+      "radius_top": 0.18,
+      "radius_bottom": 0.26,
+      "height": 2
+    },
+    {
+      "id": "canopy2",
+      "kind": "cone",
+      "color": "#65bc69",
+      "position": [
+        4,
+        3,
+        -4
+      ],
+      "radius": 1.6,
+      "height": 3
+    },
+    {
+      "id": "burung",
+      "kind": "figure",
+      "body": "bird",
+      "height": 2,
+      "palette": {
+        "primary": "#b77139",
+        "secondary": "#372b44",
+        "skin": "#dfad82"
+      },
+      "position": [
+        -4,
+        3,
+        -3
+      ]
+    }
+  ],
+  "motions": [
+    {
+      "type": "path",
+      "target": "burung",
+      "points": [
+        [
+          -4,
+          3,
+          -3
+        ],
+        [
+          0,
+          4,
+          -5
+        ],
+        [
+          4,
+          3.5,
+          -2
+        ]
+      ]
+    }
+  ],
+  "ground": {
+    "color": "#284b35"
+  },
+  "camera": {
+    "move": "dolly",
+    "from": {
+      "pos": [
+        0,
+        3,
+        12
+      ],
+      "target": [
+        0,
+        2,
+        -4
+      ]
+    },
+    "to": {
+      "pos": [
+        1,
+        3,
+        9
+      ],
+      "target": [
+        0,
+        2,
+        -4
+      ]
+    }
+  }
+}

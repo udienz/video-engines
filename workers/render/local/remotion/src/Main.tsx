@@ -1,10 +1,12 @@
-import { AbsoluteFill, Img, staticFile, useCurrentFrame } from "remotion";
+import { AbsoluteFill, Img, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
 import { COLORS, FONT, frameState } from "../../shared/frame-state.js";
 import { ThreeShot } from "./three/ThreeShot";
 import { Caption } from "./Caption";
 
 export const Main = ({ plan }: { plan: any }) => {
-  const s = frameState(plan, useCurrentFrame());
+  const frame = useCurrentFrame();
+  const { fps } = useVideoConfig();
+  const s = frameState(plan, frame);
   const { image, text } = plan.layout;
   if (s.three) {
     // 3D shot: full frame (text drawn over the picture on a bottom scrim) or inside the picture box.
@@ -14,7 +16,7 @@ export const Main = ({ plan }: { plan: any }) => {
     return (
       <AbsoluteFill style={{ background: COLORS.paper, fontFamily: FONT }}>
         <div style={{ position: "absolute", left: box.x, top: box.y, width: box.w, height: box.h, overflow: "hidden" }}>
-          <ThreeShot shot={s.three} width={box.w} height={box.h} />
+          <ThreeShot shot={s.three.template === "compose@1" ? { ...s.three, ms: s.three.local * 1000 / fps, duration: s.three.frames * 1000 / fps } : s.three} width={box.w} height={box.h} />
         </div>
         {full && <div style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: text.h + 120, background: "linear-gradient(180deg, rgba(0,0,0,0) 0%, rgba(4,8,16,0.72) 45%, rgba(4,8,16,0.86) 100%)" }} />}
         <div style={{ position: "absolute", left: text.x, top: text.y, width: text.w, height: text.h, boxSizing: "border-box",
