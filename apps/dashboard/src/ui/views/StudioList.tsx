@@ -7,8 +7,9 @@ import { api, unwrap } from "../../api/client";
 import { recent } from "../format";
 import { useHashQuery, useResource } from "../hooks";
 import { EDITORIAL_STATUSES, editorialLabel, editorialTone } from "../labels";
-import { Code, Loaded, ReasonAction, Table } from "../parts";
+import { Code, Failure, Loaded, ReasonAction, Table } from "../parts";
 import { MODE_KEYS, gateLabel, kindLabel, modeLabel } from "../studioLabels";
+import { useAct } from "../useAct";
 import { StudioCosts } from "./StudioCosts";
 
 const PAGE_SIZE = 25;
@@ -173,14 +174,20 @@ function HeldTasks() {
     ),
   );
 
-  function afterRetry() {
+  function reloadTasks() {
     if (page === 1) tasks.reload();
     else setPage(1);
   }
 
+  const act = useAct(reloadTasks);
+  const cancel = (taskId: string) => act.run(() => unwrap(api.POST(
+    "/v1/owner/studio/tasks/{task_id}/cancel", { params: { path: { task_id: taskId } } },
+  )));
+
   return (
     <section aria-labelledby={titleId}>
       <h2 id={titleId}>Task hold tanpa Video</h2>
+      {act.error && <Failure error={act.error} />}
       <Loaded resource={tasks} what="task hold tanpa Video">
         {(data) => (
           <>
@@ -198,17 +205,27 @@ function HeldTasks() {
                   `${task.attempts} dari ${task.max_attempts}`,
                   task.hold_reason?.trim() || "Penyebab tidak tercatat.",
                   recent(task.created_at),
-                  <ReasonAction
-                    key="retry"
-                    label="Coba lagi"
-                    subject={`${kindLabel(task.kind)} (${task.task_id})`}
-                    required
-                    run={(reason) => unwrap(api.POST("/v1/owner/studio/tasks/{task_id}/retry", {
-                      params: { path: { task_id: task.task_id } },
-                      body: { reason },
-                    }))}
-                    done={afterRetry}
-                  />,
+                  <span key="actions" className="actions">
+                    <ReasonAction
+                      label="Coba lagi"
+                      subject={`${kindLabel(task.kind)} (${task.task_id})`}
+                      required
+                      run={(reason) => unwrap(api.POST("/v1/owner/studio/tasks/{task_id}/retry", {
+                        params: { path: { task_id: task.task_id } },
+                        body: { reason },
+                      }))}
+                      done={reloadTasks}
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      aria-label={`Batalkan ${kindLabel(task.kind)} (${task.task_id})`}
+                      disabled={act.busy}
+                      onClick={() => void cancel(task.task_id)}
+                    >
+                      Batalkan
+                    </Button>
+                  </span>,
                 ],
               }))}
             />

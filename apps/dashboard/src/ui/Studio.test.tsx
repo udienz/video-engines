@@ -454,26 +454,36 @@ describe("Scene", () => {
 
 
 describe("Task hold tanpa Video", () => {
-  it("retries a task from the Studio list and refreshes the held tasks", async () => {
+  it("retries and cancels tasks from the Studio list and refreshes the held tasks", async () => {
     const taskId = "a1b2c3d4-0000-4000-8000-000000000001";
+    const cancelledId = "a1b2c3d4-0000-4000-8000-000000000002";
     const path = "/api/v1/owner/studio/held-tasks";
     const retryPath = `/api/v1/owner/studio/tasks/${taskId}/retry`;
     replies["GET /api/v1/owner/studio/videos"] = { items: [], total: 0, page: 1 };
+    const task = {
+      task_id: taskId, kind: "discover", video_id: null, request_id: null,
+      hold_reason: "Provider unavailable", attempts: 2, max_attempts: 2,
+      created_at: "2026-12-11T01:00:00Z",
+    };
+    const cancelPath = `/api/v1/owner/studio/tasks/${cancelledId}/cancel`;
     replies[`GET ${path}`] = {
-      items: [{
-        task_id: taskId, kind: "discover", video_id: null, request_id: null,
-        hold_reason: "Provider unavailable", attempts: 2, max_attempts: 2,
-        created_at: "2026-12-11T01:00:00Z",
-      }],
-      total: 1, page: 1,
+      items: [task, { ...task, task_id: cancelledId, hold_reason: "Cancelled by owner" }],
+      total: 2, page: 1,
     };
     replies[`POST ${retryPath}`] = { task_id: taskId, status: "queued" };
+    replies[`POST ${cancelPath}`] = { task_id: cancelledId, status: "cancelled" };
     window.location.hash = "#/studio";
     render(<App />);
 
     expect(await screen.findByRole("heading", { name: "Task hold tanpa Video" })).toBeTruthy();
     expect(await screen.findByText("Provider unavailable")).toBeTruthy();
     expect(urls.some((url) => new URL(url).pathname === path && new URL(url).searchParams.get("without_video") === "true")).toBe(true);
+    const cancelLabel = `Batalkan Riset topik (${cancelledId})`;
+    const cancelTask = await screen.findByRole("button", { name: cancelLabel });
+    replies[`GET ${path}`] = { items: [task], total: 1, page: 1 };
+    fireEvent.click(cancelTask);
+    await waitFor(() => expect(screen.queryByRole("button", { name: cancelLabel })).toBeNull());
+    expect(posts.find((post) => post.path === cancelPath)?.body).toBeNull();
     fireEvent.click(await screen.findByRole("button", { name: `Coba lagi Riset topik (${taskId})` }));
     fireEvent.change(screen.getByLabelText(/Alasan untuk coba lagi/), { target: { value: "Provider recovered" } });
     replies[`GET ${path}`] = { items: [], total: 0, page: 1 };
