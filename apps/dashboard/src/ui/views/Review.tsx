@@ -37,10 +37,15 @@ function choices(item: Item, destinations: Destination[]): Destination[] {
   return item.package_id == null ? ready : [];
 }
 
+/** A finding that stops the artifact; info and warning are reported and never block (D30). */
+function blockingFailure(finding: { passed?: unknown; severity?: unknown }): boolean {
+  if (finding.passed !== false) return false;
+  const severity = finding.severity ?? "failure";
+  return severity === "failure" || severity === "critical";
+}
+
 function qcFailureLines(item: Item): string[] {
-  const failed = item.qc
-    .flatMap((result) => result.findings)
-    .filter((finding) => finding.passed === false);
+  const failed = item.qc.flatMap((result) => result.findings).filter(blockingFailure);
   const width = failed.find((finding) => finding.rule === "media.width");
   const height = failed.find((finding) => finding.rule === "media.height");
   const lines: string[] = [];
@@ -272,13 +277,18 @@ function Output({
             </h3>
             <Table
               caption={`Temuan ${result.checker} untuk ${item.title}`}
-              columns={["Aturan", "Hasil", "Diharapkan", "Terukur"]}
+              columns={["Aturan", "Tingkat", "Hasil", "Diharapkan", "Terukur"]}
               empty="Tidak ada temuan."
               rows={result.findings.map((finding, index) => ({
                 key: index,
                 cells: [
                   <Code>{String(finding.rule)}</Code>,
-                  finding.passed ? "Lolos" : "Gagal",
+                  String(finding.severity ?? "failure"),
+                  finding.passed
+                    ? "Lolos"
+                    : blockingFailure(finding)
+                      ? "Gagal"
+                      : "Peringatan",
                   String(finding.expected ?? EMPTY),
                   String(finding.actual ?? EMPTY),
                 ],

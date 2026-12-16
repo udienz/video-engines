@@ -116,7 +116,11 @@ Every feature must hold all three. A design that cannot needs a decision record 
 - Artifact Storage owns media and file bytes; database records hold metadata and references.
 - Git stores source code, schemas, configuration examples, and reviewed technical documentation, not live job state or media outputs.
 
-Do not duplicate editorial policies here (brand, taxonomy, prompts, skills, schemas, presets stay in `video-editorial`).
+Do not fork editorial policy here: brand, taxonomy, prompts, skills, schemas and presets are authored in
+`video-editorial`. The runtime copy the Studio session reads travels in the runner release bundle
+(`runner/`, byte-identical and pinned by `runner/provenance.json`), so the engine can install and run
+without a checkout of that repository. Never edit a vendored file in place; refresh it with
+`scripts/sync_runner_content.py` or the provenance update of the tree it belongs to.
 The Studio module (`ve_api.studio`) is the single editorial catalog for Videos with `owner = studio`; the Git catalog in `video-editorial` is only for Videos with `owner = git`. Never both for one Video. See [Studio module](docs/decisions/mvp-studio-module.md). Studio also keeps the cost ledger (`studio_cost`; limits are managed settings `studio.cost.*`, and a claim skips AI tasks over a limit), the Family's pronunciation lexicon, and the scene pictures; see `docs/architecture/studio.md`.
 
 ## Architectural invariants

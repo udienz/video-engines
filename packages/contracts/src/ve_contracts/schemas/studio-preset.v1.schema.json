@@ -25,14 +25,12 @@
         "voice": {
           "type": "object", "additionalProperties": false, "required": ["engine", "model"],
           "properties": {
-            "engine": {"enum": ["f5", "libra", "piper"]},
+            "engine": {"enum": ["libra"]},
             "model": {"type": "string", "minLength": 1, "maxLength": 100},
-            "voice": {"enum": ["nina", "sofia", "aliya", "maya", "omar", "jon", "bob", "sam"]},
-            "nfe": {"type": "integer", "minimum": 8, "maximum": 64}
+            "voice": {"enum": ["nina", "sofia", "aliya", "maya", "omar", "jon", "bob", "sam"]}
           },
           "if": {"properties": {"engine": {"const": "libra"}}},
-          "then": {"required": ["voice"], "not": {"required": ["nfe"]}},
-          "else": {"required": ["nfe"], "not": {"required": ["voice"]}}
+          "then": {"required": ["voice"], "not": {"required": ["nfe"]}}
         }
       }
     }

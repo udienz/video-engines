@@ -670,7 +670,7 @@ def trigger_task(request: Request, video_id: str, body: TaskTrigger, who: Curren
 class TtsOverride(BaseModel):
     """The voice for one Video; send ``null`` for ``engine`` to go back to the global setting."""
 
-    engine: Literal["f5", "libra", "piper"] | None
+    engine: Literal["libra"] | None
     model: Annotated[str, Field(max_length=100)] | None = None
     voice: Annotated[str, Field(max_length=40)] | None = None
     nfe: Annotated[int, Field(ge=8, le=64)] | None = None

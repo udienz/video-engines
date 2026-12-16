@@ -10,7 +10,7 @@ from test_studio_handoff import VIDEO, Flow, api  # noqa: F401
 from test_studio_owner import PREFIX, flow  # noqa: F401
 from test_studio_scenes import start
 
-from ve_contracts.models import StudioPresetV1
+from ve_contracts.models import StudioPresetV1, StudioVoiceProfile
 from ve_persistence import audit
 
 pytestmark = pytest.mark.integration
@@ -59,7 +59,7 @@ def test_a_bad_lexicon_is_refused(flow: Flow) -> None:
     assert put(flow, {"entries": [ENTRY]}, video="nope_id_short_std").status_code == 404
 
 
-def test_a_voice_profile_must_fit_its_engine() -> None:
+def test_a_preset_voice_is_libra_only_and_an_old_profile_still_reads() -> None:
     base = {
         "preset_key": "p",
         "title": "p",
@@ -81,16 +81,20 @@ def test_a_voice_profile_must_fit_its_engine() -> None:
         )
 
     assert preset({"engine": "libra", "model": "Libra-TTS", "voice": "nina"}).defaults.voice
-    assert preset({"engine": "f5", "model": "F5-TTS-INDO-FINETUNE-V2", "nfe": 32}).defaults.voice
     for bad in (
         {"engine": "libra", "model": "Libra-TTS"},  # no voice
         {"engine": "libra", "model": "Libra-TTS", "voice": "nobody"},
         {"engine": "libra", "model": "Libra-TTS", "voice": "nina", "nfe": 32},
-        {"engine": "f5", "model": "m"},  # no steps
-        {"engine": "f5", "model": "m", "nfe": 32, "voice": "nina"},
+        {"engine": "f5", "model": "F5-TTS-INDO-FINETUNE-V2", "nfe": 32},  # engine removed (D31)
+        {"engine": "piper", "model": "piper", "nfe": 8},
     ):
         with pytest.raises(ValueError):
             preset(bad)
+    # A preset is authored now; a profile saved before the change still reads (D31).
+    legacy = StudioVoiceProfile.model_validate(
+        {"engine": "f5", "model": "F5-TTS-INDO-FINETUNE-V2", "nfe": 32}
+    )
+    assert legacy.engine == "f5"
 
 
 # --- voice preview -----------------------------------------------------------------------------

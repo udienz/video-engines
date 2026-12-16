@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import Annotated, Any, Literal, Self
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from ve_contracts.narration import LIBRA_VOICES, NFE_MAX, NFE_MIN
 
@@ -350,14 +350,26 @@ class IntakeResultV1(Contract):
         return self
 
 
+#: The finding severities whose failure makes a report FAIL (decision D30).
+BLOCKING = ("failure", "critical")
+
+
 class QcSubject(Contract):
     artifact_id: UuidText
     sha256: Sha256Hex
 
 
 class QcFinding(Contract):
+    """One check. ``severity`` decides what a failure of it means (decision D30).
+
+    ``info`` and ``warning`` are reported and never block; ``failure`` is a repairable defect;
+    ``critical`` means the artifact cannot be used at all. The default is ``failure``, so a report
+    written before severities existed keeps its meaning.
+    """
+
     rule: DottedName
     passed: bool
+    severity: Literal["info", "warning", "failure", "critical"] = "failure"
     expected: Annotated[str, Field(max_length=256)] | None = None
     actual: Annotated[str, Field(max_length=256)] | None = None
 
@@ -372,8 +384,11 @@ class QcReportV1(Contract):
 
     @model_validator(mode="after")
     def _verdict_matches_findings(self) -> Self:
-        if (self.verdict == "PASS") != all(f.passed for f in self.findings):
-            raise ValueError("the verdict is PASS only when every finding passed")
+        blocking = [f for f in self.findings if not f.passed and f.severity in BLOCKING]
+        if (self.verdict == "FAIL") != bool(blocking):
+            raise ValueError(
+                "the verdict is FAIL only when a failure or critical finding did not pass"
+            )
         return self
 
 
@@ -512,6 +527,25 @@ class StudioVoiceProfile(Contract):
         return self
 
 
+class StudioPresetVoice(Contract):
+    """The voice a preset may ask for: Libra only (decision D31).
+
+    ``StudioVoiceProfile`` stays permissive so a record written before the change still reads; a
+    preset is authored now, so it may not name an engine no worker offers any more.
+    """
+
+    engine: Literal["libra"]
+    model: Annotated[str, Field(min_length=1, max_length=100)]
+    voice: Annotated[str, Field(min_length=1, max_length=40)]
+
+    @field_validator("voice")
+    @classmethod
+    def _offered_voice(cls, value: str) -> str:
+        if value not in LIBRA_VOICES:
+            raise ValueError("the voice is not offered")
+        return value
+
+
 class StudioPresetDefaults(Contract):
     model_config = ConfigDict(strict=True, extra="allow", frozen=True)
 
@@ -522,7 +556,7 @@ class StudioPresetDefaults(Contract):
     target_seconds: Annotated[int, Field(ge=1)]
     language: StudioLanguage
     visual_profile: Annotated[str, Field(min_length=1)] | None = None
-    voice: StudioVoiceProfile | None = None
+    voice: StudioPresetVoice | None = None
 
 
 class StudioPresetV1(Contract):

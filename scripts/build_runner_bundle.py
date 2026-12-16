@@ -25,7 +25,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 BUNDLE = ROOT / "runner"
 PROVENANCE = BUNDLE / "provenance.json"
-TREES = ("scripts", "schemas", "config", "templates", "prompts")
+TREES = ("scripts", "schemas", "config", "templates", "prompts", "content")
 HOST_FILES = ("run-runner.sh", "run-session.py")
 EXTRA = ("README.md", "provenance.json")
 

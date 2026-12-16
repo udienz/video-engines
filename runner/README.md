@@ -14,13 +14,16 @@ runner/
   config/              defaults the client and package builder read       (vendored)
   templates/           package templates the builder renders              (vendored)
   prompts/             the instructions the session is given              (vendored)
+  content/.claude/     the skills and agents the session reads            (vendored)
   provenance.json      where every vendored file came from and its sha256
 ```
 
-`scripts`, `schemas`, `config`, `templates` and `prompts` are byte-identical copies of the same
-paths in `udienz/video-editorial` at the commit recorded in `provenance.json`. They are read-only
-inputs of the runner, so they are excluded from ruff and mypy: reformatting them would break that
-parity check for no benefit.
+`scripts`, `schemas`, `config`, `templates`, `prompts` and `content/.claude` are byte-identical
+copies of the same paths in `udienz/video-editorial` at the commit recorded in `provenance.json`.
+They are read-only inputs of the runner, so they are excluded from ruff and mypy: reformatting them
+would break that parity check for no benefit. Refresh them together with
+`python3 scripts/sync_runner_content.py --editorial <checkout>` (skills and agents) and the
+provenance entries for the rest.
 
 ## Build
 
@@ -41,10 +44,14 @@ sudo ln -sfn "$RUNNER_HOME/$(version)" "$RUNNER_HOME/current"
 ```
 
 Point `ve-studio-runner.service` at `current/run-runner.sh` and set `RUNNER_BUNDLE` only when the
-bundle is not the directory of that script. The runner needs `EDITORIAL_REPO` too, but now only as a
-*content* checkout: it reads the commit named by `CONTENT_REF` (default `origin/main`) or
-`CONTENT_SHA`, and never fetches. Updating content becomes a deliberate act of the operator instead
-of a side effect of the next task.
+bundle is not the directory of that script. Nothing else has to be checked out: the workspace of the
+session is built from the bundle itself (its `scripts/`, `schemas/`, `config/`, `templates/` and
+`content/.claude/`), so a host installs one archive and runs.
+
+`CONTENT_SOURCE=checkout` keeps the older behaviour for an operator who wants a full editorial clone
+as the workspace (it also carries content the bundle does not: topics, docs, families). It reads the
+commit named by `CONTENT_REF` (default `origin/main`) or `CONTENT_SHA` from `EDITORIAL_REPO`, and
+never fetches.
 
 ## Why it is split this way
 
@@ -53,4 +60,7 @@ of a side effect of the next task.
 - The client, the package builder, the schemas and the session prompts are code and instructions the
   engine protocol owns. Pinning them to the engine release makes "the runner behaved differently
   last night" a manifest diff, and stops a content commit from changing what a session is told to do.
-- Content stays a private checkout: it is data, not code, and it changes every video.
+- Content that a session *reads as instructions* (skills, agents) is shipped in the bundle too;
+  content a session *produces* (videos, families, assets) still arrives from Studio at task time.
+- An operator who wants the whole editorial tree in the workspace can still point the runner at a
+  checkout with `CONTENT_SOURCE=checkout`; nothing depends on it.

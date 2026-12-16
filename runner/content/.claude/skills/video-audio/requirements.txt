@@ -1,0 +1,5 @@
+# Tools for /video audio. piper-tts is GPL-3.0: used as a tool, not copied into this repo.
+piper-tts==1.9.0
+faster-whisper==1.2.1
+# faster-whisper 1.2.1 fails with av 17 or newer (open() rejects metadata_errors).
+av==16.1.0

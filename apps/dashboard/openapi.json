@@ -5732,11 +5732,7 @@
           "engine": {
             "anyOf": [
               {
-                "enum": [
-                  "f5",
-                  "libra",
-                  "piper"
-                ],
+                "const": "libra",
                 "type": "string"
               },
               {
