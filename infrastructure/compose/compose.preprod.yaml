@@ -14,57 +14,58 @@
 #   VE_DEV_POSTGRES_PORT, VE_DEV_REDIS_PORT, VE_DEV_API_PORT, VE_DEV_GATEWAY_PORT,
 #   VE_DEV_HTTPS_PORT, VE_DEV_PROXY_PORT  - all different from development and production
 #   VE_IMAGE_TAG                          - the candidate release under acceptance
+#   VE_<SERVICE>_IMAGE_TAG                - per service, when a release leaves it unchanged
 #   VE_DEV_SECRETS_DIR                    - a directory generated for preprod alone
 #   VE_SCHEDULER_ENABLED                  - as in production, to exercise the scheduler
 name: video-engines-preprod
 
 services:
   migrate:
-    image: video-engines/api:${VE_IMAGE_TAG:-preprod}
+    image: video-engines/api:${VE_API_IMAGE_TAG:-${VE_IMAGE_TAG:-preprod}}
     environment:
       VE_ENVIRONMENT: preprod
 
   storage-init:
-    image: video-engines/api:${VE_IMAGE_TAG:-preprod}
+    image: video-engines/api:${VE_API_IMAGE_TAG:-${VE_IMAGE_TAG:-preprod}}
     environment:
       VE_ENVIRONMENT: preprod
 
   api:
-    image: video-engines/api:${VE_IMAGE_TAG:-preprod}
+    image: video-engines/api:${VE_API_IMAGE_TAG:-${VE_IMAGE_TAG:-preprod}}
     # Nothing publishes from PREPROD: every destination needs a credential and the preprod
     # database starts without one.
     environment:
       VE_ENVIRONMENT: preprod
 
   orchestrator:
-    image: video-engines/orchestrator:${VE_IMAGE_TAG:-preprod}
+    image: video-engines/orchestrator:${VE_ORCHESTRATOR_IMAGE_TAG:-${VE_IMAGE_TAG:-preprod}}
     environment:
       VE_ENVIRONMENT: preprod
 
   footage:
-    image: video-engines/footage:${VE_IMAGE_TAG:-preprod}
+    image: video-engines/footage:${VE_FOOTAGE_IMAGE_TAG:-${VE_IMAGE_TAG:-preprod}}
     environment:
       VE_ENVIRONMENT: preprod
 
   worker-gateway:
-    image: video-engines/worker-gateway:${VE_IMAGE_TAG:-preprod}
+    image: video-engines/worker-gateway:${VE_GATEWAY_IMAGE_TAG:-${VE_IMAGE_TAG:-preprod}}
     environment:
       VE_ENVIRONMENT: preprod
 
   ingress:
-    image: video-engines/ingress:${VE_IMAGE_TAG:-preprod}
+    image: video-engines/ingress:${VE_INGRESS_IMAGE_TAG:-${VE_IMAGE_TAG:-preprod}}
     environment:
       VE_ENVIRONMENT: preprod
 
   dispatch-agent:
-    image: video-engines/dispatch-agent:${VE_IMAGE_TAG:-preprod}
+    image: video-engines/dispatch-agent:${VE_DISPATCH_IMAGE_TAG:-${VE_IMAGE_TAG:-preprod}}
     environment:
       VE_ENVIRONMENT: preprod
       VE_QUEUE: ve.dispatch.preprod-node
 
   # The echo worker is for a smoke test only; PREPROD acceptance uses the real workers.
   enroll-worker:
-    image: video-engines/worker-gateway:${VE_IMAGE_TAG:-preprod}
+    image: video-engines/worker-gateway:${VE_GATEWAY_IMAGE_TAG:-${VE_IMAGE_TAG:-preprod}}
     profiles: [dev-only]
     environment:
       VE_ENVIRONMENT: preprod
@@ -80,11 +81,15 @@ services:
       - "10001"
 
   worker-dev:
-    image: video-engines/worker-dev:${VE_IMAGE_TAG:-preprod}
+    image: video-engines/worker-dev:${VE_WORKER_DEV_IMAGE_TAG:-${VE_IMAGE_TAG:-preprod}}
     profiles: [dev-only]
 
+  # The probe shares the media profile; it must run the same media image, not the dev one.
+  media-probe:
+    image: video-engines/worker-media:${VE_MEDIA_IMAGE_TAG:-${VE_IMAGE_TAG:-preprod}}
+
   enroll-media-worker:
-    image: video-engines/worker-gateway:${VE_IMAGE_TAG:-preprod}
+    image: video-engines/worker-gateway:${VE_GATEWAY_IMAGE_TAG:-${VE_IMAGE_TAG:-preprod}}
     environment:
       VE_ENVIRONMENT: preprod
     command:
@@ -99,12 +104,12 @@ services:
       - "10001"
 
   worker-media:
-    image: video-engines/worker-media:${VE_IMAGE_TAG:-preprod}
+    image: video-engines/worker-media:${VE_MEDIA_IMAGE_TAG:-${VE_IMAGE_TAG:-preprod}}
     environment:
       VE_ENVIRONMENT: preprod
 
   enroll-render-worker:
-    image: video-engines/worker-gateway:${VE_IMAGE_TAG:-preprod}
+    image: video-engines/worker-gateway:${VE_GATEWAY_IMAGE_TAG:-${VE_IMAGE_TAG:-preprod}}
     environment:
       VE_ENVIRONMENT: preprod
     command:
@@ -119,7 +124,7 @@ services:
       - "10001"
 
   enroll-tts-worker:
-    image: video-engines/worker-gateway:${VE_IMAGE_TAG:-preprod}
+    image: video-engines/worker-gateway:${VE_GATEWAY_IMAGE_TAG:-${VE_IMAGE_TAG:-preprod}}
     environment:
       VE_ENVIRONMENT: preprod
     command:
@@ -136,14 +141,14 @@ services:
   # The TTS worker has its own identity under the preprod node, so its capability (media.tts)
   # does not overwrite the render worker's.
   worker-render:
-    image: video-engines/worker-render:${VE_IMAGE_TAG:-preprod}
+    image: video-engines/worker-render:${VE_RENDER_IMAGE_TAG:-${VE_IMAGE_TAG:-preprod}}
     # The render worker refuses its heavy modes outside an isolated environment; PREPROD is
     # one of them, so the acceptance copy exercises exactly what production runs.
     environment:
       VE_ENVIRONMENT: preprod
 
   worker-tts:
-    image: video-engines/worker-render:${VE_IMAGE_TAG:-preprod}
+    image: video-engines/worker-render:${VE_RENDER_IMAGE_TAG:-${VE_IMAGE_TAG:-preprod}}
     environment:
       VE_ENVIRONMENT: preprod
 

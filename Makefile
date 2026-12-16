@@ -110,8 +110,12 @@ env-preprod: ## Create PREPROD .env.preprod from config/.env.preprod.example if 
 PREPROD_SECRETS_DIR ?= secrets-preprod
 # --dev keeps the files readable by the current user; on a real host pass PREPROD_SECRETS_MODE= .
 PREPROD_SECRETS_MODE ?= --dev
-# The candidate release under acceptance. Set it to the tag you are promoting.
+# The candidate release under acceptance: the tag every service uses unless a per-service
+# variable below names another (a release is a set of tags; unchanged services keep theirs).
 PREPROD_IMAGE_TAG ?= preprod
+# 1 builds the images from the checked-out commit; 0 uses the tags already on the host, which is
+# how a release candidate is accepted (the images were built and tagged by the release build).
+PREPROD_BUILD ?= 1
 
 preprod-secrets: ## Generate the PREPROD secret files (never reused from development or production)
 	python3 scripts/make_secrets.py --dir $(PREPROD_SECRETS_DIR) --nodes $$(sed -n 's/^VE_PRODUCTION_NODE_NAME=//p' .env.preprod | tail -n 1) $(PREPROD_SECRETS_MODE)
@@ -123,7 +127,7 @@ preprod-config: env-preprod ## Validate the PREPROD Compose configuration
 # The acceptance copy builds the same images as production; the tag is the candidate release.
 preprod-up: env-preprod ## Build and start the isolated PREPROD stack (control plane, media, render, Libra TTS)
 	$(MAKE) preprod-secrets
-	VE_DEV_SECRETS_DIR=$(abspath $(PREPROD_SECRETS_DIR)) VE_IMAGE_TAG=$(PREPROD_IMAGE_TAG) $(COMPOSE_PREPROD) --profile media --profile render up --detach --build --wait
+	VE_DEV_SECRETS_DIR=$(abspath $(PREPROD_SECRETS_DIR)) VE_IMAGE_TAG=$(PREPROD_IMAGE_TAG) $(COMPOSE_PREPROD) --profile media --profile render up --detach $(if $(filter 1,$(PREPROD_BUILD)),--build) --wait
 
 preprod-down: env-preprod ## Stop PREPROD and delete its volumes (acceptance data is disposable)
 	VE_DEV_SECRETS_DIR=$(abspath $(PREPROD_SECRETS_DIR)) $(COMPOSE_PREPROD) --profile media --profile render down --volumes --timeout 60

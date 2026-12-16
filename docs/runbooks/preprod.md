@@ -34,8 +34,18 @@ $EDITOR .env.preprod      # VE_IMAGE_TAG: the candidate release under acceptance
 make preprod-up           # secrets for preprod, then build and start everything
 ```
 
-`preprod-up` builds the images for the candidate tag from the checked-out commit. A release
-accepted here is the same commit and the same Dockerfiles that production runs.
+A release is a set of image tags, not one: a service that did not change keeps the tag it already
+runs. Name each changed service in `.env.preprod` (`VE_API_IMAGE_TAG`, `VE_ORCHESTRATOR_IMAGE_TAG`,
+`VE_MEDIA_IMAGE_TAG`, `VE_RENDER_IMAGE_TAG`, `VE_INGRESS_IMAGE_TAG`, ...) and leave the rest on
+`VE_IMAGE_TAG`; retagging an old image to the release tag hides which commit it came from.
+
+`make preprod-up` builds the images from the checked-out commit (`PREPROD_BUILD=1`, the default).
+To accept a candidate that was already built and tagged, run `make preprod-up PREPROD_BUILD=0`:
+Compose then uses the tags above exactly as they are on the host. A release accepted here is the
+same commit, the same Dockerfiles and the same tags that production runs.
+
+`.env.preprod` sets `VE_RENDER_WITH_F5=0` and `VE_RENDER_WITH_LIBRA=1`: the acceptance copy speaks
+Libra, and F5 is not built into its image.
 
 Check it before running fixtures:
 
