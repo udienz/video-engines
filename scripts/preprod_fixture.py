@@ -28,7 +28,7 @@ from typing import Any
 FPS = 30
 WIDTH, HEIGHT = 1080, 1920
 
-TEXT = {
+TEXT: dict[str, dict[str, Any]] = {
     "id-ID": {
         "package": "PH-ACCEPT-ID-001",
         "title": "Penerimaan PREPROD Bahasa Indonesia",
@@ -81,7 +81,7 @@ def build_bundle(language: str, scenes: list[dict[str, Any]]) -> bytes:
     import io
     import zipfile
 
-    document = {
+    document: dict[str, Any] = {
         "schema_version": 1,
         "title": TEXT[language]["title"],
         "fps": FPS,
@@ -195,10 +195,12 @@ def main() -> int:
     api = options.api.rstrip("/")
     token = Path(options.token_file).read_text().strip()
     fixture = TEXT[options.language]
-    scenes = fixture["scenes"]
+    scenes: list[dict[str, Any]] = fixture["scenes"]
     bundle = upload(api, token, "render.bundle", build_bundle(options.language, scenes))
     script = upload(api, token, "narration.script", build_script(options.language, scenes))
-    document = package_document(fixture["package"], fixture["title"], bundle, script)
+    package_id: str = fixture["package"]
+    title: str = fixture["title"]
+    document = package_document(package_id, title, bundle, script)
     reply = call(
         "POST",
         f"{api}/v1/intake",
