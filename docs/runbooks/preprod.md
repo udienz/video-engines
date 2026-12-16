@@ -18,6 +18,7 @@ environment and never the place a real publication happens.
 | Secrets | `secrets-preprod/`, generated for this copy alone. No file is copied from `secrets/` or from production |
 | Ports | 65432 (PostgreSQL), 65379 (Redis), 29000 (API), 29100 (Gateway), 29443 (HTTPS), 29080 (proxy); all loopback |
 | Node and workers | Node `preprod-node`, its own dispatch queue `ve.dispatch.preprod-node`, its own worker tokens |
+| Network | `make preprod-isolate` denies every PREPROD network the production address, so no worker can reach a production API, gateway or queue by mistake (`make preprod-unisolate`, also run by `preprod-down`, removes the rules) |
 | Publication | Nothing: a destination needs a stored credential and the preprod database has none |
 | Notifications | Nothing: no bot token, no webhook, so an acceptance run cannot reach a person |
 
@@ -34,8 +35,18 @@ $EDITOR .env.preprod      # VE_IMAGE_TAG: the candidate release under acceptance
 make preprod-up           # secrets for preprod, then build and start everything
 ```
 
-`preprod-up` builds the images for the candidate tag from the checked-out commit. A release
-accepted here is the same commit and the same Dockerfiles that production runs.
+A release is a set of image tags, not one: a service that did not change keeps the tag it already
+runs. Name each changed service in `.env.preprod` (`VE_API_IMAGE_TAG`, `VE_ORCHESTRATOR_IMAGE_TAG`,
+`VE_MEDIA_IMAGE_TAG`, `VE_RENDER_IMAGE_TAG`, `VE_INGRESS_IMAGE_TAG`, ...) and leave the rest on
+`VE_IMAGE_TAG`; retagging an old image to the release tag hides which commit it came from.
+
+`make preprod-up` builds the images from the checked-out commit (`PREPROD_BUILD=1`, the default).
+To accept a candidate that was already built and tagged, run `make preprod-up PREPROD_BUILD=0`:
+Compose then uses the tags above exactly as they are on the host. A release accepted here is the
+same commit, the same Dockerfiles and the same tags that production runs.
+
+`.env.preprod` sets `VE_RENDER_WITH_F5=0` and `VE_RENDER_WITH_LIBRA=1`: the acceptance copy speaks
+Libra, and F5 is not built into its image.
 
 Check it before running fixtures:
 
@@ -44,6 +55,58 @@ docker compose --env-file .env.preprod -p video-engines-preprod \
   -f infrastructure/compose/compose.dev.yaml -f infrastructure/compose/compose.preprod.yaml ps
 curl -fsS http://127.0.0.1:29000/readyz && echo
 ```
+
+The media probe is a one-off, so it is not part of the running stack: `make preprod-probe`
+runs it once and reports what FFmpeg and VA-API see on this host.
+
+## Prove the isolation
+
+```bash
+make preprod-isolate      # idempotent; run it after preprod-up
+docker exec video-engines-preprod-api-1 python -c '
+import socket
+for host, port in [("10.77.0.2", 18000), ("10.77.0.2", 18100), ("127.0.0.1", 15432)]:
+    sock = socket.socket(); sock.settimeout(3)
+    try:
+        sock.connect((host, port)); print(host, port, "CONNECTED")
+    except OSError as exc:
+        print(host, port, type(exc).__name__, exc)
+    finally:
+        sock.close()'
+```
+
+Two chains are needed because a published port is rewritten before it reaches `DOCKER-USER`: the
+rule there matches the address the packet was sent to (`--ctorigdst`), and the `INPUT` rule covers
+the addresses the host itself owns. The target's address is `PREPROD_DENY_TARGET`, 10.77.0.2 on
+this host. Without the rules a PREPROD container reaches 10.77.0.2:18000, :18080 and :18100; with
+them every attempt times out while both stacks stay healthy, measured on 2026-12-17.
+
+PREPROD's object store is a filesystem volume (`/var/lib/video-engines/artifacts`), while
+production uses the S3 bucket `video-engines-artifacts`; its database and Redis are its own
+volumes, and its node is `preprod-node` with its own worker tokens.
+
+## Run the acceptance fixtures
+
+PREPROD starts with an empty database, so the definitions a package starts and the credential
+that sends it exist only after two bootstrap steps:
+
+```bash
+make preprod-bootstrap    # publish config/workflows/*.json under the preprod identity
+make preprod-submitter    # write secrets-preprod/ve_submitter_token
+make preprod-fixture                        # id-ID package through Libra, render, and QC
+make preprod-fixture FIXTURE_ARGS=--language=en-US
+```
+
+`preprod-bootstrap` publishes the definitions from inside the api container, because
+`python -m ve_api.workflows publish` needs an owner subject together with a complete OIDC
+configuration, and PREPROD deliberately has neither.
+
+`preprod-fixture` (`scripts/preprod_fixture.py`) uploads its own render bundle and narration
+script, submits one package, and follows it to the end. The bundle is two scenes of generated
+SVG, the narration is one sentence per scene, and the package starts only the platform's own
+work: Libra synthesis, render, and QC. Nothing reaches a provider, a destination, or a person.
+It prints one JSON line with the final stage, reason code, and output artifact; a QC pass exits
+0, anything else exits 1.
 
 ## Owner login
 
