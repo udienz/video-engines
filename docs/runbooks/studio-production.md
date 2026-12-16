@@ -10,6 +10,13 @@ How Video Studio was put on the production control plane on the Dell (2026-12-12
 4. Build and start with the compose files the running project uses (on the Dell: `compose.dev.yaml`, `compose.oidc.yaml`, `compose.production.yaml`, `compose.s3.yaml`, `compose.dell.yaml`; `make up-production` does not include the last two): `docker compose --env-file .env <files> build migrate worker-gateway footage api ingress orchestrator dispatch-agent`, then `up --detach --wait`. The `migrate` service applies the schema; PostgreSQL and Redis keep running.
 5. Check: `select version_num from alembic_version`, the intake record count is unchanged, `/readyz` answers 200, and every container is healthy.
 
+### Checklist penerimaan setelah deploy #415
+
+- Pastikan `GET /readyz` mengembalikan HTTP 200.
+- Buka `/openapi.json` pada API yang berjalan. Pastikan ada operasi `GET /v1/owner/studio/held-tasks`. Dengan sesi owner, buka daftar Studio dan pastikan daftar task bisa dimuat.
+- Periksa aset JavaScript yang disajikan dashboard. Bundle harus memuat teks **Task hold tanpa Video**.
+- Jika owner mengizinkan retry terpisah, cari task `61a362b0-e07e-4c1a-8f41-2ea10f0d8e66` dan pastikan statusnya masih `hold` serta handoff dapat berjalan tanpa destinasi publikasi. Buka task pada daftar **Task hold tanpa Video** atau halaman Video terkait. Pilih **Coba lagi**, isi alasan `compose@1 deployed (#412)`, lalu konfirmasi sekali. Pastikan task masuk antrean dan pantau task yang sama.
+
 ## 2. Presets, legacy import, adoption
 
 Run these in the `api` image with the editorial checkout mounted read-only (`-v <checkout>:/ed:ro`), from the `origin/main` commit:
