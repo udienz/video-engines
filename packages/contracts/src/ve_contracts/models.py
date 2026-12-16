@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import Annotated, Any, Literal, Self
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from ve_contracts.narration import LIBRA_VOICES, NFE_MAX, NFE_MIN
 
@@ -512,6 +512,25 @@ class StudioVoiceProfile(Contract):
         return self
 
 
+class StudioPresetVoice(Contract):
+    """The voice a preset may ask for: Libra only (decision D31).
+
+    ``StudioVoiceProfile`` stays permissive so a record written before the change still reads; a
+    preset is authored now, so it may not name an engine no worker offers any more.
+    """
+
+    engine: Literal["libra"]
+    model: Annotated[str, Field(min_length=1, max_length=100)]
+    voice: Annotated[str, Field(min_length=1, max_length=40)]
+
+    @field_validator("voice")
+    @classmethod
+    def _offered_voice(cls, value: str) -> str:
+        if value not in LIBRA_VOICES:
+            raise ValueError("the voice is not offered")
+        return value
+
+
 class StudioPresetDefaults(Contract):
     model_config = ConfigDict(strict=True, extra="allow", frozen=True)
 
@@ -522,7 +541,7 @@ class StudioPresetDefaults(Contract):
     target_seconds: Annotated[int, Field(ge=1)]
     language: StudioLanguage
     visual_profile: Annotated[str, Field(min_length=1)] | None = None
-    voice: StudioVoiceProfile | None = None
+    voice: StudioPresetVoice | None = None
 
 
 class StudioPresetV1(Contract):

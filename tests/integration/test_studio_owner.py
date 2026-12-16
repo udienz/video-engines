@@ -613,6 +613,27 @@ def bundle_zip(document: dict[str, Any]) -> bytes:
     return out.getvalue()
 
 
+@pytest.mark.parametrize("removed", ["f5", "piper"])
+def test_a_voice_override_may_not_name_a_removed_engine(flow: Flow, removed: str) -> None:
+    """Decision D31: Libra is the only engine a Video may be given."""
+    create(flow, "assisted")
+    headers = {"Origin": ORIGIN, "X-CSRF-Token": "owner-csrf"}
+    refused = flow.api.put(
+        f"{PREFIX}/videos/{VIDEO}/tts-override",
+        json={"engine": removed, "model": "m", "nfe": 16},
+        headers=headers,
+    )
+    assert refused.status_code == 422, refused.text
+    assert flow.one("SELECT tts_override::text FROM studio_video") is None
+    taken = flow.api.put(
+        f"{PREFIX}/videos/{VIDEO}/tts-override",
+        json={"engine": "libra", "model": "Libra-TTS", "voice": "nina"},
+        headers=headers,
+    )
+    assert taken.status_code == 200, taken.text
+    assert flow.one("SELECT tts_override ->> 'engine' FROM studio_video") == "libra"
+
+
 def test_production_info_names_the_voice_and_renderer_before_and_after_the_send(
     flow: Flow,
 ) -> None:
