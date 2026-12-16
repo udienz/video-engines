@@ -1,0 +1,35 @@
+# Tools for the F5-TTS engine of /video audio, installed in $VE_EDITORIAL_WORK/f5-venv
+# (not the main virtualenv) by setup.sh with --extra-index-url https://download.pytorch.org/whl/cpu.
+# The exact torch pins keep the resolver from picking a newer torch that breaks torchaudio
+# (torch 2.15 with torchaudio 2.8.0 fails with "undefined symbol"). f5-tts itself is installed
+# with --no-deps by setup.sh: it also lists gradio, bitsandbytes, and other packages that
+# synthesis does not use. Tested set on 2026-12-05: f5-tts 1.2.0, torch 2.8.0+cpu, Python 3.13.
+# The model is CC-BY-NC (DEC-2026-12-05-002).
+torch==2.8.0+cpu
+torchaudio==2.8.0+cpu
+numpy<2.3
+audioop-lts
+cached_path
+vocos
+transformers
+librosa
+soundfile
+pydub
+jieba
+rjieba
+pypinyin
+unidecode
+x_transformers
+ema_pytorch
+torchdiffeq
+hydra-core
+num2words
+omegaconf
+einops
+accelerate
+matplotlib
+datasets
+wandb
+tomli
+tqdm
+click

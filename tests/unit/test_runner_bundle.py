@@ -36,6 +36,16 @@ def test_bundle_matches_provenance_and_is_reproducible(tmp_path: Path) -> None:
     with tarfile.open(fileobj=io.BytesIO(first.read_bytes())) as tar:
         names = set(tar.getnames())
         assert {"manifest.json", "scripts/studio_client.py", "run-runner.sh"} <= names
+        # The session workspace is built from the bundle: every tree it copies has to be there,
+        # or a host would need another repository checked out for a task to run.
+        assert {
+            "content/.claude/skills/video/SKILL.md",
+            "content/.claude/skills/video-package/SKILL.md",
+            "content/.claude/agents/video-footage-judge.md",
+            "templates/compose/README.md",
+            "scripts/send_handoff.py",
+            "schemas/scenes.v1.schema.json",
+        } <= names
         payload = tar.extractfile("manifest.json")
         assert payload is not None
         manifest = json.loads(payload.read())
