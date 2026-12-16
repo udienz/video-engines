@@ -268,19 +268,21 @@ describe("Otonomi", () => {
     );
   });
 
-  it("says a scheduled Video waits when the automatic private upload is off", async () => {
+  it("says every scheduled Video waits for the owner, even one recorded as publish", async () => {
     replies[`GET /api/v1/owner/studio/videos/${VIDEO}`] = detail({
       mode: "automatic",
       stop_at: "publish",
-      auto_private: false,
+      auto_private: true,
       editorial_status: "approved_for_handoff",
       gates: autoGate,
       production: { packages: [{ status: "awaiting_approval", stages: { render: "done", qc: "passed" } }] },
     });
     window.location.hash = `#/studio/${VIDEO}`;
     render(<App />);
-    expect(await screen.findByText(/Siap terbit, menunggu persetujuan: unggah privat otomatis belum menyala/)).toBeTruthy();
-    expect(screen.getByText(/belum menyala untuk brand ini: menunggu persetujuan Anda/)).toBeTruthy();
+    expect(
+      await screen.findByText(/Siap terbit: Video lolos QC dan menunggu keputusan publikasi Anda/),
+    ).toBeTruthy();
+    expect(screen.getByText(/naskah dan paket berjalan sendiri, Anda yang menerbitkan/)).toBeTruthy();
   });
 });
 
@@ -302,16 +304,16 @@ describe("Jadwal Studio", () => {
     replies["GET /api/v1/owner/credentials"] = [];
     replies["GET /api/v1/owner/destinations"] = [];
     replies["GET /api/v1/owner/studio/schedules"] = { items: [daily] };
-    replies["POST /api/v1/owner/studio/schedules/daily/activate"] = { ...daily, shadow: false, stop_at: "publish" };
+    replies["POST /api/v1/owner/studio/schedules/daily/activate"] = { ...daily, shadow: false, stop_at: "ready" };
     window.location.hash = "#/pengaturan/publikasi";
     render(<App />);
     expect(await screen.findByText(/Shadow: video dari jadwal ini hanya untuk perbandingan/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Nyalakan jadwal sungguhan" }));
     expect(posts.some((p) => p.path.endsWith("/activate"))).toBe(false);
     expect(
-      screen.getByText(/berjalan sampai upload privat tanpa persetujuan Anda\. Lanjutkan\?/),
+      screen.getByText(/berjalan sampai siap terbit, dan menunggu persetujuan Anda\. Lanjutkan\?/),
     ).toBeTruthy();
-    replies["GET /api/v1/owner/studio/schedules"] = { items: [{ ...daily, shadow: false, stop_at: "publish" }] };
+    replies["GET /api/v1/owner/studio/schedules"] = { items: [{ ...daily, shadow: false, stop_at: "ready" }] };
     fireEvent.click(screen.getByRole("button", { name: "Nyalakan" }));
     await waitFor(() => expect(posts.some((p) => p.path === "/api/v1/owner/studio/schedules/daily/activate")).toBe(true));
     fireEvent.click(await screen.findByRole("button", { name: "Kembalikan ke shadow" }));

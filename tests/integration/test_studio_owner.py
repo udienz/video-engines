@@ -187,7 +187,7 @@ def send_package(
 def test_changes_after_an_automatic_script_make_a_new_package_revision(flow: Flow) -> None:
     """New: "Minta perubahan" after the script passed by itself (D3)."""
     create(flow, "automatic")
-    assert flow.one("SELECT gate_policy->>'stop_at' FROM studio_video") == "publish"
+    assert flow.one("SELECT gate_policy->>'stop_at' FROM studio_video") == "ready"
     assert flow.one("SELECT status FROM studio_gate WHERE gate = 'script_review'") == "auto"
     gate = f"/videos/{VIDEO}/gates/script_review"
     running = flow.claim("package")  # a package already running when the owner asks

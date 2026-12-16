@@ -218,7 +218,7 @@ def test_a_shadow_video_waits_at_the_script_gate_even_in_automatic_mode(flow: Fl
 
 
 def test_the_owner_turns_a_schedule_real_and_back_to_shadow(flow: Flow) -> None:
-    """New: the dashboard switch (D2). A real automatic schedule makes a ``publish`` Video."""
+    """New: the dashboard switch (D2). A real automatic schedule still stops at the owner."""
     schedule(flow, shadow=True)
     listed = flow.api.get(f"{PREFIX}/schedules").json()["items"]
     assert [(s["schedule_key"], s["shadow"], s["stop_at"]) for s in listed] == [
@@ -233,7 +233,7 @@ def test_the_owner_turns_a_schedule_real_and_back_to_shadow(flow: Flow) -> None:
 
     on = owner_post(flow, "/schedules/daily/activate")
     assert on.status_code == 200, on.text
-    assert (on.json()["shadow"], on.json()["stop_at"]) == (False, "publish")
+    assert (on.json()["shadow"], on.json()["stop_at"]) == (False, "ready")
     again = owner_post(flow, "/schedules/daily/activate")
     assert again.status_code == 409
     assert again.json()["error"]["code"] == "studio.schedule_unchanged"
@@ -251,7 +251,7 @@ def test_the_owner_turns_a_schedule_real_and_back_to_shadow(flow: Flow) -> None:
     )
     assert flow.complete(flow.claim("discover"), brief("Kenapa api lilin bulat")).status_code == 200
     assert flow.complete(flow.claim("develop"), develop_files()).status_code == 200
-    assert flow.one("SELECT gate_policy->>'stop_at' FROM studio_video") == "publish"
+    assert flow.one("SELECT gate_policy->>'stop_at' FROM studio_video") == "ready"
     assert flow.one("SELECT status FROM studio_gate WHERE gate = 'script_review'") == "auto"
 
     with flow.engine.begin() as conn:  # a real occurrence and a shadow one, not picked up yet

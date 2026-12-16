@@ -91,7 +91,6 @@ def build_body(engine: Engine, plan: workflow.SendPlan, now: datetime) -> tuple[
             video is not None
             and plan.package.get("target_platforms") in (None, [], [""])
             and workflow.script_auto(video.mode, video.gate_policy or {})
-            and (video.gate_policy or {}).get("stop_at") == workflow.STOP_PUBLISH
         ):
             # Replays must use the original target even if channel settings changed.
             prior = conn.scalar(

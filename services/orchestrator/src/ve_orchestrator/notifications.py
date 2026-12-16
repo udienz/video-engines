@@ -242,14 +242,12 @@ READY_BATCH = 50
 # Only Videos sent or changed this recently: the first run after a deploy must not announce
 # every old Video that still waits.
 READY_DAYS = 7
-# Studio Videos whose production passed and that wait for the owner's publish approval: made to
-# stop there (``stop_at`` is not ``publish``), or made to go out privately on a brand with no
-# destination that uploads without approval. Only the latest package of a Video still sent and not
-# final on YouTube counts. Rows already told are left out, so the batch moves on.
+# Studio Videos whose production passed and that wait for the owner's publish approval: every
+# Studio Video waits there (KEPUTUSAN D13), so only the latest package of a Video still sent and
+# not final on YouTube counts. Rows already told are left out, so the batch moves on.
 _READY = text(
     """
-    SELECT s.video_id, x.id AS artifact_id, coalesce(r.package ->> 'title', r.package_id) AS title,
-           s.gate_policy ->> 'stop_at' IS NOT DISTINCT FROM 'publish' AS auto_publish
+    SELECT s.video_id, x.id AS artifact_id, coalesce(r.package ->> 'title', r.package_id) AS title
     FROM artifact x
     JOIN task_attempt a ON a.id = x.produced_by_attempt_id
     JOIN task_instance t ON t.id = a.task_id
@@ -265,11 +263,6 @@ _READY = text(
       AND NOT EXISTS (SELECT 1 FROM qc_result q
                       WHERE q.subject_artifact_id = x.id AND q.verdict <> 'PASS')
       AND NOT EXISTS (SELECT 1 FROM approval p WHERE p.artifact_id = x.id)
-      AND (s.gate_policy ->> 'stop_at' IS DISTINCT FROM 'publish' OR NOT EXISTS (
-          SELECT 1 FROM publishing_destination d
-          WHERE d.brand_id = r.package ->> 'brand_id' AND d.enabled AND d.auto_private
-            AND jsonb_typeof(r.package -> 'target_platforms') = 'array'
-            AND d.platform IN (SELECT jsonb_array_elements_text(r.package -> 'target_platforms'))))
       AND NOT EXISTS (SELECT 1 FROM notification n
                       WHERE n.dedupe_key = 'studio-ready:' || s.video_id || ':' || x.id)
     ORDER BY x.created_at, x.id
@@ -286,9 +279,8 @@ def enqueue_ready_to_publish(conn: Connection, *, now: datetime) -> int:
         payload = {
             "video_id": row.video_id,
             "title": row.title,
-            # Why a person is needed: the Video stops here by design, or the automatic private
-            # upload is off for its brand.
-            "reason": "auto_private_off" if row.auto_publish else "stop_at_ready",
+            # Why a person is needed: the Video stops here by design.
+            "reason": "stop_at_ready",
         }
         key = f"studio-ready:{row.video_id}:{row.artifact_id}"
         queued += _insert(conn, KIND_STUDIO_READY, key, payload, now)
@@ -389,11 +381,7 @@ def _studio_message(kind: str, payload: dict[str, Any], base: str | None) -> str
             lines.append(payload["remote_url"])
         return "\n".join([*lines, *_studio_link(base, payload["video_id"])])
     if kind == KIND_STUDIO_READY:
-        why = (
-            "Unggah privat otomatis belum menyala untuk brand ini, jadi video menunggu Anda."
-            if payload.get("reason") == "auto_private_off"
-            else "Video ini berhenti di sini: Anda yang memutuskan terbitnya."
-        )
+        why = "Video ini berhenti di sini: Anda yang memutuskan terbitnya."
         lines = [
             "Video siap terbit, menunggu persetujuan",
             f"Video: {payload['video_id']}",

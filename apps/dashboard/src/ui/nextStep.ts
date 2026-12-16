@@ -45,7 +45,7 @@ export interface VideoState {
   tasks: { kind: string; status: string; hold_reason?: string | null }[];
   /** The latest package's production, or null before any package reached the engine. */
   engine: EngineState | null;
-  /** Where the Video stops by itself: "publish" (automatic private upload) or "ready" (the owner publishes). */
+  /** Where the Video stops: "ready" (the owner publishes). "publish" only appears on Videos made before 2026-12-16; nothing uploads by itself. */
   stopAt?: "ready" | "publish";
   /** A destination of the Video's brand uploads privately without approval (auto_private). */
   autoPrivate?: boolean;
@@ -66,22 +66,8 @@ export const WAITING_LABEL: Record<Waiting, string> = {
 
 const OPEN = ["queued", "claimed"];
 
-/** What a Video that passed QC waits for: the owner, or the automatic private upload. */
+/** What a Video that passed QC waits for: the owner, always (2026-12-16). */
 function awaiting(place: string, video?: VideoState): NextStep {
-  if (video?.stopAt === "publish" && video.autoPrivate) {
-    return {
-      now: "Video lolos QC dan diunggah sebagai privat secara otomatis, tanpa persetujuan Anda. Membuatnya publik tetap keputusan Anda.",
-      waiting: "system",
-      actions: ["open_publish"],
-    };
-  }
-  if (video?.stopAt === "publish") {
-    return {
-      now: `Siap terbit, menunggu persetujuan: unggah privat otomatis belum menyala untuk brand ini, jadi Video menunggu keputusan Anda di ${place}. Nyalakan di Pengaturan, Publikasi bila ingin berjalan sendiri.`,
-      waiting: "owner",
-      actions: ["open_publish"],
-    };
-  }
   if (video?.studio) {
     return {
       now: `Siap terbit: Video lolos QC dan menunggu keputusan publikasi Anda di ${place}. Hanya langkah ini yang menunggu Anda.`,

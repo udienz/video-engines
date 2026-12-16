@@ -1,6 +1,6 @@
 # Studio Automatic Videos Upload as Private Only
 
-- Status: Accepted, amended 2026-12-13 in [#330](https://github.com/udienz/video-engines/issues/330)
+- Status: Superseded on 2026-12-16 by [Every Studio Publication Waits for the Owner](studio-manual-publication-20261216.md)
 - Decision date: 2026-12-12
 - Scope: how far a Studio Video runs without a person
 - Amends: [Automatic Private Publishing](mvp-automatic-private-publishing.md), for Studio Videos

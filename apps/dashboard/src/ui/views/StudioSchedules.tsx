@@ -16,17 +16,12 @@ function scheduleEffect(item: Schedule): string {
   if (item.shadow) {
     return "Shadow: video dari jadwal ini hanya untuk perbandingan, berhenti di persetujuan naskah, dan tidak pernah dikirim.";
   }
-  if (item.stop_at === "publish") {
-    return "Sungguhan: video berikutnya berjalan sampai upload privat tanpa persetujuan Anda. Membuatnya publik tetap keputusan Anda.";
-  }
-  return `Sungguhan, mode ${modeLabel(item.mode)}: video berikutnya berhenti di persetujuan Anda.`;
+  return `Sungguhan, mode ${modeLabel(item.mode)}: video berikutnya berjalan sampai siap terbit dan menunggu persetujuan Anda.`;
 }
 
 /** The activation question names exactly what changes for the next Video. */
 function activateQuestion(item: Schedule): string {
-  return item.mode === "automatic"
-    ? "Nyalakan jadwal sungguhan: video berikutnya dari jadwal ini akan berjalan sampai upload privat tanpa persetujuan Anda. Lanjutkan?"
-    : `Nyalakan jadwal sungguhan: video berikutnya dari jadwal ini dibuat dalam mode ${modeLabel(item.mode)} dan menunggu persetujuan Anda. Lanjutkan?`;
+  return `Nyalakan jadwal sungguhan: video berikutnya dari jadwal ini dibuat dalam mode ${modeLabel(item.mode)}, berjalan sampai siap terbit, dan menunggu persetujuan Anda. Lanjutkan?`;
 }
 
 function Row({ item, reload }: { item: Schedule; reload: () => void }) {
@@ -69,7 +64,7 @@ function Row({ item, reload }: { item: Schedule; reload: () => void }) {
         {!item.shadow && (
           <span className="muted">
             Membatalkan pencarian topik yang belum berjalan. Video yang sudah dibuat jadwal ini tetap berjalan sampai
-            upload privat; hentikan sendiri dari halaman Video bila perlu.
+            siap terbit; satu-satunya unggahan menunggu persetujuan Anda. Hentikan sendiri dari halaman Video bila perlu.
           </span>
         )}
       </div>
