@@ -27,8 +27,8 @@ ENTRY_POINTS = frozenset({"README.md", "CLAUDE.md", "AGENTS.md"})
 ARCHIVE_DIR = Path("docs/archive")
 ARCHIVE_INDEX = ARCHIVE_DIR / "README.md"
 SKIP_DIRS = frozenset(
-    {".git", ".venv", "node_modules", ".mypy_cache", ".pytest_cache", ".ruff_cache"}
-)
+    {".git", ".venv", "node_modules", ".mypy_cache", ".pytest_cache", ".ruff_cache", "runner"}
+)  # runner/ holds vendored Markdown from another repository; runner/provenance.json pins it.
 
 _FENCE = re.compile(r"^\s*(```|~~~)")
 _INLINE_CODE = re.compile(r"`[^`]*`")
