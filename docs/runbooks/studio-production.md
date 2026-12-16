@@ -10,6 +10,10 @@ How Video Studio was put on the production control plane on the Dell (2026-12-12
 4. Build and start with the compose files the running project uses (on the Dell: `compose.dev.yaml`, `compose.oidc.yaml`, `compose.production.yaml`, `compose.s3.yaml`, `compose.dell.yaml`; `make up-production` does not include the last two): `docker compose --env-file .env <files> build migrate worker-gateway footage api ingress orchestrator dispatch-agent`, then `up --detach --wait`. The `migrate` service applies the schema; PostgreSQL and Redis keep running.
 5. Check: `select version_num from alembic_version`, the intake record count is unchanged, `/readyz` answers 200, and every container is healthy.
 
+### Record the release manifest
+
+`python3 scripts/release_manifest.py --project video-engines-prod --runner /srv/video.udienz.web.id/prod/runner/current --tests "<CI run URL>" --acceptance "<acceptance record>" --rollback-tag <previous tag> --out release-manifest-<commit>.json` writes what is running: the source commit, the immutable image ID of every service, the runner bundle version and manifest digest, the Alembic revision, a fingerprint of the non-secret configuration (never a secret value), the test evidence, and the rollback tag and bundle. `--verify release-manifest-<commit>.json` fails when the control plane no longer matches that record.
+
 ### Checklist penerimaan setelah deploy #415
 
 - Pastikan `GET /readyz` mengembalikan HTTP 200.
