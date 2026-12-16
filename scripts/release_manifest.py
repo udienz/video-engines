@@ -98,7 +98,11 @@ def migration(container: str) -> str | None:
                 container,
                 "python",
                 "-c",
-                "import os, psycopg; c = psycopg.connect(os.environ['VE_DATABASE_URL']); "
+                # The services read the URL from a secret file, not from the environment.
+                "import os, psycopg; "
+                "url = os.environ.get('VE_DATABASE_URL') or "
+                "open('/run/secrets/ve_database_url', encoding='utf-8').read().strip(); "
+                "c = psycopg.connect(url); "
                 "print(c.execute('select version_num from alembic_version').fetchone()[0])",
             ]
         )
