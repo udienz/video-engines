@@ -280,8 +280,8 @@ def studio_story_document(
         and any(isinstance(entry, dict) and "compose" in entry for entry in storyboard)
     ):
         return None
-    if renderer not in (None, "remotion"):
-        raise BundleError(f"{style} story bundles require the Remotion renderer")
+    if renderer is not None and renderer not in RENDERERS:
+        raise BundleError(f"renderer tidak dikenal: {renderer!r}")
     if not isinstance(storyboard, list) or len(storyboard) != len(scenes["scenes"]):
         raise BundleError("Studio storyboard must have one story entry per scene")
 
@@ -441,7 +441,7 @@ def studio_story_document(
         )
     if not output_scenes or len(output_scenes) > MAX_STORY_SCENES:
         raise BundleError(f"a story bundle holds 1 to {MAX_STORY_SCENES} scenes")
-    return {
+    document = {
         "schema_version": 6 if style == "full-3d" else 5,
         "title": scenes["title"],
         "language": scenes["language"],
@@ -451,6 +451,12 @@ def studio_story_document(
         "renderer": "remotion",
         "scenes": output_scenes,
     }
+    if renderer == "hyperframes":
+        # HyperFrames draws neither a 3D template nor an animation story, so the bundle asks for
+        # Remotion and keeps the requested renderer and the reason for the Production tab.
+        document["renderer_requested"] = renderer
+        document["renderer_reason"] = "3d" if style == "full-3d" else "animation"
+    return document
 
 
 def _write_bundle(target: Path, document: dict, files: dict[str, bytes]) -> None:
