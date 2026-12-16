@@ -49,7 +49,8 @@ metadata field names of the handoff and package are not changed.
   virtualenv, or a sibling checkout. Large media (MP4, WAV, frames, models, virtualenvs) goes in
   `VE_EDITORIAL_WORK`, default `<repository>/work` (gitignored). The renderer scripts of
   Video Engines are found only through `VE_ENGINES_DIR`, set explicitly.
-- Production audio is made once, by Video Engines (`media.tts`, F5), and arrives as the
+- Production audio is made once, by Video Engines (`media.tts`, Libra, the only engine it
+  offers), and arrives as the
   `audio.narration` artifact; see [the audio lifecycle](../../../../docs/workflows/audio-lifecycle.md).
 
 ## Output layout
@@ -103,9 +104,9 @@ voice no ruling or fatwa as the narrator, and mention differing views.
 
 ## Voice and language
 
-- Production voice is F5-TTS Indonesia, made by Video Engines (`media.tts`).
-  Piper is only a local length estimate. The F5 model is CC-BY-NC
-  (DEC-2026-12-05-002). Paid voice services are not used.
+- Production voice is Libra-TTS, made by Video Engines (`media.tts`); it is the only engine
+  the engine offers as an option. F5-TTS Indonesia and Piper stay available for a local draft
+  only; the F5 model is CC-BY-NC (DEC-2026-12-05-002). Paid voice services are not used.
 - Narration language follows the handoff `language` field (default `id-ID`).
 - Default is no music.
 

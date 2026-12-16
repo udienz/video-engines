@@ -21,7 +21,7 @@ The goal is a video delivered to Video Engines. We decided on 2026-12-10
 - Read `docs/decisions/`, handoff notes of other work, or architecture documents.
 - Spawn agents, ask for a second opinion, score anything, or run a second review round.
 - Write a Concept, Story Treatment, Research Package, or claim ledger. Use them if they exist.
-- Render or make a voice here. Video Engines speaks (F5) and renders.
+- Render or make a production voice here. Video Engines speaks (Libra) and renders.
 - Fix pipeline code in the middle of a video. Report the broken step and stop.
 
 ## Steps

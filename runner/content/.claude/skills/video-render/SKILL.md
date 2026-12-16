@@ -30,7 +30,7 @@ Use the Python of the video-audio setup (`work/venv`). The script does the steps
    artifact that Video Engines made (`video-audio` `import-narration`), then `align`s on those
    same WAVs. A saved voice whose per-scene text hashes still match the scenes file is reused, so
    a change of pictures, layout, or captions never speaks again. `--local-draft` speaks a draft
-   voice here instead (F5; `--voice-engine piper` is the last-resort fallback, only when named);
+   voice here instead (a draft: F5, or `--voice-engine piper` when named);
    a master made from it is refused by `send_handoff.py --master`.
 3. **Plan.** `video-scene/scripts/make_plan.py` builds `plan/plan.json`, the joined
    voice, and the assets. Both engines read only this file.

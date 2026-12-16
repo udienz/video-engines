@@ -1,7 +1,7 @@
 ---
 name: video-audio
 description: >
-  Imports the narration audio that Video Engines made once (F5-TTS), aligns
+  Imports the narration audio that Video Engines made once (Libra-TTS), aligns
   word timing for captions, and keeps the pronunciation file. Subcommands
   import-narration, align, setup, and voice (a local draft only, --local-draft).
   Use when the user asks for a voice, TTS, or captions for a video ("/video
@@ -25,7 +25,7 @@ otherwise read only the convention sections relevant to audio.
   drafts. It is safe to run again. If the network blocks a download, report the
   host and the exact error.
 - `import-narration`: **the production path.** Video Engines speaks the script once
-  (`media.tts`, F5) and returns the `audio.narration` zip. This command unpacks it,
+  (`media.tts`, Libra) and returns the `audio.narration` zip. This command unpacks it,
   keeps the canonical WAVs in `canonical/`, writes the padded `S<n>.wav` (0.25 s lead,
   0.35 s tail, as the engine does) and `voice.json` (`origin: engines`, seconds, frames,
   `text_sha256`). It refuses audio spoken from other text than the scenes file.
@@ -33,10 +33,12 @@ otherwise read only the convention sections relevant to audio.
 - `voice`: a local **draft** only, and only with `--local-draft`
   (`voice.json` says `origin: local-draft`; `send_handoff.py --master` refuses a
   master made from it). Without the flag it stops and points to `import-narration`.
-  The default engine is F5-TTS Indonesia v2 (`--engine f5`) on CPU in its own
+  A draft is spoken here with F5-TTS Indonesia v2 (`--engine f5`) on CPU in its own
   virtualenv (`work/f5-venv`), model folder `TTS_INDO_V2_DIR` (default
-  `~/git/TTS-INDO-V2`); it is slow. `--engine piper` is the last-resort fallback and
-  runs only when named. Nothing falls back silently. The model is CC-BY-NC, see
+  `~/git/TTS-INDO-V2`); it is slow. `--engine piper` is the alternative draft engine and
+  runs only when named. Nothing falls back silently. These are draft tools only: the engine
+  speaks every production master with Libra, the only engine it offers (D31), so a master
+  always comes from `import-narration`. The F5 model is CC-BY-NC, see
   [DEC-2026-12-05-002](../../../docs/decisions/DEC-2026-12-05-002-tts-indo-v2-default.md).
   `--max-seconds` fails when the total is too long; `--fps 30` overrides the fps.
 - `align`: runs faster-whisper on each scene, matches its words to the script

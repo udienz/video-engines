@@ -66,7 +66,7 @@ still work on a Git Video until it is adopted or final. Inside a Studio task non
 | `/video brief <topic>` | Short research and the script | `blog-brief` |
 | `/video outline <topic>` | Storyboard, one row per scene | `blog-outline` |
 | `/video analyze <project or mp4>` | Check a finished video or project and report prioritized fixes | `blog-analyze` |
-| `/video audio [voice\|align\|setup]` | Local F5-TTS voice (Piper fallback), word alignment, pronunciation file | `blog-audio` |
+| `/video audio [voice\|align\|setup]` | Narration import (the engine speaks with Libra), local draft voice, word alignment, pronunciation file | `blog-audio` |
 | `/video render <project> [--engine remotion\|hyperframes]` | Final render and intake package | (new) |
 | `/video translate <video_id> <language>` | Language variant of a finished Video: narration, text, diagrams, description | `blog-translate` |
 
