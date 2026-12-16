@@ -20,6 +20,7 @@ import { jobRef, reasonLabel } from "../labels";
 import { Badge, Code, Failure, Loaded, Pager, Panel, ReasonAction, Table } from "../parts";
 import { PublishFields } from "./PublishFields";
 import { planOf, type Edits } from "./publishPlan";
+import { blocks as blockingFailure, verdict } from "./qcSeverity";
 
 type Item = Schemas["Review"];
 type Destination = Schemas["DestinationOut"];
@@ -35,13 +36,6 @@ function choices(item: Item, destinations: Destination[]): Destination[] {
   const ready = destinations.filter((d) => d.readiness === "ready");
   if (item.brand_id != null) return ready.filter((d) => d.brand_id === item.brand_id);
   return item.package_id == null ? ready : [];
-}
-
-/** A finding that stops the artifact; info and warning are reported and never block (D30). */
-function blockingFailure(finding: { passed?: unknown; severity?: unknown }): boolean {
-  if (finding.passed !== false) return false;
-  const severity = finding.severity ?? "failure";
-  return severity === "failure" || severity === "critical";
 }
 
 function qcFailureLines(item: Item): string[] {
@@ -284,11 +278,7 @@ function Output({
                 cells: [
                   <Code>{String(finding.rule)}</Code>,
                   String(finding.severity ?? "failure"),
-                  finding.passed
-                    ? "Lolos"
-                    : blockingFailure(finding)
-                      ? "Gagal"
-                      : "Peringatan",
+                  verdict(finding),
                   String(finding.expected ?? EMPTY),
                   String(finding.actual ?? EMPTY),
                 ],
