@@ -65,7 +65,8 @@ def test_a_package_passes_quality_control(
     assert workflows.publish(cluster.engine, "production", definition, "owner-sub") == 1
     assert workflows.publish(cluster.engine, "production", definition, "owner-sub") == 1
     if role == "master":
-        content = make_clip(tmp_path / "master.mp4").read_bytes()
+        # A production master may be landscape, but only in 16:9; 320x240 is refused on purpose.
+        content = make_clip(tmp_path / "master.mp4", size="640x360").read_bytes()
     else:
         content = bundle(tmp_path).read_bytes()
     program = tmp_path / "node_modules" / ".bin" / "remotion"
