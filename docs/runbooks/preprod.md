@@ -55,6 +55,9 @@ docker compose --env-file .env.preprod -p video-engines-preprod \
 curl -fsS http://127.0.0.1:29000/readyz && echo
 ```
 
+The media probe is a one-off, so it is not part of the running stack: `make preprod-probe`
+runs it once and reports what FFmpeg and VA-API see on this host.
+
 ## Run the acceptance fixtures
 
 PREPROD starts with an empty database, so the definitions a package starts and the credential

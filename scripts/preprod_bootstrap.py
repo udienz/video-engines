@@ -8,6 +8,10 @@ an owner subject together with a complete OIDC configuration. The definitions st
 owner, so they are published under a fixed preprod identity. This script runs inside the api
 image, where the packages and the database settings already are, and only reads the definition
 files mounted read-only from `config/workflows`.
+
+Intake starts `VE_INTAKE_WORKFLOW_KEY`, not the definition's file name, so the render definition
+is also published under `production` and `production-render`; the acceptance package carries a
+render bundle (docs/runbooks/production-intake.md).
 """
 
 from __future__ import annotations
@@ -22,18 +26,25 @@ from ve_persistence.db import make_engine
 from ve_shared.config import load_settings
 
 OWNER = "preprod-acceptance"
+# Intake keys, and the definition each one starts. Every definition is also published under its
+# own name, so a Studio handoff finds the keys it names.
+INTAKE_KEYS = {
+    "production": "production-render.json",
+    "production-render": "production-render.json",
+}
 
 
 def main(argv: list[str] | None = None) -> int:
-    paths = sys.argv[1:] or ["/workflows"]
+    root = Path(sys.argv[1] if len(sys.argv) > 1 else "/workflows")
+    definition = {path.name: path for path in sorted(root.glob("*.json"))}
+    wanted: dict[str, Path] = {path.stem: path for path in definition.values()}
+    for key, name in INTAKE_KEYS.items():
+        wanted[key] = definition[name]
     settings = load_settings(ApiSettings)
     engine = make_engine(settings.database_url.get_secret_value())
-    for root in paths:
-        for path in sorted(Path(root).glob("*.json")):
-            definition = json.loads(path.read_text())
-            key = definition.get("name") or path.stem
-            version = workflows.publish(engine, key, definition, OWNER)
-            print(f"published {key} version {version}", flush=True)
+    for key, path in wanted.items():
+        version = workflows.publish(engine, key, json.loads(path.read_text()), OWNER)
+        print(f"published {key} from {path.name} version {version}", flush=True)
     return 0
 
 

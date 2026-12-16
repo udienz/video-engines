@@ -4,6 +4,10 @@
 # (numpy 2.2.6 and the rest are already there: the lines below are only what Libra adds).
 # libra-tts is pinned by commit; the weights are a separate pinned download (see the Dockerfile).
 libra-tts @ https://github.com/ekambrar100/Libra-TTS/archive/2642632179db91866041ba1a90d0988705217a09.tar.gz
+# libra_tts.prompt imports this when it loads the tokenizer; --no-deps installs no dependency, so
+# an image built with WITH_LIBRA=1 and without F5 reached the first synthesis without it and failed
+# with ModuleNotFoundError. Pinned to the version the F5 image has carried in production.
+tokenizers==0.23.3
 onnxruntime==1.32.0
 flatbuffers==25.12.19
 protobuf==7.37.0

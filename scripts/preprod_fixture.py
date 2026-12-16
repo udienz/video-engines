@@ -30,7 +30,7 @@ WIDTH, HEIGHT = 1080, 1920
 
 TEXT = {
     "id-ID": {
-        "package": "ACCEPT-ID-001",
+        "package": "PH-ACCEPT-ID-001",
         "title": "Penerimaan PREPROD Bahasa Indonesia",
         "scenes": [
             {
@@ -48,7 +48,7 @@ TEXT = {
         ],
     },
     "en-US": {
-        "package": "ACCEPT-EN-001",
+        "package": "PH-ACCEPT-EN-001",
         "title": "PREPROD acceptance in English",
         "scenes": [
             {

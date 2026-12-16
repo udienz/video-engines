@@ -278,6 +278,15 @@ def test_a_damaged_cache_entry_is_spoken_again_and_never_fails_the_task(tmp_path
     _spoken(tmp_path, SCRIPT, Voice(), scene_cache_dir=cache_file / "inside")
 
 
+def test_libra_packages_name_the_tokenizer_it_imports() -> None:
+    """``--no-deps`` installs only the listed lines; Libra's prompt imports ``tokenizers``."""
+    requirements = (
+        Path(__file__).parents[2] / "workers/render/requirements-libra.txt"
+    ).read_text()
+    listed = [line.split("==")[0] for line in requirements.splitlines() if "==" in line]
+    assert "tokenizers" in listed
+
+
 def test_the_cache_revision_is_the_one_in_the_image() -> None:
     dockerfile = (
         Path(__file__).parents[2] / "infrastructure/docker/worker-render.Dockerfile"

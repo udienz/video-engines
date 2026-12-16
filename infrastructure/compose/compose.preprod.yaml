@@ -69,7 +69,11 @@ services:
     profiles: [dev-only]
     environment:
       VE_ENVIRONMENT: preprod
+    # `command` replaces the shared list, prefix included, so it is written out in full here.
     command:
+      - python
+      - -m
+      - ve_worker_gateway.enroll
       - enroll
       - --node
       - ${VE_PRODUCTION_NODE_NAME:-preprod-node}
@@ -84,7 +88,8 @@ services:
     image: video-engines/worker-dev:${VE_WORKER_DEV_IMAGE_TAG:-${VE_IMAGE_TAG:-preprod}}
     profiles: [dev-only]
 
-  # The probe shares the media profile; it must run the same media image, not the dev one.
+  # The probe is a one-off that exits on purpose (`make preprod-probe`), so the running stack is
+  # started with `--scale media-probe=0`. It runs the media image, not the dev one.
   media-probe:
     image: video-engines/worker-media:${VE_MEDIA_IMAGE_TAG:-${VE_IMAGE_TAG:-preprod}}
 
@@ -92,7 +97,11 @@ services:
     image: video-engines/worker-gateway:${VE_GATEWAY_IMAGE_TAG:-${VE_IMAGE_TAG:-preprod}}
     environment:
       VE_ENVIRONMENT: preprod
+    # `command` replaces the shared list, prefix included, so it is written out in full here.
     command:
+      - python
+      - -m
+      - ve_worker_gateway.enroll
       - enroll
       - --node
       - ${VE_PRODUCTION_NODE_NAME:-preprod-node}
@@ -112,7 +121,11 @@ services:
     image: video-engines/worker-gateway:${VE_GATEWAY_IMAGE_TAG:-${VE_IMAGE_TAG:-preprod}}
     environment:
       VE_ENVIRONMENT: preprod
+    # `command` replaces the shared list, prefix included, so it is written out in full here.
     command:
+      - python
+      - -m
+      - ve_worker_gateway.enroll
       - enroll
       - --node
       - ${VE_PRODUCTION_NODE_NAME:-preprod-node}
@@ -127,7 +140,11 @@ services:
     image: video-engines/worker-gateway:${VE_GATEWAY_IMAGE_TAG:-${VE_IMAGE_TAG:-preprod}}
     environment:
       VE_ENVIRONMENT: preprod
+    # `command` replaces the shared list, prefix included, so it is written out in full here.
     command:
+      - python
+      - -m
+      - ve_worker_gateway.enroll
       - enroll
       - --node
       - ${VE_PRODUCTION_NODE_NAME:-preprod-node}
