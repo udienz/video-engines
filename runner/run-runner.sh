@@ -72,7 +72,7 @@ case $? in 0) ;; 3) exit 0 ;; *) exit 1 ;; esac
 # runs from $WORKDIR, which the session can change: that code would run with the Studio token.
 TRUSTED="$RUN_DIR/trusted"
 mkdir -m 700 "$TRUSTED" \
-  && cp -a "$BUNDLE/scripts" "$BUNDLE/schemas" "$BUNDLE/config" "$BUNDLE/templates" "$TRUSTED/" \
+  && cp -R "$BUNDLE/scripts" "$BUNDLE/schemas" "$BUNDLE/config" "$BUNDLE/templates" "$TRUSTED/" \
   && chmod -R go-w "$TRUSTED" \
   || { "$PYTHON" "$CLIENT_BOOT" fail "$CLAIM" --class retryable --reason trusted.error; exit 1; }
 client() { "$PYTHON" "$TRUSTED/scripts/studio_client.py" "$@"; }
