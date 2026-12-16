@@ -53,6 +53,7 @@ beforeEach(() => {
   replies = {
     "GET /api/v1/owner/session": { subject: "sub", display_name: "Operator", csrf_token: "t" },
     "GET /api/v1/owner/summary": { orchestrator_active: true, storage_ready: true },
+    "GET /api/v1/owner/studio/held-tasks": { items: [], total: 0, page: 1 },
     "GET /api/v1/owner/studio/presets": [PRESET],
     "GET /api/v1/owner/studio/chase-preview": { enabled: false },
     "POST /api/v1/owner/studio/preflight": { style: "auto", width: 1080, height: 1920, seconds: 60, language: "id", blockers: [] },
@@ -451,6 +452,36 @@ describe("Scene", () => {
   });
 });
 
+
+describe("Task hold tanpa Video", () => {
+  it("retries a task from the Studio list and refreshes the held tasks", async () => {
+    const taskId = "a1b2c3d4-0000-4000-8000-000000000001";
+    const path = "/api/v1/owner/studio/held-tasks";
+    const retryPath = `/api/v1/owner/studio/tasks/${taskId}/retry`;
+    replies["GET /api/v1/owner/studio/videos"] = { items: [], total: 0, page: 1 };
+    replies[`GET ${path}`] = {
+      items: [{
+        task_id: taskId, kind: "discover", video_id: null, request_id: null,
+        hold_reason: "Provider unavailable", attempts: 2, max_attempts: 2,
+        created_at: "2026-12-11T01:00:00Z",
+      }],
+      total: 1, page: 1,
+    };
+    replies[`POST ${retryPath}`] = { task_id: taskId, status: "queued" };
+    window.location.hash = "#/studio";
+    render(<App />);
+
+    expect(await screen.findByRole("heading", { name: "Task hold tanpa Video" })).toBeTruthy();
+    expect(await screen.findByText("Provider unavailable")).toBeTruthy();
+    expect(urls.some((url) => new URL(url).pathname === path && new URL(url).searchParams.get("without_video") === "true")).toBe(true);
+    fireEvent.click(await screen.findByRole("button", { name: `Coba lagi Riset topik (${taskId})` }));
+    fireEvent.change(screen.getByLabelText(/Alasan untuk coba lagi/), { target: { value: "Provider recovered" } });
+    replies[`GET ${path}`] = { items: [], total: 0, page: 1 };
+    fireEvent.click(screen.getByRole("button", { name: "Konfirmasi coba lagi" }));
+    expect(await screen.findByText("Tidak ada task hold tanpa Video.")).toBeTruthy();
+    expect(posts.find((post) => post.path === retryPath)?.body).toEqual({ reason: "Provider recovered" });
+  });
+});
 
 describe("Biaya", () => {
   const costs = (today: number, limit: number | null) => ({

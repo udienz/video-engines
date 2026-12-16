@@ -841,6 +841,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/owner/studio/held-tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Held Tasks */
+        get: operations["list_held_tasks_v1_owner_studio_held_tasks_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/owner/studio/preflight": {
         parameters: {
             query?: never;
@@ -3453,6 +3470,40 @@ export interface components {
                 [key: string]: unknown;
             } | null;
         };
+        /** StudioHeldTaskList */
+        StudioHeldTaskList: {
+            /** Items */
+            items: components["schemas"]["StudioHeldTaskRow"][];
+            /** Page */
+            page: number;
+            /** Total */
+            total: number;
+        };
+        /** StudioHeldTaskRow */
+        StudioHeldTaskRow: {
+            /** Attempts */
+            attempts: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Hold Reason */
+            hold_reason: string | null;
+            /** Kind */
+            kind: string;
+            /** Max Attempts */
+            max_attempts: number;
+            /** Request Id */
+            request_id: string | null;
+            /**
+             * Task Id
+             * Format: uuid
+             */
+            task_id: string;
+            /** Video Id */
+            video_id: string | null;
+        };
         /** StudioRequestV1 */
         StudioRequestV1: {
             /** Input Text */
@@ -5829,6 +5880,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CostSummary"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_held_tasks_v1_owner_studio_held_tasks_get: {
+        parameters: {
+            query?: {
+                without_video?: boolean;
+                page?: number;
+            };
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioHeldTaskList"];
                 };
             };
             /** @description Validation Error */

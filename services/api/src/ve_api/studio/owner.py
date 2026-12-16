@@ -50,6 +50,23 @@ class StudioVideoList(BaseModel):
     page: int
 
 
+class StudioHeldTaskRow(BaseModel):
+    task_id: UUID
+    kind: str
+    hold_reason: str | None
+    attempts: int
+    max_attempts: int
+    created_at: datetime
+    video_id: str | None
+    request_id: UUID | None
+
+
+class StudioHeldTaskList(BaseModel):
+    items: list[StudioHeldTaskRow]
+    total: int
+    page: int
+
+
 class DocumentVersion(BaseModel):
     version: int
     created_by: str
@@ -241,6 +258,40 @@ def list_videos(
         ).all()
     return StudioVideoList(
         items=[StudioVideoRow(**r._mapping) for r in rows], total=total, page=page
+    )
+
+
+@router.get("/held-tasks")
+def list_held_tasks(
+    request: Request,
+    who: CurrentOwner,
+    without_video: bool = False,
+    page: Annotated[int, Query(ge=1)] = 1,
+) -> StudioHeldTaskList:
+    params = {
+        "without_video": without_video,
+        "limit": PAGE_SIZE,
+        "offset": (page - 1) * PAGE_SIZE,
+    }
+    with request.app.state.engine.connect() as conn:
+        total = conn.execute(
+            text(
+                "SELECT count(*) FROM studio_task WHERE status = 'hold' "
+                "AND (NOT :without_video OR video_id IS NULL)"
+            ),
+            params,
+        ).scalar_one()
+        rows = conn.execute(
+            text(
+                "SELECT task_id, kind, hold_reason, attempts, max_attempts, created_at, "
+                "video_id, request_id FROM studio_task WHERE status = 'hold' "
+                "AND (NOT :without_video OR video_id IS NULL) "
+                "ORDER BY created_at DESC, task_id DESC LIMIT :limit OFFSET :offset"
+            ),
+            params,
+        ).all()
+    return StudioHeldTaskList(
+        items=[StudioHeldTaskRow(**row._mapping) for row in rows], total=total, page=page
     )
 
 

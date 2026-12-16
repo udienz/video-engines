@@ -338,6 +338,42 @@ def test_manual_mode_waits_for_the_owner_before_sending(flow: Flow, reject: bool
     assert flow.one("SELECT count(*) FROM intake_record") == 1
 
 
+def test_owner_lists_held_tasks_without_a_video(flow: Flow) -> None:
+    flow.request()
+    claim = flow.claim("develop")
+    response = flow.api.post(
+        f"/v1/studio/runner/attempts/{claim['attempt_id']}/fail",
+        headers=flow.runner,
+        json={
+            "generation": claim["generation"],
+            "failure_class": "fatal",
+            "reason_code": "runner.error",
+        },
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["status"] == "hold"
+    held_task = response.json()["task_id"]
+    flow.request(key="still-queued")
+    assert flow.one("SELECT count(*) FROM studio_task WHERE status = 'queued'") == 1
+
+    path = f"{PREFIX}/held-tasks"
+    response = flow.api.get(path)
+    assert response.status_code == 200, response.text
+    result = response.json()
+    assert result["total"] == result["page"] == 1
+    (task,) = result["items"]
+    assert task["task_id"] == held_task
+    assert task["video_id"] is None
+    assert task["kind"] == "develop"
+    assert task["request_id"] is not None
+    assert task["attempts"] == 1
+    assert task["max_attempts"] >= 1
+    assert task["hold_reason"]
+    assert task["created_at"]
+    assert flow.api.get(path, params={"without_video": True}).json() == result
+    assert flow.api.get(path, params={"page": 2}).json() == {"items": [], "total": 1, "page": 2}
+
+
 def test_retry_and_cancel_only_apply_to_the_right_tasks(flow: Flow) -> None:
     flow.request()
     task = flow.one("SELECT task_id FROM studio_task")
