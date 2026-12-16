@@ -115,21 +115,17 @@ describe("nextStep", () => {
     expect(git({ pendingGate: "script_review" }).actions).toEqual(["open_editorial"]);
   });
 
-  it("a Studio Video that passed QC says whether it waits for the owner or goes out by itself", () => {
+  it("a Studio Video that passed QC always waits for the owner", () => {
     const passed = { status: "awaiting_approval", stages: { render: "done", qc: "passed" } };
-    const ready = nextStep(studio({ editorialStatus: "approved_for_handoff", engine: passed, stopAt: "ready" }));
-    expect(ready).toMatchObject({ waiting: "owner", actions: ["open_publish"] });
-    expect(ready.now).toMatch(/^Siap terbit: /);
-    const off = nextStep(
-      studio({ editorialStatus: "approved_for_handoff", engine: passed, stopAt: "publish", autoPrivate: false }),
-    );
-    expect(off.waiting).toBe("owner");
-    expect(off.now).toMatch(/belum menyala/);
-    const on = nextStep(
-      studio({ editorialStatus: "approved_for_handoff", engine: passed, stopAt: "publish", autoPrivate: true }),
-    );
-    expect(on).toMatchObject({ waiting: "system", actions: ["open_publish"] });
-    expect(on.now).toMatch(/privat secara otomatis/);
+    for (const over of [
+      { stopAt: "ready" as const },
+      { stopAt: "publish" as const, autoPrivate: false },
+      { stopAt: "publish" as const, autoPrivate: true }, // a Video made before 2026-12-16
+    ]) {
+      const step = nextStep(studio({ editorialStatus: "approved_for_handoff", engine: passed, ...over }));
+      expect(step).toMatchObject({ waiting: "owner", actions: ["open_publish"] });
+      expect(step.now).toMatch(/^Siap terbit: /);
+    }
   });
 
   it("a script that passed by itself can be sent back until the Video is published", () => {
