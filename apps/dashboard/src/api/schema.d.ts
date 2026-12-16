@@ -3816,7 +3816,7 @@ export interface components {
          */
         TtsOverride: {
             /** Engine */
-            engine: ("f5" | "libra" | "piper") | null;
+            engine: "libra" | null;
             /** Model */
             model?: string | null;
             /** Nfe */
