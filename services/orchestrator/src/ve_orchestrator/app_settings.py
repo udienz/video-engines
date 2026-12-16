@@ -208,6 +208,15 @@ def _definitions() -> dict[str, Definition]:
             "number",
         ),
         Definition(
+            "studio.schedule.backlog_limit",
+            "Most Videos one schedule leaves open (not yet at intake) before it stops starting "
+            "new topics; empty: 3. A Video waiting for you never stops the next topic",
+            _positive,
+            "a number of Videos, more than 0; empty keeps 3",
+            "Studio",
+            "number",
+        ),
+        Definition(
             "studio.publish.privacy",
             "Who can see a Studio video that goes out without your approval; only private "
             "is allowed, a public or unlisted video needs your approval",

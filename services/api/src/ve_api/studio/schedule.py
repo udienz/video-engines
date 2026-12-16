@@ -3,8 +3,13 @@
 A claim fires every due schedule first, so no timer lives in the engine: a ``discover`` task is
 queued, a runner picks a topic, and the brief it writes becomes a Studio request (see
 ``workflow.after_discover``). A schedule fires at most once per occurrence (a missed occurrence is
-not made up). Resume-First waits for this schedule's existing editorial work to reach intake
-or be explicitly closed before starting another topic. The queue resumes the existing tasks.
+not made up).
+
+Resume-First holds an occurrence back only while this schedule has work a runner will pick up
+(``queued`` or ``claimed``). A Video that waits for the owner — a picture to choose, a review, a
+note, a retry — is logged as ``studio.schedule.owner_pending`` and never freezes later occurrences;
+``studio.schedule.backlog_limit`` (default 3) stops a schedule that nobody watches from filling the
+backlog (``studio.schedule.backlog_full``). The queue resumes the existing tasks first.
 
     python -m ve_api.studio.schedule set --key daily --cron "35 3,9,15,21 * * *" \
         --preset science-short --mode automatic [--shadow] [--inactive]
@@ -23,7 +28,7 @@ from sqlalchemy import Connection, text
 
 from ve_api import SERVICE_NAME
 from ve_api.studio import cron
-from ve_orchestrator import notifications
+from ve_orchestrator import app_settings, notifications
 from ve_orchestrator.errors import ConflictError, NotFoundError
 from ve_orchestrator.execution.transitions import utcnow
 from ve_persistence import audit
@@ -36,6 +41,8 @@ from ve_shared.logging import configure_logging
 log = logging.getLogger(SERVICE_NAME)
 SYSTEM = audit.Actor("system", "studio-schedule")
 TITLE_LIMIT = 1000
+BACKLOG_LIMIT = "studio.schedule.backlog_limit"
+DEFAULT_BACKLOG = 3
 
 
 def existing_titles(conn: Connection) -> list[str]:
@@ -60,17 +67,44 @@ def fire_due(conn: Connection, now: datetime) -> int:
         {"now": now},
     ).all()
     fired = 0
+    limit = backlog_limit(conn)
     for row in rows:
         following = cron.next_after(cron.parse(row.cron), now)
-        pending = _editorial_open(conn, row.schedule_key)
-        should_fire = row.next_fire_at is not None and not pending
-        if pending:
+        running = _running(conn, row.schedule_key)
+        open_videos = _open_videos(conn, row.schedule_key)
+        full = len(open_videos) >= limit
+        should_fire = row.next_fire_at is not None and not running and not full
+        if running:
             log.info(
                 "Resume existing editorial work before discovering another topic",
                 extra={
                     "fields": {
                         "code": "studio.schedule.resume_pending",
                         "schedule_key": row.schedule_key,
+                    }
+                },
+            )
+        elif full:
+            log.info(
+                "The backlog of open Videos reached its limit",
+                extra={
+                    "fields": {
+                        "code": "studio.schedule.backlog_full",
+                        "schedule_key": row.schedule_key,
+                        "open_videos": open_videos,
+                        "limit": limit,
+                    }
+                },
+            )
+        elif should_fire and open_videos:
+            # These Videos wait for the owner, not for a runner: name them and carry on.
+            log.info(
+                "Open Videos wait for their owner; the schedule still fires",
+                extra={
+                    "fields": {
+                        "code": "studio.schedule.owner_pending",
+                        "schedule_key": row.schedule_key,
+                        "open_videos": open_videos,
                     }
                 },
             )
@@ -127,25 +161,68 @@ def fire_due(conn: Connection, now: datetime) -> int:
     return fired
 
 
-def _editorial_open(conn: Connection, schedule_key: str) -> bool:
+def _running(conn: Connection, schedule_key: str) -> bool:
+    """Work this schedule already has in a runner's hands: a discover, or any task of its Videos.
+
+    Only work that progresses by itself holds the next occurrence back (Resume-First). A Video that
+    waits for its owner — a picture to choose, a review, a note, a retry — is reported, never a
+    reason to freeze every later occurrence.
+    """
     return (
         conn.execute(
             text(
-                "SELECT 1 FROM studio_task WHERE kind = 'discover' "
-                "AND status IN ('queued', 'claimed', 'hold') "
-                "AND input->>'schedule_key' = :k "
-                "UNION ALL "
-                "SELECT 1 FROM studio_request r LEFT JOIN studio_video v USING (video_id) "
-                "WHERE r.schedule_key = :k AND ("
-                "v.editorial_status NOT IN ('approved_for_handoff', 'rejected', 'superseded') "
-                "OR (r.video_id IS NULL AND EXISTS ("
-                "SELECT 1 FROM studio_task t WHERE t.request_id = r.request_id "
-                "AND t.status IN ('queued', 'claimed', 'hold')))) LIMIT 1"
+                "SELECT 1 FROM studio_task t "
+                "LEFT JOIN studio_request r ON r.request_id = t.request_id "
+                "WHERE t.status IN ('queued', 'claimed') "
+                "AND (t.input->>'schedule_key' = :k OR r.schedule_key = :k) LIMIT 1"
             ),
             {"k": schedule_key},
         ).first()
         is not None
     )
+
+
+def _open_videos(conn: Connection, schedule_key: str) -> list[str]:
+    """Work of this schedule that has not reached intake and was not closed: Videos and requests.
+
+    A request whose ``develop`` has not run yet has no Video, so it is named by its request id.
+    """
+    return [
+        str(row.item)
+        for row in conn.execute(
+            text(
+                "SELECT COALESCE(v.video_id, 'request:' || r.request_id::text) AS item, "
+                "COALESCE(v.created_at, r.created_at) AS since "
+                "FROM studio_request r LEFT JOIN studio_video v USING (video_id) "
+                "WHERE r.schedule_key = :k AND (v.video_id IS NULL OR v.editorial_status "
+                "NOT IN ('approved_for_handoff', 'rejected', 'superseded')) "
+                "ORDER BY since"
+            ),
+            {"k": schedule_key},
+        )
+    ]
+
+
+def backlog_limit(conn: Connection) -> int:
+    """Most open Videos one schedule may have before it stops starting topics.
+
+    The owner sets ``studio.schedule.backlog_limit``. While that setting is empty this default
+    keeps a schedule that nobody watches from filling the backlog: our choice, not an owner
+    decision, and it is reported with the setting that changes it.
+    """
+    value = app_settings.stored(conn).get(BACKLOG_LIMIT)
+    if isinstance(value, bool):
+        return DEFAULT_BACKLOG
+    if isinstance(value, int | float) and value > 0:
+        return int(value)
+    if isinstance(value, str) and value.strip().isdigit() and int(value) > 0:
+        return int(value)  # a JSONB setting keeps "4" as text
+    return DEFAULT_BACKLOG
+
+
+def _editorial_open(conn: Connection, schedule_key: str) -> bool:
+    """Kept for callers of the older name: does this schedule have work a runner will pick up?"""
+    return _running(conn, schedule_key)
 
 
 def set_schedule(
