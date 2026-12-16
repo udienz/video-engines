@@ -141,6 +141,8 @@ def upload(api: str, token: str, artifact_type: str, data: bytes) -> str:
 def package_document(
     package_id: str, revision: str, title: str, bundle: str, script: str
 ) -> dict[str, Any]:
+    # One decision approves one revision: a second revision of the same package needs its own.
+    ident = f"{package_id}-R{revision.replace('.', '-')}"
     return {
         "schema_version": 1,
         "package": {
@@ -149,7 +151,7 @@ def package_document(
             "status": "APPROVED_FOR_HANDOFF",
             "title": title,
             "package_revision": revision,
-            "deliverable_id": f"DEL-{package_id}",
+            "deliverable_id": f"DEL-{ident}",
             "assets": [
                 {
                     "asset_id": "AST-BUNDLE",
@@ -166,12 +168,12 @@ def package_document(
             ],
             "decision": {
                 "outcome": "AUTO_ACCEPT",
-                "decision_id": f"DEC-{package_id}",
+                "decision_id": f"DEC-{ident}",
                 "policy_version": "balanced-0.1",
             },
         },
         "decision_record": {
-            "decision_id": f"DEC-{package_id}",
+            "decision_id": f"DEC-{ident}",
             "package_id": package_id,
             "package_revision": revision,
             "contract_version": "0.2.1-draft",
@@ -181,7 +183,7 @@ def package_document(
             "decided_at": "2026-12-17T00:00:00Z",
             "decided_by": "policy-evaluator",
         },
-        "correlation_id": f"acceptance-{package_id}",
+        "correlation_id": f"acceptance-{ident}",
     }
 
 
@@ -219,7 +221,14 @@ def main() -> int:
     instance = reply["workflow_instance_id"]
     deadline = time.monotonic() + options.timeout
     while True:
-        status = call("GET", f"{api}/v1/intake/{document['package']['id']}/1", token)
+        status = call(
+            "GET",
+            (
+                f"{api}/v1/intake/{document['package']['id']}"
+                f"/{document['package']['package_revision']}"
+            ),
+            token,
+        )
         if status["status"] in {"done", "failed", "cancelled", "hold"}:
             break
         if time.monotonic() > deadline:
