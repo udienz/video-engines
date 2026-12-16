@@ -138,15 +138,17 @@ def upload(api: str, token: str, artifact_type: str, data: bytes) -> str:
     return f"artifact:{reply['artifact_id']}@sha256:{digest}"
 
 
-def package_document(package_id: str, title: str, bundle: str, script: str) -> dict[str, Any]:
+def package_document(
+    package_id: str, revision: str, title: str, bundle: str, script: str
+) -> dict[str, Any]:
     return {
         "schema_version": 1,
         "package": {
             "id": package_id,
-            "revision": "1",
+            "revision": revision,
             "status": "APPROVED_FOR_HANDOFF",
             "title": title,
-            "package_revision": "1.0",
+            "package_revision": revision,
             "deliverable_id": f"DEL-{package_id}",
             "assets": [
                 {
@@ -171,7 +173,7 @@ def package_document(package_id: str, title: str, bundle: str, script: str) -> d
         "decision_record": {
             "decision_id": f"DEC-{package_id}",
             "package_id": package_id,
-            "package_revision": "1.0",
+            "package_revision": revision,
             "contract_version": "0.2.1-draft",
             "policy_version": "balanced-0.1",
             "rubric_version": "r1",
@@ -188,6 +190,11 @@ def main() -> int:
     parser.add_argument("--api", default="http://127.0.0.1:29000")
     parser.add_argument("--token-file", default="secrets-preprod/ve_submitter_token")
     parser.add_argument("--language", default="id-ID", choices=sorted(TEXT))
+    parser.add_argument(
+        "--revision",
+        default="1.0",
+        help="a revision is accepted once: a new content needs a new one",
+    )
     parser.add_argument("--timeout", type=float, default=3600.0)
     parser.add_argument("--out", default="")
     options = parser.parse_args()
@@ -200,7 +207,7 @@ def main() -> int:
     script = upload(api, token, "narration.script", build_script(options.language, scenes))
     package_id: str = fixture["package"]
     title: str = fixture["title"]
-    document = package_document(package_id, title, bundle, script)
+    document = package_document(package_id, options.revision, title, bundle, script)
     reply = call(
         "POST",
         f"{api}/v1/intake",

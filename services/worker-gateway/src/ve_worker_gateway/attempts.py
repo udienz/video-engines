@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import tempfile
+import time
 from collections.abc import Mapping
 from datetime import datetime
 from pathlib import Path
@@ -18,7 +19,7 @@ from uuid import UUID
 
 from sqlalchemy import Connection, Engine, select, text
 
-from ve_artifacts import ArtifactStore, Measured, StorageError, StorageUnavailableError
+from ve_artifacts import ArtifactStore, Measured, StorageError
 from ve_orchestrator import artifacts, qc
 from ve_orchestrator.artifacts import StorageSettings
 from ve_orchestrator.errors import ConflictError, NotFoundError
@@ -32,6 +33,10 @@ from ve_worker_gateway.schemas import ArtifactHandoff, InputArtifact
 
 REASON_NOT_ACCEPTING = "worker.not_accepting"
 MAX_REPORT_BYTES = 256 * 1024
+# A just-promoted object must be readable at once; a store that answers slowly or briefly says
+# nothing is retried before the completion is refused.
+REPORT_READ_ATTEMPTS = 3
+REPORT_READ_PAUSE_SECONDS = 0.1
 
 
 def current_worker_state(conn: Connection, worker_id: UUID) -> str:
@@ -77,6 +82,29 @@ def claim(
     return result, inputs_of(conn, result.task_id, wanted)
 
 
+def _read_report(store: ArtifactStore, row: Any, copy: Path) -> dict[str, Any] | None:
+    """The report behind one output, or ``None`` when its content cannot be read as one.
+
+    Storage is retried: an object that was promoted a moment ago is occasionally not answered on
+    the first read, and a completion refused for that reason fails the task for good with a code
+    that blames the report. A store that keeps failing is reported as a storage error, so the
+    attempt names the real fault instead.
+    """
+    last = StorageError()
+    for attempt in range(REPORT_READ_ATTEMPTS):
+        if attempt:
+            time.sleep(REPORT_READ_PAUSE_SECONDS)
+        try:
+            store.fetch(row.object_key, copy, Measured(row.size_bytes, row.sha256))
+            document = json.loads(copy.read_bytes())
+            return document if isinstance(document, dict) else None
+        except StorageError as exc:
+            last = exc
+        except (ValueError, RecursionError):
+            return None  # the bytes are not a document: the report itself is unusable
+    raise artifacts.api_error(last)
+
+
 def read_reports(
     conn: Connection, store: ArtifactStore, outputs: Mapping[str, UUID]
 ) -> dict[UUID, dict[str, Any]]:
@@ -95,15 +123,8 @@ def read_reports(
         for row in rows:
             if row.size_bytes > MAX_REPORT_BYTES:
                 continue
-            copy = Path(scratch) / str(row.id)
-            try:
-                store.fetch(row.object_key, copy, Measured(row.size_bytes, row.sha256))
-                document = json.loads(copy.read_bytes())
-            except StorageUnavailableError as exc:
-                raise artifacts.api_error(exc) from None  # the worker retries the result
-            except (StorageError, ValueError, RecursionError):
-                continue
-            if isinstance(document, dict):
+            document = _read_report(store, row, Path(scratch) / str(row.id))
+            if document is not None:
                 reports[row.id] = document
     return reports
 

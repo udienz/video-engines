@@ -10,7 +10,7 @@ import hashlib
 import stat
 from collections.abc import Iterator
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple, cast
 from uuid import UUID
 
 import pytest
@@ -26,11 +26,13 @@ from execsupport import (
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine, text
 
-from ve_artifacts import FilesystemStore
+from ve_artifacts import ArtifactStore, FilesystemStore, StorageError
+from ve_orchestrator.errors import UnprocessableError
 from ve_orchestrator.execution.control import cancel_task
 from ve_orchestrator.execution.dispatch import dispatch_ready
 from ve_persistence.db import make_engine
 from ve_shared.config import load_settings
+from ve_worker_gateway import attempts as gateway
 from ve_worker_gateway import enroll
 from ve_worker_gateway.app import create_app
 from ve_worker_gateway.config import WorkerGatewaySettings
@@ -447,3 +449,52 @@ def test_a_lost_token_file_is_replaced_not_reused(
     assert target.read_text() != old
     with make_engine(fresh_database_url).connect() as conn:
         assert conn.execute(text("SELECT count(*) FROM worker")).scalar_one() == 1
+
+
+# --- reading a QC report back ---------------------------------------------------------------
+
+
+class ReportRow(NamedTuple):
+    id: UUID
+    object_key: str
+    size_bytes: int
+    sha256: str
+
+
+class ReportStore:
+    """A store whose reads fail ``failures`` times before it answers."""
+
+    def __init__(self, content: bytes, failures: int) -> None:
+        self.content = content
+        self.failures = failures
+        self.calls = 0
+
+    def fetch(self, object_key: str, path: Path, measured: Any) -> None:
+        self.calls += 1
+        if self.calls <= self.failures:
+            raise StorageError("storage error")
+        path.write_bytes(self.content)
+
+
+def _report_row(content: bytes) -> ReportRow:
+    return ReportRow(UUID(int=7), "objects/7", len(content), hashlib.sha256(content).hexdigest())
+
+
+def test_a_report_read_that_fails_once_is_retried(tmp_path: Path) -> None:
+    """A promoted object answered late must not fail the task with ``result.report_invalid``."""
+    content = b'{"schema_version": 1, "verdict": "PASS"}'
+    store = ReportStore(content, failures=1)
+    document = gateway._read_report(
+        cast(ArtifactStore, store), _report_row(content), tmp_path / "copy"
+    )
+    assert document == {"schema_version": 1, "verdict": "PASS"}
+    assert store.calls == 2
+
+
+def test_a_report_that_stays_unreadable_names_the_storage_error(tmp_path: Path) -> None:
+    content = b"{}"
+    store = ReportStore(content, failures=99)
+    with pytest.raises(UnprocessableError) as caught:
+        gateway._read_report(cast(ArtifactStore, store), _report_row(content), tmp_path / "copy")
+    assert caught.value.code == "storage.error"
+    assert store.calls == gateway.REPORT_READ_ATTEMPTS
