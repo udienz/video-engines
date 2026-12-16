@@ -7,7 +7,10 @@ Contract (task type ``media.qc``, task class ``qc``):
   the checks are that the file has a video stream and decodes completely without errors;
 - capability ``media.qc``;
 - a video that fails a check is a successful task with a ``FAIL`` verdict. The task fails only
-  when the check itself cannot be carried out.
+  when the check itself cannot be carried out;
+- each finding carries a severity (decision D30): a failed ``info`` or ``warning`` is reported and
+  the verdict stays ``PASS``; a failed ``failure`` is a repairable defect; a failed ``critical``
+  (the file cannot be read or decoded, or has no video stream) quarantines the artifact.
 
 The same restrictions on the untrusted input apply as for ``media.transcode``.
 """
@@ -21,7 +24,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from ve_contracts.models import QcReportV1
+from ve_contracts.models import BLOCKING, QcReportV1
 from ve_contracts.video_size import landscape
 from ve_worker import OutputObject, TaskContext, TaskFailureError
 from ve_worker_media.transcode import INPUT_LIMITS, PROBE_TIMEOUT_SECONDS, run_ffmpeg
@@ -66,8 +69,14 @@ def probe_streams(path: Path) -> dict[str, Any] | None:
     return report
 
 
-def _finding(rule: str, passed: bool, expected: object = None, actual: object = None) -> Any:
-    finding: dict[str, Any] = {"rule": rule, "passed": passed}
+def _finding(
+    rule: str,
+    passed: bool,
+    expected: object = None,
+    actual: object = None,
+    severity: str = "failure",
+) -> Any:
+    finding: dict[str, Any] = {"rule": rule, "passed": passed, "severity": severity}
     if expected is not None:
         finding["expected"] = str(expected)[:256]
     if actual is not None:
@@ -75,10 +84,15 @@ def _finding(rule: str, passed: bool, expected: object = None, actual: object = 
     return finding
 
 
+def blocks(findings: list[dict[str, Any]]) -> bool:
+    """True when a finding that is not advisory did not pass (the report's verdict, D30)."""
+    return any(not f["passed"] and f.get("severity", "failure") in BLOCKING for f in findings)
+
+
 def evaluate(probe: dict[str, Any] | None, params: QcParameters) -> list[dict[str, Any]]:
     """Findings from the container and stream facts; decoding is checked separately."""
     if probe is None:
-        return [_finding("media.readable", False)]
+        return [_finding("media.readable", False, severity="critical")]
     streams = probe.get("streams", [])
     video = next((s for s in streams if s.get("codec_type") == "video"), None)
     audio = next((s for s in streams if s.get("codec_type") == "audio"), None)
@@ -88,7 +102,7 @@ def evaluate(probe: dict[str, Any] | None, params: QcParameters) -> list[dict[st
         duration = 0.0
     findings = [
         _finding("media.readable", True),
-        _finding("media.video_stream", video is not None),
+        _finding("media.video_stream", video is not None, severity="critical"),
         _finding("media.duration_known", duration > 0),
     ]
     video, found_audio = video or {}, audio or {}
@@ -161,7 +175,7 @@ class QcAdapter:
                 "artifact_id": str(ctx.inputs[0]["artifact_id"]),
                 "sha256": ctx.inputs[0]["sha256"],
             },
-            "verdict": "PASS" if all(f["passed"] for f in findings) else "FAIL",
+            "verdict": "FAIL" if blocks(findings) else "PASS",
             "findings": findings,
         }
         QcReportV1.model_validate(report)
@@ -196,4 +210,9 @@ class QcAdapter:
             raise TaskFailureError(
                 "ffmpeg.killed", failure_class="transient", detail={"signal": -code}
             )
-        return _finding("media.decodes", code == 0 and errors.stat().st_size == 0)
+        return _finding(
+            "media.decodes",
+            code == 0 and errors.stat().st_size == 0,
+            severity="critical",
+            actual=None if code == 0 else f"ffmpeg exit {code}",
+        )

@@ -350,14 +350,26 @@ class IntakeResultV1(Contract):
         return self
 
 
+#: The finding severities whose failure makes a report FAIL (decision D30).
+BLOCKING = ("failure", "critical")
+
+
 class QcSubject(Contract):
     artifact_id: UuidText
     sha256: Sha256Hex
 
 
 class QcFinding(Contract):
+    """One check. ``severity`` decides what a failure of it means (decision D30).
+
+    ``info`` and ``warning`` are reported and never block; ``failure`` is a repairable defect;
+    ``critical`` means the artifact cannot be used at all. The default is ``failure``, so a report
+    written before severities existed keeps its meaning.
+    """
+
     rule: DottedName
     passed: bool
+    severity: Literal["info", "warning", "failure", "critical"] = "failure"
     expected: Annotated[str, Field(max_length=256)] | None = None
     actual: Annotated[str, Field(max_length=256)] | None = None
 
@@ -372,8 +384,11 @@ class QcReportV1(Contract):
 
     @model_validator(mode="after")
     def _verdict_matches_findings(self) -> Self:
-        if (self.verdict == "PASS") != all(f.passed for f in self.findings):
-            raise ValueError("the verdict is PASS only when every finding passed")
+        blocking = [f for f in self.findings if not f.passed and f.severity in BLOCKING]
+        if (self.verdict == "FAIL") != bool(blocking):
+            raise ValueError(
+                "the verdict is FAIL only when a failure or critical finding did not pass"
+            )
         return self
 
 

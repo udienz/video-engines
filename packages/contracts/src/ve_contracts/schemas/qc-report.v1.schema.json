@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:video-engines:contract:qc-report:1",
   "title": "Quality control report, schema version 1",
-  "description": "What one checker found in one artifact. The verdict is PASS only when every finding passed.",
+  "description": "What one checker found in one artifact. The verdict is FAIL only when a finding of severity failure or critical did not pass; a failed info or warning finding is reported and still PASS.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -76,11 +76,31 @@
         "properties": {
           "findings": {
             "items": {
-              "properties": {
-                "passed": {
-                  "const": true
+              "anyOf": [
+                {
+                  "required": [
+                    "passed"
+                  ],
+                  "properties": {
+                    "passed": {
+                      "const": true
+                    }
+                  }
+                },
+                {
+                  "required": [
+                    "severity"
+                  ],
+                  "properties": {
+                    "severity": {
+                      "enum": [
+                        "info",
+                        "warning"
+                      ]
+                    }
+                  }
                 }
-              }
+              ]
             }
           }
         }
@@ -101,14 +121,22 @@
         "properties": {
           "findings": {
             "contains": {
+              "required": [
+                "passed"
+              ],
               "properties": {
                 "passed": {
                   "const": false
+                },
+                "severity": {
+                  "not": {
+                    "enum": [
+                      "info",
+                      "warning"
+                    ]
+                  }
                 }
-              },
-              "required": [
-                "passed"
-              ]
+              }
             }
           }
         }
@@ -139,6 +167,16 @@
         "actual": {
           "type": "string",
           "maxLength": 256
+        },
+        "severity": {
+          "enum": [
+            "info",
+            "warning",
+            "failure",
+            "critical"
+          ],
+          "default": "failure",
+          "description": "info and warning never block; failure is repairable; critical quarantines."
         }
       }
     }
