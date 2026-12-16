@@ -1,0 +1,36 @@
+{
+  "id": "compose",
+  "version": 1,
+  "title": "Declarative composition",
+  "keywords": [
+    "compose",
+    "komposisi",
+    "primitif"
+  ],
+  "kinds": [
+    "animation_scientific",
+    "animation_explanatory",
+    "animation_story"
+  ],
+  "min_ms": 500,
+  "max_ms": 60000,
+  "cost_class": "high",
+  "concurrency": 1,
+  "deterministic": true,
+  "params": {},
+  "camera": {
+    "move": "static",
+    "from": {
+      "pos": [
+        0,
+        0,
+        12
+      ],
+      "target": [
+        0,
+        0,
+        0
+      ]
+    }
+  }
+}

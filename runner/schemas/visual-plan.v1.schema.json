@@ -1,0 +1,148 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/udienz/video-editorial/schemas/visual-plan.v1.schema.json",
+  "title": "Visual Plan v1",
+  "description": "Rencana visual satu video: scene, shot, jenis visual, timing, dan rujukan asset. Disimpan di video.visual_plan pada deliverables/*.scenes.json. scripts/visual_plan.py menerapkan aturan yang tidak bisa dinyatakan skema ini (kontinuitas waktu, batas durasi, pengulangan asset, integritas bukti).",
+  "type": "object",
+  "required": ["schema_version", "plan_id", "deliverable_id", "handoff_id", "profile", "language", "fps", "width", "height", "timing_basis", "scenes"],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "plan_id": { "type": "string", "minLength": 1 },
+    "deliverable_id": { "type": "string", "pattern": "^DEL-" },
+    "handoff_id": { "type": "string", "pattern": "^(PH-|[a-z0-9]+(-[a-z0-9]+)*_[a-z]{2,3}_(short|long)_[a-z0-9]{1,8}$)" },
+    "profile": { "enum": ["science", "storytelling", "documentary"] },
+    "language": { "type": "string" },
+    "fps": { "enum": [24, 25, 30] },
+    "width": { "type": "integer", "minimum": 1 },
+    "height": { "type": "integer", "minimum": 1 },
+    "target_duration_ms": { "type": "integer", "minimum": 1 },
+    "timing_basis": { "enum": ["estimate", "voice"], "description": "estimate: dari jumlah kata sebelum suara dibuat; voice: dikunci ke penanda kata suara." },
+    "density": { "type": "object" },
+    "scenes": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/scene" } }
+  },
+  "$defs": {
+    "kind": {
+      "enum": ["footage_evidence", "footage_illustrative", "archival_image", "animation_scientific", "animation_explanatory", "data_viz", "motion_graphic", "still_image"]
+    },
+    "scene": {
+      "type": "object",
+      "required": ["id", "role", "start_ms", "end_ms", "shots"],
+      "properties": {
+        "id": { "type": "string" },
+        "role": { "type": "string" },
+        "start_ms": { "type": "integer", "minimum": 0 },
+        "end_ms": { "type": "integer", "minimum": 1 },
+        "shots": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/shot" } }
+      }
+    },
+    "shot": {
+      "type": "object",
+      "required": ["id", "kind", "purpose", "timing", "asset", "transition_in", "evidence_required"],
+      "properties": {
+        "id": { "type": "string" },
+        "kind": { "$ref": "#/$defs/kind" },
+        "purpose": { "type": "string" },
+        "timing": {
+          "type": "object",
+          "required": ["start_ms", "end_ms", "duration_ms", "sync"],
+          "properties": {
+            "start_ms": { "type": "integer", "minimum": 0 },
+            "end_ms": { "type": "integer", "minimum": 1 },
+            "duration_ms": { "type": "integer", "minimum": 1 },
+            "sync": {
+              "type": "object",
+              "required": ["anchor"],
+              "properties": {
+                "anchor": {
+                  "type": "object",
+                  "required": ["scene", "word_from", "word_to"],
+                  "properties": {
+                    "scene": { "type": "string" },
+                    "word_from": { "type": "integer", "minimum": 0 },
+                    "word_to": { "type": "integer", "minimum": 1 }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "asset": {
+          "type": "object",
+          "required": ["status", "factuality_label"],
+          "properties": {
+            "status": { "enum": ["planned", "resolved", "blocked", "needs_review"] },
+            "ref": { "type": ["string", "null"] },
+            "media_type": { "enum": ["video", "photo", "graphic"] },
+            "factuality_label": { "enum": ["konseptual", "ilustratif", "rekonstruksi", "data-derived", "observasi"] },
+            "claim_ref": { "type": "string" },
+            "search": { "type": "object" },
+            "provenance": { "type": "object" }
+          }
+        },
+        "animation_brief": {
+          "type": "object",
+          "required": ["concept", "emphasis", "motion", "aspect", "narration_link"],
+          "properties": {
+            "concept": { "type": "string" },
+            "emphasis": { "type": "array", "items": { "type": "string" } },
+            "motion": { "type": "string" },
+            "aspect": { "type": "string", "pattern": "^\\d+:\\d+$" },
+            "narration_link": { "type": "string" },
+            "render": {
+              "description": "Optional. How an animation shot is drawn. Without it the shot is 2D as before. Template parameters are checked against the template manifest, not by this schema.",
+              "type": "object",
+              "required": ["mode"],
+              "properties": {
+                "mode": { "enum": ["3d", "2d"] },
+                "template": { "type": "string", "pattern": "^[a-z][a-z0-9_]*@[0-9]+$" },
+                "params": { "type": "object" },
+                "area": { "enum": ["full", "image"], "default": "full" },
+                "camera": {
+                  "type": "object",
+                  "required": ["move"],
+                  "properties": {
+                    "move": { "enum": ["orbit", "dolly", "fly", "static"] },
+                    "from": { "type": "object" },
+                    "to": { "type": "object" },
+                    "ease": { "enum": ["linear", "smooth"] }
+                  }
+                },
+                "seed": { "type": "integer" },
+                "emphasis_at": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": ["word", "frame"],
+                    "properties": { "word": { "type": "string" }, "frame": { "type": "integer", "minimum": 0 } }
+                  }
+                }
+              },
+              "allOf": [{ "if": { "properties": { "mode": { "const": "3d" } } }, "then": { "required": ["template"] } }]
+            }
+          }
+        },
+        "transition_in": {
+          "type": "object",
+          "required": ["type", "duration_ms"],
+          "properties": {
+            "type": { "enum": ["cut", "crossfade", "dip"] },
+            "duration_ms": { "type": "integer", "minimum": 0 }
+          }
+        },
+        "motion": { "type": "string" },
+        "screen_text": { "type": ["string", "null"] },
+        "evidence_required": { "type": "boolean" },
+        "callback": { "type": "boolean" },
+        "fallback": {
+          "type": ["object", "null"],
+          "required": ["kind"],
+          "properties": {
+            "kind": { "oneOf": [{ "$ref": "#/$defs/kind" }, { "const": "blocked" }] },
+            "media_type": { "enum": ["video", "photo", "graphic"] },
+            "reason": { "type": "string" }
+          }
+        }
+      }
+    }
+  }
+}

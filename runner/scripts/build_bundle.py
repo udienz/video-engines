@@ -1,0 +1,891 @@
+#!/usr/bin/env python3
+"""Susun bundel render (zip) satu handoff: bundle.json dan aset yang dipakai adegannya.
+
+Cara pakai dan formatnya: docs/workflows/kirim-intake.md.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import re
+import sys
+import zipfile
+from pathlib import Path
+
+import yaml
+from jsonschema import Draft202012Validator
+
+import compose_scene
+import music
+import template_catalog
+import video_manifest
+import visual_plan
+from lexicon import apply as lexicon_apply
+from lexicon import load as load_lexicon
+
+IMAGE_SUFFIXES = (".svg", ".png", ".jpg")
+# Batas klip bundel versi 3. Nilainya harus sama dengan workers/render di video-engines; tes
+# tests/test_build_bundle_v3.py mengunci angkanya dan memakai fixture yang sama dengan sana.
+MAX_CLIPS = 20
+MAX_CLIP_BYTES = 40 * 1024 * 1024
+CLIP_REF = re.compile(r"^AST-(PEXELS|PIXABAY)-([0-9A-F]{16})$")
+ROW = re.compile(r"^\| (AST-\S+) \| `([^`]+)` \| (\d+) \| `([0-9a-f]{64})` \|", re.M)
+# Renderer yang boleh diminta bundel (field `renderer`, render-bundle.md di video-engines). HyperFrames
+# hanya menggambar 1080x1920 tanpa klip; selain itu bundel jatuh ke Remotion.
+RENDERERS = ("hyperframes", "remotion")
+HYPERFRAMES_SIZE = (1080, 1920)
+
+
+class BundleError(Exception):
+    pass
+
+
+MAX_STORY_SCENES = 40
+STORY_ENVIRONMENTS = {
+    "forest",
+    "rice-fields",
+    "river",
+    "riverbank",
+    "village",
+    "yard",
+    "kitchen",
+    "trail",
+    "field",
+    "hill",
+    "lake",
+}
+STORY_ACTIONS = {
+    "timun-mas": {"walk", "run", "look-back", "reach", "carry"},
+    "buto-ijo": {"walk", "run", "look-back"},
+    "toba": {"fish", "listen", "look", "nod", "shout", "smile", "watch"},
+    "ikan-emas": {"jump", "swim"},
+    "putri": {"give", "listen", "point", "smile", "speak", "transform", "watch"},
+    "samosir": {
+        "climb",
+        "eat",
+        "give",
+        "look",
+        "receive",
+        "run",
+        "smile",
+        "speak",
+        "startle",
+        "walk",
+        "watch",
+    },
+}
+SCENE_DECK_TYPES = {
+    "rect",
+    "circle",
+    "ellipse",
+    "line",
+    "arrow",
+    "label",
+    "layer",
+    "flow",
+}
+SCENE_DECK_COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
+SCENE_DECK_ID = re.compile(r"^[A-Za-z0-9_-]{1,48}$")
+
+
+def validate_scene_deck(params: dict, narration: str) -> dict:
+    """Validate the bounded scene-deck@1 parameters shared with Video Engines."""
+    if not isinstance(params, dict) or set(params) != {
+        "background",
+        "camera",
+        "elements",
+    }:
+        raise BundleError("scene-deck@1 needs background, camera, and elements only")
+    if not isinstance(params["background"], str) or not SCENE_DECK_COLOR.fullmatch(
+        params["background"]
+    ):
+        raise BundleError("scene-deck@1 background must be a six-digit hex color")
+    camera = params["camera"]
+    if (
+        not isinstance(camera, dict)
+        or set(camera) != {"move"}
+        or camera["move"]
+        not in ("static", "pan-left", "pan-right", "zoom-in", "zoom-out")
+    ):
+        raise BundleError("scene-deck@1 camera move is unsupported")
+    elements = params["elements"]
+    if not isinstance(elements, list) or not 1 <= len(elements) <= 40:
+        raise BundleError("scene-deck@1 needs 1 to 40 elements")
+    sentence_count = len(
+        [part for part in re.split(r"(?<=[.!?])\s+", narration.strip()) if part]
+    )
+    seen = set()
+    required = {"id", "type", "x", "y", "width", "height"}
+    optional = {
+        "fill",
+        "stroke",
+        "stroke_width",
+        "text",
+        "text_color",
+        "font_size",
+        "tween",
+        "depth",
+    }
+    for element in elements:
+        if (
+            not isinstance(element, dict)
+            or not required <= set(element)
+            or set(element) - required - optional
+        ):
+            raise BundleError("scene-deck@1 element has unknown or missing fields")
+        identity, kind = element["id"], element["type"]
+        if (
+            not isinstance(identity, str)
+            or not SCENE_DECK_ID.fullmatch(identity)
+            or identity in seen
+        ):
+            raise BundleError("scene-deck@1 element ids must be unique simple names")
+        seen.add(identity)
+        if not isinstance(kind, str) or kind not in SCENE_DECK_TYPES:
+            raise BundleError("scene-deck@1 element type is unsupported")
+        if "depth" in element and (
+            isinstance(element["depth"], bool)
+            or not isinstance(element["depth"], (int, float))
+            or not 0 <= element["depth"] <= 1
+        ):
+            raise BundleError("scene-deck@1 depth must be from 0 to 1")
+        for key, maximum in (("x", 360), ("width", 360), ("y", 640), ("height", 640)):
+            value = element[key]
+            if (
+                isinstance(value, bool)
+                or not isinstance(value, (int, float))
+            ):
+                raise BundleError(f"scene-deck@1 {key} must be a finite number")
+            if not 0 <= value <= maximum:
+                raise BundleError(f"scene-deck@1 {key} is outside the 360x640 canvas")
+        if (
+            element["x"] + element["width"] > 360
+            or element["y"] + element["height"] > 640
+        ):
+            raise BundleError("scene-deck@1 element is outside the 360x640 canvas")
+        for key in ("fill", "stroke", "text_color"):
+            if key in element and (
+                not isinstance(element[key], str)
+                or not SCENE_DECK_COLOR.fullmatch(element[key])
+            ):
+                raise BundleError(f"scene-deck@1 {key} must be a six-digit hex color")
+        if "stroke_width" in element and (
+            isinstance(element["stroke_width"], bool)
+            or not isinstance(element["stroke_width"], (int, float))
+            or not 0 <= element["stroke_width"] <= 16
+        ):
+            raise BundleError("scene-deck@1 stroke_width must be from 0 to 16")
+        if "text" in element and (
+            not isinstance(element["text"], str)
+            or not element["text"].strip()
+            or len(element["text"]) > 120
+        ):
+            raise BundleError("scene-deck@1 text must be 1 to 120 characters")
+        if kind == "label" and ("text" not in element or "fill" not in element):
+            raise BundleError("scene-deck@1 labels need text and fill")
+        if kind in {"rect", "circle", "ellipse", "layer"} and "fill" not in element:
+            raise BundleError(f"scene-deck@1 {kind} needs fill")
+        if kind in {"line", "arrow", "flow"} and "stroke" not in element:
+            raise BundleError(f"scene-deck@1 {kind} needs stroke")
+        if kind in {"circle", "ellipse"} and (
+            element["width"] <= 0 or element["height"] <= 0
+        ):
+            raise BundleError(f"scene-deck@1 {kind} needs positive width and height")
+        if "font_size" in element and (
+            isinstance(element["font_size"], bool)
+            or not isinstance(element["font_size"], int)
+            or not 12 <= element["font_size"] <= 64
+        ):
+            raise BundleError("scene-deck@1 font_size must be from 12 to 64")
+        tween = element.get("tween")
+        if tween is not None:
+            fields = {"property", "from", "to", "from_sentence", "to_sentence"}
+            if not isinstance(tween, dict) or set(tween) != fields:
+                raise BundleError("scene-deck@1 tween fields are invalid")
+            prop = tween["property"]
+            if not isinstance(prop, str) or prop not in {"x", "y", "opacity", "scale"}:
+                raise BundleError("scene-deck@1 tween property is unsupported")
+            start, end = tween["from_sentence"], tween["to_sentence"]
+            if (
+                isinstance(start, bool)
+                or not isinstance(start, int)
+                or isinstance(end, bool)
+                or not isinstance(end, int)
+                or not 0 <= start < end < sentence_count
+            ):
+                raise BundleError("scene-deck@1 tween sentence range is invalid")
+            low, high = {
+                "x": (0, 360),
+                "y": (0, 640),
+                "opacity": (0, 1),
+                "scale": (0.1, 4),
+            }[prop]
+            for key in ("from", "to"):
+                value = tween[key]
+                if (
+                    isinstance(value, bool)
+                    or not isinstance(value, (int, float))
+                    or not low <= value <= high
+                ):
+                    raise BundleError(
+                        f"scene-deck@1 tween {prop} values are out of range"
+                    )
+    return params
+
+
+def studio_story_document(
+    root: Path, video_dir: Path | None, scenes: dict, renderer: str | None = None
+) -> dict | None:
+    """Build Studio storyboard bundles for animation and declarative Full 3D."""
+    task_path = root / ".studio" / "task.json"
+    if not task_path.is_file():
+        return None
+    try:
+        task = json.loads(task_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise BundleError(f"Studio task metadata is invalid: {exc}") from None
+    if not isinstance(task, dict):
+        raise BundleError("Studio task metadata must be an object")
+    task_input = task.get("input") or {}
+    if not isinstance(task_input, dict):
+        raise BundleError("Studio task input must be an object")
+    if "visual_style" in task_input:
+        style = task_input["visual_style"]
+    else:
+        overrides = task.get("overrides") or {}
+        if not isinstance(overrides, dict):
+            raise BundleError("Studio task overrides must be an object")
+        style = overrides.get("visual_style", "auto")
+    if style not in ("auto", "cartoon-2d", "cartoon-2.5d", "full-3d"):
+        raise BundleError(f"unsupported Studio visual style: {style!r}")
+    if style == "auto" or (style == "full-3d" and video_dir is None):
+        return None
+    if video_dir is None:
+        raise BundleError(f"Studio {style} needs a Video storyboard")
+    path = video_dir / "storyboard.json"
+    try:
+        storyboard = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        if style == "full-3d":
+            return None
+        raise BundleError(
+            f"Studio {style} needs videos/<video_id>/storyboard.json"
+        ) from None
+    except (OSError, json.JSONDecodeError) as exc:
+        raise BundleError(f"Studio storyboard is invalid: {exc}") from None
+    if style == "full-3d" and not (
+        isinstance(storyboard, list)
+        and any(isinstance(entry, dict) and "compose" in entry for entry in storyboard)
+    ):
+        return None
+    if renderer not in (None, "remotion"):
+        raise BundleError(f"{style} story bundles require the Remotion renderer")
+    if not isinstance(storyboard, list) or len(storyboard) != len(scenes["scenes"]):
+        raise BundleError("Studio storyboard must have one story entry per scene")
+
+    size = scenes.get("width"), scenes.get("height")
+    all_compose = all(
+        isinstance(entry, dict) and set(entry) == {"narration", "compose"}
+        for entry in storyboard
+    )
+    if not all_compose and any(
+        isinstance(entry, dict) and "compose" in entry for entry in storyboard
+    ):
+        raise BundleError(
+            "a Studio animation bundle must use one template throughout; write every scene as compose@1"
+        )
+    if all_compose:
+        if size not in ((1080, 1920), (1920, 1080)) or scenes.get("fps") != 30:
+            raise BundleError("compose@1 bundles require 1080x1920 or 1920x1080 at 30 fps")
+        visual_settings = task_input.get("visual_plan") or {}
+        expected_size = visual_settings.get("width"), visual_settings.get("height")
+        if expected_size == (None, None):
+            video_format = task_input.get("format") or task.get("format")
+            expected_size = {"short": (1080, 1920), "long": (1920, 1080)}.get(video_format)
+        if expected_size is not None and size != expected_size:
+            raise BundleError("compose@1 bundle orientation must match the Studio task format")
+    elif size != (1080, 1920) or scenes.get("fps") != 30:
+        raise BundleError(f"{style} story bundles require 1080x1920 at 30 fps")
+
+    output_scenes = []
+    templates = set()
+    story_template = "story-run-2.5d@1" if style == "cartoon-2.5d" else "story-run@1"
+    for scene, story in zip(scenes["scenes"], storyboard, strict=True):
+        if not isinstance(story, dict) or not isinstance(story.get("narration"), str):
+            raise BundleError("each Studio storyboard entry needs narration text")
+        if story["narration"] != scene["narration"]:
+            raise BundleError(
+                f"{scene['id']}: storyboard narration differs from the scene"
+            )
+        if set(story) == {"narration", "compose"}:
+            projection = {"cartoon-2d": "flat", "cartoon-2.5d": "layered", "full-3d": "perspective"}[style]
+            sentence_count = len(re.split(r"(?<=[.!?])\s+", scene["narration"].strip()))
+            try:
+                params = compose_scene.validate(
+                    story["compose"], projections={projection}, sentence_count=sentence_count
+                )
+            except ValueError as exc:
+                raise BundleError(f"{scene['id']}: {exc}") from None
+            shot = {
+                "id": f"{scene['id']}-A",
+                "template": "compose@1",
+                "words": [0, len(scene["narration"].split())],
+                "transition_in": {"type": "cut", "duration_ms": 0},
+                "params": params,
+            }
+            templates.add("compose@1")
+        elif set(story) == {"narration", "scene_deck"}:
+            params = validate_scene_deck(story["scene_deck"], scene["narration"])
+            if style == "cartoon-2.5d":
+                if params["camera"]["move"] not in {"pan-left", "pan-right"}:
+                    params["camera"]["move"] = "pan-right"
+                elements = params["elements"]
+                for index, element in enumerate(elements):
+                    if "depth" not in element:
+                        element["depth"] = (
+                            index / (len(elements) - 1) if len(elements) > 1 else 1
+                        )
+            shot = {
+                "id": f"{scene['id']}-A",
+                "template": "scene-deck@1",
+                "words": [0, len(scene["narration"].split())],
+                "transition_in": {"type": "cut", "duration_ms": 0},
+                "params": params,
+            }
+            templates.add("scene-deck@1")
+        elif set(story) == {"environment", "narration", "actors"}:
+            shot = None
+        else:
+            raise BundleError(
+                "each Studio storyboard entry needs environment/actors, a scene_deck spec, or compose"
+            )
+        if shot is not None:
+            output_scene = {
+                "id": scene["id"],
+                "narration": scene["narration"],
+                "shots": [shot],
+            }
+            if scene.get("screen_text"):
+                output_scene["screen_text"] = scene["screen_text"]
+            output_scenes.append(output_scene)
+            continue
+        if (
+            not isinstance(story["environment"], str)
+            or story["environment"] not in STORY_ENVIRONMENTS
+            or not isinstance(story["actors"], dict)
+            or not story["actors"]
+        ):
+            raise BundleError(
+                f"{scene['id']}: a story needs a supported environment and at least one actor"
+            )
+        sentence_count = len(
+            [
+                part
+                for part in re.split(r"(?<=[.!?])\s+", story["narration"].strip())
+                if part
+            ]
+        )
+        if any(
+            not isinstance(actor, str)
+            or actor not in STORY_ACTIONS
+            or not isinstance(actions, list)
+            or len(actions) != sentence_count
+            or (actor in {"timun-mas", "buto-ijo"})
+            != (story["environment"] in {"forest", "rice-fields"})
+            or any(
+                not isinstance(action, str)
+                or action not in STORY_ACTIONS.get(actor, set())
+                for action in actions
+            )
+            for actor, actions in story["actors"].items()
+        ):
+            raise BundleError(
+                f"{scene['id']}: each actor needs one action per narration sentence using a "
+                "supported actor, action, and environment pairing"
+            )
+        if style == "cartoon-2.5d" and (
+            story["environment"] not in {"forest", "rice-fields"}
+            or any(actor not in {"timun-mas", "buto-ijo"} for actor in story["actors"])
+        ):
+            raise BundleError(
+                f"{scene['id']}: story-run-2.5d@1 supports Timun Mas and Buto Ijo in forest or rice-fields"
+            )
+        shot = {
+            "id": f"{scene['id']}-A",
+            "template": story_template,
+            "words": [0, len(scene["narration"].split())],
+            "transition_in": {"type": "cut", "duration_ms": 0},
+        }
+        if style == "cartoon-2.5d":
+            shot["params"] = {
+                "environment": story["environment"],
+                "actors": story["actors"],
+            }
+        else:
+            shot["environment"] = story["environment"]
+            shot["actors"] = story["actors"]
+        templates.add(story_template)
+        output_scene = {
+            "id": scene["id"],
+            "narration": scene["narration"],
+            "shots": [shot],
+        }
+        if scene.get("screen_text"):
+            output_scene["screen_text"] = scene["screen_text"]
+        output_scenes.append(output_scene)
+    if len(templates) != 1:
+        raise BundleError(
+            "a Studio animation bundle must use one template throughout; write every scene as compose@1"
+        )
+    if not output_scenes or len(output_scenes) > MAX_STORY_SCENES:
+        raise BundleError(f"a story bundle holds 1 to {MAX_STORY_SCENES} scenes")
+    return {
+        "schema_version": 6 if style == "full-3d" else 5,
+        "title": scenes["title"],
+        "language": scenes["language"],
+        "width": size[0],
+        "height": size[1],
+        "fps": 30,
+        "renderer": "remotion",
+        "scenes": output_scenes,
+    }
+
+
+def _write_bundle(target: Path, document: dict, files: dict[str, bytes]) -> None:
+    files["bundle.json"] = json.dumps(document, ensure_ascii=False, indent=2).encode()
+    with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as archive:
+        for name in sorted(files):
+            # waktu tetap, supaya isi yang sama menghasilkan zip dengan checksum yang sama
+            info = zipfile.ZipInfo(name, (1980, 1, 1, 0, 0, 0))
+            info.compress_type = zipfile.ZIP_DEFLATED
+            archive.writestr(info, files[name])
+
+
+def layout(root: Path, handoff_id: str) -> video_manifest.Layout:
+    """Letak berkas handoff, di layout lama maupun baru (scripts/video_manifest.py)."""
+    try:
+        return video_manifest.resolve(root, handoff_id)
+    except video_manifest.LayoutError as exc:
+        raise BundleError(str(exc)) from None
+
+
+def handoff(root: Path, handoff_id: str) -> tuple[dict, dict]:
+    """Baca scenes.json dan front matter handoff."""
+    where = layout(root, handoff_id)
+    if where.scene_count != 1:
+        raise BundleError(f"{handoff_id}: butuh tepat satu berkas deliverables/*.scenes.json")
+    text = where.handoff.read_text()
+    front = dict(re.findall(r"^([a-z_]+): *(.+?) *$", text.split("---")[1], re.M))
+    return json.loads(where.scenes.read_text()), {k: v.strip('"') for k, v in front.items()}
+
+
+def review(root: Path, handoff_id: str, revision: str) -> dict:
+    """Catatan QA ringan untuk revisi ini: `- **QA:** PASS` dan storyboard per adegan (DEC-2026-12-10-002).
+
+    Catatan review lama (tabel putaran) tetap dibaca: yang berlaku hasil putaran terakhir, tanpa ambang skor.
+    """
+    where = layout(root, handoff_id)
+    path = where.review(revision)
+    if not path.is_file():
+        raise BundleError(f"tidak ada catatan QA {path.name}")
+    text = path.read_text()
+    qa = re.search(r"^- \*\*QA:\*\* (PASS|FAIL)\b", text, re.M)
+    rounds = re.findall(r"^\| \d+ \| " + re.escape(revision) + r" \| \d+ \| (PASS|FAIL)", text, re.M)
+    decision = re.search(r"\*\*Decision ID:\*\* (\S+)", text)
+    date = re.search(r"\*\*Tanggal:\*\* (\d{4}-\d\d-\d\d)", text)
+    verdict = qa[1] if qa else rounds[-1] if rounds else None
+    if not (verdict == "PASS" and decision and date):
+        raise BundleError(f"{path.name}: revisi {revision} belum lolos QA (Decision ID, Tanggal, dan QA: PASS)")
+    if qa:
+        _storyboard(where, handoff(root, handoff_id)[0])
+    return {"decision_id": decision[1], "date": date[1]}
+
+
+def _storyboard(where: video_manifest.Layout, scenes: dict) -> None:
+    """Video baru wajib punya storyboard.md dengan satu baris tabel `| <id adegan> |` per adegan."""
+    if where.video_dir is None:
+        raise BundleError("QA ringan hanya untuk Video di videos/<video_id>/")
+    path = where.video_dir / "storyboard.md"
+    text = path.read_text() if path.is_file() else ""
+    missing = [s["id"] for s in scenes["scenes"] if not re.search(rf"^\| {re.escape(s['id'])} \|", text, re.M)]
+    if missing:
+        raise BundleError(f"storyboard.md belum memuat adegan: {', '.join(missing)}")
+
+
+def clip_files(plan: dict, assets: dict, media_dir: Path | None) -> dict[str, Path]:
+    """Klip engines untuk shot rencana: ref yang bukan gambar manifest dan berkas `<id>.mp4` di media-dir.
+
+    Id berkas dari id kandidat engines (`pexels-<16 huruf hash>`), jadi ref `AST-PEXELS-<hash>` menunjuk
+    ke `pexels-<hash>.mp4`.
+    """
+    if media_dir is None:
+        return {}
+    found = {}
+    for _, shot in visual_plan.shots_of(plan):
+        ref = shot["asset"].get("ref")
+        match = CLIP_REF.fullmatch(ref or "")
+        if match and ref not in assets:
+            path = media_dir / f"{match[1].lower()}-{match[2].lower()}.mp4"
+            if path.is_file():
+                found[ref] = path
+    return found
+
+
+def plan_for_bundle(scenes: dict, assets: dict, clips: dict[str, Path] | None = None) -> dict | None:
+    """Rencana visual yang semua shot-nya dapat disediakan sebagai gambar, klip, atau template 3D.
+
+    Rencana yang tidak lolos visual_plan.review (aturan, cakupan narasi, aset belum beres) menghentikan
+    penyusunan bundel.
+    """
+    plan = visual_plan.plan_of(scenes)
+    if plan is None or visual_plan.validate(plan):
+        return None
+    three_d = [shot for _, shot in visual_plan.shots_of(plan)
+               if ((shot.get("animation_brief") or {}).get("render") or {}).get("mode") == "3d"]
+    refs = [shot["asset"].get("ref") for _, shot in visual_plan.shots_of(plan)
+            if ((shot.get("animation_brief") or {}).get("render") or {}).get("mode") != "3d"]
+    clips = clips or {}
+    if not all(
+        ref in clips or (ref in assets and Path(assets[ref][0]).suffix.lower() in IMAGE_SUFFIXES)
+        for ref in refs
+    ):
+        if three_d:
+            raise BundleError("shot non-3D pada rencana Full 3D butuh gambar atau klip yang sudah resolved")
+        return None
+    problems = visual_plan.review(scenes)
+    if problems:
+        raise BundleError(f"rencana visual: {problems[0]}")
+    return plan
+
+
+def validate_scenes(scenes: dict) -> None:
+    """Check ``scenes.json`` against schemas/scenes.v1.schema.json and that scene IDs are unique."""
+    schema = json.loads((Path(__file__).resolve().parents[1] / "schemas" / "scenes.v1.schema.json").read_text())
+    errors = sorted(Draft202012Validator(schema).iter_errors(scenes), key=lambda e: list(e.path))
+    if errors:
+        first = errors[0]
+        where = "/".join(map(str, first.path)) or "<root>"
+        raise BundleError(f"scenes.json: {where}: {first.message}")
+    ids = [s["id"] for s in scenes["scenes"]]
+    duplicates = sorted({i for i in ids if ids.count(i) > 1})
+    if duplicates:
+        raise BundleError(f"scenes.json: duplicate scene IDs: {', '.join(duplicates)}")
+
+
+def spoken_lexicon(root: Path, scenes: dict, video: dict | None, family: dict | None) -> list:
+    """The pronunciation entries of this Video's language and Family (empty when there are none)."""
+    slug = (family or {}).get("family_slug")
+    return load_lexicon(root, scenes["language"], slug)
+
+
+def narration_script(scenes: dict, lexicon: list | None = None) -> bytes:
+    """The `narration.script` Video Engines speaks once: language and the narration of each scene, nothing visual.
+
+    The same narration gives the same bytes, so a visual-only revision keeps the script hash and Video Engines
+    reuses the audio it already made. Narration is the only content here; colours, layout and captions are not.
+    A pronunciation lexicon respells words for the voice only (`scripts/lexicon.py`); no lexicon gives the same bytes as before.
+    """
+    document = {
+        "schema_version": 1,
+        "language": scenes["language"],
+        "scenes": [{"id": s["id"], "narration": lexicon_apply(s["narration"], lexicon or [])} for s in scenes["scenes"]],
+    }
+    return json.dumps(document, ensure_ascii=False, sort_keys=True, indent=2).encode("utf-8")
+
+
+def choose_renderer(document: dict, wanted: str | None) -> None:
+    """Tulis renderer pilihan Studio (`studio.render.renderer`) ke bundle.json.
+
+    Tanpa pilihan, bundel tidak berubah (Remotion, seperti sebelumnya). HyperFrames tidak menggambar
+    klip (versi 3) atau ukuran selain 1080x1920, jadi bundel seperti itu memakai Remotion dan
+    alasannya dicatat di `renderer_reason` (`clips` atau `size`), yang ditampilkan tab Produksi.
+    """
+    if wanted is None:
+        return
+    if wanted not in RENDERERS:
+        raise BundleError(f"renderer tidak dikenal: {wanted!r}")
+    reason = None
+    if wanted == "hyperframes":
+        if document.get("schema_version") == 6:
+            reason = "3d"
+        elif any("clip" in shot for scene in document["scenes"] for shot in scene.get("shots", [])):
+            reason = "clips"
+        elif (document["width"], document["height"]) != HYPERFRAMES_SIZE:
+            reason = "size"
+    document["renderer"] = "remotion" if reason else wanted
+    if reason:
+        document["renderer_requested"] = wanted
+        document["renderer_reason"] = reason
+
+
+def studio_visuals(root: Path, document: dict, files: dict[str, bytes]) -> None:
+    """Apply owner selections materialized by Studio during packaging."""
+    config = root / ".studio/scene-visuals.json"
+    if not config.is_file():
+        return
+    selected = json.loads(config.read_bytes())
+    if not selected:
+        return
+    catalog = template_catalog.catalog()
+    if not selected.keys() <= {scene["id"] for scene in document["scenes"]}:
+        raise BundleError("Studio visual refers to a missing scene")
+    for scene in document["scenes"]:
+        selection = selected.get(scene["id"])
+        if selection is None:
+            continue
+        scene.pop("images", None)
+        words = [0, len(scene["narration"].split())]
+        shot = {"id": f"studio:{scene['id']}", "words": words,
+                "transition_in": {"type": "cut", "duration_ms": 0}}
+        template = selection["template"]
+        params = selection.get("params", {})
+        if template not in catalog or template_catalog.check_params(catalog[template], params):
+            raise BundleError(f"Studio visual settings invalid for {template}")
+        shot.update(template=template, params=params)
+        models = selection.get("models", [])
+        count = {"model_showcase@1": 1, "scale_comparison@1": 2}.get(template, 0)
+        if len(models) != count:
+            raise BundleError(f"Studio visual needs {count} registered models")
+        if models:
+            shot["models"] = models
+        for digest in models:
+            if not re.fullmatch(r"[a-f0-9]{64}", digest):
+                raise BundleError("Invalid registered model digest")
+            name = f"models/{digest}.glb"
+            path = root / ".studio" / name
+            if not path.is_file() or not 0 < path.stat().st_size <= 8 * 1024 * 1024:
+                raise BundleError("Registered model missing or too large")
+            data = path.read_bytes()
+            if hashlib.sha256(data).hexdigest() != digest:
+                raise BundleError("Registered model checksum changed")
+            files[name] = data
+        scene["shots"] = [shot]
+    document["schema_version"] = 6
+
+
+def build(
+    root: Path, handoff_id: str, target: Path, media_dir: Path | None = None, renderer: str | None = None
+) -> dict:
+    scenes, front = handoff(root, handoff_id)
+    validate_scenes(scenes)
+    passed = review(root, handoff_id, front["revision"])
+    where = layout(root, handoff_id)
+    try:
+        brief = where.deliverable(scenes.get("deliverable_id")).read_text()
+    except video_manifest.LayoutError as exc:
+        raise BundleError(str(exc)) from None
+    story_document = studio_story_document(root, where.video_dir, scenes, renderer)
+    if story_document is not None:
+        for scene in scenes["scenes"]:
+            if f"“{scene['narration']}”" not in brief:
+                raise BundleError(f"{scene['id']}: narasi berbeda dari Deliverable Brief")
+        files: dict[str, bytes] = {}
+        try:
+            track = music.load(where.video_dir, media_dir)
+        except music.MusicError as exc:
+            raise BundleError(str(exc)) from None
+        if track is not None:
+            story_document["music"], files[track[1]] = track[0], track[2]
+        _write_bundle(target, story_document, files)
+        return _bundle_result(root, scenes, front, passed, where, brief)
+    manifest = root / scenes["asset_manifest"]
+    assets = {row[0]: row[1:] for row in ROW.findall(manifest.read_text())}
+    used: dict[str, str] = {}
+    files: dict[str, bytes] = {}
+    for scene in scenes["scenes"]:
+        if f"“{scene['narration']}”" not in brief:
+            raise BundleError(f"{scene['id']}: narasi berbeda dari Deliverable Brief")
+        for asset_id in scene["assets"]:
+            if asset_id not in assets:
+                raise BundleError(f"{asset_id} tidak ada di manifest")
+            name, size, sha = assets[asset_id]
+            data = (manifest.parent / name).read_bytes()
+            if len(data) != int(size) or hashlib.sha256(data).hexdigest() != sha:
+                raise BundleError(f"{asset_id}: berkas tidak cocok dengan checksum manifest")
+            used[asset_id] = f"assets/{Path(name).name}"
+            files[used[asset_id]] = data
+    clips = clip_files(visual_plan.plan_of(scenes) or {"scenes": []}, assets, media_dir)
+    plan = plan_for_bundle(scenes, assets, clips)
+    if plan is not None:
+        used, files = {}, {}  # versi 2 dan 3: hanya gambar dan klip yang dipakai shot
+        if len(clips) > MAX_CLIPS:
+            raise BundleError(f"{len(clips)} klip; bundel menerima paling banyak {MAX_CLIPS}")
+        for ref, path in sorted(clips.items()):
+            data = path.read_bytes()
+            if len(data) > MAX_CLIP_BYTES:
+                raise BundleError(f"{ref}: klip lebih besar dari {MAX_CLIP_BYTES} byte")
+            if not hashlib.sha256(data).hexdigest().startswith(CLIP_REF.fullmatch(ref)[2].lower()):
+                raise BundleError(f"{ref}: isi klip tidak cocok dengan hash di namanya")
+            used[ref] = f"assets/{path.name}"
+            files[used[ref]] = data
+        for _, shot in visual_plan.shots_of(plan):
+            ref = shot["asset"]["ref"]
+            render = (shot.get("animation_brief") or {}).get("render") or {}
+            if render.get("mode") == "3d" or ref in clips:
+                continue
+            name, size, sha = assets[ref]
+            data = (manifest.parent / name).read_bytes()
+            if len(data) != int(size) or hashlib.sha256(data).hexdigest() != sha:
+                raise BundleError(f"{ref}: berkas tidak cocok dengan checksum manifest")
+            used[ref] = f"assets/{Path(name).name}"
+            files[used[ref]] = data
+    has_three_d = bool(plan and any(
+        ((shot.get("animation_brief") or {}).get("render") or {}).get("mode") == "3d"
+        for _, shot in visual_plan.shots_of(plan)
+    ))
+    document = _document_v2(scenes, front, plan, used, set(clips), has_three_d) if plan is not None else {
+        "schema_version": 1,
+        "handoff_id": handoff_id,
+        "revision": front["revision"],
+        "title": scenes["title"],
+        "language": scenes["language"],
+        "width": scenes["width"],
+        "height": scenes["height"],
+        "fps": scenes["fps"],
+        "scenes": [
+            {
+                "id": s["id"],
+                "narration": s["narration"],
+                "screen_text": s.get("screen_text", ""),
+                "images": [used[a] for a in s["assets"]],
+            }
+            for s in scenes["scenes"]
+        ],
+    }
+    # Version 1 requires a caption. A single still needs no timing guesses in version 2.
+    if plan is None and any(not s["screen_text"].strip() for s in document["scenes"]):
+        document["schema_version"] = 2
+        for scene in document["scenes"]:
+            images = scene.pop("images")
+            if len(images) != 1:
+                raise BundleError(f"{scene['id']}: specify a visual plan for multiple images without captions")
+            if not scene["screen_text"].strip():
+                del scene["screen_text"]
+            scene["shots"] = [{
+                "id": scene["id"], "image": images[0], "words": [0, len(scene["narration"].split())],
+                "transition_in": {"type": "cut", "duration_ms": 0},
+            }]
+    try:
+        track = music.load(where.video_dir, media_dir)
+    except music.MusicError as exc:
+        raise BundleError(str(exc)) from None
+    if track is not None:
+        if plan is None:
+            raise BundleError("music.json ada, tetapi bundel ini tidak memakai rencana visual; musik butuh bundel versi 4")
+        document["schema_version"] = 6 if has_three_d else 4
+        document["music"], files[track[1]] = track[0], track[2]
+    studio_visuals(root, document, files)
+    choose_renderer(document, renderer)
+    _write_bundle(target, document, files)
+    return _bundle_result(root, scenes, front, passed, where, brief)
+
+
+def _bundle_result(
+    root: Path,
+    scenes: dict,
+    front: dict,
+    passed: dict,
+    where: video_manifest.Layout,
+    brief: str,
+) -> dict:
+    deliverable = dict(re.findall(r"^([a-z_]+): *(.+?) *$", brief.split("---")[1], re.M))
+    deliverable = {k: v.strip('"') for k, v in deliverable.items()}
+    video = where.video
+    family = video_manifest.family_of(root, video) if video else None
+    return {
+        "front": front,
+        "scenes": scenes,
+        "review": passed,
+        "layout": where,
+        "video": video,
+        "family": family,
+        "script": narration_script(scenes, spoken_lexicon(root, scenes, video, family)),
+        "deliverable": deliverable,
+        "taxonomy": topic_taxonomy(root, deliverable.get("topic_id", "")),
+    }
+
+
+def topic_taxonomy(root: Path, topic_id: str) -> dict:
+    """Klasifikasi taxonomy milik Topic (hanya Topic yang menyimpannya; turunannya mewarisi lewat relasi)."""
+    for path in (root / "topics").glob(f"{topic_id}-*.md") if topic_id else ():
+        return (yaml.safe_load(path.read_text().split("---")[1]) or {}).get("taxonomy") or {}
+    return {}
+
+
+def _document_v2(
+    scenes: dict, front: dict, plan: dict, used: dict, clips: set[str] = frozenset(), three_d: bool = False
+) -> dict:
+    """Bundle v2, v3 for clips, v4 for music, or v6 for versioned 3D template shots.
+    (docs/architecture/render-bundle di video-engines)."""
+    by_id = {s["id"]: s for s in scenes["scenes"]}
+    out = []
+    for planned in plan["scenes"]:
+        source = by_id[planned["id"]]
+        scene = {"id": source["id"], "narration": source["narration"]}
+        if source.get("screen_text"):
+            scene["screen_text"] = source["screen_text"]
+        scene["shots"] = []
+        for shot in planned["shots"]:
+            anchor = shot["timing"]["sync"]["anchor"]
+            render = (shot.get("animation_brief") or {}).get("render") or {}
+            if render.get("mode") == "3d":
+                item = {
+                    "id": shot["id"],
+                    "words": [anchor["word_from"], anchor["word_to"]],
+                    "transition_in": {"type": "cut", "duration_ms": 0},
+                    "template": render["template"],
+                    "params": render.get("params", {}),
+                }
+                if item["template"] != "compose@1":
+                    item.update(kind=shot["kind"], area=render.get("area", "full"), seed=render.get("seed", 0))
+                    if "camera" in render:
+                        item["camera"] = render["camera"]
+                    if shot.get("screen_text"):
+                        item["screen_text"] = shot["screen_text"]
+                scene["shots"].append(item)
+                continue
+            item = {
+                "id": shot["id"],
+                "kind": shot["kind"],
+                ("clip" if shot["asset"]["ref"] in clips else "image"): used[shot["asset"]["ref"]],
+                "words": [anchor["word_from"], anchor["word_to"]],
+                "transition_in": shot["transition_in"],
+                "motion": shot["motion"],
+            }
+            if shot.get("screen_text"):
+                item["screen_text"] = shot["screen_text"]
+            scene["shots"].append(item)
+        out.append(scene)
+    return {
+        "schema_version": 6 if three_d else 3 if clips else 2,
+        "handoff_id": scenes["handoff_id"],
+        "revision": front["revision"],
+        "title": scenes["title"],
+        "language": scenes["language"],
+        "width": scenes["width"],
+        "height": scenes["height"],
+        "fps": scenes["fps"],
+        "scenes": out,
+    }
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    parser.add_argument("handoff_id")
+    parser.add_argument("--out", required=True, type=Path)
+    parser.add_argument("--media-dir", type=Path, help="folder klip video engines (di luar Git); memberi bundel versi 3")
+    parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[1])
+    args = parser.parse_args(argv)
+    try:
+        build(args.root, args.handoff_id, args.out, args.media_dir)
+    except (BundleError, OSError, KeyError, StopIteration, ValueError) as exc:
+        print(f"gagal: {exc}", file=sys.stderr)
+        return 1
+    print(args.out)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

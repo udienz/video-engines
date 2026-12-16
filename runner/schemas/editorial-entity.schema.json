@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/udienz/video-editorial/blob/main/schemas/editorial-entity.schema.json",
+  "title": "Metadata Entitas Editorial",
+  "type": "object",
+  "required": [
+    "id",
+    "revision",
+    "status",
+    "title"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^(TOP|RES|CON|TRT|DEL|PH|CLM|SRC|DEC)-[A-Z0-9]+(-[A-Z0-9]+)*-[0-9]{3,}$"
+    },
+    "revision": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+(\\.[0-9]+)?$"
+    },
+    "status": {
+      "enum": [
+        "DRAFT",
+        "IN_RESEARCH",
+        "IN_REVIEW",
+        "REVISION_REQUIRED",
+        "APPROVED",
+        "APPROVED_FOR_HANDOFF",
+        "ON_HOLD",
+        "REJECTED",
+        "SUPERSEDED"
+      ]
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "updated_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "created_by": {
+      "type": "string"
+    },
+    "change_summary": {
+      "type": "string"
+    },
+    "supersedes": {
+      "type": "string"
+    }
+  },
+  "additionalProperties": true,
+  "description": "Amplop metadata bersama untuk catatan editorial. Skema khusus tiap entitas melengkapi definisi ini."
+}

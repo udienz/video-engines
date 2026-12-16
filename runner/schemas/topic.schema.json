@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/udienz/video-editorial/blob/main/schemas/topic.schema.json",
+  "title": "Topik Editorial",
+  "type": "object",
+  "required": ["id", "revision", "status", "title", "summary", "central_question", "scope"],
+  "properties": {
+    "id": { "type": "string", "pattern": "^TOP-[A-Z0-9]+(-[A-Z0-9]+)*-[0-9]{3,}$" },
+    "revision": { "type": "string" },
+    "status": { "type": "string" },
+    "title": { "type": "string" },
+    "summary": { "type": "string", "minLength": 1 },
+    "central_question": { "type": "string", "minLength": 1 },
+    "scope": {
+      "type": "object",
+      "required": ["included"],
+      "properties": {
+        "included": { "type": "array", "items": { "type": "string" } },
+        "excluded": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "brand_id": { "type": ["string", "null"] },
+    "taxonomy": {
+      "$ref": "taxonomy.schema.json",
+      "description": "Klasifikasi kanonis milik Topic. Entitas turunan mewarisi klasifikasi melalui relasi Topic; jangan menyalinnya."
+    },
+    "research_ids": { "type": "array", "items": { "type": "string" } },
+    "concept_ids": { "type": "array", "items": { "type": "string" } }
+  },
+  "additionalProperties": true,
+  "description": "Topic adalah pemilik tunggal taxonomy. Entitas turunan merujuk ke Topic."
+}

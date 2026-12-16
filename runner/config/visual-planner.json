@@ -1,0 +1,145 @@
+{
+  "version": 1,
+  "words_per_second": 1.85,
+  "min_shot_ms": 1200,
+  "max_shot_ms": 6000,
+  "fast_cut_ms": 2000,
+  "max_fast_run": 2,
+  "max_asset_uses": 2,
+  "min_reuse_gap_shots": 3,
+  "reading": {
+    "base_ms": 600,
+    "per_word_ms": 300
+  },
+  "profiles": {
+    "science": {
+      "target_ms": 4500,
+      "illustrative_media": "video"
+    },
+    "storytelling": {
+      "target_ms": 3200,
+      "illustrative_media": "video"
+    },
+    "documentary": {
+      "target_ms": 5200,
+      "illustrative_media": "photo"
+    }
+  },
+  "cues": {
+    "evidence": [
+      "dilaporkan",
+      "tercatat",
+      "terjadi pada",
+      "pada tanggal",
+      "rekaman",
+      "saksi",
+      "polisi",
+      "januari",
+      "februari",
+      "maret",
+      "april",
+      "mei",
+      "juni",
+      "juli",
+      "agustus",
+      "september",
+      "oktober",
+      "november",
+      "desember"
+    ],
+    "data": [
+      "persen",
+      "juta",
+      "miliar",
+      "ribu",
+      "kali lipat",
+      "skala",
+      "magnitudo",
+      "rata-rata",
+      "jumlah",
+      "total",
+      "kilometer",
+      "meter",
+      "derajat"
+    ],
+    "compare": [
+      "dibanding",
+      "perbandingan",
+      "grafik",
+      "tren",
+      "naik",
+      "turun",
+      "lebih besar",
+      "lebih kecil"
+    ],
+    "process": [
+      "proses",
+      "karena",
+      "menyebabkan",
+      "bergerak",
+      "melengkung",
+      "bergetar",
+      "gesekan",
+      "batuan",
+      "menumpuk",
+      "melepaskan",
+      "menjalar",
+      "bergeser",
+      "tekanan",
+      "energi",
+      "gelombang",
+      "lempeng",
+      "terbentuk",
+      "berubah",
+      "akibatnya"
+    ],
+    "analogy": [
+      "seperti",
+      "ibarat",
+      "bagai",
+      "analogi"
+    ],
+    "motion": [
+      "bergerak",
+      "berlari",
+      "meledak",
+      "terbang",
+      "mengalir",
+      "berjalan",
+      "runtuh"
+    ]
+  },
+  "footage": {
+    "allowed_licenses": [
+      "CC0",
+      "CC-BY-4.0",
+      "CC-BY-SA-4.0",
+      "PUBLIC-DOMAIN",
+      "LICENSED",
+      "PEXELS-LICENSE",
+      "PIXABAY-LICENSE",
+      "NASA-MEDIA"
+    ],
+    "allowed_license_patterns": [
+      "^CC-BY-.*$",
+      "^GPL(-.*)?$"
+    ],
+    "attribution_required_prefixes": [
+      "CC-BY"
+    ],
+    "required_fields": [
+      "holder",
+      "source_url",
+      "access_date",
+      "license"
+    ],
+    "max_photo_bytes": 8388608,
+    "max_video_bytes": 524288000
+  },
+  "judging": {
+    "score_threshold": 80,
+    "max_rounds": 2,
+    "min_width": 720,
+    "max_aspect_gap": 2.0
+  }
+}

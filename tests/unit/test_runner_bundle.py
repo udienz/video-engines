@@ -1,0 +1,67 @@
+"""The runner release bundle builds, matches its provenance, and builds reproducibly."""
+
+from __future__ import annotations
+
+import hashlib
+import io
+import json
+import subprocess
+import tarfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+SCRIPT = ROOT / "scripts" / "build_runner_bundle.py"
+BUNDLE = ROOT / "runner"
+
+
+def build(out: Path, version: str = "test") -> Path:
+    result = subprocess.run(
+        ["python3", str(SCRIPT), "--out", str(out), "--version", version],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    archive = out / f"runner-bundle-{version}.tar.gz"
+    assert archive.is_file()
+    return archive
+
+
+def test_bundle_matches_provenance_and_is_reproducible(tmp_path: Path) -> None:
+    first = build(tmp_path / "one")
+    second = build(tmp_path / "two")
+    digest = hashlib.sha256(first.read_bytes()).hexdigest()
+    assert digest == hashlib.sha256(second.read_bytes()).hexdigest()
+
+    with tarfile.open(fileobj=io.BytesIO(first.read_bytes())) as tar:
+        names = set(tar.getnames())
+        assert {"manifest.json", "scripts/studio_client.py", "run-runner.sh"} <= names
+        payload = tar.extractfile("manifest.json")
+        assert payload is not None
+        manifest = json.loads(payload.read())
+
+    provenance = json.loads((BUNDLE / "provenance.json").read_text(encoding="utf-8"))
+    assert manifest["content_source"]["commit"] == provenance["source_commit"]
+    # Every vendored file in the archive is the one the provenance recorded.
+    for name, expected in provenance["files"].items():
+        assert manifest["files"][name] == expected, name
+    for name, expected in manifest["files"].items():
+        assert hashlib.sha256((BUNDLE / name).read_bytes()).hexdigest() == expected, name
+
+
+def test_a_changed_vendored_file_fails_the_build(tmp_path: Path) -> None:
+    # The build refuses a bundle that drifted from provenance instead of shipping it silently.
+    target = BUNDLE / "config" / "studio-only.json"
+    original = target.read_bytes()
+    try:
+        target.write_bytes(original + b"\n")
+        result = subprocess.run(
+            ["python3", str(SCRIPT), "--out", str(tmp_path), "--version", "drift"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert result.returncode != 0
+        assert "provenance" in (result.stdout + result.stderr)
+    finally:
+        target.write_bytes(original)

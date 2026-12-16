@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/udienz/video-editorial/blob/main/schemas/series.schema.json",
+  "title": "Series",
+  "description": "Front matter series/SER-*.md. Urutan episode; opsional untuk episode tunggal.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "series_id",
+    "title",
+    "topic_id"
+  ],
+  "properties": {
+    "series_id": {
+      "type": "string",
+      "pattern": "^SER-[A-Z0-9]+(-[A-Z0-9]+)*-[0-9]{3,}$"
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1
+    },
+    "topic_id": {
+      "type": "string",
+      "pattern": "^TOP-"
+    }
+  }
+}

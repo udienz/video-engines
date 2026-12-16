@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/udienz/video-editorial/blob/main/schemas/taxonomy.schema.json",
+  "title": "Klasifikasi Taxonomy Topic",
+  "type": "object",
+  "required": ["primary_domain", "secondary_domains", "themes", "editorial_lenses"],
+  "properties": {
+    "primary_domain": {
+      "type": "string",
+      "pattern": "^[A-Z][A-Z0-9]*(\\.[A-Z][A-Z0-9_]*)?$",
+      "description": "Satu domain utama; ID harus terdaftar dan active di taxonomy/domains.yaml."
+    },
+    "secondary_domains": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "type": "string", "pattern": "^[A-Z][A-Z0-9]*(\\.[A-Z][A-Z0-9_]*)?$" },
+      "description": "Domain pendukung; jangan mengulang primary_domain."
+    },
+    "themes": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "type": "string", "pattern": "^THEME\\.[A-Z0-9_]+$" },
+      "description": "Tema lintas episode yang relevan."
+    },
+    "editorial_lenses": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "type": "string", "pattern": "^LENS\\.[A-Z0-9_]+$" },
+      "description": "Satu atau lebih pendekatan editorial."
+    }
+  },
+  "additionalProperties": false,
+  "description": "Objek taxonomy kanonis pada Topic. JSON Schema memvalidasi struktur dan pola ID; keberadaan ID serta status active diperiksa terhadap registry YAML."
+}

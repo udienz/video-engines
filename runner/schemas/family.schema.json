@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/udienz/video-editorial/blob/main/schemas/family.schema.json",
+  "title": "Video Family (Episode)",
+  "description": "Front matter families/<family_slug>/FAMILY.md. Satu Episode adalah satu Family; Video per bahasa, format, dan edition merujuknya lewat family_id.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "family_id",
+    "family_slug",
+    "title",
+    "topic_id"
+  ],
+  "properties": {
+    "family_id": {
+      "type": "string",
+      "pattern": "^fam_[0-9A-HJKMNP-TV-Z]{26}$",
+      "description": "fam_<ULID>, opaque dan tidak berubah."
+    },
+    "family_slug": {
+      "type": "string",
+      "maxLength": 40,
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+      "description": "Segmen pertama setiap video_id. Unik dan dibekukan saat Video pertama di-handoff."
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1
+    },
+    "topic_id": {
+      "type": "string",
+      "pattern": "^TOP-"
+    },
+    "series_id": {
+      "type": "string",
+      "pattern": "^SER-"
+    },
+    "episode_number": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "concept_ids": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^CON-"
+      },
+      "uniqueItems": true
+    },
+    "treatment_ids": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^TRT-"
+      },
+      "uniqueItems": true
+    },
+    "research_ids": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^RES-"
+      },
+      "uniqueItems": true
+    }
+  },
+  "dependentRequired": {
+    "series_id": [
+      "episode_number"
+    ],
+    "episode_number": [
+      "series_id"
+    ]
+  }
+}

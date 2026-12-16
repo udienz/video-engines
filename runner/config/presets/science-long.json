@@ -1,0 +1,15 @@
+{
+  "preset_key": "science-long",
+  "title": "Science Long",
+  "brand_id": "science",
+  "format": "long",
+  "defaults": {
+    "gate_policy": "automatic",
+    "fps": 30,
+    "width": 1920,
+    "height": 1080,
+    "target_seconds": 600,
+    "language": "id",
+    "visual_profile": "science"
+  }
+}
