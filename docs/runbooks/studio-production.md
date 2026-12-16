@@ -37,7 +37,7 @@ The session runs `claude` with `bypassPermissions`, so two users keep the Studio
 1. `useradd --system --create-home --home-dir /var/lib/ve-runner --shell /usr/sbin/nologin ve-runner`, and the same for `ve-editor` (`/var/lib/ve-editor`). Install `acl`, `python3-jsonschema`, and `python3-yaml`.
 2. Token: `docker compose <files> run --rm --no-deps --user 0:0 -v /etc/ve-studio-runner:/out api python -m ve_api.studio.credentials enroll --name studio-runner --scope runner --token-file /out/token --owner-uid <uid of ve-runner>` (the directory is `root:ve-runner`, mode 0750). `make studio-runner-production` does the same into the secrets directory; move the file.
 3. A read-only deploy key for `ve-runner` on the editorial repository, and a clone at `/var/lib/ve-runner/video-editorial`.
-4. Copy the runner folder to `/opt/ve-studio-runner`, plus a copy of the `claude` binary there (`ve-editor` cannot read another user's home). The settings go to `/etc/ve-studio-runner/env` (`VE_STUDIO_URL`, `VE_STUDIO_TOKEN_FILE`, `EDITORIAL_REPO`, `CLAUDE_BIN`, `RUN_AS=sudo -n -H -u ve-editor`, `EDITOR_USER=ve-editor`, `RUN_ROOT`, `KINDS`, `PYTHON=/usr/bin/python3`); leave `scene_visual` out of `KINDS` until `ve-editor` has the image model key.
+4. Install the runner **release bundle** (`runner/` of this repository, built with `python3 scripts/build_runner_bundle.py`): extract it under a versioned directory on the runner host and point the unit at `current/run-runner.sh`. Keep a copy of the `claude` binary beside it (`ve-editor` cannot read another user's home). The settings go to `/etc/ve-studio-runner/env` (`VE_STUDIO_URL`, `VE_STUDIO_TOKEN_FILE`, `EDITORIAL_REPO`, `CLAUDE_BIN`, `RUN_AS=sudo -n -H -u ve-editor`, `EDITOR_USER=ve-editor`, `RUN_ROOT`, `KINDS`, `PYTHON=/usr/bin/python3`); leave `scene_visual` out of `KINDS` until `ve-editor` has the image model key. The bundle carries the client, the package builder, the schemas, the config and the templates, so a task never runs another repository's branch tip. `EDITORIAL_REPO` is now only the **content** checkout: the runner reads the commit named by `CONTENT_REF` (default `origin/main`) or an exact `CONTENT_SHA`, and never fetches. Update content by pulling that checkout on purpose, not as a side effect of the next task.
 5. `/etc/sudoers.d/ve-studio-runner`: `ve-runner ALL=(ve-editor) NOPASSWD: ALL`. Install the two units from the runner folder.
 6. `ve-editor` needs traverse rights on the runner's folders: `setfacl -m u:ve-editor:--x /var/lib/ve-runner /var/lib/ve-runner/runs`. Without them every task fails with `Permission denied` on `trusted/scripts/`.
 7. Log `ve-editor` in to Claude: `sudo runuser -u ve-editor -- env HOME=/var/lib/ve-editor /opt/ve-studio-runner/claude`, then `/login`. Check `... claude auth status` shows `loggedIn: true`. On the Dell `sudo -u <user>` asks for a password; use `runuser`.
@@ -49,7 +49,7 @@ The session runs `claude` with `bypassPermissions`, so two users keep the Studio
 
 ## 6. Roll back
 
-- Runner: `systemctl disable --now ve-studio-runner.timer`; a schedule keeps firing only while a runner claims.
+- Runner: `systemctl disable --now ve-studio-runner.timer`; a schedule keeps firing only while a runner claims. To roll the runner code back, point `current` at the previous bundle version; the unit file does not change.
 - Old path: `systemctl enable --now video-editorial-sender.timer`.
 - Schema: restore the dump taken in step 1 and the previous `VE_IMAGE_TAG` (an older image refuses the newer schema).
 

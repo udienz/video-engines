@@ -1,0 +1,61 @@
+{
+  "id": "wave_field",
+  "version": 1,
+  "title": "Intersecting waves on a grid",
+  "keywords": [
+    "gelombang",
+    "riak",
+    "waves",
+    "ripple"
+  ],
+  "kinds": [
+    "animation_scientific",
+    "animation_explanatory"
+  ],
+  "min_ms": 2000,
+  "max_ms": 20000,
+  "cost_class": "low",
+  "concurrency": 2,
+  "deterministic": true,
+  "params": {
+    "cycles": {
+      "type": "number",
+      "min": 1,
+      "max": 5,
+      "default": 2
+    },
+    "color": {
+      "type": "string",
+      "enum": [
+        "teal",
+        "amber",
+        "violet",
+        "slate"
+      ],
+      "default": "teal"
+    },
+    "background": {
+      "type": "string",
+      "enum": [
+        "night",
+        "dusk",
+        "paper"
+      ],
+      "default": "night"
+    }
+  },
+  "camera": {
+    "move": "orbit",
+    "from": {
+      "angle": -0.5,
+      "dist": 15,
+      "height": 9
+    },
+    "to": {
+      "angle": 0.5,
+      "dist": 15,
+      "height": 9
+    },
+    "ease": "smooth"
+  }
+}

@@ -36,7 +36,11 @@ dev = [
 [tool.ruff]
 line-length = 100
 target-version = "py313"
-extend-exclude = [".venv"]
+extend-exclude = [
+    ".venv",
+    # The runner bundle is vendored byte-identical from another repository; runner/README.md explains why.
+    "runner",
+]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "S", "ASYNC", "RUF", "N", "SIM"]

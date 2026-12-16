@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/udienz/video-editorial/blob/main/schemas/editorial-concept.schema.json",
+  "title": "Konsep Editorial",
+  "type": "object",
+  "required": [
+    "id",
+    "revision",
+    "status",
+    "title",
+    "topic_id",
+    "audience",
+    "audience_value",
+    "angle",
+    "key_takeaway"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^CON-[A-Z0-9]+(-[A-Z0-9]+)*-[0-9]{3,}$"
+    },
+    "revision": {
+      "type": "string"
+    },
+    "status": {
+      "type": "string"
+    },
+    "title": {
+      "type": "string"
+    },
+    "topic_id": {
+      "type": "string",
+      "pattern": "^TOP-"
+    },
+    "research_ids": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^RES-"
+      }
+    },
+    "audience": {
+      "type": "string"
+    },
+    "audience_value": {
+      "type": "string"
+    },
+    "angle": {
+      "type": "string"
+    },
+    "key_takeaway": {
+      "type": "string"
+    },
+    "editorial_risks": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "additionalProperties": true,
+  "description": "Struktur data untuk sudut editorial, audiens, nilai audiens, dan pesan utama."
+}

@@ -1,0 +1,15 @@
+{
+  "preset_key": "storytelling-long",
+  "title": "Storytelling Long",
+  "brand_id": "storytelling",
+  "format": "long",
+  "defaults": {
+    "gate_policy": "automatic",
+    "fps": 30,
+    "width": 1920,
+    "height": 1080,
+    "target_seconds": 600,
+    "language": "id",
+    "visual_profile": "storytelling"
+  }
+}

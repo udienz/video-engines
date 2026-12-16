@@ -1,0 +1,4 @@
+{
+  "new_videos_via_git": true,
+  "note": "Set to false when Studio is the only way to make a Video (S12). While true, /video write and the scheduler keep working as before. The skill reads this file; flipping it is the owner's step, after the old path has no Video left to send."
+}

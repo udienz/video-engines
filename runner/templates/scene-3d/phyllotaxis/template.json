@@ -1,0 +1,17 @@
+{
+  "id": "phyllotaxis", "version": 1,
+  "title": "Leaves or seeds appear one by one around a stem, each turned by a fixed angle",
+  "keywords": ["daun", "filotaksis", "phyllotaxis", "sudut", "spiral", "biji", "bunga matahari", "leaf", "seed", "sunflower", "angle"],
+  "kinds": ["animation_scientific", "animation_explanatory"],
+  "min_ms": 1500, "max_ms": 30000, "priority": 1,
+  "cost_class": "low", "concurrency": 2, "deterministic": true,
+  "params": {
+    "angle_deg": { "type": "number", "min": 0, "max": 360, "default": 137.5 },
+    "count": { "type": "integer", "min": 10, "max": 400, "default": 150 },
+    "item": { "type": "string", "enum": ["leaf", "seed"], "default": "leaf" },
+    "reveal": { "type": "string", "enum": ["sequential", "all"], "default": "sequential" },
+    "color": { "type": "string", "enum": ["teal", "amber", "violet", "slate"], "default": "teal" },
+    "background": { "type": "string", "enum": ["night", "dusk", "paper"], "default": "night" }
+  },
+  "camera": { "move": "orbit", "from": { "angle": 0, "dist": 22, "height": 14 }, "to": { "angle": 0.4, "dist": 22, "height": 12 }, "ease": "smooth" }
+}

@@ -1,0 +1,69 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/udienz/video-editorial/blob/main/schemas/story-treatment.schema.json",
+  "title": "Rancangan Cerita",
+  "type": "object",
+  "required": [
+    "id",
+    "revision",
+    "status",
+    "title",
+    "concept_id",
+    "dramatic_question",
+    "sequence"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^TRT-[A-Z0-9]+(-[A-Z0-9]+)*-[0-9]{3,}$"
+    },
+    "revision": {
+      "type": "string"
+    },
+    "status": {
+      "type": "string"
+    },
+    "title": {
+      "type": "string"
+    },
+    "concept_id": {
+      "type": "string",
+      "pattern": "^CON-"
+    },
+    "dramatic_question": {
+      "type": "string"
+    },
+    "sequence": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "purpose"
+        ],
+        "properties": {
+          "purpose": {
+            "type": "string"
+          },
+          "claims": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "visual_logic": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "risks": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "additionalProperties": true,
+  "description": "Struktur data untuk alur cerita, pertanyaan dramatik, dan logika visual."
+}

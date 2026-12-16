@@ -1,0 +1,3 @@
+# Videos that Video Studio owns, one id per line. Their folders under videos/ are written by
+# Studio; CI refuses a change that edits them (scripts/check_studio_owned.py).
+fractal-sisa-segitiga_id_short_std

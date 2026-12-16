@@ -1,0 +1,54 @@
+# Studio runner release bundle
+
+The runner is the trusted part of the Studio loop: it holds a `vsr_` runner token, claims a task,
+runs one agent session against a content worktree, and reports the result. The files in this
+directory are that trusted part, shipped with the engine release instead of being read from another
+repository's branch tip at task time.
+
+```
+runner/
+  run-runner.sh        one pass: claim, prepare worktree, run, collect   (host-only)
+  run-session.py       runs the agent CLI inside the claim               (host-only)
+  scripts/             studio client, package builder, image client       (vendored)
+  schemas/             claim/complete/request schemas the client validates (vendored)
+  config/              defaults the client and package builder read       (vendored)
+  templates/           package templates the builder renders              (vendored)
+  provenance.json      where every vendored file came from and its sha256
+```
+
+`scripts`, `schemas`, `config` and `templates` are byte-identical copies of the same paths in
+`udienz/video-editorial` at the commit recorded in `provenance.json`. They are read-only inputs of
+the runner, so they are excluded from ruff and mypy: reformatting them would break that parity
+check for no benefit.
+
+## Build
+
+```bash
+python3 scripts/build_runner_bundle.py --out dist/
+```
+
+The build verifies every file against `provenance.json`, then writes
+`dist/runner-bundle-<version>.tar.gz` and `dist/runner-bundle-<version>.manifest.json`. The archive
+is reproducible: same inputs, same sha256.
+
+## Install on the runner host
+
+```bash
+sudo install -d -o root -g root -m 0755 "$RUNNER_HOME/$(version)"
+sudo tar -xzf runner-bundle-<version>.tar.gz -C "$RUNNER_HOME/$(version)"
+sudo ln -sfn "$RUNNER_HOME/$(version)" "$RUNNER_HOME/current"
+```
+
+Point `ve-studio-runner.service` at `current/run-runner.sh` and set `RUNNER_BUNDLE` only when the
+bundle is not the directory of that script. The runner needs `EDITORIAL_REPO` too, but now only as a
+*content* checkout: it reads the commit named by `CONTENT_REF` (default `origin/main`) or
+`CONTENT_SHA`, and never fetches. Updating content becomes a deliberate act of the operator instead
+of a side effect of the next task.
+
+## Why it is split this way
+
+- A task used to `git fetch origin main` of the editorial repository and run whatever landed there,
+  with the Studio token in the environment. An unreviewed commit could therefore run as the runner.
+- The client, the package builder and the schemas are code the engine protocol owns. Pinning them to
+  the engine release makes "the runner behaved differently last night" a manifest diff.
+- Content stays a private checkout: it is data, not code, and it changes every video.
