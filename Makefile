@@ -27,7 +27,7 @@ COMPOSE_PROD = docker compose --env-file .env -f infrastructure/compose/compose.
 COMPOSE_PREPROD = docker compose --env-file .env.preprod -p video-engines-preprod -f infrastructure/compose/compose.dev.yaml -f infrastructure/compose/compose.preprod.yaml $(if $(wildcard $(PREPROD_SECRETS_DIR)/oidc_client_secret),-f infrastructure/compose/compose.oidc.yaml)
 
 .DEFAULT_GOAL := help
-.PHONY: help setup lint format typecheck test test-integration test-integration-ci docs-check test-local-render check dashboard-setup dashboard-generate-api dashboard-lint dashboard-typecheck dashboard-test dashboard-build dashboard-check db-upgrade db-check db-current db-revision env env-production compose-config compose-production-config secrets up up-media up-render up-render-ci up-production up-production-media up-production-render publish-workflow publish-workflow-production submitter submitter-production studio-runner studio-credentials studio-runner-production studio-credentials-production restic-password restic-password-production storage-init-production smoke smoke-production probe probe-production probe-igpu ingress-ca ingress-ca-production down down-production logs logs-production ps ps-production
+.PHONY: help setup lint format typecheck test test-integration test-integration-ci docs-check test-local-render check dashboard-setup dashboard-generate-api dashboard-lint dashboard-typecheck dashboard-test dashboard-build dashboard-check db-upgrade db-check db-current db-revision env env-production compose-config compose-production-config secrets up up-media up-render up-render-ci up-production up-production-media up-production-render publish-workflow publish-workflow-production submitter submitter-production studio-runner studio-credentials studio-runner-production studio-credentials-production restic-password restic-password-production storage-init-production smoke smoke-production probe probe-production probe-igpu preprod-up preprod-down preprod-config preprod-secrets preprod-bootstrap preprod-submitter preprod-fixture ingress-ca ingress-ca-production down down-production logs logs-production ps ps-production
 
 help: ## List commands
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-18s %s\n", $$1, $$2}'
@@ -131,6 +131,24 @@ preprod-up: env-preprod ## Build and start the isolated PREPROD stack (control p
 
 preprod-down: env-preprod ## Stop PREPROD and delete its volumes (acceptance data is disposable)
 	VE_DEV_SECRETS_DIR=$(abspath $(PREPROD_SECRETS_DIR)) $(COMPOSE_PREPROD) --profile media --profile render down --volumes --timeout 60
+
+preprod-bootstrap: env-preprod ## Publish the workflow definitions into PREPROD
+	VE_DEV_SECRETS_DIR=$(abspath $(PREPROD_SECRETS_DIR)) $(COMPOSE_PREPROD) \
+		run --rm --no-deps -T \
+		-v "$(CURDIR)/scripts/preprod_bootstrap.py:/preprod_bootstrap.py:ro" \
+		-v "$(CURDIR)/config/workflows:/workflows:ro" \
+		api python /preprod_bootstrap.py /workflows
+
+preprod-submitter: env-preprod ## Write the PREPROD intake token the acceptance fixture sends with
+	VE_DEV_SECRETS_DIR=$(abspath $(PREPROD_SECRETS_DIR)) $(COMPOSE_PREPROD) \
+		run --rm --no-deps -T --user 0:0 -v "$(abspath $(PREPROD_SECRETS_DIR)):/out" api \
+		python -m ve_api.submitters enroll --name preprod-acceptance \
+		--token-file /out/ve_submitter_token --owner-uid $$(id -u)
+
+FIXTURE_ARGS ?=
+preprod-fixture: env-preprod ## Submit the acceptance fixture package and follow it to the end
+	python3 scripts/preprod_fixture.py --api http://127.0.0.1:$$(sed -n 's/^VE_DEV_API_PORT=//p' .env.preprod | tail -n 1) \
+		--token-file $(abspath $(PREPROD_SECRETS_DIR))/ve_submitter_token $(FIXTURE_ARGS)
 
 secrets: ## Generate the internal secret files (idempotent; never overwrites)
 	python3 scripts/make_secrets.py --dir $(SECRETS_DIR) --nodes $(NODE_NAMES) $(SECRETS_MODE) $(SECRETS_ARGS)

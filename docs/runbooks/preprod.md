@@ -55,6 +55,29 @@ docker compose --env-file .env.preprod -p video-engines-preprod \
 curl -fsS http://127.0.0.1:29000/readyz && echo
 ```
 
+## Run the acceptance fixtures
+
+PREPROD starts with an empty database, so the definitions a package starts and the credential
+that sends it exist only after two bootstrap steps:
+
+```bash
+make preprod-bootstrap    # publish config/workflows/*.json under the preprod identity
+make preprod-submitter    # write secrets-preprod/ve_submitter_token
+make preprod-fixture                        # id-ID package through Libra, render, and QC
+make preprod-fixture FIXTURE_ARGS=--language=en-US
+```
+
+`preprod-bootstrap` publishes the definitions from inside the api container, because
+`python -m ve_api.workflows publish` needs an owner subject together with a complete OIDC
+configuration, and PREPROD deliberately has neither.
+
+`preprod-fixture` (`scripts/preprod_fixture.py`) uploads its own render bundle and narration
+script, submits one package, and follows it to the end. The bundle is two scenes of generated
+SVG, the narration is one sentence per scene, and the package starts only the platform's own
+work: Libra synthesis, render, and QC. Nothing reaches a provider, a destination, or a person.
+It prints one JSON line with the final stage, reason code, and output artifact; a QC pass exits
+0, anything else exits 1.
+
 ## Owner login
 
 PREPROD normally runs **without** OIDC: the redirect URI would have to be registered with the
