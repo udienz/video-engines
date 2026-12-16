@@ -1,4 +1,4 @@
-import { useCallback, useId, type FormEvent, type MouseEvent } from "react";
+import { useCallback, useId, useState, type FormEvent, type MouseEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -7,7 +7,7 @@ import { api, unwrap } from "../../api/client";
 import { recent } from "../format";
 import { useHashQuery, useResource } from "../hooks";
 import { EDITORIAL_STATUSES, editorialLabel, editorialTone } from "../labels";
-import { Loaded } from "../parts";
+import { Code, Loaded, ReasonAction, Table } from "../parts";
 import { MODE_KEYS, gateLabel, kindLabel, modeLabel } from "../studioLabels";
 import { StudioCosts } from "./StudioCosts";
 
@@ -154,7 +154,77 @@ export function StudioList() {
           )
         }
       </Loaded>
+      <HeldTasks />
       <StudioCosts />
     </div>
+  );
+}
+
+
+function HeldTasks() {
+  const titleId = useId();
+  const [page, setPage] = useState(1);
+  const tasks = useResource(
+    useCallback(
+      () => unwrap(api.GET("/v1/owner/studio/held-tasks", {
+        params: { query: { without_video: true, page } },
+      })),
+      [page],
+    ),
+  );
+
+  function afterRetry() {
+    if (page === 1) tasks.reload();
+    else setPage(1);
+  }
+
+  return (
+    <section aria-labelledby={titleId}>
+      <h2 id={titleId}>Task hold tanpa Video</h2>
+      <Loaded resource={tasks} what="task hold tanpa Video">
+        {(data) => (
+          <>
+            <Table
+              caption="Task hold tanpa Video"
+              columns={["Jenis", "Percobaan", "Keterangan", "Dibuat", "Tindakan"]}
+              empty="Tidak ada task hold tanpa Video."
+              rows={data.items.map((task) => ({
+                key: task.task_id,
+                cells: [
+                  <span key="kind">
+                    {kindLabel(task.kind)}
+                    <small className="block muted"><Code>{task.task_id}</Code></small>
+                  </span>,
+                  `${task.attempts} dari ${task.max_attempts}`,
+                  task.hold_reason?.trim() || "Penyebab tidak tercatat.",
+                  recent(task.created_at),
+                  <ReasonAction
+                    key="retry"
+                    label="Coba lagi"
+                    subject={`${kindLabel(task.kind)} (${task.task_id})`}
+                    required
+                    run={(reason) => unwrap(api.POST("/v1/owner/studio/tasks/{task_id}/retry", {
+                      params: { path: { task_id: task.task_id } },
+                      body: { reason },
+                    }))}
+                    done={afterRetry}
+                  />,
+                ],
+              }))}
+            />
+            {(page > 1 || data.total > PAGE_SIZE) && (
+              <nav className="pages" aria-label="Halaman task hold tanpa Video">
+                <Button variant="outline" type="button" disabled={page <= 1} onClick={() => setPage(page - 1)}>
+                  Sebelumnya
+                </Button>
+                <Button variant="outline" type="button" disabled={page * PAGE_SIZE >= data.total} onClick={() => setPage(page + 1)}>
+                  Berikutnya
+                </Button>
+              </nav>
+            )}
+          </>
+        )}
+      </Loaded>
+    </section>
   );
 }
