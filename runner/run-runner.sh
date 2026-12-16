@@ -151,11 +151,12 @@ if [ "$KIND" = "package" ]; then
   exit 0
 fi
 
-# The baseline prompt and the kind's prompt ship in the worktree (prompts/ of video-editorial).
-for f in "$WORKDIR/prompts/scheduler-daily.md" "$WORKDIR/prompts/studio-$KIND.md"; do
-  [ -s "$f" ] || { fail fatal prompt.missing "prompt ${f#$WORKDIR/} is absent or empty"; exit 1; }
+# The baseline prompt and the kind's prompt ship in this release bundle (prompts/), not in the
+# content checkout: a content commit must not be able to change what the session is told to do.
+for f in "$BUNDLE/prompts/scheduler-daily.md" "$BUNDLE/prompts/studio-$KIND.md"; do
+  [ -s "$f" ] || { fail fatal prompt.missing "prompt ${f#$BUNDLE/} is absent or empty"; exit 1; }
 done
-PROMPT_FILE="$WORKDIR/prompts/studio-$KIND.md"
+PROMPT_FILE="$BUNDLE/prompts/studio-$KIND.md"
 
 # Image router settings from the claim (dashboard, "Studio: Produksi"): NAME=value lines for the
 # session; the key is a 0600 file in $RUN_DIR/secrets, readable by EDITOR_USER only, removed on exit.

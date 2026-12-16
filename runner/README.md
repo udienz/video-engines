@@ -13,13 +13,14 @@ runner/
   schemas/             claim/complete/request schemas the client validates (vendored)
   config/              defaults the client and package builder read       (vendored)
   templates/           package templates the builder renders              (vendored)
+  prompts/             the instructions the session is given              (vendored)
   provenance.json      where every vendored file came from and its sha256
 ```
 
-`scripts`, `schemas`, `config` and `templates` are byte-identical copies of the same paths in
-`udienz/video-editorial` at the commit recorded in `provenance.json`. They are read-only inputs of
-the runner, so they are excluded from ruff and mypy: reformatting them would break that parity
-check for no benefit.
+`scripts`, `schemas`, `config`, `templates` and `prompts` are byte-identical copies of the same
+paths in `udienz/video-editorial` at the commit recorded in `provenance.json`. They are read-only
+inputs of the runner, so they are excluded from ruff and mypy: reformatting them would break that
+parity check for no benefit.
 
 ## Build
 
@@ -49,6 +50,7 @@ of a side effect of the next task.
 
 - A task used to `git fetch origin main` of the editorial repository and run whatever landed there,
   with the Studio token in the environment. An unreviewed commit could therefore run as the runner.
-- The client, the package builder and the schemas are code the engine protocol owns. Pinning them to
-  the engine release makes "the runner behaved differently last night" a manifest diff.
+- The client, the package builder, the schemas and the session prompts are code and instructions the
+  engine protocol owns. Pinning them to the engine release makes "the runner behaved differently
+  last night" a manifest diff, and stops a content commit from changing what a session is told to do.
 - Content stays a private checkout: it is data, not code, and it changes every video.
