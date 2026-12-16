@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+import hashlib
+import io
+import json
+import zipfile
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -80,3 +84,90 @@ def test_without_a_render_workflow_a_bundle_uses_the_usual_one(
             plain.submit(plain.package(package__assets__0__role="render-bundle")).status_code == 201
         )
         assert workflow_of(plain, "PH-DEMO-001") == "production"
+
+
+def render_definition(capability: str) -> dict[str, Any]:
+    """A definition whose one render task only a worker advertising ``capability`` may claim."""
+    return {
+        "schema_version": 2,
+        "name": capability.replace(".", "-"),
+        "instance_inputs": [
+            {
+                "id": "render-bundle",
+                "asset": {"role": "render-bundle"},
+                "artifact_type": "render.bundle",
+                "contract_version": 1,
+            }
+        ],
+        "tasks": [
+            {
+                "id": "render",
+                "task_type": "media.render",
+                "task_class": "render",
+                "requires": {"capabilities": [capability]},
+                "inputs": [
+                    {
+                        "name": "bundle",
+                        "instance_input": "render-bundle",
+                        "artifact_type": "render.bundle",
+                        "contract_version": 1,
+                    }
+                ],
+                "outputs": [
+                    {"name": "video", "artifact_type": "media.video", "contract_version": 1}
+                ],
+            }
+        ],
+        "edges": [],
+    }
+
+
+def bundle_zip(*templates: str) -> bytes:
+    """A zip holding the bundle.json the worker reads, naming one template per shot."""
+    document = {
+        "scenes": [
+            {
+                "shots": [{"template": template, "params": {}} for template in templates],
+            }
+        ]
+    }
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        archive.writestr("bundle.json", json.dumps(document))
+    return buffer.getvalue()
+
+
+def submit_bundle(api: Api, *templates: str) -> Any:
+    data = bundle_zip(*templates)
+    uploaded = api.client.put(
+        f"/v1/assets/{hashlib.sha256(data).hexdigest()}",
+        params={"artifact_type": "render.bundle"},
+        content=data,
+        headers={**api.headers, "content-type": "application/zip"},
+    )
+    assert uploaded.status_code in (200, 201), uploaded.text
+    ref = uploaded.json()["artifact_ref"]
+    return api.submit(
+        api.package(
+            package__assets__0__role="render-bundle",
+            package__assets__0__artifact_ref=ref,
+        )
+    )
+
+
+def test_a_three_d_bundle_starts_the_three_d_workflow(api: Api) -> None:
+    publish(api.engine, "production-render-3d", render_definition("media.render.3d"))
+    assert submit_bundle(api, "orbit_object").status_code == 201
+    assert workflow_of(api, "PH-DEMO-001") == "production-render-3d"
+
+
+def test_an_animation_bundle_starts_the_animation_workflow(api: Api) -> None:
+    publish(api.engine, "production-render-animation", render_definition("media.render.animation"))
+    assert submit_bundle(api, "story-run@1").status_code == 201
+    assert workflow_of(api, "PH-DEMO-001") == "production-render-animation"
+
+
+def test_a_bundle_without_a_workflow_that_can_draw_it_is_refused(api: Api) -> None:
+    refused = submit_bundle(api, "orbit_object")
+    assert refused.status_code == 503, refused.text
+    assert refused.json()["error"]["code"] == "workflow.render_capability_unavailable"
