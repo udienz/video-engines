@@ -1,6 +1,12 @@
 # Studio untuk ide apa pun: survei dan rancangan W9
 
-- Status: survei read-only selesai; rancangan di bawah adalah proposal untuk ditinjau, belum diimplementasikan.
+- Status (16 Desember 2026): implemented, not yet accepted.
+  - Survei read-only selesai.
+  - Rancangan dijalankan sebagai `compose@1`: engines #413 (merge 11888487), editorial #209 (merge 921cf62), perbaikan Webpack cache #414 (merge 356ea15), endpoint held-tasks dan UI #415 (merge 1a576a0), dokumen #416 (merge c8d486b), perbaikan serializer editorial #210 (merge 09:05 UTC).
+  - Kapabilitas compose@1 online di produksi Dell, diperiksa Codex 1:2.0 (16 Desember 2026).
+  - Develop `61a362b0-e07e-4c1a-8f41-2ea10f0d8e66` terbukti memakai compose@1: attempt `a8381260-b427-4700-840e-691407f92e29`, `scenes.json` v1, 23 dari 29 shot memakai compose@1.
+  - Belum diterima: render `61a362b0` gagal karena worker menolak field pada shot compose@1; perbaikannya di engines #417 (draft, belum merge). QC belum berjalan. Kriteria penerimaan di bagian bawah dokumen belum terpenuhi.
+  - Keputusan bagian 6 (satu kompositor per bundle atau template per adegan) masih terbuka; compose@1 dipakai sebagai satu kompositor per bundle.
 - Basis kode: Video Engines `e272d173` dan Video Editorial `13cde927`; rencana dibaca dari `claude-project` `origin/main` `f52222da` pada 2026-12-15.
 - Tidak ada kode aplikasi, data produksi, atau artefak video yang diubah. Kondisi produksi tidak diperiksa ulang karena lock deployment 2D masih `IN_PROGRESS`; hasil historis di bawah berasal dari laporan 14 Desember.
 
