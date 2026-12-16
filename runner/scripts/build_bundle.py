@@ -665,6 +665,30 @@ def studio_visuals(root: Path, document: dict, files: dict[str, bytes]) -> None:
     document["schema_version"] = 6
 
 
+def asset_manifest(root: Path, scenes: dict, where: video_manifest.Layout) -> Path:
+    """The manifest of the pictures this handoff uses.
+
+    ``scenes.json`` names it in ``asset_manifest``; a Studio Video keeps it beside its own assets
+    (``videos/<video_id>/assets/ASSET-MANIFEST.md``), so that path is the default when the key is
+    absent. A handoff that wires no picture at all cannot be bundled: say so, instead of failing on
+    a missing key.
+    """
+    named = scenes.get("asset_manifest")
+    if isinstance(named, str) and named.strip():
+        path = root / named
+        if not path.is_file():
+            raise BundleError(f"asset_manifest: {named} tidak ada")
+        return path
+    if where.video_dir is not None:
+        beside = where.video_dir / "assets" / "ASSET-MANIFEST.md"
+        if beside.is_file():
+            return beside
+    raise BundleError(
+        "scenes.json tidak menamai asset_manifest dan tidak punya rencana visual (video.visual_plan); "
+        "setiap adegan butuh gambar yang terdaftar di manifest"
+    )
+
+
 def build(
     root: Path, handoff_id: str, target: Path, media_dir: Path | None = None, renderer: str | None = None
 ) -> dict:
@@ -690,7 +714,7 @@ def build(
             story_document["music"], files[track[1]] = track[0], track[2]
         _write_bundle(target, story_document, files)
         return _bundle_result(root, scenes, front, passed, where, brief)
-    manifest = root / scenes["asset_manifest"]
+    manifest = asset_manifest(root, scenes, where)
     assets = {row[0]: row[1:] for row in ROW.findall(manifest.read_text())}
     used: dict[str, str] = {}
     files: dict[str, bytes] = {}

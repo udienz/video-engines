@@ -427,9 +427,12 @@ def enqueue_package(conn: Connection, video_id: str, now: datetime) -> UUID:
     inventory.report_status(conn, video_id, "approved", now)
     package_input: dict[str, Any] = {"video_id": video_id}
     visual_style = animation.visual_style(conn, video_id)
+    # The style travels with every package task, including a style without a 2D template profile
+    # (declarative Full 3D): the builder needs it to choose the story bundle instead of pictures.
+    package_input["visual_style"] = visual_style
     render_bundle = animation.profile_for_style(visual_style)
     if render_bundle is not None:
-        package_input.update(visual_style=visual_style, render_bundle=render_bundle)
+        package_input["render_bundle"] = render_bundle
     task_id: UUID = conn.execute(
         text(
             "INSERT INTO studio_task (video_id, kind, max_attempts, input) "
@@ -507,19 +510,26 @@ def after_package(
     package = reports.get("package") if isinstance(reports.get("package"), dict) else None
     decision = reports.get("decision") if isinstance(reports.get("decision"), dict) else None
     report: dict[str, Any] = {"editorial": gates, "server": {}}
-    problems = server_checks(conn, str(video_id))
-    report["server"] = {"problems": problems}
-    if package is None or decision is None:
-        problems.append("the package report is missing")
+    built = package is not None and decision is not None
+    # A build that writes no package says why in gates.json; asking for a bundle it never made
+    # hides the real cause behind "missing package/render-bundle.zip".
+    problems = server_checks(conn, str(video_id)) if built else []
+    report["server"] = {"problems": problems, "package_built": built}
+    if not built:
+        if gates.get("outcome") in ("HOLD", "REJECT"):
+            problems.append(f"no package was built: editorial gates {gates['outcome']}")
+        else:
+            problems.append("the package report is missing")
     if gates.get("outcome") != "AUTO_ACCEPT":
         problems.append(f"editorial gates: {gates.get('outcome')}")
         checks = gates.get("gates")
         for check in checks if isinstance(checks, list) else []:
-            if isinstance(check, dict) and check.get("gate") == "handoff_fields":
-                fields = check.get("reason")
-                if isinstance(fields, str) and re.fullmatch(r"[a-z_., ]{1,300}", fields):
-                    problems.append(f"handoff_fields: {fields}")
-                    break
+            if isinstance(check, dict) and check.get("result") in ("HOLD", "REJECT"):
+                gate_name, why = str(check.get("gate", "")), str(check.get("reason", ""))
+                named = re.fullmatch(r"[a-z_]{1,40}", gate_name)
+                quoted = re.fullmatch(r"[^\"\\]{1,300}", why)
+                if named and quoted:
+                    problems.append(f"{gate_name}: {why}")
     if package is not None and package.get("id") != video_id:
         problems.append("the package names another Video")
     if problems:

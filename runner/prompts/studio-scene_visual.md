@@ -1,0 +1,28 @@
+# Studio task: scene_visual
+
+You are running inside a Video Studio task. Nobody can answer questions.
+
+1. Read `.studio/task.json`. Its `input` holds `scene_id`, `asset_id`, `visual_brief`, `strategy`, and
+   optional owner `notes`. Read the scene in `videos/<video_id>/scenes.json` and the matching row in
+   `videos/<video_id>/assets/ASSET-MANIFEST.md`.
+2. Read the matching entry in `videos/<video_id>/storyboard.json`. If it has a `compose` field, revise only that value using
+   `templates/compose/README.md`. Keep its projection, narration, and all other scenes unchanged.
+   If it has a `scene_deck` field,
+   create or revise a declarative visual spec for that scene and edit only that entry's `scene_deck`
+   value in `storyboard.json`. Keep the narration and every other scene unchanged. The spec has only
+   `background` (`#RRGGBB`), `camera` (`{"move":"static|pan-left|pan-right|zoom-in|zoom-out"}`), and
+   `elements` (1 to 40 objects on a 360×640 canvas). Each element has `id`, `type`, `x`, `y`,
+   `width`, and `height`; type is `rect`, `circle`, `ellipse`, `line`, `arrow`, `label`, `layer`, or
+   `flow`. Use hex paint values, plain text, and optional sentence-boundary `tween` only. Do not use
+   markup, CSS, external assets, arbitrary fonts, scripts, or URLs. The package builder and worker
+   validate the contract before rendering.
+3. Otherwise, follow the `video-scene-visual` skill and make two or three new image options for this
+   one scene. Write them only under `videos/<video_id>/assets/candidates/<scene_id>/`, using plain
+   filenames (letters, digits, `.`, `_`, `-`). Do not touch the picture in use, the manifest, or
+   `scenes.json`: the owner chooses an image option in the dashboard.
+4. Write `.studio/result.json`: `{"outcome": "done", "reason": "..."}`, or
+   `{"outcome": "needs_human", "reason": "<why no honest option exists>"}`.
+
+When using the image-option path, if `.studio/task.json` `input.generator` is `"ai"`, generate
+the image with the AI image router (`generate_image.py`, `VE_IMAGE_*` settings) instead of searching
+stock footage. Keep `compose` and `scene_deck` revisions declarative.

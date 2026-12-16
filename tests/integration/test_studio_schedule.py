@@ -72,8 +72,12 @@ def test_an_inactive_or_unseen_schedule_does_not_fire(flow: Flow) -> None:
     assert flow.one("SELECT next_fire_at IS NOT NULL FROM studio_schedule") is True
 
 
-@pytest.mark.parametrize("status", ["queued", "claimed", "hold", "cancelled"])
-def test_the_brief_becomes_a_request_once_and_develop_follows(flow: Flow, status: str) -> None:
+@pytest.mark.parametrize(
+    "status,again", [("queued", 0), ("claimed", 0), ("hold", 1), ("cancelled", 1)]
+)
+def test_the_brief_becomes_a_request_once_and_develop_follows(
+    flow: Flow, status: str, again: int
+) -> None:
     schedule(flow, mode="assisted")
     claimed = flow.claim("discover")
     done = flow.complete(claimed, brief("Kenapa api lilin bulat"))
@@ -92,34 +96,76 @@ def test_the_brief_becomes_a_request_once_and_develop_follows(flow: Flow, status
             text("UPDATE studio_task SET status = :s WHERE kind = 'develop'"), {"s": status}
         )
         conn.execute(text("UPDATE studio_schedule SET next_fire_at = now() - interval '1 minute'"))
-        assert fire_due(conn, utcnow()) == (1 if status == "cancelled" else 0)
-    if status != "cancelled":
+        # Work a runner will pick up holds the next topic back; a held task waits for the owner.
+        assert fire_due(conn, utcnow()) == again
+    if again == 0:
         assert flow.one("SELECT last_fired_at FROM studio_schedule") == last_fired
 
 
 @pytest.mark.parametrize(
-    "status,blocked",
+    "status",
     [
-        ("in_review", True),
-        ("approved", True),
-        ("on_hold", True),
-        ("approved_for_handoff", False),
-        ("rejected", False),
-        ("superseded", False),
+        "in_review",
+        "approved",
+        "on_hold",
+        "revision_required",
+        "approved_for_handoff",
+        "rejected",
+        "superseded",
     ],
 )
-def test_resume_first_waits_for_the_scheduled_video_to_reach_intake(
+def test_resume_first_no_longer_freezes_the_schedule_on_an_open_video(
     flow: Flow,
     status: str,
-    blocked: bool,
 ) -> None:
+    """A Video that waits for its owner is reported, never a reason to starve later occurrences."""
     schedule(flow, mode="assisted")
     assert flow.complete(flow.claim("discover"), brief("Api lilin")).status_code == 200
     assert flow.complete(flow.claim("develop"), develop_files()).status_code == 200
     with flow.engine.begin() as conn:
         conn.execute(text("UPDATE studio_video SET editorial_status = :s"), {"s": status})
         conn.execute(text("UPDATE studio_schedule SET next_fire_at = now() - interval '1 minute'"))
-        assert fire_due(conn, utcnow()) == (0 if blocked else 1)
+        assert fire_due(conn, utcnow()) == 1  # nobody is working: the schedule discovers again
+
+
+def test_a_running_task_still_holds_the_next_occurrence_back(flow: Flow) -> None:
+    schedule(flow, mode="assisted")
+    assert flow.complete(flow.claim("discover"), brief("Api lilin")).status_code == 200
+    with flow.engine.begin() as conn:  # the develop task of that Video is still queued
+        conn.execute(text("UPDATE studio_schedule SET next_fire_at = now() - interval '1 minute'"))
+        assert fire_due(conn, utcnow()) == 0
+        conn.execute(text("UPDATE studio_task SET status = 'claimed' WHERE kind = 'develop'"))
+        conn.execute(text("UPDATE studio_schedule SET next_fire_at = now() - interval '1 minute'"))
+        assert fire_due(conn, utcnow()) == 0
+    assert flow.one("SELECT count(*) FROM studio_task WHERE kind = 'discover'") == 1
+
+
+@pytest.mark.parametrize("open_requests,limit,fires", [(0, 2, 1), (2, 2, 0), (2, 3, 1)])
+def test_the_backlog_limit_stops_a_schedule_nobody_watches(
+    flow: Flow, open_requests: int, limit: int, fires: int
+) -> None:
+    schedule(flow, mode="assisted")
+    with flow.engine.begin() as conn:
+        for index in range(open_requests):
+            conn.execute(
+                text(
+                    "INSERT INTO studio_request (actor_type, actor, idempotency_key, input_type, "
+                    "input_text, preset_key, mode, language, request_sha256, schedule_key) "
+                    "VALUES ('system', 'schedule:daily', :k, 'brief', 'Api lilin', "
+                    "'science-short', 'assisted', 'id-ID', repeat(:d, 64), 'daily')"
+                ),
+                {"k": f"daily-{index}", "d": str(index + 1)},
+            )
+        conn.execute(
+            text(
+                "INSERT INTO app_setting (key, value, updated_by) "
+                "VALUES ('studio.schedule.backlog_limit', to_jsonb(:n), 'owner') "
+                "ON CONFLICT (key) DO UPDATE SET value = to_jsonb(:n)"
+            ),
+            {"n": limit},
+        )
+        conn.execute(text("UPDATE studio_schedule SET next_fire_at = now() - interval '1 minute'"))
+        assert fire_due(conn, utcnow()) == fires
 
 
 def test_a_title_that_exists_is_run_once_more_without_it_then_held(flow: Flow) -> None:
