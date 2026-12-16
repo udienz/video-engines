@@ -177,7 +177,8 @@ CMD ["python", "-m", "ve_worker_render"]
 FROM runtime AS animation
 USER root
 COPY --from=animation-remotion /opt/remotion-animation /opt/remotion-animation
-RUN chmod -R a+rX /opt/remotion-animation
+RUN chmod -R a+rX /opt/remotion-animation \
+    && install -d -o ve /opt/remotion-animation/node_modules/.cache
 ENV VE_RENDER_REMOTION_DIR=/opt/remotion-animation
 USER ve
 CMD ["python", "-m", "ve_worker_render"]
