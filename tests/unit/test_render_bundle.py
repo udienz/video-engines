@@ -234,6 +234,36 @@ def test_version_6_refuses_invalid_3d_shots(tmp_path: Path, changes: dict[str, A
         )
 
 
+@pytest.mark.parametrize("move", ["dolly", "fly", "static"])
+def test_a_non_orbit_shot_accepts_the_orbit_camera_vocabulary(move: str) -> None:
+    """angle/dist/height, orbit's own vocabulary, is also valid for dolly, fly, and static.
+
+    Refusing it (the behavior before this fix) silently discarded camera motion the Studio
+    develop step had written, instead of rendering it: converted to the pos the renderer reads
+    (workers/render/local/remotion/src/three/common/camera.ts), with the same spherical formula
+    the orbit camera itself uses.
+    """
+    item: dict[str, Any] = {}
+    shot = {
+        "id": "3d",
+        "template": "orbit_object@1",
+        "camera": {"move": move, "from": {"angle": 0.0, "dist": 10.0, "height": 2.0}},
+    }
+    render._three_shot(shot, item, {"type": "cut", "duration_ms": 0})
+    assert item["camera"]["from"]["pos"] == pytest.approx([0.0, 2.0, 10.0])
+
+
+def test_an_orbit_shot_still_rejects_an_unknown_camera_field() -> None:
+    item: dict[str, Any] = {}
+    shot = {
+        "id": "3d",
+        "template": "orbit_object@1",
+        "camera": {"move": "orbit", "from": {"bearing": 1.0}},
+    }
+    with pytest.raises(render.BundleError, match="camera is invalid"):
+        render._three_shot(shot, item, {"type": "cut", "duration_ms": 0})
+
+
 @pytest.mark.parametrize(
     "changes",
     [

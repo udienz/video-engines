@@ -817,12 +817,13 @@ def _three_shot(shot: dict[str, Any], item: dict[str, Any], transition: Any) -> 
             or camera.get("ease", "smooth") not in ("linear", "smooth")
         ):
             raise BundleError("3D shot camera is invalid")
-        vector_fields = {"target"}
-        scalar_fields = {"fov"}
-        if camera["move"] == "orbit":
-            scalar_fields.update(("angle", "dist", "height"))
-        else:
-            vector_fields.add("pos")
+        # Either camera vocabulary (orbit's angle/dist/height around a target, or dolly/fly/
+        # static's pos) is accepted for any move: a non-orbit shot given angle/dist/height is
+        # converted below to the pos the renderer reads, with the same spherical formula the
+        # orbit camera itself uses (local/remotion/src/three/common/camera.ts), instead of
+        # being refused.
+        vector_fields = {"target", "pos"}
+        scalar_fields = {"fov", "angle", "dist", "height"}
         for endpoint in ("from", "to"):
             value = camera.get(endpoint)
             if value is None:
@@ -851,6 +852,20 @@ def _three_shot(shot: dict[str, Any], item: dict[str, Any], transition: Any) -> 
                     )
                 if not valid:
                     raise BundleError("3D shot camera is invalid")
+            if (
+                camera["move"] != "orbit"
+                and "pos" not in value
+                and {"angle", "dist", "height"} & set(value)
+            ):
+                target = value.get("target", [0, 0, 0])
+                angle = value.get("angle", 0)
+                dist = value.get("dist", 8)
+                height = value.get("height", 1)
+                value["pos"] = [
+                    target[0] + math.sin(angle) * dist,
+                    target[1] + height,
+                    target[2] + math.cos(angle) * dist,
+                ]
     if template_id in ("model_showcase", "scale_comparison"):
         models = shot.get("models")
         if (
