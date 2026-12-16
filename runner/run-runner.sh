@@ -76,7 +76,34 @@ mkdir -m 700 "$TRUSTED" \
   && chmod -R go-w "$TRUSTED" \
   || { "$PYTHON" "$CLIENT_BOOT" fail "$CLAIM" --class retryable --reason trusted.error; exit 1; }
 client() { "$PYTHON" "$TRUSTED/scripts/studio_client.py" "$@"; }
-fail() { "$PYTHON" "$CLIENT_BOOT" fail "$CLAIM" --class "$1" --reason "$2" --detail "${3:-}"; }
+
+# What the operator needs to diagnose a failed pass, kept on this host: why it failed, from which
+# content commit, and the session's last lines. A retryable failure used to leave nothing behind
+# (no log artifact, a journal that rotates), so two held tasks today could not be explained.
+# Mode 0600 under $RUN_ROOT; the Studio token is never written here.
+keep_failure() {
+  local reason="$1" dir="$RUN_ROOT/failures" out
+  mkdir -p "$dir" || return 0
+  out="$dir/$(date -u +%Y%m%dT%H%M%SZ)-${KIND:-unknown}-$reason-$(basename "${CLAIM:-claim}" .json).log"
+  {
+    echo "reason=$reason"
+    echo "kind=${KIND:-unknown}"
+    echo "content_sha=${SHA:-unknown}"
+    echo "bundle=$BUNDLE"
+    echo "--- session.err (tail)"
+    tail -c 4000 "$RUN_DIR/session.err" 2>/dev/null
+    echo
+    echo "--- claim (head)"
+    head -c 1200 "${CLAIM:-/dev/null}" 2>/dev/null
+    echo
+  } > "$out" 2>/dev/null
+  chmod 600 "$out" 2>/dev/null
+}
+
+fail() {
+  keep_failure "$2"
+  "$PYTHON" "$CLIENT_BOOT" fail "$CLAIM" --class "$1" --reason "$2" --detail "${3:-}"
+}
 
 KIND="$("$PYTHON" -c 'import json,sys; print(json.load(open(sys.argv[1]))["kind"])' "$CLAIM")"
 TIMEOUT="$("$PYTHON" -c 'import json,sys; print(json.load(open(sys.argv[1]))["timeout_seconds"])' "$CLAIM")"
