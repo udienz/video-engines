@@ -291,19 +291,23 @@ def send(
         visual_style = animation.visual_style(conn, plan.video_id)
     wants_animation = visual_style in (animation.STYLE, animation.STYLE_25D)
     required_render_capability: str | None = None
+    assets = parsed[0].package.assets if isinstance(parsed, tuple) else []
+    ref = next(
+        (
+            a.artifact_ref
+            for a in assets
+            if a.asset_id == "AST-RENDER-BUNDLE" and a.role == intake.RENDER_BUNDLE_ROLE
+        ),
+        None,
+    )
+    # The bundle decides who may draw it, whatever the video's style is called: a bundle in the
+    # animation profile names a template, and only a worker advertising that template has it.
+    # Reading it for every style is what stops a full 3D bundle from being claimed by a render
+    # worker whose image cannot draw it (render.bundle_invalid after the claim).
+    templates = None if accepted else _verified_animation_bundle(engine, store, provider, ref)
     if wants_animation and not accepted:
         if not getattr(defaults, "studio_animation_2d_enabled", False):
             return _hold(engine, plan, revision_number, "studio.animation_2d_disabled", {})
-        assets = parsed[0].package.assets if isinstance(parsed, tuple) else []
-        ref = next(
-            (
-                a.artifact_ref
-                for a in assets
-                if a.asset_id == "AST-RENDER-BUNDLE" and a.role == intake.RENDER_BUNDLE_ROLE
-            ),
-            None,
-        )
-        templates = _verified_animation_bundle(engine, store, provider, ref)
         if templates is None:
             return _hold(
                 engine,
@@ -326,6 +330,7 @@ def send(
                 "studio.animation_bundle_incompatible",
                 {"expected_templates": allowed_templates, "actual_templates": templates},
             )
+    if templates and not accepted:
         required_render_capability = animation.template_capability(templates[0])
         for template in templates:
             with engine.connect() as conn:
@@ -345,8 +350,8 @@ def send(
                         "template": template,
                         "reason_code": "render.animation_unavailable",
                         "recovery": (
-                            f"Wait for an online animation worker to advertise {template}, "
-                            "then retry packaging."
+                            f"An online worker advertising {template} must be available; "
+                            "start it, then retry packaging."
                         ),
                     },
                 )

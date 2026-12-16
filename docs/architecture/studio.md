@@ -33,10 +33,16 @@ keep the API's availability labels and pass through the same checks.
 At handoff, `cartoon-2d` and `cartoon-2.5d` use the isolated
 `production-render-animation` workflow; the latter requires `story-run-2.5d@1`
 in every scene. Each style sends a render profile with an explicit template allowlist.
-The selected template also becomes a required worker capability on the render task,
-so a worker that reports only the generic animation capability cannot claim it.
-`full-3d` uses `production-render-3d`. The worker must be online and advertise each
-selected animation template before the package is sent.
+`full-3d` uses `production-render-3d`.
+
+The render bundle decides which worker may draw it, whatever the video's style is
+called. Every bundle that declares the animation profile names a template, and the
+first one becomes a required worker capability on the render task, so a worker that
+reports only the generic animation capability cannot claim it, and neither can a
+worker whose image lacks that template. The worker must be online and advertise each
+selected template before the package is sent. Reading the bundle only for cartoon
+styles let a full 3D video whose bundle used `compose@1` be claimed by an image
+without Compose, which then failed with `render.bundle_invalid` after the claim.
 
 The dashboard serves silent development excerpts from `public/styles`. The
 2D example uses the Danau Toba SVG scene. The 2.5D example uses the Timun Mas
