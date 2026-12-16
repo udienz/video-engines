@@ -195,6 +195,10 @@ def render_workflow_for(
     key = workflow_for(intake, verified)
     if key is None or key != intake.render_workflow_key:
         return key, intake.required_render_capability
+    if intake.required_render_capability is not None:
+        # The caller already named the renderer: the Studio handoff publishes the definition
+        # whose render task advertises exactly this capability, so nothing is chosen here.
+        return key, intake.required_render_capability
     capability = _bundle_capability(intake, verified)
     if capability is None:
         return key, intake.required_render_capability
