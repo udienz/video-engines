@@ -269,6 +269,61 @@ def test_a_failed_gate_holds_the_video_and_sends_nothing(flow: Flow) -> None:
     assert flow.one("SELECT count(*) FROM intake_record") == 0
 
 
+def test_a_package_that_builds_nothing_holds_with_the_editorial_reason(flow: Flow) -> None:
+    """Issue #422: a package task that writes no file says why, not "missing bundle"."""
+    finish_develop(flow)
+    claim = flow.claim("package")
+    gates = {
+        "handoff_id": VIDEO,
+        "package_revision": "1.0",
+        "policy_version": "light-0.1",
+        "outcome": "HOLD",
+        "gates": [
+            {"gate": "contract", "result": "PASS", "reason": "front matter"},
+            {"gate": "qa", "result": "PASS", "reason": "QA-1"},
+            {"gate": "completeness", "result": "HOLD", "reason": "'asset_manifest'"},
+        ],
+    }
+    done = flow.complete(claim, [], reports={"gates": gates})
+    assert done.status_code == 200, done.text
+    assert flow.one("SELECT editorial_status FROM studio_video") == "on_hold"
+    assert (
+        flow.one("SELECT reason FROM studio_gate ORDER BY created_at DESC, id DESC LIMIT 1")
+        == "gate.pre_handoff_failed"
+    )
+    report = json.loads(
+        flow.one("SELECT report::text FROM studio_gate ORDER BY created_at DESC, id DESC LIMIT 1")
+    )
+    problems = report["server"]["problems"]
+    assert report["server"]["package_built"] is False
+    assert "no package was built: editorial gates HOLD" in problems
+    assert "completeness: 'asset_manifest'" in problems
+    # The gate no longer reports the bundle of a package that was never built.
+    assert not any("render-bundle.zip" in problem for problem in problems)
+    assert report["editorial"]["outcome"] == "HOLD"
+
+
+def test_a_package_task_carries_the_visual_style_of_its_video(
+    flow: Flow, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Issue #422 root cause: Full 3D has no 2D template profile, and its style was dropped."""
+    # A live 3D worker is a precondition of accepting the request; how it is dispatched is not
+    # what this test is about.
+    monkeypatch.setattr("ve_api.studio.routes.worker_available", lambda *_a, **_k: True)
+    r = flow.api.post(
+        "/v1/studio/requests",
+        json={**BODY, "overrides": {"visual_style": "full-3d"}},
+        headers={**flow.agent, "Idempotency-Key": "k3d"},
+    )
+    assert r.status_code == 201, r.text
+    assert flow.complete(flow.claim("develop"), develop_files()).status_code == 200
+    claim = flow.claim("package")
+    assert claim["kind"] == "package"
+    task_input = json.loads(flow.one("SELECT input::text FROM studio_task WHERE kind = 'package'"))
+    assert task_input["visual_style"] == "full-3d"
+    assert "render_bundle" not in task_input
+
+
 def test_a_video_id_already_known_to_intake_is_refused(flow: Flow) -> None:
     with flow.engine.begin() as conn:
         conn.execute(

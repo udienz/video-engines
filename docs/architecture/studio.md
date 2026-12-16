@@ -99,7 +99,7 @@ The path of an automatic Video, from a develop task to intake:
 
 1. **Develop completes** (`workflow.after_develop`). Studio reads `VIDEO.md` and `FAMILY.md` of the task's files and creates the identity in the same transaction: `studio_topic`, `studio_family`, `studio_video` (status `in_review`), and binds the task and the request to the Video. The `video_id` must equal `<family_slug>_<lang>_<format>_<edition>` and the files must sit in the folders of that Video and Family; an existing Video or Family is refused (422 `studio.scope_not_allowed` or 409 `studio.identity_conflict`). Studio also checks that every scene's narration in `scenes.json` appears in `deliverable.md` exactly (422 `studio.narration_mismatch`).
 2. **Script gate.** Mode `automatic`: the gate is `auto` and a `package` task is queued (status `approved`). Other modes: the gate is `pending` and waits for the owner (S5).
-3. **Package completes.** A runner builds the package without AI (editorial `studio_package.py`) and completes with the bundle and the narration script as assets (`package/render-bundle.zip`, `package/narration-script.json`) and `reports` holding `gates` (the editorial `evaluate_gates` result), `package`, and `decision`. Studio repeats its own checks (both assets exist, narration still matches). The pre-handoff gate is `auto` only when the editorial outcome is `AUTO_ACCEPT` and the checks pass; otherwise the Video is `on_hold` (`gate.pre_handoff_failed`) and nothing is sent. In mode `manual` the gate waits for the owner.
+3. **Package completes.** A runner builds the package without AI (editorial `studio_package.py`) and completes with the bundle and the narration script as assets (`package/render-bundle.zip`, `package/narration-script.json`) and `reports` holding `gates` (the editorial `evaluate_gates` result), `package`, and `decision`. Studio repeats its own checks (both assets exist, narration still matches). The pre-handoff gate is `auto` only when the editorial outcome is `AUTO_ACCEPT` and the checks pass; otherwise the Video is `on_hold` (`gate.pre_handoff_failed`) and nothing is sent. A build that the editorial gates stop writes `gates.json` and no package, so the gate report says `no package was built: editorial gates HOLD` together with the failing gate and its reason, and it does not ask for a bundle that was never made. In mode `manual` the gate waits for the owner.
 4. **Send** (`handoff.send`, after the transaction commits). Studio sets what it must own: `package_revision` = `<video_revision>.<next_package_seq>`, the artifact references of the two assets, the `brand_id` of the Video's preset (it picks the channel; a report that names another brand holds the Video with `studio.brand_mismatch`), and a decision record decided by `studio-policy`. It then calls `ve_api.intake.submit` in process as `system:studio` with the submitter credential named `studio` (`make studio-credentials`). Accepted: status `approved_for_handoff` and `next_package_seq` + 1. Sending again with the same revision is an intake replay, so a crash between intake and the status update is safe. Rejected: `on_hold` with the intake codes in the gate report.
 
 Trust boundary: the editorial gate outcome comes from the runner, which runs the pinned editorial code under the `runner` credential; a Claude session holds no credential. Studio does not take the package on trust beyond that. It rebuilds who the package is about (id, family, topic, language, format, edition, revisions) from its own records, accepts exactly the two assets it stored and sets their references itself, and refuses a `video_id` that intake or the inventory already knows (409 `studio.identity_conflict`). A report that lists other assets holds the Video (`studio.package_assets_invalid`). The inventory is not written for an item another producer created.
@@ -141,14 +141,20 @@ A gate decision only applies to a gate that is still `pending` (409 `studio.gate
 
 `studio_schedule` rows fire themselves; there is no timer in the engine. Every claim first calls `schedule.fire_due`: for each active schedule whose `next_fire_at` has come, it queues one `discover` task (with the preset, the mode, the `shadow` flag, and `existing_titles`, the titles of every Topic and Family) and moves `next_fire_at` to the next occurrence of its cron (five fields, Asia/Jakarta, `studio/cron.py`). A missed occurrence is not made up.
 
-Resume-First applies to all editorial work of the same schedule, including shadow work.
-An open discovery or development task (`queued`, `claimed`, `hold`), or a Video that has
-not reached `approved_for_handoff`, blocks a new topic. The existing queue resumes tasks
-in priority and age order, using the stored documents and assets. A hold is not retried
-without limit: resolve its cause and use the task retry action. An explicitly cancelled
-request without a Video, or a rejected or superseded Video, no longer blocks discovery.
-Work from another schedule or an unrelated manual request does not block this schedule.
-The skip logs `studio.schedule.resume_pending` and leaves `last_fired_at` unchanged.
+Resume-First holds an occurrence back only while the same schedule has work a runner will pick
+up (`queued` or `claimed` of its own requests). The existing queue resumes tasks in priority and
+age order, using the stored documents and assets. A Video that waits for the owner — a picture to
+choose, a script review, a note, a retry — is reported as `studio.schedule.owner_pending` and
+never freezes later occurrences; a hold is not retried without limit, so resolve its cause and
+use the task retry action. A request without a Video, or a rejected or superseded Video, no
+longer blocks discovery. Work from another schedule or an unrelated manual request does not block
+this schedule. The skip logs `studio.schedule.resume_pending` and leaves `last_fired_at` unchanged.
+
+The backlog limit stops a schedule nobody watches: `studio.schedule.backlog_limit` (setting, 3
+when empty) is the most Videos one schedule leaves open before it stops starting topics, and the
+skip logs `studio.schedule.backlog_full`. It counts everything of that schedule that has not
+reached intake and is not closed, so a Video waiting for the owner occupies a slot until the owner
+finishes or abandons it.
 After intake accepts the package, production continues through the ordinary Video Engines
 jobs while the scheduler may start another topic at its next occurrence. No content PR or
 Git sender is involved; Git remains the source for runner code, prompts and policy.
