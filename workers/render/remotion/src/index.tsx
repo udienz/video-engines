@@ -42,9 +42,13 @@ const usePicture = () => {
     : {top: 300, left: 0, width, height: 1180};
 };
 
-const ShotView: React.FC<{shot: Shot}> = ({shot}) => {
+const ShotView: React.FC<{shot: Shot; cues?: Cue[]}> = ({shot, cues}) => {
   const frame = useCurrentFrame();
-  const picture = usePicture();
+  const {fps, width, height} = useVideoConfig();
+  const standardPicture = usePicture();
+  const picture = shot.template === "compose@1"
+    ? {top: 0, left: 0, width, height}
+    : standardPicture;
   if (frame < shot.start) return null;
   const into = frame - shot.start;
   const opacity = shot.transition === "crossfade" && shot.fade > 0 ? interpolate(into, [0, shot.fade], [0, 1], {extrapolateRight: "clamp"}) : 1;
@@ -54,7 +58,11 @@ const ShotView: React.FC<{shot: Shot}> = ({shot}) => {
       {shot.template ? (
         <div style={{width: "100%", height: "100%", transform: `scale(${scale})`}}>
           <Sequence from={shot.start} durationInFrames={shot.frames}>
-            <ThreeShot shot={{template: shot.template, models: shot.models, params: shot.params, camera: shot.camera, seed: shot.seed, progress: Math.max(0, Math.min(1, into / Math.max(1, shot.frames - 1)))}} width={picture.width} height={picture.height} />
+            <ThreeShot shot={{template: shot.template, models: shot.models, params: shot.params, camera: shot.camera, seed: shot.seed, ms: into * 1000 / fps, duration: shot.frames * 1000 / fps,
+              cues: cues?.filter((c) => c.start < shot.start + shot.frames && c.start + c.frames > shot.start)
+                .map((c) => ({start: Math.max(0, c.start - shot.start) * 1000 / fps,
+                  end: Math.min(shot.frames, c.start + c.frames - shot.start) * 1000 / fps})),
+              progress: Math.max(0, Math.min(1, into / Math.max(1, shot.frames - 1)))}} width={picture.width} height={picture.height} />
             {shot.modelCredit && (
               <div style={{position: "absolute", bottom: 20, right: 20, padding: "6px 12px",
                 borderRadius: 4, color: "white", backgroundColor: "#0b1220", fontSize: 25}}>
@@ -109,7 +117,7 @@ const SceneView: React.FC<{scene: Scene}> = ({scene}) => {
   return (
     <AbsoluteFill style={{backgroundColor: "#0b1020", color: "#e8ecf6", fontFamily: font}}>
       <div style={{position: "absolute", top: wide ? height * 0.025 : 150, left: 60, right: 60, fontSize: wide ? height * 0.04 : 40, textAlign: "center"}}>{screenText}</div>
-      {scene.shots?.map((s, i) => <ShotView key={i} shot={s} />)}
+      {scene.shots?.map((s, i) => <ShotView key={i} shot={s} cues={scene.cues} />)}
       {scene.shots ? <AbsoluteFill style={{backgroundColor: "#000", opacity: dipOpacity(frame, scene.shots)}} /> : null}
       {scene.images.map((image, i) => {
         const opacity = i === 0 ? 1 : interpolate(frame, [i * each - 8, i * each + 8], [0, 1], {extrapolateLeft: "clamp", extrapolateRight: "clamp"});

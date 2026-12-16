@@ -1,0 +1,50 @@
+{
+  "projection": "perspective",
+  "background": "#172c4d",
+  "objects": [
+    {
+      "id": "tower",
+      "kind": "sphere",
+      "color": "#7598bd",
+      "radius": 1
+    }
+  ],
+  "motions": [
+    {
+      "type": "bend",
+      "target": "tower",
+      "axis": "x",
+      "amplitude": 0.8,
+      "profile": "quadratic",
+      "period_s": 4,
+      "damping": 0.1,
+      "phase_deg": 0
+    }
+  ],
+  "ground": {
+    "color": "#495b65"
+  },
+  "camera": {
+    "move": "orbit",
+    "from": {
+      "angle": -0.25,
+      "dist": 31,
+      "height": 3,
+      "target": [
+        0,
+        6,
+        0
+      ]
+    },
+    "to": {
+      "angle": 0.2,
+      "dist": 30,
+      "height": 4,
+      "target": [
+        0,
+        6,
+        0
+      ]
+    }
+  }
+}

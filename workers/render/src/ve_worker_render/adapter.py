@@ -45,6 +45,7 @@ ADAPTER = "remotion-bundle"
 THREE_TEMPLATES = (
     "biological_cell",
     "city_blocks",
+    "compose",
     "dna_helix",
     "earth_globe",
     "environment_diorama",
@@ -70,6 +71,59 @@ NARRATION_SLOT = "narration"
 OUTPUT_SLOT = "video"
 STOP_GRACE_SECONDS = 5.0
 POLL_SECONDS = 1.0
+
+
+def _motion_warnings(target: Path, props: dict[str, Any], ctx: TaskContext) -> list[dict[str, str]]:
+    warnings: list[dict[str, str]] = []
+    ffmpeg = shutil.which("ffmpeg")
+    if ffmpeg is None:
+        return warnings
+    start = 0
+    fps = props["fps"]
+    for scene in props["scenes"]:
+        for shot in scene.get("shots", ()):
+            if shot.get("template") != bundle.COMPOSE_TEMPLATE or not shot["params"]["motions"]:
+                continue
+            ctx.check()
+            duration = shot["frames"] / fps
+            try:
+                result = subprocess.run(  # noqa: S603
+                    [
+                        ffmpeg,
+                        "-nostdin",
+                        "-hide_banner",
+                        "-ss",
+                        str((start + shot["start"]) / fps),
+                        "-i",
+                        str(target),
+                        "-t",
+                        str(duration),
+                        "-an",
+                        "-threads",
+                        "1",
+                        "-filter_threads",
+                        "1",
+                        "-vf",
+                        f"freezedetect=n=0.003:d={0.8 * duration}",
+                        "-f",
+                        "null",
+                        "-",
+                    ],
+                    capture_output=True,
+                    timeout=90,
+                    check=False,
+                )
+            except (OSError, subprocess.TimeoutExpired) as exc:
+                log.warning("compose motion check unavailable for shot %s: %s", shot["id"], exc)
+                continue
+            if result.returncode == 0 and b"lavfi.freezedetect.freeze_start" in result.stderr:
+                warnings.append({"code": "render.motion_static", "shot": shot["id"]})
+            elif result.returncode:
+                log.warning(
+                    "compose motion check exited %s for shot %s", result.returncode, shot["id"]
+                )
+        start += scene["frames"]
+    return warnings
 
 
 class RenderSettings(BaseSettings):
@@ -173,6 +227,8 @@ class RenderAdapter:
                     templates.append(bundle.STORY_25D_TEMPLATE)
                 if templates and self._scene_deck_available():
                     templates.append(bundle.SCENE_DECK_TEMPLATE)
+                if templates and self._compose_available():
+                    templates.append(bundle.COMPOSE_TEMPLATE)
                 report["capability"] = "media.render.animation"
                 report["status"] = "failed" if missing or animation_missing else "validated"
                 report["details"]["missing"] = [*missing, *animation_missing]
@@ -241,6 +297,22 @@ class RenderAdapter:
             return False
 
     def _scene_deck_available(self) -> bool:
+        return self._animation_checksums_match(
+            ("ChaseBundle.tsx", "ChaseScene.tsx", "SceneDeck.tsx")
+        )
+
+    def _compose_available(self) -> bool:
+        return self._animation_checksums_match(
+            (
+                "ChaseBundle.tsx",
+                "../three/compose/ComposeScene.tsx",
+                "../three/compose/figure.ts",
+                "../three/compose/state.ts",
+                "../three/templates/compose/template.json",
+            )
+        )
+
+    def _animation_checksums_match(self, names: tuple[str, ...]) -> bool:
         prototype = self._render.node_modules.parent / "src/prototype"
         sums = prototype / "SHA256SUMS"
         try:
@@ -249,7 +321,7 @@ class RenderAdapter:
                 parts = line.split(maxsplit=1)
                 if len(parts) == 2:
                     checksums[parts[1].lstrip("* ")] = parts[0]
-            for name in ("ChaseBundle.tsx", "ChaseScene.tsx", "SceneDeck.tsx"):
+            for name in names:
                 component = prototype / name
                 if not component.is_file() or hashlib.sha256(
                     component.read_bytes()
@@ -306,36 +378,26 @@ class RenderAdapter:
                         bundle.STORY_TEMPLATE,
                         bundle.STORY_25D_TEMPLATE,
                         bundle.SCENE_DECK_TEMPLATE,
+                        bundle.COMPOSE_TEMPLATE,
                     )
                     for template in templates
                 )
             ):
                 raise TaskFailureError("render.animation_story_required", failure_class="fatal")
-            production_three = any(
-                template
-                not in (
-                    bundle.CHASE_TEMPLATE,
-                    bundle.STORY_TEMPLATE,
-                    bundle.STORY_25D_TEMPLATE,
-                    bundle.SCENE_DECK_TEMPLATE,
-                )
-                for template in templates
-            )
+            animation = {
+                bundle.CHASE_TEMPLATE,
+                bundle.STORY_TEMPLATE,
+                bundle.STORY_25D_TEMPLATE,
+                bundle.SCENE_DECK_TEMPLATE,
+            }
+            if self._animation_worker or self._allow_chase_preview:
+                animation.add(bundle.COMPOSE_TEMPLATE)
+            production_three = any(template not in animation for template in templates)
             if self._three_d_only and not production_three:
                 raise TaskFailureError("render.three_d_required", failure_class="fatal")
             if production_three and not self._three_d_only:
                 raise TaskFailureError("render.three_d_worker_required", failure_class="fatal")
-            chase_preview = any(
-                shot.get("template")
-                in (
-                    bundle.CHASE_TEMPLATE,
-                    bundle.STORY_TEMPLATE,
-                    bundle.STORY_25D_TEMPLATE,
-                    bundle.SCENE_DECK_TEMPLATE,
-                )
-                for scene in props["scenes"]
-                for shot in scene.get("shots", [])
-            )
+            chase_preview = any(template in animation for template in templates)
             renderer = props.pop("renderer")
             fallback = props.pop("renderer_reason")
             track = props.pop("music")
@@ -415,6 +477,7 @@ class RenderAdapter:
             raise TaskFailureError(
                 "render.output_invalid", failure_class="fatal", detail={"reason": exc.reason}
             ) from None
+        warnings = _motion_warnings(target, props, ctx)
         return {
             OUTPUT_SLOT: OutputObject(
                 artifact_type=outputs[OUTPUT_SLOT]["artifact_type"],
@@ -438,6 +501,7 @@ class RenderAdapter:
                     "scenes": len(props["scenes"]),
                     "duration_seconds": round(seconds, 3),
                     "timeline": bundle.timeline(props),
+                    **({"warnings": warnings} if warnings else {}),
                 },
             )
         }

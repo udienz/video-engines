@@ -1,0 +1,159 @@
+{
+  "projection": "perspective",
+  "background": "#172c4d",
+  "objects": [
+    {
+      "id": "tower",
+      "kind": "box",
+      "color": "#7598bd",
+      "position": [
+        0,
+        6,
+        0
+      ],
+      "size": [
+        2,
+        12,
+        2
+      ],
+      "segments": 16
+    },
+    {
+      "id": "wind0",
+      "kind": "arrow",
+      "color": "#ffd85a",
+      "position": [
+        -6,
+        3,
+        0
+      ],
+      "from": [
+        0,
+        0,
+        0
+      ],
+      "to": [
+        2,
+        0,
+        0
+      ],
+      "width": 0.12
+    },
+    {
+      "id": "wind1",
+      "kind": "arrow",
+      "color": "#ffd85a",
+      "position": [
+        -6,
+        5,
+        0
+      ],
+      "from": [
+        0,
+        0,
+        0
+      ],
+      "to": [
+        2,
+        0,
+        0
+      ],
+      "width": 0.12
+    },
+    {
+      "id": "wind2",
+      "kind": "arrow",
+      "color": "#ffd85a",
+      "position": [
+        -6,
+        7,
+        0
+      ],
+      "from": [
+        0,
+        0,
+        0
+      ],
+      "to": [
+        2,
+        0,
+        0
+      ],
+      "width": 0.12
+    }
+  ],
+  "motions": [
+    {
+      "type": "keyframes",
+      "target": "wind0",
+      "property": "position",
+      "keys": [
+        {
+          "t": 0,
+          "value": [
+            -6,
+            3,
+            0
+          ]
+        },
+        {
+          "t": 1,
+          "value": [
+            -2,
+            3,
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "type": "keyframes",
+      "target": "wind0",
+      "property": "position",
+      "keys": [
+        {
+          "t": 0,
+          "value": [
+            -6,
+            3,
+            0
+          ]
+        },
+        {
+          "t": 1,
+          "value": [
+            -2,
+            3,
+            0
+          ]
+        }
+      ]
+    }
+  ],
+  "ground": {
+    "color": "#495b65"
+  },
+  "camera": {
+    "move": "orbit",
+    "from": {
+      "angle": -0.25,
+      "dist": 31,
+      "height": 3,
+      "target": [
+        0,
+        6,
+        0
+      ]
+    },
+    "to": {
+      "angle": 0.2,
+      "dist": 30,
+      "height": 4,
+      "target": [
+        0,
+        6,
+        0
+      ]
+    }
+  }
+}

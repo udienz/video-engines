@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import zipfile
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -18,6 +19,7 @@ from test_studio_requests import BODY, PRESET, _write_presets
 from ve_api import submitters
 from ve_api.app import create_app
 from ve_api.inventory_producers import enroll_producer
+from ve_api.studio import animation, production
 from ve_api.studio.credentials import enroll
 from ve_api.studio.presets import sync_presets
 from ve_artifacts import FilesystemStore
@@ -347,3 +349,47 @@ def test_identity_and_series_fields_of_the_report_are_not_sent(flow: Flow) -> No
     assert done.json()["video_status"] == "approved_for_handoff", done.text
     assert flow.one("SELECT topic_id FROM video_family") == "TOP-API-001"
     assert flow.one("SELECT series_id FROM video_family") is None
+
+
+@pytest.mark.parametrize(
+    ("style", "format_name", "size", "projection"),
+    [
+        ("cartoon-2d", "short", (1080, 1920), "flat"),
+        ("cartoon-2.5d", "long", (1920, 1080), "layered"),
+    ],
+)
+def test_compose_selects_isolated_animation_workflow(
+    tmp_path: Path, style: str, format_name: str, size: tuple[int, int], projection: str
+) -> None:
+    path = tmp_path / "animation.zip"
+    with zipfile.ZipFile(path, "w") as bundle:
+        bundle.writestr(
+            "bundle.json",
+            json.dumps(
+                {
+                    "schema_version": 5,
+                    "renderer": "remotion",
+                    "fps": 30,
+                    "width": size[0],
+                    "height": size[1],
+                    "scenes": [
+                        {
+                            "shots": [
+                                {
+                                    "template": "compose@1",
+                                    "params": {"projection": projection},
+                                }
+                            ]
+                        }
+                    ],
+                }
+            ),
+        )
+    assert animation.bundle_templates(path) == ("compose@1",)
+    assert animation.bundle_size(path) == size
+    assert production.size_fits_format(size, format_name)
+    assert "compose@1" in animation.templates_for_style(style)
+    assert animation.workflow_for_style(style) == "production-render-animation"
+    assert (
+        animation.template_capability("compose@1") == "media.render.animation.template.compose.v1"
+    )

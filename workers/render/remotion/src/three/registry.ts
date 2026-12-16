@@ -1,3 +1,4 @@
+import composeManifest from "./templates/compose/template.json";
 import CompareManifest from "./templates/scale_comparison/template.json";
 import GraphManifest from "./templates/network_graph/template.json";
 import LandscapeManifest from "./templates/environment_diorama/template.json";
@@ -24,6 +25,7 @@ import solarSystemManifest from "./templates/solar_system/template.json";
 export const MANIFESTS: Record<string, Manifest> = Object.fromEntries(
     (
         [
+            composeManifest,
             modelManifest,
             CompareManifest,
             GraphManifest,

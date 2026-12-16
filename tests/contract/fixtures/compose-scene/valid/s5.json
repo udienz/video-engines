@@ -1,0 +1,107 @@
+{
+  "projection": "perspective",
+  "background": "#172c4d",
+  "objects": [
+    {
+      "id": "tower",
+      "kind": "box",
+      "color": "#7598bd",
+      "position": [
+        0,
+        6,
+        0
+      ],
+      "size": [
+        2,
+        12,
+        2
+      ],
+      "segments": 16,
+      "opacity": 0.3,
+      "edges": true
+    },
+    {
+      "id": "pendulum",
+      "kind": "rod",
+      "color": "#f5e7ca",
+      "from": [
+        0,
+        0,
+        0
+      ],
+      "to": [
+        0,
+        -4,
+        0
+      ],
+      "width": 0.1
+    },
+    {
+      "id": "mass",
+      "kind": "sphere",
+      "color": "#ffca55",
+      "parent": "pendulum",
+      "position": [
+        0,
+        -4,
+        0
+      ],
+      "radius": 0.65
+    }
+  ],
+  "motions": [
+    {
+      "type": "bend",
+      "target": "tower",
+      "axis": "x",
+      "amplitude": 0.2,
+      "profile": "quadratic",
+      "period_s": 4,
+      "damping": 0.1,
+      "phase_deg": 180
+    },
+    {
+      "type": "follow",
+      "target": "pendulum",
+      "leader": "tower",
+      "point": "top",
+      "offset": [
+        0,
+        -1,
+        0
+      ]
+    },
+    {
+      "type": "oscillate",
+      "target": "pendulum",
+      "property": "rotation",
+      "axis": "z",
+      "amplitude": 25,
+      "period_s": 3,
+      "damping": 0.15
+    }
+  ],
+  "camera": {
+    "move": "orbit",
+    "from": {
+      "angle": -0.25,
+      "dist": 31,
+      "height": 3,
+      "target": [
+        0,
+        6,
+        0
+      ]
+    },
+    "to": {
+      "angle": 0.2,
+      "dist": 30,
+      "height": 4,
+      "target": [
+        0,
+        6,
+        0
+      ]
+    }
+  }
+}

@@ -164,6 +164,27 @@ Version 6 uses Remotion and software WebGL (`swangle`). The dedicated render wor
 
 The templates are deterministic and intentionally procedural. They do not imply a physically accurate simulation unless the selected template and its inputs model that claim. Production and target-host validation are tracked separately from contract tests.
 
+
+### compose@1 (schema 5 and 6)
+
+A Compose shot has `id`, `words`, a zero duration cut in `transition_in`, `template: "compose@1"` and `params`. Version 6 also accepts `models` when the scene uses registered models. The list must contain exactly the unique hashes referenced by its objects. Validation failures surface as `render.bundle_invalid`.
+
+| Scene field | Contract |
+|---|---|
+| `projection` | `flat` (2D) or `layered` (2.5D) in version 5, `perspective` in version 6 |
+| `background`, `ground` | Hex background color and optional ground color for layered or perspective scenes |
+| `camera` | Flat supports static, pan and zoom with center and zoom. Layered and perspective support static, orbit, dolly and fly with bounded camera coordinates. |
+| `objects` | 1 to 60 geometries, labels, procedural figures or registered models. Parent objects must appear before their children. Parent depth is limited to four and figures to eight. |
+| `motions` | Up to 120 keyframe, oscillation, spin, orbit, path, bend, follow or figure actions. Motions use shot time or a range of narration sentences. |
+
+Flat framing is 10 world units high with width derived from the picture aspect ratio. Objects use local position, rotation in degrees, uniform scale, color, opacity and optional edge lines. Geometries include box, sphere, cylinder, cone, torus, capsule, rect, plane, circle, ellipse, polygon, line, arrow and rod. Torus requires depth. Labels carry up to 80 printable characters. Registered models require perspective projection. Figure rigs support biped, quadruped, bird and blob bodies with a palette, face and optional accessory.
+
+The validator enforces limits on sizes, motion values, key counts and references. Bend requires a box, cylinder or capsule with at least four height segments. Follow may use the top of a bent object. A scene cannot contain cyclic dependencies, overlapping keyframes of the same property on one object, or overlapping follow, orbit or path constraints on one object. No input code, markup or network references enter the renderer.
+
+Version 5 requires one template throughout a bundle. Compose accepts 1080×1920 and 1920×1080. Legacy version 5 templates retain their portrait profile. Version 6 can mix Compose and existing shot types. On the animation worker, dispatch requires `media.render.animation.template.compose.v1`. The worker advertises it after checking the shipped components. The 3D worker continues to use `media.render.3d`.
+
+The render worker checks shots with motion for mostly static output. It records `render.motion_static` in provenance when it detects one. The warning does not change the task outcome. See the [Compose decision](../decisions/2026-12-16-compose-scene.md).
+
 ## Choosing the renderer
 
 - Status: **Implemented in the worker, off by default.** The field, the refusal of an unknown value, `render.renderer_unavailable`, the HyperFrames adapter, and the image build argument exist and are tested with a stand-in browser; one real HyperFrames render of a bundle ran on a development host (see [Implementation status](#implementation-status-1)). Measured on the target host on 2026-12-12 (one bundle, one run per cell; see the [worker README](../../workers/render/README.md#resources)): HyperFrames took 311 s against Remotion's 265 s at 6 CPUs and 431 s against 382 s at 1 CPU, with about 40 % less memory (1.3 GB against 2.3 GB). No limit is set yet and the default renderer stays Remotion. Issue [#175](https://github.com/udienz/video-engines/issues/175)

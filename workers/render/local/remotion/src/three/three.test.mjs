@@ -85,7 +85,10 @@ test("manifests match SHA256SUMS (canonical copy lives in video-editorial templa
 test("versioned animation components match their prototype checksums", () => {
   const prototypeDir = path.resolve(here, "../prototype");
   const lines = readFileSync(path.join(prototypeDir, "SHA256SUMS"), "utf8").trim().split("\n");
-  assert.deepEqual(lines.map((line) => line.split(/\s+/)[1]), ["ChaseBundle.tsx", "ChaseScene.tsx", "SceneDeck.tsx"]);
+  assert.deepEqual(lines.map((line) => line.split(/\s+/)[1]), [
+    "ChaseBundle.tsx", "ChaseScene.tsx", "SceneDeck.tsx", "../three/templates/compose/template.json",
+    "../three/compose/ComposeScene.tsx", "../three/compose/figure.ts", "../three/compose/state.ts",
+  ]);
   for (const line of lines) {
     const [hash, file] = line.split(/\s+/);
     const actual = createHash("sha256").update(readFileSync(path.join(prototypeDir, file))).digest("hex");
@@ -172,8 +175,10 @@ test("scene-deck renders stories with three or five sentence cues", () => {
         Series: series,
         staticFile: (file) => file,
         useCurrentFrame: () => 0,
+        useVideoConfig: () => ({ width: 1080, height: 1920, fps: 30 }),
       };
     }
+    if (name === "../three/compose/ComposeScene") return { ComposeScene: () => null };
     if (name === "./ChaseScene") return { Chase: () => null };
     if (name === "./SceneDeck") return { SceneDeck: () => null };
     if (name === "./Toba") return { Toba: () => null };
@@ -293,4 +298,48 @@ test("solar system: the signal travels outward while Earth orbits, then Earth fo
   const bc = [c[0] - b[0], c[2] - b[2]];
   assert.ok(Math.abs(ab[0] * bc[1] - ab[1] * bc[0]) < 1e-10, "post-arrival path is straight");
   assert.deepEqual(a, earthPosition("signal", SIGNAL_ARRIVAL + 0.04, 0.75));
+});
+
+test("compose: bends, followers, damping and figure poses are driven by scene data", async () => {
+  const { bendAt, sceneStateAt } = await import("./compose/state.ts");
+  const { figurePose } = await import("./compose/figure.ts");
+  const fixtures = path.resolve(here, "../../../../../../tests/contract/fixtures/compose-scene/valid");
+  const scene = (name) => {
+    const source = JSON.parse(readFileSync(path.join(fixtures, name + ".json"), "utf8"));
+    source.objects = source.objects.map((o) => ({
+      position: [0, 0, 0], rotation: [0, 0, 0], scale: 1, opacity: 1, ...o,
+    }));
+    source.motions = source.motions.map((m) => ({
+      phase_deg: 0, damping: 0, ease: "linear", speed: 1, ...m,
+    }));
+    return source;
+  };
+  const s2 = scene("s2");
+  const wind = sceneStateAt(s2, 1000, [], 8000).get("tower");
+  assert.ok(bendAt(wind.bend, 1)[0] > .5);
+  assert.ok(Math.abs(bendAt(wind.bend, 0)[0]) < .01);
+
+  const s5 = scene("s5");
+  const pendulum = (ms) => sceneStateAt(s5, ms, [], 8000).get("pendulum").matrix.elements[1];
+  assert.ok(pendulum(750) > 0 && pendulum(2250) < 0);
+  assert.ok(pendulum(6750) < pendulum(750));
+  const mass = sceneStateAt(s5, 750, [], 8000).get("mass");
+  assert.notEqual(mass.matrix.elements[12], 0);
+
+  const s6 = scene("s6");
+  const towers = sceneStateAt(s6, 1000, [], 8000);
+  const a = bendAt(towers.get("tower_a").bend, 1)[0];
+  const b = bendAt(towers.get("tower_b").bend, 1)[0];
+  assert.ok(a > b && b > 0);
+  assert.deepEqual(towers, sceneStateAt(s6, 1000, [], 8000));
+  const palette = { primary: "#333333", secondary: "#222222", skin: "#111111" };
+  const legs = figurePose("quadruped", palette, false, "none", "walk", 0.25)
+    .filter((part) => part.kind === "rod");
+  assert.ok(legs[0].to[0] > legs[1].to[0] || legs[0].to[0] < legs[1].to[0]);
+  assert.ok((legs[0].to[0] - legs[1].to[0]) * (legs[2].to[0] - legs[3].to[0]) < 0);
+
+  for (const file of readdirSync(path.join(here, "compose"))) {
+    assert.deepEqual(readFileSync(path.join(here, "compose", file)),
+      readFileSync(path.resolve(here, "../../../../remotion/src/three/compose", file)));
+  }
 });
