@@ -229,7 +229,9 @@ def main() -> int:
             ),
             token,
         )
-        if status["status"] in {"done", "failed", "cancelled", "hold"}:
+        # A passed video waits for the owner decision; PREPROD has no owner, so that is the
+        # last stage this acceptance can reach.
+        if status["status"] in {"done", "failed", "cancelled", "hold", "awaiting_approval"}:
             break
         if time.monotonic() > deadline:
             raise SystemExit(f"fixture did not finish in {options.timeout}s: {status}")
@@ -247,7 +249,10 @@ def main() -> int:
     print(json.dumps(line, ensure_ascii=False))
     if options.out:
         Path(options.out).write_text(json.dumps(line, ensure_ascii=False, indent=2))
-    passed = status["status"] == "done" and status["stages"]["qc"] == "passed"
+    # PREPROD has no owner, so a passed video stops at ``awaiting_approval``; both are a pass.
+    passed = (
+        status["status"] in {"done", "awaiting_approval"} and status["stages"]["qc"] == "passed"
+    )
     return 0 if passed else 1
 
 
