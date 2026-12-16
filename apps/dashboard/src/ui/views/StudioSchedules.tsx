@@ -83,7 +83,7 @@ export function StudioSchedules() {
     <SectionCard
       icon="clock"
       title="Jadwal Studio"
-      note="Jadwal shadow tidak pernah mengirim video. Jadwal sungguhan dalam mode Otomatis mengunggah video sebagai privat tanpa persetujuan; video tidak pernah dibuat publik tanpa Anda."
+      note="Jadwal shadow tidak pernah mengirim video. Jadwal sungguhan berjalan sampai video siap terbit; tidak ada unggahan, publik atau privat, tanpa persetujuan Anda."
     >
       <Loaded resource={schedules} what="jadwal">
         {(items) =>
