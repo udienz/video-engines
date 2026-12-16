@@ -24,9 +24,14 @@ def test_every_pair_is_either_allowed_or_refused(state: State, event: Event) -> 
         assert isinstance(target, State)
 
 
-def test_only_explicit_restart_can_leave_a_terminal_state() -> None:
+def test_only_an_explicit_restart_or_qc_can_leave_a_terminal_state() -> None:
+    # A person restarts a cancelled task; the quality check that runs after a task succeeded
+    # sends it back for repair or quarantine (decisions D15 and D30).
     assert {key: dst for key, dst in TRANSITIONS.items() if key[0] in TERMINAL} == {
-        (State.CANCELLED, Event.RESTART_CANCELLED): State.READY
+        (State.CANCELLED, Event.RESTART_CANCELLED): State.READY,
+        (State.SUCCEEDED, Event.REPAIR): State.READY,
+        (State.SUCCEEDED, Event.REPAIR_PENDING): State.PENDING,
+        (State.SUCCEEDED, Event.QUARANTINE): State.HOLD,
     }
 
 

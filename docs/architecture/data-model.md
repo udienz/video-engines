@@ -67,7 +67,7 @@ See [Owner Access Runbook](https://github.com/udienz/claude-project/blob/main/pr
 
 | Table | Holds | Database rules |
 |---|---|---|
-| `artifact` | Provider-neutral artifact identity: type, media type, state, storage provider and object key, size, SHA-256, producing attempt and output slot, provenance, rights | At most one artifact that is not `INVALID` per `(produced_by_attempt_id, output_slot)`. Unique `(storage_provider, object_key)`; **object key may not be an absolute path, contain `..` segments, or start with a drive letter**; `VALIDATED` and `PROMOTED` require SHA-256 and size; `PROMOTED` requires `promoted_at` |
+| `artifact` | Provider-neutral artifact identity: type, media type, state, storage provider and object key, size, SHA-256, producing attempt and output slot, provenance, rights | At most one artifact that is not `INVALID` per `(produced_by_attempt_id, output_slot)`. Unique `(storage_provider, object_key)`; **object key may not be an absolute path, contain `..` segments, or start with a drive letter**; `VALIDATED` and `PROMOTED` require SHA-256 and size; `PROMOTED` requires `promoted_at`; `QUARANTINED` is a `PROMOTED` artifact that failed QC and is kept as evidence ([QC repair and quarantine](qc-and-approval.md#qc-results)) |
 | `task_artifact` | Which artifacts a task used or produced, by role (`input`, `output`, `checkpoint`) and slot name | Primary key `(task_id, role, name)` |
 
 ## Editorial intake

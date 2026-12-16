@@ -19,15 +19,15 @@ from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import Connection, func, select, update
+from sqlalchemy import Connection, delete, func, select, update
 
 from ve_orchestrator import notifications
 from ve_orchestrator.errors import ConflictError, NotFoundError
-from ve_orchestrator.execution.states import Event, State, next_state
+from ve_orchestrator.execution.states import EXECUTING, Event, State, next_state
 from ve_orchestrator.instances import derive_workflow_state
 from ve_orchestrator.metrics import TRANSITIONS
 from ve_persistence import audit
-from ve_persistence.schema import task_dependency, task_instance, workflow_instance
+from ve_persistence.schema import task_artifact, task_dependency, task_instance, workflow_instance
 from ve_shared.logging import bind_correlation
 
 SYSTEM = audit.Actor("system", "orchestrator")
@@ -147,6 +147,72 @@ def satisfy_dependencies(
                 now=now,
                 fields={"ready_at": now},
             )
+
+
+def reopen_successors(
+    conn: Connection, task_id: UUID, *, actor: audit.Actor, now: datetime, reason_code: str
+) -> bool:
+    """Send everything downstream of ``task_id`` back to waiting, before it runs again.
+
+    A task that runs again produces a new artifact, so the tasks after it are no longer
+    valid: their dependency edges are unsolved and a succeeded successor goes back to
+    PENDING. Nothing is reset when a successor is executing or held for a person: that
+    would throw away work in flight, so the caller decides what to do instead.
+    """
+    reachable: list[UUID] = []
+    seen = {task_id}
+    pending = [task_id]
+    while pending:
+        current = pending.pop()
+        for successor_id in conn.execute(
+            select(task_dependency.c.successor_task_id).where(
+                task_dependency.c.predecessor_task_id == current
+            )
+        ).scalars():
+            if successor_id in seen:
+                continue
+            seen.add(successor_id)
+            reachable.append(successor_id)
+            pending.append(successor_id)
+    states = {
+        row.id: row.state
+        for row in conn.execute(
+            select(task_instance.c.id, task_instance.c.state).where(
+                task_instance.c.id.in_(reachable)
+            )
+        )
+    }
+    if any(
+        state in EXECUTING or state in (State.HOLD, State.CANCEL_REQUESTED)
+        for state in states.values()
+    ):
+        return False
+    conn.execute(
+        update(task_dependency)
+        .where(
+            task_dependency.c.predecessor_task_id.in_([task_id, *reachable]),
+            task_dependency.c.satisfied_at.is_not(None),
+        )
+        .values(satisfied_at=None)
+    )
+    for successor_id in reachable:
+        if states[successor_id] == State.SUCCEEDED:
+            transition_task(
+                conn,
+                successor_id,
+                Event.REPAIR_PENDING,
+                actor=actor,
+                now=now,
+                reason_code=reason_code,
+                fields={"phase": None, "progress_percent": None},
+            )
+            # The successor writes its outputs again; the link name is unique per task.
+            conn.execute(
+                delete(task_artifact).where(
+                    task_artifact.c.task_id == successor_id, task_artifact.c.role == "output"
+                )
+            )
+    return True
 
 
 def refresh_workflow_state(

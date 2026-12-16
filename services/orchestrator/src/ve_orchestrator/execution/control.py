@@ -18,6 +18,7 @@ from ve_orchestrator.execution.attempts import fence_attempt
 from ve_orchestrator.execution.states import (
     EXECUTING,
     REASON_CANCEL_OWNER,
+    REASON_QC_REPAIR,
     REASON_TIMEOUT,
     TERMINAL,
     Event,
@@ -26,6 +27,7 @@ from ve_orchestrator.execution.states import (
 from ve_orchestrator.execution.transitions import (
     lock_task,
     refresh_workflow_state,
+    reopen_successors,
     transition_task,
     utcnow,
 )
@@ -164,6 +166,9 @@ def retry_held_task(
         fields={"attempt_count": 0, "ready_at": now, "next_eligible_at": None},
         detail={"reason": reason},
     )
+    # A task held after a QC quarantine already succeeded once: what ran after it is no
+    # longer valid, so it goes back to waiting with the task.
+    reopen_successors(conn, task_id, actor=actor, now=now, reason_code=REASON_QC_REPAIR)
     return State.READY
 
 

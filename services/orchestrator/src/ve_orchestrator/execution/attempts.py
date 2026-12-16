@@ -17,6 +17,7 @@ import random
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from functools import lru_cache
 from typing import Any
 from uuid import UUID
 
@@ -24,6 +25,7 @@ from sqlalchemy import Connection, insert, select, update
 
 from ve_orchestrator import qc
 from ve_orchestrator.errors import ConflictError, NotFoundError, UnprocessableError
+from ve_orchestrator.execution import qc_policy
 from ve_orchestrator.execution.settings import ExecutionSettings
 from ve_orchestrator.execution.states import REASON_TIMEOUT, Event, State
 from ve_orchestrator.execution.transitions import transition_task, utcnow
@@ -50,6 +52,12 @@ REASON_LEASE_EXPIRED = "lease.expired"
 
 def worker_actor(worker_id: UUID) -> audit.Actor:
     return audit.Actor("worker", str(worker_id))
+
+
+@lru_cache(maxsize=1)
+def default_settings() -> ExecutionSettings:
+    """The configured policy, for a caller that did not pass its own."""
+    return ExecutionSettings()
 
 
 @dataclass(frozen=True)
@@ -303,6 +311,7 @@ def complete(
     outputs: Mapping[str, UUID],
     *,
     reports: Mapping[UUID, Mapping[str, Any]] | None = None,
+    settings: ExecutionSettings | None = None,
     now: datetime | None = None,
 ) -> None:
     """Accept a result. Every declared output must be a promoted artifact of the right type.
@@ -356,16 +365,19 @@ def complete(
         )
     if rows:
         conn.execute(insert(task_artifact), rows)
+    accepted = []
     for slot in declared:
         if slot["artifact_type"] == qc.REPORT_TYPE:
-            qc.record_report(
-                conn,
-                task_id=task.id,
-                attempt_id=attempt.id,
-                slot=slot["name"],
-                report_artifact_id=outputs[slot["name"]],
-                document=(reports or {}).get(outputs[slot["name"]]),
-                actor=worker_actor(worker_id),
+            accepted.append(
+                qc.record_report(
+                    conn,
+                    task_id=task.id,
+                    attempt_id=attempt.id,
+                    slot=slot["name"],
+                    report_artifact_id=outputs[slot["name"]],
+                    document=(reports or {}).get(outputs[slot["name"]]),
+                    actor=worker_actor(worker_id),
+                )
             )
     conn.execute(
         update(task_attempt)
@@ -383,6 +395,16 @@ def complete(
         reason_code="cancel.lost_race" if raced else None,
         fields={"phase": None, "progress_percent": None},
     )
+    # After the task is recorded as succeeded, the report may still send the producer back
+    # for repair or quarantine the artifact (decisions D15 and D30).
+    for report in accepted:
+        qc_policy.apply(
+            conn,
+            report=report,
+            settings=settings or default_settings(),
+            actor=worker_actor(worker_id),
+            now=now,
+        )
 
 
 def backoff_seconds(

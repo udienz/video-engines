@@ -46,6 +46,12 @@ class Event(StrEnum):
     CANCEL_CONFIRMED = "cancel_confirmed"
     # An equal result already exists: the task takes it instead of running (narration_reuse).
     REUSE = "reuse"
+    # The quality check found a repairable defect: the task runs again (decision D15).
+    REPAIR = "repair"
+    # Downstream of a repaired task: back to waiting for its dependencies.
+    REPAIR_PENDING = "repair_pending"
+    # The quality check found the artifact unusable, or repair did not help: stop for a person.
+    QUARANTINE = "quarantine"
 
 
 S, E = State, Event
@@ -66,6 +72,12 @@ TRANSITIONS: dict[tuple[State, Event], State] = {
     (S.RETRY_WAIT, E.BACKOFF_ELAPSED): S.READY,
     (S.HOLD, E.RETRY_HELD): S.READY,
     (S.CANCELLED, E.RESTART_CANCELLED): S.READY,
+    # QC repair and quarantine (decisions D15 and D30). A succeeded task is terminal for
+    # cancellation, but the quality check that runs after it may still send it back: the
+    # bounded repair re-runs the producer, and a quarantine stops it for a person.
+    (S.SUCCEEDED, E.REPAIR): S.READY,
+    (S.SUCCEEDED, E.REPAIR_PENDING): S.PENDING,
+    (S.SUCCEEDED, E.QUARANTINE): S.HOLD,
     # Cancellation: work that has not started stops at once; started work asks the worker.
     (S.PENDING, E.CANCEL): S.CANCELLED,
     (S.READY, E.CANCEL): S.CANCELLED,
@@ -80,6 +92,8 @@ TRANSITIONS: dict[tuple[State, Event], State] = {
     (S.CANCEL_REQUESTED, E.SUCCEED): S.SUCCEEDED,
 }
 
+# Terminal for cancellation: a succeeded task is never cancelled, even though a QC repair can
+# still send it back (see TRANSITIONS).
 TERMINAL = frozenset({S.SUCCEEDED, S.FAILED, S.CANCELLED})
 # A worker holds the task, so an attempt is active.
 EXECUTING = frozenset({S.CLAIMED, S.RUNNING, S.CANCEL_REQUESTED})
@@ -87,6 +101,8 @@ ACTIVE_ATTEMPT_STATES = ("DISPATCHED", "CLAIMED", "RUNNING")
 
 REASON_CANCEL_OWNER = "cancel.owner"
 REASON_TIMEOUT = "task.timeout"
+REASON_QC_REPAIR = "qc.repair"
+REASON_QC_QUARANTINE = "qc.quarantined"
 
 
 def next_state(current: State, event: Event) -> State | None:
