@@ -18,6 +18,7 @@ environment and never the place a real publication happens.
 | Secrets | `secrets-preprod/`, generated for this copy alone. No file is copied from `secrets/` or from production |
 | Ports | 65432 (PostgreSQL), 65379 (Redis), 29000 (API), 29100 (Gateway), 29443 (HTTPS), 29080 (proxy); all loopback |
 | Node and workers | Node `preprod-node`, its own dispatch queue `ve.dispatch.preprod-node`, its own worker tokens |
+| Network | `make preprod-isolate` denies every PREPROD network the production address, so no worker can reach a production API, gateway or queue by mistake (`make preprod-unisolate`, also run by `preprod-down`, removes the rules) |
 | Publication | Nothing: a destination needs a stored credential and the preprod database has none |
 | Notifications | Nothing: no bot token, no webhook, so an acceptance run cannot reach a person |
 
@@ -57,6 +58,32 @@ curl -fsS http://127.0.0.1:29000/readyz && echo
 
 The media probe is a one-off, so it is not part of the running stack: `make preprod-probe`
 runs it once and reports what FFmpeg and VA-API see on this host.
+
+## Prove the isolation
+
+```bash
+make preprod-isolate      # idempotent; run it after preprod-up
+docker exec video-engines-preprod-api-1 python -c '
+import socket
+for host, port in [("10.77.0.2", 18000), ("10.77.0.2", 18100), ("127.0.0.1", 15432)]:
+    sock = socket.socket(); sock.settimeout(3)
+    try:
+        sock.connect((host, port)); print(host, port, "CONNECTED")
+    except OSError as exc:
+        print(host, port, type(exc).__name__, exc)
+    finally:
+        sock.close()'
+```
+
+Two chains are needed because a published port is rewritten before it reaches `DOCKER-USER`: the
+rule there matches the address the packet was sent to (`--ctorigdst`), and the `INPUT` rule covers
+the addresses the host itself owns. The target's address is `PREPROD_DENY_TARGET`, 10.77.0.2 on
+this host. Without the rules a PREPROD container reaches 10.77.0.2:18000, :18080 and :18100; with
+them every attempt times out while both stacks stay healthy, measured on 2026-12-17.
+
+PREPROD's object store is a filesystem volume (`/var/lib/video-engines/artifacts`), while
+production uses the S3 bucket `video-engines-artifacts`; its database and Redis are its own
+volumes, and its node is `preprod-node` with its own worker tokens.
 
 ## Run the acceptance fixtures
 

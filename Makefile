@@ -27,7 +27,7 @@ COMPOSE_PROD = docker compose --env-file .env -f infrastructure/compose/compose.
 COMPOSE_PREPROD = docker compose --env-file .env.preprod -p video-engines-preprod -f infrastructure/compose/compose.dev.yaml -f infrastructure/compose/compose.preprod.yaml $(if $(wildcard $(PREPROD_SECRETS_DIR)/oidc_client_secret),-f infrastructure/compose/compose.oidc.yaml)
 
 .DEFAULT_GOAL := help
-.PHONY: help setup lint format typecheck test test-integration test-integration-ci docs-check test-local-render check dashboard-setup dashboard-generate-api dashboard-lint dashboard-typecheck dashboard-test dashboard-build dashboard-check db-upgrade db-check db-current db-revision env env-production compose-config compose-production-config secrets up up-media up-render up-render-ci up-production up-production-media up-production-render publish-workflow publish-workflow-production submitter submitter-production studio-runner studio-credentials studio-runner-production studio-credentials-production restic-password restic-password-production storage-init-production smoke smoke-production probe probe-production probe-igpu preprod-up preprod-down preprod-config preprod-secrets preprod-probe preprod-bootstrap preprod-submitter preprod-fixture ingress-ca ingress-ca-production down down-production logs logs-production ps ps-production
+.PHONY: help setup lint format typecheck test test-integration test-integration-ci docs-check test-local-render check dashboard-setup dashboard-generate-api dashboard-lint dashboard-typecheck dashboard-test dashboard-build dashboard-check db-upgrade db-check db-current db-revision env env-production compose-config compose-production-config secrets up up-media up-render up-render-ci up-production up-production-media up-production-render publish-workflow publish-workflow-production submitter submitter-production studio-runner studio-credentials studio-runner-production studio-credentials-production restic-password restic-password-production storage-init-production smoke smoke-production probe probe-production probe-igpu preprod-up preprod-down preprod-isolate preprod-unisolate preprod-config preprod-secrets preprod-probe preprod-bootstrap preprod-submitter preprod-fixture ingress-ca ingress-ca-production down down-production logs logs-production ps ps-production
 
 help: ## List commands
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-18s %s\n", $$1, $$2}'
@@ -116,6 +116,10 @@ PREPROD_IMAGE_TAG ?= preprod
 # 1 builds the images from the checked-out commit; 0 uses the tags already on the host, which is
 # how a release candidate is accepted (the images were built and tagged by the release build).
 PREPROD_BUILD ?= 1
+# Where the production stack answers on this host. PREPROD is denied this address while it runs,
+# so no acceptance worker can reach a production queue, API or gateway by accident.
+PREPROD_DENY_TARGET ?= 10.77.0.2
+PREPROD_NETWORKS ?= control node workers
 
 preprod-secrets: ## Generate the PREPROD secret files (never reused from development or production)
 	python3 scripts/make_secrets.py --dir $(PREPROD_SECRETS_DIR) --nodes $$(sed -n 's/^VE_PRODUCTION_NODE_NAME=//p' .env.preprod | tail -n 1) $(PREPROD_SECRETS_MODE)
@@ -129,7 +133,33 @@ preprod-up: env-preprod ## Build and start the isolated PREPROD stack (control p
 	$(MAKE) preprod-secrets
 	VE_DEV_SECRETS_DIR=$(abspath $(PREPROD_SECRETS_DIR)) VE_IMAGE_TAG=$(PREPROD_IMAGE_TAG) $(COMPOSE_PREPROD) --profile media --profile render up --detach $(if $(filter 1,$(PREPROD_BUILD)),--build) --scale media-probe=0 --wait
 
+# Two chains are needed: traffic to a published port is rewritten before it reaches DOCKER-USER,
+# so the rule there matches the address the packet was sent to (conntrack), and the INPUT rule
+# covers the addresses the host itself owns.
+preprod-isolate: env-preprod ## Deny the PREPROD networks any contact with the production stack
+	@for net in $(PREPROD_NETWORKS); do \
+		subnet=$$(docker network inspect video-engines-preprod_$$net -f '{{range .IPAM.Config}}{{.Subnet}}{{end}}' 2>/dev/null); \
+		[ -n "$$subnet" ] || { echo "no network video-engines-preprod_$$net, start the stack first"; exit 1; }; \
+		for chain in "INPUT -d $(PREPROD_DENY_TARGET)" "DOCKER-USER -m conntrack --ctorigdst $(PREPROD_DENY_TARGET)"; do \
+			sudo iptables -C $$chain -s $$subnet -j DROP 2>/dev/null \
+				|| sudo iptables -I $${chain%% *} 1 -s $$subnet $${chain#* } -j DROP; \
+		done; \
+		echo "preprod $$subnet denied $(PREPROD_DENY_TARGET)"; \
+	done
+
+preprod-unisolate: ## Remove the rules preprod-isolate added
+	@for net in $(PREPROD_NETWORKS); do \
+		subnet=$$(docker network inspect video-engines-preprod_$$net -f '{{range .IPAM.Config}}{{.Subnet}}{{end}}' 2>/dev/null); \
+		[ -n "$$subnet" ] || continue; \
+		for chain in "INPUT -d $(PREPROD_DENY_TARGET)" "DOCKER-USER -m conntrack --ctorigdst $(PREPROD_DENY_TARGET)"; do \
+			while sudo iptables -C $$chain -s $$subnet -j DROP 2>/dev/null; do \
+				sudo iptables -D $${chain%% *} -s $$subnet $${chain#* } -j DROP; \
+			done; \
+		done; \
+	done
+
 preprod-down: env-preprod ## Stop PREPROD and delete its volumes (acceptance data is disposable)
+	-$(MAKE) preprod-unisolate
 	VE_DEV_SECRETS_DIR=$(abspath $(PREPROD_SECRETS_DIR)) $(COMPOSE_PREPROD) --profile media --profile render down --volumes --timeout 60
 
 preprod-probe: env-preprod ## Run the FFmpeg and VA-API probe once in PREPROD
