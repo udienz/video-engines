@@ -22,6 +22,9 @@ TELEGRAM = $(if $(wildcard $(VE_DEV_SECRETS_DIR)/ve_notify_telegram_bot_token),-
 OIDC = $(if $(wildcard $(VE_DEV_SECRETS_DIR)/oidc_client_secret),-f infrastructure/compose/compose.oidc.yaml)
 COMPOSE = docker compose --env-file .env -f infrastructure/compose/compose.dev.yaml $(TELEGRAM) $(OIDC)
 COMPOSE_PROD = docker compose --env-file .env -f infrastructure/compose/compose.dev.yaml -f infrastructure/compose/compose.production.yaml $(TELEGRAM) $(OIDC)
+# PREPROD: the same service definitions, an isolated project name, database, queue, secrets
+# directory and ports (infrastructure/compose/compose.preprod.yaml, docs/runbooks/preprod.md).
+COMPOSE_PREPROD = docker compose --env-file .env.preprod -p video-engines-preprod -f infrastructure/compose/compose.dev.yaml -f infrastructure/compose/compose.preprod.yaml $(if $(wildcard $(PREPROD_SECRETS_DIR)/oidc_client_secret),-f infrastructure/compose/compose.oidc.yaml)
 
 .DEFAULT_GOAL := help
 .PHONY: help setup lint format typecheck test test-integration test-integration-ci docs-check test-local-render check dashboard-setup dashboard-generate-api dashboard-lint dashboard-typecheck dashboard-test dashboard-build dashboard-check db-upgrade db-check db-current db-revision env env-production compose-config compose-production-config secrets up up-media up-render up-render-ci up-production up-production-media up-production-render publish-workflow publish-workflow-production submitter submitter-production studio-runner studio-credentials studio-runner-production studio-credentials-production restic-password restic-password-production storage-init-production smoke smoke-production probe probe-production probe-igpu ingress-ca ingress-ca-production down down-production logs logs-production ps ps-production
@@ -100,6 +103,30 @@ env: ## Create development .env from config/.env.example if missing
 
 env-production: ## Create production .env from config/.env.production.example if missing
 	@test -f .env || (cp config/.env.production.example .env && echo "Created .env from config/.env.production.example")
+
+env-preprod: ## Create PREPROD .env.preprod from config/.env.preprod.example if missing
+	@test -f .env.preprod || (cp config/.env.preprod.example .env.preprod && echo "Created .env.preprod from config/.env.preprod.example")
+
+PREPROD_SECRETS_DIR ?= secrets-preprod
+# --dev keeps the files readable by the current user; on a real host pass PREPROD_SECRETS_MODE= .
+PREPROD_SECRETS_MODE ?= --dev
+# The candidate release under acceptance. Set it to the tag you are promoting.
+PREPROD_IMAGE_TAG ?= preprod
+
+preprod-secrets: ## Generate the PREPROD secret files (never reused from development or production)
+	python3 scripts/make_secrets.py --dir $(PREPROD_SECRETS_DIR) --nodes $$(sed -n 's/^VE_PRODUCTION_NODE_NAME=//p' .env.preprod | tail -n 1) $(PREPROD_SECRETS_MODE)
+
+preprod-config: env-preprod ## Validate the PREPROD Compose configuration
+	$(MAKE) preprod-secrets
+	VE_DEV_SECRETS_DIR=$(abspath $(PREPROD_SECRETS_DIR)) $(COMPOSE_PREPROD) config --quiet
+
+# The acceptance copy builds the same images as production; the tag is the candidate release.
+preprod-up: env-preprod ## Build and start the isolated PREPROD stack (control plane, media, render, Libra TTS)
+	$(MAKE) preprod-secrets
+	VE_DEV_SECRETS_DIR=$(abspath $(PREPROD_SECRETS_DIR)) VE_IMAGE_TAG=$(PREPROD_IMAGE_TAG) $(COMPOSE_PREPROD) --profile media --profile render up --detach --build --wait
+
+preprod-down: env-preprod ## Stop PREPROD and delete its volumes (acceptance data is disposable)
+	VE_DEV_SECRETS_DIR=$(abspath $(PREPROD_SECRETS_DIR)) $(COMPOSE_PREPROD) --profile media --profile render down --volumes --timeout 60
 
 secrets: ## Generate the internal secret files (idempotent; never overwrites)
 	python3 scripts/make_secrets.py --dir $(SECRETS_DIR) --nodes $(NODE_NAMES) $(SECRETS_MODE) $(SECRETS_ARGS)

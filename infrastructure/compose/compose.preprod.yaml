@@ -1,0 +1,158 @@
+# PREPROD overlay over the shared service definitions in compose.dev.yaml.
+# Use with: docker compose --env-file .env.preprod -p video-engines-preprod \
+#   -f infrastructure/compose/compose.dev.yaml -f infrastructure/compose/compose.preprod.yaml ...
+# or, more simply, `make preprod-up` / `make preprod-down` (docs/runbooks/preprod.md).
+#
+# PREPROD is an on-demand, isolated copy of the platform used to accept a release before it is
+# promoted: the same images, migrations and service definitions as production, with its own
+# project name, database and queue volumes, secret directory, ports, and worker identities.
+# It never receives publication credentials, and nothing in it can reach the production
+# database, queue, object store, or the development stack running on the same host.
+#
+# What .env.preprod must set (see config/.env.preprod.example):
+#   VE_ENVIRONMENT=preprod
+#   VE_DEV_POSTGRES_PORT, VE_DEV_REDIS_PORT, VE_DEV_API_PORT, VE_DEV_GATEWAY_PORT,
+#   VE_DEV_HTTPS_PORT, VE_DEV_PROXY_PORT  - all different from development and production
+#   VE_IMAGE_TAG                          - the candidate release under acceptance
+#   VE_DEV_SECRETS_DIR                    - a directory generated for preprod alone
+#   VE_SCHEDULER_ENABLED                  - as in production, to exercise the scheduler
+name: video-engines-preprod
+
+services:
+  migrate:
+    image: video-engines/api:${VE_IMAGE_TAG:-preprod}
+    environment:
+      VE_ENVIRONMENT: preprod
+
+  storage-init:
+    image: video-engines/api:${VE_IMAGE_TAG:-preprod}
+    environment:
+      VE_ENVIRONMENT: preprod
+
+  api:
+    image: video-engines/api:${VE_IMAGE_TAG:-preprod}
+    # Nothing publishes from PREPROD: every destination needs a credential and the preprod
+    # database starts without one.
+    environment:
+      VE_ENVIRONMENT: preprod
+
+  orchestrator:
+    image: video-engines/orchestrator:${VE_IMAGE_TAG:-preprod}
+    environment:
+      VE_ENVIRONMENT: preprod
+
+  footage:
+    image: video-engines/footage:${VE_IMAGE_TAG:-preprod}
+    environment:
+      VE_ENVIRONMENT: preprod
+
+  worker-gateway:
+    image: video-engines/worker-gateway:${VE_IMAGE_TAG:-preprod}
+    environment:
+      VE_ENVIRONMENT: preprod
+
+  ingress:
+    image: video-engines/ingress:${VE_IMAGE_TAG:-preprod}
+    environment:
+      VE_ENVIRONMENT: preprod
+
+  dispatch-agent:
+    image: video-engines/dispatch-agent:${VE_IMAGE_TAG:-preprod}
+    environment:
+      VE_ENVIRONMENT: preprod
+      VE_QUEUE: ve.dispatch.preprod-node
+
+  # The echo worker is for a smoke test only; PREPROD acceptance uses the real workers.
+  enroll-worker:
+    image: video-engines/worker-gateway:${VE_IMAGE_TAG:-preprod}
+    profiles: [dev-only]
+    environment:
+      VE_ENVIRONMENT: preprod
+    command:
+      - enroll
+      - --node
+      - ${VE_PRODUCTION_NODE_NAME:-preprod-node}
+      - --name
+      - dev-worker
+      - --token-file
+      - /worker-token/ve_worker_token
+      - --owner-uid
+      - "10001"
+
+  worker-dev:
+    image: video-engines/worker-dev:${VE_IMAGE_TAG:-preprod}
+    profiles: [dev-only]
+
+  enroll-media-worker:
+    image: video-engines/worker-gateway:${VE_IMAGE_TAG:-preprod}
+    environment:
+      VE_ENVIRONMENT: preprod
+    command:
+      - enroll
+      - --node
+      - ${VE_PRODUCTION_NODE_NAME:-preprod-node}
+      - --name
+      - media-worker
+      - --token-file
+      - /worker-token/ve_worker_token
+      - --owner-uid
+      - "10001"
+
+  worker-media:
+    image: video-engines/worker-media:${VE_IMAGE_TAG:-preprod}
+    environment:
+      VE_ENVIRONMENT: preprod
+
+  enroll-render-worker:
+    image: video-engines/worker-gateway:${VE_IMAGE_TAG:-preprod}
+    environment:
+      VE_ENVIRONMENT: preprod
+    command:
+      - enroll
+      - --node
+      - ${VE_PRODUCTION_NODE_NAME:-preprod-node}
+      - --name
+      - render-worker
+      - --token-file
+      - /worker-token/ve_worker_token
+      - --owner-uid
+      - "10001"
+
+  enroll-tts-worker:
+    image: video-engines/worker-gateway:${VE_IMAGE_TAG:-preprod}
+    environment:
+      VE_ENVIRONMENT: preprod
+    command:
+      - enroll
+      - --node
+      - ${VE_PRODUCTION_NODE_NAME:-preprod-node}
+      - --name
+      - tts-worker
+      - --token-file
+      - /worker-token/ve_worker_token
+      - --owner-uid
+      - "10001"
+
+  # The TTS worker has its own identity under the preprod node, so its capability (media.tts)
+  # does not overwrite the render worker's.
+  worker-render:
+    image: video-engines/worker-render:${VE_IMAGE_TAG:-preprod}
+    # The render worker refuses its heavy modes outside an isolated environment; PREPROD is
+    # one of them, so the acceptance copy exercises exactly what production runs.
+    environment:
+      VE_ENVIRONMENT: preprod
+
+  worker-tts:
+    image: video-engines/worker-render:${VE_IMAGE_TAG:-preprod}
+    environment:
+      VE_ENVIRONMENT: preprod
+
+# The shared service definitions name their node secrets after dev-node, and a service may not
+# rename its secrets without duplicating the whole list. PREPROD therefore keeps the alias
+# names and points them at the files of its own node, so the worker tokens and the Redis
+# account of PREPROD are never the ones development or production use.
+secrets:
+  ve_redis_url_dev-node:
+    file: ${VE_DEV_SECRETS_DIR:-../../secrets-preprod}/ve_redis_url_preprod-node
+  ve_node_token_dev-node:
+    file: ${VE_DEV_SECRETS_DIR:-../../secrets-preprod}/ve_node_token_preprod-node

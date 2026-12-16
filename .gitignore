@@ -13,6 +13,8 @@ dist/
 .env
 .env.*
 !config/.env.example
+!config/.env.preprod.example
+!config/.env.production.example
 
 # Node (dashboard, Milestone 7)
 node_modules/
@@ -28,3 +30,4 @@ dump.rdb
 
 # Generated secrets (make secrets)
 /secrets/
+/secrets-preprod/

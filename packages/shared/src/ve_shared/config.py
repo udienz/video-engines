@@ -24,7 +24,9 @@ ENV_PREFIX = "VE_"
 SECRETS_DIR_VARIABLE = "VE_SECRETS_DIR"
 PLACEHOLDER_MARKER = "change-me"
 
-Environment = Literal["dev", "test", "prod"]
+# preprod is the isolated acceptance copy of the platform: it shares production's strictness
+# (no placeholder secrets) but is never the environment a real publication comes from.
+Environment = Literal["dev", "test", "prod", "preprod"]
 LogLevel = Literal["DEBUG", "INFO", "WARNING", "ERROR"]
 LogFormat = Literal["json", "console"]
 # Use this type when a service overrides the default port, so the bounds stay enforced.
@@ -59,7 +61,7 @@ class CommonSettings(BaseSettings):
 
     @model_validator(mode="after")
     def _reject_placeholders_in_prod(self) -> Self:
-        if self.environment != "prod":
+        if self.environment not in ("prod", "preprod"):
             return self
         for name, value in self:
             if isinstance(value, SecretStr) and PLACEHOLDER_MARKER in value.get_secret_value():
