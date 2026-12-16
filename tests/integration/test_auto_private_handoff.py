@@ -316,7 +316,7 @@ def test_only_the_gate_module_can_write_an_automatic_decision() -> None:
     ]
 
 
-# --- Studio Videos: only gate_policy.stop_at = publish goes out by itself --------------------
+# --- Studio Videos: every publication waits for the owner (KEPUTUSAN D13) --------------------
 
 
 def studio_video(
@@ -379,57 +379,37 @@ READY = {"mode": "automatic", "stop_at": "ready"}
 
 
 @pytest.mark.parametrize(
-    ("changes", "gate_policy", "video", "out", "code", "reason"),
+    ("gate_policy", "video"),
     [
-        ({}, PUBLISH, {}, 1, None, None),  # a scheduled or token Video
-        ({}, READY, {}, 0, "auto.studio_waits_for_owner", "stop_at_ready"),
-        ({}, {"mode": "automatic"}, {}, 0, "auto.studio_waits_for_owner", "stop_at_ready"),
-        ({}, None, {"owner": "git"}, 1, None, None),  # Git: the destination's opt-in decides
-        # A publish Video no longer sent, or a production of an older package, never goes out
-        # and is not announced.
-        ({}, PUBLISH, {"status": "rejected"}, 0, "auto.studio_not_sent", None),
-        ({}, PUBLISH, {"status": "revision_required"}, 0, "auto.studio_not_sent", None),
-        ({}, PUBLISH, {"status": "superseded"}, 0, "auto.studio_not_sent", None),
-        ({}, PUBLISH, {"seq": 2}, 0, "auto.studio_stale_revision", None),
-        ({}, READY, {"age_days": 8}, 0, None, None),  # waiting, but too old to announce
-        # The guard on auto_private, for a Studio Video made to go out: it waits and is told.
-        ({"auto": False}, PUBLISH, {}, 0, None, "auto_private_off"),
-        (
-            {"package": {"brand_id": "science", "target_platforms": []}},
-            PUBLISH,
-            {},
-            0,
-            None,
-            "auto_private_off",
-        ),
+        (PUBLISH, {}),  # a Video made before the rule still recorded "publish"
+        (READY, {}),
+        ({"mode": "automatic"}, {}),
+        (None, {}),
+        (PUBLISH, {"status": "rejected"}),
+        (PUBLISH, {"seq": 2}),
     ],
 )
-def test_a_studio_video_goes_out_by_itself_only_when_made_to(
-    engine: Engine,
-    changes: dict[str, Any],
-    gate_policy: Any,
-    video: dict[str, Any],
-    out: int,
-    code: str | None,
-    reason: str | None,
+def test_a_studio_video_never_goes_out_by_itself(
+    engine: Engine, gate_policy: Any, video: dict[str, Any]
 ) -> None:
-    """New: stop_at, the Video's status, and its latest package, in the candidate query and in
-    the gate, and the ready-to-publish message."""
-    made = production(engine, **changes)
+    """New: no Studio Video is a candidate for the automatic private upload, whatever its
+    gate_policy, status, or package says; the owner's approval is the only way out."""
+    made = production(engine)
     studio_video(engine, "PH-X-001", gate_policy, **video)
-    assert publication.auto_pass(engine) == out
-    if out:
-        assert ready_messages(engine) == []
-        return
+    assert publication.auto_pass(engine) == 0
     assert count(engine, "approval") == 0 and count(engine, "publication") == 0
-    if code is not None:
-        with pytest.raises(ConflictError) as caught, engine.begin() as conn:
-            publication.auto_hand_off(conn, artifact_id=made.video, destination="youtube-science")
-        assert caught.value.code == code
-    if reason is None:
-        assert ready_messages(engine) == []
-        return
-    told = [{"video_id": "PH-X-001", "title": "t", "reason": reason}]
+    assert skipped(engine) == []  # not even considered, so a waiting Video fills no batch
+    with pytest.raises(ConflictError) as refused, engine.begin() as conn:
+        publication.auto_hand_off(conn, artifact_id=made.video, destination="youtube-science")
+    assert refused.value.code == "auto.studio_waits_for_owner"
+    assert count(engine, "approval") == 0
+
+
+def test_a_waiting_studio_video_is_announced_to_the_owner(engine: Engine) -> None:
+    """New: the owner hears about the Video that waits, once, and the message says why."""
+    production(engine)
+    studio_video(engine, "PH-X-001", PUBLISH)
+    told = [{"video_id": "PH-X-001", "title": "t", "reason": "stop_at_ready"}]
     assert ready_messages(engine) == told
     assert ready_messages(engine) == told  # once, not on every pass
     message = notifications.format_message("studio.ready_to_publish", told[0], "https://ve.lan")
@@ -437,26 +417,20 @@ def test_a_studio_video_goes_out_by_itself_only_when_made_to(
     assert message.splitlines()[-1] == "https://ve.lan/#/studio/PH-X-001"
 
 
-def test_a_stored_privacy_other_than_private_stops_every_studio_upload(engine: Engine) -> None:
-    """New: the gate reads studio.publish.privacy, even if a value bypassed the settings check."""
-    production(engine)
-    studio_video(engine, "PH-X-001", PUBLISH)
-    with engine.begin() as conn:
-        conn.execute(
-            text(
-                "INSERT INTO app_setting (key, value, updated_by) "
-                "VALUES ('studio.publish.privacy', '\"public\"'::jsonb, 'x')"
-            )
-        )
-    assert publication.auto_pass(engine) == 0
-    assert count(engine, "approval") == 0
-    assert skipped(engine) == ["auto.privacy_not_private"]
+def test_a_production_that_is_not_a_studio_video_still_goes_out_by_itself(engine: Engine) -> None:
+    """Unchanged: the destination's opt-in alone decides for a production outside Studio."""
+    made = production(engine)
+    studio_video(engine, "PH-X-001", None, owner="git")
+    assert publication.auto_pass(engine) == 1
+    assert ready_messages(engine) == []
+    with engine.connect() as conn:
+        assert conn.execute(text("SELECT artifact_id FROM approval")).scalar_one() == made.video
 
 
 def test_studio_videos_that_wait_never_fill_the_batch(
     engine: Engine, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """New: a Video waiting for the owner must not hold back another Video's upload."""
+    """New: a Studio Video waiting for the owner must not hold back another Video's upload."""
     monkeypatch.setattr(publication, "AUTO_BATCH", 1)
     older = production(engine)
     studio_video(engine, "PH-X-001", {"mode": "automatic", "stop_at": "ready"})
@@ -496,7 +470,7 @@ def test_studio_videos_that_wait_never_fill_the_batch(
                 "i": instance,
             },
         )
-    studio_video(engine, "PH-Y-002", PUBLISH)
+    # PH-Y-002 is a plain production: the waiting Studio Video above fills no batch slot.
     assert publication.auto_pass(engine) == 1
     with engine.connect() as conn:
         assert conn.execute(text("SELECT artifact_id FROM approval")).scalar_one() == video

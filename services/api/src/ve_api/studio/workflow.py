@@ -5,9 +5,9 @@ Statuses of a Video (``studio_video.editorial_status``, the inventory vocabulary
 in_review (developed, waiting for the script gate) → approved (packaging) →
 approved_for_handoff (sent) or on_hold.
 
-Where an automatic Video stops (``gate_policy.stop_at``, set once when the Video is created):
-``publish`` lets the orchestrator's automatic private upload take it (``publication.auto_pass``),
-``ready`` stops it at the publish approval, where the owner decides. See ``stop_at_for``.
+Where a Video stops (``gate_policy.stop_at``, set once when the Video is created): it always stops
+at the publish approval, where the owner decides (``STOP_READY``). ``STOP_PUBLISH`` stays only to
+read the Videos made before that rule; no Video of Studio is published without the owner's action.
 """
 
 from __future__ import annotations
@@ -39,8 +39,13 @@ STOP_PUBLISH: StopAt = "publish"
 
 
 def stop_at_for(*, mode: str, shadow: bool) -> StopAt:
-    """All new non-shadow automatic Videos can use the private upload gate."""
-    return STOP_PUBLISH if mode == "automatic" and not shadow else STOP_READY
+    """Every Video waits for the owner's publish approval, shadow or not, automatic or not.
+
+    Kept as a function because the value is recorded in ``gate_policy`` of each Video; a Video
+    made before this rule keeps its recorded value, and publication reads it only to explain
+    itself (nothing of a Studio Video goes out without an explicit owner action).
+    """
+    return STOP_READY
 
 
 def script_auto(mode: str, gate_policy: dict[str, Any]) -> bool:

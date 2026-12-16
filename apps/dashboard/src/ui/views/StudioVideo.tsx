@@ -140,13 +140,8 @@ function HandoffGate({ video, act }: { video: Detail; act: ReturnType<typeof use
 }
 
 /** Where the Video stops by itself, and why a person is or is not needed. */
-function stopLabel(video: Pick<Detail, "shadow" | "stop_at" | "auto_private" | "mode">): string {
+function stopLabel(video: Pick<Detail, "shadow" | "mode">): string {
   if (video.shadow) return "Persetujuan naskah (Video shadow, tidak pernah dikirim)";
-  if (video.stop_at === "publish") {
-    return video.auto_private
-      ? "Upload privat otomatis, tanpa persetujuan Anda"
-      : "Upload privat otomatis, tetapi belum menyala untuk brand ini: menunggu persetujuan Anda";
-  }
   if (video.mode === "automatic") return "Siap terbit: naskah dan paket berjalan sendiri, Anda yang menerbitkan";
   return "Siap terbit, dengan persetujuan Anda di gerbang mode ini";
 }

@@ -184,7 +184,7 @@ def test_a_developed_video_gets_its_identity_and_an_automatic_script_gate(flow: 
     assert flow.one("SELECT editorial_status FROM studio_video") == "approved"
     assert flow.one("SELECT status FROM studio_gate WHERE gate = 'script_review'") == "auto"
     # A request token's automatic Video runs to the automatic private upload.
-    assert flow.one("SELECT gate_policy->>'stop_at' FROM studio_video") == "publish"
+    assert flow.one("SELECT gate_policy->>'stop_at' FROM studio_video") == "ready"
     assert flow.one("SELECT video_id FROM studio_request") == VIDEO
     assert (
         flow.one("SELECT count(*) FROM studio_task WHERE kind = 'package' AND status = 'queued'")

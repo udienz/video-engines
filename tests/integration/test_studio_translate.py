@@ -63,7 +63,7 @@ def test_a_language_is_a_new_video_in_the_family_without_new_pictures(flow: Flow
     assert done.status_code == 200 and done.json()["video"] == 1, done.text
     row = flow.api.get(f"{PREFIX}/videos/{EN}")
     assert row.status_code == 200 and row.json()["language"] == "en-US"
-    assert row.json()["stop_at"] == "publish"
+    assert row.json()["stop_at"] == "ready"
     assert flow.one("SELECT count(DISTINCT family_id) FROM studio_video") == 1  # the same Family
     # no picture task, and the picture is the very same artifact
     assert flow.one("SELECT count(*) FROM studio_task WHERE kind = 'scene_visual'") == 0
