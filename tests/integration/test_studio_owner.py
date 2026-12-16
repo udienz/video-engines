@@ -917,6 +917,63 @@ def test_nondefault_animation_template_requires_live_worker_capability(
 
 
 @pytest.mark.parametrize(
+    "template_available, expected_status",
+    [(False, "on_hold"), (True, "approved_for_handoff")],
+)
+def test_a_bundle_in_the_animation_profile_needs_its_template_worker_for_any_style(
+    flow: Flow,
+    monkeypatch: pytest.MonkeyPatch,
+    template_available: bool,
+    expected_status: str,
+) -> None:
+    """The bundle decides: a full 3D video with a composed bundle needs that template's worker.
+
+    Reading the bundle only for cartoon styles is what let a 3D bundle reach a render worker
+    whose image could not draw it, which then failed with ``render.bundle_invalid``.
+    """
+    from ve_api.studio.animation import template_capability
+
+    availability = {"value": template_available}
+    monkeypatch.setattr("ve_api.studio.routes.worker_available", lambda *_, **__: True)
+    monkeypatch.setattr(
+        "ve_api.studio.handoff.preflight.worker_available",
+        lambda *_, **__: availability["value"],
+    )
+    state = flow.api.app.state
+    state.settings = state.settings.model_copy(update={"studio_animation_2d_enabled": True})
+    made = owner_post(
+        flow,
+        "/requests",
+        {**BODY, "mode": "assisted", "overrides": {"visual_style": "full-3d"}},
+        key="bundle-template",
+    )
+    assert made.status_code == 201, made.text
+    assert flow.complete(flow.claim("develop"), develop_files()).status_code == 200
+    _publish_render_workflow(flow, "production-render-3d")
+    owner_post(flow, f"/videos/{VIDEO}/gates/script_review", {"decision": "approve"})
+
+    sent = send_package(flow, bundle=_story_bundle("story-run@1"))
+    assert sent.json()["video_status"] == expected_status, sent.text
+    if template_available:
+        with flow.engine.connect() as conn:
+            payload = conn.execute(
+                text(
+                    "SELECT v.payload FROM intake_record r JOIN workflow_instance i "
+                    "ON i.id=r.workflow_instance_id JOIN workflow_definition_version v "
+                    "ON v.id=i.definition_version_id"
+                )
+            ).scalar_one()
+        render = next(task for task in payload["tasks"] if task["task_type"] == "media.render")
+        assert render["requires"]["capabilities"] == [template_capability("story-run@1")]
+    else:
+        assert (
+            flow.one("SELECT reason FROM studio_gate WHERE gate = 'pre_handoff'")
+            == "studio.animation_template_unavailable"
+        )
+        assert flow.one("SELECT count(*) FROM intake_record") == 0
+
+
+@pytest.mark.parametrize(
     "style,template",
     [
         ("cartoon-2d", "story-run@1"),
