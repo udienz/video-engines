@@ -118,14 +118,42 @@ def _is_fresh(conn: Connection, placed: Placed) -> bool:
     )
 
 
+def long_form(conn: Connection, attempt_id: UUID) -> bool:
+    """True when the attempt belongs to a long-form request (preset ``*-long``) or a long Video.
+
+    Long-form tasks write their Topic and Family freely: the scope limits below do not apply.
+    """
+    return (
+        conn.execute(
+            text(
+                "SELECT 1 FROM studio_task_attempt a JOIN studio_task t ON t.task_id = a.task_id "
+                "JOIN studio_request r ON r.request_id = t.request_id "
+                "LEFT JOIN studio_video v ON v.video_id = t.video_id "
+                "WHERE a.attempt_id = :a "
+                "AND (r.preset_key LIKE '%-long' OR v.format = 'long') LIMIT 1"
+            ),
+            {"a": attempt_id},
+        ).first()
+        is not None
+    )
+
+
 def check_scope(
-    conn: Connection, video_id: str | None, placed: Placed, only_video: str | None = None
+    conn: Connection,
+    video_id: str | None,
+    placed: Placed,
+    only_video: str | None = None,
+    *,
+    unrestricted: bool = False,
 ) -> None:
     """A task writes only to its own Video and Family; a task without a Video only creates new ones.
 
     Session output is untrusted, so a path must not reach another Video's records. A translation
     (``only_video``) writes only the new Video: the source and the Family stay as they are.
+    ``unrestricted`` (long-form tasks) skips these limits.
     """
+    if unrestricted:
+        return
     if only_video is not None:
         ok = (placed.scope_type, placed.scope_id) == ("video", only_video)
     elif video_id is not None:
@@ -156,6 +184,7 @@ def ingest_files(
     video_id: str | None,
     actor: audit.Actor,
     only_video: str | None = None,
+    unrestricted: bool = False,
 ) -> dict[str, int]:
     """Store the changed files. Returns how many documents and assets were new."""
     counts = {"documents": 0, "assets": 0, "unchanged": 0}
@@ -168,9 +197,9 @@ def ingest_files(
         if entry.path.rsplit("/", 1)[-1] in IGNORED_NAMES or entry.path in IGNORED_PATHS:
             continue  # empty folder markers and the shared topics README are not Studio records
         placed = place(entry.path)
-        check_scope(conn, video_id, placed, only_video)
+        check_scope(conn, video_id, placed, only_video, unrestricted=unrestricted)
         placements.append((entry, placed))
-    if video_id is None:
+    if video_id is None and not unrestricted:
         scopes = {(p.scope_type, p.scope_id) for _, p in placements}
         if sum(t == "video" for t, _ in scopes) > 1 or sum(t == "family" for t, _ in scopes) > 1:
             raise UnprocessableError(
