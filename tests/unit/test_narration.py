@@ -280,9 +280,7 @@ def test_a_damaged_cache_entry_is_spoken_again_and_never_fails_the_task(tmp_path
 
 def test_libra_packages_name_the_tokenizer_it_imports() -> None:
     """``--no-deps`` installs only the listed lines; Libra's prompt imports ``tokenizers``."""
-    requirements = (
-        Path(__file__).parents[2] / "workers/render/requirements-libra.txt"
-    ).read_text()
+    requirements = (Path(__file__).parents[2] / "workers/render/requirements-libra.txt").read_text()
     listed = [line.split("==")[0] for line in requirements.splitlines() if "==" in line]
     assert "tokenizers" in listed
 
