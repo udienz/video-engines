@@ -350,9 +350,28 @@ describe("dashboard", () => {
     expect(screen.getAllByRole("progressbar")).toHaveLength(1);
   });
 
-  it("closes approval when quality control failed", async () => {
+  it("closes approval when quality control failed, and reports a warning as such", async () => {
     replies["GET /api/v1/owner/reviews"] = {
-      items: [{ ...review, qc_passed: false }],
+      items: [
+        {
+          ...review,
+          qc_passed: false,
+          qc: [
+            {
+              id: 1,
+              checker: "media",
+              checker_version: "1",
+              report_artifact_id: "7".repeat(36),
+              created_at: NOW,
+              verdict: "FAIL",
+              findings: [
+                { rule: "media.decodes", passed: false, severity: "critical" },
+                { rule: "media.loudness", passed: false, severity: "warning" },
+              ],
+            },
+          ],
+        },
+      ],
       next: null,
     };
     replies["GET /api/v1/owner/destinations"] = [knownDestination("youtube", "science")];
@@ -367,6 +386,8 @@ describe("dashboard", () => {
     expect(button("Setujui Judul contoh")).toHaveProperty("disabled", true);
     expect(button("Tolak Judul contoh")).toHaveProperty("disabled", false);
     expect(button("Serahkan Judul contoh ke publikasi")).toHaveProperty("disabled", true);
+    expect(screen.getByText("Gagal")).toBeTruthy();
+    expect(screen.getByText("Peringatan")).toBeTruthy();
   });
 
   it("hands off only an approved destination", async () => {
