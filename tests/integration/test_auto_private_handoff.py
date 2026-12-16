@@ -104,7 +104,9 @@ def test_a_qualifying_production_goes_out_once_with_its_policy_recorded(engine: 
         ({"credential": False}, "destination.credential_missing"),
         ({"platform": "instagram"}, None),  # a platform without a private upload
         ({"brand": "storytelling"}, None),  # another brand: no destination for this package
-        ({"verdict": "FAIL"}, "approval.qc_failed"),
+        # A failed check sends the production back for repair (D15), so the automatic pass
+        # finds no finished production to consider and notes nothing.
+        ({"verdict": "FAIL"}, None),
         ({"package": None}, None),  # no editorial package, nothing to route
         ({"package": {"brand_id": "science", "target_platforms": []}}, None),
         ({"package": {"target_platforms": ["youtube"]}}, None),  # no brand

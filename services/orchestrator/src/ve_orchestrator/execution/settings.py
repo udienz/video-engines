@@ -43,6 +43,11 @@ class ExecutionSettings(CommonSettings):
             "publishing": 900,
         }
     )
+    qc_repair_limit: int = Field(
+        default=1,
+        ge=0,
+        description="How often a QC failure sends its producer back for repair (decision D15)",
+    )
     weight_headroom: float = Field(default=0.35, ge=0)
     weight_load: float = Field(default=0.25, ge=0)
     weight_locality: float = Field(default=0.25, ge=0)

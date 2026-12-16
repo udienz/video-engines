@@ -38,6 +38,7 @@ const STATES: Record<string, [string, Tone]> = {
   PROMOTED: ["Tersimpan", "good"],
   VALIDATED: ["Tervalidasi", "busy"],
   INVALID: ["Tidak valid", "bad"],
+  QUARANTINED: ["Karantina", "bad"],
 };
 
 export const stateLabel = (state: string) => STATES[state]?.[0] ?? state;
@@ -45,6 +46,9 @@ export const stateTone = (state: string): Tone => STATES[state]?.[1] ?? "plain";
 
 const REASONS: Record<string, string> = {
   "retry.exhausted": "Percobaan ulang habis",
+  "qc.repair": "QC meminta perbaikan; task dijalankan ulang otomatis",
+  "qc.quarantined":
+    "QC gagal dan perbaikan otomatis tidak berhasil; perbaiki penyebabnya lalu ulangi task yang ditahan",
   "task.timeout": "Melewati batas waktu",
   "timeout.unconfigured": "Batas waktu belum dikonfigurasi",
   "input.unresolved": "Input tidak punya satu sumber",

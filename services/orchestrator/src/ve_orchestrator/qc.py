@@ -36,7 +36,7 @@ def record_report(
     report_artifact_id: UUID,
     document: Mapping[str, Any] | None,
     actor: audit.Actor,
-) -> None:
+) -> QcReportV1:
     if document is None:
         raise _refuse("The report cannot be read", slot)
     try:
@@ -73,3 +73,4 @@ def record_report(
             "report_artifact_id": str(report_artifact_id),
         },
     )
+    return report

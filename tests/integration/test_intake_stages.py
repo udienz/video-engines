@@ -103,16 +103,25 @@ def test_a_production_is_followed_from_the_render_to_the_published_video(engine:
         assert steps(status(engine, credential))[3] == expected
 
 
-def test_a_failed_check_and_a_rejection_are_not_a_pass(engine: Engine) -> None:
+def test_a_failed_check_sends_the_package_back_and_is_not_a_pass(engine: Engine) -> None:
     production = running_check(engine)
     credential = link(engine, production)
     production.complete(report(production.video, "FAIL"))
     body = status(engine, credential)
-    assert steps(body)[:2] == ("done", "failed")
+    # D15: the producer of the checked video is sent back to work, so the render step is
+    # pending again while the check keeps its failed verdict. Nothing can be approved.
+    assert steps(body) == ("pending", "failed", "pending", "none")
+    assert body.status != "published"
+
+
+def test_a_rejection_is_not_a_pass(engine: Engine) -> None:
+    production = running_check(engine)
+    credential = link(engine, production)
+    production.complete(report(production.video))
     production.decide("REJECTED")
     body = status(engine, credential)
     assert (body.status, body.reason_code) == ("failed", "approval.rejected")
-    assert steps(body) == ("done", "failed", "rejected", "none")
+    assert steps(body) == ("done", "passed", "rejected", "none")
 
 
 def test_the_status_never_carries_a_path_a_host_or_a_platform_address(engine: Engine) -> None:

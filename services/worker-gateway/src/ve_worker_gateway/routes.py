@@ -284,11 +284,18 @@ def complete(
     who: CurrentWorker,
     request: Request,
     engine: EngineDep,
+    cfg: SettingsDep,
 ) -> StateResponse:
     with engine.begin() as conn:
         reports = ops.read_reports(conn, request.app.state.store, body.outputs)
         core.complete(
-            conn, attempt_id, who.worker_id, body.generation, body.outputs, reports=reports
+            conn,
+            attempt_id,
+            who.worker_id,
+            body.generation,
+            body.outputs,
+            reports=reports,
+            settings=cfg,
         )
         # After the fencing checks, in the same transaction: a refusal here changes nothing.
         artifacts.require_own_outputs(conn, attempt_id, body.outputs)

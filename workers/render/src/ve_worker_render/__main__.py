@@ -13,6 +13,9 @@ from ve_worker_render.narration import TtsAdapter
 # One image, two workers: the render worker draws pictures, the TTS worker speaks the narration.
 # Speech and pictures never share a task (docs/architecture/narration-lifecycle.md).
 TASKS = {"render": RenderAdapter, "tts": TtsAdapter}
+# Environments whose worker is not somebody's laptop: production itself, and the isolated
+# acceptance copy that runs the same heavy modes before a release is promoted.
+ISOLATED = {"production", "preprod"}
 
 
 def main() -> int:
@@ -41,7 +44,7 @@ def main() -> int:
     if task == "render" and sum(render_modes) > 1:
         raise SystemExit("render worker modes are mutually exclusive")
     if task == "render" and os.environ.get("VE_RENDER_ANIMATION_ONLY") == "1":
-        if os.environ.get("VE_ENVIRONMENT") != "production":
+        if os.environ.get("VE_ENVIRONMENT") not in ISOLATED:
             raise SystemExit("animation rendering requires an isolated production worker")
         adapter = RenderAdapter(settings, animation_worker=True)
         Worker(settings, adapter).run_forever(stop)
@@ -51,7 +54,7 @@ def main() -> int:
         adapter = RenderAdapter(settings, allow_chase_preview=True)
         Worker(settings, adapter).run_forever(stop)
     elif task == "render" and os.environ.get("VE_RENDER_3D_ONLY") == "1":
-        if os.environ.get("VE_ENVIRONMENT") != "production":
+        if os.environ.get("VE_ENVIRONMENT") not in ISOLATED:
             raise SystemExit("3D rendering requires an isolated production worker")
         adapter = RenderAdapter(settings, three_d_only=True)
         Worker(settings, adapter).run_forever(stop)

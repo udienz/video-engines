@@ -80,7 +80,7 @@ FAILURE_CLASSES = ("transient", "fatal", "unknown")
 NODE_STATES = ("ONLINE", "OFFLINE", "MAINTENANCE", "DISABLED")
 WORKER_STATES = ("REGISTERED", "ONLINE", "DRAINING", "OFFLINE", "DISABLED")
 CAPABILITY_STATUSES = ("advertised", "validated", "revoked")
-ARTIFACT_STATES = ("PENDING", "VALIDATED", "PROMOTED", "INVALID")
+ARTIFACT_STATES = ("PENDING", "VALIDATED", "PROMOTED", "INVALID", "QUARANTINED")
 ARTIFACT_ROLES = ("input", "output", "checkpoint")
 ACTOR_TYPES = ("user", "system", "worker")
 

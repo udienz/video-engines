@@ -1,0 +1,81 @@
+# PREPROD: the isolated acceptance copy
+
+PREPROD is a copy of the platform that is started on demand, given fixtures, accepted, and
+stopped. It exists so a release can be exercised before it is promoted, without touching the
+data, queue, or credentials of the running production.
+
+`make preprod-up` starts it, `make preprod-down` deletes it. It is never a long-running
+environment and never the place a real publication happens.
+
+## What is isolated
+
+| Piece | How |
+|---|---|
+| Compose project | `-p video-engines-preprod`: its own containers, networks and named volumes |
+| Database | Its own PostgreSQL volume and `ve_database_url`, migrated from scratch by the `migrate` service |
+| Queue | Its own Redis volume, password file and node account (`ve_redis_url_preprod-node`) |
+| Object store | Its own `dev-artifacts-staging` and `dev-artifacts-objects` volumes, initialized by `storage-init` |
+| Secrets | `secrets-preprod/`, generated for this copy alone. No file is copied from `secrets/` or from production |
+| Ports | 65432 (PostgreSQL), 65379 (Redis), 29000 (API), 29100 (Gateway), 29443 (HTTPS), 29080 (proxy); all loopback |
+| Node and workers | Node `preprod-node`, its own dispatch queue `ve.dispatch.preprod-node`, its own worker tokens |
+| Publication | Nothing: a destination needs a stored credential and the preprod database has none |
+| Notifications | Nothing: no bot token, no webhook, so an acceptance run cannot reach a person |
+
+The shared service definitions in `compose.dev.yaml` name their node secrets after `dev-node`,
+and a service may not rename a secret without duplicating its whole list. The PREPROD overlay
+therefore keeps the alias names and points them at `ve_node_token_preprod-node` and
+`ve_redis_url_preprod-node`. The tokens and the Redis account are PREPROD's own.
+
+## Bring it up
+
+```bash
+make env-preprod          # .env.preprod from config/.env.preprod.example, once
+$EDITOR .env.preprod      # VE_IMAGE_TAG: the candidate release under acceptance
+make preprod-up           # secrets for preprod, then build and start everything
+```
+
+`preprod-up` builds the images for the candidate tag from the checked-out commit. A release
+accepted here is the same commit and the same Dockerfiles that production runs.
+
+Check it before running fixtures:
+
+```bash
+docker compose --env-file .env.preprod -p video-engines-preprod \
+  -f infrastructure/compose/compose.dev.yaml -f infrastructure/compose/compose.preprod.yaml ps
+curl -fsS http://127.0.0.1:29000/readyz && echo
+```
+
+## Owner login
+
+PREPROD normally runs **without** OIDC: the redirect URI would have to be registered with the
+identity provider for the preprod origin, which is an owner action. Owner-authenticated screens
+(severity column, settings, manual publish) are therefore accepted on production after the
+promotion, with the owner's own session, or on PREPROD if a client for its redirect URI is
+registered and `secrets-preprod/oidc_client_secret` exists — then `preprod-up` adds
+`compose.oidc.yaml` automatically.
+
+Everything that does not need an owner session is accepted here: migrations, worker execution,
+QC repair and quarantine, narration, publication guards, the scheduler, storage, and the
+isolation in the table above.
+
+## Fixtures first, no real spend
+
+Acceptance uses fixture data only: a fixture package, fixture media, and the render and
+narration tasks it needs. Do not point PREPROD at real provider keys, real destination
+credentials, or a paid third-party API. A test that would spend money is not an acceptance
+test.
+
+## Stop it
+
+```bash
+make preprod-down         # containers, networks and volumes; the acceptance data is disposable
+```
+
+Keep `secrets-preprod/` between runs: the files are idempotent and no other environment uses
+them. Delete the directory only when the copy is retired for good.
+
+## What a post-deploy manifest does not prove
+
+A manifest check on the running production says which images and digests are live. It says
+nothing about whether the release *behaves*: that is what PREPROD is for. Treat a successful
+manifest check as the start of acceptance, not as the end of it.

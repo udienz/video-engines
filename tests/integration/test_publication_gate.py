@@ -189,9 +189,18 @@ def test_nothing_is_reviewable_before_the_workflow_succeeded(engine: Engine) -> 
 def test_approval_needs_a_passing_check(engine: Engine) -> None:
     production = running_check(engine)
     production.complete(report(production.video, "FAIL"))
+    # A failed check sends the production back for a bounded repair (D15), so there is
+    # nothing to review yet, and refusing is still allowed.
+    refused("approval.not_reviewable", production.decide)
+    refused("publication.not_approved", production.hand_off)
+
+
+def test_a_stored_failure_refuses_the_review(engine: Engine) -> None:
+    production = running_check(engine)
+    production.complete(report(production.video))
+    _record(production, "FAIL", task_ids(engine, production.instance)["check"])
     refused("approval.qc_failed", production.decide)
     production.decide("REJECTED")  # a person may always say no
-    refused("publication.not_approved", production.hand_off)
 
 
 def test_an_artifact_nobody_checked_cannot_be_approved(engine: Engine) -> None:
@@ -348,9 +357,11 @@ def _record(production: Production, verdict: str, instance_task: UUID) -> None:
 
 def test_a_later_pass_never_hides_a_failure_of_another_check(engine: Engine) -> None:
     production = running_check(engine)
-    production.complete(report(production.video, "FAIL"))
+    production.complete(report(production.video))
+    check = task_ids(engine, production.instance)["check"]
+    _record(production, "FAIL", check)
     # Another check of the same checker, with looser rules, passes afterwards.
-    _record(production, "PASS", task_ids(engine, production.instance)["render"])
+    _record(production, "PASS", check)
     refused("approval.qc_failed", production.decide)
 
 
