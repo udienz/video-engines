@@ -1,0 +1,253 @@
+# Visual Lab overlay over the shared service definitions in compose.dev.yaml.
+# Use with: docker compose --env-file .env.visual-lab -p video-engines-visual-lab \
+#   -f infrastructure/compose/compose.dev.yaml -f infrastructure/compose/compose.visual-lab.yaml ...
+# or, more simply, `make visual-lab-up` / `make visual-lab-stop` (docs/runbooks/visual-lab.md).
+#
+# The Visual Lab is the *persistent* PREPROD copy of the platform (execution runbook decision
+# X01): the same service definitions and the same release images as PREPROD and production, but
+# its own project name, database, queue, secrets, node identity and worker tokens, and its data
+# on bind mounts instead of disposable volumes. `make preprod-down` (which deletes its volumes)
+# cannot touch it, and `docker compose -p video-engines-visual-lab down --volumes` cannot delete
+# its data either, because none of it is a Docker-managed volume.
+#
+# It shares the PREPROD port set; only one of the two stacks may run at a time and the Makefile
+# refuses the second one (scripts/visual_lab.py guard). The two ports the edge nginx needs are
+# published on the WireGuard address, everything else on loopback.
+#
+# What .env.visual-lab must set (see config/.env.visual-lab.example):
+#   VE_ENVIRONMENT=preprod
+#   VE_IMAGE_TAG (and a per-service tag where the release left that service unchanged)
+#   VE_DEV_POSTGRES_PORT, VE_DEV_REDIS_PORT, VE_DEV_API_PORT, VE_DEV_GATEWAY_PORT,
+#   VE_DEV_HTTPS_PORT, VE_DEV_PROXY_PORT       - the PREPROD set
+#   VE_VISUAL_LAB_API_BIND, VE_VISUAL_LAB_PROXY_BIND  - the address edge nginx reaches (10.77.0.2)
+#   VE_VISUAL_LAB_DATA_DIR                     - bind mount root for PostgreSQL
+#   VE_HOST_ARTIFACTS_DIR                      - the Visual Lab artifact store (staging/objects)
+#   VE_DEV_SECRETS_DIR                         - a directory generated for the lab alone
+#   VE_PRODUCTION_NODE_NAME                    - the lab node, its own tokens and dispatch queue
+#   VE_SCHEDULER_ENABLED                       - false until the fixture tests pass (decision X11)
+#
+# Nothing publishes from here and nothing notifies a person: the lab database starts without a
+# destination credential and the stack never mounts a bot token or a webhook.
+name: video-engines-visual-lab
+
+x-visual-lab-small: &visual-lab-small
+  # Conservative limits: the host also runs production, and its swap is already full.
+  mem_limit: ${VE_VISUAL_LAB_SERVICE_MEMORY:-512m}
+  cpus: ${VE_VISUAL_LAB_SERVICE_CPUS:-1}
+
+services:
+  postgres:
+    image: postgres:19.0-bookworm
+    # The database holds the only durable state besides the artifact store; give it room but
+    # stay well below production's share of the host.
+    mem_limit: ${VE_VISUAL_LAB_POSTGRES_MEMORY:-1g}
+    cpus: ${VE_VISUAL_LAB_POSTGRES_CPUS:-1.5}
+    ports: !override
+      - "127.0.0.1:${VE_DEV_POSTGRES_PORT:-65432}:5432"
+
+  redis:
+    image: redis:8.4.0-bookworm
+    # The queue is transient: a stopped stack keeps its container, and `visual-lab-down` is the
+    # only path that drops the in-flight signals.
+    mem_limit: ${VE_VISUAL_LAB_REDIS_MEMORY:-256m}
+    cpus: ${VE_VISUAL_LAB_REDIS_CPUS:-0.5}
+    ports: !override
+      - "127.0.0.1:${VE_DEV_REDIS_PORT:-65379}:6379"
+
+  migrate:
+    image: video-engines/api:${VE_API_IMAGE_TAG:-${VE_IMAGE_TAG:?Set VE_IMAGE_TAG in .env.visual-lab}}
+    environment:
+      VE_ENVIRONMENT: preprod
+
+  storage-init:
+    image: video-engines/api:${VE_API_IMAGE_TAG:-${VE_IMAGE_TAG:?Set VE_IMAGE_TAG in .env.visual-lab}}
+    environment:
+      VE_ENVIRONMENT: preprod
+
+  api:
+    <<: *visual-lab-small
+    image: video-engines/api:${VE_API_IMAGE_TAG:-${VE_IMAGE_TAG:?Set VE_IMAGE_TAG in .env.visual-lab}}
+    environment:
+      VE_ENVIRONMENT: preprod
+      VE_INTAKE_WORKFLOW_KEY: ${VE_INTAKE_WORKFLOW_KEY:-}
+      VE_INTAKE_RENDER_WORKFLOW_KEY: ${VE_INTAKE_RENDER_WORKFLOW_KEY:-}
+    ports: !override
+      # The API answers the edge nginx for /api/ on the WireGuard address, and the host itself
+      # on loopback. Never 0.0.0.0: the backend is not a public listener.
+      - "${VE_VISUAL_LAB_API_BIND:-10.77.0.2}:${VE_DEV_API_PORT:-29000}:8000"
+      - "127.0.0.1:${VE_DEV_API_PORT:-29000}:8000"
+
+  orchestrator:
+    <<: *visual-lab-small
+    image: video-engines/orchestrator:${VE_ORCHESTRATOR_IMAGE_TAG:-${VE_IMAGE_TAG}}
+    environment:
+      VE_ENVIRONMENT: preprod
+      # Off until the Visual Lab fixtures pass; the scheduler is a later, deliberate switch.
+      VE_SCHEDULER_ENABLED: ${VE_SCHEDULER_ENABLED:-false}
+
+  footage:
+    <<: *visual-lab-small
+    image: video-engines/footage:${VE_FOOTAGE_IMAGE_TAG:-${VE_IMAGE_TAG}}
+    environment:
+      VE_ENVIRONMENT: preprod
+
+  worker-gateway:
+    <<: *visual-lab-small
+    image: video-engines/worker-gateway:${VE_GATEWAY_IMAGE_TAG:-${VE_IMAGE_TAG}}
+    environment:
+      VE_ENVIRONMENT: preprod
+    ports: !override
+      - "127.0.0.1:${VE_DEV_GATEWAY_PORT:-29100}:8100"
+
+  ingress:
+    mem_limit: ${VE_VISUAL_LAB_INGRESS_MEMORY:-256m}
+    cpus: ${VE_VISUAL_LAB_INGRESS_CPUS:-1}
+    image: video-engines/ingress:${VE_INGRESS_IMAGE_TAG:-${VE_IMAGE_TAG}}
+    ports: !override
+      - "${VE_INGRESS_BIND:-127.0.0.1}:${VE_DEV_HTTPS_PORT:-29443}:443"
+      # The plain HTTP listener the edge nginx proxies to (dashboard, owner login). Published on
+      # the WireGuard address because edge nginx runs in its own container and reaches the host
+      # there; the host keeps its loopback mapping for local checks.
+      - "${VE_VISUAL_LAB_PROXY_BIND:-10.77.0.2}:${VE_DEV_PROXY_PORT:-29080}:8080"
+      - "127.0.0.1:${VE_DEV_PROXY_PORT:-29080}:8080"
+
+  dispatch-agent:
+    image: video-engines/dispatch-agent:${VE_DISPATCH_IMAGE_TAG:-${VE_IMAGE_TAG}}
+    environment:
+      VE_ENVIRONMENT: preprod
+      VE_QUEUE: ve.dispatch.${VE_PRODUCTION_NODE_NAME:-visual-lab-node}
+
+  enroll-worker:
+    image: video-engines/worker-gateway:${VE_GATEWAY_IMAGE_TAG:-${VE_IMAGE_TAG}}
+    environment:
+      VE_ENVIRONMENT: preprod
+    command:
+      - python
+      - -m
+      - ve_worker_gateway.enroll
+      - enroll
+      - --node
+      - ${VE_PRODUCTION_NODE_NAME:-visual-lab-node}
+      - --name
+      - dev-worker
+      - --token-file
+      - /worker-token/ve_worker_token
+      - --owner-uid
+      - "10001"
+
+  worker-dev:
+    image: video-engines/worker-dev:${VE_WORKER_DEV_IMAGE_TAG:-${VE_IMAGE_TAG}}
+
+  media-probe:
+    image: video-engines/worker-media:${VE_MEDIA_IMAGE_TAG:-${VE_IMAGE_TAG}}
+
+  enroll-media-worker:
+    image: video-engines/worker-gateway:${VE_GATEWAY_IMAGE_TAG:-${VE_IMAGE_TAG}}
+    environment:
+      VE_ENVIRONMENT: preprod
+    command:
+      - python
+      - -m
+      - ve_worker_gateway.enroll
+      - enroll
+      - --node
+      - ${VE_PRODUCTION_NODE_NAME:-visual-lab-node}
+      - --name
+      - media-worker
+      - --token-file
+      - /worker-token/ve_worker_token
+      - --owner-uid
+      - "10001"
+
+  worker-media:
+    image: video-engines/worker-media:${VE_MEDIA_IMAGE_TAG:-${VE_IMAGE_TAG}}
+    environment:
+      VE_ENVIRONMENT: preprod
+
+  enroll-render-worker:
+    image: video-engines/worker-gateway:${VE_GATEWAY_IMAGE_TAG:-${VE_IMAGE_TAG}}
+    environment:
+      VE_ENVIRONMENT: preprod
+    command:
+      - python
+      - -m
+      - ve_worker_gateway.enroll
+      - enroll
+      - --node
+      - ${VE_PRODUCTION_NODE_NAME:-visual-lab-node}
+      - --name
+      - render-worker
+      - --token-file
+      - /worker-token/ve_worker_token
+      - --owner-uid
+      - "10001"
+
+  # The universal render worker of the release under acceptance. PREPROD builds it; the lab uses
+  # the tag the release published, so starting the lab never builds an image on the host.
+  worker-render:
+    image: video-engines/worker-render:${VE_RENDER_IMAGE_TAG:-${VE_IMAGE_TAG}}
+    mem_limit: ${VE_VISUAL_LAB_RENDER_MEMORY:-3g}
+    cpus: ${VE_VISUAL_LAB_RENDER_CPUS:-2}
+    environment:
+      VE_ENVIRONMENT: preprod
+      VE_RENDER_UNIVERSAL: "1"
+      VE_RENDER_CONCURRENCY: ${VE_RENDER_CONCURRENCY:-1}
+
+  enroll-tts-worker:
+    image: video-engines/worker-gateway:${VE_GATEWAY_IMAGE_TAG:-${VE_IMAGE_TAG}}
+    environment:
+      VE_ENVIRONMENT: preprod
+    command:
+      - python
+      - -m
+      - ve_worker_gateway.enroll
+      - enroll
+      - --node
+      - ${VE_PRODUCTION_NODE_NAME:-visual-lab-node}
+      - --name
+      - tts-worker
+      - --token-file
+      - /worker-token/ve_worker_token
+      - --owner-uid
+      - "10001"
+
+  # The speech worker of the release: its own image tag, because the TTS image carries Libra and
+  # the universal render image does not. Set VE_TTS_IMAGE_TAG to the tag the release runs.
+  worker-tts:
+    image: video-engines/worker-render:${VE_TTS_IMAGE_TAG:-${VE_IMAGE_TAG}}
+    mem_limit: ${VE_VISUAL_LAB_TTS_MEMORY:-3g}
+    cpus: ${VE_VISUAL_LAB_TTS_CPUS:-2}
+    environment:
+      VE_ENVIRONMENT: preprod
+
+volumes:
+  # The database and the artifact store live on the host, not in Docker's volume store, so no
+  # `docker compose down --volumes` can delete them (decision X01/X02). The application still
+  # sees the same paths inside the containers.
+  postgres-data:
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: ${VE_VISUAL_LAB_DATA_DIR:?Set VE_VISUAL_LAB_DATA_DIR in .env.visual-lab}/postgres
+  dev-artifacts-staging:
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: ${VE_HOST_ARTIFACTS_DIR:?Set VE_HOST_ARTIFACTS_DIR in .env.visual-lab}/staging
+  dev-artifacts-objects:
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: ${VE_HOST_ARTIFACTS_DIR:?Set VE_HOST_ARTIFACTS_DIR in .env.visual-lab}/objects
+
+# The shared service definitions name their node secrets after dev-node, and a service may not
+# rename a secret without duplicating its whole list. The lab keeps the alias names and points
+# them at the files of its own node, so its worker token and Redis account belong to it alone.
+secrets:
+  ve_redis_url_dev-node:
+    file: ${VE_DEV_SECRETS_DIR:-../../secrets-visual-lab}/ve_redis_url_${VE_PRODUCTION_NODE_NAME:-visual-lab-node}
+  ve_node_token_dev-node:
+    file: ${VE_DEV_SECRETS_DIR:-../../secrets-visual-lab}/ve_node_token_${VE_PRODUCTION_NODE_NAME:-visual-lab-node}
