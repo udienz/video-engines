@@ -57,13 +57,32 @@ The session runs `claude` with `bypassPermissions`, so two users keep the Studio
 - Old path: `systemctl enable --now video-editorial-sender.timer`.
 - Schema: restore the dump taken in step 1 and the previous `VE_IMAGE_TAG` (an older image refuses the newer schema).
 
-## 7. Dedicated 3D render worker
+## 7. One render worker for every style
 
-`production-render-3d` is selected automatically for a Studio request whose `overrides.visual_style` is `full-3d`. Publish [`config/workflows/production-render-3d.json`](../../config/workflows/production-render-3d.json) under the same key before accepting such requests. Keep `intake.render_workflow_key` on the regular `production-render` workflow; the Studio handoff chooses the 3D key per request.
+The node runs two permanent roles: a universal render worker that also transcodes and checks
+media, and the Libra TTS worker. The universal worker sets `VE_RENDER_UNIVERSAL=1` and is built
+from the Docker target `universal`; the Dell Compose service `worker-render` in
+`infrastructure/compose/compose.dell-node.yaml` is that role. It advertises `media.render`,
+`media.render.3d` and `media.render.animation` with their template capabilities, plus `media.qc`
+and `media.transcode`, and draws each bundle with the composition its schema version names. The
+`worker-media`, `worker-render-3d` and `worker-render-animation` services are retired; their
+identities can stay enrolled until their tokens are revoked, and no workflow changes: the same
+`production-render`, `production-render-3d` and `production-render-animation` keys match the one
+worker.
 
-On the control plane, enroll `dell-render-3d` for node `dell-node` with `ve_worker_gateway.enroll`, then copy its mode-0400 token into `/etc/video-engines-node/worker-render-3d/ve_worker_token` on the Dell. On the Dell, create `/var/lib/ve-scratch/render-3d` for uid 10001, build the dedicated service from the release checkout, and start only `worker-render-3d` with `docker compose -p video-engines-node -f infrastructure/compose/compose.dell-node.yaml up -d --build --wait worker-render-3d`. Do not reuse the regular worker identity or scratch directory.
+Keep `intake.render_workflow_key` on the regular `production-render` workflow, and publish
+[`production-render-3d.json`](../../config/workflows/production-render-3d.json) under
+`production-render-3d` and
+[`production-render-animation.json`](../../config/workflows/production-render-animation.json)
+under `production-render-animation`: intake and the Studio handoff choose the key per bundle, and
+the bundle's own templates decide it, not a per-request setting.
 
-Verify the worker reports `media.render.3d` as `validated`, and that the ordinary render worker reports only `media.render`. A full-3D Studio request must remain blocked when the dedicated worker is offline. Roll back by stopping `worker-render-3d`, reverting the API/workflow release, and revoking `dell-render-3d`; already accepted jobs retain their pinned workflow version.
+Verify after a deploy that the worker reports `media.render`, `media.render.3d`,
+`media.render.animation`, `media.transcode` and `media.qc` as `validated` (the 3D and animation
+reports name the templates they can draw), and that an ordinary 2D package still reaches QC. A
+style whose tools are missing refuses only its own tasks. Roll back by restoring the previous
+image tag in the release overlay and starting the dedicated services again; already accepted jobs
+retain their pinned workflow version.
 
 ## Recover a Studio Video
 
@@ -92,11 +111,11 @@ must emit a version 5 Remotion bundle at 1080×1920 and 30 fps with exactly one
 is W3. Studio holds incompatible packages with `studio.animation_bundle_incompatible`.
 Regenerate the approved package with the compatible packager, then retry handoff.
 A missing or misrouted workflow yields `studio.animation_workflow_unavailable`.
-Publish the verified definition and retry. The animation adapter still validates
-the complete bundle against its supported story contract.
+Publish the verified definition and retry. The universal render worker still
+validates the complete bundle against its supported story contract.
 
 `VE_STUDIO_ANIMATION_2D_ENABLED` defaults to false on the API. Set it only for
 the isolated acceptance job. Verify the matched worker finishes that job and
 inspect its QC before enabling the setting in production. The Studio option also
-requires a live validated `story-run@1` capability. Keep the animation service
-stopped and the flag off until that acceptance and the deployment approval.
+requires a live validated `story-run@1` capability. Keep the flag off until that
+acceptance and the deployment approval.

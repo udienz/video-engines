@@ -9,6 +9,7 @@ import threading
 from ve_worker import Worker, WorkerSettings
 from ve_worker_render.adapter import RenderAdapter
 from ve_worker_render.narration import TtsAdapter
+from ve_worker_render.universal import UniversalAdapter
 
 # One image, two workers: the render worker draws pictures, the TTS worker speaks the narration.
 # Speech and pictures never share a task (docs/architecture/narration-lifecycle.md).
@@ -38,11 +39,17 @@ def main() -> int:
         os.environ.get("VE_CHASE_PREVIEW") == "1",
         os.environ.get("VE_RENDER_3D_ONLY") == "1",
         os.environ.get("VE_RENDER_ANIMATION_ONLY") == "1",
+        os.environ.get("VE_RENDER_UNIVERSAL") == "1",
     )
     if task != "render" and os.environ.get("VE_RENDER_ANIMATION_ONLY") == "1":
         raise SystemExit("VE_RENDER_ANIMATION_ONLY requires VE_RENDER_TASK=render")
     if task == "render" and sum(render_modes) > 1:
         raise SystemExit("render worker modes are mutually exclusive")
+    if task == "render" and os.environ.get("VE_RENDER_UNIVERSAL") == "1":
+        if os.environ.get("VE_ENVIRONMENT") not in ISOLATED:
+            raise SystemExit("a universal worker requires an isolated production worker")
+        Worker(settings, UniversalAdapter(settings)).run_forever(stop)
+        return 0
     if task == "render" and os.environ.get("VE_RENDER_ANIMATION_ONLY") == "1":
         if os.environ.get("VE_ENVIRONMENT") not in ISOLATED:
             raise SystemExit("animation rendering requires an isolated production worker")

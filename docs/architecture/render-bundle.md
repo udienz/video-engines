@@ -181,7 +181,7 @@ Flat framing is 10 world units high with width derived from the picture aspect r
 
 The validator enforces limits on sizes, motion values, key counts and references. Bend requires a box, cylinder or capsule with at least four height segments. Follow may use the top of a bent object. A scene cannot contain cyclic dependencies, overlapping keyframes of the same property on one object, or overlapping follow, orbit or path constraints on one object. No input code, markup or network references enter the renderer.
 
-Version 5 requires one template throughout a bundle. Compose accepts 1080×1920 and 1920×1080. Legacy version 5 templates retain their portrait profile. Version 6 can mix Compose and existing shot types. On the animation worker, dispatch requires `media.render.animation.template.compose.v1`. The worker advertises it after checking the shipped components. The 3D worker continues to use `media.render.3d`.
+Version 5 requires one template throughout a bundle. Compose accepts 1080×1920 and 1920×1080. Legacy version 5 templates retain their portrait profile. Version 6 can mix Compose and existing shot types. On the universal render worker, dispatch requires `media.render.animation.template.compose.v1`. The worker advertises it after checking the shipped components. A production 3D bundle continues to use `media.render.3d`, which the same worker also advertises.
 
 The render worker checks shots with motion for mostly static output. It records `render.motion_static` in provenance when it detects one. The warning does not change the task outcome. See the [Compose decision](../decisions/2026-12-16-compose-scene.md).
 
@@ -272,9 +272,10 @@ Captions are timed per sentence by the voice and by text length inside a sentenc
 
 The development profile accepts 1080×1920 scenes at 30 fps with Remotion.
 The local harness and [dedicated development worker](studio.md#danau-toba-development-preview)
-construct `RenderAdapter(…, allow_chase_preview=True)` and accept v5. The isolated
-production animation worker also accepts v5, but only its advertised animation templates;
-the ordinary adapter and CLI accept versions 1 through 4 and 6. A task cannot switch profiles.
+construct `RenderAdapter(…, allow_chase_preview=True)` and accept v5. The universal
+production render worker also accepts v5, but only its advertised animation templates; it
+accepts versions 1 through 6 and picks the composition from the version, so one container draws
+every style. A single-purpose worker accepts only the versions its own mode was built for.
 
 The original single-scene shot contains exactly `id`, `words` spanning the full narration,
 `transition_in` with a zero-duration cut, and `template` equal to

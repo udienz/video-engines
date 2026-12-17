@@ -35,6 +35,7 @@ def adapter(
     *,
     chase_preview: bool = False,
     animation_worker: bool = False,
+    universal: bool = False,
 ) -> RenderAdapter:
     """``script`` replaces the remotion program; the output path is its fourth argument."""
     program = tmp_path / "node_modules" / ".bin" / "remotion"
@@ -47,6 +48,7 @@ def adapter(
         RenderSettings(node_modules=tmp_path / "node_modules"),
         allow_chase_preview=chase_preview,
         animation_worker=animation_worker,
+        universal=universal,
         inspector=inspector or (lambda *_: None),  # the stand-in writes text, not video
     )
 
@@ -530,3 +532,135 @@ def test_a_version_4_bundle_gets_its_music_mixed_in_and_the_license_recorded(
     assert result.provenance["music"]["gain_db"] == -12.0
     assert "file" not in result.provenance["music"]  # the license and the levels, not a path
     assert mean_volume(result.path) > -45  # the source was silent, the mix is not
+
+
+def story_bundle(at: Path) -> Path:
+    """A version 5 animation bundle, drawn by the Chase composition."""
+    text = "Satu dua. Tiga empat."
+    return bundle(
+        at,
+        schema_version=5,
+        fps=30,
+        scenes=[
+            {
+                "narration": text,
+                "shots": [
+                    {
+                        "id": "field",
+                        "template": "story-run@1",
+                        "words": [0, 4],
+                        "transition_in": {"type": "cut", "duration_ms": 0},
+                        "environment": "rice-fields",
+                        "actors": {"timun-mas": ["walk", "look-back"]},
+                    }
+                ],
+            }
+        ],
+    )
+
+
+def test_a_universal_worker_reports_every_style_it_can_draw(tmp_path: Path) -> None:
+    reports = {
+        report["capability"]: report
+        for report in adapter(tmp_path, "exit 0", universal=True).capabilities()
+    }
+    assert reports["media.render"]["status"] == "validated"
+    assert reports["media.render"]["details"]["missing"] == []
+    # Neither the three.js packages nor the prototype components sit beside the stand-in,
+    # so each style refuses on its own with its own reason; the 2D render still works.
+    assert reports["media.render.3d"]["reason_code"] == "render.three_d_unavailable"
+    assert reports["media.render.animation"]["reason_code"] == "render.animation_unavailable"
+    assert "ChaseBundle" in reports["media.render.animation"]["details"]["missing"]
+
+
+def test_a_universal_worker_draws_each_style_with_its_own_composition(tmp_path: Path) -> None:
+    log = tmp_path / "composition"
+    script = f'printf "%s %s\\n" "$2" "$3" > {log}\nprintf video > "$4"'
+
+    flat_dir = tmp_path / "flat"
+    flat_dir.mkdir()
+    render = adapter(flat_dir, script, universal=True)
+    flat = render.execute(context(flat_dir, bundle(flat_dir), {}))
+    assert flat["video"].path.read_text() == "video"
+    assert log.read_text().split()[-1] == "Bundle"
+    assert log.read_text().split()[0].endswith("remotion/src/index.tsx")
+
+    # The same container draws the animation bundle with the prototype composition.
+    story_dir = tmp_path / "story"
+    story_dir.mkdir()
+    source = story_bundle(story_dir)
+    narration = narration_zip(story_dir / "voice.zip", ["Satu dua. Tiga empat."], spoken=[0.5, 0.5])
+    story = render.execute(context(story_dir, source, {}, narration=narration))
+    assert story["video"].path.read_text() == "video"
+    assert log.read_text().split()[-1] == "ChaseBundle"
+    assert log.read_text().split()[0].endswith("src/prototype/ChaseBundle.tsx")
+
+
+def test_a_universal_worker_takes_production_3d_work(tmp_path: Path) -> None:
+    source_dir = tmp_path / "three-d"
+    source_dir.mkdir()
+    source = bundle(
+        source_dir,
+        schema_version=6,
+        scenes=[
+            {
+                "narration": "Satu dua tiga empat.",
+                "screen_text": "Spiral",
+                "shots": [
+                    {
+                        "id": "spiral",
+                        "words": [0, 4],
+                        "transition_in": {"type": "cut", "duration_ms": 0},
+                        "template": "phyllotaxis@1",
+                    }
+                ],
+            }
+        ],
+    )
+    narration = narration_zip(source_dir / "voice.zip", ["Satu dua tiga empat."], spoken=[1.0])
+    dedicated = tmp_path / "dedicated"
+    dedicated.mkdir()
+    with pytest.raises(TaskFailureError) as failure:
+        adapter(dedicated, "exit 0").execute(context(dedicated, source, {}))
+    assert failure.value.reason_code == "render.three_d_worker_required"
+
+    universal = tmp_path / "universal"
+    universal.mkdir()
+    result = adapter(universal, 'printf video > "$4"', universal=True).execute(
+        context(universal, source, {}, narration=narration)
+    )
+    assert result["video"].path.read_text() == "video"
+
+
+def test_universal_worker_mode_requires_isolated_production(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from ve_worker_render import __main__ as render_main
+
+    monkeypatch.setenv("VE_RENDER_TASK", "render")
+    monkeypatch.setenv("VE_RENDER_UNIVERSAL", "1")
+    monkeypatch.setenv("VE_ENVIRONMENT", "dev")
+    monkeypatch.setenv("VE_TRANSPORT", "gateway")
+    monkeypatch.setenv("VE_GATEWAY_URL", "http://gateway")
+    monkeypatch.setenv("VE_WORKER_TOKEN", "test-token")
+    with pytest.raises(SystemExit, match="isolated production worker"):
+        render_main.main()
+
+    monkeypatch.setenv("VE_RENDER_ANIMATION_ONLY", "1")
+    with pytest.raises(SystemExit, match="mutually exclusive"):
+        render_main.main()
+    monkeypatch.delenv("VE_RENDER_ANIMATION_ONLY")
+
+    seen: dict[str, Any] = {}
+
+    class WorkerStub:
+        def __init__(self, _settings: WorkerSettings, adapter: RenderAdapter) -> None:
+            seen["adapter"] = adapter
+
+        def run_forever(self, _stop: threading.Event) -> None:
+            seen["started"] = True
+
+    monkeypatch.setenv("VE_ENVIRONMENT", "production")
+    monkeypatch.setattr(render_main, "Worker", WorkerStub)
+    render_main.main()
+    assert seen["started"] and seen["adapter"]._render._universal

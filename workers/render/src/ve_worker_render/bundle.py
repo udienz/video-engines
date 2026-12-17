@@ -450,19 +450,28 @@ def unpack(
     *,
     chase_preview: bool = False,
     animation_worker: bool = False,
+    universal: bool = False,
 ) -> dict[str, Any]:
     """Validate the bundle and extract its images into ``public`` under generated names.
 
     A version 3 clip goes through ``transcode`` into a bounded format first. ``check`` runs
     before each clip, so a cancelled task stops there, and all clips share one time budget.
+    ``universal`` reads every version in one worker, so the version decides which composition
+    draws it; the three single-purpose modes keep refusing documents they were not built for.
     """
     started = time.monotonic()
     try:
         with zipfile.ZipFile(bundle) as archive:
             document = json.loads(_read(archive, "bundle.json"))
             version = document.get("schema_version")
-            if version not in ((5,) if chase_preview or animation_worker else (1, 2, 3, 4, 6)):
+            permitted: tuple[int, ...] = (
+                (1, 2, 3, 4, 5, 6)
+                if universal
+                else ((5,) if chase_preview or animation_worker else (1, 2, 3, 4, 6))
+            )
+            if version not in permitted:
                 raise BundleError("unsupported bundle schema_version")
+            animated = version == 5 and (chase_preview or animation_worker or universal)
             renderer = document.get("renderer", "remotion")
             if renderer not in RENDERERS:
                 raise BundleError(f"unsupported renderer: {str(renderer)[:40]!r}")
@@ -532,7 +541,7 @@ def unpack(
                             seen_shots,
                             clip_item if version in (3, 4, 6) else None,
                             chase_preview=version == 5 and chase_preview,
-                            animation_worker=version == 5 and animation_worker,
+                            animation_worker=animated,
                             three_d=version == 6,
                         )
                     )
@@ -611,6 +620,8 @@ def unpack(
     return {
         "renderer": renderer,
         "renderer_reason": reason if isinstance(reason, str) and len(reason) <= 40 else None,
+        # A version 5 document is drawn by the animation composition, whatever drew the worker.
+        "animation": version == 5,
         "title": _text(document.get("title"), "title"),
         "width": width,
         "height": height,

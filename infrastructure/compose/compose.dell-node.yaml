@@ -1,4 +1,6 @@
-# Worker node on the Dell 5070: the media and render workers, using the Gateway transport.
+# Worker node on the Dell 5070: two permanent roles, using the Gateway transport. One universal
+# render worker draws every style and runs the FFmpeg media tasks; the other speaks with Libra.
+# A footage worker runs beside them.
 # The control plane (API, Orchestrator, Gateway, Redis, PostgreSQL) moved to this host on 2026-12-09
 # (project video-engines-prod, ~/ve-prod); the Gateway is published on 10.77.0.2:18100. The workers pull assignments from the Gateway and move
 # every byte through it; they have no artifact mount, no dispatch agent, and no Redis or store
@@ -16,36 +18,24 @@ x-health: &health
   start_period: 15s
 
 services:
-  worker-media:
-    image: video-engines/worker-media:dev
-    command: ["python", "-m", "ve_worker_media"]
-    restart: unless-stopped
-    networks: [uplink]
-    environment:
-      VE_LOG_LEVEL: ${VE_LOG_LEVEL:-INFO}
-      VE_SECRETS_DIR: /run/worker-token
-      VE_TRANSPORT: gateway
-      VE_GATEWAY_URL: http://10.77.0.2:18100
-      VE_SCRATCH_DIR: /var/lib/ve-scratch
-      VE_HEALTH_FILE: /tmp/worker-alive
-    volumes:
-      - /etc/video-engines-node/worker-media:/run/worker-token:ro
-      - /var/lib/ve-scratch/media:/var/lib/ve-scratch
-    healthcheck:
-      test:
-        - CMD
-        - python
-        - -c
-        - "import os,sys,time; sys.exit(0 if time.time()-os.path.getmtime('/tmp/worker-alive')<60 else 1)"
-      <<: *health
-
   worker-render:
-    image: video-engines/worker-render:dev-f5-hf
+    # One container for every style, and for the FFmpeg media tasks: the bundle's schema version
+    # picks the composition, and `media.qc`/`media.transcode` run beside the renders
+    # (workers/render/src/ve_worker_render/universal.py). One attempt at a time.
+    image: video-engines/worker-render:dev-universal
+    build:
+      context: ../..
+      dockerfile: infrastructure/docker/worker-render.Dockerfile
+      target: universal
+      args:
+        WITH_F5: "0"
+        WITH_LIBRA: "0"
+        WITH_HYPERFRAMES: "1"
     command: ["python", "-m", "ve_worker_render"]
     restart: unless-stopped
     networks: [uplink]
-    # Starting values for a 6-core, 31 GB host; tune from measurements (workers/render/README.md).
-    mem_limit: ${VE_RENDER_MEMORY_LIMIT:-5g}
+    # Sized for the heaviest style (3D) on the 6-core, 31 GB host; tune from measurements.
+    mem_limit: ${VE_RENDER_MEMORY_LIMIT:-10g}
     cpus: ${VE_RENDER_CPUS:-5.4}
     shm_size: 512m
     environment:
@@ -57,87 +47,12 @@ services:
       VE_HEALTH_FILE: /tmp/worker-alive
       VE_RENDER_CONCURRENCY: ${VE_RENDER_CONCURRENCY:-1}
       VE_RENDER_TASK: render
-      VE_RENDER_RENDERERS: remotion,hyperframes
+      VE_RENDER_UNIVERSAL: "1"
+      VE_ENVIRONMENT: production
+      VE_RENDER_RENDERERS: ${VE_RENDER_RENDERERS:-remotion,hyperframes}
     volumes:
       - /etc/video-engines-node/worker-render:/run/worker-token:ro
       - /var/lib/ve-scratch/render:/var/lib/ve-scratch
-    healthcheck:
-      test:
-        - CMD
-        - python
-        - -c
-        - "import os,sys,time; sys.exit(0 if time.time()-os.path.getmtime('/tmp/worker-alive')<60 else 1)"
-      <<: *health
-
-  worker-render-3d:
-    image: video-engines/worker-render:${VE_RENDER_3D_IMAGE_TAG:-production-3d}
-    build:
-      context: ../..
-      dockerfile: infrastructure/docker/worker-render.Dockerfile
-      args:
-        WITH_F5: "0"
-        WITH_LIBRA: "0"
-        WITH_HYPERFRAMES: "0"
-    command: ["python", "-m", "ve_worker_render"]
-    restart: unless-stopped
-    networks: [uplink]
-    mem_limit: ${VE_RENDER_3D_MEMORY_LIMIT:-8g}
-    cpus: ${VE_RENDER_3D_CPUS:-5.4}
-    shm_size: 512m
-    environment:
-      VE_LOG_LEVEL: ${VE_LOG_LEVEL:-INFO}
-      VE_SECRETS_DIR: /run/worker-token
-      VE_TRANSPORT: gateway
-      VE_GATEWAY_URL: http://10.77.0.2:18100
-      VE_SCRATCH_DIR: /var/lib/ve-scratch
-      VE_HEALTH_FILE: /tmp/worker-alive
-      VE_RENDER_TASK: render
-      VE_RENDER_3D_ONLY: "1"
-      VE_ENVIRONMENT: production
-      VE_RENDER_CONCURRENCY: "1"
-      VE_RENDER_RENDERERS: remotion
-    volumes:
-      - /etc/video-engines-node/worker-render-3d:/run/worker-token:ro
-      - /var/lib/ve-scratch/render-3d:/var/lib/ve-scratch
-    healthcheck:
-      test:
-        - CMD
-        - python
-        - -c
-        - "import os,sys,time; sys.exit(0 if time.time()-os.path.getmtime('/tmp/worker-alive')<60 else 1)"
-      <<: *health
-
-  worker-render-animation:
-    image: video-engines/worker-render:${VE_RENDER_ANIMATION_IMAGE_TAG:-production-animation}
-    build:
-      context: ../..
-      dockerfile: infrastructure/docker/worker-render.Dockerfile
-      target: animation
-      args:
-        WITH_F5: "0"
-        WITH_LIBRA: "0"
-        WITH_HYPERFRAMES: "0"
-    command: ["python", "-m", "ve_worker_render"]
-    restart: unless-stopped
-    networks: [uplink]
-    mem_limit: 4g
-    cpus: 2
-    shm_size: 512m
-    environment:
-      VE_LOG_LEVEL: ${VE_LOG_LEVEL:-INFO}
-      VE_SECRETS_DIR: /run/worker-token
-      VE_TRANSPORT: gateway
-      VE_GATEWAY_URL: http://10.77.0.2:18100
-      VE_SCRATCH_DIR: /var/lib/ve-scratch
-      VE_HEALTH_FILE: /tmp/worker-alive
-      VE_RENDER_TASK: render
-      VE_RENDER_ANIMATION_ONLY: "1"
-      VE_ENVIRONMENT: production
-      VE_RENDER_CONCURRENCY: "1"
-      VE_RENDER_RENDERERS: remotion
-    volumes:
-      - /etc/video-engines-node/worker-render-animation:/run/worker-token:ro
-      - /var/lib/ve-scratch/animation:/var/lib/ve-scratch
     healthcheck:
       test:
         - CMD
