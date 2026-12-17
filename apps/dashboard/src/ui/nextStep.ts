@@ -19,7 +19,8 @@ export type Action =
   | "repackage"
   | "open_tasks"
   | "open_job"
-  | "open_publish";
+  | "open_publish"
+  | "open_visuals";
 
 export interface NextStep {
   /** One sentence: what is happening now and what comes next. */
@@ -54,6 +55,8 @@ export interface VideoState {
   ownerRejected?: boolean;
   gateFailure?: string | null;
   missingFields?: string;
+  /** Required visuals of the current revision that no approved asset satisfies yet. */
+  visualWait?: { concept: string; reason: string; demandId: string | null }[];
 }
 
 export const WAITING_LABEL: Record<Waiting, string> = {
@@ -199,11 +202,23 @@ function baseStep(video: VideoState): NextStep {
       actions: ["promote"],
     };
   }
+  const waitingVisuals = video.visualWait ?? [];
   if (status === "in_review" && video.pendingGate === "script_review") {
+    const still = waitingVisuals.length
+      ? ` Setelah disetujui, paket masih menunggu aset visual: ${waitingVisuals.map((item) => `${item.concept} (${item.reason})`).join("; ")}.`
+      : "";
     return {
-      now: "Naskah menunggu persetujuan Anda. Baca tab Naskah dan Storyboard, lalu putuskan; menyetujui langsung menyusun paket.",
+      now: `Naskah menunggu persetujuan Anda. Baca tab Naskah dan Storyboard, lalu putuskan; menyetujui langsung menyusun paket.${still}`,
       waiting: "owner",
-      actions: ["approve_script", "request_changes", "reject_script"],
+      actions: [...(waitingVisuals.length ? (["open_visuals"] as Action[]) : []), "approve_script", "request_changes", "reject_script"],
+    };
+  }
+  if (waitingVisuals.length && status === "approved") {
+    const lines = waitingVisuals.map((item) => `${item.concept} (${item.reason})`).join("; ");
+    return {
+      now: `Naskah disetujui, tetapi paket menunggu aset visual: ${lines}. Buka tab Visual untuk melihat permintaan asetnya; memenuhinya menyusun paket sendiri.`,
+      waiting: "owner",
+      actions: ["open_visuals", "open_tasks"],
     };
   }
   if (video.pendingGate === "pre_handoff") {
@@ -280,6 +295,11 @@ export function fromStudio(video: Detail): VideoState {
     engine: latest ? { status: latest.status, stages: latest.stages } : null,
     stopAt: video.stop_at,
     autoPrivate: video.auto_private,
+    visualWait: (video.visual_wait ?? []).map((item) => ({
+      concept: item.concept,
+      reason: item.reason,
+      demandId: item.demand_id ?? null,
+    })),
     scriptAuto: video.gates.some(
       (g) => g.gate === "script_review" && g.status === "auto" && g.video_revision === video.video_revision,
     ),

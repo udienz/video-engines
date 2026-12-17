@@ -18,7 +18,7 @@ from sqlalchemy import text
 
 from ve_api import videos
 from ve_api.owner_auth import CurrentOwner
-from ve_api.studio import animation
+from ve_api.studio import animation, visuals
 from ve_api.studio import production as studio_production
 from ve_api.studio import requests as studio_requests
 from ve_api.studio import workflow as studio_workflow
@@ -276,6 +276,17 @@ class InputRow(BaseModel):
     created_at: datetime
 
 
+class BlockedVisual(BaseModel):
+    """One required visual of the current revision that no approved asset satisfies yet."""
+
+    requirement_key: str
+    concept: str
+    category: str
+    state: str
+    reason: str
+    demand_id: str | None = None
+
+
 class StudioVideoDetail(BaseModel):
     video_id: str
     title: str
@@ -298,6 +309,8 @@ class StudioVideoDetail(BaseModel):
     video_revision: int
     next_package_seq: int
     input: InputRow | None
+    # Empty when every required visual is in place; the owner sees what waits and where to act.
+    visual_wait: list[BlockedVisual] = []
     gates: list[GateRow]
     tasks: list[TaskRow]
     documents: list[DocumentRow]
@@ -377,6 +390,7 @@ def owner_read_video(request: Request, video_id: str, who: CurrentOwner) -> Stud
             ),
             {"p": video.preset_key},
         ).scalar_one()
+        _, visual_wait = visuals.gate(conn, video_id, video.video_revision)
         production: dict[str, Any] | None
         try:
             production = videos.read(conn, video_id).model_dump(mode="json")
@@ -398,6 +412,7 @@ def owner_read_video(request: Request, video_id: str, who: CurrentOwner) -> Stud
         video_revision=video.video_revision,
         next_package_seq=video.next_package_seq,
         input=InputRow(**first._mapping) if first else None,
+        visual_wait=[BlockedVisual(**item) for item in visual_wait],
         gates=[GateRow(**g._mapping) for g in gates],
         tasks=[TaskRow(**t._mapping) for t in tasks],
         documents=[DocumentRow(**d._mapping) for d in documents],

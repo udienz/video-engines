@@ -1134,6 +1134,51 @@
         "title": "BatchView",
         "type": "object"
       },
+      "BlockedVisual": {
+        "description": "One required visual of the current revision that no approved asset satisfies yet.",
+        "properties": {
+          "category": {
+            "title": "Category",
+            "type": "string"
+          },
+          "concept": {
+            "title": "Concept",
+            "type": "string"
+          },
+          "demand_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Demand Id"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "requirement_key": {
+            "title": "Requirement Key",
+            "type": "string"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "requirement_key",
+          "concept",
+          "category",
+          "state",
+          "reason"
+        ],
+        "title": "BlockedVisual",
+        "type": "object"
+      },
       "Blocker": {
         "properties": {
           "code": {
@@ -7686,6 +7731,14 @@
           "video_revision": {
             "title": "Video Revision",
             "type": "integer"
+          },
+          "visual_wait": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/BlockedVisual"
+            },
+            "title": "Visual Wait",
+            "type": "array"
           },
           "voice": {
             "anyOf": [

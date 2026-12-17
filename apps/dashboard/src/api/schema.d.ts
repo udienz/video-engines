@@ -3042,6 +3042,24 @@ export interface components {
              */
             updated_at: string;
         };
+        /**
+         * BlockedVisual
+         * @description One required visual of the current revision that no approved asset satisfies yet.
+         */
+        BlockedVisual: {
+            /** Category */
+            category: string;
+            /** Concept */
+            concept: string;
+            /** Demand Id */
+            demand_id?: string | null;
+            /** Reason */
+            reason: string;
+            /** Requirement Key */
+            requirement_key: string;
+            /** State */
+            state: string;
+        };
         /** Blocker */
         Blocker: {
             /** Code */
@@ -5220,6 +5238,11 @@ export interface components {
             video_id: string;
             /** Video Revision */
             video_revision: number;
+            /**
+             * Visual Wait
+             * @default []
+             */
+            visual_wait: components["schemas"]["BlockedVisual"][];
             /** Voice */
             voice: {
                 [key: string]: unknown;

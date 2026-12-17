@@ -674,8 +674,9 @@ function Body({ video, reload }: { video: Detail; reload: () => void }) {
         {has("request_changes") && !has("approve_script") && <ScriptGate video={video} act={act} changesOnly />}
         {has("approve_handoff") && <HandoffGate video={video} act={act} />}
         {has("repackage") && <Repackage video={video} act={act} />}
-        {(has("open_tasks") || has("retry_task") || has("open_publish") || has("open_job")) && (
+        {(has("open_tasks") || has("retry_task") || has("open_publish") || has("open_job") || has("open_visuals")) && (
           <div className="actions">
+            {has("open_visuals") && go("visual", "Buka tab Visual")}
             {(has("open_tasks") || has("retry_task")) && go("task", "Buka tab Task")}
             {has("open_publish") && go("terbit", "Buka tab Terbit")}
             {has("open_job") && (

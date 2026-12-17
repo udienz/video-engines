@@ -5,6 +5,7 @@ import { VisualAssets } from "./VisualAssets";
 
 const NOW = "2026-12-17T10:00:00Z";
 const JOB = "33333333-3333-3333-3333-333333333333";
+const DEMAND = "44444444-4444-4444-4444-444444444444";
 
 const status: Schemas["WorkStatus"] = {
   gate: { ok: false, code: "resource.production_busy", detail: { production_busy: true }, checked_at: NOW },
@@ -112,11 +113,41 @@ describe("Visual Asset Studio", () => {
     ]);
   });
 
-  it("keeps Asset Demands as a stub that cannot be opened yet", async () => {
-    render(<VisualAssets route={["visual-assets"]} />);
+  it("opens the Asset Demands inbox and links each demand to its page", async () => {
+    replies["GET /api/v1/owner/visual-assets/demands"] = {
+      items: [
+        {
+          id: DEMAND,
+          concept: "Timun Mas berlari",
+          category: "character",
+          state: "open",
+          projection: "any",
+          style: null,
+          priority: 50,
+          actions: ["run"],
+          features: ["green dress"],
+          factuality: "any",
+          preferred_formats: [],
+          videos: 1,
+          required_videos: 1,
+          candidates: 0,
+          waiting_reason: "no_compatible_asset",
+          created_at: NOW,
+          updated_at: NOW,
+          closed_at: null,
+        },
+      ],
+      total: 1,
+      next_before: null,
+    };
 
-    const stub = await screen.findByTitle("Asset Demands belum tersedia");
-    expect(stub.getAttribute("aria-disabled")).toBe("true");
-    expect(stub.closest("a")).toBeNull();
+    render(<VisualAssets route={["visual-assets", "demands"]} />);
+
+    const link = await screen.findByRole("link", { name: "Timun Mas berlari" });
+    expect(link.getAttribute("href")).toBe(`#/visual-assets/demands/${DEMAND}`);
+    expect(screen.getByText("no_compatible_asset")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Asset Demands" }).getAttribute("href")).toBe(
+      "#/visual-assets/demands",
+    );
   });
 });

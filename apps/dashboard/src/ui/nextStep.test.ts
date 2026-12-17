@@ -85,6 +85,19 @@ describe("nextStep", () => {
     expect(nextStep(studio({ editorialStatus: "on_hold" })).actions).toEqual(["repackage"]);
   });
 
+  it("a Video that waits for a visual says what is missing and opens the Visual tab", () => {
+    const wait = [{ concept: "Timun Mas berlari", reason: "no_compatible_asset", demandId: "d-1" }];
+    const approved = nextStep(studio({ editorialStatus: "approved", visualWait: wait }));
+    expect(approved).toMatchObject({ waiting: "owner", actions: ["open_visuals", "open_tasks"] });
+    expect(approved.now).toContain("Timun Mas berlari");
+    expect(approved.now).toContain("no_compatible_asset");
+    const review = nextStep(
+      studio({ pendingGate: "script_review", visualWait: wait }),
+    );
+    expect(review.actions).toEqual(["open_visuals", "approve_script", "request_changes", "reject_script"]);
+    expect(review.now).toContain("Timun Mas berlari");
+  });
+
   it("a sent Video follows the engine through render, QC, approval, and upload", () => {
     expect(nextStep(sent(null)).actions).toEqual(["refresh", "open_audit"]);
     expect(nextStep(sent({ status: "accepted" }))).toMatchObject({ waiting: "system", actions: ["open_job"] });

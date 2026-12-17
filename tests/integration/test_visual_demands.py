@@ -159,3 +159,20 @@ def test_pausing_a_demand_keeps_the_video_waiting_and_reopening_it_asks_again(
     assert reopened.json()["state"] == "open"
     assert db.execute(text("SELECT count(*) FROM visual_demand")).scalar_one() == 1
     assert OTHER  # the fixture Video exists for the shared-demand tests elsewhere
+
+
+def test_the_video_detail_names_the_visual_that_holds_the_package(
+    client: TestClient, db: Connection
+) -> None:
+    """The owner's Next Step reads this list; it must name the need and where to fulfil it."""
+    sidecar(db, VIDEO, [timun()])
+    visuals.sync_requirements(db, VIDEO, utcnow())
+    (demand,) = client.get(ROOT, headers=_headers()).json()["items"]
+
+    detail = client.get(f"/v1/owner/studio/videos/{VIDEO}", headers=_headers())
+    assert detail.status_code == 200, detail.text
+    (wait,) = detail.json()["visual_wait"]
+    assert wait["requirement_key"] == "timun"
+    assert wait["concept"]
+    assert wait["demand_id"] == demand["id"]
+    assert "compatible" in wait["reason"]
