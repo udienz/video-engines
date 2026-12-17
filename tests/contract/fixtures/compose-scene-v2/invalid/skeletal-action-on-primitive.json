@@ -1,0 +1,26 @@
+{
+  "projection": "flat",
+  "background": "#000000",
+  "objects": [
+    {
+      "id": "kotak",
+      "kind": "rect",
+      "size": [
+        1,
+        1
+      ],
+      "color": "#ffffff"
+    }
+  ],
+  "motions": [
+    {
+      "type": "action",
+      "target": "kotak",
+      "action": "wave",
+      "t": [
+        0,
+        1
+      ]
+    }
+  ]
+}

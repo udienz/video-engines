@@ -1,0 +1,53 @@
+{
+  "projection": "flat",
+  "background": "#000000",
+  "parameters": {
+    "lean": {
+      "type": "number",
+      "min": -20,
+      "max": 20,
+      "default": 0
+    }
+  },
+  "objects": [
+    {
+      "id": "kotak",
+      "kind": "rect",
+      "size": [
+        1,
+        1
+      ],
+      "color": "#ffffff"
+    }
+  ],
+  "motions": [
+    {
+      "type": "keyframes",
+      "target": "kotak",
+      "property": "rotation",
+      "keys": [
+        {
+          "t": 0,
+          "value": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "t": 1,
+          "value": [
+            0,
+            {
+              "param": "lean"
+            },
+            0
+          ]
+        }
+      ]
+    }
+  ],
+  "values": {
+    "lean": 45
+  }
+}

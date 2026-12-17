@@ -1,0 +1,37 @@
+{
+  "projection": "flat",
+  "background": "#000000",
+  "objects": [
+    {
+      "id": "hero",
+      "kind": "character",
+      "parts": [
+        {
+          "id": "badan",
+          "image": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "size": [
+            1,
+            2
+          ]
+        }
+      ],
+      "actions": {
+        "wave": {
+          "kepala": {
+            "property": "rotation",
+            "keys": [
+              {
+                "t": 0,
+                "value": 0
+              },
+              {
+                "t": 1,
+                "value": 20
+              }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

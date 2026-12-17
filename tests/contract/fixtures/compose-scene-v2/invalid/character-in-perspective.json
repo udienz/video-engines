@@ -1,0 +1,20 @@
+{
+  "projection": "perspective",
+  "background": "#000000",
+  "objects": [
+    {
+      "id": "hero",
+      "kind": "character",
+      "parts": [
+        {
+          "id": "badan",
+          "image": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "size": [
+            1,
+            2
+          ]
+        }
+      ]
+    }
+  ]
+}
