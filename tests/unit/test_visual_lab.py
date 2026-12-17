@@ -36,7 +36,9 @@ def test_the_guard_refuses_while_the_other_stack_runs(target: str) -> None:
 
 
 def test_the_guard_refuses_a_port_somebody_else_published() -> None:
-    problems = visual_lab.guard("visual-lab", {"preprod": [], "visual-lab": []}, {29000: "other-api"})
+    problems = visual_lab.guard(
+        "visual-lab", {"preprod": [], "visual-lab": []}, {29000: "other-api"}
+    )
     assert problems and "29000" in problems[0]
 
 
@@ -54,7 +56,7 @@ def test_only_the_preprod_port_set_is_shared() -> None:
 def test_the_env_file_parser_reads_compose_key_values(tmp_path: Path) -> None:
     env = tmp_path / ".env.visual-lab"
     env.write_text(
-        "# a comment\n\nVE_IMAGE_TAG=s7-86bd06e\nQUOTED=\"value\"\nNOT_A_SETTING\n",
+        '# a comment\n\nVE_IMAGE_TAG=s7-86bd06e\nQUOTED="value"\nNOT_A_SETTING\n',
         encoding="utf-8",
     )
     assert visual_lab.read_env_file(env) == {"VE_IMAGE_TAG": "s7-86bd06e", "QUOTED": "value"}
