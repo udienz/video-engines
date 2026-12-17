@@ -27,12 +27,8 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v7
-        with:
-          version: ${{ env.UV_VERSION }}
-          python-version: ${{ env.PYTHON_VERSION }}
-          enable-cache: true
-          cache-dependency-glob: uv.lock
+      # No setup-uv: every step here drives Docker through make, so uv would only install a cache
+      # nothing fills, and its cleanup step then fails the job on a path that does not exist.
       - name: Create .env from the example
         run: make env
       - name: Validate Compose file
