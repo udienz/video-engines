@@ -97,7 +97,7 @@ def test_a_worker_that_also_offers_hyperframes_still_advertises_animation(tmp_pa
         ),
     )
     reports = {report["capability"]: report for report in worker.capabilities()}
-    assert reports["media.render"]["details"]["missing"] == []
+    assert reports["media.render"]["details"]["renderers"] == ["remotion", "hyperframes"]
     assert reports["media.render.animation"]["status"] == "validated"
     assert reports["media.render.animation"]["details"]["templates"] == ["story-run@1"]
 
