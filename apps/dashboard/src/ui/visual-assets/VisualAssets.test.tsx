@@ -54,10 +54,13 @@ beforeEach(() => {
     "GET /api/v1/owner/visual-assets/work/imports": { items: [] },
     [`POST /api/v1/owner/visual-assets/work/jobs/${JOB}/pause`]: { ...job, status: "paused" },
   };
-  vi.stubGlobal("fetch", async (request: Request) => {
-    const path = new URL(request.url).pathname;
-    sent.push({ method: request.method, path });
-    const reply = replies[`${request.method} ${path}`];
+  vi.stubGlobal("fetch", async (request: Request | string, init?: RequestInit) => {
+    const url = typeof request === "string" ? new URL(request, "https://ui.test") : new URL(request.url);
+    const method = typeof request === "string" ? (init?.method ?? "GET") : request.method;
+    const path = url.pathname;
+    sent.push({ method, path });
+    const key = `${method} ${path}${url.search}`;
+    const reply = replies[key] ?? replies[`${method} ${path}`];
     if (reply === undefined) {
       return json({ error: { code: "auth.unauthorized", message: "Sign in" } }, 401);
     }
@@ -91,6 +94,22 @@ describe("Visual Asset Studio", () => {
         true,
       ),
     );
+  });
+
+  it("uploads bytes under the API prefix the ingress keeps for it", async () => {
+    const { uploadObject } = await import("./api");
+    replies["PUT /api/v1/owner/visual-assets/objects/abc?content_type=image%2Fpng"] = {
+      artifact_id: "a-1",
+      sha256: "abc",
+      bytes: 3,
+      created: true,
+    };
+    const uploaded = await uploadObject(new Blob([new Uint8Array([1, 2, 3])]), "abc", "image/png");
+
+    expect(uploaded.artifact_id).toBe("a-1");
+    expect(sent.filter((call) => call.method === "PUT")).toEqual([
+      { method: "PUT", path: "/api/v1/owner/visual-assets/objects/abc" },
+    ]);
   });
 
   it("keeps Asset Demands as a stub that cannot be opened yet", async () => {

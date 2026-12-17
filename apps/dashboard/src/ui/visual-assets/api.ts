@@ -31,6 +31,9 @@ export function useOnce<T>(load: () => Promise<T>): Resource<T> {
   return useResource(load, false);
 }
 
+/** The bytes of one object: the API route, under the prefix the ingress keeps for it. */
+const OBJECTS = `/api${ROOT}/objects`;
+
 /** The queue, the resource gate, and the limits one request reads. */
 export function useStatus(): Resource<Status> {
   return useOnce(useCallback(() => unwrap(api.GET(`${WORK}/status`)), []));
@@ -119,7 +122,7 @@ type Uploaded = { artifact_id: string; sha256: string; bytes: number; created: b
 /** Upload the bytes under their own hash; the same content twice returns the same artifact. */
 export async function uploadObject(file: Blob, sha256: string, contentType: string): Promise<Uploaded> {
   const response = await fetch(
-    `${ROOT}/objects/${sha256}?content_type=${encodeURIComponent(contentType)}`,
+    `${OBJECTS}/${sha256}?content_type=${encodeURIComponent(contentType)}`,
     {
       method: "PUT",
       credentials: "same-origin",
