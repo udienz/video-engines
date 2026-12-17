@@ -7,7 +7,7 @@ import {captionAt} from "../../hyperframes/scene-state.js";
 type Cue = {text: string; start: number; frames: number};
 // Versi 2: shot terikat ke kata narasi. `start` dan `frames` dihitung dari awal adegan; `fade` dalam frame.
 // Versi 3: shot berisi `clip` (sudah dinormalkan worker: H.264 tanpa suara, sesuai area gambar) dengan `clipFrames` frame, bukan `image`.
-type Shot = {models?: string[]; modelCredit?: string; image?: string; clip?: string; clipFrames?: number; template?: string; params?: Record<string, unknown>; camera?: Record<string, unknown>; seed?: number; start: number; frames: number; transition: "cut" | "crossfade" | "dip"; fade: number; motion: "none" | "slow_push"; screenText?: string};
+type Shot = {models?: string[]; modelCredit?: string; image?: string; clip?: string; clipFrames?: number; template?: string; params?: Record<string, unknown>; assets?: Record<string, string>; camera?: Record<string, unknown>; seed?: number; start: number; frames: number; transition: "cut" | "crossfade" | "dip"; fade: number; motion: "none" | "slow_push"; screenText?: string};
 type Scene = {id: string; narration: string; screenText: string; images: string[]; shots?: Shot[]; audio: string; frames: number; cues?: Cue[]};
 type Props = {title: string; width: number; height: number; fps: number; scenes: Scene[]};
 
@@ -46,7 +46,7 @@ const ShotView: React.FC<{shot: Shot; cues?: Cue[]}> = ({shot, cues}) => {
   const frame = useCurrentFrame();
   const {fps, width, height} = useVideoConfig();
   const standardPicture = usePicture();
-  const picture = shot.template === "compose@1"
+  const picture = ["compose@1", "compose@2"].includes(shot.template ?? "")
     ? {top: 0, left: 0, width, height}
     : standardPicture;
   if (frame < shot.start) return null;
@@ -58,7 +58,7 @@ const ShotView: React.FC<{shot: Shot; cues?: Cue[]}> = ({shot, cues}) => {
       {shot.template ? (
         <div style={{width: "100%", height: "100%", transform: `scale(${scale})`}}>
           <Sequence from={shot.start} durationInFrames={shot.frames}>
-            <ThreeShot shot={{template: shot.template, models: shot.models, params: shot.params, camera: shot.camera, seed: shot.seed, ms: into * 1000 / fps, duration: shot.frames * 1000 / fps,
+            <ThreeShot shot={{template: shot.template, models: shot.models, params: shot.params, assets: shot.assets, camera: shot.camera, seed: shot.seed, ms: into * 1000 / fps, duration: shot.frames * 1000 / fps,
               cues: cues?.filter((c) => c.start < shot.start + shot.frames && c.start + c.frames > shot.start)
                 .map((c) => ({start: Math.max(0, c.start - shot.start) * 1000 / fps,
                   end: Math.min(shot.frames, c.start + c.frames - shot.start) * 1000 / fps})),

@@ -1,0 +1,177 @@
+{
+  "id": "d02-2d-science",
+  "title": "One parameterized science template rendered with two input sets",
+  "narration": "Sel tumbuhan menyimpan tenaga di dalam kloroplas.",
+  "frames": 150,
+  "variants": [
+    {
+      "name": "kloroplas",
+      "values": {
+        "judul": "Kloroplas"
+      }
+    },
+    {
+      "name": "mitokondria",
+      "values": {
+        "judul": "Mitokondria"
+      }
+    }
+  ],
+  "images": {
+    "membran": "assets/sel-membran.png",
+    "nukleus": "assets/sel-nukleus.png",
+    "kloroplas": "assets/sel-kloroplas.png"
+  },
+  "scene": {
+    "projection": "flat",
+    "background": "#f2f5ee",
+    "parameters": {
+      "judul": {
+        "type": "string",
+        "enum": [
+          "Kloroplas",
+          "Mitokondria"
+        ],
+        "default": "Kloroplas"
+      }
+    },
+    "objects": [
+      {
+        "id": "membran",
+        "kind": "sprite",
+        "asset": "membran",
+        "size": [
+          7.4,
+          5.6
+        ],
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "layer": 0
+      },
+      {
+        "id": "nukleus",
+        "kind": "sprite",
+        "asset": "nukleus",
+        "size": [
+          2.2,
+          2.2
+        ],
+        "position": [
+          -1.5,
+          0.3,
+          0
+        ],
+        "layer": 1
+      },
+      {
+        "id": "kloroplas",
+        "kind": "sprite",
+        "asset": "kloroplas",
+        "size": [
+          2.8,
+          1.7
+        ],
+        "position": [
+          1.5,
+          -1.1,
+          0
+        ],
+        "layer": 2
+      },
+      {
+        "id": "penunjuk",
+        "kind": "arrow",
+        "from": [
+          1.5,
+          -0.1,
+          1
+        ],
+        "to": [
+          1.5,
+          -0.85,
+          1
+        ],
+        "width": 0.07,
+        "color": "#1d2b36",
+        "opacity": 1
+      },
+      {
+        "id": "label",
+        "kind": "label",
+        "position": [
+          1.5,
+          0.9,
+          1
+        ],
+        "text": {
+          "param": "judul"
+        },
+        "font_size": 0.42,
+        "color": "#1d2b36"
+      }
+    ],
+    "motions": [
+      {
+        "type": "keyframes",
+        "target": "kloroplas",
+        "property": "position",
+        "ease": "smooth",
+        "keys": [
+          {
+            "t": 0,
+            "value": [
+              1.5,
+              -1.1,
+              0
+            ]
+          },
+          {
+            "t": 0.5,
+            "value": [
+              1.35,
+              -0.95,
+              0
+            ]
+          },
+          {
+            "t": 1,
+            "value": [
+              1.5,
+              -1.1,
+              0
+            ]
+          }
+        ]
+      },
+      {
+        "type": "keyframes",
+        "target": "label",
+        "property": "opacity",
+        "ease": "linear",
+        "keys": [
+          {
+            "t": 0.1,
+            "value": 0.2
+          },
+          {
+            "t": 0.35,
+            "value": 1
+          }
+        ]
+      },
+      {
+        "type": "oscillate",
+        "target": "nukleus",
+        "property": "position",
+        "axis": "x",
+        "amplitude": 0.12,
+        "period_s": 3,
+        "phase_deg": 0,
+        "damping": 0
+      }
+    ]
+  }
+}

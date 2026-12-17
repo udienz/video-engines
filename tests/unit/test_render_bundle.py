@@ -247,6 +247,163 @@ def test_compose_bundle(tmp_path: Path, version: int, size: tuple[int, int], fix
     assert (props["width"], props["height"]) == size
 
 
+def test_compose2_bundle_carries_verified_images_and_their_hashes(tmp_path: Path) -> None:
+    """A compose@2 shot names images by content address; the bundle extracts and verifies them."""
+    scene, images = _compose2_scene("flat-sprite")
+    hashes = sorted(images)
+    source = bundle(
+        tmp_path,
+        schema_version=6,
+        renderer="remotion",
+        fps=30,
+        scenes=[
+            {
+                "narration": "Kloroplas dan mitokondria.",
+                "shots": [
+                    {
+                        "id": "s1",
+                        "template": "compose@2",
+                        "words": [0, 3],
+                        "transition_in": {"type": "cut", "duration_ms": 0},
+                        "assets": hashes,
+                        "params": scene,
+                    }
+                ],
+            }
+        ],
+    )
+    with zipfile.ZipFile(source, "a") as archive:
+        for digest, data in images.items():
+            archive.writestr(f"assets/{digest}.png", data)
+    public = tmp_path / "public"
+    public.mkdir()
+    props = render.unpack(source, public)
+    shot = props["scenes"][0]["shots"][0]
+    assert shot["template"] == "compose@2"
+    assert shot["assets"] == {digest: f"assets/{digest}.png" for digest in hashes}
+    for digest, data in images.items():
+        assert (public / f"assets/{digest}.png").read_bytes() == data
+    assert shot["params"]["objects"][0]["kind"] == "sprite"
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"assets": ["b" * 64, "f" * 64]},  # hashes the scene does not name
+        {"params": {"projection": "flat"}},  # no objects
+    ],
+)
+def test_compose2_refuses_a_shot_that_does_not_match_its_images(
+    tmp_path: Path, change: dict[str, Any]
+) -> None:
+    scene, images = _compose2_scene("flat-sprite")
+    shot = {
+        "id": "s1",
+        "template": "compose@2",
+        "words": [0, 2],
+        "transition_in": {"type": "cut", "duration_ms": 0},
+        "assets": sorted(images),
+        "params": scene,
+        **change,
+    }
+    source = bundle(
+        tmp_path,
+        schema_version=6,
+        renderer="remotion",
+        scenes=[{"narration": "Kloroplas.", "shots": [shot]}],
+    )
+    with zipfile.ZipFile(source, "a") as archive:
+        for digest, data in images.items():
+            archive.writestr(f"assets/{digest}.png", data)
+    public = tmp_path / "public"
+    public.mkdir()
+    with pytest.raises(render.BundleError):
+        render.unpack(source, public)
+
+
+def test_a_compose2_asset_that_lies_about_its_hash_is_refused(tmp_path: Path) -> None:
+    """The bundle is untrusted: bytes that do not hash to their name never reach the renderer."""
+    scene, images = _compose2_scene("flat-sprite")
+    source = bundle(
+        tmp_path,
+        schema_version=6,
+        renderer="remotion",
+        scenes=[
+            {
+                "narration": "Kloroplas.",
+                "shots": [
+                    {
+                        "id": "s1",
+                        "template": "compose@2",
+                        "words": [0, 2],
+                        "transition_in": {"type": "cut", "duration_ms": 0},
+                        "assets": sorted(images),
+                        "params": scene,
+                    }
+                ],
+            }
+        ],
+    )
+    with zipfile.ZipFile(source, "a") as archive:
+        for digest in images:
+            archive.writestr(f"assets/{digest}.png", b"not the image")
+    public = tmp_path / "public"
+    public.mkdir()
+    with pytest.raises(render.BundleError, match=r"asset\.integrity"):
+        render.unpack(source, public)
+
+
+def test_a_compose2_image_missing_from_the_bundle_is_named(tmp_path: Path) -> None:
+    scene, images = _compose2_scene("flat-sprite")
+    source = bundle(
+        tmp_path,
+        schema_version=6,
+        renderer="remotion",
+        scenes=[
+            {
+                "narration": "Kloroplas.",
+                "shots": [
+                    {
+                        "id": "s1",
+                        "template": "compose@2",
+                        "words": [0, 2],
+                        "transition_in": {"type": "cut", "duration_ms": 0},
+                        "assets": sorted(images),
+                        "params": scene,
+                    }
+                ],
+            }
+        ],
+    )
+    public = tmp_path / "public"
+    public.mkdir()
+    with pytest.raises(render.BundleError, match=r"asset\.missing"):
+        render.unpack(source, public)
+
+
+def _compose_fixture2(name: str) -> dict[str, Any]:
+    path = Path(__file__).parents[1] / f"contract/fixtures/compose-scene-v2/valid/{name}.json"
+    result: dict[str, Any] = json.loads(path.read_text())
+    return result
+
+
+PNG_ONE = b"\x89PNG\r\n\x1a\nfirst image bytes"
+PNG_TWO = b"\x89PNG\r\n\x1a\nsecond image bytes"
+
+
+def _compose2_scene(name: str) -> tuple[dict[str, Any], dict[str, bytes]]:
+    """A shared compose@2 fixture whose image hashes are the real ones, so the bundle can verify."""
+    scene = _compose_fixture2(name)
+    images = {
+        hashlib.sha256(PNG_ONE).hexdigest(): PNG_ONE,
+        hashlib.sha256(PNG_TWO).hexdigest(): PNG_TWO,
+    }
+    sprites = [obj for obj in scene["objects"] if obj["kind"] == "sprite"]
+    for obj, digest in zip(sprites, sorted(images), strict=True):
+        obj["asset"] = digest
+    return scene, images
+
+
 @pytest.mark.parametrize(
     "changes",
     [

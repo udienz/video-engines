@@ -262,6 +262,8 @@ class RenderAdapter:
             templates.append(bundle.SCENE_DECK_TEMPLATE)
         if templates and self._compose_available():
             templates.append(bundle.COMPOSE_TEMPLATE)
+            if self._compose2_available():
+                templates.append(bundle.COMPOSE_V2_TEMPLATE)
         report: dict[str, Any] = {
             "capability": "media.render.animation",
             "version": ADAPTER_VERSION,
@@ -344,6 +346,12 @@ class RenderAdapter:
                 "../three/compose/state.ts",
                 "../three/templates/compose/template.json",
             )
+        )
+
+    def _compose2_available(self) -> bool:
+        """compose@2 needs its own runtime beside the compose@1 components it draws with."""
+        return self._compose_available() and self._animation_checksums_match(
+            ("../three/compose2/parts.ts", "../three/compose2/texture.ts")
         )
 
     def _animation_checksums_match(self, names: tuple[str, ...]) -> bool:

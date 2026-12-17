@@ -28,6 +28,7 @@ type Shot = {
     ms?: number;
     duration?: number;
     cues?: Cue[];
+    assets?: Record<string, string>;
 };
 
 /** The 3D picture of one plan shot. Only the shot (a pure function of the frame) decides what is drawn. */
@@ -36,6 +37,12 @@ export const ThreeShot: React.FC<{
     width: number;
     height: number;
 }> = ({ shot, width, height }) => {
+    if (shot.template === "compose@2") {
+        // compose@2 is drawn from verified bundle images; it has no manifest in the 3D catalogue.
+        return <ComposeScene scene={shot.params as unknown as Scene} width={width} height={height}
+            ms={shot.ms ?? 0} duration={shot.duration ?? 1} cues={shot.cues ?? []}
+            assets={shot.assets ?? {}} />;
+    }
     const manifest = MANIFESTS[shot.template];
     if (!manifest) {
         cancelRender(

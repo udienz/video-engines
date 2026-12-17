@@ -88,6 +88,7 @@ test("versioned animation components match their prototype checksums", () => {
   assert.deepEqual(lines.map((line) => line.split(/\s+/)[1]), [
     "ChaseBundle.tsx", "ChaseScene.tsx", "SceneDeck.tsx", "../three/templates/compose/template.json",
     "../three/compose/ComposeScene.tsx", "../three/compose/figure.ts", "../three/compose/state.ts",
+    "../three/compose2/parts.ts", "../three/compose2/texture.ts",
   ]);
   for (const line of lines) {
     const [hash, file] = line.split(/\s+/);
@@ -341,5 +342,34 @@ test("compose: bends, followers, damping and figure poses are driven by scene da
   for (const file of readdirSync(path.join(here, "compose"))) {
     assert.deepEqual(readFileSync(path.join(here, "compose", file)),
       readFileSync(path.resolve(here, "../../../../remotion/src/three/compose", file)));
+  }
+});
+
+test("compose@2: a character plays its named tracks on the frame clock", async () => {
+  const { actionAt, partTransforms, trackValue } = await import("./compose2/parts.ts");
+  const character = {
+    id: "hero",
+    parts: [
+      { id: "body", image: "a".repeat(64), size: [2, 3] },
+      { id: "arm", parent: "body", image: "b".repeat(64), size: [1, 1], position: [1, 0] },
+    ],
+    actions: { wave: { arm: { property: "rotation", keys: [{ t: 0, value: 0 }, { t: 1, value: 90 }], ease: "smooth" } } },
+  };
+  const motions = [{ type: "action", target: "hero", action: "wave", sentences: [0, 1] }];
+  const cues = [{ start: 0, end: 1000 }];
+  assert.equal(actionAt(motions, "hero", 1500, cues, 1000), undefined, "an action stops at its window");
+  const playing = actionAt(motions, "hero", 500, cues, 1000);
+  assert.equal(playing.name, "wave");
+  assert.equal(playing.progress, 0.5);
+  const arm = partTransforms(character, playing.name, playing.progress).get("arm");
+  assert.equal(arm.position[0], 1, "a part keeps its declared position");
+  assert.ok(arm.rotation > 44 && arm.rotation < 46, "the eased track moves the part");
+  assert.equal(partTransforms(character, "wave", 0).get("arm").rotation, 0);
+  assert.equal(partTransforms(character, "wave", 1).get("arm").rotation, 90);
+  assert.equal(trackValue({ property: "scale", keys: [{ t: 0, value: 1 }, { t: 1, value: 2 }] }, 2), 2);
+  assert.deepEqual(partTransforms(character, undefined, 0.5).get("arm").rotation, 0);
+  for (const file of readdirSync(path.join(here, "compose2"))) {
+    assert.deepEqual(readFileSync(path.join(here, "compose2", file)),
+      readFileSync(path.resolve(here, "../../../../remotion/src/three/compose2", file)));
   }
 });

@@ -1,0 +1,114 @@
+{
+  "id": "d02-3d-assembly",
+  "title": "3D assembly of primitives with rigid-part articulation and an orbit camera",
+  "narration": "Bilah turbin berputar mengelilingi porosnya.",
+  "frames": 180,
+  "scene": {
+    "projection": "perspective",
+    "background": "#e8e2d4",
+    "ground": {"color": "#d8d0bd"},
+    "camera": {
+      "move": "orbit",
+      "ease": "smooth",
+      "from": {"angle": 0.6, "dist": 12, "height": 5, "fov": 45},
+      "to": {"angle": 1.6, "dist": 9, "height": 3.8, "fov": 45}
+    },
+    "objects": [
+      {
+        "id": "dasar",
+        "kind": "box",
+        "size": [4.2, 0.3, 4.2],
+        "segments": 1,
+        "position": [0, 0.15, 0],
+        "color": "#8d8477",
+        "edges": true
+      },
+      {
+        "id": "poros",
+        "kind": "cylinder",
+        "radius_top": 0.35,
+        "radius_bottom": 0.5,
+        "height": 1.6,
+        "segments": 1,
+        "position": [0, 1.1, 0],
+        "color": "#5c6672",
+        "edges": true
+      },
+      {
+        "id": "hub",
+        "kind": "cylinder",
+        "radius_top": 0.75,
+        "radius_bottom": 0.75,
+        "height": 0.9,
+        "segments": 24,
+        "position": [0, 2.4, 0],
+        "color": "#9a6234",
+        "edges": true
+      },
+      {
+        "id": "bilah-a",
+        "kind": "box",
+        "size": [0.22, 2.7, 0.32],
+        "segments": 1,
+        "position": [0, 2.4, 0],
+        "rotation": [0, 0, 0],
+        "color": "#c98b4b",
+        "edges": true
+      },
+      {
+        "id": "bilah-b",
+        "kind": "box",
+        "size": [0.22, 2.7, 0.32],
+        "segments": 1,
+        "position": [0, 2.4, 0],
+        "rotation": [0, 0, 120],
+        "color": "#c98b4b",
+        "edges": true
+      },
+      {
+        "id": "bilah-c",
+        "kind": "box",
+        "size": [0.22, 2.7, 0.32],
+        "segments": 1,
+        "position": [0, 2.4, 0],
+        "rotation": [0, 0, 240],
+        "color": "#c98b4b",
+        "edges": true
+      },
+      {
+        "id": "cincin",
+        "kind": "torus",
+        "radius": 2.5,
+        "tube": 0.09,
+        "position": [0, 2.4, 0],
+        "rotation": [0, 0, 0],
+        "color": "#40525f"
+      },
+      {
+        "id": "kubah",
+        "kind": "sphere",
+        "radius": 0.45,
+        "position": [0, 3.1, 0],
+        "color": "#40525f",
+        "edges": true
+      }
+    ],
+    "motions": [
+      {"type": "spin", "target": "bilah-a", "axis": "z", "turns_per_s": 0.35},
+      {"type": "spin", "target": "bilah-b", "axis": "z", "turns_per_s": 0.35},
+      {"type": "spin", "target": "bilah-c", "axis": "z", "turns_per_s": 0.35},
+      {"type": "spin", "target": "hub", "axis": "y", "turns_per_s": 0.2},
+      {
+        "type": "keyframes",
+        "target": "kubah",
+        "property": "position",
+        "ease": "smooth",
+        "keys": [
+          {"t": 0, "value": [0, 3.1, 0]},
+          {"t": 0.5, "value": [0, 3.35, 0]},
+          {"t": 1, "value": [0, 3.1, 0]}
+        ]
+      }
+    ]
+  }
+}

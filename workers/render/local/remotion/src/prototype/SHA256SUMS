@@ -2,6 +2,8 @@
 e3f208309bc498080ca69d621e5eddc8c6ea38fafe9ed8933f6c098793a38735  ChaseScene.tsx
 18da11380685f771a992bc1bc39350350a622b9ead25db31d1bc7d908471b694  SceneDeck.tsx
 baffb534509e657542b1be6fa9ba4fb46cfea53949e91a65c98133f586331efd  ../three/templates/compose/template.json
-36f821ebf23c85815cdf216d51b1660589495aab883e5c4b9404e680e1a52bb2  ../three/compose/ComposeScene.tsx
+e44ac477233ed871f042e961a6c379fbc0922526bb36fabbf71fec006348d119  ../three/compose/ComposeScene.tsx
 0487c442cf820c69ae6f06fa3426bcc278c503da51bf4cad011768ea48c20a28  ../three/compose/figure.ts
 2d4c425a99415b7103fe8c6dde04c3291f60900057c299d1a50207843fa86479  ../three/compose/state.ts
+f3eb1b6d5a4930d2625c2b66147ab742b92e870c0eb7e5b4df30f6316ddfda2b  ../three/compose2/parts.ts
+9fa940b943bc41e6519f378665e6248accca8a0b444e863fa317e5c7991cb8c9  ../three/compose2/texture.ts
