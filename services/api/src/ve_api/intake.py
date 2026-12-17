@@ -11,8 +11,11 @@ from __future__ import annotations
 import json
 import re
 import uuid
+import zipfile
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Any
 from uuid import UUID
 
@@ -84,6 +87,30 @@ class Intake:
 
 
 RENDER_BUNDLE_ROLE = "render-bundle"
+THREE_D_CAPABILITY = "media.render.3d"
+# Templates that neither the 2D nor the animation definition names, but that a generic render
+# worker still draws (the studio chase preview of the development stack).
+THREE_D_EXCEPTIONS = frozenset({"timun-mas-chase@1"})
+BUNDLE_DOCUMENT_LIMIT = 256 * 1024
+
+# The sibling definition whose render task asks for exactly this capability. The configured key
+# names the 2D definition (``production-render``); the 3D and animation ones are its siblings.
+_SIBLING_RENDER_WORKFLOW = text(
+    """
+    SELECT d.key
+    FROM workflow_definition d
+    JOIN workflow_definition_version v ON v.id = d.active_version_id
+    WHERE (d.key = :base OR d.key LIKE :sibling)
+      AND EXISTS (
+        SELECT 1
+        FROM jsonb_array_elements(v.payload->'tasks') AS t
+        WHERE t->>'task_type' = 'media.render'
+          AND t->'requires'->'capabilities' = to_jsonb(ARRAY[:capability]::text[])
+      )
+    ORDER BY d.key = :base
+    LIMIT 1
+    """
+)
 
 
 def workflow_for(intake: Intake, verified: Sequence[Mapping[str, Any]]) -> str | None:
@@ -91,6 +118,101 @@ def workflow_for(intake: Intake, verified: Sequence[Mapping[str, Any]]) -> str |
     if intake.render_workflow_key and any(a.get("role") == RENDER_BUNDLE_ROLE for a in verified):
         return intake.render_workflow_key
     return intake.workflow_key
+
+
+def _bundle_templates(path: Path) -> tuple[str, ...] | None:
+    """Every template the bundle's shots name, whatever its profile."""
+    try:
+        with zipfile.ZipFile(path) as archive:
+            entries = [info for info in archive.infolist() if info.filename == "bundle.json"]
+            if len(entries) != 1 or not 0 < entries[0].file_size <= BUNDLE_DOCUMENT_LIMIT:
+                return None
+            document = json.loads(archive.read(entries[0]))
+    except (ValueError, OSError, NotImplementedError, RuntimeError, zipfile.BadZipFile):
+        return None
+    scenes = document.get("scenes") if isinstance(document, dict) else None
+    if not isinstance(scenes, list):
+        return None
+    templates: list[str] = []
+    for scene in scenes:
+        shots = scene.get("shots") if isinstance(scene, dict) else None
+        if not isinstance(shots, list):
+            continue
+        for shot in shots:
+            template = shot.get("template") if isinstance(shot, dict) else None
+            if isinstance(template, str) and template not in templates:
+                templates.append(template)
+    return tuple(templates)
+
+
+def _bundle_capability(intake: Intake, verified: Sequence[Mapping[str, Any]]) -> str | None:
+    """The render capability the bundle's own shots need, or None when a 2D worker can draw it.
+
+    A submitted bundle travels with no claim about who may draw it, so the same reading that
+    keeps a 3D bundle away from a 2D worker happens here, before the workflow is chosen: a
+    workflow that pins the wrong renderer accepts the package and only fails after the claim.
+    """
+    from ve_api.studio import animation  # local: the studio module imports intake
+
+    bundle = next((a for a in verified if a.get("role") == RENDER_BUNDLE_ROLE), None)
+    if bundle is None:
+        return None
+    with intake.engine.connect() as conn:
+        found = conn.execute(
+            select(artifact.c.object_key, artifact.c.size_bytes, artifact.c.sha256).where(
+                artifact.c.id == UUID(bundle["artifact_id"]),
+                artifact.c.state == "PROMOTED",
+                artifact.c.storage_provider == intake.provider,
+            )
+        ).one_or_none()
+    if found is None:
+        return None
+    try:
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "bundle.zip"
+            intake.store.fetch(found.object_key, path, Measured(found.size_bytes, found.sha256))
+            templates = _bundle_templates(path)
+    except StorageError:
+        return None
+    if not templates:
+        return None
+    if any(template in animation.TEMPLATES for template in templates):
+        return animation.CAPABILITY
+    if any(template not in THREE_D_EXCEPTIONS for template in templates):
+        return THREE_D_CAPABILITY
+    return None
+
+
+def render_workflow_for(
+    conn: Connection, intake: Intake, verified: Sequence[Mapping[str, Any]]
+) -> tuple[str | None, str | None]:
+    """The workflow the package starts on, and the capability its render task is pinned to.
+
+    The configured key names the 2D definition; a bundle asking for another renderer starts the
+    sibling definition whose render task advertises that capability, so the package is accepted
+    only when a worker that can draw it exists.
+    """
+    key = workflow_for(intake, verified)
+    if key is None or key != intake.render_workflow_key:
+        return key, intake.required_render_capability
+    if intake.required_render_capability is not None:
+        # The caller already named the renderer: the Studio handoff publishes the definition
+        # whose render task advertises exactly this capability, so nothing is chosen here.
+        return key, intake.required_render_capability
+    capability = _bundle_capability(intake, verified)
+    if capability is None:
+        return key, intake.required_render_capability
+    sibling = conn.execute(
+        _SIBLING_RENDER_WORKFLOW,
+        {"base": key, "sibling": f"{key}-%", "capability": capability},
+    ).scalar_one_or_none()
+    if sibling is None:
+        raise UnavailableError(
+            "No published workflow renders this bundle",
+            code="workflow.render_capability_unavailable",
+            details={"capability": capability},
+        )
+    return str(sibling), intake.required_render_capability
 
 
 def _issue(code: str, path: str, message: str) -> IntakeIssue:
@@ -621,7 +743,7 @@ def _accept(
                 "This decision already approved another package revision",
             )
             return _rejection(conn, actor, [reused], **named)
-        workflow_key = workflow_for(intake, verified)
+        workflow_key, pinned_capability = render_workflow_for(conn, intake, verified)
         if workflow_key is None:
             raise UnavailableError(
                 "No production workflow is configured for intake", code="intake.not_configured"
@@ -706,7 +828,7 @@ def _accept(
                     for a in verified
                 ],
                 storage_provider=intake.provider,
-                required_render_capability=intake.required_render_capability,
+                required_render_capability=pinned_capability,
             )
         except (NotFoundError, UnavailableError) as exc:
             raise UnavailableError(
