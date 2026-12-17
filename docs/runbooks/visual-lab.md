@@ -81,14 +81,20 @@ the lab starts from images the host already has and never builds on the host:
 
 ```dotenv
 VE_IMAGE_TAG=s7-86bd06e                          # the release everything else falls back to
-VE_RENDER_IMAGE_TAG=s5-f3d1e80-universal
+VE_RENDER_IMAGE_TAG=s14-7654cba-universal
 VE_TTS_IMAGE_TAG=s5-bee9e95
-VE_API_IMAGE_TAG=s13-5f620f3
-VE_ORCHESTRATOR_IMAGE_TAG=s13-5f620f3
-VE_FOOTAGE_IMAGE_TAG=s13-5f620f3
-VE_GATEWAY_IMAGE_TAG=s13-5f620f3
-VE_INGRESS_IMAGE_TAG=s13-5f620f3
+VE_API_IMAGE_TAG=s14-7654cba
+VE_ORCHESTRATOR_IMAGE_TAG=s13-7387373
+VE_FOOTAGE_IMAGE_TAG=s13-7387373
+VE_GATEWAY_IMAGE_TAG=s13-7387373
+VE_INGRESS_IMAGE_TAG=s13-7387373
 ```
+
+Wave D moved the API and the universal render worker. The API carries the compose@2 package
+template and the feature-flagged gate; the worker carries the compose@2 runtime, and it advertises
+`media.render.animation.template.compose.v2` only when the runtime matches its recorded checksums.
+No migration shipped with it, so the orchestrator, footage service, gateway and ingress stay on the
+release that already holds head `0025`.
 
 A per-service tag moves one service on its own, which is how a migration and its endpoints reach the
 lab before they reach production. **Every service that reads the schema has to move with the
@@ -146,6 +152,13 @@ generation, and finishes the row, so an API restart mid-job resumes instead of l
 reads `visual-resource/status.json` under the data directory and `/proc/meminfo` before it claims
 anything: with `VE_VISUAL_RESOURCE_GATE=enforced`, a busy or unknown host defers the job with a
 reason code and the job waits in the rows. Preview concurrency is one, deliberately.
+
+The gate that makes a Video wait for an approved asset is two flags of its own, and the overlay
+defaults both to on for this stack (`VE_VISUAL_ASSETS_ENABLED`, `VE_VISUAL_ASSET_DEMANDS_ENABLED`).
+A production deployment leaves them off, and a stack with them off behaves exactly as it did before
+the Visual Asset Studio existed. In this lab, a requirement the approved asset cannot serve is
+refused rather than approximated: the blocked requirement carries the capability gap and the
+recovery text the owner reads. See [Studio](../architecture/studio.md) for the rule.
 
 The lab has no port of its own; jobs reach the render workers through the same node and queue as
 production, and they never publish. Preview renders also need `ffmpeg` in the API image
