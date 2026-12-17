@@ -40,8 +40,10 @@ Intake reads `bundle.json` from the uploaded bundle and looks at the templates i
 
 The sibling is found by key prefix and by the capability its render task requires, so the rule does
 not depend on a list of names. When no published definition advertises the capability the bundle
-needs, the package is refused with `workflow.render_capability_unavailable` instead of being
-accepted and failing after a worker claimed it.
+needs, the package keeps the workflow it would have started anyway: a renderer that cannot draw it
+reports the missing capability, the task goes to `HOLD`, and the scheduler resumes it as soon as a
+worker that validated the capability is online. Routing is best effort; intake never refuses a
+package for the renderer its shots name.
 
 ## 3. Issue the submitter token
 

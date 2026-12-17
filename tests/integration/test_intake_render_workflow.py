@@ -175,17 +175,21 @@ def test_a_bundle_routes_by_what_it_draws_without_a_configured_render_key(
         assert workflow_of(plain, "PH-DEMO-001") == "production-render-3d"
 
 
-def test_without_a_sibling_a_bundle_its_workflow_cannot_draw_is_refused(
+def test_without_a_sibling_the_bundle_keeps_the_workflow_it_would_have_started(
     fresh_database_url: str, engine: Engine, tmp_path: Path
 ) -> None:
+    """No published definition advertises the renderer: the package is not refused at intake.
+
+    A worker that cannot draw it reports the missing capability, and the scheduler resumes the task
+    once one that can is online, so the bundle is drawn instead of blocked at the door.
+    """
     publish(engine, "production", chain_definition(1, with_artifacts=False))
     store = FilesystemStore(tmp_path / "store")
     store.initialize()
     with make_client(fresh_database_url, store.root) as client:
         plain = Api(client, engine, store)
-        refused = submit_bundle(plain, "orbit_object")
-        assert refused.status_code == 503, refused.text
-        assert refused.json()["error"]["code"] == "workflow.render_capability_unavailable"
+        assert submit_bundle(plain, "orbit_object").status_code == 201
+        assert workflow_of(plain, "PH-DEMO-001") == "production"
 
 
 def test_an_animation_bundle_starts_the_animation_workflow(api: Api) -> None:
@@ -194,7 +198,8 @@ def test_an_animation_bundle_starts_the_animation_workflow(api: Api) -> None:
     assert workflow_of(api, "PH-DEMO-001") == "production-render-animation"
 
 
-def test_a_bundle_without_a_workflow_that_can_draw_it_is_refused(api: Api) -> None:
-    refused = submit_bundle(api, "orbit_object")
-    assert refused.status_code == 503, refused.text
-    assert refused.json()["error"]["code"] == "workflow.render_capability_unavailable"
+def test_a_configured_render_key_keeps_the_bundle_when_no_sibling_is_published(
+    api: Api,
+) -> None:
+    assert submit_bundle(api, "orbit_object").status_code == 201
+    assert workflow_of(api, "PH-DEMO-001") == "production-render"

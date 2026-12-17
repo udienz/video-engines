@@ -87,10 +87,14 @@ class Intake:
 
 
 RENDER_BUNDLE_ROLE = "render-bundle"
+# The story templates say a bundle needs the animation renderer. compose@1 is in the animation
+# definition's template list too, but a 2D definition draws it, so it does not decide routing.
+ANIMATION_TEMPLATES = frozenset({"story-run@1", "story-run-2.5d@1", "scene-deck@1"})
 THREE_D_CAPABILITY = "media.render.3d"
-# Templates that neither the 2D nor the animation definition names, but that a generic render
-# worker still draws (the studio chase preview of the development stack).
-THREE_D_EXCEPTIONS = frozenset({"timun-mas-chase@1"})
+# Templates a 2D definition draws although the render worker counts them as motion: the studio
+# chase preview of the development stack, and the stock-clip composition (compose@1), which the
+# production render definition draws through the plain 2D path.
+THREE_D_EXCEPTIONS = frozenset({"timun-mas-chase@1", "compose@1"})
 BUNDLE_DOCUMENT_LIMIT = 256 * 1024
 
 # The sibling definition whose render task asks for exactly this capability. The configured key
@@ -180,7 +184,7 @@ def _bundle_capability(intake: Intake, verified: Sequence[Mapping[str, Any]]) ->
         return None
     if not templates:
         return None
-    if any(template in animation.TEMPLATES for template in templates):
+    if any(template in ANIMATION_TEMPLATES for template in templates):
         return animation.CAPABILITY
     if any(template not in THREE_D_EXCEPTIONS for template in templates):
         return THREE_D_CAPABILITY
@@ -216,11 +220,11 @@ def render_workflow_for(
         {"base": base, "sibling": f"{base}-%", "capability": capability},
     ).scalar_one_or_none()
     if sibling is None:
-        raise UnavailableError(
-            "No published workflow renders this bundle",
-            code="workflow.render_capability_unavailable",
-            details={"capability": capability},
-        )
+        # No published definition advertises the renderer, so the package keeps the workflow it
+        # would have started anyway: a worker that cannot draw it reports
+        # render.three_d_worker_required, the scheduler resumes the task once a worker that can is
+        # online, and the bundle is drawn rather than refused at intake.
+        return key, intake.required_render_capability
     return str(sibling), intake.required_render_capability
 
 
