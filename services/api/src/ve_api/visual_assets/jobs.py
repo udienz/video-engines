@@ -310,6 +310,9 @@ def _claimed(
                        lease_expires_at = :lease,
                        generation = job.generation + 1,
                        started_at = COALESCE(job.started_at, :now),
+                       -- A job that is running has no reason to show: the gate's word or the
+                       -- previous refusal belonged to an earlier attempt.
+                       reason = NULL,
                        updated_at = :now
                   FROM due
                  WHERE job.id = due.id
@@ -444,7 +447,7 @@ def _defer(conn: Connection, gate: Gate, now: datetime) -> None:
         text(
             "UPDATE visual_asset_job SET reason = :code, updated_at = :now "
             "WHERE status = 'queued' AND next_attempt_at <= :now "
-            "AND (reason IS NULL OR reason <> :code) AND kind <> 'validate'"
+            "AND (reason IS NULL OR reason <> :code)"
         ),
         {"code": gate.code, "now": now},
     )
