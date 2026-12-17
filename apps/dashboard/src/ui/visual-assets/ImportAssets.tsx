@@ -1,0 +1,555 @@
+import { useCallback, useId, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { api, unwrap } from "../../api/client";
+import { useHashQuery, useResource } from "../hooks";
+import { Code, Failure, Panel } from "../parts";
+import { when } from "../format";
+import { useAct } from "../useAct";
+import {
+  BATCH_STATE_LABEL,
+  contentTypeOf,
+  sha256Of,
+  uploadObject,
+  type Batch,
+  type BatchItem,
+  type ImportItem,
+  type ImportManifest,
+  type Preflight,
+} from "./api";
+import { Facts, VaBadge } from "./parts";
+
+const LICENSES = ["CC0-1.0", "CC-BY-4.0", "CC-BY-SA-4.0", "CC-BY-NC-4.0", "POWERCLAW-1.0", "PROPRIETARY"];
+
+function batchTone(status: string) {
+  if (status === "succeeded") return "good";
+  if (status === "failed") return "bad";
+  if (status === "partial") return "warn";
+  if (status === "cancelled") return "plain";
+  return "busy";
+}
+
+function itemTone(state: string) {
+  if (state === "succeeded") return "good";
+  if (state === "failed") return "bad";
+  if (state === "quarantined") return "bad";
+  if (state === "cancelled") return "plain";
+  return "busy";
+}
+
+/** One imported item: what happened to it, and the error a person can act on. */
+function ItemRow({ item }: { item: BatchItem }) {
+  return (
+    <li className="grid gap-1">
+      <div className="va-row">
+        <strong>{item.name}</strong>
+        <Code>{item.item_key}</Code>
+        <VaBadge label={BATCH_STATE_LABEL[item.state] ?? item.state} tone={itemTone(item.state)} />
+        {item.quarantined && <VaBadge label="Karantina" tone="bad" />}
+        {item.attempts > 0 && <span className="muted">{item.attempts} percobaan ulang</span>}
+        <span className="spacer" />
+        <span className="muted">{when(item.updated_at)}</span>
+      </div>
+      {item.error_code && (
+        <p className="failure" role="alert">
+          {item.error_code}
+          {item.error_detail && Object.keys(item.error_detail).length > 0 && (
+            <Code>{JSON.stringify(item.error_detail)}</Code>
+          )}
+        </p>
+      )}
+      <div className="va-row">
+        {item.asset_id && (
+          <a href={`#/visual-assets/assets/${item.asset_id}`}>Buka aset{item.version_id ? " & versi" : ""}</a>
+        )}
+        {!item.asset_id && <span className="muted">Belum menjadi aset.</span>}
+      </div>
+    </li>
+  );
+}
+
+function BatchView({ batch, changed }: { batch: Batch; changed: () => void }) {
+  const { busy, error, run } = useAct(changed);
+  return (
+    <div className="grid gap-2">
+      <div className="va-row">
+        <strong>Batch {batch.id.slice(0, 8)}</strong>
+        <VaBadge label={BATCH_STATE_LABEL[batch.status] ?? batch.status} tone={batchTone(batch.status)} />
+        <span className="muted">
+          {batch.succeeded}/{batch.total} berhasil · {batch.failed} gagal · diperbarui {when(batch.updated_at)}
+        </span>
+      </div>
+      <ul className="va-list">
+        {(batch.items ?? []).map((item) => (
+          <ItemRow key={item.id} item={item} />
+        ))}
+      </ul>
+      <div className="actions">
+        <Button
+          variant="outline"
+          disabled={busy || batch.failed === 0}
+          onClick={() =>
+            void run(() =>
+              unwrap(
+                api.POST("/v1/owner/visual-assets/work/imports/{batch_id}/retry", {
+                  params: { path: { batch_id: batch.id } },
+                }),
+              ),
+            )
+          }
+        >
+          Ulangi item yang gagal
+        </Button>
+        <Button
+          variant="outline"
+          disabled={busy || !["queued", "running", "partial"].includes(batch.status)}
+          onClick={() =>
+            void run(() =>
+              unwrap(
+                api.POST("/v1/owner/visual-assets/work/imports/{batch_id}/cancel", {
+                  params: { path: { batch_id: batch.id } },
+                }),
+              ),
+            )
+          }
+        >
+          Batalkan sisa batch
+        </Button>
+        <Button variant="outline" disabled={busy} onClick={changed}>
+          Segarkan
+        </Button>
+      </div>
+      {error && <Failure error={error} onRetry={changed} />}
+    </div>
+  );
+}
+
+/** The API's own preflight, shown before anything is queued. */
+export function PreflightReport({ result }: { result: Preflight }) {
+  return (
+    <div className="grid gap-1">
+      <p className={result.ok ? "" : "failure"} role={result.ok ? undefined : "alert"}>
+        {result.ok ? "Preflight bersih: semua item bisa diimpor." : "Preflight menemukan masalah."}
+      </p>
+      {(result.issues ?? []).length > 0 && (
+        <ul className="va-checks">
+          {(result.issues ?? []).map((issue, index) => (
+            <li key={`${issue.code}-${index}`} className="bad">
+              <strong>{issue.code}</strong> {issue.message}
+              {issue.item_key ? ` (item ${issue.item_key})` : ""}
+              {issue.field ? ` · ${issue.field}` : ""}
+            </li>
+          ))}
+        </ul>
+      )}
+      {result.items.length > 0 && (
+        <ul className="va-checks">
+          {result.items.map((item) => (
+            <li key={item.item_key} className={item.ok ? "good" : "warn"}>
+              <strong>{item.item_key}</strong> {item.ok ? "siap" : "perlu diperbaiki"}
+              {item.existing_version_id ? " · sudah ada sebagai versi terdaftar" : ""}
+            </li>
+          ))}
+        </ul>
+      )}
+      {Object.keys(result.limits ?? {}).length > 0 && (
+        <Facts
+          rows={Object.entries(result.limits ?? {}).map(([key, value]) => [
+            key,
+            <Code key={key}>{String(value)}</Code>,
+          ])}
+        />
+      )}
+    </div>
+  );
+}
+
+/** Start one batch from a manifest; the same Idempotency-Key returns the same batch. */
+function useStartBatch(onStarted: (batch: Batch) => void) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<Error>();
+  const start = async (manifest: ImportManifest) => {
+    setBusy(true);
+    setError(undefined);
+    try {
+      const batch = await unwrap(
+        api.POST("/v1/owner/visual-assets/work/imports", {
+          params: { header: { "Idempotency-Key": crypto.randomUUID() } },
+          body: manifest,
+        }),
+      );
+      onStarted(batch);
+      return true;
+    } catch (caught) {
+      setError(caught as Error);
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  };
+  return { busy, error, start };
+}
+
+function partKey(name: string) {
+  const stem = name.replace(/\.[^.]+$/, "").toLowerCase();
+  const safe = stem.replace(/[^a-z0-9_.-]+/g, "-").replace(/^[^a-z0-9]+/, "").slice(0, 64);
+  return safe || `item-${Date.now().toString(36)}`;
+}
+
+/** One file from this computer, uploaded under its own hash, then queued as one item. */
+function SingleUpload({ onStarted }: { onStarted: (batch: Batch) => void }) {
+  const ids = { key: useId(), name: useId(), category: useId(), creator: useId(), license: useId(), attribution: useId(), tags: useId(), file: useId(), url: useId() };
+  const [kind, setKind] = useState<"upload" | "url">("upload");
+  const [file, setFile] = useState<File>();
+  const [url, setUrl] = useState("");
+  const [itemKey, setItemKey] = useState("");
+  const [name, setName] = useState("");
+  const [category, setCategory] = useState("prop");
+  const [creator, setCreator] = useState("");
+  const [license, setLicense] = useState("CC0-1.0");
+  const [attribution, setAttribution] = useState("");
+  const [tags, setTags] = useState("");
+  const [progress, setProgress] = useState<string>();
+  const [preflight, setPreflight] = useState<Preflight>();
+  const [manifest, setManifest] = useState<ImportManifest>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<Error>();
+  const { busy: starting, error: startError, start } = useStartBatch(onStarted);
+
+  function pickFile(next: File | undefined) {
+    setFile(next);
+    setPreflight(undefined);
+    if (!next) return;
+    const stem = next.name.replace(/\.[^.]+$/, "");
+    if (!itemKey) setItemKey(partKey(next.name));
+    if (!name) setName(stem);
+  }
+
+  async function build(): Promise<ImportManifest | undefined> {
+    if (kind === "upload" && !file) {
+      setError(new Error("Pilih berkas yang akan diimpor."));
+      return undefined;
+    }
+    if (kind === "url" && !url.trim()) {
+      setError(new Error("Isi alamat sumber."));
+      return undefined;
+    }
+    setError(undefined);
+    setBusy(true);
+    try {
+      let source: ImportItem["source"];
+      let format: string | undefined;
+      if (kind === "upload" && file) {
+        format = file.name.split(".").pop()?.toLowerCase();
+        setProgress("Menghitung sha256…");
+        const sha256 = await sha256Of(file);
+        setProgress("Mengunggah berkas…");
+        const uploaded = await uploadObject(file, sha256, contentTypeOf(file.name, format ?? "bin"));
+        source = { kind: "upload", artifact_id: uploaded.artifact_id, sha256: uploaded.sha256, expected_sha256: uploaded.sha256, expected_bytes: uploaded.bytes };
+      } else {
+        format = url.split(".").pop()?.split(/[?#]/)[0]?.toLowerCase().slice(0, 8);
+        source = { kind: "url", url: url.trim() };
+      }
+      const item: ImportItem = {
+        item_key: itemKey || partKey(name || (file?.name ?? "item")),
+        name: name || itemKey || "Tanpa nama",
+        category,
+        tags: tags
+          .split(",")
+          .map((tag) => tag.trim())
+          .filter(Boolean),
+        format: format,
+        source,
+        creator: creator || undefined,
+        license_id: license || undefined,
+        attribution: attribution || undefined,
+        preview: false,
+      };
+      const next: ImportManifest = { schema_version: 1, preview: false, items: [item] };
+      setManifest(next);
+      setProgress("Preflight…");
+      const report = await unwrap(api.POST("/v1/owner/visual-assets/work/imports/preflight", { body: next }));
+      setPreflight(report);
+      return next;
+    } catch (caught) {
+      setError(caught as Error);
+      setManifest(undefined);
+      return undefined;
+    } finally {
+      setProgress(undefined);
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="grid gap-2">
+      <form
+        className="va-form"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void build();
+        }}
+      >
+        <label>
+          <span>Sumber</span>
+          <select value={kind} onChange={(event) => setKind(event.target.value as "upload" | "url")}>
+            <option value="upload">Berkas dari komputer</option>
+            <option value="url">URL (HTTPS)</option>
+          </select>
+        </label>
+        {kind === "upload" ? (
+          <label className="wide">
+            <span>Berkas</span>
+            <input
+              id={ids.file}
+              type="file"
+              accept="image/png,image/webp,image/jpeg,image/svg+xml,model/gltf-binary,model/gltf+json"
+              onChange={(event) => pickFile(event.target.files?.[0])}
+            />
+          </label>
+        ) : (
+          <label className="wide">
+            <span>Alamat sumber</span>
+            <Input
+              id={ids.url}
+              type="url"
+              inputMode="url"
+              placeholder="https://…"
+              value={url}
+              onChange={(event) => {
+                setUrl(event.target.value);
+                setPreflight(undefined);
+              }}
+            />
+          </label>
+        )}
+        <label>
+          <span>item_key</span>
+          <Input id={ids.key} value={itemKey} maxLength={64} onChange={(event) => setItemKey(event.target.value)} />
+        </label>
+        <label>
+          <span>Nama</span>
+          <Input id={ids.name} value={name} maxLength={200} onChange={(event) => setName(event.target.value)} />
+        </label>
+        <label>
+          <span>Kategori</span>
+          <Input id={ids.category} value={category} maxLength={64} onChange={(event) => setCategory(event.target.value)} />
+        </label>
+        <label>
+          <span>Pencipta</span>
+          <Input id={ids.creator} value={creator} maxLength={512} onChange={(event) => setCreator(event.target.value)} />
+        </label>
+        <label>
+          <span>Lisensi</span>
+          <select id={ids.license} value={license} onChange={(event) => setLicense(event.target.value)}>
+            {LICENSES.map((option) => (
+              <option key={option} value={option}>
+                {option}
+              </option>
+            ))}
+            <option value="">Belum diketahui</option>
+          </select>
+        </label>
+        <label className="wide">
+          <span>Atribusi (teks yang wajib ditampilkan)</span>
+          <Input
+            id={ids.attribution}
+            value={attribution}
+            maxLength={2048}
+            onChange={(event) => setAttribution(event.target.value)}
+          />
+        </label>
+        <label className="wide">
+          <span>Tag (pisahkan dengan koma)</span>
+          <Input id={ids.tags} value={tags} onChange={(event) => setTags(event.target.value)} />
+        </label>
+        <div className="wide actions">
+          <Button type="submit" disabled={busy || starting}>
+            {busy ? "Menyiapkan…" : "Preflight"}
+          </Button>
+          {progress && <span role="status">{progress}</span>}
+          {manifest && preflight && (
+            <Button
+              type="button"
+              disabled={starting || !preflight.ok}
+              onClick={() => {
+                if (manifest) void start(manifest);
+              }}
+            >
+              {starting ? "Mengantrekan…" : "Mulai impor"}
+            </Button>
+          )}
+        </div>
+      </form>
+      {error && <Failure error={error} onRetry={() => void build()} />}
+      {startError && <Failure error={startError} />}
+      {preflight && <PreflightReport result={preflight} />}
+    </div>
+  );
+}
+
+/** A manifest written by hand: the batch form, for many items at once. */
+function ManifestImport({ onStarted }: { onStarted: (batch: Batch) => void }) {
+  const field = useId();
+  const [text, setText] = useState("");
+  const [parsed, setParsed] = useState<ImportManifest>();
+  const [preflight, setPreflight] = useState<Preflight>();
+  const [error, setError] = useState<Error>();
+  const { busy: starting, error: startError, start } = useStartBatch(onStarted);
+
+  async function check() {
+    setError(undefined);
+    setPreflight(undefined);
+    setParsed(undefined);
+    try {
+      const value = JSON.parse(text) as ImportManifest;
+      setParsed(value);
+      setPreflight(await unwrap(api.POST("/v1/owner/visual-assets/work/imports/preflight", { body: value })));
+    } catch (caught) {
+      setError(caught as Error);
+    }
+  }
+
+  return (
+    <div className="grid gap-2">
+      <form
+        className="va-form"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void check();
+        }}
+      >
+        <label className="wide">
+          <span>Manifest JSON (schema_version 1)</span>
+          <Textarea
+            id={field}
+            rows={10}
+            value={text}
+            spellCheck={false}
+            placeholder={`{
+  "schema_version": 1,
+  "items": [
+    {
+      "item_key": "lampion",
+      "name": "Lampion Kertas",
+      "category": "prop",
+      "format": "png",
+      "creator": "studio",
+      "license_id": "CC0-1.0",
+      "source": { "kind": "upload", "sha256": "<sha256>" }
+    }
+  ]
+}`}
+            onChange={(event) => setText(event.target.value)}
+          />
+        </label>
+        <div className="wide actions">
+          <Button type="submit" disabled={starting || !text.trim()}>
+            Preflight manifest
+          </Button>
+          {parsed && preflight && (
+            <Button
+              type="button"
+              disabled={starting || !preflight.ok}
+              onClick={() => void start(parsed)}
+            >
+              {starting ? "Mengantrekan…" : "Mulai impor batch"}
+            </Button>
+          )}
+        </div>
+      </form>
+      {error && <Failure error={error} onRetry={() => void check()} />}
+      {startError && <Failure error={startError} />}
+      {preflight && <PreflightReport result={preflight} />}
+    </div>
+  );
+}
+
+export function ImportAssets() {
+  const [query, setQuery] = useHashQuery();
+  const batchId = query.get("batch") ?? undefined;
+  const [started, setStarted] = useState<Batch>();
+  const batch = useResource(
+    useCallback(
+      () =>
+        batchId
+          ? unwrap(
+              api.GET("/v1/owner/visual-assets/work/imports/{batch_id}", {
+                params: { path: { batch_id: batchId } },
+              }),
+            )
+          : Promise.resolve(undefined),
+      [batchId],
+    ),
+    Boolean(batchId),
+  );
+  const history = useResource(
+    useCallback(() => unwrap(api.GET("/v1/owner/visual-assets/work/imports")), []),
+  );
+  const shown = batch.data ?? started;
+  const reload = () => {
+    batch.reload();
+    history.reload();
+  };
+
+  return (
+    <div className="grid gap-3">
+      <Panel
+        icon="plus"
+        title="Impor berkas"
+        note="Satu aset dari komputer atau URL. Berkas diunggah lebih dulu, lalu preflight memeriksanya sebelum diantrekan."
+      >
+        <SingleUpload
+          onStarted={(next) => {
+            setStarted(next);
+            setQuery({ batch: next.id });
+            history.reload();
+          }}
+        />
+      </Panel>
+
+      <Panel
+        icon="doc"
+        title="Batch lewat manifest"
+        note="Banyak item sekaligus. Preflight memeriksa kunci, sumber, dan duplikat sebelum satu pun dibaca."
+      >
+        <ManifestImport
+          onStarted={(next) => {
+            setStarted(next);
+            setQuery({ batch: next.id });
+            history.reload();
+          }}
+        />
+      </Panel>
+
+      {shown && (
+        <Panel icon="list" title="Progres batch" note="Setiap item punya keadaan sendiri; yang gagal bisa diulang sendiri.">
+          <BatchView batch={shown} changed={reload} />
+        </Panel>
+      )}
+
+      <Panel icon="clock" title="Riwayat batch" note="Batch terakhir beserta hasil per itemnya.">
+        {history.error && <Failure error={history.error} onRetry={history.reload} />}
+        {history.data && history.data.items.length === 0 && <p className="empty">Belum ada batch impor.</p>}
+        {history.data && history.data.items.length > 0 && (
+          <ul className="va-list">
+            {history.data.items.map((item) => (
+              <li key={item.id} className="va-row">
+                <strong>Batch {item.id.slice(0, 8)}</strong>
+                <VaBadge label={BATCH_STATE_LABEL[item.status] ?? item.status} tone={batchTone(item.status)} />
+                <span className="muted">
+                  {item.succeeded}/{item.total} berhasil · {item.failed} gagal · {when(item.created_at)}
+                </span>
+                <span className="spacer" />
+                <Button variant="outline" type="button" onClick={() => setQuery({ batch: item.id })}>
+                  Lihat
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Panel>
+    </div>
+  );
+}

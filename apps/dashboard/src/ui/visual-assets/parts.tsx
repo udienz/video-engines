@@ -1,0 +1,260 @@
+import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useJobWatch } from "./watch";
+import { Button } from "@/components/ui/button";
+import { api, unwrap } from "../../api/client";
+import { useResource } from "../hooks";
+import { Code, Failure } from "../parts";
+import {
+  versionContentUrl,
+  previewContentUrl,
+  previewKind,
+  type VersionDetail,
+  type Preview,
+} from "./api";
+
+/** A state as words first; the colour only repeats what the word says. */
+export function VaBadge({ label, tone }: { label: string; tone: string }) {
+  return <span className={`badge ${tone}`}>{label}</span>;
+}
+
+/** A short label/value pair; long values wrap rather than overflow. */
+export function Facts({ rows }: { rows: [string, ReactNode][] }) {
+  return (
+    <dl className="va-facts">
+      {rows.map(([label, value]) => (
+        <div key={label} className="contents">
+          <dt>{label}</dt>
+          <dd>{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/** A still or a clip the renderer produced, with the file kept available for download. */
+export function PreviewFiles({ job }: { job: Preview }) {
+  const video = job.video_artifact_id ? previewContentUrl(job.job_id, "video") : undefined;
+  const poster = job.poster_artifact_id ? previewContentUrl(job.job_id, "poster") : undefined;
+  const contact = job.contact_artifact_id ? previewContentUrl(job.job_id, "contact") : undefined;
+  return (
+    <div className="va-stage">
+      {video && (
+        <video src={video} controls loop muted playsInline poster={poster}>
+          <a href={video}>Unduh cuplikan pratinjau</a>
+        </video>
+      )}
+      {!video && poster && <img src={poster} alt="Poster pratinjau hasil render" />}
+      {!video && !poster && (
+        <p className="va-stage-note">
+          Pratinjau ini belum punya berkas yang bisa ditampilkan. Lihat log job untuk alasannya.
+        </p>
+      )}
+      <p className="va-stage-note">
+        Cuplikan {job.seconds ? `${job.seconds.toFixed(1)} detik, ` : ""}hasil worker render.
+        {job.stills_unavailable ? ` Poster dan contact sheet tidak tersedia: ${job.stills_unavailable}.` : ""}
+      </p>
+      <div className="actions">
+        {video && (
+          <Button asChild variant="outline">
+            <a href={video} download={`preview-${job.job_id}.mp4`}>
+              Unduh cuplikan
+            </a>
+          </Button>
+        )}
+        {poster && (
+          <Button asChild variant="outline">
+            <a href={poster} download={`poster-${job.job_id}.png`}>
+              Unduh poster
+            </a>
+          </Button>
+        )}
+        {contact && (
+          <Button asChild variant="outline">
+            <a href={contact} download={`contact-${job.job_id}.png`}>
+              Unduh contact sheet
+            </a>
+          </Button>
+        )}
+        {contact && (
+          <a href={contact} target="_blank" rel="noreferrer">
+            Buka contact sheet
+          </a>
+        )}
+      </div>
+      {contact && <img src={contact} alt="Contact sheet: potongan bingkai dari cuplikan pratinjau" />}
+    </div>
+  );
+}
+
+/** The newest finished preview of a version, if any, loaded once the page opens. */
+function useLatestPreview(versionId: string, reloadToken: number) {
+  const load = useCallback(() => latestPreview(versionId), [versionId]);
+  const resource = useResource(load, false);
+  const { reload } = resource;
+  useEffect(() => {
+    if (reloadToken > 0) reload();
+  }, [reloadToken, reload]);
+  return resource;
+}
+
+/** `undefined` when this version has no preview yet; the API says so with a stable code. */
+async function latestPreview(versionId: string): Promise<Preview | undefined> {
+  try {
+    return await unwrap(
+      api.GET("/v1/owner/visual-assets/work/versions/{version_id}/preview", {
+        params: { path: { version_id: versionId } },
+      }),
+    );
+  } catch (caught) {
+    if ((caught as { code?: string }).code === "visual.preview_not_found") return undefined;
+    throw caught;
+  }
+}
+
+/**
+ * The playground stage for one version: what it looks like now, the controls the renderer takes,
+ * and the clip it produced. Nothing here pretends a control exists when the renderer has none.
+ */
+export function PreviewPanel({ version }: { version: VersionDetail }) {
+  const kind = previewKind(version.format);
+  const [text, setText] = useState("");
+  const [force, setForce] = useState(false);
+  const [started, setStarted] = useState<string>();
+  const [turn, setTurn] = useState(0);
+  const latest = useLatestPreview(version.id, turn);
+  const [error, setError] = useState<Error>();
+  const [busy, setBusy] = useState(false);
+  const { job, error: watchError } = useJobWatch(started, () => {
+    setBusy(false);
+    setTurn((value) => value + 1);
+  });
+
+  if (kind === "none") {
+    return (
+      <p className="muted">
+        Format {version.format} belum punya pratinjau yang bisa dirender. Unduh berkasnya lewat
+        tautan di atas.
+      </p>
+    );
+  }
+
+  const preview = latest.data;
+  const running = busy || (job !== undefined && !["succeeded", "failed", "cancelled", "needs_action"].includes(job.status));
+  const shown = preview?.status === "succeeded" ? preview : undefined;
+
+  async function start() {
+    setBusy(true);
+    setError(undefined);
+    setStarted(undefined);
+    try {
+      const queued = await unwrap(
+        api.POST("/v1/owner/visual-assets/work/versions/{version_id}/preview", {
+          params: { path: { version_id: version.id } },
+          body: { params: text.trim() ? { screen_text: text.trim() } : {}, force },
+        }),
+      );
+      setStarted(queued.job_id);
+    } catch (caught) {
+      setError(caught as Error);
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="grid gap-3">
+      {shown ? (
+        <PreviewFiles job={shown} />
+      ) : latest.data ? (
+        <p className="va-stage-note" role="status">
+          Pratinjau terakhir berstatus {latest.data.status}
+          {latest.data.reason ? ` (${latest.data.reason})` : ""}. Render ulang untuk mencoba lagi.
+        </p>
+      ) : (
+        <p className="va-stage-note" role="status">
+          Belum ada pratinjau untuk versi ini. Render satu untuk melihat hasil renderer sebenarnya.
+        </p>
+      )}
+      <form
+        className="va-form"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void start();
+        }}
+      >
+        <label className="wide">
+          <span>Teks di layar (opsional)</span>
+          <input
+            type="text"
+            maxLength={300}
+            value={text}
+            onChange={(event) => setText(event.target.value)}
+            placeholder={`${version.id.slice(0, 8)}`}
+          />
+        </label>
+        <label className="flex-row items-center gap-2">
+          <span className="flex items-center gap-2">
+            <input type="checkbox" checked={force} onChange={(event) => setForce(event.target.checked)} />
+            Render ulang walau sudah ada
+          </span>
+        </label>
+        <div className="wide actions">
+          <Button type="submit" disabled={running}>
+            {running ? "Merender…" : shown ? "Render ulang" : "Render pratinjau"}
+          </Button>
+          {job && (
+            <span role="status">
+              Job {KIND_JOB_TEXT[job.status] ?? job.status}
+              {job.reason ? ` · ${job.reason}` : ""}
+            </span>
+          )}
+        </div>
+      </form>
+      {error && <Failure error={error} />}
+      {watchError && <Failure error={watchError} />}
+      {job?.status === "failed" && (
+        <p className="failure" role="alert">
+          Pratinjau gagal. {String((job.result as { error?: { detail?: unknown } }).error?.detail ?? "")}{" "}
+          <Code>{job.reason ?? "visual.preview_failed"}</Code>
+        </p>
+      )}
+      <p className="va-stage-note">
+        Pratinjau memakai worker render yang sama dengan produksi; hasilnya cuplikan{" "}
+        {kind === "3d" ? "model 3D" : "komposisi 2D"}. Kontrol kamera dan material mengikuti apa yang
+        sudah didukung renderer untuk format ini.
+      </p>
+    </div>
+  );
+}
+
+const KIND_JOB_TEXT: Record<string, string> = {
+  queued: "menunggu antrean",
+  running: "sedang berjalan",
+  paused: "dijeda",
+  needs_action: "perlu tindakan",
+  succeeded: "selesai",
+  failed: "gagal",
+  cancelled: "dibatalkan",
+};
+
+/** A small inline link to a version's own image, when it has one. */
+export function VersionStill({ version, alt }: { version: VersionDetail; alt: string }) {
+  if (previewKind(version.format) !== "2d") return null;
+  return <img src={versionContentUrl(version.id)} alt={alt} loading="lazy" />;
+}
+
+/** The last finished preview of a version, as a still or a clip; a note when there is none. */
+export function SavedPreview({ versionId, alt }: { versionId: string; alt: string }) {
+  const load = useCallback(() => latestPreview(versionId), [versionId]);
+  const resource = useResource(load, false);
+  const preview = resource.data;
+  if (resource.error) return <Failure error={resource.error} />;
+  if (!preview || preview.status !== "succeeded") {
+    return <p className="va-stage-note">Belum ada pratinjau hasil render untuk versi ini.</p>;
+  }
+  if (preview.poster_artifact_id) {
+    return <img src={previewContentUrl(preview.job_id, "poster")} alt={alt} />;
+  }
+  return (
+    <video src={previewContentUrl(preview.job_id, "video")} controls muted playsInline aria-label={alt} />
+  );
+}

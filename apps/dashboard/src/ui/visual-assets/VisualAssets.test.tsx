@@ -1,0 +1,103 @@
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Schemas } from "../../api/client";
+import { VisualAssets } from "./VisualAssets";
+
+const NOW = "2026-12-17T10:00:00Z";
+const JOB = "33333333-3333-3333-3333-333333333333";
+
+const status: Schemas["WorkStatus"] = {
+  gate: { ok: false, code: "resource.production_busy", detail: { production_busy: true }, checked_at: NOW },
+  limits: { preview_seconds: 5, preview_concurrency: 1, max_batch_items: 50 },
+  counts: { assets: 7, draft: 2, approved: 3, quarantined: 1, previews: 4, batch_items_failed: 0 },
+  queue: { waiting: 2, running: 0, failed: 1, jobs: 12 },
+  schedules: 1,
+  enabled: true,
+};
+
+const job: Schemas["JobView"] = {
+  id: JOB,
+  kind: "preview",
+  status: "queued",
+  version_id: null,
+  batch_id: null,
+  batch_item_id: null,
+  fingerprint: null,
+  reason: "resource.production_busy",
+  attempts: 0,
+  generation: 1,
+  result: {},
+  params: {},
+  next_attempt_at: NOW,
+  lease_expires_at: null,
+  created_at: NOW,
+  started_at: null,
+  finished_at: null,
+};
+
+let replies: Record<string, unknown> = {};
+let sent: { method: string; path: string }[] = [];
+
+function json(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json" },
+  });
+}
+
+beforeEach(() => {
+  sent = [];
+  replies = {
+    "GET /api/v1/owner/visual-assets/work/status": status,
+    "GET /api/v1/owner/visual-assets": { items: [], next_cursor: null },
+    "GET /api/v1/owner/visual-assets/work/jobs": { items: [job], next_before: null },
+    "GET /api/v1/owner/visual-assets/work/imports": { items: [] },
+    [`POST /api/v1/owner/visual-assets/work/jobs/${JOB}/pause`]: { ...job, status: "paused" },
+  };
+  vi.stubGlobal("fetch", async (request: Request) => {
+    const path = new URL(request.url).pathname;
+    sent.push({ method: request.method, path });
+    const reply = replies[`${request.method} ${path}`];
+    if (reply === undefined) {
+      return json({ error: { code: "auth.unauthorized", message: "Sign in" } }, 401);
+    }
+    return reply instanceof Response ? reply.clone() : json(reply);
+  });
+});
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  window.location.hash = "";
+});
+
+describe("Visual Asset Studio", () => {
+  it("counts what the API reports and names the gate that holds work back", async () => {
+    render(<VisualAssets route={["visual-assets"]} />);
+
+    expect(await screen.findByText("Menunggu tinjauan")).toBeTruthy();
+    expect(screen.getByText("Produksi sedang berjalan; pekerjaan ditunda")).toBeTruthy();
+    const assets = screen.getByText("Aset").closest("li");
+    expect(assets?.textContent).toBe("Aset7");
+  });
+
+  it("pauses a queued job through the work route the API exposes", async () => {
+    render(<VisualAssets route={["visual-assets", "queue"]} />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Jeda" }));
+
+    await vi.waitFor(() =>
+      expect(sent.some((call) => call.method === "POST" && call.path.endsWith(`/jobs/${JOB}/pause`))).toBe(
+        true,
+      ),
+    );
+  });
+
+  it("keeps Asset Demands as a stub that cannot be opened yet", async () => {
+    render(<VisualAssets route={["visual-assets"]} />);
+
+    const stub = await screen.findByTitle("Asset Demands belum tersedia");
+    expect(stub.getAttribute("aria-disabled")).toBe("true");
+    expect(stub.closest("a")).toBeNull();
+  });
+});

@@ -1,0 +1,165 @@
+import { useCallback } from "react";
+import { api, ApiError, csrf, unwrap, type Schemas } from "../../api/client";
+import { useResource, type Resource } from "../hooks";
+
+export type Asset = Schemas["AssetSummary"];
+export type AssetDetail = Schemas["AssetDetail"];
+export type Version = Schemas["VisualVersion"];
+export type VersionDetail = Schemas["VisualVersionDetail"];
+export type VersionReview = Schemas["VersionReview"];
+export type Validation = Schemas["VisualValidation"];
+export type Batch = Schemas["BatchView"];
+export type BatchItem = Schemas["BatchItemView"];
+export type Job = Schemas["JobView"];
+export type JobEvent = Schemas["JobEvent"];
+export type Preview = Schemas["PreviewView"];
+export type Schedule = Schemas["ScheduleView"];
+export type Status = Schemas["WorkStatus"];
+export type Preflight = Schemas["PreflightResult"];
+export type ImportManifest = Schemas["ImportManifest"];
+export type ImportItem = Schemas["ImportItem"];
+
+const ROOT = "/v1/owner/visual-assets";
+const WORK = `${ROOT}/work`;
+
+/** The queue, the resource gate, and the limits one request reads. */
+export function useStatus(): Resource<Status> {
+  return useResource(useCallback(() => unwrap(api.GET(`${WORK}/status`)), []));
+}
+
+/** What each work kind does, in the words the queue shows. */
+export const KIND_LABEL: Record<string, string> = {
+  import: "Impor",
+  preview: "Pratinjau",
+  validate: "Validasi",
+};
+
+export const KIND_EFFECT: Record<string, string> = {
+  import: "Membaca berkas yang sudah diunggah dan mendaftarkannya sebagai aset.",
+  preview: "Merender cuplikan pendek memakai worker render yang sama dengan produksi.",
+  validate: "Memeriksa ulang berkas teknis: sha256, ukuran, dan batas format.",
+};
+
+export const VERSION_STATUS_LABEL: Record<string, string> = {
+  draft: "Draf",
+  approved: "Disetujui",
+  quarantined: "Karantina",
+  deprecated: "Usang",
+};
+
+export const BATCH_STATE_LABEL: Record<string, string> = {
+  queued: "Menunggu",
+  running: "Berjalan",
+  succeeded: "Selesai",
+  failed: "Gagal",
+  partial: "Sebagian",
+  cancelled: "Dibatalkan",
+};
+
+export const JOB_STATUS_LABEL: Record<string, string> = {
+  queued: "Menunggu",
+  retry_wait: "Menunggu ulang",
+  running: "Berjalan",
+  paused: "Dijeda",
+  needs_action: "Perlu tindakan",
+  succeeded: "Selesai",
+  failed: "Gagal",
+  cancelled: "Dibatalkan",
+};
+
+export function jobTone(status: string): string {
+  if (status === "succeeded") return "good";
+  if (status === "failed") return "bad";
+  if (status === "needs_action") return "warn";
+  if (status === "running" || status === "queued" || status === "retry_wait") return "busy";
+  return "plain";
+}
+
+export function versionTone(status: string | null | undefined): string {
+  if (status === "approved") return "good";
+  if (status === "quarantined") return "bad";
+  if (status === "deprecated") return "plain";
+  return "warn";
+}
+
+/** The bytes of one version, served by the registry with the owner's cookie. */
+export const versionContentUrl = (versionId: string) =>
+  `/api/v1/owner/visual-assets/versions/${encodeURIComponent(versionId)}/content`;
+
+/** One of the three files a finished preview produced. */
+export const previewContentUrl = (jobId: string, kind: "video" | "poster" | "contact") =>
+  `/api/v1/owner/visual-assets/work/previews/${encodeURIComponent(jobId)}/content/${kind}`;
+
+/** A registered artifact, as other pages already show one. */
+export const artifactUrl = (artifactId: string) =>
+  `/api/v1/owner/artifacts/${encodeURIComponent(artifactId)}/content`;
+
+/** A format as the owner reads it: the extension, never the MIME type. */
+export const formatLabel = (format: string | null | undefined) => (format ?? "?").toUpperCase();
+
+/** The SHA-256 of a file, computed in the browser so the upload names its own bytes. */
+export async function sha256Of(file: Blob): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", await file.arrayBuffer());
+  return Array.from(new Uint8Array(digest))
+    .map((byte) => byte.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+type Uploaded = { artifact_id: string; sha256: string; bytes: number; created: boolean };
+
+/** Upload the bytes under their own hash; the same content twice returns the same artifact. */
+export async function uploadObject(file: Blob, sha256: string, contentType: string): Promise<Uploaded> {
+  const response = await fetch(
+    `${ROOT}/objects/${sha256}?content_type=${encodeURIComponent(contentType)}`,
+    {
+      method: "PUT",
+      credentials: "same-origin",
+      body: file,
+      headers: { "X-CSRF-Token": csrf(), "Content-Type": contentType },
+    },
+  );
+  const body = await response.json().catch(() => undefined);
+  if (!response.ok) {
+    if (response.status === 401) window.dispatchEvent(new Event("ve:signed-out"));
+    const error = (body as { error?: { code?: string; message?: string } } | undefined)?.error;
+    throw new ApiError(
+      response.status,
+      error?.code ?? "http.error",
+      error?.message ?? `The API answered ${response.status}`,
+    );
+  }
+  return body as Uploaded;
+}
+
+/** The content type sent with an upload, chosen by the file's own extension. */
+export function contentTypeOf(name: string, format: string): string {
+  const extension = (name.split(".").pop() ?? format).toLowerCase();
+  const types: Record<string, string> = {
+    png: "image/png",
+    webp: "image/webp",
+    jpg: "image/jpeg",
+    jpeg: "image/jpeg",
+    svg: "image/svg+xml",
+    glb: "model/gltf-binary",
+    gltf: "model/gltf+json",
+    usdz: "model/vnd.usdz+zip",
+  };
+  return types[extension] ?? "application/octet-stream";
+}
+
+/** The kind of preview a registered version can actually produce. */
+export function previewKind(format: string | null | undefined): "2d" | "3d" | "none" {
+  const value = (format ?? "").toLowerCase();
+  if (["glb", "gltf", "usdz", "obj"].includes(value)) return "3d";
+  if (["png", "webp", "jpg", "jpeg", "svg"].includes(value)) return "2d";
+  return "none";
+}
+
+export function gateText(gate: Status["gate"]): [string, string] {
+  const ok = Boolean(gate.ok);
+  const code = typeof gate.code === "string" ? gate.code : undefined;
+  if (ok) return ["Pekerjaan berat boleh berjalan", "good"];
+  if (code === "resource.unknown") return ["Status resource belum diketahui; pekerjaan ditunda", "warn"];
+  if (code === "resource.production_busy") return ["Produksi sedang berjalan; pekerjaan ditunda", "warn"];
+  return [code ? `Ditahan: ${code}` : "Ditahan", "bad"];
+}

@@ -16,6 +16,7 @@ const SECTIONS = [
   ["jobs", "Jobs", "layers"],
   ["studio", "Studio", "clapper"],
   ["inventaris", "Inventaris", "inbox"],
+  ["visual-assets", "Aset Visual", "frame"],
   ["graph", "Task Graph", "graph"],
   ["workers", "Workers", "server"],
   ["artifacts", "Artifacts", "folder"],

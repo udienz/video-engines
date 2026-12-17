@@ -14,6 +14,7 @@ import { ThemeToggle } from "./ThemeToggle";
 import { useTheme } from "./theme";
 import { Artifacts } from "./views/Artifacts";
 import { Audit } from "./views/Audit";
+import { VisualAssets } from "./visual-assets/VisualAssets";
 import { Graph } from "./views/Graph";
 import { Job } from "./views/Job";
 import { Jobs } from "./views/Jobs";
@@ -68,6 +69,8 @@ function View({ route, summary }: { route: string[]; summary: Resource<Schemas["
           entityId={second && decodeURIComponent(second)}
         />
       );
+    case "visual-assets":
+      return <VisualAssets route={route} />;
     case "pengaturan":
       return <Settings />;
     default:
@@ -91,7 +94,7 @@ function health(summary: Resource<Schemas["Summary"]>): [string, "good" | "warn"
 
 const SIDEBAR_KEY = "ve.sidebar";
 /** Pages whose second address segment is the id of the thing shown. */
-const ID_PAGES = new Set(["jobs", "tasks", "graph", "qc"]);
+const ID_PAGES = new Set(["jobs", "tasks", "graph", "qc", "visual-assets"]);
 const HIDE_QC: ReadonlySet<string> = new Set(["qc"]);
 
 /**

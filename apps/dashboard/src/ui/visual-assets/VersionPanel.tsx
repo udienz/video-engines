@@ -1,0 +1,338 @@
+import { useCallback, useId, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { api, unwrap } from "../../api/client";
+import { useResource } from "../hooks";
+import { Code, Failure, Loaded, ReasonAction } from "../parts";
+import { useAct } from "../useAct";
+import { size, when } from "../format";
+import {
+  contentTypeOf,
+  sha256Of,
+  uploadObject,
+  versionContentUrl,
+  versionTone,
+  VERSION_STATUS_LABEL,
+  type AssetDetail,
+  type VersionDetail,
+} from "./api";
+import { Facts, VaBadge } from "./parts";
+
+const WORK = "/v1/owner/visual-assets/work";
+
+/** The review of one version: what it is, what was checked, and what may be done to it. */
+export function VersionPanel({
+  version,
+  changed,
+  onPick,
+}: {
+  version: VersionDetail;
+  changed: () => void;
+  onPick?: () => void;
+}) {
+  const { busy, error, run } = useAct(changed);
+  const validations = version.validations ?? [];
+
+  return (
+    <div className="grid gap-3">
+      <div className="va-row">
+        <h3 className="m-0">Versi {version.version}</h3>
+        <VaBadge
+          label={VERSION_STATUS_LABEL[version.status] ?? version.status}
+          tone={versionTone(version.status)}
+        />
+        <Code>{formatLabelOf(version.format)}</Code>
+        {onPick && (
+          <Button variant="outline" type="button" onClick={onPick}>
+            Pakai untuk perbandingan
+          </Button>
+        )}
+      </div>
+
+      <Facts
+        rows={[
+          ["Dibuat", when(version.created_at)],
+          ["Oleh", <Code key="by">{version.created_by}</Code>],
+          ["sha256", <Code key="sha">{version.sha256}</Code>],
+          [
+            "Berkas",
+            <a key="file" href={versionContentUrl(version.id)} target="_blank" rel="noreferrer">
+              Unduh {formatLabelOf(version.format)}
+            </a>,
+          ],
+          ...(version.reason ? ([["Alasan", version.reason]] as [string, string][]) : []),
+          ...(version.approved_by
+            ? ([
+                [
+                  "Disetujui",
+                  `${when(version.approved_at)} oleh ${version.approved_by}`,
+                ],
+              ] as [string, string][])
+            : []),
+        ]}
+      />
+
+      {(version.files ?? []).length > 0 && (
+        <div className="scroll" role="region" aria-label="Berkas versi" tabIndex={0}>
+          <table className="w-full text-sm">
+            <caption className="visually-hidden">Berkas versi</caption>
+            <thead>
+              <tr>
+                <th scope="col">Peran</th>
+                <th scope="col">Jalur</th>
+                <th scope="col">Ukuran</th>
+                <th scope="col">sha256</th>
+              </tr>
+            </thead>
+            <tbody>
+              {(version.files ?? []).map((file) => (
+                <tr key={file.artifact_id}>
+                  <td>{file.role}</td>
+                  <td>
+                    <Code>{file.relative_path}</Code>
+                  </td>
+                  <td>{size(file.bytes)}</td>
+                  <td>
+                    <Code>{file.sha256.slice(0, 16)}…</Code>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      <div className="actions">
+        <ReasonAction
+          label="Setujui"
+          subject={`versi ${version.version}`}
+          required
+          run={(reason) =>
+            unwrap(
+              api.POST("/v1/owner/visual-assets/versions/{version_id}/approve", {
+                params: { path: { version_id: version.id } },
+                body: { reason },
+              }),
+            )
+          }
+          done={changed}
+        />
+        <ReasonAction
+          label="Karantina"
+          subject={`versi ${version.version}`}
+          required
+          run={(reason) =>
+            unwrap(
+              api.POST("/v1/owner/visual-assets/versions/{version_id}/quarantine", {
+                params: { path: { version_id: version.id } },
+                body: { reason },
+              }),
+            )
+          }
+          done={changed}
+        />
+        <ReasonAction
+          label="Usangkan"
+          subject={`versi ${version.version}`}
+          required
+          run={(reason) =>
+            unwrap(
+              api.POST("/v1/owner/visual-assets/versions/{version_id}/deprecate", {
+                params: { path: { version_id: version.id } },
+                body: { reason },
+              }),
+            )
+          }
+          done={changed}
+        />
+        <Button
+          variant="outline"
+          disabled={busy}
+          onClick={() =>
+            void run(() =>
+              unwrap(
+                api.POST("/v1/owner/visual-assets/versions/{version_id}/checksum", {
+                  params: { path: { version_id: version.id } },
+                }),
+              ),
+            )
+          }
+        >
+          Verifikasi sha256
+        </Button>
+        <Button
+          variant="outline"
+          disabled={busy}
+          onClick={() =>
+            void run(() =>
+              unwrap(
+                api.POST(`${WORK}/versions/{version_id}/validate`, {
+                  params: { path: { version_id: version.id } },
+                }),
+              ),
+            )
+          }
+        >
+          Antrekan validasi ulang
+        </Button>
+      </div>
+      {error && <Failure error={error} onRetry={changed} />}
+
+      <h4 className="m-0">Validasi teknis</h4>
+      {validations.length === 0 ? (
+        <p className="muted m-0">Belum ada catatan validasi untuk versi ini.</p>
+      ) : (
+        <ul className="va-checks">
+          {validations.map((item) => (
+            <li key={item.id} className={item.result === "pass" ? "good" : item.result === "fail" ? "bad" : "warn"}>
+              <strong>
+                {item.kind} · {item.result} · {item.validator_version}
+              </strong>
+              <br />
+              <span className="muted">
+                {when(item.created_at)}
+                {item.reviewer ? ` oleh ${item.reviewer}` : ""}
+              </span>
+              <pre>{JSON.stringify(item.detail, null, 1)}</pre>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/** The format an owner reads: the extension in capitals. */
+function formatLabelOf(name: string) {
+  return (name ?? "?").toUpperCase();
+}
+
+/**
+ * A new version of an existing asset, registered from a file in the browser.
+ * The bytes go in first, under their own hash; the version names that artifact.
+ */
+export function RevisionForm({ asset, done }: { asset: AssetDetail; done: () => void }) {
+  const field = useId();
+  const [file, setFile] = useState<File>();
+  const [reason, setReason] = useState("");
+  const [progress, setProgress] = useState<string>();
+  const [error, setError] = useState<Error>();
+  const [busy, setBusy] = useState(false);
+
+  async function submit() {
+    if (!file) return;
+    setBusy(true);
+    setError(undefined);
+    try {
+      setProgress("Menghitung sha256…");
+      const sha256 = await sha256Of(file);
+      const name = file.name.toLowerCase();
+      const format = name.split(".").pop() ?? "bin";
+      setProgress("Mengunggah berkas…");
+      const uploaded = await uploadObject(file, sha256, contentTypeOf(file.name, format));
+      setProgress("Mendaftarkan versi…");
+      await unwrap(
+        api.POST("/v1/owner/visual-assets/{asset_id}/versions", {
+          params: { path: { asset_id: asset.id } },
+          body: {
+            artifact_id: uploaded.artifact_id,
+            sha256: uploaded.sha256,
+            format,
+            reason: reason.trim() || undefined,
+          },
+        }),
+      );
+      setProgress(undefined);
+      setFile(undefined);
+      setReason("");
+      done();
+    } catch (caught) {
+      setError(caught as Error);
+      setProgress(undefined);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form
+      className="va-form"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void submit();
+      }}
+    >
+      <label className="wide">
+        <span>Berkas revisi</span>
+        <input
+          id={field}
+          type="file"
+          accept="image/png,image/webp,image/jpeg,image/svg+xml,model/gltf-binary,model/gltf+json"
+          onChange={(event) => setFile(event.target.files?.[0])}
+        />
+      </label>
+      <label className="wide">
+        <span>Alasan revisi</span>
+        <Input
+          value={reason}
+          maxLength={2000}
+          onChange={(event) => setReason(event.target.value)}
+          placeholder="mis. perbaikan kontras"
+        />
+      </label>
+      <div className="wide actions">
+        <Button type="submit" disabled={busy || !file}>
+          {busy ? "Mengirim…" : "Tambah versi"}
+        </Button>
+        {progress && <span role="status">{progress}</span>}
+      </div>
+      {error && <Failure error={error} onRetry={() => void submit()} />}
+    </form>
+  );
+}
+
+/** The versions of one asset, newest first, with the chosen one shown in full. */
+export function VersionList({
+  assetId,
+  chosen,
+  onChoose,
+}: {
+  assetId: string;
+  chosen?: string;
+  onChoose: (versionId: string) => void;
+}) {
+  const asset = useResource(
+    useCallback(
+      () => unwrap(api.GET("/v1/owner/visual-assets/{asset_id}", { params: { path: { asset_id: assetId } } })),
+      [assetId],
+    ),
+  );
+  return (
+    <Loaded resource={asset} what="versi aset">
+      {(detail) => (
+        <ul className="va-list">
+          {(detail.version_list ?? []).map((version) => (
+            <li key={version.id} className="va-row">
+              <strong>Versi {version.version}</strong>
+              <VaBadge
+                label={VERSION_STATUS_LABEL[version.status] ?? version.status}
+                tone={versionTone(version.status)}
+              />
+              <Code>{version.format}</Code>
+              <span className="muted">{when(version.created_at)}</span>
+              <span className="spacer" />
+              <Button
+                variant={chosen === version.id ? "default" : "outline"}
+                type="button"
+                onClick={() => onChoose(version.id)}
+                aria-current={chosen === version.id ? "true" : undefined}
+              >
+                {chosen === version.id ? "Sedang ditampilkan" : "Tampilkan"}
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Loaded>
+  );
+}

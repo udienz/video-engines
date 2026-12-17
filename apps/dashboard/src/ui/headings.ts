@@ -12,6 +12,10 @@ export const HEADINGS: Record<string, [string, string]> = {
   artifacts: ["Artifacts", "Aset unggahan dan hasil task."],
   qc: ["QC & Approval", "Tinjau hasil, putuskan, lalu serahkan ke publikasi."],
   audit: ["Audit Log", "Siapa mengubah apa, kapan, dan mengapa."],
+  "visual-assets": [
+    "Visual Asset Studio",
+    "Impor, periksa, render, dan setujui aset visual di satu tempat.",
+  ],
   pengaturan: ["Pengaturan", "Kelola konfigurasi intake, notifikasi, publikasi, dan cadangan."],
 };
 
