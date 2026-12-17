@@ -649,11 +649,17 @@ def unpack(
     reason = document.get(
         "renderer_reason"
     )  # the producer's note why it did not ask for hyperframes
+    templates = {
+        shot.get("template") for scene in out for shot in scene.get("shots") or [] if shot
+    }
+    # A version 5 document is drawn by the animation composition, whatever drew the worker, unless
+    # it is a Studio story of frozen visuals: compose@2 is drawn from verified bundle images, and
+    # only the production composition knows it.
+    drawn_by_animation = version == 5 and templates != {COMPOSE_V2_TEMPLATE}
     return {
         "renderer": renderer,
         "renderer_reason": reason if isinstance(reason, str) and len(reason) <= 40 else None,
-        # A version 5 document is drawn by the animation composition, whatever drew the worker.
-        "animation": version == 5,
+        "animation": drawn_by_animation,
         "title": _text(document.get("title"), "title"),
         "width": width,
         "height": height,

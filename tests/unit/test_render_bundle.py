@@ -283,6 +283,8 @@ def test_compose2_bundle_carries_verified_images_and_their_hashes(
     props = render.unpack(source, public, animation_worker=schema_version == 5)
     shot = props["scenes"][0]["shots"][0]
     assert shot["template"] == "compose@2"
+    # compose@2 is drawn by the production composition even in the animation profile.
+    assert props["animation"] is False
     assert shot["assets"] == {digest: f"assets/{digest}.png" for digest in hashes}
     for digest, data in images.items():
         assert (public / f"assets/{digest}.png").read_bytes() == data
@@ -692,6 +694,7 @@ def test_chase_template_is_local_only_and_bound_to_narration(tmp_path: Path) -> 
         render.unpack(bundle(tmp_path), public, chase_preview=True)
     animation_props = render.unpack(fixture(), public, animation_worker=True)
     assert animation_props["scenes"][0]["shots"][0]["template"] == render.CHASE_TEMPLATE
+    assert animation_props["animation"] is True
     for change in ({"image": IMAGE}, {"clip": "x.mp4"}, {"template": "unknown"}, {"script": "x"}):
         with pytest.raises(render.BundleError, match="isolated"):
             render.unpack(fixture(**change), public, chase_preview=True)
