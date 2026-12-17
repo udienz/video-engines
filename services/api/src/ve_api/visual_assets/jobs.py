@@ -1,0 +1,835 @@
+"""The coordinator that runs the visual asset work: imports, previews and schedules.
+
+The rows are the state. A pass claims the jobs that are due, runs one bounded unit, and writes
+what happened back, so a restart resumes from the same rows without a broker or a second daemon.
+A lease with a generation fences a runner that came back late: the claim bumps the generation, and
+a result is written only for the attempt the row still names.
+
+Nothing heavy runs while production may need the machine. The gate reads what the host publishes
+about itself and the pass defers, leaving the queue as it was, with the reason on the job.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import os
+import shutil
+import tempfile
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any
+from uuid import UUID
+
+from sqlalchemy import Connection, text
+
+from ve_api.studio import cron as cron_parser
+from ve_api.visual_assets import imports, previews, registry, validation
+from ve_api.visual_assets.imports import Deps, Outcome
+from ve_api.visual_assets.settings import VisualAssetSettings
+from ve_orchestrator.errors import ConflictError, NotFoundError, UnprocessableError
+from ve_persistence import audit
+
+log = logging.getLogger("ve_api.visual_assets.jobs")
+
+LOCK_KEY = "visual-asset-studio-coordinator"
+SYSTEM_ACTOR = audit.Actor("system", "visual-asset-studio")
+POLL_SECONDS = 5.0
+RETRYABLE = frozenset({"visual.url_unreachable", "visual.preview_pending"})
+VALIDATOR_VERSION = "visual.assets.workers@1"
+
+
+# --- the resource gate -------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Gate:
+    """Whether heavy work may run now, and the code that says why not."""
+
+    ok: bool
+    code: str
+    detail: dict[str, Any]
+
+    def as_view(self) -> dict[str, Any]:
+        return {"ok": self.ok, "code": self.code, "detail": self.detail}
+
+
+def _mem_available() -> int | None:
+    try:
+        for line in Path("/proc/meminfo").read_text().splitlines():
+            if line.startswith("MemAvailable:"):
+                return int(line.split()[1]) * 1024
+    except (OSError, ValueError, IndexError):
+        return None
+    return None
+
+
+def check_gate(settings: VisualAssetSettings, storage_dir: Path | None = None) -> Gate:
+    """Read the host's own numbers, and the status file when production is beside us."""
+    if settings.resource_gate == "permissive":
+        return Gate(True, "resource.permissive", {})
+    detail: dict[str, Any] = {}
+    status_file = settings.resource_status_file
+    if status_file is None or not status_file.is_file():
+        return Gate(False, "resource.unknown", {"reason": "no status file"})
+    try:
+        published = json.loads(status_file.read_text())
+    except (OSError, json.JSONDecodeError) as exc:
+        return Gate(False, "resource.unknown", {"reason": f"unreadable: {type(exc).__name__}"})
+    detail["published"] = published
+    if published.get("production_busy"):
+        return Gate(False, "resource.production_busy", detail)
+    available = _mem_available()
+    detail["mem_available_bytes"] = available
+    if available is not None and available < settings.min_available_memory_bytes:
+        return Gate(False, "resource.memory_low", detail)
+    status_file = settings.resource_status_file
+    target = storage_dir or (status_file.parent if status_file is not None else Path("/"))
+    try:
+        free = shutil.disk_usage(target).free
+    except OSError:
+        free = None
+    detail["disk_free_bytes"] = free
+    if free is not None and free < settings.min_free_disk_bytes:
+        return Gate(False, "resource.disk_low", detail)
+    return Gate(True, "resource.ok", detail)
+
+
+# --- schedules ----------------------------------------------------------------------------------
+
+
+def _cron(text_value: str) -> cron_parser.Cron:
+    try:
+        return cron_parser.parse(text_value)
+    except ValueError as exc:
+        raise UnprocessableError(str(exc), code="visual.cron_invalid") from exc
+
+
+def next_fire(cron_text: str, after: datetime) -> datetime:
+    return cron_parser.next_after(_cron(cron_text), after)
+
+
+def create_schedule(
+    conn: Connection,
+    *,
+    name: str,
+    cron_text: str,
+    kind: str,
+    params: dict[str, Any],
+    enabled: bool,
+    actor: audit.Actor,
+    now: datetime,
+) -> UUID:
+    taken = conn.execute(
+        text("SELECT 1 FROM visual_asset_schedule WHERE name = :name"), {"name": name}
+    ).one_or_none()
+    if taken is not None:
+        raise ConflictError("A schedule with that name exists", code="visual.schedule_name_taken")
+    schedule_id = registry_uuid()
+    nxt = next_fire(cron_text, now) if enabled else None
+    conn.execute(
+        text(
+            "INSERT INTO visual_asset_schedule (id, name, cron, kind, params, enabled, "
+            "next_fire_at, created_by, created_at, updated_at) VALUES (:id, :name, :cron, :kind, "
+            "CAST(:params AS jsonb), :enabled, :next, :by, :now, :now)"
+        ),
+        {
+            "id": schedule_id,
+            "name": name,
+            "cron": cron_text,
+            "kind": kind,
+            "params": json.dumps(params),
+            "enabled": enabled,
+            "next": nxt,
+            "by": f"{actor.type}:{actor.id}",
+            "now": now,
+        },
+    )
+    audit.record(
+        conn,
+        actor=actor,
+        action="visual_asset.schedule.created",
+        entity_type="visual_asset_schedule",
+        entity_id=schedule_id,
+        after={"name": name, "cron": cron_text, "kind": kind, "enabled": enabled},
+    )
+    return schedule_id
+
+
+def update_schedule(
+    conn: Connection,
+    *,
+    schedule_id: UUID,
+    enabled: bool | None,
+    cron_text: str | None,
+    params: dict[str, Any] | None,
+    actor: audit.Actor,
+    now: datetime,
+) -> None:
+    row = conn.execute(
+        text("SELECT name, cron, enabled FROM visual_asset_schedule WHERE id = :id FOR UPDATE"),
+        {"id": schedule_id},
+    ).one_or_none()
+    if row is None:
+        raise NotFoundError("No such schedule", code="visual.schedule_not_found")
+    chosen_cron = cron_text or str(row.cron)
+    chosen_enabled = bool(row.enabled) if enabled is None else enabled
+    nxt = next_fire(chosen_cron, now) if chosen_enabled else None
+    conn.execute(
+        text(
+            "UPDATE visual_asset_schedule SET cron = :cron, enabled = :enabled, "
+            "params = CAST(:params AS jsonb), next_fire_at = :next, updated_at = :now "
+            "WHERE id = :id"
+        ),
+        {
+            "id": schedule_id,
+            "cron": chosen_cron,
+            "enabled": chosen_enabled,
+            "params": json.dumps(params if params is not None else {}),
+            "next": nxt,
+            "now": now,
+        },
+    )
+    audit.record(
+        conn,
+        actor=actor,
+        action="visual_asset.schedule.updated",
+        entity_type="visual_asset_schedule",
+        entity_id=schedule_id,
+        after={"cron": chosen_cron, "enabled": chosen_enabled},
+    )
+
+
+def delete_schedule(conn: Connection, *, schedule_id: UUID, actor: audit.Actor) -> None:
+    done = conn.execute(
+        text("DELETE FROM visual_asset_schedule WHERE id = :id RETURNING name"),
+        {"id": schedule_id},
+    ).one_or_none()
+    if done is None:
+        raise NotFoundError("No such schedule", code="visual.schedule_not_found")
+    audit.record(
+        conn,
+        actor=actor,
+        action="visual_asset.schedule.deleted",
+        entity_type="visual_asset_schedule",
+        entity_id=schedule_id,
+        after={"name": done.name},
+    )
+
+
+def fire_schedules(conn: Connection, now: datetime) -> int:
+    """Create the jobs of the schedules whose instant has come. A repeated tick fires once."""
+    rows = list(
+        conn.execute(
+            text(
+                "SELECT id, cron, kind, params, last_fire_key, next_fire_at "
+                "FROM visual_asset_schedule WHERE enabled AND "
+                "(next_fire_at IS NULL OR next_fire_at <= :now) "
+                "ORDER BY next_fire_at NULLS FIRST FOR UPDATE SKIP LOCKED"
+            ),
+            {"now": now},
+        )
+    )
+    fired = 0
+    for row in rows:
+        instant = row.next_fire_at or now
+        fire_key = instant.astimezone(UTC).isoformat()
+        if row.last_fire_key == fire_key:
+            conn.execute(
+                text(
+                    "UPDATE visual_asset_schedule SET next_fire_at = :next, updated_at = :now "
+                    "WHERE id = :id"
+                ),
+                {"id": row.id, "next": next_fire(row.cron, instant), "now": now},
+            )
+            continue
+        job_id = registry_uuid()
+        conn.execute(
+            text(
+                "INSERT INTO visual_asset_job (id, kind, status, params, attempts, "
+                "next_attempt_at, generation, created_by, created_at, updated_at) VALUES "
+                "(:id, :kind, 'queued', CAST(:params AS jsonb), 0, :now, 0, :by, :now, :now)"
+            ),
+            {
+                "id": job_id,
+                "kind": row.kind,
+                "params": json.dumps({**(row.params or {}), "schedule_id": str(row.id)}),
+                "by": f"schedule:{row.id}",
+                "now": now,
+            },
+        )
+        conn.execute(
+            text(
+                "UPDATE visual_asset_schedule SET last_fire_key = :key, last_fired_at = :now, "
+                "next_fire_at = :next, updated_at = :now WHERE id = :id"
+            ),
+            {"id": row.id, "key": fire_key, "next": next_fire(row.cron, instant), "now": now},
+        )
+        fired += 1
+    return fired
+
+
+# --- claiming and finishing ---------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Claim:
+    id: UUID
+    kind: str
+    version_id: UUID | None
+    batch_item_id: UUID | None
+    params: dict[str, Any]
+    result: dict[str, Any]
+    attempts: int
+    generation: int
+    created_by: str
+    started_at: datetime | None
+
+
+def _claimed(
+    conn: Connection, now: datetime, limit: int, settings: VisualAssetSettings
+) -> list[Claim]:
+    rows = list(
+        conn.execute(
+            text(
+                """
+                WITH due AS (
+                    SELECT id FROM visual_asset_job
+                     WHERE (status IN ('queued', 'retry_wait')
+                            AND next_attempt_at <= :now
+                            AND (lease_expires_at IS NULL OR lease_expires_at < :now))
+                        OR (status = 'running' AND next_attempt_at <= :now)
+                     ORDER BY next_attempt_at, created_at
+                     FOR UPDATE SKIP LOCKED
+                     LIMIT :limit
+                )
+                UPDATE visual_asset_job job
+                   SET status = 'running', lease_owner = :owner,
+                       lease_expires_at = :lease,
+                       generation = job.generation + 1,
+                       started_at = COALESCE(job.started_at, :now),
+                       updated_at = :now
+                  FROM due
+                 WHERE job.id = due.id
+                RETURNING job.id, job.kind, job.version_id, job.batch_item_id, job.params,
+                          job.result, job.attempts, job.generation, job.created_by, job.started_at
+                """
+            ),
+            {
+                "now": now,
+                "limit": limit,
+                "owner": LOCK_KEY,
+                "lease": now + timedelta(seconds=settings.job_lease_seconds),
+            },
+        )
+    )
+    return [
+        Claim(
+            id=row.id,
+            kind=row.kind,
+            version_id=row.version_id,
+            batch_item_id=row.batch_item_id,
+            params=dict(row.params or {}),
+            result=dict(row.result or {}),
+            attempts=row.attempts,
+            generation=row.generation,
+            created_by=row.created_by,
+            started_at=row.started_at,
+        )
+        for row in rows
+    ]
+
+
+def _fence(conn: Connection, claim: Claim, now: datetime) -> bool:
+    """Whether this attempt may still write: the row names it and its lease has not expired."""
+    row = conn.execute(
+        text(
+            "SELECT generation, lease_owner, lease_expires_at FROM visual_asset_job "
+            "WHERE id = :id FOR UPDATE"
+        ),
+        {"id": claim.id},
+    ).one_or_none()
+    if row is None or row.generation != claim.generation or row.lease_owner != LOCK_KEY:
+        return False
+    return row.lease_expires_at is None or row.lease_expires_at >= now
+
+
+def _finish(
+    conn: Connection,
+    claim: Claim,
+    *,
+    ok: bool,
+    code: str | None,
+    detail: dict[str, Any] | None,
+    now: datetime,
+    settings: VisualAssetSettings,
+) -> None:
+    """Settle one attempt: success, a wait before another try, or a final failure."""
+    if not _fence(conn, claim, now):
+        log.info("attempt of job %s is stale; leaving the row to its owner", claim.id)
+        return
+    if ok:
+        conn.execute(
+            text(
+                "UPDATE visual_asset_job SET status = 'succeeded', finished_at = :now, "
+                "result = CAST(:result AS jsonb), reason = NULL, lease_owner = NULL, "
+                "lease_expires_at = NULL, updated_at = :now WHERE id = :id"
+            ),
+            {"id": claim.id, "now": now, "result": json.dumps(detail or {})},
+        )
+        audit.record(
+            conn,
+            actor=SYSTEM_ACTOR,
+            action="visual_asset.job.succeeded",
+            entity_type="visual_asset_job",
+            entity_id=claim.id,
+            after=detail or {},
+        )
+        return
+    attempts = claim.attempts + 1
+    retryable = code in RETRYABLE and attempts < settings.job_max_attempts
+    if retryable:
+        backoff = settings.job_backoff_seconds[
+            min(attempts - 1, len(settings.job_backoff_seconds) - 1)
+        ]
+        conn.execute(
+            text(
+                "UPDATE visual_asset_job SET status = 'retry_wait', attempts = :attempts, "
+                "reason = :code, finished_at = NULL, lease_owner = NULL, lease_expires_at = NULL, "
+                "next_attempt_at = :next, updated_at = :now WHERE id = :id"
+            ),
+            {
+                "id": claim.id,
+                "attempts": attempts,
+                "code": code,
+                "next": now + timedelta(seconds=backoff),
+                "now": now,
+            },
+        )
+    else:
+        conn.execute(
+            text(
+                "UPDATE visual_asset_job SET status = 'failed', attempts = :attempts, "
+                "reason = :code, finished_at = :now, lease_owner = NULL, lease_expires_at = NULL, "
+                "updated_at = :now WHERE id = :id"
+            ),
+            {"id": claim.id, "attempts": attempts, "code": code, "now": now},
+        )
+    audit.record(
+        conn,
+        actor=SYSTEM_ACTOR,
+        action="visual_asset.job.failed",
+        entity_type="visual_asset_job",
+        entity_id=claim.id,
+        reason=code,
+        after={"detail": detail or {}, "attempts": attempts, "retry": retryable},
+    )
+
+
+def _defer(conn: Connection, gate: Gate, now: datetime) -> None:
+    """Say on the due jobs why they were not claimed, so the queue shows the truth."""
+    conn.execute(
+        text(
+            "UPDATE visual_asset_job SET reason = :code, updated_at = :now "
+            "WHERE status = 'queued' AND next_attempt_at <= :now "
+            "AND (reason IS NULL OR reason <> :code) AND kind <> 'validate'"
+        ),
+        {"code": gate.code, "now": now},
+    )
+
+
+# --- one unit -----------------------------------------------------------------------------------
+
+
+def _validate_version(deps: Deps, version_id: UUID, actor: audit.Actor, now: datetime) -> Outcome:
+    """Re-run the technical checks of a version and record the answer as a validation."""
+    with deps.engine.connect() as conn:
+        source = previews.source_of(conn, deps.store, version_id)
+    with tempfile.TemporaryDirectory(prefix="visual-validate-") as scratch:
+        path = Path(scratch) / f"version.{source.format or 'bin'}"
+        path.write_bytes(source.data)
+        check = validation.inspect(
+            path,
+            declared=source.format or None,
+            max_bytes=deps.settings.max_item_bytes,
+            max_pixels=deps.settings.max_image_pixels,
+            max_texture=deps.settings.max_texture_dimension,
+            max_svg_bytes=deps.settings.max_svg_bytes,
+        )
+    with deps.engine.begin() as conn:
+        registry.version(conn, version_id)
+        validation_id = registry.record_validation(
+            conn,
+            version_id=version_id,
+            validator_version=VALIDATOR_VERSION,
+            kind="technical",
+            result=check.result,
+            detail=check.detail,
+        )
+        audit.record(
+            conn,
+            actor=actor,
+            action="visual_asset.version.validated",
+            entity_type="visual_asset_version",
+            entity_id=version_id,
+            after={"validation_id": str(validation_id), "result": check.result},
+        )
+    return Outcome(
+        ok=check.result != "fail",
+        version_id=version_id,
+        code=None if check.result != "fail" else "visual.validation_failed",
+        detail={"validation_id": str(validation_id), "result": check.result, **check.detail},
+    )
+
+
+def _run_validate(deps: Deps, claim: Claim, actor: audit.Actor, now: datetime) -> Outcome:
+    version_ids: list[UUID] = []
+    if claim.version_id is not None:
+        version_ids.append(claim.version_id)
+    else:
+        with deps.engine.connect() as conn:
+            version_ids = [
+                row.id
+                for row in conn.execute(
+                    text(
+                        "SELECT id FROM visual_asset_version WHERE status = 'draft' "
+                        "ORDER BY created_at LIMIT 25"
+                    )
+                )
+            ]
+    outcomes = [_validate_version(deps, version_id, actor, now) for version_id in version_ids]
+    failed = [out for out in outcomes if not out.ok]
+    return Outcome(
+        ok=not failed,
+        code=failed[0].code if failed else None,
+        detail={"checked": len(outcomes), "failed": len(failed)},
+    )
+
+
+def _actor_of(created_by: str) -> audit.Actor:
+    kind, _, ident = created_by.partition(":")
+    return audit.Actor("user" if kind == "user" else "system", ident or created_by)
+
+
+def _dispatch(deps: Deps, claim: Claim, now: datetime) -> None:
+    """Run one claimed unit, outside the claim transaction."""
+    actor = _actor_of(claim.created_by)
+    if claim.kind == "import":
+        if claim.batch_item_id is None:
+            with deps.engine.begin() as conn:
+                _finish(
+                    conn,
+                    claim,
+                    ok=False,
+                    code="visual.batch_item_missing",
+                    detail={},
+                    now=now,
+                    settings=deps.settings,
+                )
+            return
+        outcome = imports.process_item(
+            deps, batch_item_id=claim.batch_item_id, actor=actor, now=now
+        )
+        with deps.engine.begin() as conn:
+            _finish(
+                conn,
+                claim,
+                ok=outcome.ok,
+                code=outcome.code,
+                detail={
+                    "asset_id": str(outcome.asset_id) if outcome.asset_id else None,
+                    "version_id": str(outcome.version_id) if outcome.version_id else None,
+                    "reused": outcome.reused,
+                    "quarantined": outcome.quarantined,
+                    **outcome.detail,
+                },
+                now=now,
+                settings=deps.settings,
+            )
+        return
+    if claim.kind == "validate":
+        outcome = _run_validate(deps, claim, actor, now)
+        with deps.engine.begin() as conn:
+            _finish(
+                conn,
+                claim,
+                ok=outcome.ok,
+                code=outcome.code,
+                detail=outcome.detail,
+                now=now,
+                settings=deps.settings,
+            )
+        return
+    # A preview: start it once, then poll the instance it started.
+    if not (claim.result or {}).get("instance_id"):
+        if claim.version_id is None:
+            with deps.engine.begin() as conn:
+                _finish(
+                    conn,
+                    claim,
+                    ok=False,
+                    code="visual.version_missing",
+                    detail={},
+                    now=now,
+                    settings=deps.settings,
+                )
+            return
+        try:
+            started = previews.start(deps, job_id=claim.id, actor=actor, now=now)
+        except Exception as exc:  # a refusal is a normal outcome, not a crashed pass
+            code = getattr(exc, "code", "visual.preview_start_failed")
+            detail = getattr(exc, "details", {}) or {"message": str(exc)}
+            with deps.engine.begin() as conn:
+                _finish(
+                    conn, claim, ok=False, code=code, detail=detail, now=now, settings=deps.settings
+                )
+            return
+        with deps.engine.begin() as conn:
+            conn.execute(
+                text(
+                    "UPDATE visual_asset_job SET next_attempt_at = :next, lease_owner = NULL, "
+                    "lease_expires_at = NULL, updated_at = :now WHERE id = :id"
+                ),
+                {"id": claim.id, "next": now + timedelta(seconds=POLL_SECONDS), "now": now},
+            )
+        log.info("preview %s started instance %s", claim.id, started.instance_id)
+        return
+    progress = previews.advance(deps, job_id=claim.id, now=now)
+    if progress.state == "pending":
+        with deps.engine.begin() as conn:
+            conn.execute(
+                text(
+                    "UPDATE visual_asset_job SET next_attempt_at = :next, lease_owner = NULL, "
+                    "lease_expires_at = NULL, updated_at = :now WHERE id = :id"
+                ),
+                {"id": claim.id, "next": now + timedelta(seconds=POLL_SECONDS), "now": now},
+            )
+        return
+    if progress.state == "succeeded":
+        with deps.engine.begin() as conn:
+            audit.record(
+                conn,
+                actor=SYSTEM_ACTOR,
+                action="visual_asset.job.succeeded",
+                entity_type="visual_asset_job",
+                entity_id=claim.id,
+                after=progress.detail or {},
+            )
+        return
+    with deps.engine.begin() as conn:
+        _finish(
+            conn,
+            claim,
+            ok=False,
+            code=progress.code,
+            detail=progress.detail or {},
+            now=now,
+            settings=deps.settings,
+        )
+
+
+# --- the pass -----------------------------------------------------------------------------------
+
+
+def tick(deps: Deps, *, storage_dir: Path | None = None) -> int:
+    """One pass: fire schedules, respect the gate, claim what is due, run it. Returns jobs run."""
+    now = datetime.now(UTC)
+    gate = check_gate(deps.settings, storage_dir)
+    with deps.engine.begin() as conn:
+        locked = conn.execute(
+            text("SELECT pg_try_advisory_xact_lock(hashtext(:key))"), {"key": LOCK_KEY}
+        ).scalar()
+        if not locked:
+            return 0
+        fire_schedules(conn, now)
+        if not gate.ok:
+            _defer(conn, gate, now)
+            return 0
+        claims = _claimed(conn, now, deps.settings.jobs_batch, deps.settings)
+    ran = 0
+    for claim in claims:
+        try:
+            _dispatch(deps, claim, now)
+            ran += 1
+        except Exception:
+            log.exception("job %s failed in the coordinator", claim.id)
+            with deps.engine.begin() as conn:
+                _finish(
+                    conn,
+                    claim,
+                    ok=False,
+                    code="visual.job_crashed",
+                    detail={"error": "the coordinator could not run this job"},
+                    now=now,
+                    settings=deps.settings,
+                )
+    return ran
+
+
+async def run_coordinator(deps: Deps, stop: asyncio.Event, storage_dir: Path | None = None) -> None:
+    """Run passes until stopped. A failed pass is logged and the next one tries again."""
+    while not stop.is_set():
+        try:
+            await asyncio.to_thread(tick, deps, storage_dir=storage_dir)
+        except Exception:
+            log.exception("visual asset pass failed")
+        try:
+            await asyncio.wait_for(stop.wait(), timeout=deps.settings.jobs_interval_seconds)
+        except TimeoutError:
+            continue
+
+
+# --- owner actions on a job ---------------------------------------------------------------------
+
+
+def _job(conn: Connection, job_id: UUID) -> Any:
+    row = conn.execute(
+        text("SELECT id, kind, status FROM visual_asset_job WHERE id = :id FOR UPDATE"),
+        {"id": job_id},
+    ).one_or_none()
+    if row is None:
+        raise NotFoundError("No such job", code="visual.job_not_found")
+    return row
+
+
+def pause(conn: Connection, *, job_id: UUID, actor: audit.Actor, now: datetime) -> None:
+    row = _job(conn, job_id)
+    if row.status == "paused":
+        return
+    if row.status not in ("queued", "retry_wait"):
+        raise ConflictError(
+            "A running job cannot be paused; wait for it to finish or cancel it",
+            code="visual.job_not_pausable",
+        )
+    conn.execute(
+        text("UPDATE visual_asset_job SET status = 'paused', updated_at = :now WHERE id = :id"),
+        {"id": job_id, "now": now},
+    )
+    audit.record(
+        conn,
+        actor=actor,
+        action="visual_asset.job.paused",
+        entity_type="visual_asset_job",
+        entity_id=job_id,
+        after={"from": row.status},
+    )
+
+
+def resume(conn: Connection, *, job_id: UUID, actor: audit.Actor, now: datetime) -> None:
+    row = _job(conn, job_id)
+    if row.status != "paused":
+        raise ConflictError("Only a paused job resumes", code="visual.job_not_paused")
+    conn.execute(
+        text(
+            "UPDATE visual_asset_job SET status = 'queued', reason = NULL, next_attempt_at = :now, "
+            "updated_at = :now WHERE id = :id"
+        ),
+        {"id": job_id, "now": now},
+    )
+    audit.record(
+        conn,
+        actor=actor,
+        action="visual_asset.job.resumed",
+        entity_type="visual_asset_job",
+        entity_id=job_id,
+        after={},
+    )
+
+
+def cancel(conn: Connection, *, job_id: UUID, actor: audit.Actor, now: datetime) -> None:
+    row = _job(conn, job_id)
+    if row.status in ("succeeded", "failed", "cancelled"):
+        return
+    conn.execute(
+        text(
+            "UPDATE visual_asset_job SET status = 'cancelled', finished_at = :now, "
+            "lease_owner = NULL, lease_expires_at = NULL, updated_at = :now WHERE id = :id"
+        ),
+        {"id": job_id, "now": now},
+    )
+    audit.record(
+        conn,
+        actor=actor,
+        action="visual_asset.job.cancelled",
+        entity_type="visual_asset_job",
+        entity_id=job_id,
+        after={"from": row.status},
+    )
+
+
+def retry(conn: Connection, *, job_id: UUID, actor: audit.Actor, now: datetime) -> None:
+    row = _job(conn, job_id)
+    if row.status not in ("failed", "cancelled", "needs_action"):
+        raise ConflictError("Only a finished job is retried", code="visual.job_not_retryable")
+    conn.execute(
+        text(
+            "UPDATE visual_asset_job SET status = 'queued', attempts = 0, reason = NULL, "
+            "next_attempt_at = :now, finished_at = NULL, updated_at = :now WHERE id = :id"
+        ),
+        {"id": job_id, "now": now},
+    )
+    audit.record(
+        conn,
+        actor=actor,
+        action="visual_asset.job.retried",
+        entity_type="visual_asset_job",
+        entity_id=job_id,
+        after={},
+    )
+
+
+def registry_uuid() -> UUID:
+    from uuid import uuid4
+
+    return uuid4()
+
+
+def storage_dir_of() -> Path | None:
+    """Where the artifact store writes, when it is a filesystem: the gate measures its disk."""
+    directory = os.environ.get("VE_STORAGE_DIR")
+    return Path(directory) if directory else None
+
+
+def job_events(conn: Connection, job_id: UUID) -> list[dict[str, Any]]:
+    rows = conn.execute(
+        text(
+            "SELECT action, reason, after, occurred_at, actor_type, actor_id FROM audit_event "
+            "WHERE entity_type = 'visual_asset_job' AND entity_id = :id "
+            "ORDER BY occurred_at LIMIT 200"
+        ),
+        {"id": job_id},
+    )
+    return [
+        {
+            "action": row.action,
+            "reason": row.reason,
+            "detail": dict(row.after or {}),
+            "at": row.occurred_at,
+            "actor": f"{row.actor_type}:{row.actor_id}",
+        }
+        for row in rows
+    ]
+
+
+def job_view(conn: Connection, row: Any) -> dict[str, Any]:
+    return {
+        "id": row.id,
+        "kind": row.kind,
+        "status": row.status,
+        "version_id": row.version_id,
+        "batch_id": row.batch_id,
+        "batch_item_id": row.batch_item_id,
+        "fingerprint": row.fingerprint,
+        "reason": row.reason,
+        "attempts": row.attempts,
+        "generation": row.generation,
+        "params": dict(row.params or {}),
+        "result": dict(row.result or {}),
+        "next_attempt_at": row.next_attempt_at,
+        "lease_expires_at": row.lease_expires_at,
+        "created_at": row.created_at,
+        "started_at": row.started_at,
+        "finished_at": row.finished_at,
+    }

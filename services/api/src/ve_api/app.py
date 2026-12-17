@@ -1,6 +1,10 @@
 from __future__ import annotations
 
+import asyncio
+import logging
 import threading
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from importlib.metadata import version
 
 import httpx
@@ -25,7 +29,12 @@ from ve_api.studio.routes import agent_router as studio_agent_router
 from ve_api.studio.routes import owner_router as studio_owner_router
 from ve_api.studio.runner import router as studio_runner_router
 from ve_api.studio.scene_owner import router as studio_scene_router
+from ve_api.visual_assets import previews
+from ve_api.visual_assets.imports import Deps
+from ve_api.visual_assets.jobs import run_coordinator, storage_dir_of
 from ve_api.visual_assets.routes import router as visual_assets_router
+from ve_api.visual_assets.settings import VisualAssetSettings
+from ve_api.visual_assets.work_routes import router as visual_work_router
 from ve_orchestrator.app_settings import ExecutionView
 from ve_orchestrator.artifacts import StorageSettings, storage_check
 from ve_orchestrator.execution.settings import ExecutionSettings
@@ -42,6 +51,25 @@ def create_app(settings: ApiSettings, storage: StorageSettings | None = None) ->
     timeout = settings.dependency_timeout_seconds
     storage = storage or load_settings(StorageSettings)
     store = storage.store()
+    visual = load_settings(VisualAssetSettings)
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        """Run the visual asset coordinator beside the API when it is turned on."""
+        stop = asyncio.Event()
+        task: asyncio.Task[None] | None = None
+        if visual.jobs_enabled:
+            deps = _visual_deps(app, visual)
+            task = asyncio.create_task(run_coordinator(deps, stop, storage_dir_of()))
+            logging.getLogger(SERVICE_NAME).info("visual asset coordinator started")
+        try:
+            yield
+        finally:
+            if task is not None:
+                stop.set()
+                task.cancel()
+                await asyncio.gather(task, return_exceptions=True)
+
     app = create_service_app(
         service=SERVICE_NAME,
         version=version("ve-api"),
@@ -51,8 +79,10 @@ def create_app(settings: ApiSettings, storage: StorageSettings | None = None) ->
             storage_check(store),
         ],
         dependency_timeout_seconds=timeout,
+        lifespan=lifespan,
     )
     app.state.settings = settings
+    app.state.visual = visual
     app.state.execution = load_settings(ExecutionSettings)
     app.state.execution_view = ExecutionView(app.state.execution)
     app.state.engine = make_engine(settings.database_url.get_secret_value())
@@ -76,9 +106,21 @@ def create_app(settings: ApiSettings, storage: StorageSettings | None = None) ->
     app.include_router(studio_owner_actions_router)
     app.include_router(studio_scene_router)
     app.include_router(visual_assets_router)
+    app.include_router(visual_work_router)
     app.include_router(studio_audio_router)
     app.include_router(chase_router)
     app.include_router(studio_music_router)
     app.include_router(studio_agent_router)
     app.include_router(studio_runner_router)
     return app
+
+
+def _visual_deps(app: FastAPI, visual: VisualAssetSettings) -> Deps:
+    """The coordinator's view of the same rows, store and bounds the routes use."""
+    return Deps(
+        engine=app.state.engine,
+        store=app.state.store,
+        storage=app.state.storage,
+        settings=visual,
+        owner=previews.owner_of(app.state.settings),
+    )

@@ -1896,3 +1896,134 @@ visual_asset_validation = Table(
     CheckConstraint(_in("result", VISUAL_ASSET_VALIDATION_RESULTS), name="result_valid"),
     Index(None, "version_id"),
 )
+
+# --- Visual asset work: imports, jobs, schedules (Visual Asset Studio B01/B03) ---------------
+# The registry stores what an asset is; these tables store the work done to it. A batch is one
+# import request and its items, a job is one bounded unit the coordinator runs, and a schedule is
+# a cron a job is created from. All three are plain rows: the API may restart at any moment and the
+# coordinator resumes from what the rows say, with a lease and a generation to fence stale results.
+
+VISUAL_ASSET_JOB_KINDS = ("import", "preview", "validate")
+VISUAL_ASSET_JOB_STATES = (
+    "queued",
+    "running",
+    "retry_wait",
+    "paused",
+    "needs_action",
+    "succeeded",
+    "failed",
+    "cancelled",
+)
+VISUAL_ASSET_BATCH_STATES = ("queued", "running", "succeeded", "partial", "failed", "cancelled")
+VISUAL_ASSET_BATCH_ITEM_STATES = ("queued", "running", "succeeded", "failed", "cancelled")
+
+visual_asset_batch = Table(
+    "visual_asset_batch",
+    metadata,
+    _uuid_pk(),
+    Column(
+        "client_key",
+        Text,
+        comment="The Idempotency-Key the owner sent; a repeat of it returns this batch",
+    ),
+    Column("status", Text, nullable=False, server_default=text("'queued'")),
+    Column("total", Integer, nullable=False, server_default=text("0")),
+    Column("succeeded", Integer, nullable=False, server_default=text("0")),
+    Column("failed", Integer, nullable=False, server_default=text("0")),
+    Column("created_by", Text, nullable=False),
+    _created_at(),
+    _updated_at(),
+    UniqueConstraint("client_key"),
+    CheckConstraint(_in("status", VISUAL_ASSET_BATCH_STATES), name="status_valid"),
+)
+
+visual_asset_batch_item = Table(
+    "visual_asset_batch_item",
+    metadata,
+    _uuid_pk(),
+    Column(
+        "batch_id",
+        UUID(as_uuid=True),
+        ForeignKey("visual_asset_batch.id"),
+        nullable=False,
+    ),
+    Column("item_key", Text, nullable=False, comment="The caller's key, unique inside the batch"),
+    Column("state", Text, nullable=False, server_default=text("'queued'")),
+    Column("payload", JSONB, nullable=False, server_default=text("'{}'::jsonb")),
+    Column("asset_id", UUID(as_uuid=True), ForeignKey("visual_asset.id")),
+    Column("version_id", UUID(as_uuid=True), ForeignKey("visual_asset_version.id")),
+    Column("error_code", Text),
+    Column("error_detail", JSONB, nullable=False, server_default=text("'{}'::jsonb")),
+    Column("attempts", Integer, nullable=False, server_default=text("0")),
+    _created_at(),
+    _updated_at(),
+    UniqueConstraint("batch_id", "item_key"),
+    CheckConstraint(_in("state", VISUAL_ASSET_BATCH_ITEM_STATES), name="state_valid"),
+    Index(None, "batch_id", "state"),
+)
+
+visual_asset_job = Table(
+    "visual_asset_job",
+    metadata,
+    _uuid_pk(),
+    Column("kind", Text, nullable=False),
+    Column("status", Text, nullable=False, server_default=text("'queued'")),
+    Column("batch_id", UUID(as_uuid=True), ForeignKey("visual_asset_batch.id")),
+    Column("batch_item_id", UUID(as_uuid=True), ForeignKey("visual_asset_batch_item.id")),
+    Column("asset_id", UUID(as_uuid=True), ForeignKey("visual_asset.id")),
+    Column("version_id", UUID(as_uuid=True), ForeignKey("visual_asset_version.id")),
+    Column(
+        "fingerprint",
+        Text,
+        comment="Deterministic identity of the work; the same fingerprint reuses a result",
+    ),
+    Column("params", JSONB, nullable=False, server_default=text("'{}'::jsonb")),
+    Column("result", JSONB, nullable=False, server_default=text("'{}'::jsonb")),
+    Column("reason", Text, comment="The stable code of the last failure or the deferral"),
+    Column("attempts", Integer, nullable=False, server_default=text("0")),
+    Column(
+        "next_attempt_at",
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=text("now()"),
+    ),
+    Column("lease_owner", Text),
+    Column("lease_expires_at", DateTime(timezone=True)),
+    Column("generation", Integer, nullable=False, server_default=text("0")),
+    Column("created_by", Text, nullable=False),
+    Column("started_at", DateTime(timezone=True)),
+    Column("finished_at", DateTime(timezone=True)),
+    _created_at(),
+    _updated_at(),
+    CheckConstraint(_in("kind", VISUAL_ASSET_JOB_KINDS), name="kind_valid"),
+    CheckConstraint(_in("status", VISUAL_ASSET_JOB_STATES), name="status_valid"),
+    Index(None, "status", "next_attempt_at"),
+    Index(None, "kind"),
+    Index(None, "batch_id"),
+    Index(None, "version_id"),
+    Index(None, "fingerprint"),
+)
+
+visual_asset_schedule = Table(
+    "visual_asset_schedule",
+    metadata,
+    _uuid_pk(),
+    Column("name", Text, nullable=False),
+    Column("cron", Text, nullable=False, comment="Five-field cron in Asia/Jakarta"),
+    Column("kind", Text, nullable=False, comment="The job kind a fire creates"),
+    Column("params", JSONB, nullable=False, server_default=text("'{}'::jsonb")),
+    Column("enabled", Boolean, nullable=False, server_default=text("false")),
+    Column(
+        "last_fire_key",
+        Text,
+        comment="The scheduled instant already fired, so a repeated tick never doubles a run",
+    ),
+    Column("last_fired_at", DateTime(timezone=True)),
+    Column("next_fire_at", DateTime(timezone=True)),
+    Column("created_by", Text, nullable=False),
+    _created_at(),
+    _updated_at(),
+    UniqueConstraint("name"),
+    CheckConstraint(_in("kind", VISUAL_ASSET_JOB_KINDS), name="kind_valid"),
+    Index(None, "enabled", "next_fire_at"),
+)

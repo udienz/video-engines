@@ -3,6 +3,8 @@
 #                    ve-dispatch-agent, ve-worker-dev)
 #   SERVICE_MODULE:  module started with `python -m` (ve_api, ve_orchestrator, ve_worker_gateway,
 #                    ve_dispatch_agent, ve_worker_dev)
+#   EXTRA_APT_PACKAGES: optional Debian packages for the service that needs them (the API installs
+#                    ffmpeg so a preview's poster and contact sheet are cut from the render).
 # Only the chosen package and its own dependencies are installed, so a worker image holds no
 # database or broker client.
 # Build context is the repository root.
@@ -26,6 +28,14 @@ RUN test -n "${SERVICE_PACKAGE}" \
     && uv sync --locked --no-dev --no-editable --package "${SERVICE_PACKAGE}"
 
 FROM ${PYTHON_IMAGE}
+# The API opts in to ffmpeg for the stills of a rendered preview; every other service leaves this
+# empty and keeps the base image.
+ARG EXTRA_APT_PACKAGES=""
+RUN if [ -n "${EXTRA_APT_PACKAGES}" ]; then \
+        apt-get update \
+        && apt-get install -y --no-install-recommends ${EXTRA_APT_PACKAGES} \
+        && rm -rf /var/lib/apt/lists/*; \
+    fi
 # Mount points of the artifact store and local scratch. A new named volume copies their owner.
 RUN useradd --system --uid 10001 --no-create-home --shell /usr/sbin/nologin ve \
     && install -d -o ve /var/lib/video-engines/artifacts \

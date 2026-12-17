@@ -116,16 +116,22 @@ services:
 
   api:
     <<: *python-service
+    image: video-engines/api:dev
     build:
       context: ../..
       dockerfile: infrastructure/docker/python-service.Dockerfile
       args:
         SERVICE_PACKAGE: ve-api
         SERVICE_MODULE: ve_api
-    image: video-engines/api:dev
+        # The API cuts the poster and the contact sheet of a preview from the rendered clip.
+        EXTRA_APT_PACKAGES: ffmpeg
     environment:
       <<: *service-env
       VE_HTTP_PORT: "8000"
+      # The visual asset coordinator runs beside the API. It defers heavy work while the host says
+      # production is busy (VE_VISUAL_RESOURCE_GATE=enforced) and keeps its queue in the rows.
+      VE_VISUAL_JOBS_ENABLED: ${VE_VISUAL_JOBS_ENABLED:-0}
+      VE_VISUAL_RESOURCE_GATE: ${VE_VISUAL_RESOURCE_GATE:-enforced}
       # The published workflow that an accepted editorial package starts; empty disables intake.
       VE_INTAKE_WORKFLOW_KEY: ${VE_INTAKE_WORKFLOW_KEY:-}
       # The workflow a package carrying a render bundle starts; empty keeps the key above. The

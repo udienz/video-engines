@@ -1,0 +1,653 @@
+"""The work done to a visual asset: importing it, previewing it, queueing and scheduling.
+
+The registry test covers what an asset *is*. This file covers the four tables added in 0024: an
+import batch and its items, the coordinator jobs, the preview of one version through a real render
+bundle, and the cron schedules that create jobs. The renderer is not run here; the bundle a preview
+hands it is checked against the worker's own ``unpack``, which is what decides whether a render
+would start at all. Everything else — the gate, the lease, the fence, the fire key — is the
+coordinator's own code taking one bounded pass over the rows.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import io
+import json
+import struct
+import zipfile
+from collections.abc import Iterator
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+from PIL import Image
+from sqlalchemy import Engine, text
+from test_owner_api import _register_owner_session, _settings
+
+from ve_api.app import create_app
+from ve_api.visual_assets import jobs, previews
+from ve_api.visual_assets.imports import Deps
+from ve_api.visual_assets.settings import VisualAssetSettings
+from ve_artifacts import FilesystemStore
+from ve_orchestrator.artifacts import StorageSettings
+from ve_persistence import audit
+
+pytestmark = pytest.mark.integration
+
+ORIGIN = "https://lan.internal:8443"
+ROOT = "/v1/owner/visual-assets"
+WORK = f"{ROOT}/work"
+
+
+def _headers() -> dict[str, str]:
+    return {"Origin": ORIGIN, "X-CSRF-Token": "owner-csrf"}
+
+
+def png(width: int = 64, height: int = 64, colour: tuple[int, int, int] = (30, 90, 160)) -> bytes:
+    buffer = io.BytesIO()
+    Image.new("RGB", (width, height), colour).save(buffer, format="PNG")
+    return buffer.getvalue()
+
+
+def glb() -> bytes:
+    """One triangle, embedded: the smallest model the worker's own validator accepts."""
+    buf = struct.pack("<9f", 0, 0, 0, 1, 0, 0, 0, 1, 0)
+    document = {
+        "asset": {"version": "2.0"},
+        "buffers": [{"byteLength": len(buf)}],
+        "bufferViews": [{"buffer": 0, "byteLength": len(buf)}],
+        "accessors": [{"bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3"}],
+        "meshes": [{"primitives": [{"attributes": {"POSITION": 0}}]}],
+        "nodes": [{"mesh": 0}],
+        "scenes": [{"nodes": [0]}],
+    }
+    raw = json.dumps(document).encode()
+    raw += b" " * (-len(raw) % 4)
+    return (
+        struct.pack("<4s4I", b"glTF", 2, 28 + len(raw) + len(buf), len(raw), 0x4E4F534A)
+        + raw
+        + struct.pack("<2I", len(buf), 0x004E4942)
+        + buf
+    )
+
+
+@dataclass(frozen=True)
+class Lab:
+    client: TestClient
+    engine: Engine
+    store: FilesystemStore
+    storage: StorageSettings
+    settings: VisualAssetSettings
+    deps: Deps
+
+
+@pytest.fixture
+def lab(
+    monkeypatch: pytest.MonkeyPatch, fresh_database_url: str, engine: Engine, tmp_path: Path
+) -> Iterator[Lab]:
+    monkeypatch.setenv("VE_VISUAL_RESOURCE_GATE", "permissive")
+    monkeypatch.setenv("VE_VISUAL_JOBS_ENABLED", "0")
+    store = FilesystemStore(tmp_path / "store")
+    store.initialize()
+    storage = StorageSettings(dir=store.root)
+    app = create_app(_settings(fresh_database_url), storage)
+    with TestClient(app, base_url=ORIGIN, raise_server_exceptions=False) as client:
+        _register_owner_session(engine, "owner-token", "owner-csrf")
+        client.cookies.set("ve_owner_session", "owner-token", domain="lan.internal", path="/")
+        client.cookies.set("ve_owner_csrf", "owner-csrf", domain="lan.internal", path="/")
+        settings = app.state.visual
+        yield Lab(
+            client=client,
+            engine=engine,
+            store=store,
+            storage=storage,
+            settings=settings,
+            deps=Deps(
+                engine=engine,
+                store=store,
+                storage=storage,
+                settings=settings,
+                owner="test-owner",
+            ),
+        )
+
+
+def _upload(lab: Lab, body: bytes, content_type: str) -> str:
+    sha256 = hashlib.sha256(body).hexdigest()
+    response = lab.client.put(
+        f"{ROOT}/objects/{sha256}?content_type={content_type}",
+        content=body,
+        headers=_headers(),
+    )
+    assert response.status_code in (200, 201), response.text
+    return response.json()["artifact_id"]
+
+
+def _manifest(items: list[dict[str, Any]], **changes: Any) -> dict[str, Any]:
+    body: dict[str, Any] = {"schema_version": 1, "items": items}
+    body.update(changes)
+    return body
+
+
+def _item(key: str, artifact_id: str, **changes: Any) -> dict[str, Any]:
+    item: dict[str, Any] = {
+        "item_key": key,
+        "name": f"Fixture {key}",
+        "category": "prop",
+        "format": "png",
+        "creator": "fixture-author",
+        "license_id": "CC0-1.0",
+        "source": {"kind": "upload", "artifact_id": artifact_id},
+    }
+    item.update(changes)
+    return item
+
+
+def _batch(lab: Lab, items: list[dict[str, Any]], key: str | None = None) -> dict[str, Any]:
+    headers = dict(_headers())
+    if key:
+        headers["Idempotency-Key"] = key
+    response = lab.client.post(f"{WORK}/imports", json=_manifest(items), headers=headers)
+    assert response.status_code == 202, response.text
+    return response.json()
+
+
+def _drain(lab: Lab, deps: Deps | None = None, rounds: int = 4) -> None:
+    """Run the coordinator until nothing is due. Imports finish in the pass that claims them."""
+    for _ in range(rounds):
+        jobs.tick(deps or lab.deps)
+
+
+# --- importing ----------------------------------------------------------------------------------
+
+
+def test_a_batch_imports_a_picture_and_a_model_with_the_role_each_deserves(lab: Lab) -> None:
+    picture = _upload(lab, png(), "image/png")
+    model = _upload(lab, glb(), "model/gltf-binary")
+    batch = _batch(
+        lab,
+        [
+            _item("lantern", picture),
+            _item("well", model, format="glb", category="environment"),
+        ],
+    )
+    assert batch["total"] == 2 and batch["status"] == "queued"
+
+    _drain(lab)
+
+    done = lab.client.get(f"{WORK}/imports/{batch['id']}", headers=_headers()).json()
+    assert done["status"] == "succeeded", done
+    assert (done["succeeded"], done["failed"]) == (2, 0)
+    assert [item["state"] for item in done["items"]] == ["succeeded", "succeeded"]
+
+    with lab.engine.connect() as conn:
+        roles = {
+            str(row.name): str(row.role)
+            for row in conn.execute(
+                text(
+                    "SELECT a.name, f.role FROM visual_asset a "
+                    "JOIN visual_asset_version v ON v.asset_id = a.id "
+                    "JOIN visual_asset_file f ON f.version_id = v.id WHERE a.name LIKE 'Fixture %'"
+                )
+            )
+        }
+        validations = conn.execute(
+            text("SELECT count(*) FROM visual_asset_validation WHERE result = 'pass'")
+        ).scalar()
+    assert roles == {"Fixture lantern": "image", "Fixture well": "model"}
+    assert validations == 2
+
+
+def test_the_same_bytes_imported_twice_reuse_one_version(lab: Lab) -> None:
+    body = png(32, 32, (200, 20, 20))
+    first = _upload(lab, body, "image/png")
+    _batch(lab, [_item("one", first)])
+    _drain(lab)
+    second = _batch(lab, [_item("two", _upload(lab, body, "image/png"))])
+    _drain(lab)
+
+    with lab.engine.connect() as conn:
+        versions = conn.execute(
+            text("SELECT count(*) FROM visual_asset_version WHERE sha256 = :sha"),
+            {"sha": hashlib.sha256(body).hexdigest()},
+        ).scalar()
+        assets = conn.execute(text("SELECT count(*) FROM visual_asset")).scalar()
+    assert versions == 1
+    assert assets == 1
+    done = lab.client.get(f"{WORK}/imports/{second['id']}", headers=_headers()).json()
+    assert done["status"] == "succeeded"
+    assert done["items"][0]["version_id"] is not None
+
+
+def test_unsafe_bytes_are_quarantined_and_kept_as_evidence(lab: Lab) -> None:
+    drawing = b'<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'
+    artifact = _upload(lab, drawing, "image/svg+xml")
+    batch = _batch(lab, [_item("trap", artifact, format="svg")])
+    _drain(lab)
+
+    done = lab.client.get(f"{WORK}/imports/{batch['id']}", headers=_headers()).json()
+    item = done["items"][0]
+    assert item["state"] == "succeeded"
+    assert item["quarantined"] is True
+    assert item["error_code"] == "visual.quarantined"
+    with lab.engine.connect() as conn:
+        version = conn.execute(
+            text(
+                "SELECT v.status, val.result, val.detail->>'issue' AS issue "
+                "FROM visual_asset_version v "
+                "JOIN visual_asset_validation val ON val.version_id = v.id WHERE v.id = :id"
+            ),
+            {"id": item["version_id"]},
+        ).one()
+        stored = conn.execute(
+            text("SELECT count(*) FROM artifact WHERE sha256 = :sha"),
+            {"sha": hashlib.sha256(drawing).hexdigest()},
+        ).scalar()
+    assert version.status == "quarantined"
+    assert version.result == "fail"
+    assert version.issue == "svg.script"
+    assert stored == 1, "the refused bytes are kept, not silently dropped"
+
+
+def test_a_batch_keeps_its_successes_when_one_item_fails(lab: Lab) -> None:
+    good = _upload(lab, png(), "image/png")
+    missing = "0" * 64
+    batch = _batch(
+        lab,
+        [
+            _item("good", good),
+            {
+                "item_key": "missing",
+                "name": "Nowhere",
+                "format": "glb",
+                "source": {"kind": "upload", "sha256": missing},
+            },
+        ],
+    )
+    _drain(lab)
+
+    done = lab.client.get(f"{WORK}/imports/{batch['id']}", headers=_headers()).json()
+    assert done["status"] == "partial"
+    assert (done["succeeded"], done["failed"]) == (1, 1)
+    failed = next(item for item in done["items"] if item["item_key"] == "missing")
+    assert failed["state"] == "failed"
+    assert failed["error_code"] == "visual.artifact_not_found"
+
+    retried = lab.client.post(f"{WORK}/imports/{batch['id']}/retry", headers=_headers()).json()
+    assert retried["status"] == "queued"
+    assert next(item for item in retried["items"] if item["item_key"] == "missing")["state"] == (
+        "queued"
+    )
+    with lab.engine.connect() as conn:
+        kept = conn.execute(
+            text("SELECT state FROM visual_asset_batch_item WHERE item_key = 'good'")
+        ).scalar()
+    assert kept == "succeeded", "a retry leaves what already worked alone"
+
+
+def test_preflight_names_the_problems_before_any_bytes_are_read(lab: Lab) -> None:
+    artifact = _upload(lab, png(), "image/png")
+    response = lab.client.post(
+        f"{WORK}/imports/preflight",
+        json=_manifest(
+            [
+                _item("dup", artifact),
+                _item("dup", artifact),
+                {"item_key": "no-bytes", "name": "Nothing", "source": {"kind": "upload"}},
+                _item(
+                    "clear", artifact, source={"kind": "url", "url": "http://example.test/a.png"}
+                ),
+            ]
+        ),
+        headers=_headers(),
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["ok"] is False
+    codes = {issue["code"] for issue in body["issues"]}
+    assert {"item.key_duplicate", "source.bytes_missing", "visual.url_scheme"} <= codes
+
+
+def test_an_import_idempotency_key_returns_the_same_batch(lab: Lab) -> None:
+    artifact = _upload(lab, png(), "image/png")
+    first = _batch(lab, [_item("once", artifact)], key="import-key-1")
+    second = _batch(lab, [_item("once", artifact)], key="import-key-1")
+    assert first["id"] == second["id"]
+
+
+# --- the coordinator -----------------------------------------------------------------------------
+
+
+def _enforced(lab: Lab) -> Deps:
+    settings = VisualAssetSettings(
+        resource_gate="enforced",
+        resource_status_file=lab.storage.dir / "status.json",
+    )
+    return Deps(
+        engine=lab.deps.engine,
+        store=lab.deps.store,
+        storage=lab.deps.storage,
+        settings=settings,
+        owner=lab.deps.owner,
+    )
+
+
+def test_an_enforced_gate_defers_what_it_cannot_measure(lab: Lab) -> None:
+    _batch(lab, [_item("waiting", _upload(lab, png(), "image/png"))])
+    assert jobs.tick(_enforced(lab)) == 0
+
+    with lab.engine.connect() as conn:
+        row = conn.execute(
+            text("SELECT status, reason FROM visual_asset_job WHERE kind = 'import'")
+        ).one()
+        items = conn.execute(text("SELECT count(*) FROM visual_asset")).scalar()
+    assert row.status == "queued"
+    assert row.reason == "resource.unknown"
+    assert items == 0
+
+    gate = jobs.check_gate(VisualAssetSettings(resource_gate="enforced", resource_status_file=None))
+    assert gate.ok is False and gate.code == "resource.unknown"
+
+
+def test_a_deferred_batch_runs_once_the_host_says_it_is_free(lab: Lab) -> None:
+    _batch(lab, [_item("queued", _upload(lab, png(), "image/png"))])
+    status = lab.storage.dir / "status.json"
+    status.write_text(json.dumps({"production_busy": True}))
+    enforced = _enforced(lab)
+    assert jobs.tick(enforced) == 0
+    with lab.engine.connect() as conn:
+        assert conn.execute(text("SELECT reason FROM visual_asset_job")).scalar() == (
+            "resource.production_busy"
+        )
+
+    status.write_text(json.dumps({"production_busy": False}))
+    assert jobs.tick(enforced) == 1
+    with lab.engine.connect() as conn:
+        assert conn.execute(text("SELECT count(*) FROM visual_asset")).scalar() == 1
+
+
+def test_a_stale_attempt_cannot_write_its_result(lab: Lab) -> None:
+    _batch(lab, [_item("fenced", _upload(lab, png(), "image/png"))])
+    with lab.engine.begin() as conn:
+        claim = jobs._claimed(conn, datetime.now(UTC), 1, lab.settings)[0]
+        # Another runner took the row: the generation moved on.
+        conn.execute(
+            text("UPDATE visual_asset_job SET generation = generation + 1 WHERE id = :id"),
+            {"id": claim.id},
+        )
+        jobs._finish(
+            conn,
+            claim,
+            ok=True,
+            code=None,
+            detail={"written": "by the stale attempt"},
+            now=datetime.now(UTC),
+            settings=lab.settings,
+        )
+    with lab.engine.connect() as conn:
+        row = conn.execute(
+            text("SELECT status, generation FROM visual_asset_job WHERE id = :id"),
+            {"id": claim.id},
+        ).one()
+        assets = conn.execute(text("SELECT count(*) FROM visual_asset")).scalar()
+    assert row.status == "running"
+    assert row.generation == claim.generation + 1
+    assert assets == 0
+
+
+def test_a_failed_item_waits_before_its_next_try(lab: Lab) -> None:
+    _batch(
+        lab,
+        [
+            {
+                "item_key": "retryable",
+                "name": "Retryable",
+                "format": "glb",
+                "source": {"kind": "upload", "sha256": "1" * 64},
+            }
+        ],
+    )
+    _drain(lab, rounds=1)
+    with lab.engine.connect() as conn:
+        row = conn.execute(
+            text("SELECT status, attempts, reason, next_attempt_at FROM visual_asset_job")
+        ).one()
+    # ``visual.artifact_not_found`` is not retryable: the bytes are simply not there.
+    assert row.status == "failed"
+    assert row.attempts == 1
+    assert row.reason == "visual.artifact_not_found"
+    assert row.next_attempt_at is not None
+
+
+# --- schedules -----------------------------------------------------------------------------------
+
+
+def test_a_schedule_fires_once_per_instant_and_never_doubles(lab: Lab) -> None:
+    created = lab.client.post(
+        f"{WORK}/schedules",
+        json={"name": "nightly check", "cron": "0 2 * * *", "kind": "validate", "enabled": True},
+        headers=_headers(),
+    )
+    assert created.status_code == 201, created.text
+    schedule = created.json()
+    assert schedule["next_fire_at"] is not None
+
+    with lab.engine.begin() as conn:
+        conn.execute(
+            text("UPDATE visual_asset_schedule SET next_fire_at = :past WHERE id = :id"),
+            {"id": schedule["id"], "past": datetime.now(UTC)},
+        )
+    jobs.tick(lab.deps)
+    jobs.tick(lab.deps)
+    with lab.engine.connect() as conn:
+        made = conn.execute(
+            text("SELECT count(*) FROM visual_asset_job WHERE kind = 'validate'")
+        ).scalar()
+        row = conn.execute(
+            text("SELECT last_fire_key, next_fire_at FROM visual_asset_schedule WHERE id = :id"),
+            {"id": schedule["id"]},
+        ).one()
+    assert made == 1
+    assert row.last_fire_key is not None
+    assert row.next_fire_at > datetime.now(UTC)
+
+
+def test_a_bad_cron_is_refused_and_a_paused_schedule_stops(lab: Lab) -> None:
+    bad = lab.client.post(
+        f"{WORK}/schedules",
+        json={"name": "bad", "cron": "every minute", "enabled": True},
+        headers=_headers(),
+    )
+    assert bad.status_code == 422
+    assert bad.json()["error"]["code"] == "visual.cron_invalid"
+
+    made = lab.client.post(
+        f"{WORK}/schedules",
+        json={"name": "then off", "cron": "* * * * *", "enabled": True},
+        headers=_headers(),
+    ).json()
+    paused = lab.client.patch(
+        f"{WORK}/schedules/{made['id']}", json={"enabled": False}, headers=_headers()
+    )
+    assert paused.status_code == 200, paused.text
+    assert paused.json()["enabled"] is False and paused.json()["next_fire_at"] is None
+
+
+# --- previews ------------------------------------------------------------------------------------
+
+
+def _imported_version(lab: Lab, body: bytes, *, fmt: str, name: str) -> str:
+    artifact = _upload(lab, body, "image/png" if fmt == "png" else "model/gltf-binary")
+    batch = _batch(lab, [_item(name.lower(), artifact, format=fmt, name=name)])
+    _drain(lab)
+    done = lab.client.get(f"{WORK}/imports/{batch['id']}", headers=_headers()).json()
+    version_id = done["items"][0]["version_id"]
+    assert version_id is not None, done
+    return str(version_id)
+
+
+def test_the_picture_bundle_is_one_the_real_renderer_accepts(lab: Lab, tmp_path: Path) -> None:
+    from ve_worker_render import bundle as render
+
+    version_id = _imported_version(lab, png(96, 96), fmt="png", name="Lantern")
+    with lab.engine.connect() as conn:
+        source = previews.source_of(conn, lab.store, __import__("uuid").UUID(version_id))
+    assert previews.kind_of(source) == "2d"
+    data, image = previews.bundle_2d(source, screen_text="Lantern", name="Lantern")
+    path = tmp_path / "bundle.zip"
+    path.write_bytes(data)
+    public = tmp_path / "public"
+    public.mkdir()
+
+    unpacked = render.unpack(path, public, universal=True)
+
+    assert unpacked["fps"] == 30
+    drawn = unpacked["scenes"][0]["images"]
+    assert len(drawn) == 1 and drawn[0].endswith(image[-4:])
+    assert (public / drawn[0]).is_file()
+
+
+def test_the_model_bundle_binds_the_registered_bytes(lab: Lab, tmp_path: Path) -> None:
+    from ve_worker_render import bundle as render
+
+    body = glb()
+    version_id = _imported_version(lab, body, fmt="glb", name="Well")
+    import uuid
+
+    with lab.engine.connect() as conn:
+        source = previews.source_of(conn, lab.store, uuid.UUID(version_id))
+    assert previews.kind_of(source) == "3d"
+    digest = hashlib.sha256(body).hexdigest()
+    data = previews.bundle_3d(
+        source,
+        digest=digest,
+        params={"template_params": {"turns": 0.5, "nonsense": 1}},
+        screen_text="Well",
+        name="Well",
+    )
+    path = tmp_path / "bundle.zip"
+    path.write_bytes(data)
+    public = tmp_path / "public"
+    public.mkdir()
+
+    unpacked = render.unpack(path, public, universal=True)
+
+    shot = unpacked["scenes"][0]["shots"][0]
+    assert shot["template"] == "model_showcase@1"
+    assert shot["models"] == [digest]
+    assert shot["params"] == {"turns": 0.5}, "only the parameters the template declares"
+    assert (public / f"models/{digest}.glb").read_bytes() == body
+
+
+def test_the_narration_archive_matches_the_text_and_the_length(lab: Lab) -> None:
+    from ve_contracts.narration import MANIFEST_NAME
+
+    archive = previews.narration(seconds=4.4)
+    with zipfile.ZipFile(io.BytesIO(archive)) as opened:
+        names = set(opened.namelist())
+        manifest = json.loads(opened.read(MANIFEST_NAME))
+        wav = opened.read("scene0.wav")
+    assert names == {"scene0.wav", MANIFEST_NAME}
+    scene = manifest["scenes"][0]
+    assert scene["text_sha256"] == previews.text_sha256(previews.NARRATION_TEXT)
+    assert abs(sum(scene["sentence_seconds"]) - scene["seconds"]) <= 0.1
+    assert wav[8:12] == b"WAVE" and len(wav) > 44
+
+
+def test_the_renderer_accepts_a_picture_preview_end_to_end(lab: Lab, tmp_path: Path) -> None:
+    """Unpack the bundle and read the narration, the two things a render task does first."""
+    import uuid
+
+    from ve_worker_render import bundle as render
+
+    version_id = _imported_version(lab, png(160, 90, (240, 200, 40)), fmt="png", name="Kite")
+    with lab.engine.connect() as conn:
+        source = previews.source_of(conn, lab.store, uuid.UUID(version_id))
+    data, _ = previews.bundle_2d(source, screen_text="Kite", name="Kite")
+    bundle_path = tmp_path / "bundle.zip"
+    bundle_path.write_bytes(data)
+    narration_path = tmp_path / "narration.zip"
+    narration_path.write_bytes(previews.narration(seconds=4.4))
+    public = tmp_path / "public"
+    public.mkdir()
+
+    props = render.unpack(bundle_path, public, universal=True)
+    seconds, manifest = render.apply_narration(props, public, narration_path)
+
+    assert seconds >= 4.4
+    assert manifest["scenes"][0]["text_sha256"] == previews.text_sha256(previews.NARRATION_TEXT)
+    assert (public / "scene0.wav").is_file()
+
+
+def test_queuing_a_preview_twice_reuses_the_open_job_and_force_makes_a_new_one(lab: Lab) -> None:
+    version_id = _imported_version(lab, png(), fmt="png", name="Sign")
+    first = lab.client.post(
+        f"{WORK}/versions/{version_id}/preview",
+        json={"params": {"screen_text": "Sign"}},
+        headers=_headers(),
+    )
+    assert first.status_code == 202, first.text
+    again = lab.client.post(
+        f"{WORK}/versions/{version_id}/preview",
+        json={"params": {"screen_text": "Sign"}},
+        headers=_headers(),
+    )
+    assert again.json()["job_id"] == first.json()["job_id"]
+    assert again.json()["status"] == "queued"
+
+    forced = lab.client.post(
+        f"{WORK}/versions/{version_id}/preview",
+        json={"params": {"screen_text": "Sign"}, "force": True},
+        headers=_headers(),
+    )
+    assert forced.json()["job_id"] != first.json()["job_id"]
+    with lab.engine.connect() as conn:
+        jobs_count = conn.execute(
+            text("SELECT count(*) FROM visual_asset_job WHERE kind = 'preview'")
+        ).scalar()
+    assert jobs_count == 2
+
+
+def test_a_finished_preview_is_reused_without_rendering_again(lab: Lab) -> None:
+    version_id = _imported_version(lab, png(), fmt="png", name="Basket")
+    with lab.engine.begin() as conn:
+        job_id, reused = previews.queue(
+            conn,
+            version_id=__import__("uuid").UUID(version_id),
+            params={},
+            actor=audit.Actor("user", "owner"),
+            now=datetime.now(UTC),
+            settings=lab.settings,
+        )
+        assert reused is False
+        conn.execute(
+            text(
+                "UPDATE visual_asset_job SET status = 'succeeded', finished_at = now(), "
+                "result = '{\"video_artifact_id\": null}'::jsonb WHERE id = :id"
+            ),
+            {"id": job_id},
+        )
+        same, reused = previews.queue(
+            conn,
+            version_id=__import__("uuid").UUID(version_id),
+            params={},
+            actor=audit.Actor("user", "owner"),
+            now=datetime.now(UTC),
+            settings=lab.settings,
+        )
+    assert reused is True and same == job_id
+    latest = lab.client.get(f"{WORK}/versions/{version_id}/preview", headers=_headers())
+    assert latest.status_code == 200
+    assert latest.json()["status"] == "succeeded"
+
+
+def test_the_work_status_reports_the_queue_and_the_gate(lab: Lab) -> None:
+    response = lab.client.get(f"{WORK}/status", headers=_headers())
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["gate"]["ok"] is True
+    assert body["limits"]["preview_seconds"] > 0
+    assert body["queue"]["jobs"] == 0

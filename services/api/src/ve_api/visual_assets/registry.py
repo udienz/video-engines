@@ -265,6 +265,37 @@ def version(conn: Connection, version_id: UUID) -> Row[Any]:
     return row
 
 
+def add_file(
+    conn: Connection,
+    *,
+    version_id: UUID,
+    role: str,
+    relative_path: str,
+    artifact_id: UUID,
+    sha256: str,
+    bytes: int,
+) -> UUID:
+    """Name one file of a version. A version's files are written once, with the version."""
+    version(conn, version_id)
+    file_id = uuid4()
+    conn.execute(
+        text(
+            "INSERT INTO visual_asset_file (id, version_id, role, relative_path, artifact_id, "
+            "sha256, bytes) VALUES (:id, :v, :role, :path, :artifact, :sha, :bytes)"
+        ),
+        {
+            "id": file_id,
+            "v": version_id,
+            "role": role,
+            "path": relative_path,
+            "artifact": artifact_id,
+            "sha": sha256,
+            "bytes": bytes,
+        },
+    )
+    return file_id
+
+
 def files_of(conn: Connection, version_id: UUID) -> list[Row[Any]]:
     return list(
         conn.execute(
