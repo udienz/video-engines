@@ -25,6 +25,17 @@ OTHER = "celeng_id_short_two"
 SLUG = "celeng"
 
 
+@pytest.fixture(autouse=True)
+def visual_flags(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These tests cover the gate and its demands, so both switches are on.
+
+    A deployment that has not opted in keeps them off; ``test_the_gate_is_inert_when_it_is_off``
+    covers that side.
+    """
+    monkeypatch.setenv("VE_VISUAL_ASSETS_ENABLED", "1")
+    monkeypatch.setenv("VE_VISUAL_ASSET_DEMANDS_ENABLED", "1")
+
+
 @pytest.fixture
 def conn(engine: Engine) -> Iterator[Connection]:
     with engine.begin() as connection:
@@ -481,3 +492,51 @@ def test_a_superseded_video_is_never_resumed_by_a_late_approval(conn: Connection
         conn.execute(text("SELECT count(*) FROM studio_task WHERE kind = 'package'")).scalar_one()
         == 0
     )
+
+
+def test_the_gate_is_inert_when_the_switch_is_off(
+    conn: Connection, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An opted-out deployment keeps the workflow it had: no requirement, no gate, no block."""
+    monkeypatch.setenv("VE_VISUAL_ASSETS_ENABLED", "0")
+    asset(conn, "timun-still", tags=["green dress"], manifest={"actions": ["stand"]})
+    sidecar(conn, VIDEO, [timun()])
+    assert visuals.sync_requirements(conn, VIDEO, utcnow()) == {
+        "requirements": 0,
+        "resolved": 0,
+        "demands": 0,
+    }
+    assert conn.execute(text("SELECT count(*) FROM visual_requirement")).scalar_one() == 0
+    assert visuals.gate(conn, VIDEO, 1) == (True, [])
+
+
+def test_a_missing_action_blocks_with_the_capability_and_how_to_recover(
+    conn: Connection, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """With demands off, the requirement waits with the action it lacks, never a demand."""
+    monkeypatch.setenv("VE_VISUAL_ASSET_DEMANDS_ENABLED", "0")
+    asset(conn, "timun-still", tags=["green dress"], manifest={"actions": ["stand"]})
+    sidecar(conn, VIDEO, [timun()])
+    visuals.sync_requirements(conn, VIDEO, utcnow())
+    (row,) = requirements(conn)
+    assert row.resolution == "capability_gap" and row.demand_id is None
+    assert conn.execute(text("SELECT count(*) FROM visual_demand")).scalar_one() == 0
+    ready, blocked = visuals.gate(conn, VIDEO, 1)
+    assert ready is False
+    (item,) = blocked
+    assert item["capability_gap"]["channel"] == "actions"
+    assert item["capability_gap"]["needed"] == ["run"]
+    assert "action 'run'" in item["capability_gap"]["recovery"]
+    assert "Visual Assets" in visuals.block_reason(blocked)
+
+
+def test_a_demand_still_records_the_gap_it_waits_for(conn: Connection) -> None:
+    """With demands on, the demand is created and its reason still names the missing action."""
+    asset(conn, "timun-still", tags=["green dress"], manifest={"actions": ["stand"]})
+    sidecar(conn, VIDEO, [timun()])
+    visuals.sync_requirements(conn, VIDEO, utcnow())
+    (row,) = requirements(conn)
+    assert row.resolution == "demand"
+    ready, blocked = visuals.gate(conn, VIDEO, 1)
+    assert ready is False
+    assert blocked[0]["capability_gap"]["channel"] == "actions"

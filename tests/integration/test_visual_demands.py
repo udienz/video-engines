@@ -29,6 +29,13 @@ def error_code(response: Any) -> str:
     return str(response.json()["error"]["code"])
 
 
+@pytest.fixture(autouse=True)
+def visual_flags(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The Demand Inbox exists only when the visual gate and its demands are on."""
+    monkeypatch.setenv("VE_VISUAL_ASSETS_ENABLED", "1")
+    monkeypatch.setenv("VE_VISUAL_ASSET_DEMANDS_ENABLED", "1")
+
+
 @pytest.fixture
 def db(engine: Engine) -> Iterator[Connection]:
     """A connection that commits each statement, because the API reads on its own connection."""

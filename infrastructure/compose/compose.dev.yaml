@@ -132,6 +132,10 @@ services:
       # production is busy (VE_VISUAL_RESOURCE_GATE=enforced) and keeps its queue in the rows.
       VE_VISUAL_JOBS_ENABLED: ${VE_VISUAL_JOBS_ENABLED:-0}
       VE_VISUAL_RESOURCE_GATE: ${VE_VISUAL_RESOURCE_GATE:-enforced}
+      # Off by default: a stack that has not opted into the Visual Asset Studio keeps the
+      # workflows it had, and nothing waits for an asset.
+      VE_VISUAL_ASSETS_ENABLED: ${VE_VISUAL_ASSETS_ENABLED:-0}
+      VE_VISUAL_ASSET_DEMANDS_ENABLED: ${VE_VISUAL_ASSET_DEMANDS_ENABLED:-0}
       # The published workflow that an accepted editorial package starts; empty disables intake.
       VE_INTAKE_WORKFLOW_KEY: ${VE_INTAKE_WORKFLOW_KEY:-}
       # The workflow a package carrying a render bundle starts; empty keeps the key above. The

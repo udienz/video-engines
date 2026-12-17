@@ -444,7 +444,11 @@ def test_compose_selects_isolated_animation_workflow(
     assert animation.bundle_size(path) == size
     assert production.size_fits_format(size, format_name)
     assert "compose@1" in animation.templates_for_style(style)
+    assert "compose@2" in animation.templates_for_style(style)
     assert animation.workflow_for_style(style) == "production-render-animation"
     assert (
         animation.template_capability("compose@1") == "media.render.animation.template.compose.v1"
+    )
+    assert (
+        animation.template_capability("compose@2") == "media.render.animation.template.compose.v2"
     )

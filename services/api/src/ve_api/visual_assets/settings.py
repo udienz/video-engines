@@ -32,6 +32,11 @@ class VisualAssetSettings(CommonSettings):
     download_timeout_seconds: float = Field(default=30, gt=0, le=120)
     download_max_redirects: int = Field(default=3, ge=0, le=10)
 
+    # The visual gate (runbook X11). Both default off: a deployment that has not opted into the
+    # Visual Asset Studio keeps the workflows it had, and nothing waits for an asset.
+    assets_enabled: bool = False
+    asset_demands_enabled: bool = False
+
     # Coordinator (execution runbook B03).
     jobs_enabled: bool = False
     jobs_interval_seconds: float = Field(default=30, gt=0, le=3600)

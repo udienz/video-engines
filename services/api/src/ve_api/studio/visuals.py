@@ -27,9 +27,11 @@ from uuid import UUID, uuid4
 
 from sqlalchemy import Connection, text
 
+from ve_api.visual_assets.settings import VisualAssetSettings
 from ve_contracts.visual_requirements import VisualRequirementsV1
 from ve_orchestrator.errors import ConflictError, NotFoundError, UnprocessableError
 from ve_persistence import audit
+from ve_shared.config import load_settings
 
 log = logging.getLogger(__name__)
 
@@ -42,6 +44,43 @@ ASSET_MATERIAL_DIR = ".studio/visual-assets"
 
 _RESOLVED = ("reusable", "satisfied")
 _NORMAL = re.compile(r"[^a-z0-9]+")
+# The channel an approved asset lacked, as ``_incompatible`` records it (actions:run).
+_GAP = re.compile(r"(features|actions|projection|format|style|factuality|category):([^;)]+)")
+# What an approved asset needs to have, per channel, so the recovery text names the missing thing.
+_NEEDS = {
+    "actions": "an approved asset that supports the action {needed}",
+    "features": "an approved asset that has {needed}",
+    "projection": "an approved asset built for {needed} projection",
+    "format": "an approved asset in {needed}",
+    "style": "an approved asset in the {needed} style",
+    "factuality": "a documentary-accurate asset; the approved one is stylised",
+    "category": "an approved asset of the {needed} category",
+}
+_ASK = "; attach it, or request one in Visual Assets"
+
+
+def flags() -> tuple[bool, bool]:
+    """Whether the visual gate and its demands are on.
+
+    ``VE_VISUAL_ASSETS_ENABLED`` turns the gate itself on, ``VE_VISUAL_ASSET_DEMANDS_ENABLED`` the
+    persistent demands it raises; both default off, so a deployment keeps the workflows it had.
+    """
+    settings = load_settings(VisualAssetSettings)
+    return settings.assets_enabled, settings.asset_demands_enabled
+
+
+def capability_gap(reason: str | None) -> dict[str, Any] | None:
+    """The capability a requirement lacked, and the action that unblocks it, from a reason."""
+    found = _GAP.search(reason or "")
+    if found is None:
+        return None
+    channel, needed = found.group(1), [part for part in found.group(2).split(",") if part]
+    listing = ", ".join(f"'{item}'" for item in needed) or "the named capability"
+    return {
+        "channel": channel,
+        "needed": needed,
+        "recovery": _NEEDS[channel].format(needed=listing) + _ASK,
+    }
 
 
 def normal(value: str) -> str:
@@ -230,6 +269,10 @@ def sync_requirements(conn: Connection, video_id: str, now: datetime) -> dict[st
     requirements; without one, the scene assets are the optional set. A requirement the session
     dropped is deleted, and its demand is reconciled rather than resumed.
     """
+    assets, _ = flags()
+    if not assets:
+        # The gate is off: a Video keeps the workflow it had, and no requirement is recorded.
+        return {"requirements": 0, "resolved": 0, "demands": 0}
     video = conn.execute(
         text("SELECT video_revision FROM studio_video WHERE video_id = :v"), {"v": video_id}
     ).one_or_none()
@@ -343,7 +386,7 @@ class Candidate:
 def _incompatible(spec: Spec, asset: Any, version: Any) -> str | None:
     """Why this version cannot satisfy the spec, or None when it can."""
     if normal(asset.category) != normal(spec.category):
-        return "category"
+        return f"category:{spec.category}"
     vocabulary = _vocabulary(asset, version)
     missing = [feature for feature in spec.features if not _contains(vocabulary, feature)]
     if missing:
@@ -419,6 +462,14 @@ def find_reusable(conn: Connection, spec: Spec) -> Candidate | None:
     return best
 
 
+def gap_reason(conn: Connection, spec: Spec) -> str | None:
+    """Why the approved assets of this category cannot serve the spec, or None when none exist."""
+    reasons = [reason for _, reason in compatible_versions(conn, spec) if reason]
+    if not reasons:
+        return None
+    return max(sorted(set(reasons)), key=reasons.count)
+
+
 def resolve_requirement(conn: Connection, requirement_id: UUID, now: datetime) -> str:
     """Set the resolution of one requirement, reusing what is approved before asking for more."""
     row = conn.execute(
@@ -459,14 +510,35 @@ def resolve_requirement(conn: Connection, requirement_id: UUID, now: datetime) -
             {"n": now, "id": requirement_id},
         )
         return "optional_missing"
+    gap = gap_reason(conn, spec)
+    _, demands = flags()
+    if not demands:
+        # Demands are off, so the requirement waits with the reason it cannot be met: the owner
+        # can still attach an approved asset, and the gate says what is missing.
+        conn.execute(
+            text(
+                "UPDATE visual_requirement SET resolution = 'capability_gap', "
+                "resolved_version_id = NULL, demand_id = NULL, resolution_reason = :why, "
+                "updated_at = :n WHERE id = :id"
+            ),
+            {"why": gap or "no compatible approved asset", "n": now, "id": requirement_id},
+        )
+        return "capability_gap"
     demand_id = demand_for(conn, spec, now)
     conn.execute(
         text(
             "UPDATE visual_requirement SET resolution = 'demand', resolved_version_id = NULL, "
-            "demand_id = :d, resolution_reason = 'no compatible approved asset', "
+            "demand_id = :d, resolution_reason = :why, "
             "updated_at = :n WHERE id = :id"
         ),
-        {"d": demand_id, "n": now, "id": requirement_id},
+        {
+            "d": demand_id,
+            "why": f"no compatible approved asset ({gap})"
+            if gap
+            else "no compatible approved asset",
+            "n": now,
+            "id": requirement_id,
+        },
     )
     audit.record(
         conn,
@@ -779,7 +851,15 @@ def busy_package_task(conn: Connection, video_id: str) -> bool:
 
 
 def gate(conn: Connection, video_id: str, revision: int) -> tuple[bool, list[dict[str, Any]]]:
-    """Whether required visuals are all in place, and what is still waiting."""
+    """Whether required visuals are all in place, and what is still waiting.
+
+    Off by default (``VE_VISUAL_ASSETS_ENABLED``): a deployment that has not opted in keeps the
+    workflows it had. On, every waiting requirement carries the capability it lacks and the action
+    that unblocks it, so a block is never a dead end.
+    """
+    assets, _ = flags()
+    if not assets:
+        return True, []
     rows = conn.execute(
         text(
             "SELECT requirement_key, concept, category, resolution, resolution_reason, demand_id "
@@ -788,23 +868,31 @@ def gate(conn: Connection, video_id: str, revision: int) -> tuple[bool, list[dic
         ),
         {"v": video_id, "r": revision},
     ).all()
-    blocked = [
-        {
-            "requirement_key": row.requirement_key,
-            "concept": row.concept,
-            "category": row.category,
-            "state": row.resolution,
-            "reason": row.resolution_reason or row.resolution,
-            "demand_id": str(row.demand_id) if row.demand_id else None,
-        }
-        for row in rows
-        if row.resolution not in _RESOLVED
-    ]
+    blocked = []
+    for row in rows:
+        if row.resolution in _RESOLVED:
+            continue
+        reason = row.resolution_reason or row.resolution
+        blocked.append(
+            {
+                "requirement_key": row.requirement_key,
+                "concept": row.concept,
+                "category": row.category,
+                "state": row.resolution,
+                "reason": reason,
+                "capability_gap": capability_gap(reason),
+                "demand_id": str(row.demand_id) if row.demand_id else None,
+            }
+        )
     return (not blocked), blocked
 
 
 def block_reason(blocked: list[dict[str, Any]]) -> str:
-    return "; ".join(f"{item['requirement_key']}: {item['reason']}" for item in blocked)[:500]
+    return "; ".join(
+        f"{item['requirement_key']}: {item['reason']}"
+        + (f" ({item['capability_gap']['recovery']})" if item.get("capability_gap") else "")
+        for item in blocked
+    )[:500]
 
 
 def freeze(conn: Connection, video_id: str, revision: int, now: datetime) -> list[dict[str, Any]]:
