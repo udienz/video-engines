@@ -81,9 +81,10 @@ services:
       VE_VISUAL_RESOURCE_GATE: ${VE_VISUAL_RESOURCE_GATE:-enforced}
       VE_VISUAL_RESOURCE_STATUS_FILE: /var/lib/video-engines/visual-resource/status.json
       # The visual gate itself. This lab exists to exercise it, so both are on here; a production
-      # deployment leaves them off until the owner accepts the gate (runbook X11).
-      VE_VISUAL_ASSETS_ENABLED: ${VE_VISUAL_ASSETS_ENABLED:-0}
-      VE_VISUAL_ASSET_DEMANDS_ENABLED: ${VE_VISUAL_ASSET_DEMANDS_ENABLED:-0}
+      # deployment leaves them off until the owner accepts the gate (runbook X11). The image
+      # defaults to off, so the overlay is what turns the gate on in this stack.
+      VE_VISUAL_ASSETS_ENABLED: ${VE_VISUAL_ASSETS_ENABLED:-1}
+      VE_VISUAL_ASSET_DEMANDS_ENABLED: ${VE_VISUAL_ASSET_DEMANDS_ENABLED:-1}
     volumes: !override
       # The shared staging and object stores (compose.dev.yaml), plus the directory the host
       # writes its resource status into. Read-only: the API never says production is free.
