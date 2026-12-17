@@ -1,15 +1,18 @@
 # Visual Lab: the persistent PREPROD copy
 
 The Visual Lab is the long-running sibling of [PREPROD](preprod.md). It runs the same service
-definitions and the same release images, on the same PREPROD port set, but it is a different
-Compose project (`video-engines-visual-lab`) with its own database, queue, secrets, node identity,
-worker tokens and — unlike PREPROD — data on bind mounts that a teardown cannot delete.
+definitions and the same release images, but it is a different Compose project
+(`video-engines-visual-lab`) with its own database, queue, secrets, node identity, worker tokens
+and — unlike PREPROD — data on bind mounts that a teardown cannot delete.
 
 PREPROD is acceptance on demand: start it, run the fixtures, `make preprod-down` and its volumes
 are gone. The Visual Lab is the place where the Visual Asset Studio can be exercised over days
-without losing its catalog. Only one of the two may run at a time, because they share the ports.
+without losing its catalog. The lab now publishes no host port at all, so it and the ephemeral
+PREPROD copy no longer compete for one; the guard still refuses a second stack that would publish
+the same port.
 
 ```bash
+make visual-lab-network  # create the visual-lab-edge network the edge nginx joins
 make visual-lab-config   # validate Compose and generate the lab's secrets
 make visual-lab-up       # start it (idempotent; no image is built)
 make visual-lab-status   # containers plus the /readyz probe
@@ -22,10 +25,11 @@ make visual-lab-isolate        # (visual-lab-up already runs this) deny producti
 make visual-lab-unisolate      # (visual-lab-down already runs this) remove those rules
 ```
 
-The first bring-up (2026-12-17), for the record: 11 containers, `/readyz` ready on
-`127.0.0.1:29000`, the dashboard on `https://video-engine-preprod.udienz.web.id`, workflows
-published under `visual-lab`, and both a `stop`/`up` and a `down --volumes`/`up` cycle kept the
-database, the workflow definitions and an artifact row intact.
+The first bring-up (2026-12-17), for the record: 11 containers, `/readyz` ready (then still on
+`127.0.0.1:29000`; the stack publishes nothing since decision X13), the dashboard on
+`https://video-engine-preprod.udienz.web.id`, workflows published under `visual-lab`, and both a
+`stop`/`up` and a `down --volumes`/`up` cycle kept the database, the workflow definitions and an
+artifact row intact.
 
 ## What is isolated
 
@@ -36,7 +40,7 @@ database, the workflow definitions and an artifact row intact.
 | Queue | Its own Redis, password file and node account (`ve_redis_url_visual-lab-node`) |
 | Object store | Filesystem `ArtifactStore` on `/srv/ve-artifacts/visual-lab/{staging,objects}` (decision X02, no RustFS credentials) |
 | Secrets | `secrets-visual-lab/`, generated for this stack alone; nothing is copied from `secrets/`, `secrets-preprod/` or production |
-| Ports | The PREPROD set: 65432, 65379, 29000, 29100, 29443, 29080 |
+| Ports | None. The stack is reachable only over the `visual-lab-edge` Docker network; `compose.visual-lab-debug.yaml` adds loopback-only ports when `VE_VISUAL_LAB_DEBUG=1` |
 | Node | `visual-lab-node`, its own dispatch queue `ve.dispatch.visual-lab-node`, its own worker tokens |
 | Publication | Nothing: the database starts without a destination credential |
 | Notifications | Nothing: no bot token, no webhook, and the Telegram overlay is never applied |
@@ -151,11 +155,39 @@ calls to `/api/v1/owner/session` answer 401; `/api/v1/owner/login` answers 302 t
 
 ## Ingress
 
-`/srv/edge/nginx/conf.d/52-video-engine-preprod.conf` serves the lab on 443: `/api/` to
-`10.77.0.2:29000` (the API) and everything else to `10.77.0.2:29080` (the ingress proxy). Both are
-published only on the WireGuard address and loopback; the backend is never bound to `0.0.0.0`.
-Pi-hole answers the name with `100.64.65.10` for the LAN and WireGuard, and the Cloudflare Tunnel
-route is an owner action (see the discovery document).
+Nothing in the lab publishes a host port (decision X13). The edge nginx joins the dedicated Docker
+network `visual-lab-edge`, where the lab ingress answers as `visual-lab-ingress:8080`, and
+`/srv/edge/nginx/conf.d/52-video-engine-preprod.conf` sends every path — `/api/` included — there.
+Caddy removes the `/api` prefix before it reaches `api:8000`, so the API keeps its own `/v1/...`
+routes and the dashboard is served from the same listener. The lab's Caddyfile is
+`infrastructure/caddy/Caddyfile.visual-lab`, not the shared one, because in this stack the 8080
+listener is the only way in rather than a loopback debugging path.
+
+One-time host setup, both persisted:
+
+```bash
+docker network create --driver bridge --label com.udienz.stack=visual-lab visual-lab-edge
+docker network connect visual-lab-edge edge-nginx    # /srv/edge/compose.yaml keeps it
+```
+
+The vhost resolves the ingress name through Docker's DNS (`resolver 127.0.0.11 valid=10s`), so a
+recreated ingress container is picked up without a reload. It allows `127.0.0.1`,
+`100.64.65.0/24` and `10.77.0.0/24` and denies everything else: the LAN, WireGuard and the host
+reach it, a Docker bridge address does not. Pi-hole answers the name with `100.64.65.10` for the
+LAN and WireGuard, and the Cloudflare Tunnel route is an owner action (see the discovery document).
+
+What the network change removed: the API on `10.77.0.2:29000`, the ingress proxy on
+`10.77.0.2:29080` and the loopback copies of every PREPROD port. `make visual-lab-status` therefore
+probes `/readyz` and the ingress from inside the API container, and reports the published ports it
+finds (none, unless the debug overlay is on).
+
+Debugging without the edge:
+
+```bash
+make visual-lab-up VISUAL_LAB_DEBUG=1   # then 127.0.0.1:29000 is the API again
+```
+
+The debug overlay is opt-in and loopback-only; it never reaches the LAN or WireGuard.
 
 ## Backup and restore
 
@@ -194,8 +226,9 @@ there is no off-site timer for the lab.
 
 ## Only one stack at a time
 
-PREPROD and the Visual Lab publish the same six host ports. `visual-lab-up` and `preprod-up` both
-start with `scripts/visual_lab.py guard`, which refuses to start while the other project runs or
-while any of those ports is published by something else. A port the stack already publishes itself
-is not a conflict, so `make visual-lab-up` stays idempotent.
+The ephemeral PREPROD copy still publishes the six PREPROD ports; the lab publishes none unless the
+debug overlay is on. `visual-lab-up` and `preprod-up` both start with `scripts/visual_lab.py guard`,
+which checks only the ports the stack about to start would publish: the full PREPROD set for
+`preprod`, the loopback debug ports when `VE_VISUAL_LAB_DEBUG=1`, nothing otherwise. A port the
+stack already publishes itself is not a conflict, so `make visual-lab-up` stays idempotent.
 
