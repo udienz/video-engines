@@ -33,8 +33,10 @@ CFG = settings(timeouts_seconds={"echo": 3600})
 HELD = "render.three_d_worker_required"
 
 
-def held_task(engine: Engine, definition: dict[str, Any] | None = None) -> Any:
-    """One task, sent to HOLD for the reason a 2D worker gives when it meets a 3D bundle."""
+def held_task(
+    engine: Engine, definition: dict[str, Any] | None = None, reason_code: str = HELD
+) -> Any:
+    """One task, sent to HOLD for the reason a renderer gives when it meets a bundle it cannot draw."""
     publish(engine, "draw", definition or chain_definition(1, with_artifacts=False))
     instance = start_instance(engine, "draw")
     task_id = task_ids(engine, instance)["t0"]
@@ -45,7 +47,7 @@ def held_task(engine: Engine, definition: dict[str, Any] | None = None) -> Any:
             Event.HOLD,
             actor=SYSTEM,
             now=at(10),
-            reason_code=HELD,
+            reason_code=reason_code,
             detail={"failure_class": "fatal"},
         )
     return task(engine, task_id)
@@ -60,6 +62,28 @@ def test_a_capable_worker_resumes_the_held_task(engine: Engine) -> None:
     assert resumed.state_reason_code == "scheduler.capability_available"
     # The retry budget is fresh, so the resumed run is not one failure away from a hold.
     assert resumed.attempt_count == 0
+
+
+@pytest.mark.parametrize(
+    ("reason_code", "capability"),
+    [
+        ("render.three_d_worker_required", "media.render.3d"),
+        ("render.animation_story_required", "media.render.3d"),
+        ("render.three_d_required", "media.render.animation"),
+    ],
+)
+def test_each_reason_waits_for_the_renderer_its_bundle_needs(
+    engine: Engine, reason_code: str, capability: str
+) -> None:
+    held = held_task(engine, reason_code=reason_code)
+    # The other renderer is online, and that is not enough.
+    other = "media.render.animation" if capability == "media.render.3d" else "media.render.3d"
+    FakeWorker.register(engine, CFG, name="other", capabilities=("test.echo", other))
+    assert reconcile(engine, CFG, now=at(20)).get("capability_resumed", 0) == 0
+    assert task(engine, held.id).state == State.HOLD
+    FakeWorker.register(engine, CFG, name="needed", capabilities=("test.echo", capability))
+    assert reconcile(engine, CFG, now=at(30))["capability_resumed"] == 1
+    assert task(engine, held.id).state == State.READY
 
 
 def test_the_resume_happens_once_per_held_task(engine: Engine) -> None:

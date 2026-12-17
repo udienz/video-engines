@@ -42,9 +42,11 @@ CAPABILITY_RESUMED = "capability_resumed"
 # worker needs to draw it, so the hold ends as soon as one offers that capability again: the same
 # package then runs on the worker that can, instead of waiting for a person to notice.
 HELD_FOR_CAPABILITY = {
+    # A 3D bundle met a renderer without 3D, and an animation or chase bundle met one without
+    # animation: each waits for the capability its shots name.
     "render.three_d_worker_required": "media.render.3d",
-    "render.three_d_required": "media.render",
-    "render.animation_story_required": "media.render.animation",
+    "render.animation_story_required": "media.render.3d",
+    "render.three_d_required": "media.render.animation",
 }
 REASON_CAPABILITY_AVAILABLE = "scheduler.capability_available"
 
