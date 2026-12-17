@@ -17,6 +17,7 @@ render bundle (docs/runbooks/production-intake.md).
 from __future__ import annotations
 
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -25,7 +26,9 @@ from ve_api.config import ApiSettings
 from ve_persistence.db import make_engine
 from ve_shared.config import load_settings
 
-OWNER = "preprod-acceptance"
+# The fixed identity the definitions are published under. The Visual Lab names itself so its
+# workflow history is not mistaken for an ephemeral PREPROD acceptance run.
+OWNER = os.environ.get("VE_BOOTSTRAP_OWNER", "preprod-acceptance")
 # Intake keys, and the definition each one starts. Every definition is also published under its
 # own name, so a Studio handoff finds the keys it names.
 INTAKE_KEYS = {

@@ -15,6 +15,7 @@ dist/
 !config/.env.example
 !config/.env.preprod.example
 !config/.env.production.example
+!config/.env.visual-lab.example
 
 # Node (dashboard, Milestone 7)
 node_modules/
@@ -31,3 +32,6 @@ dump.rdb
 # Generated secrets (make secrets)
 /secrets/
 /secrets-preprod/
+/secrets-visual-lab/
+# Visual Lab backups (make visual-lab-backup)
+/backups/visual-lab/

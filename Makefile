@@ -27,7 +27,7 @@ COMPOSE_PROD = docker compose --env-file .env -f infrastructure/compose/compose.
 COMPOSE_PREPROD = docker compose --env-file .env.preprod -p video-engines-preprod -f infrastructure/compose/compose.dev.yaml -f infrastructure/compose/compose.preprod.yaml $(if $(wildcard $(PREPROD_SECRETS_DIR)/oidc_client_secret),-f infrastructure/compose/compose.oidc.yaml)
 
 .DEFAULT_GOAL := help
-.PHONY: help setup lint format typecheck test test-fast test-integration test-integration-ci test-maintenance docs-check test-local-render check dashboard-setup dashboard-generate-api dashboard-lint dashboard-typecheck dashboard-test dashboard-build dashboard-check db-upgrade db-check db-current db-revision env env-production images-build images-build-render compose-config compose-production-config secrets up up-media up-render up-render-ci up-production up-production-media up-production-render publish-workflow publish-workflow-production submitter submitter-production studio-runner studio-credentials studio-runner-production studio-credentials-production restic-password restic-password-production storage-init-production smoke smoke-production probe probe-production probe-igpu preprod-up preprod-down preprod-isolate preprod-unisolate preprod-config preprod-secrets preprod-probe preprod-bootstrap preprod-submitter preprod-fixture ingress-ca ingress-ca-production down down-production logs logs-production ps ps-production
+.PHONY: help setup lint format typecheck test test-fast test-integration test-integration-ci test-maintenance docs-check test-local-render check dashboard-setup dashboard-generate-api dashboard-lint dashboard-typecheck dashboard-test dashboard-build dashboard-check db-upgrade db-check db-current db-revision env env-production images-build images-build-render compose-config compose-production-config secrets up up-media up-render up-render-ci up-production up-production-media up-production-render publish-workflow publish-workflow-production submitter submitter-production studio-runner studio-credentials studio-runner-production studio-credentials-production restic-password restic-password-production storage-init-production smoke smoke-production probe probe-production probe-igpu preprod-up preprod-down preprod-isolate preprod-unisolate preprod-config preprod-secrets preprod-probe preprod-bootstrap preprod-submitter preprod-fixture env-visual-lab visual-lab-secrets visual-lab-config visual-lab-up visual-lab-stop visual-lab-down visual-lab-isolate visual-lab-unisolate visual-lab-status visual-lab-bootstrap visual-lab-backup visual-lab-restore-check ingress-ca ingress-ca-production down down-production logs logs-production ps ps-production
 
 help: ## List commands
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-18s %s\n", $$1, $$2}'
@@ -136,33 +136,47 @@ preprod-config: env-preprod ## Validate the PREPROD Compose configuration
 
 # The acceptance copy builds the same images as production; the tag is the candidate release.
 preprod-up: env-preprod ## Build and start the isolated PREPROD stack (control plane, media, render, Libra TTS)
+	python3 scripts/visual_lab.py guard preprod
 	$(MAKE) preprod-secrets
 	VE_DEV_SECRETS_DIR=$(abspath $(PREPROD_SECRETS_DIR)) VE_IMAGE_TAG=$(PREPROD_IMAGE_TAG) $(COMPOSE_PREPROD) --profile media --profile render up --detach $(if $(filter 1,$(PREPROD_BUILD)),--build) --scale media-probe=0 --wait
 
 # Two chains are needed: traffic to a published port is rewritten before it reaches DOCKER-USER,
 # so the rule there matches the address the packet was sent to (conntrack), and the INPUT rule
 # covers the addresses the host itself owns.
-preprod-isolate: env-preprod ## Deny the PREPROD networks any contact with the production stack
+# The project name is a parameter so the Visual Lab (its own project, same treatment) reuses the
+# rules instead of duplicating them.
+ISOLATE_PROJECT ?= video-engines-preprod
+# The rules deny only new connections: dropping every packet from a PREPROD subnet to the
+# production address also ate the reply of connections a reverse proxy forwards into a published
+# port, which is how the edge nginx reaches the Visual Lab.
+_isolate:
 	@for net in $(PREPROD_NETWORKS); do \
-		subnet=$$(docker network inspect video-engines-preprod_$$net -f '{{range .IPAM.Config}}{{.Subnet}}{{end}}' 2>/dev/null); \
-		[ -n "$$subnet" ] || { echo "no network video-engines-preprod_$$net, start the stack first"; exit 1; }; \
-		for chain in "INPUT -d $(PREPROD_DENY_TARGET)" "DOCKER-USER -m conntrack --ctorigdst $(PREPROD_DENY_TARGET)"; do \
-			sudo iptables -C $$chain -s $$subnet -j DROP 2>/dev/null \
-				|| sudo iptables -I $${chain%% *} 1 -s $$subnet $${chain#* } -j DROP; \
-		done; \
-		echo "preprod $$subnet denied $(PREPROD_DENY_TARGET)"; \
+		subnet=$$(docker network inspect $(ISOLATE_PROJECT)_$$net -f '{{range .IPAM.Config}}{{.Subnet}}{{end}}' 2>/dev/null); \
+		[ -n "$$subnet" ] || { echo "no network $(ISOLATE_PROJECT)_$$net, start the stack first"; exit 1; }; \
+		sudo iptables -C INPUT -s $$subnet -d $(PREPROD_DENY_TARGET) -m conntrack --ctstate NEW -j DROP 2>/dev/null \
+			|| sudo iptables -I INPUT 1 -s $$subnet -d $(PREPROD_DENY_TARGET) -m conntrack --ctstate NEW -j DROP; \
+		sudo iptables -C DOCKER-USER -s $$subnet -m conntrack --ctstate NEW --ctorigdst $(PREPROD_DENY_TARGET) -j DROP 2>/dev/null \
+			|| sudo iptables -I DOCKER-USER 1 -s $$subnet -m conntrack --ctstate NEW --ctorigdst $(PREPROD_DENY_TARGET) -j DROP; \
+		echo "$(ISOLATE_PROJECT) $$subnet denied $(PREPROD_DENY_TARGET)"; \
 	done
 
-preprod-unisolate: ## Remove the rules preprod-isolate added
+_unisolate:
 	@for net in $(PREPROD_NETWORKS); do \
-		subnet=$$(docker network inspect video-engines-preprod_$$net -f '{{range .IPAM.Config}}{{.Subnet}}{{end}}' 2>/dev/null); \
+		subnet=$$(docker network inspect $(ISOLATE_PROJECT)_$$net -f '{{range .IPAM.Config}}{{.Subnet}}{{end}}' 2>/dev/null); \
 		[ -n "$$subnet" ] || continue; \
-		for chain in "INPUT -d $(PREPROD_DENY_TARGET)" "DOCKER-USER -m conntrack --ctorigdst $(PREPROD_DENY_TARGET)"; do \
-			while sudo iptables -C $$chain -s $$subnet -j DROP 2>/dev/null; do \
-				sudo iptables -D $${chain%% *} -s $$subnet $${chain#* } -j DROP; \
-			done; \
+		while sudo iptables -C INPUT -s $$subnet -d $(PREPROD_DENY_TARGET) -m conntrack --ctstate NEW -j DROP 2>/dev/null; do \
+			sudo iptables -D INPUT -s $$subnet -d $(PREPROD_DENY_TARGET) -m conntrack --ctstate NEW -j DROP; \
+		done; \
+		while sudo iptables -C DOCKER-USER -s $$subnet -m conntrack --ctstate NEW --ctorigdst $(PREPROD_DENY_TARGET) -j DROP 2>/dev/null; do \
+			sudo iptables -D DOCKER-USER -s $$subnet -m conntrack --ctstate NEW --ctorigdst $(PREPROD_DENY_TARGET) -j DROP; \
 		done; \
 	done
+
+preprod-isolate: env-preprod ## Deny the PREPROD networks any contact with the production stack
+	@$(MAKE) --no-print-directory _isolate ISOLATE_PROJECT=video-engines-preprod
+
+preprod-unisolate: ## Remove the rules preprod-isolate added
+	@$(MAKE) --no-print-directory _unisolate ISOLATE_PROJECT=video-engines-preprod
 
 preprod-down: env-preprod ## Stop PREPROD and delete its volumes (acceptance data is disposable)
 	-$(MAKE) preprod-unisolate
@@ -188,6 +202,70 @@ FIXTURE_ARGS ?=
 preprod-fixture: env-preprod ## Submit the acceptance fixture package and follow it to the end
 	python3 scripts/preprod_fixture.py --api http://127.0.0.1:$$(sed -n 's/^VE_DEV_API_PORT=//p' .env.preprod | tail -n 1) \
 		--token-file $(abspath $(PREPROD_SECRETS_DIR))/ve_submitter_token $(FIXTURE_ARGS)
+
+# --- Visual Lab: the persistent PREPROD copy (docs/runbooks/visual-lab.md) -------------------
+# The same service definitions and the same port set as PREPROD, its own project, secrets, node
+# and bind-mounted data. Only one of the two stacks runs at a time; the guard refuses the second.
+VISUAL_LAB_ENV_FILE ?= .env.visual-lab
+VISUAL_LAB_SECRETS_DIR ?= secrets-visual-lab
+VISUAL_LAB_SECRETS_MODE ?= --dev
+VISUAL_LAB_COMPOSE = docker compose --env-file $(VISUAL_LAB_ENV_FILE) -p video-engines-visual-lab -f infrastructure/compose/compose.dev.yaml -f infrastructure/compose/compose.visual-lab.yaml $(if $(wildcard $(VISUAL_LAB_SECRETS_DIR)/oidc_client_secret),-f infrastructure/compose/compose.oidc.yaml)
+VISUAL_LAB_NODE = $(shell sed -n 's/^VE_PRODUCTION_NODE_NAME=//p' $(VISUAL_LAB_ENV_FILE) 2>/dev/null | tail -n 1)
+VISUAL_LAB_BACKUP_DIR ?= backups/visual-lab
+# The candidate the lab runs. It is a set of image tags: unchanged services keep theirs.
+VISUAL_LAB_IMAGE_TAG ?= $(shell sed -n 's/^VE_IMAGE_TAG=//p' $(VISUAL_LAB_ENV_FILE) 2>/dev/null | tail -n 1)
+
+env-visual-lab: ## Create $(VISUAL_LAB_ENV_FILE) from config/.env.visual-lab.example if missing
+	@test -f $(VISUAL_LAB_ENV_FILE) || (cp config/.env.visual-lab.example $(VISUAL_LAB_ENV_FILE) && echo "Created $(VISUAL_LAB_ENV_FILE) from config/.env.visual-lab.example")
+
+visual-lab-secrets: env-visual-lab ## Generate the Visual Lab secret files (never shared with another stack)
+	python3 scripts/make_secrets.py --dir $(VISUAL_LAB_SECRETS_DIR) --nodes $(VISUAL_LAB_NODE) $(VISUAL_LAB_SECRETS_MODE)
+
+visual-lab-config: env-visual-lab ## Validate the Visual Lab Compose configuration
+	$(MAKE) visual-lab-secrets
+	VE_DEV_SECRETS_DIR=$(abspath $(VISUAL_LAB_SECRETS_DIR)) $(VISUAL_LAB_COMPOSE) config --quiet
+
+visual-lab-up: env-visual-lab ## Start the persistent Visual Lab (keeps all data between runs)
+	python3 scripts/visual_lab.py --env-file $(VISUAL_LAB_ENV_FILE) guard visual-lab
+	python3 scripts/visual_lab.py --env-file $(VISUAL_LAB_ENV_FILE) prepare
+	@$(MAKE) visual-lab-config
+	VE_DEV_SECRETS_DIR=$(abspath $(VISUAL_LAB_SECRETS_DIR)) VE_IMAGE_TAG=$(VISUAL_LAB_IMAGE_TAG) $(VISUAL_LAB_COMPOSE) \
+		--profile render up --detach --wait
+	@$(MAKE) --no-print-directory visual-lab-isolate
+
+visual-lab-isolate: env-visual-lab ## Deny the Visual Lab networks any contact with the production stack
+	@$(MAKE) --no-print-directory _isolate ISOLATE_PROJECT=video-engines-visual-lab
+
+visual-lab-unisolate: ## Remove the rules visual-lab-isolate added
+	@$(MAKE) --no-print-directory _unisolate ISOLATE_PROJECT=video-engines-visual-lab
+
+visual-lab-stop: env-visual-lab ## Stop the Visual Lab, keeping containers, volumes and data
+	VE_DEV_SECRETS_DIR=$(abspath $(VISUAL_LAB_SECRETS_DIR)) $(VISUAL_LAB_COMPOSE) \
+		--profile render stop --timeout 60
+
+visual-lab-down: env-visual-lab ## Remove the Visual Lab containers and networks (data stays on the binds)
+	-$(MAKE) visual-lab-unisolate
+	VE_DEV_SECRETS_DIR=$(abspath $(VISUAL_LAB_SECRETS_DIR)) $(VISUAL_LAB_COMPOSE) \
+		--profile render down --volumes --timeout 60
+
+visual-lab-status: env-visual-lab ## Show the Visual Lab containers and probe readiness
+	@VE_DEV_SECRETS_DIR=$(abspath $(VISUAL_LAB_SECRETS_DIR)) $(VISUAL_LAB_COMPOSE) --profile render ps
+	@python3 scripts/visual_lab.py --env-file $(VISUAL_LAB_ENV_FILE) status
+
+visual-lab-bootstrap: env-visual-lab ## Publish the workflow definitions into the Visual Lab
+	VE_DEV_SECRETS_DIR=$(abspath $(VISUAL_LAB_SECRETS_DIR)) $(VISUAL_LAB_COMPOSE) \
+		run --rm --no-deps -T -e VE_BOOTSTRAP_OWNER=visual-lab \
+		-v "$(CURDIR)/scripts/preprod_bootstrap.py:/preprod_bootstrap.py:ro" \
+		-v "$(CURDIR)/config/workflows:/workflows:ro" \
+		api python /preprod_bootstrap.py /workflows
+
+visual-lab-backup: env-visual-lab ## Dump the Visual Lab database and archive the object store
+	python3 scripts/visual_lab.py --env-file $(VISUAL_LAB_ENV_FILE) backup $(VISUAL_LAB_BACKUP_DIR)
+
+visual-lab-restore-check: env-visual-lab ## Restore the newest dump into a throwaway database and count tables
+	python3 scripts/visual_lab.py --env-file $(VISUAL_LAB_ENV_FILE) restore-check \
+		"$$(ls -1t $(VISUAL_LAB_BACKUP_DIR)/*-database.dump 2>/dev/null | head -n 1)" \
+		--report $(VISUAL_LAB_BACKUP_DIR)/restore-check.json
 
 secrets: ## Generate the internal secret files (idempotent; never overwrites)
 	python3 scripts/make_secrets.py --dir $(SECRETS_DIR) --nodes $(NODE_NAMES) $(SECRETS_MODE) $(SECRETS_ARGS)
