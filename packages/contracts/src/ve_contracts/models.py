@@ -12,6 +12,7 @@ from typing import Annotated, Any, Literal, Self
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from ve_contracts.narration import LIBRA_VOICES, NFE_MAX, NFE_MIN
+from ve_contracts.visual_requirements import VisualRequirementsV1
 
 Identifier = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_-]{0,62}$")]
 DottedName = Annotated[
@@ -636,4 +637,5 @@ MODELS: dict[tuple[str, int], type[Contract]] = {
     ("studio-preset", 1): StudioPresetV1,
     ("studio-claim", 1): StudioClaimV1,
     ("studio-complete", 1): StudioCompleteV1,
+    ("visual-requirements", 1): VisualRequirementsV1,
 }

@@ -37,9 +37,7 @@ ITEM_STATES = "('queued', 'running', 'succeeded', 'failed', 'cancelled')"
 
 
 def _uuid_pk() -> sa.Column[object]:
-    return sa.Column(
-        "id", sa.Uuid(), server_default=sa.text("gen_random_uuid()"), nullable=False
-    )
+    return sa.Column("id", sa.Uuid(), server_default=sa.text("gen_random_uuid()"), nullable=False)
 
 
 def _stamps() -> list[sa.Column[object]]:
@@ -190,9 +188,7 @@ def upgrade() -> None:
         "visual_asset_schedule",
         _uuid_pk(),
         sa.Column("name", sa.Text(), nullable=False),
-        sa.Column(
-            "cron", sa.Text(), nullable=False, comment="Five-field cron in Asia/Jakarta"
-        ),
+        sa.Column("cron", sa.Text(), nullable=False, comment="Five-field cron in Asia/Jakarta"),
         sa.Column("kind", sa.Text(), nullable=False, comment="The job kind a fire creates"),
         sa.Column(
             "params",

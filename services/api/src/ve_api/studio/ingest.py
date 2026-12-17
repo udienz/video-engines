@@ -43,6 +43,8 @@ _KINDS = (
     (re.compile(r"^deliverable\.md$"), "deliverable"),
     (re.compile(r"^storyboard\.md$"), "storyboard"),
     (re.compile(r"^scenes\.json$"), "scenes"),
+    (re.compile(r"^visual-requirements\.json$"), "visual_requirements"),
+    (re.compile(r"^visual-bindings\.json$"), "visual_bindings"),
     (re.compile(r"^handoff\.md$"), "handoff"),
     (re.compile(r"^handoffs/reviews/[^/]+\.md$"), "qa_note"),
     (re.compile(r"^VIDEO\.md$"), "video_manifest"),

@@ -2027,3 +2027,149 @@ visual_asset_schedule = Table(
     CheckConstraint(_in("kind", VISUAL_ASSET_JOB_KINDS), name="kind_valid"),
     Index(None, "enabled", "next_fire_at"),
 )
+
+
+# --- Visual requirements and asset demands (Visual Asset Studio C01/C02) ----------------------
+# A requirement is what one revision of a Video must show; it is derived from the session's
+# sidecar (or, for older sessions, from the scene assets they already declare) and is never an
+# allowlist: the category and features are free text, and a need with no compatible asset becomes
+# a demand instead of a failed session. A demand is the persistent request the owner fulfils, and
+# one demand serves every requirement that is compatible with it. A binding freezes the exact
+# asset version a package used, so a later quarantine never silently changes what was rendered.
+
+VISUAL_REQUIREMENT_RESOLUTIONS = (
+    "unresolved",  # not resolved yet, or resolved to nothing by a disabled feature
+    "reusable",  # an approved asset version already satisfies it
+    "demand",  # it waits for a demand the owner fulfils
+    "satisfied",  # its demand was fulfilled
+    "optional_missing",  # optional, and nothing compatible exists; never blocks packaging
+    "cancelled",  # the demand or the requirement was cancelled
+)
+VISUAL_DEMAND_STATES = ("open", "satisfied", "paused", "cancelled")
+VISUAL_CANDIDATE_STATES = ("proposed", "approved", "rejected", "quarantined")
+VISUAL_PROJECTIONS = ("flat", "layered", "perspective", "any")
+VISUAL_FACTUALITY = ("expressive", "documentary", "illustrative", "any")
+
+visual_requirement = Table(
+    "visual_requirement",
+    metadata,
+    _uuid_pk(),
+    Column("video_id", Text, ForeignKey("studio_video.video_id"), nullable=False),
+    Column("video_revision", Integer, nullable=False),
+    Column("requirement_key", Text, nullable=False, comment="Stable inside one Video revision"),
+    Column("concept", Text, nullable=False),
+    Column("category", Text, nullable=False, comment="character, prop, place, diagram, ..."),
+    Column("scene_ids", ARRAY(Text), nullable=False, server_default=text("'{}'::text[]")),
+    Column("shot_ids", ARRAY(Text), nullable=False, server_default=text("'{}'::text[]")),
+    Column("required", Boolean, nullable=False, server_default=text("true")),
+    Column("projection", Text, nullable=False, server_default=text("'any'")),
+    Column("style", Text),
+    Column("features", ARRAY(Text), nullable=False, server_default=text("'{}'::text[]")),
+    Column("actions", ARRAY(Text), nullable=False, server_default=text("'{}'::text[]")),
+    Column("factuality", Text, nullable=False, server_default=text("'any'")),
+    Column("preferred_formats", ARRAY(Text), nullable=False, server_default=text("'{}'::text[]")),
+    Column("continuity_key", Text),
+    Column(
+        "source",
+        Text,
+        nullable=False,
+        server_default=text("'sidecar'"),
+        comment="sidecar (the session wrote it) or scenes (derived from the declared assets)",
+    ),
+    Column("resolution", Text, nullable=False, server_default=text("'unresolved'")),
+    Column("resolved_version_id", UUID(as_uuid=True), ForeignKey("visual_asset_version.id")),
+    Column("demand_id", UUID(as_uuid=True), ForeignKey("visual_demand.id")),
+    Column("resolution_reason", Text),
+    _created_at(),
+    _updated_at(),
+    UniqueConstraint("video_id", "video_revision", "requirement_key"),
+    CheckConstraint(_in("projection", VISUAL_PROJECTIONS), name="projection_valid"),
+    CheckConstraint(_in("factuality", VISUAL_FACTUALITY), name="factuality_valid"),
+    CheckConstraint(_in("source", ("sidecar", "scenes")), name="source_valid"),
+    CheckConstraint(_in("resolution", VISUAL_REQUIREMENT_RESOLUTIONS), name="resolution_valid"),
+    Index(None, "video_id", "video_revision"),
+    Index(None, "demand_id"),
+)
+
+visual_demand = Table(
+    "visual_demand",
+    metadata,
+    _uuid_pk(),
+    Column(
+        "fingerprint",
+        Text,
+        nullable=False,
+        comment="Compatibility fingerprint: one open demand per distinct need",
+    ),
+    Column("concept", Text, nullable=False),
+    Column("category", Text, nullable=False),
+    Column("projection", Text, nullable=False, server_default=text("'any'")),
+    Column("style", Text),
+    Column("features", ARRAY(Text), nullable=False, server_default=text("'{}'::text[]")),
+    Column("actions", ARRAY(Text), nullable=False, server_default=text("'{}'::text[]")),
+    Column("factuality", Text, nullable=False, server_default=text("'any'")),
+    Column("preferred_formats", ARRAY(Text), nullable=False, server_default=text("'{}'::text[]")),
+    Column("state", Text, nullable=False, server_default=text("'open'")),
+    Column("priority", Integer, nullable=False, server_default=text("50")),
+    Column("waiting_reason", Text),
+    Column("satisfied_asset_id", UUID(as_uuid=True), ForeignKey("visual_asset.id")),
+    Column("satisfied_version_id", UUID(as_uuid=True), ForeignKey("visual_asset_version.id")),
+    Column("created_by", Text, nullable=False),
+    Column("closed_at", DateTime(timezone=True)),
+    _created_at(),
+    _updated_at(),
+    CheckConstraint(_in("state", VISUAL_DEMAND_STATES), name="state_valid"),
+    CheckConstraint("priority >= 0 AND priority <= 100", name="priority_range"),
+    Index(None, "state", "priority"),
+    Index(None, "fingerprint"),
+)
+
+visual_demand_candidate = Table(
+    "visual_demand_candidate",
+    metadata,
+    _uuid_pk(),
+    Column("demand_id", UUID(as_uuid=True), ForeignKey("visual_demand.id"), nullable=False),
+    Column("asset_id", UUID(as_uuid=True), ForeignKey("visual_asset.id"), nullable=False),
+    Column("version_id", UUID(as_uuid=True), ForeignKey("visual_asset_version.id"), nullable=False),
+    Column("status", Text, nullable=False, server_default=text("'proposed'")),
+    Column("note", Text),
+    Column("created_by", Text, nullable=False),
+    Column("decided_by", Text),
+    Column("decided_at", DateTime(timezone=True)),
+    _created_at(),
+    _updated_at(),
+    UniqueConstraint("demand_id", "version_id"),
+    CheckConstraint(_in("status", VISUAL_CANDIDATE_STATES), name="status_valid"),
+    Index(None, "demand_id", "status"),
+)
+
+visual_binding = Table(
+    "visual_binding",
+    metadata,
+    _uuid_pk(),
+    Column("video_id", Text, ForeignKey("studio_video.video_id"), nullable=False),
+    Column("video_revision", Integer, nullable=False),
+    Column("requirement_key", Text, nullable=False),
+    Column("demand_id", UUID(as_uuid=True), ForeignKey("visual_demand.id")),
+    Column("asset_id", UUID(as_uuid=True), ForeignKey("visual_asset.id"), nullable=False),
+    Column("version_id", UUID(as_uuid=True), ForeignKey("visual_asset_version.id"), nullable=False),
+    Column("artifact_id", UUID(as_uuid=True), ForeignKey("artifact.id"), nullable=False),
+    Column("sha256", Text, nullable=False),
+    Column("size_bytes", BigInteger, nullable=False),
+    Column("format", Text, nullable=False),
+    Column(
+        "files",
+        JSONB,
+        nullable=False,
+        server_default=text("'[]'::jsonb"),
+        comment="Every file of the version: role, path, sha256, bytes, artifact id",
+    ),
+    Column("scene_ids", ARRAY(Text), nullable=False, server_default=text("'{}'::text[]")),
+    Column("continuity_key", Text),
+    _created_at(),
+    UniqueConstraint("video_id", "video_revision", "requirement_key"),
+    CheckConstraint("sha256 " + SHA256_CHECK, name="sha256_format"),
+    CheckConstraint("size_bytes >= 0", name="size_not_negative"),
+    Index(None, "video_id", "video_revision"),
+    Index(None, "version_id"),
+)

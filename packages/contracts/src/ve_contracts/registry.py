@@ -20,6 +20,7 @@ CONTRACTS = {
     "studio-preset": (1,),
     "studio-claim": (1,),
     "studio-complete": (1,),
+    "visual-requirements": (1,),
 }
 
 # The editorial schema intake accepts: an exact copy from udienz/video-editorial. Accepting a

@@ -1,0 +1,148 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/udienz/video-engines/schemas/visual-requirements.v1.schema.json",
+  "title": "Visual requirements sidecar, version 1",
+  "description": "videos/<video_id>/visual-requirements.json. The session names, for its own scenes, the visuals the script needs: a character, an object, an environment, a scientific model, a material, a motion. The engine resolves each one against the approved catalog and creates an Asset Demand when nothing compatible exists. A missing asset never fails the session; the requirement names what is missing instead. Older sessions that write no sidecar stay valid: the engine derives requirements from the scene assets they already declare.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "requirements"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "requirements": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 256,
+      "items": {
+        "$ref": "#/$defs/requirement"
+      }
+    }
+  },
+  "$defs": {
+    "requirement": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "requirement_key",
+        "concept",
+        "category",
+        "scene_ids"
+      ],
+      "properties": {
+        "requirement_key": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+          "description": "Stable identifier of the need inside this Video. One row per key."
+        },
+        "concept": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300,
+          "description": "What must be shown, in the session's own words."
+        },
+        "category": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-z][a-z0-9 _-]{0,63}$",
+          "description": "character, prop, place, material, diagram, ... Not a closed list."
+        },
+        "scene_ids": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 64,
+          "items": {
+            "type": "string",
+            "pattern": "^S[1-9][0-9]{0,3}$"
+          },
+          "uniqueItems": true
+        },
+        "shot_ids": {
+          "type": "array",
+          "maxItems": 128,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+          },
+          "description": "Optional shot scope inside the scenes; empty means every shot.",
+          "uniqueItems": true
+        },
+        "required": {
+          "type": "boolean",
+          "default": true,
+          "description": "A required need blocks packaging until it is satisfied. An optional one does not."
+        },
+        "projection": {
+          "type": "string",
+          "enum": [
+            "flat",
+            "layered",
+            "perspective",
+            "any"
+          ],
+          "default": "any"
+        },
+        "style": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "The visual treatment the script asked for, preserved as written."
+        },
+        "features": {
+          "type": "array",
+          "maxItems": 32,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "default": [],
+          "description": "Properties an asset must have: four legs, labelled axes, wooden texture.",
+          "uniqueItems": true
+        },
+        "actions": {
+          "type": "array",
+          "maxItems": 32,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "default": [],
+          "description": "Motion the scene needs: walk, reach, rotate, emit.",
+          "uniqueItems": true
+        },
+        "factuality": {
+          "type": "string",
+          "enum": [
+            "expressive",
+            "documentary",
+            "illustrative",
+            "any"
+          ],
+          "default": "any",
+          "description": "Expressive characters may be stylised; documentary subjects may not."
+        },
+        "preferred_formats": {
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9.]{0,15}$"
+          },
+          "default": [],
+          "description": "Formats the renderer may use, best first: glb, png, webp.",
+          "uniqueItems": true
+        },
+        "continuity_key": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+          "description": "Requirements that must share one asset across scenes carry the same key."
+        }
+      }
+    }
+  }
+}

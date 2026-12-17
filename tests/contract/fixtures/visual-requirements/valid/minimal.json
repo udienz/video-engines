@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "requirements": [
+    {
+      "requirement_key": "market",
+      "concept": "A busy street market",
+      "category": "place",
+      "scene_ids": [
+        "S1"
+      ]
+    }
+  ]
+}
