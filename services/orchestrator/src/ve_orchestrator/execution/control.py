@@ -152,9 +152,15 @@ def cancel_workflow(
 
 
 def retry_held_task(
-    conn: Connection, task_id: UUID, *, actor: audit.Actor, reason: str, now: datetime | None = None
+    conn: Connection,
+    task_id: UUID,
+    *,
+    actor: audit.Actor,
+    reason: str,
+    now: datetime | None = None,
+    reason_code: str = "owner.retry",
 ) -> State:
-    """After the owner corrected the cause, run a held task again with a fresh retry budget."""
+    """After the cause is gone, run a held task again with a fresh retry budget."""
     now = now or utcnow()
     transition_task(
         conn,
@@ -162,7 +168,7 @@ def retry_held_task(
         Event.RETRY_HELD,
         actor=actor,
         now=now,
-        reason_code="owner.retry",
+        reason_code=reason_code,
         fields={"attempt_count": 0, "ready_at": now, "next_eligible_at": None},
         detail={"reason": reason},
     )

@@ -92,6 +92,23 @@ The HOLD record should expose:
 
 A human action is required to resume or cancel a held task. Correcting the underlying issue may be required before retrying. Manual retry after correction creates a new attempt linked to the same logical task or a new task revision, preserving the audit trail.
 
+### Amendment 2026-12-17: a capability hold ends when the capability comes back
+
+Some holds do not describe a defect in the work. A worker reports
+`render.three_d_worker_required`, `render.three_d_required` or
+`render.animation_story_required` when the bundle in front of it needs a renderer it does not
+offer; the package is fine and the next worker draws it. Waiting for a person to notice a worker
+that has since been upgraded is the manual step D09 and D14 remove.
+
+So the scheduler resumes those three holds by itself, once per task, when a worker that validated
+the capability is online with fresh telemetry. The transition records
+`state_reason_code = scheduler.capability_available` with the system actor, so it appears in the
+audit trail like any other transition, and the retry budget starts fresh. If the task fails for the
+same reason again, the hold stays and a person decides: one automatic resume, never a loop.
+
+Nothing else changes: a quarantined artifact, an exhausted retry budget, an owner-input hold and an
+unknown failure still need a person.
+
 ## NAS and dependency outages
 
 - If NAS is unavailable, workers must not claim durable output/checkpoint promotion succeeded.

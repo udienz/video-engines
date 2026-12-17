@@ -12,15 +12,16 @@ import logging
 import random
 from collections import Counter
 from collections.abc import Callable, Sequence
-from datetime import datetime
+from datetime import datetime, timedelta
+from uuid import UUID
 
-from sqlalchemy import Engine, text
+from sqlalchemy import Connection, Engine, text
 
 from ve_orchestrator import notifications
 from ve_orchestrator.definitions.projection import check_projection, rebuild_projection
 from ve_orchestrator.errors import ConflictError, NotFoundError, UnavailableError
 from ve_orchestrator.execution import attempts
-from ve_orchestrator.execution.control import request_timeout_stop
+from ve_orchestrator.execution.control import request_timeout_stop, retry_held_task
 from ve_orchestrator.execution.dispatch import Publisher, dispatch_ready, relay_outbox
 from ve_orchestrator.execution.settings import ExecutionSettings
 from ve_orchestrator.execution.states import Event, State
@@ -35,6 +36,19 @@ TIMEOUT = "timeout_stop"
 REMINDER = "hold_reminder"
 PROJECTION_REBUILT = "projection_rebuilt"
 PROJECTION_FAILED = "projection_rebuild_failed"
+CAPABILITY_RESUMED = "capability_resumed"
+
+# A task held because the worker that claimed it cannot draw its bundle. The reason names what a
+# worker needs to draw it, so the hold ends as soon as one offers that capability again: the same
+# package then runs on the worker that can, instead of waiting for a person to notice.
+HELD_FOR_CAPABILITY = {
+    # A 3D bundle met a renderer without 3D, and an animation or chase bundle met one without
+    # animation: each waits for the capability its shots name.
+    "render.three_d_worker_required": "media.render.3d",
+    "render.animation_story_required": "media.render.3d",
+    "render.three_d_required": "media.render.animation",
+}
+REASON_CAPABILITY_AVAILABLE = "scheduler.capability_available"
 
 
 def reconcile(
@@ -103,6 +117,13 @@ def reconcile(
             .scalars()
             .all()
         )
+        capability_holds = conn.execute(
+            text(
+                "SELECT id, state_reason_code FROM task_instance "
+                "WHERE state = 'HOLD' AND state_reason_code = ANY(:codes) ORDER BY id"
+            ),
+            {"codes": list(HELD_FOR_CAPABILITY)},
+        ).all()
 
     for task_id in backoff_ids:
         with engine.begin() as conn:
@@ -154,9 +175,63 @@ def reconcile(
             task = lock_task(conn, task_id)
             if task.state == State.HOLD and notifications.enqueue_reminder(conn, task, now=now):
                 done[REMINDER] += 1
+    for task_id, reason_code in capability_holds:
+        with engine.begin() as conn:
+            task = lock_task(conn, task_id)
+            if task.state != State.HOLD or task.state_reason_code != reason_code:
+                continue
+            capability = HELD_FOR_CAPABILITY[reason_code]
+            # Once, per task: a second automatic attempt would only repeat a failure the
+            # worker already reported, and that decision belongs to a person.
+            if _resumed_before(conn, task_id):
+                continue
+            if not _capability_online(conn, capability, settings, now):
+                continue
+            retry_held_task(
+                conn,
+                task_id,
+                actor=SYSTEM,
+                reason=f"a worker offering {capability} is online",
+                now=now,
+                reason_code=REASON_CAPABILITY_AVAILABLE,
+            )
+        done[CAPABILITY_RESUMED] += 1
     for action, n in done.items():
         RECONCILE_ACTIONS.labels(action).inc(n)
     return done
+
+
+def _resumed_before(conn: Connection, task_id: UUID) -> bool:
+    """Whether this pass already resumed the task once: one automatic retry per held task."""
+    return bool(
+        conn.scalar(
+            text(
+                "SELECT 1 FROM audit_event WHERE entity_type = 'task_instance' "
+                "AND entity_id = :id AND reason_code = :code LIMIT 1"
+            ),
+            {"id": str(task_id), "code": REASON_CAPABILITY_AVAILABLE},
+        )
+    )
+
+
+def _capability_online(
+    conn: Connection, capability: str, settings: ExecutionSettings, now: datetime
+) -> bool:
+    """A worker that validated the capability, is online now, and reports fresh telemetry."""
+    return bool(
+        conn.scalar(
+            text(
+                "SELECT 1 FROM worker w JOIN worker_capability c ON c.worker_id = w.id "
+                "WHERE w.state = 'ONLINE' AND c.status = 'validated' AND c.capability = :cap "
+                "AND w.last_heartbeat_at > :beat AND w.telemetry_at > :telemetry LIMIT 1"
+            ),
+            {
+                "cap": capability,
+                "beat": now - timedelta(seconds=settings.lease_seconds),
+                "telemetry": now - timedelta(seconds=settings.telemetry_stale_seconds),
+            },
+        )
+    )
 
 
 def tick(

@@ -87,10 +87,14 @@ class Intake:
 
 
 RENDER_BUNDLE_ROLE = "render-bundle"
+# The story templates say a bundle needs the animation renderer. compose@1 is in the animation
+# definition's template list too, but a 2D definition draws it, so it does not decide routing.
+ANIMATION_TEMPLATES = frozenset({"story-run@1", "story-run-2.5d@1", "scene-deck@1"})
 THREE_D_CAPABILITY = "media.render.3d"
-# Templates that neither the 2D nor the animation definition names, but that a generic render
-# worker still draws (the studio chase preview of the development stack).
-THREE_D_EXCEPTIONS = frozenset({"timun-mas-chase@1"})
+# Templates a 2D definition draws although the render worker counts them as motion: the studio
+# chase preview of the development stack, and the stock-clip composition (compose@1), which the
+# production render definition draws through the plain 2D path.
+THREE_D_EXCEPTIONS = frozenset({"timun-mas-chase@1", "compose@1"})
 BUNDLE_DOCUMENT_LIMIT = 256 * 1024
 
 # The sibling definition whose render task asks for exactly this capability. The configured key
@@ -113,9 +117,13 @@ _SIBLING_RENDER_WORKFLOW = text(
 )
 
 
+def _carries_bundle(verified: Sequence[Mapping[str, Any]]) -> bool:
+    return any(a.get("role") == RENDER_BUNDLE_ROLE for a in verified)
+
+
 def workflow_for(intake: Intake, verified: Sequence[Mapping[str, Any]]) -> str | None:
     """The workflow a package starts: the render one when it carries a bundle and one is set."""
-    if intake.render_workflow_key and any(a.get("role") == RENDER_BUNDLE_ROLE for a in verified):
+    if intake.render_workflow_key and _carries_bundle(verified):
         return intake.render_workflow_key
     return intake.workflow_key
 
@@ -176,7 +184,7 @@ def _bundle_capability(intake: Intake, verified: Sequence[Mapping[str, Any]]) ->
         return None
     if not templates:
         return None
-    if any(template in animation.TEMPLATES for template in templates):
+    if any(template in ANIMATION_TEMPLATES for template in templates):
         return animation.CAPABILITY
     if any(template not in THREE_D_EXCEPTIONS for template in templates):
         return THREE_D_CAPABILITY
@@ -188,12 +196,17 @@ def render_workflow_for(
 ) -> tuple[str | None, str | None]:
     """The workflow the package starts on, and the capability its render task is pinned to.
 
-    The configured key names the 2D definition; a bundle asking for another renderer starts the
-    sibling definition whose render task advertises that capability, so the package is accepted
-    only when a worker that can draw it exists.
+    The configured render key names the 2D definition; a bundle asking for another renderer starts
+    the sibling definition whose render task advertises that capability, so the package is accepted
+    only when a worker that can draw it exists. Without a configured render key the usual workflow
+    is the render definition, and the same reading applies: otherwise a 3D bundle would be accepted
+    by a 2D definition and only fail after a worker claimed it.
     """
     key = workflow_for(intake, verified)
-    if key is None or key != intake.render_workflow_key:
+    if key is None or not _carries_bundle(verified):
+        return key, intake.required_render_capability
+    base = intake.render_workflow_key or intake.workflow_key
+    if key != base:
         return key, intake.required_render_capability
     if intake.required_render_capability is not None:
         # The caller already named the renderer: the Studio handoff publishes the definition
@@ -204,14 +217,14 @@ def render_workflow_for(
         return key, intake.required_render_capability
     sibling = conn.execute(
         _SIBLING_RENDER_WORKFLOW,
-        {"base": key, "sibling": f"{key}-%", "capability": capability},
+        {"base": base, "sibling": f"{base}-%", "capability": capability},
     ).scalar_one_or_none()
     if sibling is None:
-        raise UnavailableError(
-            "No published workflow renders this bundle",
-            code="workflow.render_capability_unavailable",
-            details={"capability": capability},
-        )
+        # No published definition advertises the renderer, so the package keeps the workflow it
+        # would have started anyway: a worker that cannot draw it reports
+        # render.three_d_worker_required, the scheduler resumes the task once a worker that can is
+        # online, and the bundle is drawn rather than refused at intake.
+        return key, intake.required_render_capability
     return str(sibling), intake.required_render_capability
 
 
