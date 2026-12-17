@@ -91,6 +91,10 @@ describe("nextStep", () => {
     expect(approved).toMatchObject({ waiting: "owner", actions: ["open_visuals", "open_tasks"] });
     expect(approved.now).toContain("Timun Mas berlari");
     expect(approved.now).toContain("no_compatible_asset");
+    expect(nextStep(studio({ editorialStatus: "in_review", visualWait: wait })).actions).toEqual([
+      "open_visuals",
+      "open_tasks",
+    ]);
     const review = nextStep(
       studio({ pendingGate: "script_review", visualWait: wait }),
     );

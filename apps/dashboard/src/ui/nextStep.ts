@@ -213,10 +213,12 @@ function baseStep(video: VideoState): NextStep {
       actions: [...(waitingVisuals.length ? (["open_visuals"] as Action[]) : []), "approve_script", "request_changes", "reject_script"],
     };
   }
-  if (waitingVisuals.length && status === "approved") {
+  if (waitingVisuals.length && (status === "approved" || status === "in_review")) {
+    // An automatic gate leaves the Video in review while the package waits, so both statuses mean
+    // the same thing to the owner: the script is done and a visual is missing.
     const lines = waitingVisuals.map((item) => `${item.concept} (${item.reason})`).join("; ");
     return {
-      now: `Naskah disetujui, tetapi paket menunggu aset visual: ${lines}. Buka tab Visual untuk melihat permintaan asetnya; memenuhinya menyusun paket sendiri.`,
+      now: `Paket menunggu aset visual: ${lines}. Buka tab Visual untuk melihat permintaan asetnya; memenuhinya menyusun paket sendiri.`,
       waiting: "owner",
       actions: ["open_visuals", "open_tasks"],
     };
