@@ -112,6 +112,7 @@ services:
       - "127.0.0.1:${VE_DEV_PROXY_PORT:-29080}:8080"
 
   dispatch-agent:
+    <<: *visual-lab-small
     image: video-engines/dispatch-agent:${VE_DISPATCH_IMAGE_TAG:-${VE_IMAGE_TAG}}
     environment:
       VE_ENVIRONMENT: preprod
@@ -136,6 +137,7 @@ services:
       - "10001"
 
   worker-dev:
+    <<: *visual-lab-small
     image: video-engines/worker-dev:${VE_WORKER_DEV_IMAGE_TAG:-${VE_IMAGE_TAG}}
 
   media-probe:
