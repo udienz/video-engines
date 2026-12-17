@@ -21,7 +21,7 @@ from uuid import UUID
 
 from sqlalchemy import Connection, text
 
-from ve_api.studio import animation, inventory, requests, scenes, schedule
+from ve_api.studio import animation, inventory, requests, scenes, schedule, visuals
 from ve_api.studio.queue import Attempt
 from ve_contracts.models import StudioRequestV1
 from ve_orchestrator import notifications
@@ -235,6 +235,7 @@ def after_develop(conn: Connection, attempt: Attempt, now: datetime) -> str:
         },
     )
     inventory.report_status(conn, video_id, "in_review", now)
+    visuals.sync_requirements(conn, video_id, now)
     open_script_review(conn, video_id, request.mode, now)
     scenes.sync_scenes(conn, video_id, latest_video_documents(conn, video_id))
     return video_id
@@ -332,6 +333,7 @@ def after_translate(conn: Connection, attempt: Attempt, now: datetime) -> str:
         after={"source": source.video_id, "language": source.language},
     )
     inventory.report_status(conn, new_id, "in_review", now)
+    visuals.sync_requirements(conn, new_id, now)
     open_script_review(conn, new_id, source.mode, now)
     scenes.sync_scenes(conn, new_id, latest_video_documents(conn, new_id))
     return new_id
@@ -421,7 +423,20 @@ def open_script_review(conn: Connection, video_id: str, mode: str, now: datetime
         enqueue_package(conn, video_id, now)
 
 
-def enqueue_package(conn: Connection, video_id: str, now: datetime) -> UUID:
+def enqueue_package(conn: Connection, video_id: str, now: datetime) -> UUID | None:
+    """Queue the package task, once every required visual of this revision is in place.
+
+    An unmet requirement is not a failure of the session that named it: the Video keeps waiting and
+    ``visuals.resume_video`` packages it when a demand is fulfilled.
+    """
+    revision = conn.execute(
+        text("SELECT video_revision FROM studio_video WHERE video_id = :v"), {"v": video_id}
+    ).scalar_one()
+    ready, blocked = visuals.gate(conn, video_id, revision)
+    if not ready:
+        visuals.hold_for_visuals(conn, video_id, revision, blocked, now)
+        return None
+    bindings = visuals.freeze(conn, video_id, revision, now)
     conn.execute(
         text(
             "UPDATE studio_video SET editorial_status = 'approved', "
@@ -430,7 +445,19 @@ def enqueue_package(conn: Connection, video_id: str, now: datetime) -> UUID:
         {"v": video_id, "n": now},
     )
     inventory.report_status(conn, video_id, "approved", now)
-    package_input: dict[str, Any] = {"video_id": video_id}
+    package_input: dict[str, Any] = {"video_id": video_id, "video_revision": revision}
+    if bindings:
+        package_input["visual_bindings"] = [
+            {
+                "requirement_key": entry["requirement_key"],
+                "asset_id": entry["asset_id"],
+                "version_id": entry["version_id"],
+                "sha256": entry["sha256"],
+                "format": entry["format"],
+                "path": f"{visuals.ASSET_MATERIAL_DIR}/{entry['requirement_key']}",
+            }
+            for entry in bindings
+        ]
     visual_style = animation.visual_style(conn, video_id)
     # The style travels with every package task, including a style without a 2D template profile
     # (declarative Full 3D): the builder needs it to choose the story bundle instead of pictures.
@@ -519,6 +546,11 @@ def after_package(
     # A build that writes no package says why in gates.json; asking for a bundle it never made
     # hides the real cause behind "missing package/render-bundle.zip".
     problems = server_checks(conn, str(video_id)) if built else []
+    # A binding of this revision whose version was quarantined, or whose bytes changed, must stop
+    # the handoff: what the package rendered is then not what the registry approves.
+    stale = visuals.verify(conn, str(video_id), video.video_revision)
+    if stale:
+        problems += stale
     report["server"] = {"problems": problems, "package_built": built}
     if not built:
         if gates.get("outcome") in ("HOLD", "REJECT"):
@@ -642,6 +674,7 @@ def after_revise(conn: Connection, attempt: Attempt, now: datetime) -> None:
         conn, actor=SYSTEM, action="studio.revised", entity_type="studio_video", entity_id=video_id
     )
     scenes.sync_scenes(conn, video_id, docs)
+    visuals.sync_requirements(conn, video_id, now)
     inventory.report_status(conn, video_id, "in_review", now)
     video = conn.execute(
         text(
