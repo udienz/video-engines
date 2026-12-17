@@ -21,7 +21,9 @@
 #   VE_DEV_POSTGRES_PORT, VE_DEV_REDIS_PORT, VE_DEV_API_PORT, VE_DEV_GATEWAY_PORT,
 #   VE_DEV_HTTPS_PORT, VE_DEV_PROXY_PORT       - only for the optional debug overlay
 #   VE_VISUAL_LAB_DEBUG                         - 1 publishes the debugging ports on 127.0.0.1 only
-#   VE_VISUAL_LAB_DATA_DIR                     - bind mount root for PostgreSQL
+#   VE_VISUAL_LAB_DATA_DIR                     - bind mount root for PostgreSQL, and the directory
+#                                                whose visual-resource/status.json says whether
+#                                                production is using the host
 #   VE_HOST_ARTIFACTS_DIR                      - the Visual Lab artifact store (staging/objects)
 #   VE_DEV_SECRETS_DIR                         - a directory generated for the lab alone
 #   VE_PRODUCTION_NODE_NAME                    - the lab node, its own tokens and dispatch queue
@@ -73,6 +75,17 @@ services:
       VE_ENVIRONMENT: preprod
       VE_INTAKE_WORKFLOW_KEY: ${VE_INTAKE_WORKFLOW_KEY:-}
       VE_INTAKE_RENDER_WORKFLOW_KEY: ${VE_INTAKE_RENDER_WORKFLOW_KEY:-}
+      # The Visual Asset coordinator runs here, beside the API, because the API owns the queue
+      # rows and the store. It reads the host's word about production before it claims anything.
+      VE_VISUAL_JOBS_ENABLED: ${VE_VISUAL_JOBS_ENABLED:-1}
+      VE_VISUAL_RESOURCE_GATE: ${VE_VISUAL_RESOURCE_GATE:-enforced}
+      VE_VISUAL_RESOURCE_STATUS_FILE: /var/lib/video-engines/visual-resource/status.json
+    volumes: !override
+      # The shared staging and object stores (compose.dev.yaml), plus the directory the host
+      # writes its resource status into. Read-only: the API never says production is free.
+      - dev-artifacts-staging:/var/lib/video-engines/artifacts/staging
+      - dev-artifacts-objects:/var/lib/video-engines/artifacts/objects
+      - ${VE_VISUAL_LAB_DATA_DIR:?Set VE_VISUAL_LAB_DATA_DIR in .env.visual-lab}/visual-resource:/var/lib/video-engines/visual-resource:ro
     ports: !reset []
 
   orchestrator:
