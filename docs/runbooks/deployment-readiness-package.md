@@ -113,4 +113,4 @@ The MVP is not accepted until the following are proven on the real target host:
 - [ ] Provider live search/download and clip provenance verified.
 - [ ] Scheduled editorial cycle completes and records a checkpoint.
 
-See [owner actions](owner-actions.md) and [cross-repository test matrix](https://github.com/udienz/claude-project/blob/main/project/video-engines/TEST-MATRIX.md) for blockers and evidence.
+See [owner actions](owner-actions.md) and [cross-repository test matrix](https://github.com/udienz/claude-project/blob/main/artifacts/video-engines/reports/TEST-MATRIX.md) for blockers and evidence.

@@ -1,6 +1,6 @@
 # Video Finality
 
-- Status: Implemented (issue #252). Stage T3 of the video domain model plan in `udienz/claude-project` (`docs/superpowers/plans/2026-12-09-video-domain-model.md`), following decisions DM10, DM11, and DM12 there.
+- Status: Implemented (issue #252). Stage T3 of the video domain model plan in `udienz/claude-project` (`project/video-engines/README.md`; rencana aslinya diarsipkan di `artifacts/video-engines/plans/2026-12-09-video-domain-model.md`), following decisions DM10, DM11, and DM12 there.
 - Code: [`ve_orchestrator.video_finality`](../../services/orchestrator/src/ve_orchestrator/video_finality.py), [`ve_orchestrator.publishing`](../../services/orchestrator/src/ve_orchestrator/publishing.py), migration `0008`
 
 A video sent with intake v2 ([Editorial Intake](editorial-intake.md#videos-intake-request-v2)) is final once it is on its brand's YouTube channel. A final video is not produced, approved, or uploaded again; a change needs a new video with a new `video_id`. Packages sent with v1 have no video and are not affected.
