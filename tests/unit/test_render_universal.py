@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import json
+import shutil
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
+
+import pytest
 
 from ve_worker import WorkerSettings
 from ve_worker_render.adapter import RenderSettings
@@ -70,3 +73,50 @@ def test_the_settings_dispatch_by_task_type_not_by_prefix(tmp_path: Path) -> Non
     )
     worker.execute(ctx)  # type: ignore[arg-type]
     assert seen == ["render"]
+
+
+def test_a_worker_that_also_offers_hyperframes_still_advertises_animation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The node offers both renderers for ordinary 2D work. The animation compositions exist only
+    # in the Remotion project, so offering HyperFrames beside it must not revoke the capability.
+    # ffmpeg muxes the narration of every style; the CI host does not ship it with this test.
+    monkeypatch.setattr(
+        shutil, "which", lambda name: "/usr/bin/ffmpeg" if name == "ffmpeg" else None
+    )
+    modules = tmp_path / "node_modules"
+    (modules / ".bin").mkdir(parents=True)
+    (modules / ".bin/remotion").touch()
+    (modules / ".bin/hyperframes").touch()
+    for dependency in ("three", "@remotion/three", "@react-three/fiber"):
+        package = modules / dependency / "package.json"
+        package.parent.mkdir(parents=True)
+        package.touch()
+    prototype = modules.parent / "src" / "prototype"
+    prototype.mkdir(parents=True)
+    for component in ("ChaseBundle", "ChaseScene", "Toba"):
+        (prototype / f"{component}.tsx").touch()
+    settings = WorkerSettings(storage_dir=tmp_path, scratch_dir=tmp_path, **BASE)
+    worker = UniversalAdapter(
+        settings,
+        RenderSettings(
+            node_modules=modules,
+            hyperframes_node_modules=modules,
+            renderers="remotion,hyperframes",
+        ),
+    )
+    reports = {report["capability"]: report for report in worker.capabilities()}
+    assert reports["media.render"]["details"]["renderers"] == ["remotion", "hyperframes"]
+    assert reports["media.render.animation"]["status"] == "validated"
+    assert reports["media.render.animation"]["details"]["templates"] == ["story-run@1"]
+
+
+def test_animation_still_refuses_a_worker_without_remotion(tmp_path: Path) -> None:
+    settings = WorkerSettings(storage_dir=tmp_path, scratch_dir=tmp_path, **BASE)
+    worker = UniversalAdapter(
+        settings,
+        RenderSettings(node_modules=tmp_path / "node_modules", renderers="hyperframes"),
+    )
+    reports = {report["capability"]: report for report in worker.capabilities()}
+    assert reports["media.render.animation"]["status"] == "failed"
+    assert "remotion" in reports["media.render.animation"]["details"]["missing"]

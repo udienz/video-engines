@@ -37,7 +37,9 @@ drawn by `ChaseBundle` and every other version by `Bundle`, and the same contain
 `media.qc` and `media.transcode` from [`universal.py`](src/ve_worker_render/universal.py). It
 advertises each style with its own tools named, so a missing three.js refuses 3D work and nothing
 else, and it refuses a bundle it cannot draw (`render.bundle_invalid`) instead of drawing it
-badly. One attempt runs at a time, so a QC job delays a render rather than competing with it.
+badly. Offering HyperFrames for ordinary 2D work does not revoke the animation templates: those
+compositions exist only in the Remotion project, and a version 5 or 6 bundle is refused unless it
+names `remotion` as its renderer. One attempt runs at a time, so a QC job delays a render rather than competing with it.
 
 The worker keeps the generic `media.render.animation` capability for Studio preflight and separately advertises `media.render.animation.template.<name>.v<version>` for each validated template (for example, `story-run@1` becomes `media.render.animation.template.story-run.v1`). Bundle template IDs keep `@`; capability names use a dotted version segment. Template-specific workflow tasks require that capability, so older workers with only the generic capability cannot claim a template-bound render.
 
