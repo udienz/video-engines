@@ -437,3 +437,47 @@ def test_enqueue_package_waits_for_a_required_visual_and_says_why(conn: Connecti
         conn.execute(text("SELECT count(*) FROM studio_task WHERE kind = 'package'")).scalar_one()
         == 1
     )
+
+
+def test_resume_waits_for_the_owner_when_the_script_gate_still_asks(conn: Connection) -> None:
+    """Fulfilling a demand never decides the script: a pending review keeps the package back."""
+    sidecar(conn, VIDEO, [timun()])
+    visuals.sync_requirements(conn, VIDEO, utcnow())
+    conn.execute(
+        text(
+            "UPDATE studio_gate SET status = 'pending', decided_by = NULL "
+            "WHERE video_id = :v AND gate = 'script_review'"
+        ),
+        {"v": VIDEO},
+    )
+    (row,) = requirements(conn)
+    _, version = asset(conn, "timun-ok", tags=["green dress"], manifest={"actions": ["run"]})
+    visuals.satisfy(conn, row.demand_id, version, visuals.ACTOR, utcnow())
+    assert requirements(conn)[0].resolution == "satisfied"
+    assert (
+        conn.execute(text("SELECT count(*) FROM studio_task WHERE kind = 'package'")).scalar_one()
+        == 0
+    )
+    assert (
+        conn.execute(
+            text("SELECT editorial_status FROM studio_video WHERE video_id = :v"), {"v": VIDEO}
+        ).scalar_one()
+        == "in_review"
+    )
+
+
+def test_a_superseded_video_is_never_resumed_by_a_late_approval(conn: Connection) -> None:
+    """The revision was replaced; an approval arriving later must not package the old one."""
+    sidecar(conn, VIDEO, [timun()])
+    visuals.sync_requirements(conn, VIDEO, utcnow())
+    conn.execute(
+        text("UPDATE studio_video SET editorial_status = 'superseded' WHERE video_id = :v"),
+        {"v": VIDEO},
+    )
+    (row,) = requirements(conn)
+    _, version = asset(conn, "timun-ok", tags=["green dress"], manifest={"actions": ["run"]})
+    visuals.satisfy(conn, row.demand_id, version, visuals.ACTOR, utcnow())
+    assert (
+        conn.execute(text("SELECT count(*) FROM studio_task WHERE kind = 'package'")).scalar_one()
+        == 0
+    )
