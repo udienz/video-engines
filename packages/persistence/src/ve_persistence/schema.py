@@ -29,7 +29,7 @@ from sqlalchemy import (
     UniqueConstraint,
     text,
 )
-from sqlalchemy.dialects.postgresql import JSONB, UUID
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB, UUID
 
 NAMING_CONVENTION = {
     "ix": "ix_%(table_name)s_%(column_0_N_name)s",
@@ -1703,4 +1703,196 @@ studio_schedule = Table(
     ),
     Column("next_fire_at", DateTime(timezone=True), comment="The next cron occurrence"),
     CheckConstraint(_in("mode", STUDIO_MODES), name="mode_valid"),
+)
+
+# --- Visual asset registry: the pictures, models and sounds a scene can use -----------
+# The registry is the catalog; the bytes stay in the Artifact Store under ``artifact_id``.
+# A version is one set of bytes with its manifest, its files and where it came from. Creating a
+# version is the only way to change content: the migration makes its content columns and its
+# files immutable, and makes the validations append-only (Visual Asset Studio plan, section 14).
+
+VISUAL_ASSET_VERSION_STATES = ("draft", "approved", "quarantined", "deprecated")
+VISUAL_ASSET_FILE_ROLES = (
+    "source",
+    "model",
+    "image",
+    "texture",
+    "preview",
+    "audio",
+    "document",
+)
+VISUAL_ASSET_VALIDATION_KINDS = ("technical", "visual", "semantic")
+VISUAL_ASSET_VALIDATION_RESULTS = ("pass", "warn", "fail")
+VISUAL_ASSET_SOURCE_VERIFICATIONS = ("unverified", "verified", "rejected")
+
+visual_asset = Table(
+    "visual_asset",
+    metadata,
+    _uuid_pk(),
+    Column("slug", Text, nullable=False, comment="Stable identifier the API addresses"),
+    Column("name", Text, nullable=False),
+    Column("description", Text),
+    Column(
+        "category",
+        Text,
+        nullable=False,
+        comment="character, place, prop, ... Not a closed enum",
+    ),
+    Column(
+        "tags",
+        ARRAY(Text),
+        nullable=False,
+        server_default=text("'{}'::text[]"),
+    ),
+    _created_at(),
+    _updated_at(),
+    UniqueConstraint("slug"),
+    CheckConstraint(f"slug {IDENTIFIER_CHECK}", name="slug_format"),
+    Index(None, "name"),
+    Index(None, "category"),
+    Index(None, "tags", postgresql_using="gin"),
+)
+
+visual_asset_source = Table(
+    "visual_asset_source",
+    metadata,
+    _uuid_pk(),
+    Column("source_url", Text),
+    Column("creator", Text),
+    Column("license_id", Text, comment="SPDX or the licence's own identifier (CC0-1.0, CC-BY-4.0)"),
+    Column("license_url", Text),
+    Column("attribution", Text, comment="The credit to reproduce when the asset is used"),
+    Column("retrieved_at", DateTime(timezone=True)),
+    Column("commercial_use", Boolean, comment="Null when the licence does not say"),
+    Column("redistribution", Boolean),
+    Column("derivative_allowed", Boolean),
+    Column(
+        "verification_status",
+        Text,
+        nullable=False,
+        server_default=text("'unverified'"),
+        comment="Whether someone checked the licence and the evidence",
+    ),
+    Column("checked_by", Text),
+    Column("checked_at", DateTime(timezone=True)),
+    Column(
+        "evidence_artifact_id",
+        UUID(as_uuid=True),
+        ForeignKey("artifact.id"),
+        comment="The screenshot or licence copy that was checked",
+    ),
+    _created_at(),
+    CheckConstraint(
+        _in("verification_status", VISUAL_ASSET_SOURCE_VERIFICATIONS),
+        name="verification_status_valid",
+    ),
+)
+
+visual_asset_version = Table(
+    "visual_asset_version",
+    metadata,
+    _uuid_pk(),
+    Column("asset_id", UUID(as_uuid=True), ForeignKey("visual_asset.id"), nullable=False),
+    Column("version", Integer, nullable=False),
+    Column(
+        "artifact_id",
+        UUID(as_uuid=True),
+        ForeignKey("artifact.id"),
+        nullable=False,
+        comment="The primary bytes; PROMOTED means durable, not that it is approved",
+    ),
+    Column("sha256", Text, nullable=False),
+    Column("format", Text, nullable=False, comment="glb, gltf, png, wav, ..."),
+    Column(
+        "manifest",
+        JSONB,
+        nullable=False,
+        server_default=text("'{}'::jsonb"),
+        comment="The asset manifest (schema_version, tags, capabilities, files)",
+    ),
+    Column(
+        "status",
+        Text,
+        nullable=False,
+        server_default=text("'draft'"),
+        comment="Registry state; approval is this column, never artifact.state",
+    ),
+    Column("source_id", UUID(as_uuid=True), ForeignKey("visual_asset_source.id")),
+    Column("created_by", Text, nullable=False),
+    Column("approved_by", Text),
+    Column("approved_at", DateTime(timezone=True)),
+    Column(
+        "reason",
+        Text,
+        comment="Why the version was quarantined, deprecated or approved",
+    ),
+    _created_at(),
+    UniqueConstraint("asset_id", "version"),
+    CheckConstraint("version > 0", name="version_positive"),
+    CheckConstraint("sha256 " + SHA256_CHECK, name="sha256_format"),
+    CheckConstraint(f"format {IDENTIFIER_CHECK}", name="format_valid"),
+    CheckConstraint(_in("status", VISUAL_ASSET_VERSION_STATES), name="status_valid"),
+    Index(None, "asset_id"),
+    Index(None, "status"),
+    Index(None, "sha256"),
+)
+
+visual_asset_file = Table(
+    "visual_asset_file",
+    metadata,
+    _uuid_pk(),
+    Column(
+        "version_id",
+        UUID(as_uuid=True),
+        ForeignKey("visual_asset_version.id"),
+        nullable=False,
+    ),
+    Column("role", Text, nullable=False, comment="Which part of the asset this file is"),
+    Column(
+        "relative_path",
+        Text,
+        nullable=False,
+        comment="Path inside the asset, relative and without any parent traversal",
+    ),
+    Column("artifact_id", UUID(as_uuid=True), ForeignKey("artifact.id"), nullable=False),
+    Column("sha256", Text, nullable=False),
+    Column("bytes", BigInteger, nullable=False),
+    _created_at(),
+    UniqueConstraint("version_id", "relative_path"),
+    CheckConstraint(_in("role", VISUAL_ASSET_FILE_ROLES), name="role_valid"),
+    CheckConstraint("sha256 " + SHA256_CHECK, name="sha256_format"),
+    CheckConstraint("bytes >= 0", name="bytes_not_negative"),
+    CheckConstraint(
+        "relative_path <> '' AND relative_path !~ '^/' AND relative_path !~ '(^|/)\\.\\.(/|$)'",
+        name="relative_path_relative",
+    ),
+    Index(None, "version_id"),
+    Index(None, "artifact_id"),
+)
+
+visual_asset_validation = Table(
+    "visual_asset_validation",
+    metadata,
+    _uuid_pk(),
+    Column(
+        "version_id",
+        UUID(as_uuid=True),
+        ForeignKey("visual_asset_version.id"),
+        nullable=False,
+    ),
+    Column("validator_version", Text, nullable=False, comment="What ran, including its version"),
+    Column("kind", Text, nullable=False),
+    Column("result", Text, nullable=False),
+    Column("detail", JSONB, nullable=False, server_default=text("'{}'::jsonb")),
+    Column(
+        "report_artifact_id",
+        UUID(as_uuid=True),
+        ForeignKey("artifact.id"),
+        comment="The report the detail summarises, when there is one",
+    ),
+    Column("reviewer", Text, comment="Set when a person ran or confirmed the check"),
+    _created_at(),
+    CheckConstraint(_in("kind", VISUAL_ASSET_VALIDATION_KINDS), name="kind_valid"),
+    CheckConstraint(_in("result", VISUAL_ASSET_VALIDATION_RESULTS), name="result_valid"),
+    Index(None, "version_id"),
 )

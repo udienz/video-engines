@@ -111,6 +111,24 @@ Migration `0013` ([Studio](studio.md), [decision](../decisions/mvp-studio-module
 
 Migration `0014` adds `studio` to the inventory producers (the three `producer` checks of `inventory_credential`, `inventory_item`, and `inventory_event`).
 
+## Visual asset registry
+
+Migration `0023` (Visual Asset Studio plan, section 14). The registry is the catalog of the pictures, models and sounds a scene may use; the
+bytes stay in the Artifact Store behind `artifact_id`. A `PROMOTED` artifact means durable bytes,
+never that the asset is approved.
+
+| Table | Holds | Database rules |
+|---|---|---|
+| `visual_asset` | The thing itself: `slug`, name, description, `category` (free text, not a closed enum), `tags` | `slug` unique and identifier-shaped; indexes on name, category, and a GIN index on tags |
+| `visual_asset_source` | Where the bytes came from: URL, creator, licence identifier and URL, attribution, retrieval time, whether commercial use, redistribution and derivatives are allowed, the verification state with who checked it and when, and the evidence artifact | Verification state list checked; the three permissions are nullable, because a licence may not say |
+| `visual_asset_version` | One set of bytes: version number, primary artifact, its SHA-256, format, manifest, registry `status` (`draft`, `approved`, `quarantined`, `deprecated`), the source it came from, who created it, who approved it and when, and the reason | Unique `(asset_id, version)`; version positive, hash and format checked; **content columns are written once** and an approved version never returns to `draft` (trigger); an approved version cannot be deleted |
+| `visual_asset_file` | One file of a version: role (`model`, `image`, `texture`, `preview`, ...), relative path, artifact, SHA-256, bytes | Primary key `(version_id, relative_path)`; the path must be relative and contains no `..`; **rows are written once** (trigger) |
+| `visual_asset_validation` | One check of a version: validator and version, kind (`technical`, `visual`, `semantic`), result (`pass`, `warn`, `fail`), detail, report artifact, reviewer | **Append-only** (trigger) |
+
+Approval lives in `visual_asset_version.status`, never in `artifact.state`: the registry answers "may
+a scene use this", the artifact table answers "are the bytes still there". Correcting bytes is a new
+version; withdrawing one is a quarantine or a deprecation, with its reason.
+
 ## Inventory
 
 Built by migrations `0006` and `0010`. A read-only register of every editorial package and its history, fed by two official producers. See [Inventory](inventory.md). Nothing in intake, rendering, QC, approval, or publishing reads or writes these tables.
@@ -196,6 +214,11 @@ All triggers raise SQLSTATE `23000` with a message that starts with a stable cod
 | `ve.qc_result_immutable`, `ve.approval_immutable`, `ve.publication_immutable` | A QC result, decision, or handoff is updated, deleted, or truncated |
 | `ve.publication_not_approved` | A handoff without a governing approval |
 | `ve.approval_after_handoff` | A decision after the handoff |
+| `ve.visual_asset_version_immutable` | A version's content, source, or creator is changed |
+| `ve.visual_asset_version_status` | An approved version is put back to `draft` |
+| `ve.visual_asset_version_approved_delete` | An approved version is deleted |
+| `ve.visual_asset_file_immutable` | A file of a version is changed |
+| `ve.visual_asset_validation_append_only` | A validation is changed or deleted |
 
 ## Migrations
 
