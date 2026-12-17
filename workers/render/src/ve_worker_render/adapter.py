@@ -300,8 +300,11 @@ class RenderAdapter:
 
     def _animation_missing(self) -> list[str]:
         missing = []
-        if self._render.enabled != ("remotion",):
-            missing.append("remotion-only")
+        # The animation compositions exist only in the Remotion project, so the worker must offer
+        # it. A worker that also offers HyperFrames still draws these bundles with Remotion (see
+        # the renderer choice below), which is what lets one universal worker serve every style.
+        if "remotion" not in self._render.enabled:
+            missing.append("remotion")
         for dependency in ("three", "@remotion/three", "@react-three/fiber"):
             if not (self._render.node_modules / dependency / "package.json").is_file():
                 missing.append(dependency)
