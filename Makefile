@@ -207,7 +207,9 @@ preprod-fixture: env-preprod ## Submit the acceptance fixture package and follow
 # The same service definitions as PREPROD, its own project, secrets, node and bind-mounted data.
 # It publishes no host port: the edge nginx reaches its ingress over the dedicated
 # `visual-lab-edge` Docker network (decision X13). `visual-lab-debug` adds loopback-only ports.
-VISUAL_LAB_ENV_FILE ?= .env.visual-lab
+# The deploy directory holds the environment file and the secrets beside the checkout; a plain
+# development checkout keeps both in its root. Whichever `.env.visual-lab` exists wins.
+VISUAL_LAB_ENV_FILE ?= $(if $(wildcard ../.env.visual-lab),../.env.visual-lab,.env.visual-lab)
 # The Visual Lab keeps its secrets beside its environment file, not inside the checkout: the
 # deploy directory survives a `git clean`. An explicit VISUAL_LAB_SECRETS_DIR still wins.
 VISUAL_LAB_SECRETS_DIR ?= $(or $(shell sed -n 's/^VE_DEV_SECRETS_DIR=//p' $(VISUAL_LAB_ENV_FILE) 2>/dev/null | tail -n 1),secrets-visual-lab)
