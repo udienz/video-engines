@@ -25,6 +25,11 @@ PRESET_DAILY = "studio.cost.preset_daily_usd"
 VIDEO = "studio.cost.video_usd"
 MAX_REPORTED_USD = 1000.0
 SOURCES = {"total_cost_usd": "session", "image_cost_usd": "image"}
+BASES = ("actual", "estimated", "unknown")
+# How far back a measured per-engine average is trusted, and how many samples it needs.
+MEASURED_DAYS = 30
+MEASURED_SAMPLES = 3
+ENGINES = ("claude", "codex", "opencode")
 
 
 def _amount(value: Any) -> float | None:
@@ -34,10 +39,26 @@ def _amount(value: Any) -> float | None:
     return number if math.isfinite(number) and 0 <= number <= MAX_REPORTED_USD else None
 
 
+def _engine(usage: dict[str, Any]) -> str | None:
+    """The engine an attempt reported, if it is one this deployment knows."""
+    engine = usage.get("engine")
+    return engine if isinstance(engine, str) and engine in ENGINES else None
+
+
+def _basis(usage: dict[str, Any]) -> str:
+    basis = usage.get("cost_basis")
+    return basis if basis in BASES else "actual"
+
+
 def record(
     conn: Connection, attempt_id: Any, task_id: Any, usage: dict[str, Any], now: datetime
 ) -> None:
-    """Store the cost an attempt reported; a bad or missing amount is not a cost."""
+    """Store what an attempt cost, and which engine spent it.
+
+    A session row is always written: when the engine reports no amount at all the row is zero
+    with ``basis = 'unknown'``, so the spend is visible instead of silently missing. The unique
+    key on (attempt, source) keeps a retried report from charging twice.
+    """
     task = conn.execute(
         text(
             "SELECT t.kind, t.video_id, v.preset_key FROM studio_task t "
@@ -45,14 +66,16 @@ def record(
         ),
         {"t": task_id},
     ).one()
+    engine = _engine(usage)
     for key, source in SOURCES.items():
         usd = _amount(usage.get(key))
-        if usd is None:
+        if usd is None and source != "session":
             continue
         conn.execute(
             text(
                 "INSERT INTO studio_cost (attempt_id, task_id, video_id, preset_key, kind, "
-                "source, usd, created_at) VALUES (:a, :t, :v, :p, :k, :s, :u, :n) "
+                "source, engine, basis, usd, created_at) "
+                "VALUES (:a, :t, :v, :p, :k, :s, :e, :b, :u, :n) "
                 "ON CONFLICT (attempt_id, source) DO NOTHING"
             ),
             {
@@ -62,7 +85,9 @@ def record(
                 "p": task.preset_key,
                 "k": task.kind,
                 "s": source,
-                "u": usd,
+                "e": engine if source == "session" else None,
+                "b": _basis(usage) if usd is not None else "unknown",
+                "u": usd if usd is not None else 0,
                 "n": now,
             },
         )
@@ -117,6 +142,42 @@ def blocked(conn: Connection, now: datetime) -> dict[str, Any]:
             scope = f"video:{row.video_id}"
             enqueue_studio_cost_limit(conn, scope, float(row.usd), per_video, now=now)
     return out
+
+
+def budget(conn: Connection, now: datetime) -> dict[str, Any]:
+    """What a claim may still spend, and what each engine has actually cost.
+
+    The averages are measurements from this ledger, not a price list. An engine with fewer than
+    ``MEASURED_SAMPLES`` actual samples is left out, so the runner falls back to its configured
+    order instead of acting on a guess.
+    """
+    found = limits(conn)
+    daily = found[DAILY]
+    spent = float(
+        conn.execute(
+            text("SELECT COALESCE(sum(usd), 0) FROM studio_cost WHERE created_at >= :d"),
+            {"d": _day_start(now)},
+        ).scalar_one()
+    )
+    measured = conn.execute(
+        text(
+            "SELECT engine, avg(usd) AS avg_usd, count(*) AS samples FROM studio_cost "
+            "WHERE source = 'session' AND engine IS NOT NULL AND basis = 'actual' AND usd > 0 "
+            "AND created_at >= :since GROUP BY engine"
+        ),
+        {"since": now - timedelta(days=MEASURED_DAYS)},
+    ).all()
+    return {
+        "daily_limit_usd": daily,
+        "spent_today_usd": spent,
+        "remaining_usd": None if daily is None else max(daily - spent, 0.0),
+        "engine_avg_usd": {
+            r.engine: round(float(r.avg_usd), 6) for r in measured if r.samples >= MEASURED_SAMPLES
+        },
+        "engine_samples": {r.engine: int(r.samples) for r in measured},
+        "min_samples": MEASURED_SAMPLES,
+        "measured_days": MEASURED_DAYS,
+    }
 
 
 def summary(conn: Connection, now: datetime, days: int = 7) -> dict[str, Any]:

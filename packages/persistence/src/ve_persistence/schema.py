@@ -1619,6 +1619,9 @@ studio_scene = Table(
 )
 
 STUDIO_COST_SOURCES = ("session", "image")
+# How sure the ledger is about an amount: the session reported it, it is derived from measured
+# history, or the engine reported nothing at all.
+STUDIO_COST_BASES = ("actual", "estimated", "unknown")
 
 studio_cost = Table(
     "studio_cost",
@@ -1635,13 +1638,17 @@ studio_cost = Table(
     Column("preset_key", Text),
     Column("kind", Text, nullable=False),
     Column("source", Text, nullable=False),
+    Column("engine", Text),
+    Column("basis", Text, nullable=False, server_default="actual"),
     Column("usd", Numeric(12, 6), nullable=False),
     _created_at(),
     UniqueConstraint("attempt_id", "source"),
     Index(None, "created_at"),
     Index(None, "video_id"),
+    Index(None, "engine"),
     CheckConstraint("usd >= 0", name="usd_non_negative"),
     CheckConstraint(_in("source", STUDIO_COST_SOURCES), name="source_valid"),
+    CheckConstraint(_in("basis", STUDIO_COST_BASES), name="basis_valid"),
     comment="What a finished attempt cost, as the session or the image generator reported it",
 )
 

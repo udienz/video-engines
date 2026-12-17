@@ -21,6 +21,7 @@ from sqlalchemy import text
 from ve_api.asset_store import store_asset
 from ve_api.studio import (
     animation,
+    costs,
     handoff,
     ingest,
     materialize,
@@ -78,6 +79,9 @@ def _claim_view(conn: Any, claimed: queue.Claim, vault: Any) -> dict[str, Any]:
     }
     if claimed.video_id:
         view["video_id"] = claimed.video_id
+    # What the attempt may still spend, and what each engine has cost so far. The runner uses it
+    # only when its engine choice is automatic; a manual choice always wins.
+    view["budget"] = costs.budget(conn, utcnow())
     # The dashboard's production settings, the image key included for a picture task. Only this
     # answer carries them: they are not stored with the task and not audited.
     settings = production.for_claim(conn, vault, claimed.kind)

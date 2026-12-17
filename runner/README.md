@@ -53,6 +53,22 @@ as the workspace (it also carries content the bundle does not: topics, docs, fam
 commit named by `CONTENT_REF` (default `origin/main`) or `CONTENT_SHA` from `EDITORIAL_REPO`, and
 never fetches.
 
+## Which engine a session runs (cost, D22–D24)
+
+`VE_AI_ENGINE` names one engine and that engine is the only one used: a manual choice always wins.
+With `VE_AI_ENGINE=auto` the session starts with `VE_AI_PRIMARY`, falls back to `VE_AI_FALLBACK`
+(and to `VE_AI_LAST` only when `VE_AI_MAX_FALLBACKS=2`) when the provider refuses the work.
+
+Each claim carries a `budget` block: the day's limit, what is left of it, and the cost each engine
+has *actually* been measured at in the ledger. When the remaining allowance falls below
+`VE_AI_BUDGET_TIGHT` (default `0.2`, i.e. the last fifth of the day's limit), the automatic order
+starts with the cheapest engine that has at least three measured attempts; the rest stay as
+fallbacks. An engine without enough measurements is never assumed cheap, and a budget with no limit
+set changes nothing. Manual `VE_AI_ENGINE` ignores all of this.
+
+The session reports which engine it used and how sure it is about the amount: `actual` when the CLI
+reported a cost, `unknown` when it reported none (stored as zero, so the attempt is still visible).
+
 ## Why it is split this way
 
 - A task used to `git fetch origin main` of the editorial repository and run whatever landed there,

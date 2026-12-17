@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 from sqlalchemy import Engine, text
 
-from ve_api.studio import queue
+from ve_api.studio import costs, queue
 from ve_orchestrator import app_settings
 from ve_orchestrator.execution.transitions import utcnow
 from ve_persistence import audit
@@ -87,6 +87,42 @@ def test_a_daily_limit_holds_ai_tasks_and_claims_resume_when_it_is_raised(engine
     _set(engine, "studio.cost.daily_usd", 10)
     resumed = _claim(engine, ["translate"])
     assert resumed is not None and resumed.kind == "translate"
+
+
+def test_the_ledger_names_the_engine_and_how_sure_the_amount_is(engine: Engine) -> None:
+    _add(engine, "translate")
+    claim = _claim(engine, ["translate"])
+    assert claim is not None
+    _finish(engine, claim, {"total_cost_usd": 0.5, "engine": "claude"})
+    _add(engine, "translate")
+    claim = _claim(engine, ["translate"])
+    assert claim is not None
+    _finish(engine, claim, {"engine": "codex"})  # this CLI reports no amount at all
+    with engine.connect() as conn:
+        rows = conn.execute(
+            text("SELECT engine, basis, usd FROM studio_cost ORDER BY usd DESC")
+        ).all()
+    assert [(r.engine, r.basis) for r in rows] == [("claude", "actual"), ("codex", "unknown")]
+    assert float(rows[1].usd) == 0  # visible as unknown, not silently missing
+
+
+def test_the_budget_block_carries_only_measured_engine_costs(engine: Engine) -> None:
+    for _ in range(3):
+        _add(engine, "translate")
+        claim = _claim(engine, ["translate"])
+        assert claim is not None
+        _finish(engine, claim, {"total_cost_usd": 1.0, "engine": "claude"})
+    _add(engine, "translate")
+    claim = _claim(engine, ["translate"])
+    assert claim is not None
+    _finish(engine, claim, {"total_cost_usd": 4.0, "engine": "codex"})
+    _set(engine, "studio.cost.daily_usd", 10)
+    with engine.begin() as conn:
+        found = costs.budget(conn, utcnow())
+    assert found["engine_avg_usd"] == {"claude": 1.0}  # one sample is not enough to act on
+    assert found["engine_samples"] == {"claude": 3, "codex": 1}
+    assert (found["daily_limit_usd"], found["spent_today_usd"]) == (10.0, 7.0)
+    assert found["remaining_usd"] == 3.0
 
 
 def test_a_video_limit_holds_only_that_video(engine: Engine) -> None:
