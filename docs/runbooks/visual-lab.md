@@ -120,6 +120,20 @@ Nothing in this stack can publish: a publication needs a stored destination cred
 lab database has none. No bot token or webhook is mounted, and `compose.telegram.yaml` is never
 added to this project, so a failing task cannot reach a person.
 
+## Visual asset work
+
+The API hosts the coordinator that runs import, preview and validation jobs
+(`VE_VISUAL_JOBS_ENABLED`, on by default in this overlay). It claims a job with a lease, bumps a
+generation, and finishes the row, so an API restart mid-job resumes instead of losing the work. It
+reads `visual-resource/status.json` under the data directory and `/proc/meminfo` before it claims
+anything: with `VE_VISUAL_RESOURCE_GATE=enforced`, a busy or unknown host defers the job with a
+reason code and the job waits in the rows. Preview concurrency is one, deliberately.
+
+The lab has no port of its own; jobs reach the render workers through the same node and queue as
+production, and they never publish. Preview renders also need `ffmpeg` in the API image
+(`EXTRA_APT_PACKAGES=ffmpeg`), because the poster and the contact sheet are cut from the rendered
+MP4; without it the job records `stills_unavailable` and keeps the video.
+
 ## Owner login
 
 The lab is reachable at `https://video-engine-preprod.udienz.web.id` and its owner routes are

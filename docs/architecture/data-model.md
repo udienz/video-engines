@@ -129,6 +129,24 @@ Approval lives in `visual_asset_version.status`, never in `artifact.state`: the 
 a scene use this", the artifact table answers "are the bytes still there". Correcting bytes is a new
 version; withdrawing one is a quarantine or a deprecation, with its reason.
 
+## Visual asset work
+
+Migration `0024` (Visual Asset Studio B01/B03). The registry stores what an asset *is*; these
+tables store the work done to it, so an API restart resumes from the rows instead of from memory.
+
+| Table | Holds | Database rules |
+|---|---|---|
+| `visual_asset_batch` | One import request, with its totals and the `Idempotency-Key` that created it | `client_key` unique; status list checked |
+| `visual_asset_batch_item` | One item of a batch: its key, state, the manifest payload, the asset and version it became, the stable error code and its detail, and attempts | `(batch_id, item_key)` unique; state list checked |
+| `visual_asset_job` | One bounded unit the coordinator runs: kind (`import`, `preview`, `validate`), status, `fingerprint`, params, result, the last reason code, attempts, `next_attempt_at`, `lease_owner`, `lease_expires_at`, `generation` | Kind and status lists checked; index on `(status, next_attempt_at)`, and on `fingerprint` |
+| `visual_asset_schedule` | A cron in Asia/Jakarta, the job kind a fire creates, its params, `enabled`, `last_fire_key` and `next_fire_at` | Name unique; kind list checked; index on `(enabled, next_fire_at)` |
+
+The lease and the generation fence a stale worker: a job claimed again after its lease expired
+finishes under a higher generation, and the earlier result is refused. `last_fire_key` is the
+scheduled instant, so a repeated tick never creates the same run twice. A preview stores no table of
+its own: its video, poster and contact sheet live in `visual_asset_job.result`, and the version's
+thumbnail is the `preview` row of `visual_asset_file`.
+
 ## Inventory
 
 Built by migrations `0006` and `0010`. A read-only register of every editorial package and its history, fed by two official producers. See [Inventory](inventory.md). Nothing in intake, rendering, QC, approval, or publishing reads or writes these tables.
