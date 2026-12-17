@@ -45,11 +45,24 @@ company above the threshold needs its own licence to do so. Our MIT grant covers
 cannot extend to Remotion, so this stays a note for anyone reusing the project rather than
 something we can resolve here.
 
-## What remains before the repository is public
+## Publication state, measured on 2026-12-17
 
-1. A sanitized candidate: no secrets, no acceptance data, no production dumps.
-2. A secret scan over the full history, not only the current tree.
-3. A fresh clone that installs and runs the tests without the private editorial checkout.
-4. The owner's explicit authorization to change the repository visibility.
+The repository is public, under this licence. The four checks the first draft of this document
+listed were made after publication and are recorded here with the command that shows each:
 
-The candidate release is kept private until then.
+1. **A sanitized candidate.** `git log --all --diff-filter=A --name-only` lists no `.env`, dump,
+   credential, token, key or production artifact that was ever added. Only the `*.example` files
+   and the secret-handling decisions are in the tree.
+2. **A secret scan over the full history** (791 commits, `git log -p --all`): the patterns
+   `sk_live_`, `AKIA`, PEM private-key headers, `ghp_`, `xox[baprs]-`, `AIza` and a bearer JWT
+   matched one test fixture in `9804e25` whose values are deliberately fake
+   (`github_pat_0123456789abcdefghij`, a truncated PEM header). Nothing else matched.
+3. **A fresh clone that installs and runs the tests** without the private editorial checkout:
+   `git clone` at `71715a8`, `uv sync --locked --all-packages`, `ruff check` clean, 981 unit
+   tests pass. One `test_ci_changes` failure on the first, heavily loaded parallel run did not
+   reproduce in eight further runs of that file or five further runs of the suite.
+4. **Visibility** is public, as the owner authorized.
+
+The Remotion note above stays: our MIT grant covers our code, not the components the images
+install.
+
