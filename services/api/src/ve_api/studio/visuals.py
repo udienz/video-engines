@@ -833,13 +833,38 @@ def freeze(conn: Connection, video_id: str, revision: int, now: datetime) -> lis
                 code="visual.binding_stale",
                 details={"requirement_key": row.requirement_key},
             )
-        files = conn.execute(
-            text(
-                "SELECT role, relative_path, artifact_id, sha256, bytes FROM visual_asset_file "
-                "WHERE version_id = :v ORDER BY relative_path"
-            ),
-            {"v": version.id},
-        ).all()
+        size = conn.execute(
+            text("SELECT coalesce(size_bytes, 0) FROM artifact WHERE id = :a"),
+            {"a": version.artifact_id},
+        ).scalar_one_or_none()
+        files = [
+            {
+                "role": file.role,
+                "path": file.relative_path,
+                "artifact_id": str(file.artifact_id),
+                "sha256": file.sha256,
+                "bytes": file.bytes,
+            }
+            for file in conn.execute(
+                text(
+                    "SELECT role, relative_path, artifact_id, sha256, bytes "
+                    "FROM visual_asset_file WHERE version_id = :v ORDER BY relative_path"
+                ),
+                {"v": version.id},
+            )
+        ]
+        if not files:
+            # A version whose bytes are one file (a .glb, a .png) has no file list; its own
+            # artifact is that file, and the package still has to carry it.
+            files = [
+                {
+                    "role": "primary",
+                    "path": f"{version.slug}.{version.format}",
+                    "artifact_id": str(version.artifact_id),
+                    "sha256": version.sha256,
+                    "bytes": int(size or 0),
+                }
+            ]
         entry = {
             "requirement_key": row.requirement_key,
             "concept": row.concept,
@@ -852,21 +877,8 @@ def freeze(conn: Connection, video_id: str, revision: int, now: datetime) -> lis
             "size_bytes": 0,
             "scene_ids": list(row.scene_ids or []),
             "continuity_key": row.continuity_key,
-            "files": [
-                {
-                    "role": file.role,
-                    "path": file.relative_path,
-                    "artifact_id": str(file.artifact_id),
-                    "sha256": file.sha256,
-                    "bytes": file.bytes,
-                }
-                for file in files
-            ],
+            "files": files,
         }
-        size = conn.execute(
-            text("SELECT coalesce(size_bytes, 0) FROM artifact WHERE id = :a"),
-            {"a": version.artifact_id},
-        ).scalar_one_or_none()
         entry["size_bytes"] = int(size or 0)
         conn.execute(
             text(

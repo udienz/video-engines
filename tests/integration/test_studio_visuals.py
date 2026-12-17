@@ -389,6 +389,30 @@ def test_the_package_materializes_the_frozen_files_and_the_bindings_document(
     assert json.loads(bindings.body)["bindings"][0]["version_id"] == str(version)
 
 
+def test_a_version_without_a_file_list_still_carries_its_own_artifact(conn: Connection) -> None:
+    """A .glb registered without a manifest file list is one file: its own artifact."""
+    from ve_api.studio import materialize
+
+    _, version = asset(
+        conn, "timun-satu", tags=["green dress"], manifest={"actions": ["run"]}, size=9
+    )
+    conn.execute(text("DELETE FROM visual_asset_file WHERE version_id = :v"), {"v": version})
+    sidecar(conn, VIDEO, [timun()])
+    visuals.sync_requirements(conn, VIDEO, utcnow())
+    visuals.freeze(conn, VIDEO, 1, utcnow())
+    task_id = conn.execute(
+        text(
+            "INSERT INTO studio_task (video_id, kind, max_attempts) "
+            "VALUES (:v, 'package', 2) RETURNING task_id"
+        ),
+        {"v": VIDEO},
+    ).scalar_one()
+    files = {item.path: item for item in materialize.build_manifest(conn, task_id)}
+    model = files[".studio/visual-assets/timun/timun-satu.glb"]
+    assert (model.sha256, model.size, model.kind) == (f"{9:064d}", 9, "asset")
+    assert model.object_key
+
+
 def test_enqueue_package_waits_for_a_required_visual_and_says_why(conn: Connection) -> None:
     from ve_api.studio import workflow
 

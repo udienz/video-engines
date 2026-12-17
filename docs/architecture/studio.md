@@ -306,10 +306,12 @@ is only rewritten when its version changes.
 
 Materialize copies the frozen files from artifact storage into the runner's input at
 `.studio/visual-assets/<requirement_key>/<path>` and writes `.studio/visual-bindings.json`, each file
-pinned by its SHA-256 like every other material. A render never fetches an asset from the source it
-was imported from. Before the handoff, `verify` stops the package when a frozen version is no longer
-`approved`, its artifact is gone, or an artifact's bytes no longer match the frozen hash, and the
-handoff reason names the requirement.
+pinned by its SHA-256 like every other material. A version whose bytes are one file — a `.glb`, a
+`.png` registered without a file list — freezes that file as its own `primary` entry, so a binding
+never names a version whose bytes the package does not carry. A render never fetches an asset from
+the source it was imported from. Before the handoff, `verify` stops the package when a frozen version
+is no longer `approved`, its artifact is gone, or an artifact's bytes no longer match the frozen
+hash, and the handoff reason names the requirement.
 
 ### The owner's screens
 
