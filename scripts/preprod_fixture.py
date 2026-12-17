@@ -32,6 +32,9 @@ from typing import Any
 
 FPS = 30
 WIDTH, HEIGHT = 1080, 1920
+# The 3D definition is the landscape one (1920x1080, 16:9): its QC rejects a portrait frame, so
+# the 3D fixture is drawn wide instead of reusing the portrait stills size.
+WIDE_WIDTH, WIDE_HEIGHT = 1920, 1080
 
 TEXT: dict[str, dict[str, Any]] = {
     "id-ID": {
@@ -135,8 +138,8 @@ def build_three_d_bundle(language: str, scenes: list[dict[str, Any]]) -> bytes:
         "schema_version": 6,
         "title": TEXT[language]["title"],
         "fps": FPS,
-        "width": WIDTH,
-        "height": HEIGHT,
+        "width": WIDE_WIDTH,
+        "height": WIDE_HEIGHT,
         "language": language,
         "scenes": [],
     }
@@ -305,12 +308,13 @@ def main() -> int:
     }
     bundle = upload(api, token, "render.bundle", builders[options.style](options.language, scenes))
     # One package per style: the 2D acceptance keeps its own ID and revision history.
-    suffix = {"2d": "", "3d": "-3D", "animation": "-ANIM"}[options.style]
+    # The intake accepts `PH-...-NNN` only, so the style goes in front of the language segment.
+    infix = {"2d": "", "3d": "-3D", "animation": "-ANIM"}[options.style]
+    package_id: str = fixture["package"].replace("PH-ACCEPT", f"PH-ACCEPT{infix}")
     # The animation fixture is one story shot; the narration must be spoken from that same text,
     # because the render refuses audio made from another script.
     script_scenes = scenes[:1] if options.style == "animation" else scenes
     script = upload(api, token, "narration.script", build_script(options.language, script_scenes))
-    package_id: str = f"{fixture['package']}{suffix}"
     title: str = f"{fixture['title']} ({options.style})"
     document = package_document(package_id, options.revision, title, bundle, script)
     reply = call(

@@ -112,8 +112,8 @@ It prints one JSON line with the final stage, reason code, and output artifact; 
 
 `--style` decides what the render worker is asked to draw. `2d` (the default) is the generation
 above. `3d` submits a version 6 bundle whose scenes are procedural shots of `solar_system@1`
-and `city_blocks@1`, so the package starts `production-render-3d` and the worker has to draw
-three.js. `animation` submits a version 5 bundle holding one `story-run@1` shot of the
+and `city_blocks@1`, drawn at 1920x1080 because that definition's QC rejects a portrait frame,
+so the package starts `production-render-3d` and the worker has to draw three.js. `animation` submits a version 5 bundle holding one `story-run@1` shot of the
 `timun-mas` actor in the `forest`, so the package starts `production-render-animation`. Both
 styles are the only fixtures in the repository that make a worker draw 3D or animation instead of
 only claiming the capability; neither downloads anything or needs a registered model. The intake
