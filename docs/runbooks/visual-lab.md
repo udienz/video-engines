@@ -80,19 +80,37 @@ A release is a set of image tags, not one. `.env.visual-lab` names the tag each 
 the lab starts from images the host already has and never builds on the host:
 
 ```dotenv
-VE_IMAGE_TAG=s7-86bd06e
+VE_IMAGE_TAG=s7-86bd06e                          # the release everything else falls back to
 VE_RENDER_IMAGE_TAG=s5-f3d1e80-universal
 VE_TTS_IMAGE_TAG=s5-bee9e95
-VE_API_IMAGE_TAG=s7-6bf15e4
+VE_API_IMAGE_TAG=s13-3dd3bff
+VE_ORCHESTRATOR_IMAGE_TAG=s13-3dd3bff
+VE_FOOTAGE_IMAGE_TAG=s13-3dd3bff
+VE_GATEWAY_IMAGE_TAG=s13-3dd3bff
+VE_INGRESS_IMAGE_TAG=s13-3dd3bff
 ```
 
-`s7-86bd06e` is the release production runs; the two worker tags are the ones that release kept
-from earlier builds. `VE_API_IMAGE_TAG` moves one service on its own: the API, the `migrate`
-service and the storage initialiser then run the newer code while every other service stays on the
-release, which is how a migration and its endpoints reach the lab before they reach production.
-Bumping the lab to another release means editing these lines and `make visual-lab-up` again: the
-database is migrated by the `migrate` service on start, which reported `0023 (head)` after the
-visual asset registry landed.
+A per-service tag moves one service on its own, which is how a migration and its endpoints reach the
+lab before they reach production. **Every service that reads the schema has to move with the
+database.** The API, the orchestrator, the footage service and the worker gateway each compare the
+database revision with the head their own image carries, so a migration applied by a newer API
+leaves those three `unhealthy` with `failed_checks: ["schema"]` — and Compose then refuses to start
+anything that waits for them. Build them from the same commit as the API:
+
+```bash
+for spec in "ve-api ve_api api" "ve-orchestrator ve_orchestrator orchestrator" \
+            "ve-orchestrator ve_orchestrator.footage_service footage" \
+            "ve-worker-gateway ve_worker_gateway gateway"; do
+  set -- $spec
+  docker build -f infrastructure/docker/python-service.Dockerfile \
+    --build-arg SERVICE_PACKAGE=$1 --build-arg SERVICE_MODULE=$2 \
+    -t video-engines/$3:<tag> .
+done
+```
+
+Bumping the lab means editing these lines and `make visual-lab-up` again: the database is migrated
+by the `migrate` service on start, which reported `0025 (head)` after the visual requirements,
+demands and bindings landed.
 
 ## Start, stop, data
 
