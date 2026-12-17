@@ -364,6 +364,7 @@ def queue(
             {"mark": mark},
         ).one_or_none()
         if done is not None:
+            _keep_reused_poster(conn, job_id=done.id)
             return done.id, True
         open_job = conn.execute(
             text(
@@ -662,6 +663,18 @@ def _keep_poster(conn: Connection, *, job_id: UUID, stored: dict[str, tuple[Any,
     if poster is None:
         return
     asset, data = poster
+    _link_poster(
+        conn,
+        job_id=job_id,
+        artifact_id=asset.artifact_id,
+        sha256=hashlib.sha256(data).hexdigest(),
+        bytes=len(data),
+    )
+
+
+def _link_poster(
+    conn: Connection, *, job_id: UUID, artifact_id: Any, sha256: str, bytes: int
+) -> None:
     row = conn.execute(
         text("SELECT version_id FROM visual_asset_job WHERE id = :id"), {"id": job_id}
     ).one_or_none()
@@ -676,9 +689,27 @@ def _keep_poster(conn: Connection, *, job_id: UUID, stored: dict[str, tuple[Any,
         version_id=row.version_id,
         role="preview",
         relative_path=f"preview/{job_id}.png",
-        artifact_id=asset.artifact_id,
-        sha256=hashlib.sha256(data).hexdigest(),
-        bytes=len(data),
+        artifact_id=artifact_id,
+        sha256=sha256,
+        bytes=bytes,
+    )
+
+
+def _keep_reused_poster(conn: Connection, *, job_id: UUID) -> None:
+    """A finished preview reused by its fingerprint may predate the thumbnail link; add it."""
+    row = conn.execute(
+        text(
+            "SELECT j.result->>'poster_artifact_id' AS poster, x.sha256, x.size_bytes "
+            "FROM visual_asset_job j JOIN artifact x "
+            "  ON x.id = CAST(j.result->>'poster_artifact_id' AS uuid) "
+            "WHERE j.id = :id"
+        ),
+        {"id": job_id},
+    ).one_or_none()
+    if row is None:
+        return
+    _link_poster(
+        conn, job_id=job_id, artifact_id=row.poster, sha256=row.sha256, bytes=row.size_bytes or 0
     )
 
 

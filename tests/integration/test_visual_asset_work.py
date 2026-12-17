@@ -701,6 +701,34 @@ def test_a_finished_preview_keeps_its_poster_as_the_asset_thumbnail(lab: Lab) ->
     detail = lab.client.get(f"{ROOT}/{asset_id}", headers=_headers()).json()
     assert detail["thumbnail_artifact_id"] == str(poster.artifact_id)
 
+    # A finished preview that its fingerprint reuses keeps the same thumbnail link.
+    with lab.engine.begin() as conn:
+        conn.execute(
+            text(
+                "UPDATE visual_asset_job SET status = 'succeeded', finished_at = now(), "
+                "result = CAST(:result AS jsonb) WHERE id = :id"
+            ),
+            {
+                "id": job_id,
+                "result": json.dumps({"poster_artifact_id": str(poster.artifact_id)}),
+            },
+        )
+        conn.execute(
+            text("DELETE FROM visual_asset_file WHERE version_id = :v"),
+            {"v": UUID(version_id)},
+        )
+        same, reused = previews.queue(
+            conn,
+            version_id=UUID(version_id),
+            params={},
+            actor=audit.Actor("user", "owner"),
+            now=datetime.now(UTC),
+            settings=lab.settings,
+        )
+    assert reused is True and same == job_id
+    again = lab.client.get(f"{ROOT}/{asset_id}", headers=_headers()).json()
+    assert again["thumbnail_artifact_id"] == str(poster.artifact_id)
+
 
 def test_both_preview_definitions_pass_the_contract_the_worker_reads(lab: Lab) -> None:
     """A published definition is validated by the orchestrator, not by this module's hopes."""
