@@ -569,7 +569,9 @@ def unpack(
                             image_name,
                             seen_shots,
                             clip_item if version in (3, 4, 6) else None,
-                            asset_file=asset_file if version == 6 else None,
+                            # compose@2 carries verified images in the animation profile too:
+                            # a Studio story whose visuals are frozen bindings is v5, not 3D.
+                            asset_file=asset_file if version in (5, 6) else None,
                             chase_preview=version == 5 and chase_preview,
                             animation_worker=animated,
                             three_d=version == 6,

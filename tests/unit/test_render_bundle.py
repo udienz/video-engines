@@ -247,13 +247,16 @@ def test_compose_bundle(tmp_path: Path, version: int, size: tuple[int, int], fix
     assert (props["width"], props["height"]) == size
 
 
-def test_compose2_bundle_carries_verified_images_and_their_hashes(tmp_path: Path) -> None:
+@pytest.mark.parametrize("schema_version", [5, 6])
+def test_compose2_bundle_carries_verified_images_and_their_hashes(
+    tmp_path: Path, schema_version: int
+) -> None:
     """A compose@2 shot names images by content address; the bundle extracts and verifies them."""
     scene, images = _compose2_scene("flat-sprite")
     hashes = sorted(images)
     source = bundle(
         tmp_path,
-        schema_version=6,
+        schema_version=schema_version,
         renderer="remotion",
         fps=30,
         scenes=[
@@ -277,7 +280,7 @@ def test_compose2_bundle_carries_verified_images_and_their_hashes(tmp_path: Path
             archive.writestr(f"assets/{digest}.png", data)
     public = tmp_path / "public"
     public.mkdir()
-    props = render.unpack(source, public)
+    props = render.unpack(source, public, animation_worker=schema_version == 5)
     shot = props["scenes"][0]["shots"][0]
     assert shot["template"] == "compose@2"
     assert shot["assets"] == {digest: f"assets/{digest}.png" for digest in hashes}
