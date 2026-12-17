@@ -14,7 +14,7 @@ from ve_api.studio.presets import sync_presets
 from ve_artifacts import FilesystemStore
 from ve_orchestrator.artifacts import StorageSettings
 
-pytestmark = pytest.mark.integration
+pytestmark = [pytest.mark.integration, pytest.mark.maintenance]
 
 PRESET = {
     "preset_key": "science-short",
