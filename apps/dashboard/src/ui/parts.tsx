@@ -45,7 +45,9 @@ export class ErrorBoundary extends Component<
     if (!error) return this.props.children;
     return (
       <div className="failure" role="alert">
-        <p>Bagian ini gagal ditampilkan: {error.message}</p>
+        <p>
+          Bagian ini gagal ditampilkan: {error.message} <Code>ui.render_error</Code>
+        </p>
         <Button variant="outline" type="button" onClick={() => this.setState({ error: null })}>
           Coba lagi
         </Button>

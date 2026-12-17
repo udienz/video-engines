@@ -11,6 +11,9 @@ without losing its catalog. The lab now publishes no host port at all, so it and
 PREPROD copy no longer compete for one; the guard still refuses a second stack that would publish
 the same port.
 
+The host units that decide whether the lab may start heavy work are described in
+[Host units](../../infrastructure/systemd/README.md).
+
 ```bash
 make visual-lab-network  # create the visual-lab-edge network the edge nginx joins
 make visual-lab-config   # validate Compose and generate the lab's secrets
@@ -289,9 +292,8 @@ there is no off-site timer for the lab.
 - Resource limits are conservative (512 MB and 1 CPU for the control plane, 1 GB for PostgreSQL,
   3 GB and 2 CPUs for each render worker). The host swap is full, so the lab must not be used for
   heavy rendering while production is busy. The host publishes that signal from outside the
-  containers: the systemd units in [`infrastructure/systemd`](../../infrastructure/systemd/README.md)
-  write `visual-resource/status.json`, and the API refuses to start visual asset work when the
-  document is missing, stale or says production is busy.
+  containers (the units above), and the API refuses to start visual asset work when the
+  `visual-resource/status.json` document is missing, stale or says production is busy.
 - Production health is checked before and after any shared change: `/readyz` on
   `10.77.0.2:18000` (from a machine that is not denied, e.g. the host over loopback
   `127.0.0.1:18000`), `docker compose -p video-engines-prod ps`, and its artifact store.
