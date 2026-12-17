@@ -412,10 +412,20 @@ def _finish(
         conn.execute(
             text(
                 "UPDATE visual_asset_job SET status = 'failed', attempts = :attempts, "
-                "reason = :code, finished_at = :now, lease_owner = NULL, lease_expires_at = NULL, "
+                "reason = :code, finished_at = :now, "
+                "result = CAST(:result AS jsonb), lease_owner = NULL, lease_expires_at = NULL, "
                 "updated_at = :now WHERE id = :id"
             ),
-            {"id": claim.id, "attempts": attempts, "code": code, "now": now},
+            {
+                "id": claim.id,
+                "attempts": attempts,
+                "code": code,
+                "now": now,
+                # The last refusal is what the owner acts on, so it stays on the row.
+                "result": json.dumps(
+                    {"error": {"code": code, "detail": detail or {}, "attempts": attempts}}
+                ),
+            },
         )
     audit.record(
         conn,

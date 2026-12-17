@@ -651,3 +651,21 @@ def test_the_work_status_reports_the_queue_and_the_gate(lab: Lab) -> None:
     assert body["gate"]["ok"] is True
     assert body["limits"]["preview_seconds"] > 0
     assert body["queue"]["jobs"] == 0
+
+    # The queue is listed without filters: every optional filter arrives as NULL.
+    jobs_list = lab.client.get(f"{WORK}/jobs", headers=_headers())
+    assert jobs_list.status_code == 200, jobs_list.text
+    assert jobs_list.json()["items"] == []
+
+
+def test_both_preview_definitions_pass_the_contract_the_worker_reads(lab: Lab) -> None:
+    """A published definition is validated by the orchestrator, not by this module's hopes."""
+    from pydantic import ValidationError
+
+    from ve_contracts.models import WorkflowDefinitionV2
+
+    for key, definition in previews.DEFINITIONS.items():
+        try:
+            WorkflowDefinitionV2.model_validate(definition)
+        except ValidationError as exc:  # pragma: no cover - the message is the failure
+            raise AssertionError(f"{key} fails the definition contract: {exc}") from exc

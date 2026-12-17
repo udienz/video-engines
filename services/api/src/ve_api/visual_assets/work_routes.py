@@ -235,7 +235,8 @@ def list_imports(
             conn.execute(
                 text(
                     "SELECT id FROM visual_asset_batch "
-                    "WHERE (:before IS NULL OR created_at < :before) "
+                    "WHERE (CAST(:before AS timestamptz) IS NULL "
+                    "OR created_at < :before) "
                     "ORDER BY created_at DESC LIMIT :limit"
                 ),
                 {"before": before, "limit": limit},
@@ -398,9 +399,10 @@ def list_jobs(
             conn.execute(
                 text(
                     "SELECT id FROM visual_asset_job "
-                    "WHERE (:kind IS NULL OR kind = :kind) "
-                    "AND (:status IS NULL OR status = :status) "
-                    "AND (:before IS NULL OR created_at < :before) "
+                    "WHERE (CAST(:kind AS text) IS NULL OR kind = :kind) "
+                    "AND (CAST(:status AS text) IS NULL OR status = :status) "
+                    "AND (CAST(:before AS timestamptz) IS NULL "
+                    "OR created_at < :before) "
                     "ORDER BY created_at DESC LIMIT :limit"
                 ),
                 {"kind": kind, "status": status, "before": before, "limit": limit + 1},

@@ -50,10 +50,10 @@ PREVIEW_ARTIFACT = "visual.preview"
 SYSTEM_OWNER = "visual-asset-studio"
 
 
-def _definition(capability: str) -> dict[str, Any]:
+def _definition(name: str, capability: str) -> dict[str, Any]:
     return {
         "schema_version": 2,
-        "name": "visual asset preview",
+        "name": name,
         "description": "One registered visual asset rendered by the production renderer.",
         "instance_inputs": [
             {
@@ -100,8 +100,8 @@ def _definition(capability: str) -> dict[str, Any]:
 
 
 DEFINITIONS: dict[str, dict[str, Any]] = {
-    KEY_2D: _definition("media.render"),
-    KEY_3D: _definition("media.render.3d"),
+    KEY_2D: _definition(KEY_2D, "media.render"),
+    KEY_3D: _definition(KEY_3D, "media.render.3d"),
 }
 
 _published: set[str] = set()
