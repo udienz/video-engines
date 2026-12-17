@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import ipaddress
+import logging
 import secrets
 import threading
 import time
@@ -23,6 +24,8 @@ from ve_api.config import ApiSettings
 from ve_persistence import audit
 from ve_persistence.schema import owner_auth_rate, owner_login_flow, owner_session
 from ve_shared.errors import VideoEnginesError
+
+log = logging.getLogger(__name__)
 
 
 class OwnerAuthError(VideoEnginesError):
@@ -181,13 +184,27 @@ def verify_id_token(
             audience=client_id,
             options={"require": ["exp", "iat", "sub", "nonce"]},
         )
-        if claims["nonce"] != nonce or claims["sub"] != settings.owner_subject:
-            raise OwnerAuthError("OIDC identity is not the configured owner")
-        return claims
-    except OwnerAuthError:
-        raise
     except (jwt.PyJWTError, KeyError, StopIteration, ValueError):
         raise OwnerAuthError("ID token validation failed") from None
+    if claims["nonce"] != nonce:
+        raise OwnerAuthError(
+            "ID token nonce does not match this login attempt",
+            code="auth.nonce_mismatch",
+        )
+    if claims["sub"] != settings.owner_subject:
+        # The subject is a stable identifier, not an email. Log only short hashes so an operator
+        # can compare the issued identity with the configured owner without writing a personal
+        # identifier to the log.
+        log.warning(
+            "owner subject mismatch received=%s configured=%s",
+            _sha(str(claims["sub"]))[:12],
+            _sha(str(settings.owner_subject))[:12],
+        )
+        raise OwnerAuthError(
+            "OIDC identity is not the configured owner",
+            code="auth.owner_mismatch",
+        )
+    return claims
 
 
 def verify_access_assertion(token: str, jwks: dict[str, Any], issuer: str, audience: str) -> None:

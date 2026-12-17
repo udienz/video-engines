@@ -168,6 +168,42 @@ The client secret is not in Git: it lives in `<deployment>/secrets-visual-lab/oi
 mode `0444` so the container user (uid 10001) can read it. To rotate it, generate a new secret in
 authentik, replace the file, and run `make visual-lab-up` again.
 
+### `VE_OWNER_SUBJECT` is the subject of the bound account
+
+`VE_OWNER_SUBJECT` must hold the `sub` the provider issues for the account the application is bound
+to, which here is `mahyuddin` only. With `sub_mode` `hashed_user_id` that value is the account's
+authentik uid, not the email, the username, the primary key or the UUID. The same provider family
+uses one `sub` per provider, so a value copied from `video-engines` (production, bound to `akadmin`
+as well) authenticates a different account and every login then fails at the callback.
+
+Read the value from the provider rather than deriving it by hand:
+
+```bash
+docker exec auth-server-1 ak shell -c \
+  "from authentik.core.models import User; print(User.objects.get(username='mahyuddin').uid)"
+```
+
+Two distinct failures reach the browser, both are HTTP 401 at `/api/v1/owner/callback`:
+
+| Code | Meaning | Correction |
+|---|---|---|
+| `auth.owner_mismatch` | the provider issued a different `sub` than `VE_OWNER_SUBJECT` | compare both identities, then fix `VE_OWNER_SUBJECT` and recreate `api` |
+| `auth.nonce_mismatch` | the ID token does not answer this login attempt (`nonce`) | start the login again from the dashboard; if it repeats, check that the provider echoes `nonce` |
+
+The API logs a warning `owner subject mismatch received=<hash> configured=<hash>` with the first 12
+characters of the SHA-256 of each subject, so an operator can compare the issued identity with the
+configured one without a personal identifier appearing in the log. Compare `received` with the uid
+from the command above to decide which side is wrong.
+
+After changing `VE_OWNER_SUBJECT` in the deployment env file, recreate only the API container:
+
+```bash
+sudo bash -lc 'cd /srv/video.udienz.web.id/preprod/repo && make visual-lab-up'
+```
+
+`make visual-lab-up` recreates the services whose configuration changed and waits for health;
+`docker restart` is not enough, because the variable is read from the environment at start.
+
 The owner session cookie carries no `Domain` attribute, so the browser binds it to
 `video-engine-preprod.udienz.web.id` and it cannot be replayed on production. Unauthenticated
 calls to `/api/v1/owner/session` answer 401; `/api/v1/owner/login` answers 302 to authentik.

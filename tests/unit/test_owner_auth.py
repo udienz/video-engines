@@ -46,16 +46,17 @@ def test_oidc_accepts_only_signature_issuer_audience_nonce_and_owner_subject(sig
         verify_id_token(_token(private), jwks, settings, "one-time-nonce")["sub"] == "owner-subject"
     )
     other_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
-    for token, nonce in (
-        (_token(private, sub="another-subject"), "one-time-nonce"),
-        (_token(private, nonce="wrong"), "one-time-nonce"),
-        (_token(private, iss="https://attacker.example/"), "one-time-nonce"),
-        (_token(private, aud="another-client"), "one-time-nonce"),
-        (_token(private, exp=datetime.now(UTC) - timedelta(seconds=1)), "one-time-nonce"),
-        (_token(other_key), "one-time-nonce"),
+    for token, code in (
+        (_token(private, sub="another-subject"), "auth.owner_mismatch"),
+        (_token(private, nonce="wrong"), "auth.nonce_mismatch"),
+        (_token(private, iss="https://attacker.example/"), "auth.unauthorized"),
+        (_token(private, aud="another-client"), "auth.unauthorized"),
+        (_token(private, exp=datetime.now(UTC) - timedelta(seconds=1)), "auth.unauthorized"),
+        (_token(other_key), "auth.unauthorized"),
     ):
-        with pytest.raises(OwnerAuthError):
-            verify_id_token(token, jwks, settings, nonce)
+        with pytest.raises(OwnerAuthError) as error:
+            verify_id_token(token, jwks, settings, "one-time-nonce")
+        assert error.value.code == code
 
 
 def test_cloudflare_access_checks_issuer_audience_expiry_and_signature(signing_key):
