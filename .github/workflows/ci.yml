@@ -91,6 +91,11 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     services:
+      # The suite creates and drops about eight hundred databases. Each DROP ... WITH (FORCE) forces
+      # a checkpoint, and each CREATE ... TEMPLATE copies a whole directory, so on a runner disk the
+      # four workers waited 18 to 38 seconds each at the end of a run for the drop queue to drain.
+      # The data directory lives in RAM instead: this database holds nothing worth surviving a crash,
+      # no test asserts that it would, and constraints and checks stay on.
       postgres:
         image: postgres:19.0-bookworm
         env:
@@ -99,6 +104,7 @@ jobs:
         options: >-
           --health-cmd "pg_isready -U postgres"
           --health-interval 5s --health-timeout 3s --health-retries 20
+          --tmpfs /var/lib/postgresql:rw,size=4g
       redis:
         image: redis:8.4.0-bookworm
         ports: ["6379:6379"]

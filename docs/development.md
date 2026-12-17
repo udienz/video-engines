@@ -197,7 +197,7 @@ lolos, jadi pengecekan wajib tidak menunggu tanpa akhir.
 |---|---|---|
 | `documentation check` | selalu | `scripts/check_docs.py`, sekitar sepuluh detik, tanpa dependensi |
 | `lint, types, tests` | `backend` | ruff, mypy, unit dan contract, tanpa database, sekitar dua puluh detik |
-| `PostgreSQL dan Redis integration tests` | `backend` | migrasi tanpa drift, lalu tes integrasi tanpa marker `ffmpeg` dan `maintenance` |
+| `PostgreSQL dan Redis integration tests` | `backend` | migrasi tanpa drift, lalu tes integrasi tanpa marker `ffmpeg` dan `maintenance`; direktori data PostgreSQL milik job ini ada di RAM karena suite membuat dan menghapus sekitar delapan ratus database, dan tiap `DROP DATABASE ... WITH (FORCE)` memaksa checkpoint |
 | `dashboard lint, types, tests, and build` | `frontend` atau `api` | client hasil generate harus mutakhir, lalu `make dashboard-check` |
 | `compose configuration` | `compose` | `make compose-config`, termasuk overlay OIDC, tanpa build dan tanpa boot |
 | `build images` | `images` | `make images-build`; kalau yang berubah hanya input milik keluarga render (`workers/render/`, Dockerfile render dan TTS), cukup `make images-build-render` |
