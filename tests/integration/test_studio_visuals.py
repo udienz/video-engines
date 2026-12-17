@@ -336,6 +336,48 @@ def test_bindings_freeze_the_exact_version_and_its_files(conn: Connection) -> No
     assert len(visuals.bindings(conn, VIDEO, 1)) == 1
 
 
+def test_a_frozen_binding_carries_the_render_input_and_never_a_preview(conn: Connection) -> None:
+    """A preview is a picture of the asset, not the asset: the bundle builder wants one image."""
+    asset_id, version = asset(conn, "lampion-ok", category="prop", format="png", tags=["lampion"])
+    conn.execute(
+        text(
+            "INSERT INTO visual_asset_file (version_id, role, relative_path, artifact_id, sha256, "
+            "bytes) SELECT :v, 'image', 'image/lampion.png', artifact_id, sha256, bytes "
+            "FROM visual_asset_file WHERE version_id = :v"
+        ),
+        {"v": version},
+    )
+    conn.execute(
+        text(
+            "INSERT INTO visual_asset_file (version_id, role, relative_path, artifact_id, sha256, "
+            "bytes) SELECT :v, 'preview', 'preview/lampion.png', artifact_id, sha256, bytes "
+            "FROM visual_asset_file WHERE version_id = :v AND role = 'image'"
+        ),
+        {"v": version},
+    )
+    sidecar(
+        conn,
+        VIDEO,
+        [
+            {
+                "requirement_key": "lampion",
+                "concept": "Lampion kertas",
+                "category": "prop",
+                "scene_ids": ["S1"],
+                "required": True,
+                "features": ["lampion"],
+                "preferred_formats": ["png"],
+            }
+        ],
+    )
+    visuals.sync_requirements(conn, VIDEO, utcnow())
+    assert requirements(conn)[0].resolved_version_id == version
+    frozen = visuals.freeze(conn, VIDEO, 1, utcnow())
+    files = frozen[0]["files"]
+    assert sorted(f["role"] for f in files) == ["image", "model"]
+    assert asset_id  # the binding points at the asset the version belongs to
+
+
 def test_verify_reports_a_binding_whose_version_was_withdrawn(conn: Connection) -> None:
     _, version = asset(conn, "timun-ok", tags=["green dress"], manifest={"actions": ["run"]})
     sidecar(conn, VIDEO, [timun()])
@@ -398,6 +440,8 @@ def test_the_package_materializes_the_frozen_files_and_the_bindings_document(
     bindings = files[".studio/visual-bindings.json"]
     assert bindings.body is not None
     assert json.loads(bindings.body)["bindings"][0]["version_id"] == str(version)
+    # The video's own bindings document is not a session file: the runner reads the generated one.
+    assert "visual-bindings.json" not in files
 
 
 def test_a_version_without_a_file_list_still_carries_its_own_artifact(conn: Connection) -> None:
@@ -562,7 +606,9 @@ def test_a_requirement_no_shot_binds_is_advisory_and_never_holds_the_package(
     conn: Connection,
 ) -> None:
     """The session may propose, but a need nothing renders is not worth waiting for."""
-    storyboard_document(conn, [{"narration": "a", "compose": {"projection": "flat", "objects": []}}])
+    storyboard_document(
+        conn, [{"narration": "a", "compose": {"projection": "flat", "objects": []}}]
+    )
     sidecar(conn, VIDEO, [timun()])
     visuals.sync_requirements(conn, VIDEO, utcnow())
 

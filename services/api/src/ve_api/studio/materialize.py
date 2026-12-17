@@ -84,7 +84,8 @@ def build_manifest(conn: Connection, task_id: UUID) -> list[MaterialFile]:
         for doc in conn.execute(
             text(
                 "SELECT DISTINCT ON (path) path, kind, body, body_sha256 FROM studio_document "
-                "WHERE scope_type = :t AND scope_id = :i ORDER BY path, version DESC"
+                "WHERE scope_type = :t AND scope_id = :i AND kind <> 'visual_bindings' "
+                "ORDER BY path, version DESC"
             ),
             {"t": scope.scope_type, "i": scope.scope_id},
         ):

@@ -1006,14 +1006,15 @@ def freeze(conn: Connection, video_id: str, revision: int, now: datetime) -> lis
             for file in conn.execute(
                 text(
                     "SELECT role, relative_path, artifact_id, sha256, bytes "
-                    "FROM visual_asset_file WHERE version_id = :v ORDER BY relative_path"
+                    "FROM visual_asset_file WHERE version_id = :v AND role <> 'preview' "
+                    "ORDER BY relative_path"
                 ),
                 {"v": version.id},
             )
         ]
         if not files:
-            # A version whose bytes are one file (a .glb, a .png) has no file list; its own
-            # artifact is that file, and the package still has to carry it.
+            # A version whose bytes are one file (a .glb, a .png) has no file list, and a preview is
+            # not a render input: its own artifact is that file, and the package carries it.
             files = [
                 {
                     "role": "primary",

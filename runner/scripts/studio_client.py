@@ -112,15 +112,25 @@ def load_claim(path: str) -> dict:
     return json.loads(Path(path).read_text())
 
 
-GENERATED = ("original-input.md", ".studio/task.json", ".studio/scene-visuals.json")
+GENERATED = (
+    "original-input.md",
+    ".studio/task.json",
+    ".studio/scene-visuals.json",
+    ".studio/visual-bindings.json",
+)
+# The frozen versions a package renders: `.studio/visual-assets/<requirement_key>/<file>`. The names
+# come from the asset registry and the requirement sidecar, so their shape is checked, not their
+# character set; the hash in the bindings manifest decides whether the bytes are the approved ones.
+VISUAL_ASSETS = re.compile(r"\.studio/visual-assets/[A-Za-z0-9][A-Za-z0-9_-]*/[^/]+")
 
 
 def safe_target(workdir: Path, rel: str) -> Path:
-    """A place inside the workdir for a file Studio sent: content folders and two generated files."""
+    """A place inside the workdir for a file Studio sent: content folders and generated files."""
     parts = Path(rel).parts
     allowed = (
         rel in GENERATED
         or re.fullmatch(r"\.studio/models/[a-f0-9]{64}\.glb", rel)
+        or (".." not in parts and VISUAL_ASSETS.fullmatch(rel) is not None)
         or (rel.startswith(WATCHED) and not any(p.startswith(".") for p in parts))
     )
     if rel.startswith("/") or ".." in parts or not allowed:
