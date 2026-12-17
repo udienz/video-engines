@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { api, unwrap } from "../../api/client";
-import { useHashQuery, useResource } from "../hooks";
+import { useHashQuery } from "../hooks";
 import { Code, Failure, Panel } from "../parts";
 import { when } from "../format";
 import { useAct } from "../useAct";
@@ -12,6 +12,7 @@ import {
   contentTypeOf,
   sha256Of,
   uploadObject,
+  useOnce,
   type Batch,
   type BatchItem,
   type ImportItem,
@@ -470,7 +471,7 @@ export function ImportAssets() {
   const [query, setQuery] = useHashQuery();
   const batchId = query.get("batch") ?? undefined;
   const [started, setStarted] = useState<Batch>();
-  const batch = useResource(
+  const batch = useOnce(
     useCallback(
       () =>
         batchId
@@ -482,9 +483,8 @@ export function ImportAssets() {
           : Promise.resolve(undefined),
       [batchId],
     ),
-    Boolean(batchId),
   );
-  const history = useResource(
+  const history = useOnce(
     useCallback(() => unwrap(api.GET("/v1/owner/visual-assets/work/imports")), []),
   );
   const shown = batch.data ?? started;

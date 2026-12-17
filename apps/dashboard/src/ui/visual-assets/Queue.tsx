@@ -1,24 +1,25 @@
 import { useCallback, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { api, unwrap } from "../../api/client";
-import { useHashQuery, useResource, type Resource } from "../hooks";
+import { useHashQuery, type Resource } from "../hooks";
 import { Code, Failure, Pager, Panel } from "../parts";
 import { when } from "../format";
 import {
-  gateText,
-  jobTone,
   JOB_STATUS_LABEL,
   KIND_EFFECT,
   KIND_LABEL,
+  gateText,
+  jobTone,
+  useOnce,
   type Job,
   type JobEvent,
   type Status,
 } from "./api";
-import { Facts, VaBadge } from "./parts";
+import { Facts, Refresh, VaBadge } from "./parts";
 import { useAct } from "../useAct";
 
 function JobEvents({ jobId }: { jobId: string }) {
-  const events = useResource(
+  const events = useOnce(
     useCallback(
       () =>
         unwrap(
@@ -28,7 +29,6 @@ function JobEvents({ jobId }: { jobId: string }) {
         ),
       [jobId],
     ),
-    false,
   );
   return (
     <>
@@ -110,7 +110,7 @@ export function Queue({ status }: { status: Resource<Status> }) {
   const kind = query.get("kind") ?? "";
   const state = query.get("status") ?? "";
   const cursor = query.get("cursor") ?? undefined;
-  const jobs = useResource(
+  const jobs = useOnce(
     useCallback(
       () =>
         unwrap(
@@ -184,6 +184,7 @@ export function Queue({ status }: { status: Resource<Status> }) {
               ))}
             </select>
           </label>
+          <Refresh onRefresh={jobs.reload} />
         </div>
         {kind && KIND_EFFECT[kind] && <p className="muted">{KIND_EFFECT[kind]}</p>}
         {jobs.error && <Failure error={jobs.error} onRetry={jobs.reload} />}

@@ -2,17 +2,23 @@ import { useCallback, useId } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { api, unwrap } from "../../api/client";
-import { useHashQuery, useResource } from "../hooks";
+import { useHashQuery } from "../hooks";
 import { Code, Failure, Loaded, Panel } from "../parts";
 import { when } from "../format";
-import { formatLabel, versionTone, VERSION_STATUS_LABEL, type VersionDetail } from "./api";
+import {
+  VERSION_STATUS_LABEL,
+  formatLabel,
+  useOnce,
+  versionTone,
+  type VersionDetail,
+} from "./api";
 import { PreviewPanel, VaBadge } from "./parts";
 import { VersionPanel } from "./VersionPanel";
 
 const WORK = "/v1/owner/visual-assets/work";
 
 function ChosenVersion({ versionId, onCompare }: { versionId: string; onCompare: () => void }) {
-  const version = useResource(
+  const version = useOnce(
     useCallback(
       () =>
         unwrap(
@@ -41,7 +47,7 @@ function ChosenVersion({ versionId, onCompare }: { versionId: string; onCompare:
 }
 
 function VersionPicker({ assetId, chosen, onChoose }: { assetId: string; chosen?: string; onChoose: (id: string) => void }) {
-  const asset = useResource(
+  const asset = useOnce(
     useCallback(
       () =>
         unwrap(api.GET("/v1/owner/visual-assets/{asset_id}", { params: { path: { asset_id: assetId } } })),
@@ -83,7 +89,7 @@ export function Playground() {
   const assetId = query.get("asset") ?? undefined;
   const versionId = query.get("v") ?? undefined;
   const q = query.get("q") ?? "";
-  const assets = useResource(
+  const assets = useOnce(
     useCallback(
       () =>
         unwrap(

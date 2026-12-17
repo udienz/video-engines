@@ -2,17 +2,18 @@ import { useCallback, useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { api, unwrap } from "../../api/client";
-import { useResource } from "../hooks";
+
 import { Code, Failure, Loaded, ReasonAction } from "../parts";
 import { useAct } from "../useAct";
 import { size, when } from "../format";
 import {
+  VERSION_STATUS_LABEL,
   contentTypeOf,
   sha256Of,
   uploadObject,
+  useOnce,
   versionContentUrl,
   versionTone,
-  VERSION_STATUS_LABEL,
   type AssetDetail,
   type VersionDetail,
 } from "./api";
@@ -301,7 +302,7 @@ export function VersionList({
   chosen?: string;
   onChoose: (versionId: string) => void;
 }) {
-  const asset = useResource(
+  const asset = useOnce(
     useCallback(
       () => unwrap(api.GET("/v1/owner/visual-assets/{asset_id}", { params: { path: { asset_id: assetId } } })),
       [assetId],

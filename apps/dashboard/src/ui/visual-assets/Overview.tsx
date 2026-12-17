@@ -1,19 +1,20 @@
 import { useCallback } from "react";
 import { api, unwrap } from "../../api/client";
-import { useResource, type Resource } from "../hooks";
+import { type Resource } from "../hooks";
 import { Code, Failure, Panel } from "../parts";
 import { when } from "../format";
 import {
-  gateText,
-  jobTone,
+  BATCH_STATE_LABEL,
   JOB_STATUS_LABEL,
   KIND_LABEL,
+  gateText,
+  jobTone,
+  useOnce,
   type Batch,
   type Job,
   type Status,
-  BATCH_STATE_LABEL,
 } from "./api";
-import { Facts, VaBadge } from "./parts";
+import { Facts, Refresh, VaBadge } from "./parts";
 
 const PAGES = [
   ["#/visual-assets/library", "Asset Library", "Semua aset terdaftar beserta status versi terbarunya."],
@@ -35,10 +36,10 @@ function Count({ label, value, tone }: { label: string; value: number; tone: str
 }
 
 export function Overview({ status }: { status: Resource<Status> }) {
-  const jobs = useResource(
+  const jobs = useOnce(
     useCallback(() => unwrap(api.GET("/v1/owner/visual-assets/work/jobs", { params: { query: { limit: 5 } } })), []),
   );
-  const batches = useResource(
+  const batches = useOnce(
     useCallback(() => unwrap(api.GET("/v1/owner/visual-assets/work/imports")), []),
   );
   const data = status.data;
@@ -81,6 +82,15 @@ export function Overview({ status }: { status: Resource<Status> }) {
                 ["Batas item batch", <Code key="b">{String(data.limits.max_batch_items)}</Code>],
               ]}
             />
+            <div className="actions">
+              <Refresh
+                onRefresh={() => {
+                  status.reload();
+                  jobs.reload();
+                  batches.reload();
+                }}
+              />
+            </div>
           </>
         )}
       </Panel>

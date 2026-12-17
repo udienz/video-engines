@@ -2,12 +2,16 @@ import { useCallback, useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { api, unwrap } from "../../api/client";
-import { useResource } from "../hooks";
+
 import { Failure, Panel } from "../parts";
 import { when } from "../format";
 import { useAct } from "../useAct";
 import { Confirm } from "../studioActions";
-import { KIND_LABEL, type Schedule } from "./api";
+import {
+  KIND_LABEL,
+  useOnce,
+  type Schedule,
+} from "./api";
 import { VaBadge } from "./parts";
 
 function ScheduleRow({ item, changed }: { item: Schedule; changed: () => void }) {
@@ -96,7 +100,7 @@ export function Schedules() {
   const [kind, setKind] = useState<"validate" | "preview" | "import">("validate");
   const [enabled, setEnabled] = useState(false);
   const [error, setError] = useState<Error>();
-  const schedules = useResource(
+  const schedules = useOnce(
     useCallback(() => unwrap(api.GET("/v1/owner/visual-assets/work/schedules")), []),
   );
   const { busy, error: actError, run } = useAct(schedules.reload);

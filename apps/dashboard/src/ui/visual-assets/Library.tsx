@@ -2,18 +2,19 @@ import { useCallback, useId } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { api, unwrap } from "../../api/client";
-import { useHashQuery, useResource } from "../hooks";
+import { useHashQuery } from "../hooks";
 import { Code, Failure, Pager, Panel } from "../parts";
 import { when } from "../format";
 import {
+  VERSION_STATUS_LABEL,
   artifactUrl,
   formatLabel,
+  useOnce,
   versionTone,
-  VERSION_STATUS_LABEL,
   type Asset,
   type Status,
 } from "./api";
-import { VaBadge } from "./parts";
+import { Refresh, VaBadge } from "./parts";
 
 /** One asset card: its still when there is one, and what state its newest version is in. */
 function Card({ asset }: { asset: Asset }) {
@@ -63,7 +64,7 @@ export function Library({ status }: { status: Status | undefined }) {
   const searchId = useId();
   const nextId = useId();
 
-  const assets = useResource(
+  const assets = useOnce(
     useCallback(
       () =>
         unwrap(
@@ -135,6 +136,7 @@ export function Library({ status }: { status: Status | undefined }) {
         <Button type="submit" variant="outline">
           Terapkan
         </Button>
+        <Refresh onRefresh={assets.reload} />
       </form>
 
       {assets.error && <Failure error={assets.error} onRetry={assets.reload} />}

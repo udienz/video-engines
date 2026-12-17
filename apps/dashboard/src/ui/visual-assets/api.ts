@@ -22,9 +22,18 @@ export type ImportItem = Schemas["ImportItem"];
 const ROOT = "/v1/owner/visual-assets";
 const WORK = `${ROOT}/work`;
 
+/**
+ * Read once when the page opens, and again only when the page asks. The visual pages never poll:
+ * the edge limits the owner route to 30 requests a minute, and a page of polled resources would
+ * spend that budget while nobody is looking.
+ */
+export function useOnce<T>(load: () => Promise<T>): Resource<T> {
+  return useResource(load, false);
+}
+
 /** The queue, the resource gate, and the limits one request reads. */
 export function useStatus(): Resource<Status> {
-  return useResource(useCallback(() => unwrap(api.GET(`${WORK}/status`)), []));
+  return useOnce(useCallback(() => unwrap(api.GET(`${WORK}/status`)), []));
 }
 
 /** What each work kind does, in the words the queue shows. */

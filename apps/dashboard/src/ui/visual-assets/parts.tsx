@@ -17,6 +17,15 @@ export function VaBadge({ label, tone }: { label: string; tone: string }) {
   return <span className={`badge ${tone}`}>{label}</span>;
 }
 
+/** Read the page again; the visual pages never poll, so this is how a person asks for news. */
+export function Refresh({ onRefresh }: { onRefresh: () => void }) {
+  return (
+    <Button variant="outline" type="button" onClick={onRefresh}>
+      Segarkan
+    </Button>
+  );
+}
+
 /** A short label/value pair; long values wrap rather than overflow. */
 export function Facts({ rows }: { rows: [string, ReactNode][] }) {
   return (

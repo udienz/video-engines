@@ -1,15 +1,14 @@
 import { useCallback, useState } from "react";
 import { api, unwrap } from "../../api/client";
-import { useResource } from "../hooks";
 import { Failure, Loaded, Panel } from "../parts";
 import { when } from "../format";
-import type { AssetDetail, VersionDetail } from "./api";
-import { PreviewPanel } from "./parts";
+import { useOnce, type AssetDetail, type VersionDetail } from "./api";
+import { PreviewPanel, Refresh } from "./parts";
 import { VersionPanel } from "./VersionPanel";
 
 /** One asset waiting for a decision, with its newest version's preview and checks. */
 function ReviewCard({ assetId, changed }: { assetId: string; changed: () => void }) {
-  const asset = useResource(
+  const asset = useOnce(
     useCallback(
       () =>
         unwrap(api.GET("/v1/owner/visual-assets/{asset_id}", { params: { path: { asset_id: assetId } } })),
@@ -47,7 +46,7 @@ function ReviewCard({ assetId, changed }: { assetId: string; changed: () => void
 }
 
 function LatestVersion({ versionId, changed }: { versionId: string; changed: () => void }) {
-  const version = useResource(
+  const version = useOnce(
     useCallback(
       () =>
         unwrap(
@@ -72,7 +71,7 @@ function LatestVersion({ versionId, changed }: { versionId: string; changed: () 
 
 export function Review() {
   const [state, setState] = useState<"draft" | "quarantined">("draft");
-  const assets = useResource(
+  const assets = useOnce(
     useCallback(
       () =>
         unwrap(
@@ -101,6 +100,7 @@ export function Review() {
               <option value="quarantined">Karantina</option>
             </select>
           </label>
+          <Refresh onRefresh={assets.reload} />
         </div>
         {assets.error && <Failure error={assets.error} onRetry={assets.reload} />}
         {assets.data && assets.data.items.length === 0 && (

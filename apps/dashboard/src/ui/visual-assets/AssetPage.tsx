@@ -1,10 +1,14 @@
 import { useCallback } from "react";
 import { Button } from "@/components/ui/button";
 import { api, unwrap } from "../../api/client";
-import { useHashQuery, useResource } from "../hooks";
+import { useHashQuery } from "../hooks";
 import { Code, Loaded, Panel } from "../parts";
 import { when } from "../format";
-import { formatLabel, type AssetDetail } from "./api";
+import {
+  formatLabel,
+  useOnce,
+  type AssetDetail,
+} from "./api";
 import { Facts, PreviewPanel, SavedPreview, VersionStill, VaBadge } from "./parts";
 import { RevisionForm, VersionList, VersionPanel } from "./VersionPanel";
 
@@ -17,7 +21,7 @@ function VersionSection({
   versionId: string;
   changed: () => void;
 }) {
-  const version = useResource(
+  const version = useOnce(
     useCallback(
       () =>
         unwrap(
@@ -51,7 +55,7 @@ function VersionSection({
 
 /** One side of the comparison: the version's own bytes and the last preview the renderer made. */
 function CompareFigure({ versionId }: { versionId: string }) {
-  const version = useResource(
+  const version = useOnce(
     useCallback(
       () =>
         unwrap(
@@ -83,7 +87,7 @@ function CompareFigure({ versionId }: { versionId: string }) {
 
 export function AssetPage({ assetId }: { assetId: string }) {
   const [query, setQuery] = useHashQuery();
-  const asset = useResource(
+  const asset = useOnce(
     useCallback(
       () =>
         unwrap(
