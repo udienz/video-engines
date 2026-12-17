@@ -113,9 +113,13 @@ _SIBLING_RENDER_WORKFLOW = text(
 )
 
 
+def _carries_bundle(verified: Sequence[Mapping[str, Any]]) -> bool:
+    return any(a.get("role") == RENDER_BUNDLE_ROLE for a in verified)
+
+
 def workflow_for(intake: Intake, verified: Sequence[Mapping[str, Any]]) -> str | None:
     """The workflow a package starts: the render one when it carries a bundle and one is set."""
-    if intake.render_workflow_key and any(a.get("role") == RENDER_BUNDLE_ROLE for a in verified):
+    if intake.render_workflow_key and _carries_bundle(verified):
         return intake.render_workflow_key
     return intake.workflow_key
 
@@ -188,12 +192,17 @@ def render_workflow_for(
 ) -> tuple[str | None, str | None]:
     """The workflow the package starts on, and the capability its render task is pinned to.
 
-    The configured key names the 2D definition; a bundle asking for another renderer starts the
-    sibling definition whose render task advertises that capability, so the package is accepted
-    only when a worker that can draw it exists.
+    The configured render key names the 2D definition; a bundle asking for another renderer starts
+    the sibling definition whose render task advertises that capability, so the package is accepted
+    only when a worker that can draw it exists. Without a configured render key the usual workflow
+    is the render definition, and the same reading applies: otherwise a 3D bundle would be accepted
+    by a 2D definition and only fail after a worker claimed it.
     """
     key = workflow_for(intake, verified)
-    if key is None or key != intake.render_workflow_key:
+    if key is None or not _carries_bundle(verified):
+        return key, intake.required_render_capability
+    base = intake.render_workflow_key or intake.workflow_key
+    if key != base:
         return key, intake.required_render_capability
     if intake.required_render_capability is not None:
         # The caller already named the renderer: the Studio handoff publishes the definition
@@ -204,7 +213,7 @@ def render_workflow_for(
         return key, intake.required_render_capability
     sibling = conn.execute(
         _SIBLING_RENDER_WORKFLOW,
-        {"base": key, "sibling": f"{key}-%", "capability": capability},
+        {"base": base, "sibling": f"{base}-%", "capability": capability},
     ).scalar_one_or_none()
     if sibling is None:
         raise UnavailableError(

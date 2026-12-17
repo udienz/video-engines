@@ -161,6 +161,33 @@ def test_a_three_d_bundle_starts_the_three_d_workflow(api: Api) -> None:
     assert workflow_of(api, "PH-DEMO-001") == "production-render-3d"
 
 
+def test_a_bundle_routes_by_what_it_draws_without_a_configured_render_key(
+    fresh_database_url: str, engine: Engine, tmp_path: Path
+) -> None:
+    """The usual workflow renders bundles, so its 3D sibling is chosen from the bundle itself."""
+    publish(engine, "production", chain_definition(1, with_artifacts=False))
+    publish(engine, "production-render-3d", render_definition("media.render.3d"))
+    store = FilesystemStore(tmp_path / "store")
+    store.initialize()
+    with make_client(fresh_database_url, store.root) as client:
+        plain = Api(client, engine, store)
+        assert submit_bundle(plain, "orbit_object").status_code == 201
+        assert workflow_of(plain, "PH-DEMO-001") == "production-render-3d"
+
+
+def test_without_a_sibling_a_bundle_its_workflow_cannot_draw_is_refused(
+    fresh_database_url: str, engine: Engine, tmp_path: Path
+) -> None:
+    publish(engine, "production", chain_definition(1, with_artifacts=False))
+    store = FilesystemStore(tmp_path / "store")
+    store.initialize()
+    with make_client(fresh_database_url, store.root) as client:
+        plain = Api(client, engine, store)
+        refused = submit_bundle(plain, "orbit_object")
+        assert refused.status_code == 503, refused.text
+        assert refused.json()["error"]["code"] == "workflow.render_capability_unavailable"
+
+
 def test_an_animation_bundle_starts_the_animation_workflow(api: Api) -> None:
     publish(api.engine, "production-render-animation", render_definition("media.render.animation"))
     assert submit_bundle(api, "story-run@1").status_code == 201

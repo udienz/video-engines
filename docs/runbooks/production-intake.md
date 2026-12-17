@@ -23,7 +23,25 @@ It publishes the file as the active version of the key `production`, owned by `V
 
 ## 2. Point intake at it
 
-In the dashboard settings choose `production` as the intake workflow (and the render workflow for bundles), or set `VE_INTAKE_WORKFLOW_KEY=production` (and `VE_INTAKE_RENDER_WORKFLOW_KEY`) in `.env`.
+In the dashboard settings choose `production` as the intake workflow, or set
+`VE_INTAKE_WORKFLOW_KEY=production` in `.env`. `VE_INTAKE_RENDER_WORKFLOW_KEY` is optional: a
+package that carries a render bundle is routed by what the bundle draws either way.
+
+### How a bundle picks its definition
+
+Intake reads `bundle.json` from the uploaded bundle and looks at the templates its shots name:
+
+- a shot on an animation template (`story-run@1`, `story-run-2.5d@1`, `scene-deck@1`, `chase@1`,
+  `compose@1`) starts the sibling definition whose render task advertises
+  `media.render.animation`;
+- any other template starts the sibling advertising `media.render.3d`, except the development chase
+  preview;
+- a bundle a 2D worker can draw starts the 2D definition, which is the intake or render key itself.
+
+The sibling is found by key prefix and by the capability its render task requires, so the rule does
+not depend on a list of names. When no published definition advertises the capability the bundle
+needs, the package is refused with `workflow.render_capability_unavailable` instead of being
+accepted and failing after a worker claimed it.
 
 ## 3. Issue the submitter token
 
