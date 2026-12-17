@@ -18,6 +18,7 @@ import yaml
 from jsonschema import Draft202012Validator
 
 import compose_scene
+import compose_scene_v2
 import music
 import template_catalog
 import video_manifest
@@ -26,6 +27,11 @@ from lexicon import apply as lexicon_apply
 from lexicon import load as load_lexicon
 
 IMAGE_SUFFIXES = (".svg", ".png", ".jpg")
+# Gambar compose@2 yang dipakai sebagai tekstur sprite atau bagian karakter.
+SPRITE_SUFFIXES = (".png", ".jpg", ".webp")
+BINDINGS_PATH = Path(".studio") / "visual-bindings.json"
+ASSET_DIR = Path(".studio") / "visual-assets"
+DIGEST = re.compile(r"^[0-9a-f]{64}$")
 # Batas klip bundel versi 3. Nilainya harus sama dengan workers/render di video-engines; tes
 # tests/test_build_bundle_v3.py mengunci angkanya dan memakai fixture yang sama dengan sana.
 MAX_CLIPS = 20
@@ -235,8 +241,152 @@ def validate_scene_deck(params: dict, narration: str) -> dict:
     return params
 
 
+def bound_images(root: Path) -> dict[str, dict]:
+    """The frozen images of this package, by requirement key, read from the bindings manifest.
+
+    Studio materializes the exact approved versions with it, each file already pinned by its
+    SHA-256. This module never reaches an external source: a compose@2 scene names an alias, the
+    alias names a requirement, and the requirement's bytes are here in ``.studio/visual-assets``.
+    """
+    path = root / BINDINGS_PATH
+    if not path.is_file():
+        raise BundleError(
+            "compose@2 needs the frozen visual bindings this package was built with "
+            "(.studio/visual-bindings.json)"
+        )
+    try:
+        manifest = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise BundleError(f"visual bindings are invalid: {exc}") from None
+    bindings = manifest.get("bindings") if isinstance(manifest, dict) else None
+    if not isinstance(bindings, list):
+        raise BundleError("visual bindings need a 'bindings' list")
+    return {
+        str(binding["requirement_key"]): binding
+        for binding in bindings
+        if isinstance(binding, dict) and isinstance(binding.get("requirement_key"), str)
+    }
+
+
+def bound_image(root: Path, requirement_key: str, binding: dict) -> tuple[str, str, bytes]:
+    """The one image file of a binding: its hash, its bundle name, and its verified bytes."""
+    files = [
+        entry
+        for entry in binding.get("files") or []
+        if isinstance(entry, dict)
+        and isinstance(entry.get("path"), str)
+        and entry["path"].lower().endswith(SPRITE_SUFFIXES)
+    ]
+    if len(files) != 1:
+        raise BundleError(
+            f"{requirement_key}: a compose@2 scene needs exactly one image file, this version has "
+            f"{len(files)}"
+        )
+    entry = files[0]
+    digest = entry.get("sha256")
+    if not isinstance(digest, str) or not DIGEST.fullmatch(digest):
+        raise BundleError(f"{requirement_key}: {entry['path']} has no sha256")
+    source = root / ASSET_DIR / requirement_key / entry["path"]
+    if not source.is_file():
+        raise BundleError(f"{requirement_key}: {entry['path']} is missing from this package")
+    data = source.read_bytes()
+    if hashlib.sha256(data).hexdigest() != digest:
+        raise BundleError(f"{requirement_key}: {entry['path']} no longer matches its hash")
+    suffix = Path(entry["path"]).suffix.lower()
+    return digest, f"assets/{digest}{suffix}", data
+
+
+def resolve_scene_images(
+    root: Path, scene: dict, bindings: dict[str, str], files: dict[str, bytes]
+) -> tuple[dict, list[str]]:
+    """Replace every image alias with the digest of its frozen file, and collect the bytes.
+
+    The scene never carries a URL or a filesystem path: an alias is resolved here, once, into a
+    content address, and the renderer only ever sees hashes.
+    """
+    frozen = bound_images(root)
+    digests: set[str] = set()
+
+    def substitute(item):
+        if isinstance(item, dict):
+            for key in ("asset", "image"):
+                value = item.get(key)
+                if isinstance(value, str) and not DIGEST.fullmatch(value):
+                    if value not in bindings:
+                        raise BundleError(
+                            f"compose@2 asset {value!r} is not bound to a requirement"
+                        )
+                    key_name = bindings[value]
+                    if key_name not in frozen:
+                        raise BundleError(
+                            f"compose@2 asset {value!r}: requirement {key_name!r} has no binding"
+                        )
+                    digest, name, data = bound_image(root, key_name, frozen[key_name])
+                    files[name] = data
+                    digests.add(digest)
+                    item[key] = digest
+            for value in item.values():
+                substitute(value)
+        elif isinstance(item, list):
+            for value in item:
+                substitute(value)
+
+    substitute(scene)
+    return scene, sorted(digests)
+
+
+def _compose2_shot(
+    root: Path,
+    scene: dict,
+    spec: dict,
+    style: str,
+    files: dict[str, bytes] | None,
+) -> dict:
+    """A compose@2 shot: a parameterized scene whose images are frozen bindings of this package."""
+    if not isinstance(spec, dict) or set(spec) - {"bindings", "scene", "values"}:
+        raise BundleError(
+            f"{scene['id']}: compose2 needs a scene, and optionally its bindings and values"
+        )
+    aliases = spec.get("bindings") or {}
+    if not isinstance(aliases, dict) or any(
+        not isinstance(alias, str) or not isinstance(key, str) for alias, key in aliases.items()
+    ):
+        raise BundleError(f"{scene['id']}: compose2 bindings must map an alias to a requirement")
+    raw = spec.get("scene")
+    if not isinstance(raw, dict):
+        raise BundleError(f"{scene['id']}: compose2 needs a scene object")
+    if files is None:
+        raise BundleError(f"{scene['id']}: compose2 needs the bundle files")
+    params, hashes = resolve_scene_images(root, json.loads(json.dumps(raw)), aliases, files)
+    projection = {"cartoon-2d": "flat", "cartoon-2.5d": "layered", "full-3d": "perspective"}[style]
+    sentence_count = len(re.split(r"(?<=[.!?])\s+", scene["narration"].strip()))
+    values = spec.get("values")
+    try:
+        params = compose_scene_v2.validate(
+            params,
+            projections={projection},
+            sentence_count=sentence_count,
+            assets=hashes,
+            values=values,
+        )
+    except ValueError as exc:
+        raise BundleError(f"{scene['id']}: {exc}") from None
+    return {
+        "id": f"{scene['id']}-A",
+        "template": "compose@2",
+        "words": [0, len(scene["narration"].split())],
+        "transition_in": {"type": "cut", "duration_ms": 0},
+        "assets": hashes,
+        "params": params,
+    }
+
+
 def studio_story_document(
-    root: Path, video_dir: Path | None, scenes: dict, renderer: str | None = None
+    root: Path,
+    video_dir: Path | None,
+    scenes: dict,
+    renderer: str | None = None,
+    files: dict[str, bytes] | None = None,
 ) -> dict | None:
     """Build Studio storyboard bundles for animation and declarative Full 3D."""
     task_path = root / ".studio" / "task.json"
@@ -287,14 +437,16 @@ def studio_story_document(
 
     size = scenes.get("width"), scenes.get("height")
     all_compose = all(
-        isinstance(entry, dict) and set(entry) == {"narration", "compose"}
+        isinstance(entry, dict) and set(entry) in ({"narration", "compose"}, {"narration", "compose2"})
         for entry in storyboard
     )
     if not all_compose and any(
-        isinstance(entry, dict) and "compose" in entry for entry in storyboard
+        isinstance(entry, dict) and ("compose" in entry or "compose2" in entry)
+        for entry in storyboard
     ):
         raise BundleError(
-            "a Studio animation bundle must use one template throughout; write every scene as compose@1"
+            "a Studio animation bundle must use one template throughout; write every scene as "
+            "compose@1 or compose@2"
         )
     if all_compose:
         if size not in ((1080, 1920), (1920, 1080)) or scenes.get("fps") != 30:
@@ -336,6 +488,9 @@ def studio_story_document(
                 "params": params,
             }
             templates.add("compose@1")
+        elif set(story) == {"narration", "compose2"}:
+            shot = _compose2_shot(root, scene, story["compose2"], style, files)
+            templates.add("compose@2")
         elif set(story) == {"narration", "scene_deck"}:
             params = validate_scene_deck(story["scene_deck"], scene["narration"])
             if style == "cartoon-2.5d":
@@ -437,7 +592,8 @@ def studio_story_document(
         output_scenes.append(output_scene)
     if len(templates) != 1:
         raise BundleError(
-            "a Studio animation bundle must use one template throughout; write every scene as compose@1"
+            "a Studio animation bundle must use one template throughout; write every scene as "
+            "compose@1 or compose@2"
         )
     if not output_scenes or len(output_scenes) > MAX_STORY_SCENES:
         raise BundleError(f"a story bundle holds 1 to {MAX_STORY_SCENES} scenes")
@@ -706,12 +862,12 @@ def build(
         brief = where.deliverable(scenes.get("deliverable_id")).read_text()
     except video_manifest.LayoutError as exc:
         raise BundleError(str(exc)) from None
-    story_document = studio_story_document(root, where.video_dir, scenes, renderer)
+    files: dict[str, bytes] = {}
+    story_document = studio_story_document(root, where.video_dir, scenes, renderer, files)
     if story_document is not None:
         for scene in scenes["scenes"]:
             if f"“{scene['narration']}”" not in brief:
                 raise BundleError(f"{scene['id']}: narasi berbeda dari Deliverable Brief")
-        files: dict[str, bytes] = {}
         try:
             track = music.load(where.video_dir, media_dir)
         except music.MusicError as exc:
@@ -723,7 +879,6 @@ def build(
     manifest = asset_manifest(root, scenes, where)
     assets = {row[0]: row[1:] for row in ROW.findall(manifest.read_text())}
     used: dict[str, str] = {}
-    files: dict[str, bytes] = {}
     for scene in scenes["scenes"]:
         if f"“{scene['narration']}”" not in brief:
             raise BundleError(f"{scene['id']}: narasi berbeda dari Deliverable Brief")

@@ -1,0 +1,138 @@
+"""The runner turns a Studio compose@2 storyboard into a bundle of verified images.
+
+The bundle is what the renderer receives, so these tests check the boundary that matters: an alias
+never survives into the document, a file that does not hash to its binding never enters the zip,
+and the scene the contract validates is the one with real digests in it.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import sys
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+FIXTURES = ROOT / "tests/contract/fixtures/compose-scene-v2/valid"
+sys.path.insert(0, str(ROOT / "runner" / "scripts"))
+
+# The runner carries its own requirements (PyYAML, jsonschema); a host running the fast profile
+# may not have them, and these tests are skipped there instead of failing the suite.
+pytest.importorskip("yaml")
+import build_bundle  # noqa: E402
+
+PNG = b"\x89PNG\r\n\x1a\nbound image"
+DIGEST = hashlib.sha256(PNG).hexdigest()
+
+
+def package(root: Path, files: dict[str, bytes] | None = None) -> Path:
+    """A package as Studio materializes it: the bindings manifest and the frozen asset bytes."""
+    (root / ".studio/visual-assets/organel").mkdir(parents=True)
+    data = PNG if files is None else files.get("bytes", PNG)
+    (root / ".studio/visual-assets/organel/organel.png").write_bytes(data)
+    manifest = {
+        "video_id": "lab_compose2",
+        "bindings": [
+            {
+                "requirement_key": "organel",
+                "version_id": "v1",
+                "sha256": DIGEST,
+                "format": "png",
+                "scene_ids": ["s1"],
+                "files": [
+                    {
+                        "path": "organel.png",
+                        "sha256": DIGEST,
+                        "bytes": len(PNG),
+                        "artifact_id": "a",
+                    }
+                ],
+            }
+        ],
+    }
+    (root / ".studio/visual-bindings.json").write_text(json.dumps(manifest))
+    return root
+
+
+def scene() -> dict[str, Any]:
+    """The shared flat-sprite fixture, with aliases where the digests go."""
+    raw = json.loads((FIXTURES / "flat-sprite.json").read_text())
+    for obj in raw["objects"]:
+        if obj["kind"] == "sprite":
+            obj["asset"] = "organel"
+    return raw
+
+
+def test_an_alias_becomes_the_digest_of_its_frozen_file(tmp_path: Path) -> None:
+    package(tmp_path)
+    files: dict[str, bytes] = {}
+    shot = build_bundle._compose2_shot(
+        tmp_path,
+        {"id": "s1", "narration": "Satu dua."},
+        {"bindings": {"organel": "organel"}, "scene": scene()},
+        "cartoon-2d",
+        files,
+    )
+    assert shot["template"] == "compose@2"
+    assert shot["assets"] == [DIGEST]
+    sprites = [obj for obj in shot["params"]["objects"] if obj["kind"] == "sprite"]
+    assert {obj["asset"] for obj in sprites} == {DIGEST}
+    assert files == {f"assets/{DIGEST}.png": PNG}
+
+
+def test_an_unbound_alias_is_refused(tmp_path: Path) -> None:
+    package(tmp_path)
+    with pytest.raises(build_bundle.BundleError, match="not bound"):
+        build_bundle._compose2_shot(
+            tmp_path,
+            {"id": "s1", "narration": "Satu."},
+            {"scene": scene()},
+            "cartoon-2d",
+            {},
+        )
+
+
+def test_a_file_that_changed_after_binding_is_refused(tmp_path: Path) -> None:
+    package(tmp_path)
+    (tmp_path / ".studio/visual-assets/organel/organel.png").write_bytes(b"tampered")
+    with pytest.raises(build_bundle.BundleError, match="no longer matches its hash"):
+        build_bundle._compose2_shot(
+            tmp_path,
+            {"id": "s1", "narration": "Satu."},
+            {"bindings": {"organel": "organel"}, "scene": scene()},
+            "cartoon-2d",
+            {},
+        )
+
+
+def test_a_missing_bindings_manifest_is_named(tmp_path: Path) -> None:
+    with pytest.raises(build_bundle.BundleError, match="visual-bindings"):
+        build_bundle.bound_images(tmp_path)
+
+
+def test_a_scene_that_wants_a_projection_its_style_cannot_give_is_refused(tmp_path: Path) -> None:
+    package(tmp_path)
+    with pytest.raises(build_bundle.BundleError, match="projection"):
+        build_bundle._compose2_shot(
+            tmp_path,
+            {"id": "s1", "narration": "Satu."},
+            {"bindings": {"organel": "organel"}, "scene": scene()},
+            "full-3d",
+            {},
+        )
+
+
+def test_values_reuse_the_same_template_with_another_input_set(tmp_path: Path) -> None:
+    package(tmp_path)
+    shot = build_bundle._compose2_shot(
+        tmp_path,
+        {"id": "s1", "narration": "Satu."},
+        {"bindings": {"organel": "organel"}, "scene": scene(), "values": {"judul": "Mitokondria"}},
+        "cartoon-2d",
+        {},
+    )
+    (label,) = [obj for obj in shot["params"]["objects"] if obj["kind"] == "label"]
+    assert label["text"] == "Mitokondria"

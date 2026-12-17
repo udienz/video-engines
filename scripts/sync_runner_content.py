@@ -1,16 +1,20 @@
 #!/usr/bin/env python3
-"""Vendor the editorial runtime content the Studio session reads into ``runner/content``.
+"""Vendor the editorial files the runner bundle ships, at one editorial commit.
 
     python3 scripts/sync_runner_content.py --editorial ../video-editorial [--commit REF]
 
-The runner builds the session workspace from the release bundle, so the skills and agents a
-session reads must travel with the bundle. ``scripts/``, ``schemas/``, ``config/`` and
-``templates/`` are already vendored; this script brings the rest: ``.claude/skills`` and
-``.claude/agents``.
+The bundle holds two kinds of vendored file, both byte-identical copies of
+``udienz/video-editorial``:
 
-Copies from a git ref of the editorial checkout, so uncommitted edits never leak into a bundle.
-Writes the digests into ``runner/provenance.json`` and refreshes ``source_commit`` when every
-vendored tree comes from the same commit.
+* ``runner/scripts``, ``runner/prompts``, ``runner/schemas``, ``runner/config`` and
+  ``runner/templates``: the code, prompts, schemas, defaults and templates the package builder and
+  the session use. They sit at the bundle root because that is where the session expects them.
+* ``runner/content/.claude/{skills,agents}``: the skills and agents the session reads.
+
+Everything is copied from a git ref of the editorial checkout, so uncommitted edits never leak into
+a bundle, and every digest in ``runner/provenance.json`` is rewritten in the same run. Copying only
+part of the tree is what made a bundle stop matching its provenance: the prompts changed upstream
+and the recorded digests did not.
 """
 
 from __future__ import annotations
@@ -26,8 +30,10 @@ ROOT = Path(__file__).resolve().parents[1]
 BUNDLE = ROOT / "runner"
 CONTENT = BUNDLE / "content"
 PROVENANCE = BUNDLE / "provenance.json"
-# The parts of the editorial tree that are software or runtime content: what a session reads.
-TREES = (".claude/skills", ".claude/agents")
+# Trees vendored at the bundle root: software and instructions the runner executes or reads.
+VENDORED = ("scripts", "prompts", "schemas", "config", "templates")
+# Trees vendored under content/: what a session reads as instructions.
+CONTENT_TREES = (".claude/skills", ".claude/agents")
 
 
 def git(repo: Path, *arguments: str) -> bytes:
@@ -54,7 +60,8 @@ def main() -> int:
 
     repo = Path(args.editorial).resolve()
     commit = git(repo, "rev-parse", args.commit).decode().strip()
-    listed = [name for tree in TREES for name in files_at(repo, commit, tree)]
+    listed = [name for tree in VENDORED for name in files_at(repo, commit, tree)]
+    listed += [name for tree in CONTENT_TREES for name in files_at(repo, commit, tree)]
     if not listed:
         print("no content found; is --editorial an editorial checkout?", file=sys.stderr)
         return 2
@@ -62,16 +69,28 @@ def main() -> int:
     written: dict[str, str] = {}
     for name in listed:
         data = git(repo, "show", f"{commit}:{name}")
-        target = CONTENT / name
+        in_content = any(name.startswith(f"{tree}/") for tree in CONTENT_TREES)
+        target = (CONTENT / name) if in_content else (BUNDLE / name)
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(data)
-        written[f"content/{name}"] = hashlib.sha256(data).hexdigest()
+        key = f"content/{name}" if in_content else name
+        written[key] = hashlib.sha256(data).hexdigest()
 
-    stale = sorted(
+    stale: list[str] = []
+    for tree in VENDORED:
+        stale += [
+            str(path.relative_to(BUNDLE))
+            for path in (BUNDLE / tree).rglob("*")
+            if path.is_file()
+            and "__pycache__" not in path.parts
+            and str(path.relative_to(BUNDLE)) not in written
+        ]
+    stale += [
         str(path.relative_to(BUNDLE))
         for path in CONTENT.rglob("*")
         if path.is_file() and f"content/{path.relative_to(CONTENT)}" not in written
-    )
+    ]
+    stale = sorted(stale)
     if stale and not args.keep_stale:
         print("these files are not in the commit any more:", *stale, sep="\n  ", file=sys.stderr)
         return 1
@@ -79,19 +98,19 @@ def main() -> int:
         (BUNDLE / name).unlink()
 
     document = json.loads(PROVENANCE.read_text(encoding="utf-8"))
-    recorded = {k: v for k, v in document["files"].items() if not k.startswith("content/")}
+    recorded = {k: v for k, v in document["files"].items() if k not in written}
     recorded.update(written)
     document["files"] = dict(sorted(recorded.items()))
     document["source_commit"] = commit
     upstream = list(document.get("upstream_paths") or [])
-    for tree in (".claude/skills", ".claude/agents"):
+    for tree in (*VENDORED, *CONTENT_TREES):
         if tree not in upstream:
             upstream.append(tree)
     document["upstream_paths"] = upstream
     PROVENANCE.write_text(json.dumps(document, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
-    print(f"content {len(written)} files from {commit}")
-    print(f"stale   {len(stale)} removed")
+    print(f"vendored {len(written)} files from {commit}")
+    print(f"stale    {len(stale)} removed")
     return 0
 
 
