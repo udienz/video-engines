@@ -85,6 +85,9 @@ services:
       # defaults to off, so the overlay is what turns the gate on in this stack.
       VE_VISUAL_ASSETS_ENABLED: ${VE_VISUAL_ASSETS_ENABLED:-1}
       VE_VISUAL_ASSET_DEMANDS_ENABLED: ${VE_VISUAL_ASSET_DEMANDS_ENABLED:-1}
+      # A package whose story is drawn from frozen visual bindings (compose@2) is refused while
+      # this is off. The lab exists to package and render exactly that, so it is on here.
+      VE_STUDIO_ANIMATION_2D_ENABLED: ${VE_STUDIO_ANIMATION_2D_ENABLED:-1}
     volumes: !override
       # The shared staging and object stores (compose.dev.yaml), plus the directory the host
       # writes its resource status into. Read-only: the API never says production is free.
