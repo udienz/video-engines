@@ -182,28 +182,98 @@ Metrik Prometheus ada di `/metrics` tiap layanan. Jangan diteruskan lewat ingres
 
 ## CI
 
-Tiap pull request dan push ke `main` menjalankan job `what changed` yang membandingkan dua commit dengan `scripts/ci_changes.py`. Kalau yang berubah hanya berkas dokumentasi (`*.md`, isi `docs/`, `LICENSE*`, `.editorconfig`, `.gitignore`), job `lint, types, tests` dan `build images and boot dev topology` dilewati, dan hanya `documentation check` yang berjalan (sekitar sepuluh detik, tanpa dependensi). Job `build images and boot dev topology` juga dilewati bila yang berubah hanya dokumentasi dan berkas di bawah `tests/` (output `images=false`; `tests/` tidak masuk image, lihat `.dockerignore`). Perubahan lain, termasuk workflow, skrip, konfigurasi, Dockerfile, dan `uv.lock`, menjalankan semuanya. Kalau daftar berkas tidak bisa ditentukan (cabang baru, push pertama), semuanya juga berjalan.
+Ada dua workflow: `ci.yml` untuk pemeriksaan wajib tiap pull request (target di bawah tiga menit)
+dan `release-validation.yml` untuk pemasangan bersih yang berat. Topologi development tidak lagi
+dibangun dan dijalankan pada pull request biasa.
 
-Job dilewati lewat kondisi `if` pada job, bukan filter path pada workflow. Job yang dilewati dilaporkan sebagai lolos, jadi pengecekan wajib di branch protection kelak tidak menunggu tanpa akhir.
+### Pemeriksaan pull request
+
+Job `what changed` membandingkan dua commit dengan `scripts/ci_changes.py` dan mencetak enam
+keluaran: `backend`, `frontend`, `api`, `images`, `compose`, dan `render`. Job lain menyalakan
+dirinya dari keluaran itu lewat `if`, bukan filter path pada workflow: job yang dilewati dilaporkan
+lolos, jadi pengecekan wajib tidak menunggu tanpa akhir.
+
+| Job | Berjalan saat | Isi |
+|---|---|---|
+| `documentation check` | selalu | `scripts/check_docs.py`, sekitar sepuluh detik, tanpa dependensi |
+| `lint, types, tests` | `backend` | ruff, mypy, unit dan contract, tanpa database, sekitar dua puluh detik |
+| `PostgreSQL dan Redis integration tests` | `backend` | migrasi tanpa drift, lalu tes integrasi tanpa marker `ffmpeg` dan `maintenance`; direktori data PostgreSQL milik job ini ada di RAM karena suite membuat dan menghapus sekitar delapan ratus database, dan tiap `DROP DATABASE ... WITH (FORCE)` memaksa checkpoint |
+| `dashboard lint, types, tests, and build` | `frontend` atau `api` | client hasil generate harus mutakhir, lalu `make dashboard-check` |
+| `compose configuration` | `compose` | `make compose-config`, termasuk overlay OIDC, tanpa build dan tanpa boot |
+| `build images` | `images` | `make images-build`; kalau yang berubah hanya input milik keluarga render (`workers/render/`, Dockerfile render dan TTS), cukup `make images-build-render` |
+
+Yang dianggap dokumentasi hanya `*.md`, isi `docs/`, `LICENSE*`, `.editorconfig`, dan `.gitignore`;
+berkas di bawah `tests/` juga tidak mengubah isi image (lihat `.dockerignore`). Selain itu, dan
+untuk path yang belum dikenal, semua job backend berjalan; perubahan workflow, skrip, konfigurasi,
+Dockerfile, dan `uv.lock` termasuk di dalamnya. Kalau daftar berkas tidak bisa ditentukan (cabang
+baru, push pertama), semuanya juga berjalan.
+
+### Validasi rilis
+
+`.github/workflows/release-validation.yml` dijalankan manual dan pada tag `v*`. Isinya yang dulu
+menjadi satu-satunya job berat di `ci.yml`: bangun dan jalankan seluruh topologi development,
+`make smoke` lewat scheduler, Redis, agent, Gateway, worker, dan artifact store, probe media,
+registrasi worker FFmpeg dan render, render offline nyata 1080x1920, batas tulis artifact store,
+ingress HTTPS, dan `/metrics` yang tidak pernah dirutekan. Job `maintenance suite` di workflow yang
+sama menjalankan `make test-maintenance`: impor legacy dan backfill yang tarifnya menit database.
+
+### Profil tes
+
+| Profil | Perintah | Isi |
+|---|---|---|
+| Fast | `make test-fast` | lint, typecheck, unit dan contract, tanpa database |
+| Integration | `make test-integration-ci` | tes integrasi tanpa marker `ffmpeg` dan `maintenance` |
+| Acceptance | `release-validation.yml`, atau `make up` lalu `make smoke` di host | topologi nyata, render, ingress |
+| Maintenance | `make test-maintenance` | impor legacy, backfill, dan riwayat Studio |
+
+`make test-integration` menjalankan semua tes integrasi, termasuk yang butuh FFmpeg; jalankan sekali
+sebelum membuka pull request. Jangan menjalankan seluruh suite berulang kali di mesin ini: CI yang
+menjalankannya.
 
 ### Keamanan workflow
 
-Tidak ada `pull_request_target`, token workflow bawaan hanya baca, dan tidak ada secret di workflow, jadi pull request dari fork tidak mendapat secret.
+Tidak ada `pull_request_target`, token workflow bawaan hanya baca (kecuali `upstream-watch.yml`
+yang butuh `issues: write`), dan tidak ada secret di workflow, jadi pull request dari fork tidak
+mendapat secret.
 
-Branch `main` dilindungi ruleset `HEAD` (diperiksa 2026-12-06 lewat `gh api repos/udienz/video-engines/rulesets`): tidak boleh dihapus, tidak boleh force push, dan perubahan harus lewat pull request (0 persetujuan). Yang belum ada adalah pengecekan wajib. Pemeriksaan lewat `branches/main/protection` menjawab 404 karena itu API proteksi klasik, bukan ruleset; jangan menyimpulkan "tidak ada proteksi" dari jawaban itu. Pengecekan wajib yang disarankan: `what changed`, `documentation check`, `dashboard lint, types, tests, and build`, `lint, types, tests`, dan `build images and boot dev topology`. `NFS storage outage` jangan dijadikan wajib karena hanya berjalan untuk path tertentu. Ruleset itu tidak punya bypass actor, jadi pengecekan wajib juga menahan pull request Dependabot (commit-nya `[skip ci]`, tidak ada check yang berjalan) sampai pemilik mengubah ruleset atau menjalankan CI untuknya; itu keputusan pemilik.
+Branch `main` dilindungi ruleset `HEAD` (diperiksa 2026-12-06 lewat `gh api repos/udienz/video-engines/rulesets`):
+tidak boleh dihapus, tidak boleh force push, dan perubahan harus lewat pull request (0 persetujuan).
+Yang belum ada adalah pengecekan wajib. Pemeriksaan lewat `branches/main/protection` menjawab 404
+karena itu API proteksi klasik, bukan ruleset; jangan menyimpulkan "tidak ada proteksi" dari
+jawaban itu. Pengecekan wajib yang disarankan: `what changed`, `documentation check`,
+`dashboard lint, types, tests, and build`, `lint, types, tests`, dan `PostgreSQL dan Redis integration tests`.
+Ruleset itu tidak punya bypass actor, jadi pengecekan wajib juga menahan pull request Dependabot
+(commit-nya `[skip ci]`, tidak ada check yang berjalan) sampai pemilik mengubah ruleset atau
+menjalankan CI untuknya; itu keputusan pemilik.
+
+### Pemantauan rilis upstream
+
+`.github/workflows/upstream-watch.yml` berjalan sekali sehari (04:17 UTC) dan bisa dijalankan
+manual. Isinya `scripts/upstream_watch.py` dengan daftar di `config/upstream-watch.json`: baca
+versi yang dipin dari berkas yang mem-pin, ambil rilis stabil terbaru dari GitHub Releases, lalu
+buat atau perbarui satu issue pelacak. Tanpa Docker, tanpa instalasi workspace, tanpa token AI,
+kurang dari satu detik. Prosedur upgrade dan rollback ada di
+[Optional Sculta authoring](decisions/sculta.md#upgrade-procedure-and-rollback).
 
 ### Dependabot
 
-[`.github/dependabot.yml`](../.github/dependabot.yml) memeriksa paket Python (uv), npm, GitHub Actions, image Docker, dan image Compose setiap Senin (Asia/Jakarta). Pembaruan minor dan patch digabung satu pull request per ekosistem; pembaruan major datang sendiri-sendiri.
+[`.github/dependabot.yml`](../.github/dependabot.yml) memeriksa paket Python (uv), npm, GitHub
+Actions, image Docker, dan image Compose setiap Senin (Asia/Jakarta). Pembaruan minor dan patch
+digabung satu pull request per ekosistem; pembaruan major datang sendiri-sendiri.
 
-Pesan commit Dependabot diawali `[skip ci]`, jadi **CI tidak berjalan** pada pull request-nya, dan juga tidak pada push ke `main` setelah di-merge (judul pull request ikut ke pesan merge commit). Sebelum merge, jalankan CI secara manual pada branch itu, dari tab Actions ("Run workflow") atau:
+Pesan commit Dependabot diawali `[skip ci]`, jadi **CI tidak berjalan** pada pull request-nya, dan
+juga tidak pada push ke `main` setelah di-merge (judul pull request ikut ke pesan merge commit).
+Sebelum merge, jalankan CI secara manual pada branch itu, dari tab Actions ("Run workflow") atau:
 
 ```bash
 gh workflow run ci --ref <branch-dependabot>
-gh workflow run "NFS storage outage" --ref <branch-dependabot>   # kalau menyentuh storage atau dependensi Python
 ```
 
-Tombol ini hanya ada di branch yang workflow-nya sudah memuat `workflow_dispatch`; branch lama perlu di-rebase dulu (komentar `@dependabot rebase`). Image tunnel (`tunnel.Dockerfile`) tidak dibangun CI. Kenaikan major PostgreSQL butuh migrasi data (lihat [runbook VPS](runbooks/temporary-vps.md#upgrade-postgresql-16-to-19)), jadi jangan di-merge begitu saja.
+Tombol ini hanya ada di branch yang workflow-nya sudah memuat `workflow_dispatch`; branch lama
+perlu di-rebase dulu (komentar `@dependabot rebase`). Image tunnel (`tunnel.Dockerfile`) tidak
+dibangun CI. Kenaikan major PostgreSQL butuh migrasi data (lihat
+[runbook VPS](runbooks/temporary-vps.md#upgrade-postgresql-16-to-19)), jadi jangan di-merge begitu
+saja.
 
 ## Pemeriksaan dokumentasi
 

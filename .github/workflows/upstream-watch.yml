@@ -1,0 +1,35 @@
+name: upstream watch
+
+# One lightweight check a day: has a pinned upstream dependency published a newer stable release?
+# The watcher keeps a tracking issue per dependency and never upgrades, builds, or deploys
+# anything. It needs no Docker, no workspace install, no AI session, and no self-hosted runner:
+# standard-library Python, one API read, and at most one issue write.
+on:
+  schedule:
+    - cron: "17 4 * * *" # 04:17 UTC, 11:17 Asia/Jakarta
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: upstream-watch
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    name: newer upstream release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - name: Compare pinned versions with upstream stable releases
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        # GITHUB_REPOSITORY is already in the environment: it names the repository that holds
+        # the tracking issues.
+        run: python3 scripts/upstream_watch.py
+      - name: Show the configured dependencies
+        if: failure()
+        run: cat config/upstream-watch.json

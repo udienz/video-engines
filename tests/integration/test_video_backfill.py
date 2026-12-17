@@ -30,7 +30,7 @@ from ve_orchestrator import publication
 from ve_orchestrator.publishing import Remote
 from ve_persistence import video_backfill
 
-pytestmark = pytest.mark.integration
+pytestmark = [pytest.mark.integration, pytest.mark.maintenance]
 
 OLD = "PH-OLD-001"
 VIDEO = "old-video_id_short_std"
