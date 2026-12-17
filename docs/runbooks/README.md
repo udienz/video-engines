@@ -13,6 +13,7 @@ Operational procedures for deployment, health checks, incident response, backup,
 - [Narration](narration.md): run the TTS worker, check that a production spoke once, recover from `tts.*` and `render.narration_mismatch`, and use Piper only as a named last resort.
 - [Backup and restore](../../infrastructure/backup/README.md)
 - [Release checklist](release-checklist.md): evidence, limitations, and resource needs.
+- [PREPROD wave](preprod-wave.md): validate changes in the isolated stack and collect them in one summary pull request.
 - [Owner Access](https://github.com/udienz/claude-project/blob/main/project/video-engines/docs-dell/owner-access.md): configure the separate authentik clients and verify LAN and Cloudflare Access login.
 - [Temporary VPS deployment](temporary-vps.md): publish the owner API without Cloudflare Access until the mini PC is ready.
 - [Control plane on the Dell](https://github.com/udienz/claude-project/blob/main/project/video-engines/docs-dell/dell-control-plane.md): the production overlay with the S3 store and the workers on the Dell, how it was moved from the VPS, and its backup.

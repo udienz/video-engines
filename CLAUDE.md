@@ -19,6 +19,18 @@ For all agents:
 - Claude Code may merge its own pull request once the checks pass and the pull request is mergeable and clean. We decided this on 2026-11-21 for the whole workspace and confirmed it for this repository on 2026-12-08.
 - It does not merge pull requests opened by others or by Dependabot, and it does not merge one whose checks failed or are still running.
 
+### PREPROD changes do not wait for a pull request (2026-12-17)
+
+A change that only runs in the PREPROD stack — its fixtures, its Compose overlay, worker or
+adapter behaviour that PREPROD exercises before production — may be committed on a branch and
+deployed to PREPROD without a pull request first. The whole wave of such changes is collected in
+**one summary pull request**, so CI runs once instead of once per change: waiting for the full
+check suite each time cost more than the review it bought.
+
+The exception stops at production. Anything that reaches `video-engines-prod`, the worker node,
+a production image tag, a production Compose overlay or a migration still needs its pull request
+with green checks before it is deployed. A PREPROD summary pull request never deploys anything.
+
 ## Mission
 You are working in **Video Engines**, the production platform for the Video Engine ecosystem. Your responsibility is to implement and maintain the software that accepts approved editorial handoffs, orchestrates production, manages workers and artifacts, performs quality checks, and supports controlled distribution.
 
@@ -116,11 +128,7 @@ Every feature must hold all three. A design that cannot needs a decision record 
 - Artifact Storage owns media and file bytes; database records hold metadata and references.
 - Git stores source code, schemas, configuration examples, and reviewed technical documentation, not live job state or media outputs.
 
-Do not fork editorial policy here: brand, taxonomy, prompts, skills, schemas and presets are authored in
-`video-editorial`. The runtime copy the Studio session reads travels in the runner release bundle
-(`runner/`, byte-identical and pinned by `runner/provenance.json`), so the engine can install and run
-without a checkout of that repository. Never edit a vendored file in place; refresh it with
-`scripts/sync_runner_content.py` or the provenance update of the tree it belongs to.
+Do not duplicate editorial policies here (brand, taxonomy, prompts, skills, schemas, presets stay in `video-editorial`).
 The Studio module (`ve_api.studio`) is the single editorial catalog for Videos with `owner = studio`; the Git catalog in `video-editorial` is only for Videos with `owner = git`. Never both for one Video. See [Studio module](docs/decisions/mvp-studio-module.md). Studio also keeps the cost ledger (`studio_cost`; limits are managed settings `studio.cost.*`, and a claim skips AI tasks over a limit), the Family's pronunciation lexicon, and the scene pictures; see `docs/architecture/studio.md`.
 
 ## Architectural invariants
