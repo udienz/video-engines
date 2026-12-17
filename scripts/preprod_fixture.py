@@ -10,6 +10,11 @@ a person.
         --token-file secrets-preprod/ve_submitter_token --language id-ID
     python3 scripts/preprod_fixture.py ... --language en-US
 
+`--style` chooses the bundle the render worker is asked to draw: the default stills bundle, a
+version 6 bundle of procedural 3D shots, or a version 5 story shot. The 3D and animation styles
+are the only fixtures in the repository that make a universal worker draw those two styles
+instead of only reporting that it could.
+
 It prints one JSON line per package it submits: the package ID, the workflow instance, and the
 final stage, reason code, and output artifact the API reports.
 """
@@ -107,6 +112,88 @@ def build_bundle(language: str, scenes: list[dict[str, Any]]) -> bytes:
     return buffer.getvalue()
 
 
+# Two procedural templates, both bundled with the render worker: nothing is fetched, and neither
+# needs a registered model.
+THREE_D_TEMPLATES = ("solar_system@1", "city_blocks@1")
+
+
+def _zip(document: dict[str, Any], files: dict[str, bytes] | None = None) -> bytes:
+    import io
+    import zipfile
+
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        for name, data in (files or {}).items():
+            archive.writestr(name, data)
+        archive.writestr("bundle.json", json.dumps(document, ensure_ascii=False))
+    return buffer.getvalue()
+
+
+def build_three_d_bundle(language: str, scenes: list[dict[str, Any]]) -> bytes:
+    """A version 6 bundle: every scene is one procedural 3D shot, and there are no stills."""
+    document: dict[str, Any] = {
+        "schema_version": 6,
+        "title": TEXT[language]["title"],
+        "fps": FPS,
+        "width": WIDTH,
+        "height": HEIGHT,
+        "language": language,
+        "scenes": [],
+    }
+    for index, scene in enumerate(scenes):
+        narration = scene["narration"]
+        document["scenes"].append(
+            {
+                "id": scene["id"],
+                "narration": narration,
+                "screen_text": scene["screen_text"],
+                "shots": [
+                    {
+                        "id": f"{scene['id']}-3d",
+                        "words": [0, len(narration.split())],
+                        "transition_in": {"type": "cut", "duration_ms": 0},
+                        "template": THREE_D_TEMPLATES[index % len(THREE_D_TEMPLATES)],
+                        "seed": 7,
+                    }
+                ],
+            }
+        )
+    return _zip(document)
+
+
+def build_animation_bundle(language: str, scenes: list[dict[str, Any]]) -> bytes:
+    """A version 5 bundle: one cut-out story shot, the actor moving once per sentence."""
+    scene = scenes[0]
+    narration = scene["narration"]
+    action = "walk"
+    document: dict[str, Any] = {
+        "schema_version": 5,
+        "title": TEXT[language]["title"],
+        "fps": FPS,
+        "width": WIDTH,
+        "height": HEIGHT,
+        "language": language,
+        "scenes": [
+            {
+                "id": scene["id"],
+                "narration": narration,
+                "screen_text": scene["screen_text"],
+                "shots": [
+                    {
+                        "id": f"{scene['id']}-animation",
+                        "words": [0, len(narration.split())],
+                        "transition_in": {"type": "cut", "duration_ms": 0},
+                        "template": "story-run@1",
+                        "environment": "forest",
+                        "actors": {"timun-mas": [action]},
+                    }
+                ],
+            }
+        ],
+    }
+    return _zip(document)
+
+
 def build_script(language: str, scenes: list[dict[str, Any]]) -> bytes:
     document = {
         "schema_version": 1,
@@ -193,6 +280,12 @@ def main() -> int:
     parser.add_argument("--token-file", default="secrets-preprod/ve_submitter_token")
     parser.add_argument("--language", default="id-ID", choices=sorted(TEXT))
     parser.add_argument(
+        "--style",
+        default="2d",
+        choices=("2d", "3d", "animation"),
+        help="the style of bundle to draw: stills, procedural 3D, or a story shot",
+    )
+    parser.add_argument(
         "--revision",
         default="1.0",
         help="a revision is accepted once: a new content needs a new one",
@@ -205,10 +298,20 @@ def main() -> int:
     token = Path(options.token_file).read_text().strip()
     fixture = TEXT[options.language]
     scenes: list[dict[str, Any]] = fixture["scenes"]
-    bundle = upload(api, token, "render.bundle", build_bundle(options.language, scenes))
-    script = upload(api, token, "narration.script", build_script(options.language, scenes))
-    package_id: str = fixture["package"]
-    title: str = fixture["title"]
+    builders = {
+        "2d": build_bundle,
+        "3d": build_three_d_bundle,
+        "animation": build_animation_bundle,
+    }
+    bundle = upload(api, token, "render.bundle", builders[options.style](options.language, scenes))
+    # One package per style: the 2D acceptance keeps its own ID and revision history.
+    suffix = {"2d": "", "3d": "-3D", "animation": "-ANIM"}[options.style]
+    # The animation fixture is one story shot; the narration must be spoken from that same text,
+    # because the render refuses audio made from another script.
+    script_scenes = scenes[:1] if options.style == "animation" else scenes
+    script = upload(api, token, "narration.script", build_script(options.language, script_scenes))
+    package_id: str = f"{fixture['package']}{suffix}"
+    title: str = f"{fixture['title']} ({options.style})"
     document = package_document(package_id, options.revision, title, bundle, script)
     reply = call(
         "POST",
