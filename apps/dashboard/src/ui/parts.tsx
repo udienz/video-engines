@@ -1,7 +1,7 @@
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { useId, useState, type FormEvent, type ReactNode } from "react";
+import { Component, useId, useState, type ErrorInfo, type FormEvent, type ReactNode } from "react";
 import { ApiError } from "../api/client";
 import { useReturnFocus, type Resource } from "./hooks";
 import { Icon } from "./icons";
@@ -16,6 +16,42 @@ export function Badge({ value }: { value: string }) {
 /** An identifier or code: kept as written when the page is machine-translated. */
 export function Code({ children }: { children: ReactNode }) {
   return <code translate="no">{children}</code>;
+}
+
+/**
+ * Keeps one failing view from blanking the whole page: React unmounts the entire tree when a render
+ * throws and nothing catches it. `resetKey` clears the error, so leaving the page recovers it.
+ */
+export class ErrorBoundary extends Component<
+  { children: ReactNode; resetKey?: string },
+  { error: Error | null }
+> {
+  state: { error: Error | null } = { error: null };
+
+  static getDerivedStateFromError(error: Error) {
+    return { error };
+  }
+
+  componentDidUpdate(previous: { resetKey?: string }) {
+    if (this.state.error && previous.resetKey !== this.props.resetKey) this.setState({ error: null });
+  }
+
+  componentDidCatch(error: Error, info: ErrorInfo) {
+    console.error(error, info.componentStack);
+  }
+
+  render() {
+    const { error } = this.state;
+    if (!error) return this.props.children;
+    return (
+      <div className="failure" role="alert">
+        <p>Bagian ini gagal ditampilkan: {error.message}</p>
+        <Button variant="outline" type="button" onClick={() => this.setState({ error: null })}>
+          Coba lagi
+        </Button>
+      </div>
+    );
+  }
 }
 
 /** What went wrong, with the code. Pass `onRetry` where sending the same thing again makes sense. */
@@ -98,7 +134,7 @@ export function Panel({
           </a>
         )}
       </header>
-      {children}
+      <ErrorBoundary>{children}</ErrorBoundary>
     </section>
   );
 }

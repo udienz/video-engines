@@ -94,7 +94,7 @@ export function AccountMenu({
           type="button"
           className={cn(
             "flex min-h-11 items-center gap-3 rounded-lg text-left",
-            compact ? "rounded-full" : "w-full p-1.5 hover:bg-white/10",
+            compact ? "min-w-11 justify-center rounded-full" : "w-full p-1.5 hover:bg-white/10",
           )}
         >
           <Avatar name={owner} />
