@@ -1,0 +1,31 @@
+# Optional debugging ports for the Visual Lab (decision X01/X13). Not used by `make
+# visual-lab-up` unless VE_VISUAL_LAB_DEBUG=1; every port is bound to 127.0.0.1 and nothing is
+# reached from the LAN or WireGuard.
+#
+#   docker compose --env-file .env.visual-lab -p video-engines-visual-lab \
+#     -f infrastructure/compose/compose.dev.yaml \
+#     -f infrastructure/compose/compose.visual-lab.yaml \
+#     -f infrastructure/compose/compose.visual-lab-debug.yaml config
+#
+# The edge nginx path (https://video-engine-preprod.udienz.web.id) never uses these.
+
+services:
+  postgres:
+    ports: !override
+      - "127.0.0.1:${VE_DEV_POSTGRES_PORT:-65432}:5432"
+
+  redis:
+    ports: !override
+      - "127.0.0.1:${VE_DEV_REDIS_PORT:-65379}:6379"
+
+  api:
+    ports: !override
+      - "127.0.0.1:${VE_DEV_API_PORT:-29000}:8000"
+
+  worker-gateway:
+    ports: !override
+      - "127.0.0.1:${VE_DEV_GATEWAY_PORT:-29100}:8100"
+
+  ingress:
+    ports: !override
+      - "127.0.0.1:${VE_DEV_PROXY_PORT:-29080}:8080"

@@ -27,7 +27,7 @@ COMPOSE_PROD = docker compose --env-file .env -f infrastructure/compose/compose.
 COMPOSE_PREPROD = docker compose --env-file .env.preprod -p video-engines-preprod -f infrastructure/compose/compose.dev.yaml -f infrastructure/compose/compose.preprod.yaml $(if $(wildcard $(PREPROD_SECRETS_DIR)/oidc_client_secret),-f infrastructure/compose/compose.oidc.yaml)
 
 .DEFAULT_GOAL := help
-.PHONY: help setup lint format typecheck test test-fast test-integration test-integration-ci test-maintenance docs-check test-local-render check dashboard-setup dashboard-generate-api dashboard-lint dashboard-typecheck dashboard-test dashboard-build dashboard-check db-upgrade db-check db-current db-revision env env-production images-build images-build-render compose-config compose-production-config secrets up up-media up-render up-render-ci up-production up-production-media up-production-render publish-workflow publish-workflow-production submitter submitter-production studio-runner studio-credentials studio-runner-production studio-credentials-production restic-password restic-password-production storage-init-production smoke smoke-production probe probe-production probe-igpu preprod-up preprod-down preprod-isolate preprod-unisolate preprod-config preprod-secrets preprod-probe preprod-bootstrap preprod-submitter preprod-fixture env-visual-lab visual-lab-secrets visual-lab-config visual-lab-up visual-lab-stop visual-lab-down visual-lab-isolate visual-lab-unisolate visual-lab-status visual-lab-bootstrap visual-lab-backup visual-lab-restore-check ingress-ca ingress-ca-production down down-production logs logs-production ps ps-production
+.PHONY: help setup lint format typecheck test test-fast test-integration test-integration-ci test-maintenance docs-check test-local-render check dashboard-setup dashboard-generate-api dashboard-lint dashboard-typecheck dashboard-test dashboard-build dashboard-check db-upgrade db-check db-current db-revision env env-production images-build images-build-render compose-config compose-production-config secrets up up-media up-render up-render-ci up-production up-production-media up-production-render publish-workflow publish-workflow-production submitter submitter-production studio-runner studio-credentials studio-runner-production studio-credentials-production restic-password restic-password-production storage-init-production smoke smoke-production probe probe-production probe-igpu preprod-up preprod-down preprod-isolate preprod-unisolate preprod-config preprod-secrets preprod-probe preprod-bootstrap preprod-submitter preprod-fixture env-visual-lab visual-lab-secrets visual-lab-config visual-lab-network visual-lab-up visual-lab-stop visual-lab-down visual-lab-isolate visual-lab-unisolate visual-lab-status visual-lab-bootstrap visual-lab-backup visual-lab-restore-check ingress-ca ingress-ca-production down down-production logs logs-production ps ps-production
 
 help: ## List commands
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-18s %s\n", $$1, $$2}'
@@ -204,12 +204,14 @@ preprod-fixture: env-preprod ## Submit the acceptance fixture package and follow
 		--token-file $(abspath $(PREPROD_SECRETS_DIR))/ve_submitter_token $(FIXTURE_ARGS)
 
 # --- Visual Lab: the persistent PREPROD copy (docs/runbooks/visual-lab.md) -------------------
-# The same service definitions and the same port set as PREPROD, its own project, secrets, node
-# and bind-mounted data. Only one of the two stacks runs at a time; the guard refuses the second.
+# The same service definitions as PREPROD, its own project, secrets, node and bind-mounted data.
+# It publishes no host port: the edge nginx reaches its ingress over the dedicated
+# `visual-lab-edge` Docker network (decision X13). `visual-lab-debug` adds loopback-only ports.
 VISUAL_LAB_ENV_FILE ?= .env.visual-lab
 VISUAL_LAB_SECRETS_DIR ?= secrets-visual-lab
 VISUAL_LAB_SECRETS_MODE ?= --dev
-VISUAL_LAB_COMPOSE = docker compose --env-file $(VISUAL_LAB_ENV_FILE) -p video-engines-visual-lab -f infrastructure/compose/compose.dev.yaml -f infrastructure/compose/compose.visual-lab.yaml $(if $(wildcard $(VISUAL_LAB_SECRETS_DIR)/oidc_client_secret),-f infrastructure/compose/compose.oidc.yaml)
+VISUAL_LAB_DEBUG ?= 0
+VISUAL_LAB_COMPOSE = docker compose --env-file $(VISUAL_LAB_ENV_FILE) -p video-engines-visual-lab -f infrastructure/compose/compose.dev.yaml -f infrastructure/compose/compose.visual-lab.yaml $(if $(filter 1 true yes,$(VISUAL_LAB_DEBUG)),-f infrastructure/compose/compose.visual-lab-debug.yaml) $(if $(wildcard $(VISUAL_LAB_SECRETS_DIR)/oidc_client_secret),-f infrastructure/compose/compose.oidc.yaml)
 VISUAL_LAB_NODE = $(shell sed -n 's/^VE_PRODUCTION_NODE_NAME=//p' $(VISUAL_LAB_ENV_FILE) 2>/dev/null | tail -n 1)
 VISUAL_LAB_BACKUP_DIR ?= backups/visual-lab
 # The candidate the lab runs. It is a set of image tags: unchanged services keep theirs.
@@ -225,7 +227,7 @@ visual-lab-config: env-visual-lab ## Validate the Visual Lab Compose configurati
 	$(MAKE) visual-lab-secrets
 	VE_DEV_SECRETS_DIR=$(abspath $(VISUAL_LAB_SECRETS_DIR)) $(VISUAL_LAB_COMPOSE) config --quiet
 
-visual-lab-up: env-visual-lab ## Start the persistent Visual Lab (keeps all data between runs)
+visual-lab-up: env-visual-lab visual-lab-network ## Start the persistent Visual Lab (keeps all data between runs)
 	python3 scripts/visual_lab.py --env-file $(VISUAL_LAB_ENV_FILE) guard visual-lab
 	python3 scripts/visual_lab.py --env-file $(VISUAL_LAB_ENV_FILE) prepare
 	@$(MAKE) visual-lab-config
@@ -247,6 +249,11 @@ visual-lab-down: env-visual-lab ## Remove the Visual Lab containers and networks
 	-$(MAKE) visual-lab-unisolate
 	VE_DEV_SECRETS_DIR=$(abspath $(VISUAL_LAB_SECRETS_DIR)) $(VISUAL_LAB_COMPOSE) \
 		--profile render down --volumes --timeout 60
+
+visual-lab-network: ## Create the visual-lab-edge network shared with the edge nginx
+	@docker network inspect visual-lab-edge >/dev/null 2>&1 || docker network create --driver bridge --label com.udienz.stack=visual-lab visual-lab-edge
+	@echo "visual-lab-edge exists; attach the edge nginx with:"
+	@echo "  docker network connect visual-lab-edge edge-nginx   # once; /srv/edge/compose.yaml keeps it"
 
 visual-lab-status: env-visual-lab ## Show the Visual Lab containers and probe readiness
 	@VE_DEV_SECRETS_DIR=$(abspath $(VISUAL_LAB_SECRETS_DIR)) $(VISUAL_LAB_COMPOSE) --profile render ps
