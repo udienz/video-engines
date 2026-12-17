@@ -1461,6 +1461,52 @@ describe("navigation behaviour", () => {
     await waitFor(() => expect(document.activeElement?.tagName).toBe("MAIN"));
   });
 
+  it("shows a short capability summary and leaves retired workers out", async () => {
+    const worker = (name: string, state: string, online: boolean, capabilities: string[]) =>
+      ({
+        id: `${name}-id`,
+        name,
+        node_name: "dell-node",
+        state,
+        max_concurrency: 1,
+        last_heartbeat_at: NOW,
+        telemetry_at: NOW,
+        online,
+        active_attempts: 0,
+        cpu_cores_total: 6,
+        cpu_cores_free: 4,
+        memory_mb_total: 31000,
+        memory_mb_free: 20000,
+        capabilities: capabilities.map((capability) => ({ capability, status: "validated" })),
+      }) as Schemas["Worker"];
+    replies["GET /api/v1/owner/workers"] = {
+      items: [
+        worker("dell-render", "ONLINE", true, [
+          "media.render",
+          "media.render.3d",
+          "media.qc",
+          "media.transcode",
+          "media.render.animation.template.story-run.v1",
+        ]),
+        worker("dell-media", "DISABLED", false, ["media.transcode"]),
+      ],
+      server_time: NOW,
+    };
+    window.location.hash = "#/workers";
+    render(<App />);
+
+    // Status: a compact, human summary that cannot run into the heartbeat column.
+    expect(
+      await screen.findByText("5 kapabilitas: Render · Render 3D · QC · +2 lagi"),
+    ).toBeTruthy();
+    // A retired worker is not part of the inventory.
+    expect(screen.queryByText("dell-media")).toBeNull();
+    // Rincian keeps the exact codes for an operator who needs them.
+    expect(
+      screen.getByText("media.render.animation.template.story-run.v1"),
+    ).toBeTruthy();
+  });
+
   it("shows the header health as neutral while the summary loads", async () => {
     const base = globalThis.fetch;
     vi.stubGlobal("fetch", (request: Request) =>

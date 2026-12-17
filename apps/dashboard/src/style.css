@@ -277,13 +277,15 @@ progress::-moz-progress-bar { background: var(--accent); }
 
 .workers { list-style: none; margin: 0; padding: 0; }
 .workers > li {
-  display: grid; grid-template-columns: minmax(8.5rem, 1.5fr) minmax(5rem, 0.8fr) minmax(5.5rem, 0.9fr) minmax(6.5rem, 1.2fr);
+  display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(5rem, 0.8fr) minmax(5.5rem, 0.9fr) minmax(6.5rem, 1.2fr);
   gap: 0.6rem; align-items: center; padding: 0.8rem 0; border-bottom: 1px solid var(--line);
   font-size: 0.86rem;
 }
 .workers > li:last-child { border-bottom: 0; }
 .workers small { font-size: 0.8rem; }
-.worker-name { display: flex; align-items: center; gap: 0.65rem; }
+.worker-name { display: flex; align-items: center; gap: 0.65rem; min-width: 0; }
+.worker-name > div { min-width: 0; }
+.worker-name small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .worker-name strong { font-size: 0.98rem; }
 .workers .online .dot { color: var(--good); }
 .workers .offline .dot { color: var(--muted); }

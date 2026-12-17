@@ -367,6 +367,22 @@ def test_a_checked_upload_does_not_keep_a_job_waiting(owner: Owner) -> None:
     assert owner.get("/reviews")["items"] == []
 
 
+def test_a_retired_worker_leaves_the_inventory_but_an_offline_one_stays(owner: Owner) -> None:
+    """Retirement is a lifecycle state, not a delete: the row and its history stay."""
+    kept = FakeWorker.register(owner.engine, CFG, name="kept")
+    retired = FakeWorker.register(owner.engine, CFG, name="retired")
+    kept.beat(datetime.now(UTC))
+    with owner.engine.begin() as conn:
+        conn.execute(text("UPDATE worker SET state = 'DISABLED' WHERE id = :w"), {"w": retired.id})
+        still_there = conn.execute(
+            text("SELECT state FROM worker WHERE id = :w"), {"w": retired.id}
+        ).scalar_one()
+    assert still_there == "DISABLED"
+    assert [w["name"] for w in owner.get("/workers")["items"]] == ["kept"]
+    summary = owner.get("/summary")
+    assert (summary["workers_online"], summary["workers_total"]) == (1, 1)
+
+
 def test_a_worker_is_online_only_while_it_reports(owner: Owner) -> None:
     worker = FakeWorker.register(owner.engine, CFG)
     worker.beat(datetime.now(UTC), {"cpu_cores_free": 1.5, "memory_mb_free": 1024})

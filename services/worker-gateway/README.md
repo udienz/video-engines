@@ -7,7 +7,7 @@ Protocol, authentication, capability rules, and artifact handoff: [Worker Gatewa
 | Module | Holds |
 |---|---|
 | `auth.py` | Bearer authentication of worker tokens |
-| `enroll.py` | `python -m ve_worker_gateway.enroll`: enroll, rotate, and revoke workers |
+| `enroll.py` | `python -m ve_worker_gateway.enroll`: enroll, rotate, revoke and retire workers |
 | `schemas.py` | Request and response bodies |
 | `workers.py` | Registration, worker heartbeat, capability sync |
 | `attempts.py` | Claim with inputs, artifact handoff to the Artifact Storage Manager |
