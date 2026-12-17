@@ -185,6 +185,44 @@ Version 5 requires one template throughout a bundle. Compose accepts 1080×1920 
 
 The render worker checks shots with motion for mostly static output. It records `render.motion_static` in provenance when it detects one. The warning does not change the task outcome. See the [Compose decision](../decisions/2026-12-16-compose-scene.md).
 
+### compose@2 (schema 6)
+
+`compose@2` draws an approved, content-addressed picture instead of primitives. It is a separate
+template, so `compose@1` documents keep validating and rendering exactly as before, and a bundle may
+use both. A shot carries `template: "compose@2"`, `params` and `assets`; the canonical validator is
+`packages/contracts/src/ve_contracts/compose_scene_v2.py`, and the runner carries a byte-identical
+copy at `runner/scripts/compose_scene_v2.py` (a parity test compares them).
+
+It adds two object kinds, `sprite` and `character`, to the compose@1 vocabulary:
+
+| Field | Contract |
+|---|---|
+| `sprite` | `image` is the SHA-256 of a PNG in the bundle, with size, anchor and the usual transform |
+| `character` | one to 24 `parts`, each a `sprite` that may name a `parent`; parts nest up to four deep |
+| `parts[].anchor` | the point of the image that sits at the part's position, from 0 to 1 in both axes |
+| `actions` | up to 16 named tracks per character; each track moves one part with keys of `rotation`, `position` or `scale` on normalized progress |
+| `parameters` | up to 24 declared values (`number`, `integer`, `string` with an enum and a default) and `{"param": name}` placeholders, so one authored template renders with several input sets |
+| `motions` | a compose@1 motion, plus `action`, which plays a named track set in a time or sentence window |
+
+The document stays declarative. There is no expression language, no script and no URL: every image is
+a digest, the bundle carries those bytes, and the renderer verifies each file against its digest
+before it becomes a texture (`crypto.subtle.digest` in the browser, and `bundle.unpack` on the worker
+side). `assets` must list exactly the unique hashes the document uses, so a bundle that carries an
+extra or a missing file is refused rather than drawn. Articulation is rigid: a part rotates,
+translates or scales about its own anchor. There is no skeletal deformation, no morph target and no
+skinning, and the worker does not advertise one.
+
+The stages that carry a picture from the Studio to the frames:
+
+1. The storyboard entry names an alias and the `requirement_key` it binds: `{"compose2": {"bindings": {"<alias>": "<requirement_key>"}, "scene": {...}, "values": {...}}}`.
+2. `runner/scripts/build_bundle.py` resolves each alias to the frozen file under `.studio/visual-assets/<requirement_key>/<path>`, verifies its SHA-256, substitutes the digest into `asset`/`image` and writes the bytes as `assets/<digest><suffix>`.
+3. The renderer only ever sees digests, so the picture in the frames is the bytes the owner approved.
+
+The worker advertises `media.render.animation.template.compose.v2` only when the compose@2 runtime is
+present and matches its recorded checksums, so a package that needs it is not dispatched to an image
+that cannot draw it. Wave D rendered golden fixtures with the real renderer; see
+`workers/render/local/fixtures/compose2/README.md` for the evidence and how to reproduce it.
+
 ## Choosing the renderer
 
 - Status: **Implemented in the worker, off by default.** The field, the refusal of an unknown value, `render.renderer_unavailable`, the HyperFrames adapter, and the image build argument exist and are tested with a stand-in browser; one real HyperFrames render of a bundle ran on a development host (see [Implementation status](#implementation-status-1)). Measured on the target host on 2026-12-12 (one bundle, one run per cell; see the [worker README](../../workers/render/README.md#resources)): HyperFrames took 311 s against Remotion's 265 s at 6 CPUs and 431 s against 382 s at 1 CPU, with about 40 % less memory (1.3 GB against 2.3 GB). No limit is set yet and the default renderer stays Remotion. Issue [#175](https://github.com/udienz/video-engines/issues/175)

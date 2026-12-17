@@ -330,13 +330,32 @@ key, its concept, the state, the reason, and the demand id. The Next Step reads 
 automatic gate passed and whose package waits says which visual is missing and links to the Visual
 tab, instead of reporting that nothing is happening.
 
+### The gate is a feature flag, and it does not downgrade silently
+
+Nothing of this runs in a deployment that has not opted in. `VE_VISUAL_ASSETS_ENABLED` turns the
+gate on and `VE_VISUAL_ASSET_DEMANDS_ENABLED` the persistent demands it raises; both default to off,
+so a stack that has not opted in keeps the workflows it had and no Video waits for an asset. The same
+rules serve the Studio and the Scheduler: both read `visuals.gate`, so a demand raised from a
+Scheduler claim is the same demand the Studio shows.
+
+A requirement is only satisfied by a version that has what the requirement asks for — the actions,
+features, projection, format, style, factuality and category of the scene it serves. When an approved
+version lacks one of those, the gate does not fall back to primitives or to an approximation: it
+records a `capability_gap` (the channel, the missing values, and the recovery text) in the blocked
+requirement, and the reason the owner reads names what is missing and where to ask for it
+(`... (actions:run; attach an approved asset that supports the action 'run', or request one in Visual
+Assets)`). A requirement the renderer cannot serve at all — an unsupported motion, a projection the
+renderer does not draw — is refused the same way, with the capability named, never drawn anyway.
+Assets that are optional are the only ones dropped, and only when the scene still reads without them.
+
 ### What this wave does not do
 
-It does not generate an asset to fulfil a demand, does not search stock libraries, does not match by
-embedding similarity, and does not raise the renderer's capability set: a demand is fulfilled by a
-person importing and approving bytes. Requirements derived from `scenes` stay optional by design, so
-old Videos keep their package without a library. Everything here is `compose@1`-compatible; no
-`compose@2` exists.
+It does not generate an asset to fulfil a demand, does not search stock libraries, and does not match
+by embedding similarity: a demand is fulfilled by a person importing and approving bytes. Requirements
+derived from `scenes` stay optional by design, so old Videos keep their package without a library.
+Acquisition is Wave F and does not exist here: the gate only decides whether what is approved is
+enough. `compose@1` documents keep validating through the same module and render exactly as before;
+`compose@2` is the additive template described in [Render bundle](render-bundle.md).
 
 ## Production settings
 

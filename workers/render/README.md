@@ -92,6 +92,10 @@ Licences to keep in mind:
 
 [`local/`](local/README.md) holds the renderers that read a `plan.json` from the editorial skill (Remotion with 3D scene templates, HyperFrames, and a Docker runner). They are separate from the `media.render` worker above.
 
+The `compose@2` golden fixtures live beside the local Remotion renderer:
+[`local/fixtures/compose2/`](local/fixtures/compose2/README.md) renders layered 2D, 2.5D and 3D
+scenes with the real renderer and records what each run measured.
+
 ## Resources
 
 Not measured on a target host yet. What we know:
