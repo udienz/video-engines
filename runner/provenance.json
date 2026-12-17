@@ -90,7 +90,7 @@
     "scripts/music.py": "977498ef712df3722f00b9070617377d4874e0b85fda34efe5199e770c489414",
     "scripts/plan_visuals.py": "1e4dba1d8464c9169d2b9718a74ec76205d86ec1142ca6a5d19e918c0ac7e03d",
     "scripts/send_handoff.py": "da44c4ad81d71ce9b4d0e34a0bffab7413e7d0b9957040ad10fdff154b5eb87f",
-    "scripts/studio_client.py": "4c3ce652e3e73fe41e766fb3bf1a44163f303a64e99eb2fb433a26299714edc5",
+    "scripts/studio_client.py": "fc9a228d8951df8e8a91abfda4d0f9009db940323dc4a6402003c537d44b29dd",
     "scripts/studio_package.py": "efe4708d638667341b5b2db458f956425007d1208f3ff6578a97423d29404ccd",
     "scripts/submit_handoff.py": "87c3b32b305d36c51021c620a87adaf78c320ab0d2090524c90c7d33b37738f9",
     "scripts/sync_inventory.py": "f6f00c1aeffb2f66abcb6e739dcceac873c27112c523f6546da9a2b5535b1f34",
@@ -135,7 +135,7 @@
     "run-session.py"
   ],
   "schema_version": 1,
-  "source_commit": "96fdb0aa46f594a82aa377080cadf90d89146dfd",
+  "source_commit": "bd9313210a60bd12dba79103cf656d8ad350fff8",
   "source_repository": "udienz/video-editorial",
   "upstream_paths": [
     "scripts",

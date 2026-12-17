@@ -119,9 +119,11 @@ GENERATED = (
     ".studio/visual-bindings.json",
 )
 # The frozen versions a package renders: `.studio/visual-assets/<requirement_key>/<file>`. The names
-# come from the asset registry and the requirement sidecar, so their shape is checked, not their
-# character set; the hash in the bindings manifest decides whether the bytes are the approved ones.
-VISUAL_ASSETS = re.compile(r"\.studio/visual-assets/[A-Za-z0-9][A-Za-z0-9_-]*/[^/]+")
+# come from the asset registry and the requirement sidecar, so only their shape is checked here; the
+# hash in the bindings manifest decides whether the bytes are the approved ones.
+VISUAL_ASSETS = re.compile(
+    r"\.studio/visual-assets/[A-Za-z0-9][A-Za-z0-9_-]*/(?:[A-Za-z0-9_-]+/)?[^/]+"
+)
 
 
 def safe_target(workdir: Path, rel: str) -> Path:
