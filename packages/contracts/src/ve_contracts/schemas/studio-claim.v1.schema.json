@@ -48,6 +48,26 @@
         },
         "renderer": {"enum": ["hyperframes", "remotion"]}
       }
+    },
+    "budget": {
+      "description": "What this attempt may still spend, and the measured cost per engine. The runner uses it only when its engine choice is automatic.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "daily_limit_usd": {"type": ["number", "null"], "minimum": 0, "maximum": 1000000},
+        "spent_today_usd": {"type": "number", "minimum": 0, "maximum": 1000000},
+        "remaining_usd": {"type": ["number", "null"], "minimum": 0, "maximum": 1000000},
+        "engine_avg_usd": {
+          "type": "object",
+          "additionalProperties": {"type": "number", "minimum": 0, "maximum": 1000}
+        },
+        "engine_samples": {
+          "type": "object",
+          "additionalProperties": {"type": "integer", "minimum": 0}
+        },
+        "min_samples": {"type": "integer", "minimum": 0},
+        "measured_days": {"type": "integer", "minimum": 1}
+      }
     }
   }
 }

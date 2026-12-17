@@ -784,7 +784,8 @@ def list_workers(request: Request, who: CurrentOwner) -> WorkerList:
             "coalesce((SELECT jsonb_agg(jsonb_build_object('capability', c.capability, "
             " 'status', c.status) ORDER BY c.capability) FROM worker_capability c "
             " WHERE c.worker_id = w.id), '[]'::jsonb) AS capabilities "
-            "FROM worker w JOIN node n ON n.id = w.node_id ORDER BY n.name, w.name LIMIT :limit",
+            "FROM worker w JOIN node n ON n.id = w.node_id WHERE w.state <> 'DISABLED' "
+            "ORDER BY n.name, w.name LIMIT :limit",
             limit=MAX_WORKERS,
             lease=execution.lease_seconds,
             stale=execution.telemetry_stale_seconds,

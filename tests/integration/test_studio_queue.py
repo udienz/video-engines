@@ -122,6 +122,16 @@ def test_full_cycle_over_http(api: TestClient, engine: Engine, runner: dict[str,
         == 204
     )
     claimed = api.post("/v1/studio/runner/claim", headers=runner).json()
+    # The runner gets the day's allowance and the measured engine costs with every claim.
+    assert set(claimed["budget"]) == {
+        "daily_limit_usd",
+        "spent_today_usd",
+        "remaining_usd",
+        "engine_avg_usd",
+        "engine_samples",
+        "min_samples",
+        "measured_days",
+    }
     base = f"/v1/studio/runner/attempts/{claimed['attempt_id']}"
     gen = claimed["generation"]
     assert [f["path"] for f in claimed["materialize"]] == [".studio/task.json"]

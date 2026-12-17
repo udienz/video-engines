@@ -33,7 +33,7 @@ Provisional sizing, a starting point for buying or renting a host and not a meas
 4. Start the render worker (`python -m ve_worker_render`, or the image). Check in the dashboard or `GET /v1/owner/workers`: state `ONLINE`, a recent heartbeat, `media.render` as `validated`.
 5. Run one render of a short bundle (a version 2 bundle of a few shots) through `production-render` and watch `ve_artifact_transfer_seconds`, `ve_task_queue_wait_seconds`, and `ve_attempt_duration_seconds` on the Gateway and Orchestrator metrics.
 
-Remove or rotate as for any worker ([Worker onboarding](workers.md#rotate-or-remove)). A stopped worker returns its running task within the grace period; one that is killed leaves it to the lease, and reconciliation retries it.
+Remove or rotate as for any worker ([Worker onboarding](workers.md#rotate-retire-or-remove)). A stopped worker returns its running task within the grace period; one that is killed leaves it to the lease, and reconciliation retries it.
 
 ## Benchmark
 

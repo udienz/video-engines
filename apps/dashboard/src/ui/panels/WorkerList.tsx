@@ -1,6 +1,6 @@
 import type { Schemas } from "../../api/client";
 import { age } from "../format";
-import { capabilityLabel, stateLabel } from "../labels";
+import { capabilitySummary, stateLabel } from "../labels";
 
 type Worker = Schemas["Worker"];
 
@@ -11,12 +11,6 @@ const gigabytes = (mib: number) =>
 function used(total: number | null, free: number | null): number | null {
   if (!total || free === null) return null;
   return Math.round(((total - free) / total) * 100);
-}
-
-function capabilities(worker: Worker): string {
-  const validated = worker.capabilities.filter((c) => c.status === "validated");
-  if (validated.length === 0) return "Belum ada kapabilitas tervalidasi";
-  return validated.map((c) => capabilityLabel(c.capability)).join(" · ");
 }
 
 /** Status, heartbeat, and load per worker. Old or missing telemetry shows as a dash. */
@@ -42,7 +36,7 @@ export function WorkerList({ workers, now }: { workers: Worker[]; now: string })
                   {worker.online ? (
                     <>
                       <span className="visually-hidden">{status}. </span>
-                      {capabilities(worker)}
+                      {capabilitySummary(worker.capabilities)}
                     </>
                   ) : (
                     status

@@ -113,6 +113,38 @@ const CAPABILITIES: Record<string, string> = {
 
 export const capabilityLabel = (name: string) => CAPABILITIES[name] ?? name;
 
+/** A short human group for a capability code. The exact code stays in Rincian. */
+export function capabilityGroup(name: string): string {
+  if (name.startsWith("media.render.animation.template.")) return "Template animasi";
+  if (name === "media.render.animation") return "Render animasi";
+  if (name === "media.render.3d") return "Render 3D";
+  if (name === "media.render") return "Render";
+  if (name === "media.qc") return "QC";
+  if (name === "media.transcode") return "Transcode";
+  if (name === "media.tts") return "TTS";
+  if (name === "media.footage") return "Material footage";
+  if (name.startsWith("ffmpeg.")) return "FFmpeg";
+  return capabilityLabel(name);
+}
+
+/** "5 kapabilitas: Render · Render 3D · QC", or the count when the groups are too many. */
+export function capabilitySummary(
+  capabilities: { capability: string; status: string }[],
+  max = 3,
+): string {
+  const validated = capabilities.filter((c) => c.status === "validated");
+  if (validated.length === 0) return "Belum ada kapabilitas tervalidasi";
+  const groups = new Map<string, number>();
+  for (const c of validated) {
+    const group = capabilityGroup(c.capability);
+    groups.set(group, (groups.get(group) ?? 0) + 1);
+  }
+  const names = [...groups].map(([group, count]) => (count > 1 ? `${group} (${count})` : group));
+  const shown = names.slice(0, max);
+  const rest = names.length - shown.length;
+  return `${validated.length} kapabilitas: ${shown.join(" · ")}${rest > 0 ? ` · +${rest} lagi` : ""}`;
+}
+
 export const jobRef = (item: { package_id: string | null; id: string }) =>
   item.package_id ?? `JOB-${item.id.slice(0, 8)}`;
 

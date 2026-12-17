@@ -40,6 +40,47 @@ def engines():
     return order[: 1 + int(limit)]
 
 
+def budget_order(order, budget):
+    """Start with the cheapest engine once the day's allowance is nearly spent.
+
+    ``budget`` comes from the claim and holds measured averages, never a price list. Without a
+    limit, without enough samples for an engine, or with plenty left, the configured order
+    stands. A manual ``VE_AI_ENGINE`` never reaches here.
+    """
+    if os.getenv("VE_AI_ENGINE", "claude") != "auto":
+        return order
+    if not isinstance(budget, dict):
+        return order
+    remaining = budget.get("remaining_usd")
+    limit = budget.get("daily_limit_usd")
+    averages = budget.get("engine_avg_usd")
+    if not isinstance(remaining, int | float) or not isinstance(limit, int | float) or not limit:
+        return order
+    if not isinstance(averages, dict):
+        return order
+    try:
+        tight = float(os.getenv("VE_AI_BUDGET_TIGHT", "0.2"))
+    except ValueError:
+        raise SystemExit("Invalid Studio budget configuration") from None
+    if remaining > limit * tight:
+        return order
+    measured = [e for e in order if isinstance(averages.get(e), int | float)]
+    if not measured:
+        return order
+    cheapest = sorted(measured, key=lambda engine: averages[engine])
+    return cheapest + [engine for engine in order if engine not in cheapest]
+
+
+def budget_from(root):
+    """The budget block of this claim, or {} when there is none."""
+    try:
+        claim = json.loads((root / "claim.json").read_text())
+    except (OSError, ValueError):
+        return {}
+    budget = claim.get("budget")
+    return budget if isinstance(budget, dict) else {}
+
+
 def decode(engine, output, status):
     # Never feed tool transcripts or raw stderr to Studio.
     error = ""
@@ -99,10 +140,11 @@ def decode(engine, output, status):
 
 
 def main():
-    order = engines()
     if sys.argv[1] == "--check":
+        engines()
         return
     root = Path(sys.argv[1]).resolve()
+    order = budget_order(engines(), budget_from(root))
     work = root / "work"
     prompt = Path(sys.argv[2]).read_text()
     start = time.monotonic()
@@ -245,6 +287,12 @@ def main():
             report["total_cost_usd"] = cost
         report["usage"] = {**tokens, "agents": history}
         report["duration_ms"] = int((time.monotonic() - start) * 1000)
+        # Which engine did the work, and how sure we are about what it cost. Claude reports a
+        # real amount; the other CLIs report none, and that stays "unknown" rather than a guess.
+        report["engine"] = engine
+        report["cost_basis"] = (
+            "actual" if isinstance(report.get("total_cost_usd"), int | float) else "unknown"
+        )
         (root / "usage.json").write_text(json.dumps(report))
         if reason == "completed":
             return

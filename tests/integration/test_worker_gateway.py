@@ -32,6 +32,7 @@ from ve_orchestrator.execution.control import cancel_task
 from ve_orchestrator.execution.dispatch import dispatch_ready
 from ve_persistence.db import make_engine
 from ve_shared.config import load_settings
+from ve_shared.errors import ConfigurationError
 from ve_worker_gateway import attempts as gateway
 from ve_worker_gateway import enroll
 from ve_worker_gateway.app import create_app
@@ -141,6 +142,52 @@ def test_a_revoked_or_disabled_worker_is_refused(client: TestClient, engine: Eng
         conn.execute(text("UPDATE worker SET state = 'REGISTERED'"))
         assert enroll.revoke_worker(conn, "n1", "w1") == 1
     assert w.post("/workers/heartbeat", {"telemetry": {}}).status_code == 401
+
+
+def test_retirement_disables_the_worker_and_refuses_to_enroll_it_again(
+    client: TestClient, engine: Engine
+) -> None:
+    """A retired worker keeps its row and its audit trail, and cannot come back by restarting."""
+    w = Worker(client, engine)
+    assert w.post("/workers/heartbeat", {"telemetry": {}}).status_code == 204
+    with engine.begin() as conn:
+        assert enroll.retire_worker(conn, "n1", "w1") == 1
+    with engine.connect() as conn:
+        state = conn.execute(
+            text("SELECT state FROM worker WHERE id = :w"), {"w": w.id}
+        ).scalar_one()
+        live = conn.execute(
+            text("SELECT count(*) FROM worker_credential WHERE revoked_at IS NULL")
+        ).scalar_one()
+        retired = conn.execute(
+            text("SELECT count(*) FROM audit_event WHERE action = 'worker.retired'")
+        ).scalar_one()
+        kept = conn.execute(text("SELECT count(*) FROM worker WHERE id = :w"), {"w": w.id})
+    assert (state, live, retired, kept.scalar_one()) == ("DISABLED", 0, 1, 1)
+    assert w.post("/workers/heartbeat", {"telemetry": {}}).status_code == 401
+    with pytest.raises(ConfigurationError) as refused, engine.begin() as conn:
+        enroll.enroll_worker(conn, "n1", "w1")
+    assert refused.value.code == "worker.retired"
+    # Retiring again changes nothing.
+    with engine.begin() as conn:
+        assert enroll.retire_worker(conn, "n1", "w1") == 0
+    # Reactivation is deliberate and leaves its own trail.
+    with engine.begin() as conn:
+        _, token = enroll.enroll_worker(conn, "n1", "w1", reactivate=True)
+    with engine.connect() as conn:
+        state = conn.execute(
+            text("SELECT state FROM worker WHERE id = :w"), {"w": w.id}
+        ).scalar_one()
+        reactivated = conn.execute(
+            text("SELECT count(*) FROM audit_event WHERE action = 'worker.reactivated'")
+        ).scalar_one()
+    assert (state, reactivated) == ("REGISTERED", 1)
+    r = client.post(
+        "/v1/workers/heartbeat",
+        json={"telemetry": {}},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert r.status_code == 204
 
 
 def test_the_database_holds_only_the_hash_of_a_token(client: TestClient, engine: Engine) -> None:

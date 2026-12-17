@@ -18,5 +18,8 @@
   "devDependencies": {
     "@types/react": "19.3.3",
     "typescript": "5.9.3"
+  },
+  "overrides": {
+    "semver@^7.0.0": "7.8.6"
   }
 }

@@ -19,8 +19,15 @@ Background: [Worker Gateway](../architecture/worker-gateway.md), [Dispatch Agent
 
 Further workers on `dev-node` are added with `make up-media` and `make up-render`. A second node needs its own dispatch agent and Redis account; this has not been run on real separate hosts.
 
-## Rotate or remove
+## Rotate, retire or remove
 
 - Rotate: enroll again with `--rotate`, then restart the worker. The old token stops working at once.
-- Remove: `python -m ve_worker_gateway.enroll revoke --node <node> --name <worker>`, then stop it. A task it held is fenced when the lease expires and retried elsewhere.
+- Retire (the usual way to take a worker out for good):
+  `python -m ve_worker_gateway.enroll retire --node <node> --name <worker>`, then stop its container.
+  It sets the worker to `DISABLED` and revokes every token, so the gateway refuses it and
+  `enroll` will not issue a token for it again. The row, its attempts and its audit trail stay, and
+  the worker leaves the dashboard inventory and the counters. `enroll --reactivate` is the
+  deliberate way back.
+- Revoke: `python -m ve_worker_gateway.enroll revoke --node <node> --name <worker>` drops the tokens
+  but leaves the worker enabled; use it for a stolen token you are about to replace.
 - Maintenance: stop the worker. There is no drain command yet; cancel or let running tasks finish first.
