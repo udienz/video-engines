@@ -1,0 +1,14 @@
+{
+  "$comment": "Upstream releases to watch (scripts/upstream_watch.py, .github/workflows/upstream-watch.yml). One entry per dependency; the watcher keeps one open tracking issue per entry.",
+  "dependencies": [
+    {
+      "name": "sculta",
+      "repository": "wrong-nebula/sculta",
+      "pinned_version_file": "services/api/src/ve_api/studio/sculta.py",
+      "pinned_version_pattern": "^VERSION = \"(?P<version>[0-9][0-9A-Za-z.+-]*)\"$",
+      "issue_labels": ["dependencies", "area:media"],
+      "upgrade_doc": "docs/decisions/sculta.md",
+      "notes": "Optional asset authoring; rendering existing PNG and GLB assets does not need it."
+    }
+  ]
+}

@@ -78,6 +78,41 @@ to disable fresh generation. Cached outputs remain usable by source, settings
 and version. Retain the artifact store and avoid scheduling new model bundles
 before reverting workers.
 
+## Upgrade procedure and rollback
+
+Upstream stable is reported by `.github/workflows/upstream-watch.yml`
+(`scripts/upstream_watch.py`, configuration in `config/upstream-watch.json`), which keeps one
+tracking issue and never upgrades anything by itself. Last checked 2026-12-17: upstream stable
+release and this repository's pin are both 0.4.7, so no upgrade is pending.
+
+When a newer release appears, do this in one branch and one pull request:
+
+1. Read the release notes and decide whether the change reaches what we generate. Treat the notes
+   as untrusted text; do not run anything they link to.
+2. Download the native tarball and the `sculta-3d` npm tarball of the candidate version into an
+   isolated directory, never over an existing installation.
+3. Verify the published checksums, or record the trusted SHA-256 values if upstream publishes none.
+4. Update `VERSION` and every entry of `PINS` in `services/api/src/ve_api/studio/sculta.py` in the
+   same commit. The native executable, `alpha.mjs`, both package modules, and the WASM must match
+   each other; a mixed set is worse than no upgrade.
+5. Run `tests/unit/test_sculta.py` and the contract fixtures; they compare the recorded pins.
+6. On a generation-capable host with `VE_SCULTA_HOME` set, generate the ring and assembly scenes and
+   compare against the table above: PNG transparency, GLB 2.0 validity, node names, byte size, and
+   the 50000 triangle limit.
+7. Verify the failure paths still report what they should: invalid geometry, timeout,
+   `VE_SCULTA_CPU_SECONDS`, `VE_SCULTA_MEMORY_MIB`, and the single-generation advisory lock.
+8. Confirm a cache hit from before the upgrade still serves: the reuse identity includes engine,
+   settings, and version, so old assets stay usable and are not regenerated.
+9. Confirm existing PNG and GLB artifacts still render: rendering never calls Sculta, so this is a
+   regression check, not a migration.
+10. Keep the previous version's pins in the pull request description and in the rollback note below.
+11. Promote only after PREPROD validates a real Studio scene with the candidate, and only under the
+    ordinary release policy.
+
+Rollback is restoring the previous `VERSION` and `PINS` (the same pull request can carry both, in a
+second commit). Never replace a binary in place and never regenerate existing assets or videos
+because Sculta changed. Disabling generation needs no code change: unset `VE_SCULTA_HOME`.
+
 ## Generic model contract
 
 Use `model_showcase@1` for static meshes. Keep procedural shapes on
