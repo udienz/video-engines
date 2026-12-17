@@ -545,26 +545,16 @@ def test_a_demand_still_records_the_gap_it_waits_for(conn: Connection) -> None:
 # --- the engine decides what a package may wait for (VR2) ----------------------------------------
 
 
-def scenes_document(conn: Connection, shots: list[dict[str, Any]]) -> None:
+def storyboard_document(conn: Connection, entries: list[dict[str, Any]]) -> None:
+    """The document the bundle builder reads to decide which requirements a shot binds."""
     conn.execute(
         text(
             "INSERT INTO studio_document (scope_type, scope_id, path, version, kind, media_type, "
-            "body, body_sha256, created_by) VALUES ('video', :v, 'scenes.json', 1, 'scenes', "
-            "'application/json', :b, encode(sha256(convert_to(:b, 'UTF8')), 'hex'), 'system:studio')"
+            "body, body_sha256, created_by) VALUES ('video', :v, 'storyboard.json', 1, "
+            "'storyboard', 'application/json', :b, "
+            "encode(sha256(convert_to(:b, 'UTF8')), 'hex'), 'system:studio')"
         ),
-        {
-            "v": VIDEO,
-            "b": json.dumps(
-                {
-                    "language": "id",
-                    "width": 1080,
-                    "height": 1920,
-                    "fps": 30,
-                    "title": "x",
-                    "scenes": [{"id": "S1", "narration": "a", "shots": shots}],
-                }
-            ),
-        },
+        {"v": VIDEO, "b": json.dumps(entries)},
     )
 
 
@@ -572,7 +562,7 @@ def test_a_requirement_no_shot_binds_is_advisory_and_never_holds_the_package(
     conn: Connection,
 ) -> None:
     """The session may propose, but a need nothing renders is not worth waiting for."""
-    scenes_document(conn, [{"compose": {"projection": "flat", "objects": []}}])
+    storyboard_document(conn, [{"narration": "a", "compose": {"projection": "flat", "objects": []}}])
     sidecar(conn, VIDEO, [timun()])
     visuals.sync_requirements(conn, VIDEO, utcnow())
 
@@ -594,9 +584,9 @@ def test_a_requirement_no_shot_binds_is_advisory_and_never_holds_the_package(
 def test_a_requirement_a_shot_binds_stays_required_and_holds_the_package(
     conn: Connection,
 ) -> None:
-    scenes_document(
+    storyboard_document(
         conn,
-        [{"compose2": {"bindings": {"hero": "timun"}, "scene": {"objects": []}, "values": {}}}],
+        [{"narration": "a", "compose2": {"bindings": {"hero": "timun"}, "scene": {"objects": []}}}],
     )
     sidecar(conn, VIDEO, [timun()])
     visuals.sync_requirements(conn, VIDEO, utcnow())

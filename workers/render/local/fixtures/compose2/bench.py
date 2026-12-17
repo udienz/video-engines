@@ -43,9 +43,9 @@ def _tree_rss_kb(root: int) -> int:
             continue
         seen.add(pid)
         try:
-            with open(f"/proc/{pid}/statm", "r", encoding="ascii") as handle:
+            with open(f"/proc/{pid}/statm", encoding="ascii") as handle:
                 resident = int(handle.read().split()[1])
-            with open(f"/proc/{pid}/task/{pid}/children", "r", encoding="ascii") as handle:
+            with open(f"/proc/{pid}/task/{pid}/children", encoding="ascii") as handle:
                 pending.extend(int(child) for child in handle.read().split())
         except (OSError, ValueError, IndexError):
             continue

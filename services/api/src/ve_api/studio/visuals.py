@@ -256,13 +256,14 @@ def _validated_required(
 
     The session proposes; the server decides (VR2). A need the session marked required stays that
     way only when a shot of this revision binds it, so the gate never holds a package for an asset
-    the renderer would not read. When the revision has no scene document yet there is nothing to
-    validate against, and the session's proposal stands as written.
+    the renderer would not read. Bindings live in the storyboard (``compose2.bindings``), which is
+    what the bundle builder reads; a revision with no storyboard is not a document this engine
+    understands, and there the session's proposal stands as written.
     """
-    scenes = _latest_document(conn, video_id, "scenes")
-    if scenes is None or not facts:
+    storyboard = _latest_document(conn, video_id, "storyboard")
+    if storyboard is None or not facts:
         return facts
-    bound = _bound_keys(scenes)
+    bound = _bound_keys(storyboard)
     decided: list[dict[str, Any]] = []
     for fact in facts:
         if fact["required"] and fact["requirement_key"] not in bound:

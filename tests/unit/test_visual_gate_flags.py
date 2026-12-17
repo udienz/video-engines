@@ -83,27 +83,20 @@ class _Document:
 
 
 def test_only_the_keys_a_shot_binds_count_as_consumed() -> None:
-    scenes = _Document(
+    storyboard = _Document(
         json.dumps(
-            {
-                "scenes": [
-                    {
-                        "id": "S1",
-                        "shots": [
-                            {"compose2": {"bindings": {"hero": "lampion"}, "scene": {}}},
-                            {"compose": {"objects": [{"kind": "circle"}]}},
-                        ],
-                    }
-                ]
-            }
+            [
+                {"narration": "a", "compose2": {"bindings": {"hero": "lampion"}, "scene": {}}},
+                {"narration": "b", "compose": {"objects": [{"kind": "circle"}]}},
+            ]
         )
     )
-    assert visuals._bound_keys(scenes) == {"lampion"}
+    assert visuals._bound_keys(storyboard) == {"lampion"}
 
 
-def test_a_scene_document_without_bindings_binds_nothing() -> None:
-    scenes = _Document(json.dumps({"scenes": [{"id": "S1", "assets": ["Lilin bulat"]}]}))
-    assert visuals._bound_keys(scenes) == set()
+def test_a_storyboard_without_bindings_binds_nothing() -> None:
+    storyboard = _Document(json.dumps([{"narration": "a", "compose": {"objects": []}}]))
+    assert visuals._bound_keys(storyboard) == set()
 
 
 def test_an_unreadable_scene_document_binds_nothing() -> None:
