@@ -14,7 +14,7 @@
     "content/.claude/skills/video-analyze/scripts/audit_handoff.py": "7e3801e0952ddd5cab6c0ef44949d420d4e05d213fab1ca8ad01f3988d0557c4",
     "content/.claude/skills/video-analyze/scripts/test_audit_handoff.py": "cfc524cc4675b942e48ed73c5702551117074639d30414a2e443d6e2c264aea5",
     "content/.claude/skills/video-audio/SKILL.md": "a5baae36244f259b633e29a289649aa0c9e053d92d61a48e6f76ac96132ea7de",
-    "content/.claude/skills/video-audio/requirements-f5.txt": "ebbf0c9a72985e3855a1f734558edbee040d8384bea8ad1ea33fa9cf2d3924ff",
+    "content/.claude/skills/video-audio/requirements-f5.txt": "4569773395a6bc190eed8f8ccdcb6343bd8709b0669ff7e7e41423c17fd33064",
     "content/.claude/skills/video-audio/requirements.txt": "a862482e2ee699ba8455d0735b42c4e9ecdcd554e5939c3b045350b54ed818b8",
     "content/.claude/skills/video-audio/scripts/audio.py": "0f9a65ced8d51e103d3da7ad43bea465e6cda4ff006ef44aecd91d23867f8fe6",
     "content/.claude/skills/video-audio/scripts/f5_synth.py": "30e980da90356ad084f7711a90ee2db99263b6d33e3dcd4c99157c59afc79a24",
