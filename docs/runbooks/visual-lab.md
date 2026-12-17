@@ -83,11 +83,16 @@ the lab starts from images the host already has and never builds on the host:
 VE_IMAGE_TAG=s7-86bd06e
 VE_RENDER_IMAGE_TAG=s5-f3d1e80-universal
 VE_TTS_IMAGE_TAG=s5-bee9e95
+VE_API_IMAGE_TAG=s7-6bf15e4
 ```
 
 `s7-86bd06e` is the release production runs; the two worker tags are the ones that release kept
-from earlier builds. Bumping the lab to another release means editing these three lines and
-`make visual-lab-up` again: the database is migrated by the `migrate` service on start.
+from earlier builds. `VE_API_IMAGE_TAG` moves one service on its own: the API, the `migrate`
+service and the storage initialiser then run the newer code while every other service stays on the
+release, which is how a migration and its endpoints reach the lab before they reach production.
+Bumping the lab to another release means editing these lines and `make visual-lab-up` again: the
+database is migrated by the `migrate` service on start, which reported `0023 (head)` after the
+visual asset registry landed.
 
 ## Start, stop, data
 
