@@ -6,8 +6,10 @@ heavy work has to live on the host, outside the containers.
 ## `ve-visual-resource-status`
 
 `scripts/publish_visual_resource_status.py` writes `visual-resource/status.json`, the file the API's
-resource gate reads (`VE_VISUAL_RESOURCE_STATUS_FILE`). The document says whether the production
-containers are working, and carries the host's memory, disk and pressure figures. The gate refuses
+resource gate reads (`VE_VISUAL_RESOURCE_STATUS_FILE`). The document's `production_busy` key is what
+the gate acts on, and the `production` block beside it is the evidence: the sampled CPU share, the
+thresholds, the containers that were read and any that could not be. The document says whether the
+production containers are working, and carries the host's memory, disk and pressure figures. The gate refuses
 to start visual asset work when the file is missing, unreadable, older than
 `VE_VISUAL_RESOURCE_STATUS_MAX_AGE_SECONDS` (300 by default) or says production is busy.
 

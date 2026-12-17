@@ -174,6 +174,8 @@ def sample(
     return {
         "schema_version": SCHEMA_VERSION,
         "published_at": datetime.now(UTC).isoformat(timespec="seconds"),
+        # The gate reads this key first; the block below is the evidence behind it.
+        "production_busy": busy,
         "production": {
             "busy": busy,
             "cpu_percent": cpu_percent,

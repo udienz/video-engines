@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import resource
 import subprocess
 import time
@@ -31,20 +32,60 @@ def run(command: list[str], **kwargs: Any) -> subprocess.CompletedProcess:
     return subprocess.run(command, capture_output=True, text=True, check=False, **kwargs)
 
 
-def measure(command: list[str]) -> dict[str, Any]:
-    """Run one command and report the wall time and the child resources it used."""
+def _tree_rss_kb(root: int) -> int:
+    """The resident size of one process and its descendants, in KiB, from /proc."""
+    total = 0
+    pending = [root]
+    seen: set[int] = set()
+    while pending:
+        pid = pending.pop()
+        if pid in seen:
+            continue
+        seen.add(pid)
+        try:
+            with open(f"/proc/{pid}/statm", "r", encoding="ascii") as handle:
+                resident = int(handle.read().split()[1])
+            with open(f"/proc/{pid}/task/{pid}/children", "r", encoding="ascii") as handle:
+                pending.extend(int(child) for child in handle.read().split())
+        except (OSError, ValueError, IndexError):
+            continue
+        total += resident * (os.sysconf("SC_PAGE_SIZE") // 1024)
+    return total
+
+
+def measure(command: list[str], sample_seconds: float = 0.2) -> dict[str, Any]:
+    """Run one command and report the wall time, the child CPU time and the peak resident size.
+
+    ``RUSAGE_CHILDREN`` keeps the largest value any earlier child reached, so a benchmark that
+    reuses it would report the same peak for every scene. The tree is sampled from ``/proc``
+    instead: the renderer spawns a browser and several helpers, and the number that matters is
+    what all of them held at once.
+    """
     before = resource.getrusage(resource.RUSAGE_CHILDREN)
     started = time.monotonic()
-    result = run(command, cwd=REMOTION)
+    process = subprocess.Popen(
+        command,
+        cwd=REMOTION,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    peak_kb = 0
+    while process.poll() is None:
+        peak_kb = max(peak_kb, _tree_rss_kb(process.pid))
+        time.sleep(sample_seconds)
+    stdout, stderr = process.communicate()
     wall = time.monotonic() - started
     after = resource.getrusage(resource.RUSAGE_CHILDREN)
+    cpu = (after.ru_utime - before.ru_utime) + (after.ru_stime - before.ru_stime)
     return {
-        "exit": result.returncode,
+        "exit": process.returncode,
         "wall_s": round(wall, 2),
-        "cpu_s": round((after.ru_utime - before.ru_utime) + (after.ru_stime - before.ru_stime), 2),
-        "peak_rss_mb": round(after.ru_maxrss / 1024, 1),
-        "stdout": result.stdout.strip().splitlines()[-3:],
-        "stderr": result.stderr.strip().splitlines()[-3:],
+        "cpu_s": round(cpu, 2),
+        "cpu_percent_of_one_core": round(cpu / max(wall, 1e-6) * 100, 1),
+        "peak_rss_mb": round(peak_kb / 1024, 1),
+        "stdout": stdout.strip().splitlines()[-3:],
+        "stderr": stderr.strip().splitlines()[-3:],
     }
 
 
@@ -183,6 +224,7 @@ def main() -> int:
     )
     parser.add_argument("--only", default="")
     parser.add_argument("--concurrency", type=int, default=2)
+    parser.add_argument("--orientation", choices=sorted(make_plan.ORIENTATIONS), default="portrait")
     options = parser.parse_args()
 
     out = Path(options.out).resolve()
@@ -191,7 +233,7 @@ def main() -> int:
     shots.mkdir(parents=True, exist_ok=True)
     sheets.mkdir(parents=True, exist_ok=True)
 
-    plan = make_plan.main_with(["--out", str(out)])
+    plan = make_plan.main_with(["--out", str(out), "--orientation", options.orientation])
     evidence: dict[str, Any] = {
         "renderer": "workers/render/local/remotion/render.mjs",
         "chrome": options.chrome,
@@ -236,6 +278,8 @@ def main() -> int:
         measured["contact_sheet"] = contact_sheet(video, sheets / f"{scene['id']}.png")
         measured["pixels"] = image_stats(video, shot["params"]["background"])
         measured["seconds_per_frame"] = round(measured["wall_s"] / max(1, scene["frames"]), 3)
+        measured["render_fps"] = round(scene["frames"] / max(measured["wall_s"], 1e-6), 2)
+        measured["orientation"] = options.orientation
         evidence["scenes"][scene["id"]] = measured
         print(
             f"{scene['id']:28s} {measured['template']:10s} wall {measured['wall_s']:6.1f}s "

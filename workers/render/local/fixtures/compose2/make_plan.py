@@ -29,8 +29,10 @@ from ve_contracts import compose_scene, compose_scene_v2  # noqa: E402
 
 PROJECTIONS = {"flat", "layered", "perspective"}
 FPS = 30
-# One scene fills the frame; the plan keeps a caption zone for the shared frame-state helper.
-WIDTH, HEIGHT = 1080, 1920
+# One scene fills the frame; the plan keeps a caption zone for the shared frame-state helper. The
+# same scenes are rendered in both orientations, because the contract carries both.
+ORIENTATIONS = {"portrait": (1080, 1920), "landscape": (1920, 1080)}
+WIDTH, HEIGHT = ORIENTATIONS["portrait"]
 
 
 def digest_of(data: bytes) -> str:
@@ -152,7 +154,14 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--out", required=True, help="directory for plan.json and public/")
     parser.add_argument("--only", default="", help="comma separated scene ids")
     parser.add_argument("--fps", type=int, default=FPS)
+    parser.add_argument(
+        "--orientation",
+        choices=sorted(ORIENTATIONS),
+        default="portrait",
+        help="frame size; the scenes are the same, only the canvas turns",
+    )
     options = parser.parse_args(argv)
+    width, height = ORIENTATIONS[options.orientation]
 
     out = Path(options.out).resolve()
     # Remotion serves staticFile() under /public from the folder it is given as its public dir, and
@@ -184,13 +193,13 @@ def main(argv: list[str] | None = None) -> int:
         (public / f"{digest}.png").write_bytes(data)
 
     plan = {
-        "width": WIDTH,
-        "height": HEIGHT,
+        "width": width,
+        "height": height,
         "fps": options.fps,
         "total_frames": start,
         "layout": {
-            "image": {"x": 0, "y": 0, "w": WIDTH, "h": HEIGHT},
-            "text": {"x": 0, "y": HEIGHT - 300, "w": WIDTH, "h": 300},
+            "image": {"x": 0, "y": 0, "w": width, "h": height},
+            "text": {"x": 0, "y": height - 300, "w": width, "h": 300},
         },
         "scenes": scenes,
     }
