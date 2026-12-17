@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import shutil
 import subprocess
 import tarfile
 from pathlib import Path
@@ -60,18 +61,20 @@ def test_bundle_matches_provenance_and_is_reproducible(tmp_path: Path) -> None:
 
 
 def test_a_changed_vendored_file_fails_the_build(tmp_path: Path) -> None:
-    # The build refuses a bundle that drifted from provenance instead of shipping it silently.
-    target = BUNDLE / "config" / "studio-only.json"
-    original = target.read_bytes()
-    try:
-        target.write_bytes(original + b"\n")
-        result = subprocess.run(
-            ["python3", str(SCRIPT), "--out", str(tmp_path), "--version", "drift"],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        assert result.returncode != 0
-        assert "provenance" in (result.stdout + result.stderr)
-    finally:
-        target.write_bytes(original)
+    # The build refuses a bundle that drifted from provenance instead of shipping it silently. It
+    # runs on a copy of the tree: the real one is shared with the test above, which renders it while
+    # another worker is running, so editing it in place made that test flaky.
+    copy = tmp_path / "engine"
+    (copy / "scripts").mkdir(parents=True)
+    shutil.copy(SCRIPT, copy / "scripts" / SCRIPT.name)
+    shutil.copytree(BUNDLE, copy / "runner")
+    target = copy / "runner" / "config" / "studio-only.json"
+    target.write_bytes(target.read_bytes() + b"\n")
+    result = subprocess.run(
+        ["python3", str(copy / "scripts" / SCRIPT.name), "--out", str(tmp_path / "out")],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode != 0
+    assert "provenance" in (result.stdout + result.stderr)
