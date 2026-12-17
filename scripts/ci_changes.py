@@ -1,4 +1,4 @@
-"""Decide whether a change needs the full CI or only the documentation check.
+"""Decide which CI jobs a change needs.
 
 CI calls this with the two commits to compare and appends the printed lines to
 ``$GITHUB_OUTPUT``:
@@ -6,15 +6,21 @@ CI calls this with the two commits to compare and appends the printed lines to
     python3 scripts/ci_changes.py --base <sha> --head <sha>
 
     full=true      something other than documentation changed, or the change
-                   could not be determined: run everything
-    full=false     only documentation-like files changed: run the cheap
-                   documentation check and skip the heavy jobs
+                   could not be determined: run the backend checks
+    backend=true   backend code, tests, or an unknown file changed: lint, types,
+                   unit/contract/integration tests, migrations
+    frontend=true  the dashboard or its toolchain changed: dashboard checks
+    api=true       the API or a contract changed: dashboard compatibility checks too
     images=true    something that can change what the images contain or how the
-                   topology boots changed: build the images and boot it. Changes
-                   limited to documentation and ``tests/`` do not need it.
+                   topology boots changed: build the images
+    compose=true   the Compose topology or an image input changed: validate the
+                   Compose configuration
+    render=true    every image input that changed belongs to the render family:
+                   build the render and TTS images only, not the whole topology
 
-The rule is deliberately narrow. Anything not listed below, including workflow
-files, scripts, configuration, Dockerfiles, and ``uv.lock``, counts as code.
+The rule is deliberately conservative. A path that matches no known prefix counts
+as unknown, and an unknown change turns every job on, so a new directory can never
+silently skip its checks.
 """
 
 from __future__ import annotations
@@ -35,10 +41,59 @@ DOCUMENTATION_PATTERNS = (
     ".gitignore",
 )
 # Test files are not copied into any image (see .dockerignore), so a change that touches only
-# these and documentation cannot change what the compose job builds or boots.
+# these and documentation cannot change what the images build.
 IMAGE_NEUTRAL_PREFIXES = ("tests/",)
 NULL_SHA = "0" * 40
 SHA = re.compile(r"[0-9a-f]{7,64}")
+
+# Prefixes whose changes need the backend checks. "backend" means anything that can change a Python
+# service, worker, package, or the toolchain that builds and tests them.
+BACKEND_PREFIXES = (
+    "services/",
+    "packages/",
+    "workers/",
+    "scripts/",
+    "config/",
+    "tests/",
+    "runner/",
+    ".claude/",
+    ".github/",
+)
+BACKEND_FILES = (
+    "pyproject.toml",
+    "uv.lock",
+    "Makefile",
+    "Dockerfile",
+    ".dockerignore",
+)
+# The dashboard, its lockfile, and the generated client all need the dashboard checks.
+FRONTEND_PREFIXES = ("apps/dashboard/",)
+FRONTEND_FILES = ("package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", ".npmrc")
+# A change here can change the OpenAPI schema or the generated client, so the dashboard checks
+# must prove the client still compiles against it.
+API_PREFIXES = ("services/api/", "packages/contracts/")
+# Inputs of the container images: Dockerfiles, the Docker context, lockfiles used at build
+# time, the render worker's Node dependencies, and the Compose files that define the images.
+IMAGE_PREFIXES = (
+    "infrastructure/docker/",
+    "workers/render/remotion/",
+    "workers/render/local/",
+)
+IMAGE_FILES = (
+    "Dockerfile",
+    ".dockerignore",
+    "uv.lock",
+    "pyproject.toml",
+)
+COMPOSE_PREFIXES = ("infrastructure/compose/",)
+# A change that can only reach the render family of images: its sources, its Node dependencies,
+# and its own Dockerfiles. Every other image input (uv.lock, the shared base, Compose) is shared,
+# so an image change that touches one of those builds everything.
+RENDER_PREFIXES = ("workers/render/",)
+RENDER_FILES = (
+    "infrastructure/docker/worker-render.Dockerfile",
+    "infrastructure/docker/worker-tts.Dockerfile",
+)
 
 
 def is_documentation(path: str) -> bool:
@@ -46,12 +101,101 @@ def is_documentation(path: str) -> bool:
     return any(fnmatch.fnmatchcase(path, pattern) for pattern in DOCUMENTATION_PATTERNS)
 
 
+def _matches(path: str, prefixes: Iterable[str], files: Iterable[str]) -> bool:
+    return (
+        path in files or path.startswith(tuple(prefixes)) or path.rsplit("/", 1)[-1] == "Dockerfile"
+    )
+
+
+def _known(path: str) -> bool:
+    if is_documentation(path):
+        return True
+    return (
+        _matches(path, BACKEND_PREFIXES, BACKEND_FILES)
+        or _matches(path, FRONTEND_PREFIXES, FRONTEND_FILES)
+        or _matches(path, IMAGE_PREFIXES, IMAGE_FILES)
+        or path.startswith(COMPOSE_PREFIXES)
+    )
+
+
+class Classification:
+    """What the changed paths need. Unknown paths turn every flag on."""
+
+    __slots__ = ("api", "backend", "compose", "frontend", "images", "render")
+
+    def __init__(
+        self,
+        *,
+        backend: bool,
+        frontend: bool,
+        api: bool,
+        images: bool,
+        compose: bool,
+        render: bool = False,
+    ) -> None:
+        self.backend = backend
+        self.frontend = frontend
+        self.api = api
+        self.images = images
+        self.compose = compose
+        # images with render=True needs only the render worker and the TTS worker.
+        self.render = render
+
+    @property
+    def full(self) -> bool:
+        """True when the backend checks run."""
+        return self.backend
+
+    def as_output(self) -> list[str]:
+        return [
+            f"full={_flag(self.full)}",
+            f"backend={_flag(self.backend)}",
+            f"frontend={_flag(self.frontend)}",
+            f"api={_flag(self.api)}",
+            f"images={_flag(self.images)}",
+            f"compose={_flag(self.compose)}",
+            f"render={_flag(self.render)}",
+        ]
+
+
+def _flag(value: bool) -> str:
+    return "true" if value else "false"
+
+
+def classify(paths: Iterable[str] | None) -> Classification:
+    """Classify the changed paths. Unknown or empty means every job runs."""
+    if paths is None:
+        return Classification(backend=True, frontend=True, api=True, images=True, compose=True)
+    changed = [p for p in paths if p]
+    if not changed:
+        return Classification(backend=True, frontend=True, api=True, images=True, compose=True)
+    if all(is_documentation(p) for p in changed):
+        return Classification(backend=False, frontend=False, api=False, images=False, compose=False)
+    unknown = [p for p in changed if not _known(p)]
+    if unknown:
+        return Classification(backend=True, frontend=True, api=True, images=True, compose=True)
+    images = any(
+        _matches(p, IMAGE_PREFIXES, IMAGE_FILES) or p.startswith(COMPOSE_PREFIXES) for p in changed
+    )
+    return Classification(
+        backend=True,
+        frontend=any(_matches(p, FRONTEND_PREFIXES, FRONTEND_FILES) for p in changed),
+        api=any(_matches(p, API_PREFIXES, ()) for p in changed),
+        images=images,
+        compose=any(p.startswith(COMPOSE_PREFIXES) for p in changed),
+        render=images
+        and all(
+            is_documentation(p)
+            or p.startswith(IMAGE_NEUTRAL_PREFIXES)
+            or _matches(p, RENDER_PREFIXES, RENDER_FILES)
+            for p in changed
+        ),
+    )
+
+
 def needs_full_ci(paths: Iterable[str] | None) -> bool:
     """True for any non-documentation file, for an empty list, and when the list is unknown."""
-    if paths is None:
-        return True
-    changed = [p for p in paths if p]
-    return not changed or not all(is_documentation(p) for p in changed)
+    return classify(paths).backend
 
 
 def needs_images(paths: Iterable[str] | None) -> bool:
@@ -85,11 +229,16 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--head", default="")
     args = parser.parse_args(argv)
     files = changed_files(args.base, args.head)
-    full = needs_full_ci(files)
-    print(f"full={'true' if full else 'false'}")
-    print(f"images={'true' if needs_images(files) else 'false'}")
+    result = classify(files)
+    for line in result.as_output():
+        print(line)
     reason = "changed files unknown" if files is None else f"{len(files)} changed file(s)"
-    print(f"{reason}: {'full CI' if full else 'documentation check only'}", file=sys.stderr)
+    jobs = [
+        name
+        for name in ("backend", "frontend", "api", "images", "compose")
+        if getattr(result, name)
+    ]
+    print(f"{reason}: {', '.join(jobs) if jobs else 'documentation check only'}", file=sys.stderr)
     return 0
 
 

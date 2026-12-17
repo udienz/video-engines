@@ -19,16 +19,23 @@ env:
   PYTHON_VERSION: "3.13"
 
 jobs:
-  # Documentation-only changes (see scripts/ci_changes.py) skip the heavy jobs below.
-  # The skip is a job-level condition, not a workflow path filter: a skipped job reports
-  # success, so a required check would not wait forever for a run that never starts.
+  # Every job below is allowed or skipped from this one job's outputs (scripts/ci_changes.py).
+  # The skip is a job-level condition, not a workflow path filter: a skipped job reports success,
+  # so a required check never waits forever for a run that was never going to start.
+  #
+  # Ordinary pull requests never build or boot the whole development topology; that lives in
+  # release-validation.yml. Here an image input change only builds the images.
   changes:
     name: what changed
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
-      full: ${{ steps.classify.outputs.full }}
+      backend: ${{ steps.classify.outputs.backend }}
+      frontend: ${{ steps.classify.outputs.frontend }}
+      api: ${{ steps.classify.outputs.api }}
       images: ${{ steps.classify.outputs.images }}
+      compose: ${{ steps.classify.outputs.compose }}
+      render: ${{ steps.classify.outputs.render }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -48,37 +55,39 @@ jobs:
       - name: Links, anchors, orphans, archive
         run: python3 scripts/check_docs.py
 
-  dashboard:
-    name: dashboard lint, types, tests, and build
+  # Lint, types, unit and contract tests: no database, no Docker. Everything here runs in seconds,
+  # so it stays a separate job from the integration one and the two run at the same time.
+  quality:
+    name: lint, types, tests
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    env:
+      PYTEST_WORKERS: "4" # the runner has 4 vCPUs (public repository); see docs/development.md
     steps:
       - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
-        with:
-          version: 12.17.0
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
       - uses: astral-sh/setup-uv@v7
         with:
           version: ${{ env.UV_VERSION }}
           python-version: ${{ env.PYTHON_VERSION }}
-      - name: Install Python workspace
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+      - name: Install workspace from uv.lock
         run: make setup
-      - name: Install dashboard workspace
-        run: make dashboard-setup
-      - name: Generate OpenAPI snapshot and typed client
-        run: make dashboard-generate-api
-      - name: Ensure generated files are current
-        run: git diff --exit-code -- apps/dashboard/openapi.json apps/dashboard/src/api/schema.d.ts
-      - name: Dashboard checks
-        run: make dashboard-check
+      - name: Lint and format check
+        run: make lint
+      - name: Type check
+        run: make typecheck
+      - name: Unit and contract tests
+        run: make test
 
-  checks:
-    name: lint, types, tests
+  # The tests that need a real PostgreSQL and Redis. The migrations run here too, because they need
+  # the database this job already starts.
+  integration:
+    name: PostgreSQL and Redis integration tests
     needs: changes
-    if: needs.changes.outputs.full == 'true'
+    if: needs.changes.outputs.backend == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     services:
@@ -100,21 +109,17 @@ jobs:
       VE_TEST_DATABASE_URL: postgresql://postgres:ci-only-password@localhost:5432/postgres
       VE_TEST_REDIS_URL: redis://localhost:6379/0
       VE_REQUIRE_INTEGRATION: "1"
-      PYTEST_WORKERS: "4" # the runner has 4 vCPUs (public repository); see docs/development.md
+      PYTEST_WORKERS: "4"
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v7
         with:
           version: ${{ env.UV_VERSION }}
           python-version: ${{ env.PYTHON_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: uv.lock
       - name: Install workspace from uv.lock
         run: make setup
-      - name: Lint and format check
-        run: make lint
-      - name: Type check
-        run: make typecheck
-      - name: Unit and contract tests
-        run: make test
       - name: Database migrations build a clean database without drift
         env:
           VE_DATABASE_URL: ${{ env.VE_TEST_DATABASE_URL }}
@@ -124,20 +129,56 @@ jobs:
           make db-current
       # The tests that need FFmpeg (marker "ffmpeg") run on the developer's machine before a pull
       # request, so CI does not install FFmpeg. A test that needs it but lacks the marker fails here.
+      # The maintenance suite (legacy import, backfill) runs in release validation.
       - name: Integration tests (PostgreSQL, Redis)
         run: make test-integration-ci
 
-  compose:
-    name: build images and boot dev topology
+  dashboard:
+    name: dashboard lint, types, tests, and build
     needs: changes
-    if: needs.changes.outputs.images == 'true'
+    # The dashboard checks also run when the API or a contract changed: its typed client is
+    # generated from the OpenAPI schema, so a schema change must prove the client still compiles.
+    if: needs.changes.outputs.frontend == 'true' || needs.changes.outputs.api == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
-      - name: Create .env from the example
-        run: make env
-      - name: Validate Compose file
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 12.17.0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+      - uses: astral-sh/setup-uv@v7
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ env.PYTHON_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+      - name: Install Python workspace
+        run: make setup
+      - name: Install dashboard workspace
+        run: make dashboard-setup
+      - name: Generate OpenAPI snapshot and typed client
+        run: make dashboard-generate-api
+      - name: Ensure generated files are current
+        run: git diff --exit-code -- apps/dashboard/openapi.json apps/dashboard/src/api/schema.d.ts
+      - name: Dashboard checks
+        run: make dashboard-check
+
+  # Static validation only: no build, no boot. The optional owner authentication overlay is
+  # rendered too, because a Compose change can break it without breaking the default file.
+  compose:
+    name: compose configuration
+    needs: changes
+    if: needs.changes.outputs.compose == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - name: Validate the development and production Compose files
         run: make compose-config
       - name: Validate optional owner authentication overlay
         run: |
@@ -157,136 +198,21 @@ jobs:
           docker compose --env-file .env -f infrastructure/compose/compose.dev.yaml \
             -f infrastructure/compose/compose.oidc.yaml config --format json \
             | jq -e '.services.api.secrets[] | select(.source == "oidc_client_secret" and .target == "ve_oidc_client_secret")'
-      - name: Build and start, wait for health checks
-        run: make up
-      - name: Readiness through published ports
-        run: |
-          curl --fail --silent --show-error http://127.0.0.1:8000/readyz
-          curl --fail --silent --show-error http://127.0.0.1:8100/readyz
-          docker compose --env-file .env -f infrastructure/compose/compose.dev.yaml \
-            exec -T orchestrator python -c \
-            "import urllib.request; print(urllib.request.urlopen('http://127.0.0.1:8200/readyz').read().decode())"
-      - name: One echo task through scheduler, Redis, agent, Gateway, worker, and artifact store
-        run: make smoke
-      - name: The worker holds no database or Redis secret
-        run: |
-          docker compose --env-file .env -f infrastructure/compose/compose.dev.yaml \
-            exec -T worker-dev sh -c 'ls /run/secrets; test ! -e /run/secrets/ve_database_url && test ! -e /run/secrets/ve_redis_url'
-      - name: The media image proves the CPU path and reports no device honestly
-        run: |
-          make probe | tee probe.json
-          grep -q '"probe.no_device"' probe.json
-          grep -q '"ffmpeg.software"' probe.json
-      - name: The FFmpeg worker registers and stays healthy
-        run: make up-media
-      - name: The render worker registers, and its image holds everything a render needs
-        run: |
-          make up-render-ci
-          docker compose --env-file .env -f infrastructure/compose/compose.dev.yaml \
-            --profile render exec -T worker-render python -c \
-            "from ve_worker import WorkerSettings as S; from ve_worker_render.adapter import RenderAdapter as A; \
-             r = A(S()).capabilities()[0]; print(r); raise SystemExit(r['status'] != 'validated')"
-      # Remotion and the browser for real, on a network-less container. The log keeps the
-      # time and peak memory, which are measurements of this runner and not of a target host.
-      - name: The render image renders a bundle offline at 1080x1920
-        run: |
-          mkdir "$RUNNER_TEMP/render" && chmod 777 "$RUNNER_TEMP/render"
-          python3 - "$RUNNER_TEMP/render/bundle.zip" <<'EOF'
-          import hashlib, io, json, sys, wave, zipfile
-          scene = {"narration": "Halo. Ini uji render singkat.", "screen_text": "Uji", "images": ["a.svg"]}
-          bundle = {"schema_version": 1, "title": "CI", "fps": 25, "width": 1080, "height": 1920,
-                    "scenes": [scene]}
-          svg = '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><circle cx="5" cy="5" r="4" fill="white"/></svg>'
-          with zipfile.ZipFile(sys.argv[1], "w") as archive:
-              archive.writestr("bundle.json", json.dumps(bundle))
-              archive.writestr("a.svg", svg)
-          # The render worker takes audio, it does not speak: two seconds of silence stand in for the
-          # media.tts output, with the hash of the bundle's narration.
-          wav = io.BytesIO()
-          with wave.open(wav, "wb") as out:
-              out.setnchannels(1); out.setsampwidth(2); out.setframerate(24000)
-              out.writeframes(b"\0\0" * 48000)
-          manifest = {"schema_version": 1, "engine": "f5", "model": "ci-stand-in", "nfe": 32, "reuse_key": "ci",
-                      "scenes": [{"id": "S0", "file": "scene0.wav", "seconds": 2.0, "sentence_seconds": None,
-                                  "text_sha256": hashlib.sha256(scene["narration"].encode()).hexdigest()}]}
-          with zipfile.ZipFile(sys.argv[1].replace("bundle", "narration"), "w") as archive:
-              archive.writestr("narration.json", json.dumps(manifest))
-              archive.writestr("scene0.wav", wav.getvalue())
-          EOF
-          chmod 644 "$RUNNER_TEMP/render/narration.zip"
-          chmod 644 "$RUNNER_TEMP/render/bundle.zip"
-          docker run --rm --network none --shm-size 256m -v "$RUNNER_TEMP/render:/work" \
-            video-engines/worker-render:dev sh -c 'start=$(date +%s)
-              python -m ve_worker_render.bundle /work/bundle.zip /work/out.mp4 \
-                --narration /work/narration.zip || exit 1
-              echo "seconds=$(( $(date +%s) - start )) peak_bytes=$(cat /sys/fs/cgroup/memory.peak)"'
-          docker run --rm --network none -v "$RUNNER_TEMP/render:/work:ro" video-engines/worker-media:dev \
-            sh -c 'ffprobe -v error -show_entries format=duration:stream=codec_name,width,height \
-              -of compact /work/out.mp4 | tee /tmp/p && grep -q "h264|width=1080|height=1920" /tmp/p \
-              && grep -q aac /tmp/p && ffmpeg -v error -i /work/out.mp4 -f null -'
-      - name: The workers cannot write promoted objects
-        run: |
-          for worker in worker-dev worker-media worker-render; do
-            docker compose --env-file .env -f infrastructure/compose/compose.dev.yaml \
-              --profile media --profile render exec -T "$worker" sh -c \
-              '! touch /var/lib/video-engines/artifacts/objects/probe 2>/dev/null'
-          done
-      - name: The Orchestrator reads the artifact store and cannot write it
-        run: |
-          compose="docker compose --env-file .env -f infrastructure/compose/compose.dev.yaml"
-          $compose exec -T orchestrator python -c \
-            "from ve_orchestrator.artifacts import StorageSettings; StorageSettings().store().check()"
-          $compose exec -T orchestrator sh -c \
-            '! touch /var/lib/video-engines/artifacts/objects/probe 2>/dev/null &&
-             ! touch /var/lib/video-engines/artifacts/staging/probe 2>/dev/null'
-      - name: A submitter registers an asset through the API
-        run: |
-          make submitter
-          printf 'ci asset' > "$RUNNER_TEMP/asset.bin"
-          sha=$(sha256sum "$RUNNER_TEMP/asset.bin" | cut -d' ' -f1)
-          curl --fail --silent --show-error --request PUT \
-            --header "Authorization: Bearer $(cat secrets/ve_submitter_token)" \
-            --data-binary "@$RUNNER_TEMP/asset.bin" \
-            "http://127.0.0.1:8000/v1/assets/$sha?artifact_type=media.video"
-      - name: The Telegram token reaches the Orchestrator only when its file exists
-        run: |
-          printf 'ci-placeholder\n' > secrets/ve_notify_telegram_bot_token
-          chmod 444 secrets/ve_notify_telegram_bot_token
-          make up
-          docker compose --env-file .env -f infrastructure/compose/compose.dev.yaml \
-            exec -T orchestrator test -r /run/secrets/ve_notify_telegram_bot_token
-      - name: HTTPS ingress works with the exported root and fails without it
-        run: |
-          make ingress-ca
-          curl --fail --silent --show-error --cacert secrets/video-engines-root.crt \
-            https://127.0.0.1:8443/api/healthz
-          if curl --silent --output /dev/null https://127.0.0.1:8443/api/healthz; then
-            echo "the ingress answered a client that does not trust its root"
-            exit 1
-          fi
-      - name: The ingress image serves the dashboard, and the proxy listener only the owner API
-        run: |
-          curl --fail --silent --show-error --cacert secrets/video-engines-root.crt \
-            https://127.0.0.1:8443/ | grep -q '<title>Video Engines</title>'
-          page=$(curl --fail --silent --show-error http://127.0.0.1:8080/)
-          asset=$(printf '%s' "$page" | grep -o '/assets/[^"]*\.js')
-          curl --fail --silent --show-error --output /dev/null "http://127.0.0.1:8080$asset"
-          for path in /api/v1/intake /api/healthz /gateway/readyz /metrics; do
-            code=$(curl --silent --output /dev/null --write-out '%{http_code}' "http://127.0.0.1:8080$path")
-            echo "$path -> $code"
-            test "$code" = 404
-          done
-      - name: The ingress never routes /metrics
-        run: |
-          for path in /metrics /api/metrics /gateway/metrics /api/Metrics/ "/api/%6Detrics"; do
-            code=$(curl --silent --output /dev/null --write-out '%{http_code}' --path-as-is \
-              --cacert secrets/video-engines-root.crt "https://127.0.0.1:8443$path")
-            echo "$path -> $code"
-            test "$code" = 404
-          done
-      - name: Service logs
-        if: always()
-        run: docker compose --env-file .env -f infrastructure/compose/compose.dev.yaml --profile media --profile render logs --no-color
-      - name: Tear down
-        if: always()
-        run: docker compose --env-file .env -f infrastructure/compose/compose.dev.yaml --profile media --profile render down --volumes
+
+  # A Dockerfile, a lockfile, a build input, or the Compose topology changed: the images must still
+  # build. A change that can only reach the render family builds just those two images. Booting the
+  # topology they produce is release validation's job, not this one.
+  images:
+    name: build images
+    needs: changes
+    if: needs.changes.outputs.images == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build the render and TTS images
+        if: needs.changes.outputs.render == 'true'
+        run: make images-build-render
+      - name: Build every image of the development topology
+        if: needs.changes.outputs.render != 'true'
+        run: make images-build

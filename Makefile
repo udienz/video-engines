@@ -27,7 +27,7 @@ COMPOSE_PROD = docker compose --env-file .env -f infrastructure/compose/compose.
 COMPOSE_PREPROD = docker compose --env-file .env.preprod -p video-engines-preprod -f infrastructure/compose/compose.dev.yaml -f infrastructure/compose/compose.preprod.yaml $(if $(wildcard $(PREPROD_SECRETS_DIR)/oidc_client_secret),-f infrastructure/compose/compose.oidc.yaml)
 
 .DEFAULT_GOAL := help
-.PHONY: help setup lint format typecheck test test-integration test-integration-ci docs-check test-local-render check dashboard-setup dashboard-generate-api dashboard-lint dashboard-typecheck dashboard-test dashboard-build dashboard-check db-upgrade db-check db-current db-revision env env-production compose-config compose-production-config secrets up up-media up-render up-render-ci up-production up-production-media up-production-render publish-workflow publish-workflow-production submitter submitter-production studio-runner studio-credentials studio-runner-production studio-credentials-production restic-password restic-password-production storage-init-production smoke smoke-production probe probe-production probe-igpu preprod-up preprod-down preprod-isolate preprod-unisolate preprod-config preprod-secrets preprod-probe preprod-bootstrap preprod-submitter preprod-fixture ingress-ca ingress-ca-production down down-production logs logs-production ps ps-production
+.PHONY: help setup lint format typecheck test test-fast test-integration test-integration-ci test-maintenance docs-check test-local-render check dashboard-setup dashboard-generate-api dashboard-lint dashboard-typecheck dashboard-test dashboard-build dashboard-check db-upgrade db-check db-current db-revision env env-production images-build images-build-render compose-config compose-production-config secrets up up-media up-render up-render-ci up-production up-production-media up-production-render publish-workflow publish-workflow-production submitter submitter-production studio-runner studio-credentials studio-runner-production studio-credentials-production restic-password restic-password-production storage-init-production smoke smoke-production probe probe-production probe-igpu preprod-up preprod-down preprod-isolate preprod-unisolate preprod-config preprod-secrets preprod-probe preprod-bootstrap preprod-submitter preprod-fixture ingress-ca ingress-ca-production down down-production logs logs-production ps ps-production
 
 help: ## List commands
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-18s %s\n", $$1, $$2}'
@@ -52,8 +52,14 @@ test: ## Unit tests (PYTEST_WORKERS=0 for a serial run)
 test-integration: ## All integration tests, FFmpeg ones included: run before a pull request (needs VE_TEST_* variables and FFmpeg)
 	$(UV) run --locked pytest $(PYTEST_PARALLEL) -m integration
 
-test-integration-ci: ## The integration tests CI runs: no FFmpeg (needs VE_TEST_* variables)
-	$(UV) run --locked pytest $(PYTEST_PARALLEL) -m "integration and not ffmpeg"
+test-integration-ci: ## The integration tests a pull request runs: no FFmpeg, no maintenance suite (needs VE_TEST_* variables)
+	$(UV) run --locked pytest $(PYTEST_PARALLEL) -m "integration and not ffmpeg and not maintenance"
+
+test-fast: ## lint + typecheck + unit and contract tests: the fast profile, no database
+	$(MAKE) lint typecheck test
+
+test-maintenance: ## Legacy import, backfill, and Studio history: the maintenance profile (needs VE_TEST_* variables)
+	$(UV) run --locked pytest $(PYTEST_PARALLEL) -m maintenance
 
 test-local-render: ## Node tests of the local render tools (frame-state, 3D templates)
 	npm ci --no-audit --no-fund --prefix workers/render/local/remotion
@@ -304,6 +310,12 @@ ingress-ca: ## Export the ingress root certificate and print how to trust it on 
 
 ingress-ca-production: ## Export the production ingress root certificate
 	python3 scripts/export_ingress_ca.py --out $(SECRETS_DIR)/video-engines-root.crt
+
+images-build: env ## Build the images of the dev topology without starting anything
+	VE_RENDER_WITH_F5=0 $(COMPOSE) --profile media --profile render build
+
+images-build-render: env ## Build only the render and TTS worker images
+	VE_RENDER_WITH_F5=0 $(COMPOSE) --profile render build worker-render worker-tts
 
 up: env secrets ## Build and start the dev topology, wait until healthy
 	$(COMPOSE) up --detach --build --wait

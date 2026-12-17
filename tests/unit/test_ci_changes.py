@@ -124,10 +124,18 @@ def test_changed_files_reads_a_real_diff_and_survives_a_bad_commit(
     assert ci.changed_files("deadbeef" * 5, third) is None  # not a commit: unknown, so full CI
 
 
-def test_the_script_prints_the_output_line(capsys: pytest.CaptureFixture[str]) -> None:
+def test_the_script_prints_every_output_line(capsys: pytest.CaptureFixture[str]) -> None:
     assert ci.main(["--base", "", "--head", ""]) == 0
     captured = capsys.readouterr()
-    assert captured.out.split() == ["full=true", "images=true"]
+    assert captured.out.split() == [
+        "full=true",
+        "backend=true",
+        "frontend=true",
+        "api=true",
+        "images=true",
+        "compose=true",
+        "render=false",
+    ]
     assert "unknown" in captured.err
 
 
@@ -147,3 +155,78 @@ def test_the_images_are_built_unless_only_tests_or_documentation_changed(
     paths: list[str] | None, expected: bool
 ) -> None:
     assert ci.needs_images(paths) is expected
+
+
+# The job-level classification: which of the five PR jobs a change turns on.
+@pytest.mark.parametrize(
+    ("paths", "expected"),
+    [
+        # Documentation only: no job beyond the documentation check.
+        (["README.md", "docs/testing/README.md"], (False, False, False, False, False)),
+        # Backend only: lint, types, tests, migrations; no dashboard, no images, no compose.
+        (
+            ["services/orchestrator/src/ve_orchestrator/publication.py"],
+            (True, False, False, False, False),
+        ),
+        (
+            ["packages/persistence/src/ve_persistence/migrations/versions/0002_x.py"],
+            (True, False, False, False, False),
+        ),
+        # Tests only still run the backend suite; they cannot change an image.
+        (["tests/integration/test_intake.py"], (True, False, False, False, False)),
+        # Frontend only: dashboard checks and the backend suite for its fixtures and API export.
+        (["apps/dashboard/src/ui/App.tsx"], (True, True, False, False, False)),
+        (["pnpm-lock.yaml"], (True, True, False, False, False)),
+        # The API or a contract: the dashboard client must still compile.
+        (["services/api/src/ve_api/owner.py"], (True, False, True, False, False)),
+        (["packages/contracts/src/ve_contracts/narration.py"], (True, False, True, False, False)),
+        # Image inputs: build the images; a Dockerfile anywhere counts.
+        (["uv.lock"], (True, False, False, True, False)),
+        (["infrastructure/docker/python-service.Dockerfile"], (True, False, False, True, False)),
+        (["workers/render/remotion/package-lock.json"], (True, False, False, True, False)),
+        # Compose topology: validate the configuration and build the images it names.
+        (["infrastructure/compose/compose.dev.yaml"], (True, False, False, True, True)),
+        # A change nothing knows about turns every job on, so no new directory skips its checks.
+        (["newtopdir/thing.txt"], (True, True, True, True, True)),
+    ],
+)
+def test_the_classification_selects_the_jobs(paths: list[str], expected: tuple[bool, ...]) -> None:
+    result = ci.classify(paths)
+    assert (result.backend, result.frontend, result.api, result.images, result.compose) == expected
+
+
+@pytest.mark.parametrize(
+    ("paths", "expected"),
+    [
+        # Only render-family image inputs: the render and TTS images alone.
+        (
+            ["infrastructure/docker/worker-render.Dockerfile"],
+            (True, False, False, True, False, True),
+        ),
+        (["workers/render/remotion/package-lock.json"], (True, False, False, True, False, True)),
+        # A shared input reaches every image, so everything is built.
+        (["uv.lock"], (True, False, False, True, False, False)),
+        (["infrastructure/compose/compose.dev.yaml"], (True, False, False, True, True, False)),
+        (["services/api/src/ve_api/app.py"], (True, False, True, False, False, False)),
+    ],
+)
+def test_the_render_images_are_built_alone_only_when_nothing_else_can_change(
+    paths: list[str], expected: tuple[bool, ...]
+) -> None:
+    result = ci.classify(paths)
+    assert (
+        result.backend,
+        result.frontend,
+        result.api,
+        result.images,
+        result.compose,
+        result.render,
+    ) == expected
+
+
+def test_an_unknown_change_turns_every_job_on() -> None:
+    for paths in (None, [], [""]):
+        result = ci.classify(paths)
+        assert (
+            result.backend and result.frontend and result.api and result.images and result.compose
+        )
