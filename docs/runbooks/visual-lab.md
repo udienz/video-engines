@@ -83,11 +83,11 @@ the lab starts from images the host already has and never builds on the host:
 VE_IMAGE_TAG=s7-86bd06e                          # the release everything else falls back to
 VE_RENDER_IMAGE_TAG=s5-f3d1e80-universal
 VE_TTS_IMAGE_TAG=s5-bee9e95
-VE_API_IMAGE_TAG=s13-3dd3bff
-VE_ORCHESTRATOR_IMAGE_TAG=s13-3dd3bff
-VE_FOOTAGE_IMAGE_TAG=s13-3dd3bff
-VE_GATEWAY_IMAGE_TAG=s13-3dd3bff
-VE_INGRESS_IMAGE_TAG=s13-3dd3bff
+VE_API_IMAGE_TAG=s13-5f620f3
+VE_ORCHESTRATOR_IMAGE_TAG=s13-5f620f3
+VE_FOOTAGE_IMAGE_TAG=s13-5f620f3
+VE_GATEWAY_IMAGE_TAG=s13-5f620f3
+VE_INGRESS_IMAGE_TAG=s13-5f620f3
 ```
 
 A per-service tag moves one service on its own, which is how a migration and its endpoints reach the

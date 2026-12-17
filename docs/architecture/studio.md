@@ -325,6 +325,11 @@ recording its reason in the audit trail. The dashboard's Asset Demands tab is th
 detail page; the Video page's "Visual" tab shows requirement progress, what waits, and a link to the
 demand that unblocks it. Every action on those screens is the route above.
 
+The Video detail the owner loads first carries the same blocked list as `visual_wait`: the requirement
+key, its concept, the state, the reason, and the demand id. The Next Step reads it, so a Video whose
+automatic gate passed and whose package waits says which visual is missing and links to the Visual
+tab, instead of reporting that nothing is happening.
+
 ### What this wave does not do
 
 It does not generate an asset to fulfil a demand, does not search stock libraries, does not match by
