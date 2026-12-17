@@ -996,10 +996,25 @@ def attach_candidate(
     if row.state not in ("open", "paused"):
         raise ConflictError(f"The demand is {row.state}", code="visual.demand_not_open")
     version = conn.execute(
-        text("SELECT id, asset_id FROM visual_asset_version WHERE id = :v"), {"v": version_id}
+        text(
+            "SELECT x.id, x.asset_id, a.category, a.tags, x.manifest, x.format, "
+            "s.commercial_use, s.derivative_allowed "
+            "FROM visual_asset_version x JOIN visual_asset a ON a.id = x.asset_id "
+            "LEFT JOIN visual_asset_source s ON s.id = x.source_id WHERE x.id = :v"
+        ),
+        {"v": version_id},
     ).one_or_none()
     if version is None:
         raise NotFoundError("No such version", code="visual.version_not_found")
+    # The same check the approval runs, done here so a review never starts on a version the
+    # demand can never accept. A draft is attached: its bytes may be reviewed before approval.
+    incompatible = _incompatible(spec_of(row), version, version)
+    if incompatible is not None:
+        raise UnprocessableError(
+            f"This asset does not satisfy the demand ({incompatible})",
+            code="visual.asset_incompatible",
+            details={"reason": incompatible},
+        )
     candidate_id = conn.execute(
         text(
             "INSERT INTO visual_demand_candidate (demand_id, asset_id, version_id, note, "

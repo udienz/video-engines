@@ -229,6 +229,11 @@ def test_a_missing_action_is_incompatible(conn: Connection) -> None:
     with pytest.raises(UnprocessableError) as caught:
         visuals.satisfy(conn, row.demand_id, version, visuals.ACTOR, utcnow())
     assert "actions:run" in str(caught.value)
+    # Attaching it for review is refused with the same reason, before anyone reviews it.
+    with pytest.raises(UnprocessableError) as attached:
+        visuals.attach_candidate(conn, row.demand_id, version, visuals.ACTOR, utcnow())
+    assert attached.value.code == "visual.asset_incompatible"
+    assert conn.execute(text("SELECT count(*) FROM visual_demand_candidate")).scalar_one() == 0
 
 
 def test_approving_a_candidate_satisfies_and_packages_once(conn: Connection) -> None:

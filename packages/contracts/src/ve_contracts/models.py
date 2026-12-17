@@ -622,7 +622,9 @@ class StudioCompleteV1(Contract):
     reports: dict[str, Any] | None = None
 
 
-MODELS: dict[tuple[str, int], type[Contract]] = {
+# ``visual-requirements`` carries its own base class so importing it never pulls in this module;
+# every entry is still a strict pydantic model validated the same way.
+MODELS: dict[tuple[str, int], type[BaseModel]] = {
     ("workflow-definition", 1): WorkflowDefinitionV1,
     ("workflow-definition", 2): WorkflowDefinitionV2,
     ("dispatch-message", 1): DispatchMessageV1,
