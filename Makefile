@@ -208,7 +208,9 @@ preprod-fixture: env-preprod ## Submit the acceptance fixture package and follow
 # It publishes no host port: the edge nginx reaches its ingress over the dedicated
 # `visual-lab-edge` Docker network (decision X13). `visual-lab-debug` adds loopback-only ports.
 VISUAL_LAB_ENV_FILE ?= .env.visual-lab
-VISUAL_LAB_SECRETS_DIR ?= secrets-visual-lab
+# The Visual Lab keeps its secrets beside its environment file, not inside the checkout: the
+# deploy directory survives a `git clean`. An explicit VISUAL_LAB_SECRETS_DIR still wins.
+VISUAL_LAB_SECRETS_DIR ?= $(or $(shell sed -n 's/^VE_DEV_SECRETS_DIR=//p' $(VISUAL_LAB_ENV_FILE) 2>/dev/null | tail -n 1),secrets-visual-lab)
 VISUAL_LAB_SECRETS_MODE ?= --dev
 VISUAL_LAB_DEBUG ?= 0
 VISUAL_LAB_COMPOSE = docker compose --env-file $(VISUAL_LAB_ENV_FILE) -p video-engines-visual-lab -f infrastructure/compose/compose.dev.yaml -f infrastructure/compose/compose.visual-lab.yaml $(if $(filter 1 true yes,$(VISUAL_LAB_DEBUG)),-f infrastructure/compose/compose.visual-lab-debug.yaml) $(if $(wildcard $(VISUAL_LAB_SECRETS_DIR)/oidc_client_secret),-f infrastructure/compose/compose.oidc.yaml)
