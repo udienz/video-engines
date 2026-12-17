@@ -220,6 +220,68 @@ def _latest_document(conn: Connection, video_id: str, kind: str) -> Any:
     ).one_or_none()
 
 
+def _bound_keys(scenes: Any) -> set[str]:
+    """The requirement keys the revision's shots bind as images (``compose2.bindings`` values).
+
+    A requirement that no shot binds cannot change a frame: the bundle builder only substitutes an
+    alias it finds in a scene, and an alias-less requirement never reaches the renderer. Reading
+    the keys from the scene document is therefore how the engine, not the session, decides whether
+    a need is worth waiting for.
+    """
+    try:
+        document = json.loads(scenes.body)
+    except (AttributeError, ValueError):
+        return set()
+    found: set[str] = set()
+
+    def walk(node: Any) -> None:
+        if isinstance(node, dict):
+            bindings = node.get("bindings")
+            if isinstance(bindings, dict):
+                found.update(value for value in bindings.values() if isinstance(value, str))
+            for value in node.values():
+                walk(value)
+        elif isinstance(node, list):
+            for value in node:
+                walk(value)
+
+    walk(document)
+    return found
+
+
+def _validated_required(
+    conn: Connection, video_id: str, revision: int, facts: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """Let the engine decide which needs the package may wait for.
+
+    The session proposes; the server decides (VR2). A need the session marked required stays that
+    way only when a shot of this revision binds it, so the gate never holds a package for an asset
+    the renderer would not read. When the revision has no scene document yet there is nothing to
+    validate against, and the session's proposal stands as written.
+    """
+    scenes = _latest_document(conn, video_id, "scenes")
+    if scenes is None or not facts:
+        return facts
+    bound = _bound_keys(scenes)
+    decided: list[dict[str, Any]] = []
+    for fact in facts:
+        if fact["required"] and fact["requirement_key"] not in bound:
+            fact = dict(fact)
+            fact["required"] = False
+            fact["advisory"] = "no shot of this revision binds it, so it cannot change a frame"
+            audit.record(
+                conn,
+                actor=ACTOR,
+                action="studio.visual.requirement_advisory",
+                entity_type="studio_requirement",
+                entity_id=f"video:{video_id}:r{revision}:{fact['requirement_key']}",
+                reason_code="studio.visual_requirement_not_bound",
+                after={"requirement_key": fact["requirement_key"], "reason": fact["advisory"]},
+            )
+        decided.append(fact)
+    return decided
+
+
 def _upsert_requirement(
     conn: Connection, video_id: str, revision: int, fact: dict[str, Any], now: datetime
 ) -> UUID:
@@ -284,6 +346,7 @@ def sync_requirements(conn: Connection, video_id: str, now: datetime) -> dict[st
     if not facts:
         scenes = _latest_document(conn, video_id, "scenes")
         facts = _from_scenes(scenes) if scenes is not None else []
+    facts = _validated_required(conn, video_id, revision, facts)
     keys = [fact["requirement_key"] for fact in facts]
     if len(set(keys)) != len(keys):
         facts = list({fact["requirement_key"]: fact for fact in facts}.values())
@@ -302,7 +365,8 @@ def sync_requirements(conn: Connection, video_id: str, now: datetime) -> dict[st
     demands = 0
     for fact in facts:
         requirement_id = _upsert_requirement(conn, video_id, revision, fact, now)
-        if resolve_requirement(conn, requirement_id, now) == "demand":
+        resolution = resolve_requirement(conn, requirement_id, now, advisory=fact.get("advisory"))
+        if resolution == "demand":
             demands += 1
         resolved += 1
     return {"requirements": len(facts), "resolved": resolved, "demands": demands}
@@ -470,7 +534,9 @@ def gap_reason(conn: Connection, spec: Spec) -> str | None:
     return max(sorted(set(reasons)), key=reasons.count)
 
 
-def resolve_requirement(conn: Connection, requirement_id: UUID, now: datetime) -> str:
+def resolve_requirement(
+    conn: Connection, requirement_id: UUID, now: datetime, advisory: str | None = None
+) -> str:
     """Set the resolution of one requirement, reusing what is approved before asking for more."""
     row = conn.execute(
         text("SELECT * FROM visual_requirement WHERE id = :id FOR UPDATE"), {"id": requirement_id}
@@ -500,14 +566,17 @@ def resolve_requirement(conn: Connection, requirement_id: UUID, now: datetime) -
         )
         return "reusable"
     if not row.required:
+        why = "optional and nothing compatible"
+        if advisory:
+            why = f"advisory: {advisory}"
         conn.execute(
             text(
                 "UPDATE visual_requirement SET resolution = 'optional_missing', "
                 "resolved_version_id = NULL, demand_id = NULL, "
-                "resolution_reason = 'optional and nothing compatible', updated_at = :n "
+                "resolution_reason = :why, updated_at = :n "
                 "WHERE id = :id"
             ),
-            {"n": now, "id": requirement_id},
+            {"n": now, "id": requirement_id, "why": why},
         )
         return "optional_missing"
     gap = gap_reason(conn, spec)

@@ -540,3 +540,70 @@ def test_a_demand_still_records_the_gap_it_waits_for(conn: Connection) -> None:
     ready, blocked = visuals.gate(conn, VIDEO, 1)
     assert ready is False
     assert blocked[0]["capability_gap"]["channel"] == "actions"
+
+
+# --- the engine decides what a package may wait for (VR2) ----------------------------------------
+
+
+def scenes_document(conn: Connection, shots: list[dict[str, Any]]) -> None:
+    conn.execute(
+        text(
+            "INSERT INTO studio_document (scope_type, scope_id, path, version, kind, media_type, "
+            "body, body_sha256, created_by) VALUES ('video', :v, 'scenes.json', 1, 'scenes', "
+            "'application/json', :b, encode(sha256(convert_to(:b, 'UTF8')), 'hex'), 'system:studio')"
+        ),
+        {
+            "v": VIDEO,
+            "b": json.dumps(
+                {
+                    "language": "id",
+                    "width": 1080,
+                    "height": 1920,
+                    "fps": 30,
+                    "title": "x",
+                    "scenes": [{"id": "S1", "narration": "a", "shots": shots}],
+                }
+            ),
+        },
+    )
+
+
+def test_a_requirement_no_shot_binds_is_advisory_and_never_holds_the_package(
+    conn: Connection,
+) -> None:
+    """The session may propose, but a need nothing renders is not worth waiting for."""
+    scenes_document(conn, [{"compose": {"projection": "flat", "objects": []}}])
+    sidecar(conn, VIDEO, [timun()])
+    visuals.sync_requirements(conn, VIDEO, utcnow())
+
+    (row,) = requirements(conn)
+    assert row.required is False
+    assert row.resolution == "optional_missing"
+    assert row.resolution_reason.startswith("advisory:")
+    assert demands(conn) == []
+    assert visuals.gate(conn, VIDEO, 1)[0] is True
+    event = conn.execute(
+        text(
+            "SELECT reason_code FROM audit_event WHERE action = "
+            "'studio.visual.requirement_advisory'"
+        )
+    ).scalar_one()
+    assert event == "studio.visual_requirement_not_bound"
+
+
+def test_a_requirement_a_shot_binds_stays_required_and_holds_the_package(
+    conn: Connection,
+) -> None:
+    scenes_document(
+        conn,
+        [{"compose2": {"bindings": {"hero": "timun"}, "scene": {"objects": []}, "values": {}}}],
+    )
+    sidecar(conn, VIDEO, [timun()])
+    visuals.sync_requirements(conn, VIDEO, utcnow())
+
+    (row,) = requirements(conn)
+    assert row.required is True
+    assert row.resolution == "demand"
+    assert len(demands(conn)) == 1
+    blocked, detail = visuals.gate(conn, VIDEO, 1)
+    assert blocked is False and detail[0]["requirement_key"] == "timun"

@@ -6,9 +6,17 @@ two ``VE_VISUAL_*`` switches and the shape of the reason a blocked requirement c
 
 from __future__ import annotations
 
+import json
+import os
+import time
+from pathlib import Path
+from typing import Any
+
 import pytest
 
 from ve_api.studio import visuals
+from ve_api.visual_assets import jobs
+from ve_api.visual_assets.settings import VisualAssetSettings
 
 
 @pytest.fixture(autouse=True)
@@ -62,3 +70,81 @@ def test_the_block_reason_carries_the_recovery() -> None:
     ]
     assert "kapal: actions:run" in visuals.block_reason(blocked)
     assert "Visual Assets" in visuals.block_reason(blocked)
+
+
+# --- what the engine lets a package wait for (VR2) ------------------------------------------------
+
+
+class _Document:
+    """The parts of a ``studio_document`` row these helpers read."""
+
+    def __init__(self, body: str) -> None:
+        self.body = body
+
+
+def test_only_the_keys_a_shot_binds_count_as_consumed() -> None:
+    scenes = _Document(
+        json.dumps(
+            {
+                "scenes": [
+                    {
+                        "id": "S1",
+                        "shots": [
+                            {"compose2": {"bindings": {"hero": "lampion"}, "scene": {}}},
+                            {"compose": {"objects": [{"kind": "circle"}]}},
+                        ],
+                    }
+                ]
+            }
+        )
+    )
+    assert visuals._bound_keys(scenes) == {"lampion"}
+
+
+def test_a_scene_document_without_bindings_binds_nothing() -> None:
+    scenes = _Document(json.dumps({"scenes": [{"id": "S1", "assets": ["Lilin bulat"]}]}))
+    assert visuals._bound_keys(scenes) == set()
+
+
+def test_an_unreadable_scene_document_binds_nothing() -> None:
+    assert visuals._bound_keys(_Document("{not json")) == set()
+
+
+# --- the resource gate trusts a fresh status only -------------------------------------------------
+
+
+def _enforced(status_file: Path, **overrides: Any) -> VisualAssetSettings:
+    return VisualAssetSettings(
+        resource_gate="enforced",
+        resource_status_file=status_file,
+        min_available_memory_bytes=1,
+        min_free_disk_bytes=1,
+        **overrides,
+    )
+
+
+def test_a_fresh_status_that_says_production_is_idle_opens_the_gate(tmp_path: Path) -> None:
+    status = tmp_path / "status.json"
+    status.write_text(json.dumps({"production_busy": False}))
+    gate = jobs.check_gate(_enforced(status))
+    assert gate.ok is True and gate.code == "resource.ok"
+    assert gate.detail["status_age_seconds"] < 60
+
+
+def test_a_status_file_that_stopped_updating_is_not_believed(tmp_path: Path) -> None:
+    """A publisher that died is not evidence that production is idle."""
+    status = tmp_path / "status.json"
+    status.write_text(json.dumps({"production_busy": False}))
+    stale = time.time() - 3600
+    os.utime(status, (stale, stale))
+    gate = jobs.check_gate(_enforced(status))
+    assert gate.ok is False and gate.code == "resource.status_stale"
+    assert gate.detail["status_age_seconds"] > 300
+
+
+def test_a_stale_status_can_be_waited_for_with_a_longer_bound(tmp_path: Path) -> None:
+    status = tmp_path / "status.json"
+    status.write_text(json.dumps({"production_busy": False}))
+    stale = time.time() - 600
+    os.utime(status, (stale, stale))
+    assert jobs.check_gate(_enforced(status, resource_status_max_age_seconds=3600)).ok is True

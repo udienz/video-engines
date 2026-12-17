@@ -1,0 +1,13 @@
+[Unit]
+Description=Publish the host's production activity for the Video Engines Visual Lab gate
+Documentation=https://github.com/udienz/video-engines/blob/preprod/infrastructure/systemd/README.md
+
+[Service]
+Type=oneshot
+User=mahyuddin
+Group=docker
+Environment=VE_STATUS_FILE=/srv/video.udienz.web.id/preprod/data/visual-resource/status.json
+Environment=VE_STATUS_SCRIPT=/srv/video.udienz.web.id/preprod/repo/scripts/publish_visual_resource_status.py
+ExecStart=/usr/bin/python3 ${VE_STATUS_SCRIPT} --status-file ${VE_STATUS_FILE} --sample-seconds 2 --quiet
+TimeoutStartSec=30
+Nice=10

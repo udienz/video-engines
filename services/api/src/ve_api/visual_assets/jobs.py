@@ -17,6 +17,7 @@ import logging
 import os
 import shutil
 import tempfile
+import time
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -79,6 +80,15 @@ def check_gate(settings: VisualAssetSettings, storage_dir: Path | None = None) -
     except (OSError, json.JSONDecodeError) as exc:
         return Gate(False, "resource.unknown", {"reason": f"unreadable: {type(exc).__name__}"})
     detail["published"] = published
+    try:
+        age = max(0.0, time.time() - status_file.stat().st_mtime)
+    except OSError as exc:
+        return Gate(False, "resource.unknown", {"reason": f"unreadable: {type(exc).__name__}"})
+    detail["status_age_seconds"] = round(age, 1)
+    if age > settings.resource_status_max_age_seconds:
+        # A publisher that stopped is not evidence that production is idle. The lab defers until
+        # a fresh status arrives, and the reason names the age so the owner can see the writer died.
+        return Gate(False, "resource.status_stale", detail)
     if published.get("production_busy"):
         return Gate(False, "resource.production_busy", detail)
     available = _mem_available()

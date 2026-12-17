@@ -2044,6 +2044,7 @@ VISUAL_REQUIREMENT_RESOLUTIONS = (
     "satisfied",  # its demand was fulfilled
     "optional_missing",  # optional, and nothing compatible exists; never blocks packaging
     "cancelled",  # the demand or the requirement was cancelled
+    "capability_gap",  # required, and nothing can satisfy it; demands are off, reason recorded
 )
 VISUAL_DEMAND_STATES = ("open", "satisfied", "paused", "cancelled")
 VISUAL_CANDIDATE_STATES = ("proposed", "approved", "rejected", "quarantined")
