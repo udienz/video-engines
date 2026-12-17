@@ -183,5 +183,16 @@ ENV VE_RENDER_REMOTION_DIR=/opt/remotion-animation
 USER ve
 CMD ["python", "-m", "ve_worker_render"]
 
+# One container for every style: the standard Remotion project gains the animation prototype and
+# its caption, so the bundle's schema version picks the composition (RenderAdapter(universal=True))
+# and the FFmpeg media tasks run beside them. This is the node's single render role.
+FROM runtime AS universal
+USER root
+COPY workers/render/local/remotion/src/Caption.tsx /opt/remotion/src/Caption.tsx
+COPY workers/render/local/remotion/src/prototype /opt/remotion/src/prototype
+RUN chmod -R a+rX /opt/remotion/src
+USER ve
+CMD ["python", "-m", "ve_worker_render"]
+
 # Keep the default image target unchanged for existing services.
 FROM runtime AS default

@@ -31,6 +31,14 @@ The isolated `worker-render-3d` deployment sets `VE_RENDER_3D_ONLY=1`. It advert
 
 The isolated animation worker uses `VE_RENDER_ANIMATION_ONLY=1` and requires `VE_ENVIRONMENT=production`. Its `animation` Docker target installs the local Remotion prototype and pinned Three.js dependencies into `/opt/remotion-animation`. It advertises `story-run@1`; `story-run-2.5d@1` and `scene-deck@1` are added only when their component checksums match `local/remotion/src/prototype/SHA256SUMS`. For `cartoon-2.5d`, fixed-cast stories use `story-run-2.5d@1`; diagram and other declarative scenes can use `scene-deck@1`, whose bounded per-element depth produces layered camera parallax. The scene deck uses declarative SVG primitives and does not evaluate bundle markup or scripts. It refuses the dev-only `timun-mas-chase@1` format. Keep it separate from the general render and 3D workers, with a dedicated Gateway identity and scratch directory. The Dell Compose service limits it to two CPUs and 4 GiB of memory.
 
+The universal worker (`VE_RENDER_UNIVERSAL=1`, Docker target `universal`) is the node's single
+render role: the standard Remotion project gains the animation prototype, so a version 5 bundle is
+drawn by `ChaseBundle` and every other version by `Bundle`, and the same container answers
+`media.qc` and `media.transcode` from [`universal.py`](src/ve_worker_render/universal.py). It
+advertises each style with its own tools named, so a missing three.js refuses 3D work and nothing
+else, and it refuses a bundle it cannot draw (`render.bundle_invalid`) instead of drawing it
+badly. One attempt runs at a time, so a QC job delays a render rather than competing with it.
+
 The worker keeps the generic `media.render.animation` capability for Studio preflight and separately advertises `media.render.animation.template.<name>.v<version>` for each validated template (for example, `story-run@1` becomes `media.render.animation.template.story-run.v1`). Bundle template IDs keep `@`; capability names use a dotted version segment. Template-specific workflow tasks require that capability, so older workers with only the generic capability cannot claim a template-bound render.
 
 ## `media.tts`
@@ -52,6 +60,7 @@ The same image runs [the Libra narrator](src/ve_worker_render/narration.py) with
 | `VE_RENDER_CONCURRENCY` | 1 | Browser tabs Remotion renders with |
 | `VE_RENDER_TASK` | `render` | `render` or `tts`: which worker this container is |
 | `VE_RENDER_ANIMATION_ONLY` | unset | `1` selects the isolated production worker for supported animation templates; requires `VE_ENVIRONMENT=production` |
+| `VE_RENDER_UNIVERSAL` | unset | `1` makes one isolated production worker serve every style and the media tasks: it advertises `media.render`, `media.render.3d` and `media.render.animation` with their template capabilities, plus `media.qc` and `media.transcode`, and each bundle is drawn by the composition its schema version names. Exclusive with the two modes above; requires `VE_ENVIRONMENT=production` |
 | `VE_RENDER_LIBRA_DIR` | `/opt/libra` | Directory containing the Libra model |
 | `VE_RENDER_NODE_MODULES` | `node_modules` of the Remotion project | Where `remotion` is installed |
 | `VE_RENDER_RENDERERS` | `remotion` | Renderers this worker offers, comma-separated: `remotion`, `hyperframes`. A bundle's `renderer` field must be one of them, except that `hyperframes` is drawn by Remotion when only Remotion is offered (`renderer_requested` and `renderer_fallback: unavailable` in the provenance) |

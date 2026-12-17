@@ -160,12 +160,15 @@ class RenderAdapter:
         allow_chase_preview: bool = False,
         three_d_only: bool = False,
         animation_worker: bool = False,
+        universal: bool = False,
         inspector: Callable[[Path, float, tuple[int, int]], Any] = output.inspect,
     ) -> None:
         # Opt in only from a dedicated development worker or local harness.
         self._allow_chase_preview = allow_chase_preview
         self._three_d_only = three_d_only
         self._animation_worker = animation_worker
+        # One worker for every style: each bundle is drawn by the composition its version names.
+        self._universal = universal
         self._render = render or RenderSettings()
         self._inspect = inspector
         self._profiler = Profiler(
@@ -208,54 +211,82 @@ class RenderAdapter:
 
     def capabilities(self) -> list[dict[str, Any]]:
         missing = self._missing()
-        three_missing = self._three_d_missing()
+        if self._universal:
+            # One container draws every style, so it advertises each capability with its own
+            # tools named: a missing three.js refuses 3D work and nothing else.
+            return [
+                self._render_report(missing),
+                self._three_d_report(missing),
+                *self._animation_reports(missing),
+            ]
+        if self._three_d_only:
+            return [self._three_d_report(missing)]
+        if self._animation_worker:
+            return self._animation_reports(missing)
+        return [self._render_report(missing)]
+
+    def _render_report(self, missing: list[str]) -> dict[str, Any]:
         report: dict[str, Any] = {
-            "capability": "media.render.chase"
-            if self._allow_chase_preview
-            else ("media.render.3d" if self._three_d_only else CAPABILITY),
+            "capability": "media.render.chase" if self._allow_chase_preview else CAPABILITY,
             "version": ADAPTER_VERSION,
             "status": "failed" if missing else "validated",
             "details": {"path": "cpu", "missing": missing, "renderers": list(self._render.enabled)},
         }
         if missing:
             report["reason_code"] = "render.tool_missing"
-        if not self._three_d_only:
-            if self._animation_worker:
-                animation_missing = self._animation_missing()
-                templates = [] if missing or animation_missing else [bundle.STORY_TEMPLATE]
-                if templates and self._story_25d_available():
-                    templates.append(bundle.STORY_25D_TEMPLATE)
-                if templates and self._scene_deck_available():
-                    templates.append(bundle.SCENE_DECK_TEMPLATE)
-                if templates and self._compose_available():
-                    templates.append(bundle.COMPOSE_TEMPLATE)
-                report["capability"] = "media.render.animation"
-                report["status"] = "failed" if missing or animation_missing else "validated"
-                report["details"]["missing"] = [*missing, *animation_missing]
-                report["details"]["templates"] = templates
-                if missing or animation_missing:
-                    report["reason_code"] = "render.animation_unavailable"
-                return [
-                    report,
-                    *(
-                        {
-                            "capability": (
-                                f"{report['capability']}.template.{template.replace('@', '.v')}"
-                            ),
-                            "version": ADAPTER_VERSION,
-                            "status": "validated",
-                            "details": {"template": template},
-                        }
-                        for template in templates
-                    ),
-                ]
-            return [report]
-        report["status"] = "failed" if missing or three_missing else "validated"
-        report["details"]["templates"] = [f"{name}@1" for name in THREE_TEMPLATES]
-        report["details"]["missing"] = [*missing, *three_missing]
+        return report
+
+    def _three_d_report(self, missing: list[str]) -> dict[str, Any]:
+        three_missing = self._three_d_missing()
+        report: dict[str, Any] = {
+            "capability": "media.render.3d",
+            "version": ADAPTER_VERSION,
+            "status": "failed" if missing or three_missing else "validated",
+            "details": {
+                "path": "cpu",
+                "missing": [*missing, *three_missing],
+                "renderers": list(self._render.enabled),
+                "templates": [f"{name}@1" for name in THREE_TEMPLATES],
+            },
+        }
         if missing or three_missing:
             report["reason_code"] = "render.three_d_unavailable"
-        return [report]
+        return report
+
+    def _animation_reports(self, missing: list[str]) -> list[dict[str, Any]]:
+        animation_missing = self._animation_missing()
+        templates = [] if missing or animation_missing else [bundle.STORY_TEMPLATE]
+        if templates and self._story_25d_available():
+            templates.append(bundle.STORY_25D_TEMPLATE)
+        if templates and self._scene_deck_available():
+            templates.append(bundle.SCENE_DECK_TEMPLATE)
+        if templates and self._compose_available():
+            templates.append(bundle.COMPOSE_TEMPLATE)
+        report: dict[str, Any] = {
+            "capability": "media.render.animation",
+            "version": ADAPTER_VERSION,
+            "status": "failed" if missing or animation_missing else "validated",
+            "details": {
+                "path": "cpu",
+                "missing": [*missing, *animation_missing],
+                "renderers": list(self._render.enabled),
+                "templates": templates,
+            },
+        }
+        if missing or animation_missing:
+            report["reason_code"] = "render.animation_unavailable"
+        return [
+            report,
+            *(
+                {
+                    "capability": f"{report['capability']}.template.{template.replace('@', '.v')}",
+                    "version": ADAPTER_VERSION,
+                    "status": "validated",
+                    "details": {"template": template},
+                }
+                for template in templates
+            ),
+        ]
 
     def _three_d_missing(self) -> list[str]:
         missing = []
@@ -363,24 +394,31 @@ class RenderAdapter:
                 check=ctx.check,
                 chase_preview=self._allow_chase_preview,
                 animation_worker=self._animation_worker,
+                universal=self._universal,
             )
+            # Which composition draws this bundle, decided by the bundle's own version.
+            drawn_by_animation = props.pop("animation", self._animation_worker)
             templates = [
                 shot.get("template")
                 for scene in props["scenes"]
                 for shot in scene.get("shots", [])
                 if "template" in shot
             ]
-            if self._animation_worker and (
-                not templates
-                or any(
-                    template
-                    not in (
-                        bundle.STORY_TEMPLATE,
-                        bundle.STORY_25D_TEMPLATE,
-                        bundle.SCENE_DECK_TEMPLATE,
-                        bundle.COMPOSE_TEMPLATE,
+            if (
+                self._animation_worker
+                and not self._universal
+                and (
+                    not templates
+                    or any(
+                        template
+                        not in (
+                            bundle.STORY_TEMPLATE,
+                            bundle.STORY_25D_TEMPLATE,
+                            bundle.SCENE_DECK_TEMPLATE,
+                            bundle.COMPOSE_TEMPLATE,
+                        )
+                        for template in templates
                     )
-                    for template in templates
                 )
             ):
                 raise TaskFailureError("render.animation_story_required", failure_class="fatal")
@@ -390,12 +428,12 @@ class RenderAdapter:
                 bundle.STORY_25D_TEMPLATE,
                 bundle.SCENE_DECK_TEMPLATE,
             }
-            if self._animation_worker or self._allow_chase_preview:
+            if drawn_by_animation or self._allow_chase_preview:
                 animation.add(bundle.COMPOSE_TEMPLATE)
             production_three = any(template not in animation for template in templates)
             if self._three_d_only and not production_three:
                 raise TaskFailureError("render.three_d_required", failure_class="fatal")
-            if production_three and not self._three_d_only:
+            if production_three and not self._three_d_only and not self._universal:
                 raise TaskFailureError("render.three_d_worker_required", failure_class="fatal")
             chase_preview = any(template in animation for template in templates)
             renderer = props.pop("renderer")
@@ -453,14 +491,14 @@ class RenderAdapter:
                 params.scale,
                 self._render.concurrency,
                 chase_preview=chase_preview,
-                animation_worker=self._animation_worker,
+                animation_worker=drawn_by_animation,
             )
             code = run_renderer(
                 argv,
                 ctx,
                 errors,
                 cwd=self._render.node_modules.resolve().parent
-                if chase_preview or self._animation_worker
+                if chase_preview or drawn_by_animation
                 else None,
             )
         if code != 0:
