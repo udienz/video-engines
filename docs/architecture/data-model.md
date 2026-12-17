@@ -147,6 +147,22 @@ scheduled instant, so a repeated tick never creates the same run twice. A previe
 its own: its video, poster and contact sheet live in `visual_asset_job.result`, and the version's
 thumbnail is the `preview` row of `visual_asset_file`.
 
+## Visual requirements and demands
+
+Migration `0025` (Visual Asset Studio, C01–C03). A requirement is what a Video revision needs to
+show; a demand is the owner's work item that fulfils every requirement with the same compatibility
+fingerprint; a binding is the exact version a package will use.
+
+| Table | Holds | Database rules |
+|---|---|---|
+| `visual_requirement` | One need of one Video revision: `requirement_key`, concept, category, scenes and shots, whether it is required, projection, style, features, actions, factuality, preferred formats, continuity key, `source` (`sidecar` or `scenes`), the `resolution` (`unresolved`, `reusable`, `satisfied`, `demand`, `optional_missing`, `cancelled`), the resolved version, the demand and the reason | Unique `(video_id, video_revision, requirement_key)`; projection, factuality, source and resolution lists checked; indexes on `(video_id, video_revision)` and `demand_id` |
+| `visual_demand` | What is missing, as the owner sees it: `fingerprint`, the spec columns, `state` (`open`, `paused`, `satisfied`, `cancelled`), `priority` 0–100, `waiting_reason`, the satisfying asset and version, who created it, when it closed | State list checked; priority range; **partial unique index on `fingerprint` where the state is `open` or `paused`**, so one need has one pending demand; index on `(state, priority)` |
+| `visual_demand_candidate` | A version proposed for a demand, with its note, `status` (`proposed`, `approved`, `rejected`, `quarantined`), who decided and when | Unique `(demand_id, version_id)`; status list checked |
+| `visual_binding` | The frozen resolution of one requirement of one Video revision: asset, version, artifact, SHA-256, size, format, the version's files (role, path, artifact, hash, bytes) as JSONB, the scenes and the continuity key | Unique `(video_id, video_revision, requirement_key)`; indexes on `version_id` and `(video_id, video_revision)` |
+
+Demands and bindings never carry bytes: every file is an `artifact_id` with its SHA-256, so the
+package and the handoff check integrity against the store rather than against a copy.
+
 ## Inventory
 
 Built by migrations `0006` and `0010`. A read-only register of every editorial package and its history, fed by two official producers. See [Inventory](inventory.md). Nothing in intake, rendering, QC, approval, or publishing reads or writes these tables.

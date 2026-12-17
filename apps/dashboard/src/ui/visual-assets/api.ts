@@ -18,6 +18,12 @@ export type Status = Schemas["WorkStatus"];
 export type Preflight = Schemas["PreflightResult"];
 export type ImportManifest = Schemas["ImportManifest"];
 export type ImportItem = Schemas["ImportItem"];
+export type Demand = Schemas["DemandSummary"];
+export type DemandPage = Schemas["DemandPage"];
+export type DemandDetail = Schemas["DemandDetail"];
+export type DemandCandidate = Schemas["DemandCandidate"];
+export type CompatibleVersion = Schemas["CompatibleVersion"];
+export type VideoVisuals = Schemas["VideoVisuals"];
 
 const ROOT = "/v1/owner/visual-assets";
 const WORK = `${ROOT}/work`;
@@ -93,6 +99,51 @@ export function versionTone(status: string | null | undefined): string {
   if (status === "deprecated") return "plain";
   return "warn";
 }
+
+export const DEMAND_STATE_LABEL: Record<string, string> = {
+  open: "Terbuka",
+  paused: "Dijeda",
+  satisfied: "Terpenuhi",
+  cancelled: "Dibatalkan",
+};
+
+export function demandTone(state: string): string {
+  if (state === "satisfied") return "good";
+  if (state === "open") return "warn";
+  return "plain";
+}
+
+/** What a requirement is doing, in the words the Video pages show. */
+export const RESOLUTION_LABEL: Record<string, string> = {
+  reusable: "Aset disetujui dipakai",
+  satisfied: "Permintaan terpenuhi",
+  demand: "Menunggu aset",
+  optional_missing: "Opsional, belum ada",
+  cancelled: "Dibatalkan",
+};
+
+export function resolutionTone(resolution: string): string {
+  if (resolution === "reusable" || resolution === "satisfied") return "good";
+  if (resolution === "demand") return "warn";
+  return "plain";
+}
+
+/** Why a version cannot serve a demand, said as a sentence rather than a code. */
+export function incompatibilityText(reason: string | null): string {
+  if (!reason) return "Cocok";
+  if (reason === "category") return "Kategori berbeda";
+  if (reason === "factuality") return "Gaya tidak dokumenter";
+  if (reason === "licence") return "Lisensi tidak mengizinkan pemakaian ini";
+  if (reason === "validation_failed") return "Validasi teknis gagal";
+  const [kind, value] = reason.split(":", 2);
+  if (kind === "features") return `Fitur belum ada: ${value}`;
+  if (kind === "actions") return `Aksi belum didukung: ${value}`;
+  if (kind === "projection") return `Proyeksi ${value}, bukan yang diminta`;
+  if (kind === "format") return `Format ${value.toUpperCase()} tidak dipakai`;
+  if (kind === "style") return `Gaya ${value}, bukan yang diminta`;
+  return reason;
+}
+
 
 /** The bytes of one version, served by the registry with the owner's cookie. */
 export const versionContentUrl = (versionId: string) =>

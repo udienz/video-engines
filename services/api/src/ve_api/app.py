@@ -30,6 +30,7 @@ from ve_api.studio.routes import owner_router as studio_owner_router
 from ve_api.studio.runner import router as studio_runner_router
 from ve_api.studio.scene_owner import router as studio_scene_router
 from ve_api.visual_assets import previews
+from ve_api.visual_assets.demands import router as visual_demands_router
 from ve_api.visual_assets.imports import Deps
 from ve_api.visual_assets.jobs import run_coordinator, storage_dir_of
 from ve_api.visual_assets.routes import router as visual_assets_router
@@ -105,6 +106,8 @@ def create_app(settings: ApiSettings, storage: StorageSettings | None = None) ->
     app.include_router(studio_owner_router)
     app.include_router(studio_owner_actions_router)
     app.include_router(studio_scene_router)
+    # The demand routes come before the asset routes: ``/demands`` must not be read as an asset id.
+    app.include_router(visual_demands_router)
     app.include_router(visual_assets_router)
     app.include_router(visual_work_router)
     app.include_router(studio_audio_router)

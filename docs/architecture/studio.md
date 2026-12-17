@@ -233,6 +233,104 @@ Both are owner decisions we then built (ST4 and ST14 in `KEPUTUSAN.md`, 2026-12-
 
 **ST14, background music.** One track per Video, no sound effects, no music library on the platform. The Suara tab uploads the track with its license (`PUT /v1/owner/studio/videos/{id}/music`, raw bytes, license and levels in the query; `GET` and `DELETE` too). The audio is the Studio asset `videos/<id>/assets/music/<name>` and `music.json` is a versioned document that names it by SHA-256; replacing or removing the track supersedes the old asset and repackages an approved Video. `studio_package.py` builds a render bundle of version 4 from them, and the render worker mixes the track under the narration after the render ([render bundle, version 4](render-bundle.md)). Removing the music writes `{}`, which the producer reads as "none".
 
+## Built in S13: visual requirements, demands, and frozen bindings
+
+A session now says what its Video must show, not which asset to use. Beside `scenes.json` it writes
+`videos/<video_id>/visual-requirements.json` (contract `visual-requirements@1`): one entry per
+subject, prop, place or texture with `requirement_key`, `concept`, `category`, the `scene_ids` that
+need it, and the `features`, `actions`, `projection`, `style`, `factuality` and `preferred_formats`
+an asset must support. Nothing in the document is an asset name, an asset ID or a file: an unknown
+subject is a description like any other, so no Video Idea is refused for naming an asset the
+registry does not have. A sidecar that does not parse is recorded (`studio.visual_requirements_invalid`)
+and skipped; it never fails the session that wrote it.
+
+The engine keeps one row per requirement and revision in `visual_requirement`. `sync_requirements`
+runs after develop, translate and revise: a readable sidecar replaces the revision's requirements, a
+removed need deletes its row and reconciles the demand it pointed at. A session that writes no sidecar
+keeps working: its scene `assets` become requirements with `source = scenes` and `required = false`,
+so nothing a Video already declares suddenly holds its package.
+
+### The resolver, in one fixed order
+
+For each required entry the resolver tries, in this order: nothing (a scene lock is the scene's own
+mechanism), then the best **approved** version, then an existing pending demand for the same
+compatibility fingerprint, then a new demand. Reuse is decided by compatibility, never by name:
+the category must match, every declared feature must be in the version's vocabulary (asset tags and
+manifest tags, features, capabilities), every declared action must be in the version's capabilities,
+a declared projection must match the version's, a `documentary` requirement refuses a stylised
+version, a `preferred_formats` list must contain the version's format, a declared style must match
+the version's manifest style or vocabulary, and a licence that forbids commercial use or derivatives
+is incompatibility. A version with a failed validation is never reused. Among the compatible ones the
+resolver prefers an exact tag match and then more declared matches; ties fall to the older asset.
+
+An incompatible version is never substituted for a compatible one, and a lower-quality primitive is
+never used to fill the gap: the requirement keeps waiting, with the reason recorded
+(`features:green dress`, `actions:run`, `projection:flat`, `factuality`, `format:glb`, `licence`,
+`validation_failed`). An optional requirement with nothing compatible becomes
+`optional_missing` and blocks nothing.
+
+### Demands are shared, and one approval resumes every Video
+
+A demand is identified by a **compatibility fingerprint**: the normalised concept, category,
+projection, style, sorted features and actions, factuality and formats. Two Videos asking for the same
+thing share one demand (a partial unique index keeps one open demand per fingerprint), and two
+different needs are never merged even when they read alike. A demand is `open`, `paused`,
+`satisfied` or `cancelled`; its `waiting_reason` says what is missing.
+
+The owner fulfils it by attaching a version (`POST .../demands/{id}/candidates`), approving a
+candidate (`POST .../demands/candidates/{id}/decision`), or satisfying it directly
+(`POST .../demands/{id}/satisfy`). Every path runs the same compatibility check, so an incompatible
+attach is refused with `visual.asset_incompatible` and its reason. Satisfying a demand marks it
+`satisfied`, re-resolves every linked requirement, and resumes each Video whose gate is automatic.
+Resuming is idempotent: a Video with a `package` task already `queued` or `claimed` is not queued
+again, and a second approval of the same candidate is refused with `visual.demand_not_open`, so a
+lost or duplicated event cannot produce two packages. A demand whose fulfilling version is later
+quarantined or deprecated reopens (`visual.demand_stale_version`), and its requirements wait again
+instead of pointing at a version the registry no longer trusts. A demand that no requirement points
+at any more is cancelled rather than left pending.
+
+### The package waits, and then pins exact versions
+
+`enqueue_package` asks the gate first. While a required requirement of the current revision is not
+resolved, no `package` task is created: the gate report of `script_review` carries
+`visual_wait` with the blocked requirements, their reasons and their demand IDs
+(`studio.visuals_pending`), the Video stays `in_review`, and the owner sees exactly what waits and
+how to fulfil it. This is what replaced an unexplained `HOLD`: a missing picture is now a demand the
+owner can act on.
+
+When the gate passes, `freeze` writes one `visual_binding` row per resolved requirement: the exact
+asset, version, artifact, SHA-256, size, format, the version's files with their own artifact IDs and
+hashes, and the scenes it serves. The same list becomes a versioned document
+`videos/<video_id>/visual-bindings.json`. Freezing the same revision twice is a no-op, and a binding
+is only rewritten when its version changes.
+
+Materialize copies the frozen files from artifact storage into the runner's input at
+`.studio/visual-assets/<requirement_key>/<path>` and writes `.studio/visual-bindings.json`, each file
+pinned by its SHA-256 like every other material. A render never fetches an asset from the source it
+was imported from. Before the handoff, `verify` stops the package when a frozen version is no longer
+`approved`, its artifact is gone, or an artifact's bytes no longer match the frozen hash, and the
+handoff reason names the requirement.
+
+### The owner's screens
+
+`/v1/owner/visual-assets/demands` lists demands (search, state, category, priority, linked Video
+counts), `.../demands/{id}` shows one with its specs, linked Videos, revisions, scenes and
+candidates, `.../demands/{id}/manifest` exports a portable document a person or a worker can produce
+the asset from, `.../demands/{id}/compatible` lists the category's approved versions with the reason
+each cannot serve, and `.../videos/{id}/visual-requirements` returns a Video's requirements, its
+blocked list and its frozen bindings. Pause, reopen, cancel and priority are separate routes, each
+recording its reason in the audit trail. The dashboard's Asset Demands tab is the Demand Inbox and its
+detail page; the Video page's "Visual" tab shows requirement progress, what waits, and a link to the
+demand that unblocks it. Every action on those screens is the route above.
+
+### What this wave does not do
+
+It does not generate an asset to fulfil a demand, does not search stock libraries, does not match by
+embedding similarity, and does not raise the renderer's capability set: a demand is fulfilled by a
+person importing and approving bytes. Requirements derived from `scenes` stay optional by design, so
+old Videos keep their package without a library. Everything here is `compose@1`-compatible; no
+`compose@2` exists.
+
 ## Production settings
 
 The group "Studio: Produksi" of the managed settings (dashboard Pengaturan, tab Produksi) holds how Studio makes pictures, renders, and speaks. They live in the database only; an empty value uses the default.

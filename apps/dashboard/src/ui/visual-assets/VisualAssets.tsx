@@ -1,6 +1,6 @@
-import { Panel } from "../parts";
 import { useStatus } from "./api";
 import { AssetPage } from "./AssetPage";
+import { DemandPage, Demands } from "./Demands";
 import { ImportAssets } from "./ImportAssets";
 import { Library } from "./Library";
 import { Overview } from "./Overview";
@@ -16,6 +16,7 @@ const TABS = [
   ["library", "Asset Library"],
   ["import", "Impor Aset"],
   ["playground", "Playground"],
+  ["demands", "Asset Demands"],
   ["queue", "Render Queue"],
   ["review", "Quality Review"],
   ["schedules", "Schedules"],
@@ -34,9 +35,6 @@ function Nav({ section }: { section: string }) {
           </a>
         );
       })}
-      <span aria-disabled="true" title="Asset Demands belum tersedia">
-        Asset Demands
-      </span>
     </nav>
   );
 }
@@ -59,14 +57,8 @@ export function VisualAssets({ route }: { route: string[] }) {
       {section === "review" && <Review />}
       {section === "schedules" && <Schedules />}
       {section === "settings" && <Settings status={status} />}
-      {section === "demands" && (
-        <Panel icon="info" title="Asset Demands" note="Belum tersedia.">
-          <p className="muted m-0">
-            Halaman permintaan aset dari alur editorial dikerjakan pada wave berikutnya. Sampai itu ada,
-            pakai Asset Library untuk melihat apa yang sudah terdaftar.
-          </p>
-        </Panel>
-      )}
+      {section === "demands" && !rest[0] && <Demands />}
+      {section === "demands" && rest[0] && <DemandPage demandId={rest[0]} />}
       {!["", "library", "assets", "import", "playground", "queue", "review", "schedules", "settings", "demands"].includes(
         section,
       ) && (

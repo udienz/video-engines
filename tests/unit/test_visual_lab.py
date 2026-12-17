@@ -29,7 +29,10 @@ def test_the_guard_does_not_stop_the_lab_for_the_ephemeral_stack() -> None:
     projects = {"preprod": ["video-engines-preprod-api-1"], "visual-lab": []}
     expected = visual_lab.expected_ports("visual-lab", {})
     assert expected == ()
-    assert visual_lab.guard("visual-lab", projects, {29000: "video-engines-preprod-api-1"}, expected) == []
+    assert (
+        visual_lab.guard("visual-lab", projects, {29000: "video-engines-preprod-api-1"}, expected)
+        == []
+    )
 
 
 def test_the_preprod_guard_covers_its_whole_port_set() -> None:

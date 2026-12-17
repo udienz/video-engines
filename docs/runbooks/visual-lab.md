@@ -137,53 +137,32 @@ MP4; without it the job records `stills_unavailable` and keeps the video.
 ## Owner login
 
 The lab is reachable at `https://video-engine-preprod.udienz.web.id` and its owner routes are
-protected by authentik. The application `video-engines-preprod` was created on 2026-12-17 as a
-copy of `video-engines-dev` (provider 8, client id `ve-preprod-fee2c5a4b685a3a2`):
+protected by an OIDC provider of its own. The provider is a confidential authorization-code client
+with PKCE `S256`, scopes `openid profile`, subject mode "hashed user id", a strict redirect to
+`/api/v1/owner/callback` on the lab host, and a binding to the owner account only. Its issuer, client
+id, owner subject and redirect URIs live in the deployment env file, never in this runbook: this file
+is public and the deployment is not. The values in `config/.env.visual-lab.example` are placeholders.
 
-| Setting | Value |
-|---|---|
-| Type | confidential, authorization code, PKCE `S256` |
-| Scopes | `openid profile` (the two default authentik mappings) |
-| Subject mode | hashed user id, the same `sub` the other Video Engines clients receive |
-| Redirect | `https://video-engine-preprod.udienz.web.id/api/v1/owner/callback` (strict) |
-| Binding | the owner only (`mahyuddin`); no group binding |
-| Issuer | `https://auth.udienz.web.id/application/o/video-engines-preprod/` |
-
-`ak shell` in `auth-server-1` created it, because the host has no authentik API token:
-
-```bash
-docker exec -i auth-server-1 ak shell <<'EOF'
-from authentik.providers.oauth2.models import OAuth2Provider
-from authentik.core.models import Application
-print(OAuth2Provider.objects.get(name="Video Engines Preprod").client_id)
-EOF
-```
-
-Creating a provider that way leaves `grant_types` empty, and the authorize endpoint then answers
-`redirect_uri=...error=invalid_request` with `Invalid grant_type for provider` in the authentik log.
-Set it to `["authorization_code"]` afterwards; the Video Engines Dev provider carries the same
-value. Without it, `/api/v1/owner/login` redirects correctly but the login fails.
+Creating the provider through the provider's shell leaves `grant_types` empty, and its authorize
+endpoint then answers `redirect_uri=...error=invalid_request` with `Invalid grant_type for provider`
+in the provider log. Set it to `["authorization_code"]` afterwards. Without it, `/api/v1/owner/login`
+redirects correctly but the login fails.
 
 The client secret is not in Git: it lives in `<deployment>/secrets-visual-lab/oidc_client_secret`,
-mode `0444` so the container user (uid 10001) can read it. To rotate it, generate a new secret in
-authentik, replace the file, and run `make visual-lab-up` again.
+mode `0444` so the container user (uid 10001) can read it. To rotate it, generate a new secret in the
+provider, replace the file, and run `make visual-lab-up` again.
 
-### `VE_OWNER_SUBJECT` is the subject of the bound account
+### `VE_OWNER_SUBJECT` is the subject the provider issues, not a name
 
 `VE_OWNER_SUBJECT` must hold the `sub` the provider issues for the account the application is bound
-to, which here is `mahyuddin` only. With `sub_mode` `hashed_user_id` that value is the account's
-authentik uid, not the email, the username, the primary key or the UUID. The same provider family
-uses one `sub` per provider, so a value copied from `video-engines` (production, bound to `akadmin`
-as well) authenticates a different account and every login then fails at the callback.
+to. With subject mode "hashed user id" that value is the account's provider-internal uid, not the
+email, the username, the primary key, or an admin login name that happens to look like a uid. One
+provider family issues one `sub` per provider, so a value copied from another application's
+deployment authenticates a different account and every login then fails at the callback. Read the
+value from the provider with the command that provider documents for an account's uid rather than
+deriving it by hand.
 
-Read the value from the provider rather than deriving it by hand:
-
-```bash
-docker exec auth-server-1 ak shell -c \
-  "from authentik.core.models import User; print(User.objects.get(username='mahyuddin').uid)"
-```
-
-Two distinct failures reach the browser, both are HTTP 401 at `/api/v1/owner/callback`:
+Two distinct failures reach the browser, both HTTP 401 at `/api/v1/owner/callback`:
 
 | Code | Meaning | Correction |
 |---|---|---|
@@ -192,8 +171,8 @@ Two distinct failures reach the browser, both are HTTP 401 at `/api/v1/owner/cal
 
 The API logs a warning `owner subject mismatch received=<hash> configured=<hash>` with the first 12
 characters of the SHA-256 of each subject, so an operator can compare the issued identity with the
-configured one without a personal identifier appearing in the log. Compare `received` with the uid
-from the command above to decide which side is wrong.
+configured one without a personal identifier appearing in the log. Compare `received` with the value
+read from the provider to decide which side is wrong.
 
 After changing `VE_OWNER_SUBJECT` in the deployment env file, recreate only the API container:
 
@@ -206,7 +185,7 @@ sudo bash -lc 'cd /srv/video.udienz.web.id/preprod/repo && make visual-lab-up'
 
 The owner session cookie carries no `Domain` attribute, so the browser binds it to
 `video-engine-preprod.udienz.web.id` and it cannot be replayed on production. Unauthenticated
-calls to `/api/v1/owner/session` answer 401; `/api/v1/owner/login` answers 302 to authentik.
+calls to `/api/v1/owner/session` answer 401; `/api/v1/owner/login` answers 302 to the provider.
 
 ## Ingress
 

@@ -211,8 +211,12 @@ def status(settings: Mapping[str, str]) -> int:
         )
         if "->" in line
     ]
-    print(f"api       GET http://api:8000/readyz -> {container_probe(api_container, 'http://127.0.0.1:8000/readyz')}")
-    print(f"ingress   GET http://ingress:8080/ -> {container_probe(api_container, 'http://ingress:8080/')}")
+    print(
+        f"api       GET http://api:8000/readyz -> {container_probe(api_container, 'http://127.0.0.1:8000/readyz')}"
+    )
+    print(
+        f"ingress   GET http://ingress:8080/ -> {container_probe(api_container, 'http://ingress:8080/')}"
+    )
     if published:
         for line in published:
             print(f"published {line}")

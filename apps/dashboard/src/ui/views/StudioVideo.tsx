@@ -25,6 +25,7 @@ import { Review } from "./Review";
 import { Audio } from "./StudioAudio";
 import { Languages } from "./StudioLanguages";
 import { Scenes } from "./StudioScenes";
+import { StudioVisuals } from "./StudioVisuals";
 import { PresetChoice } from "./StudioPreset";
 import { VoiceChoice } from "./StudioVoice";
 import {
@@ -559,6 +560,7 @@ const TABS = [
   ["naskah", "Naskah"],
   ["storyboard", "Storyboard"],
   ["aset", "Aset"],
+  ["visual", "Visual"],
   ["scene", "Scene"],
   ["suara", "Suara"],
   ["task", "Task"],
@@ -692,6 +694,7 @@ function Body({ video, reload }: { video: Detail; reload: () => void }) {
           naskah: <Script video={video} />,
           storyboard: <Storyboard video={video} />,
           aset: <Assets video={video} />,
+          visual: <StudioVisuals videoId={video.video_id} />,
           scene: <Scenes videoId={video.video_id} reloadVideo={reload} />,
           suara: <Audio video={video} reloadVideo={reload} />,
           task: <Tasks video={video} act={act} />,
