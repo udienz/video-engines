@@ -14,6 +14,7 @@ bundle, and the job's fingerprint reuses a finished preview instead of rendering
 
 from __future__ import annotations
 
+import hashlib
 import io
 import json
 import tempfile
@@ -27,7 +28,7 @@ from uuid import UUID, uuid4
 from sqlalchemy import Connection, Engine, text
 
 from ve_api.config import ApiSettings
-from ve_api.visual_assets import frames, storage, validation
+from ve_api.visual_assets import frames, registry, storage, validation
 from ve_api.visual_assets.imports import Deps
 from ve_api.workflows import publish
 from ve_contracts.canonical import sha256_hex
@@ -146,7 +147,9 @@ def source_of(conn: Connection, store: Any, version_id: UUID) -> Source:
         text(
             "SELECT f.role, f.artifact_id, x.object_key, x.media_type, v.format "
             "FROM visual_asset_version v "
-            "LEFT JOIN visual_asset_file f ON f.version_id = v.id "
+            # A poster written by an earlier preview is a derived picture, never the version's
+            # own bytes; only the version's own files and artifact are read here.
+            "LEFT JOIN visual_asset_file f ON f.version_id = v.id AND f.role <> 'preview' "
             "LEFT JOIN artifact x ON x.id = COALESCE(f.artifact_id, v.artifact_id) "
             "WHERE v.id = :v ORDER BY (f.role IN ('image', 'model')) DESC, f.created_at NULLS LAST "
             "LIMIT 1"
@@ -600,6 +603,7 @@ def _finish(deps: Deps, *, job_id: UUID, instance_id: UUID, now: Any) -> Progres
         "video_artifact_id": str(video.id),
         "stills": [],
     }
+    stored: dict[str, tuple[Any, bytes]] = {}
     with tempfile.TemporaryDirectory(prefix="visual-preview-") as scratch:
         directory = Path(scratch)
         video_path = storage.readable_path(deps.store, video.object_key)
@@ -610,13 +614,15 @@ def _finish(deps: Deps, *, job_id: UUID, instance_id: UUID, now: Any) -> Progres
             columns=deps.settings.preview_contact_columns,
         )
         for key, path in made.items():
+            data = path.read_bytes()
             asset = _store(
                 deps,
-                path.read_bytes(),
+                data,
                 artifact_type=PREVIEW_ARTIFACT,
                 media_type="image/png",
                 actor=audit.Actor("system", "visual-asset-studio"),
             )
+            stored[key] = (asset, data)
             result[f"{key}_artifact_id"] = str(asset.artifact_id)
             result["stills"].append(key)
         result["seconds"] = frames.duration(video_path)
@@ -630,6 +636,7 @@ def _finish(deps: Deps, *, job_id: UUID, instance_id: UUID, now: Any) -> Progres
             ),
             {"id": job_id, "now": now, "result": json.dumps(result)},
         )
+        _keep_poster(conn, job_id=job_id, stored=stored)
         audit.record(
             conn,
             actor=actor,
@@ -642,6 +649,37 @@ def _finish(deps: Deps, *, job_id: UUID, instance_id: UUID, now: Any) -> Progres
     if "poster_artifact_id" not in result:
         detail["stills_unavailable"] = "ffmpeg is not installed in this API image"
     return Progress("succeeded", None, detail)
+
+
+def _keep_poster(conn: Connection, *, job_id: UUID, stored: dict[str, tuple[Any, bytes]]) -> None:
+    """Point the version's thumbnail at this preview's poster.
+
+    The poster is a derived picture, not one of the version's own bytes; it is written under the
+    one role the library reads for a card, and the earlier preview's poster is replaced rather than
+    left to compete with it.
+    """
+    poster = stored.get("poster")
+    if poster is None:
+        return
+    asset, data = poster
+    row = conn.execute(
+        text("SELECT version_id FROM visual_asset_job WHERE id = :id"), {"id": job_id}
+    ).one_or_none()
+    if row is None or row.version_id is None:
+        return
+    conn.execute(
+        text("DELETE FROM visual_asset_file WHERE version_id = :v AND role = 'preview'"),
+        {"v": row.version_id},
+    )
+    registry.add_file(
+        conn,
+        version_id=row.version_id,
+        role="preview",
+        relative_path=f"preview/{job_id}.png",
+        artifact_id=asset.artifact_id,
+        sha256=hashlib.sha256(data).hexdigest(),
+        bytes=len(data),
+    )
 
 
 def latest(conn: Connection, version_id: UUID) -> dict[str, Any] | None:

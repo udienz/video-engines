@@ -658,6 +658,50 @@ def test_the_work_status_reports_the_queue_and_the_gate(lab: Lab) -> None:
     assert jobs_list.json()["items"] == []
 
 
+def test_a_finished_preview_keeps_its_poster_as_the_asset_thumbnail(lab: Lab) -> None:
+    """The library reads one role for a card; a finished preview writes that role."""
+    from types import SimpleNamespace
+    from uuid import UUID
+
+    version_id = _imported_version(lab, png(), fmt="png", name="Kite")
+    poster_bytes = png(120, 68, (200, 60, 40))
+    poster = SimpleNamespace(artifact_id=UUID(_upload(lab, poster_bytes, "image/png")))
+    with lab.engine.begin() as conn:
+        job_id, _ = previews.queue(
+            conn,
+            version_id=UUID(version_id),
+            params={},
+            actor=audit.Actor("user", "owner"),
+            now=datetime.now(UTC),
+            settings=lab.settings,
+        )
+        previews._keep_poster(
+            conn,
+            job_id=job_id,
+            stored={"poster": (poster, poster_bytes)},
+        )
+
+    with lab.engine.connect() as conn:
+        rows = list(
+            conn.execute(
+                text(
+                    "SELECT role, artifact_id FROM visual_asset_file "
+                    "WHERE version_id = :v ORDER BY role"
+                ),
+                {"v": UUID(version_id)},
+            )
+        )
+    roles = [row.role for row in rows]
+    assert roles.count("preview") == 1, rows
+    assert str(rows[roles.index("preview")].artifact_id) == str(poster.artifact_id)
+
+    asset_id = lab.client.get(f"{ROOT}/versions/{version_id}", headers=_headers()).json()[
+        "asset_id"
+    ]
+    detail = lab.client.get(f"{ROOT}/{asset_id}", headers=_headers()).json()
+    assert detail["thumbnail_artifact_id"] == str(poster.artifact_id)
+
+
 def test_both_preview_definitions_pass_the_contract_the_worker_reads(lab: Lab) -> None:
     """A published definition is validated by the orchestrator, not by this module's hopes."""
     from pydantic import ValidationError
