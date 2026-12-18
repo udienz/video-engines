@@ -242,7 +242,9 @@ def test_a_disabled_deployment_makes_no_outbound_call_on_any_path(
     run(engine, adapter, store)
     with engine.begin() as conn:
         conn.execute(
-            text("UPDATE publication_attempt SET next_attempt_at = :t, thumbnail_state = 'PENDING'"),
+            text(
+                "UPDATE publication_attempt SET next_attempt_at = :t, thumbnail_state = 'PENDING'"
+            ),
             {"t": NOW - timedelta(minutes=5)},
         )
     sent = (list(adapter.calls), list(adapter.thumbnail_calls))
