@@ -73,8 +73,20 @@ def _lock(conn: Connection, artifact_id: UUID, destination: str) -> None:
     )
 
 
-def reviewable(conn: Connection, artifact_id: UUID) -> Any:
-    """The promoted output of a workflow that succeeded, with the instance that made it."""
+# An artifact whose quality check failed is quarantined and its production is held (D15, D30).
+# The owner may still accept it: the remedy for a failed check is a recorded override, not a
+# Video that can never be published (owner rule, 2026-12-16).
+ACCEPTED_WITH_OVERRIDE = ("PROMOTED", "QUARANTINED")
+INSTANCES_WITH_OVERRIDE = ("SUCCEEDED", "FAILED")
+
+
+def reviewable(conn: Connection, artifact_id: UUID, *, override: bool = False) -> Any:
+    """The promoted output of a workflow that succeeded, with the instance that made it.
+
+    With ``override`` the owner's explicit acceptance stands in for a passing check, so a
+    quarantined artifact of a held production is reviewable too; the caller still has to prove
+    the check failed and carry a reason.
+    """
     row = conn.execute(
         select(
             artifact.c.state,
@@ -90,7 +102,9 @@ def reviewable(conn: Connection, artifact_id: UUID) -> Any:
     ).one_or_none()
     if row is None:
         raise NotFoundError("No task output with this ID", code="artifact.not_found")
-    if row.state != "PROMOTED" or row.instance_state != "SUCCEEDED":
+    states = ACCEPTED_WITH_OVERRIDE if override else ("PROMOTED",)
+    instances = INSTANCES_WITH_OVERRIDE if override else ("SUCCEEDED",)
+    if row.state not in states or row.instance_state not in instances:
         raise ConflictError(
             "Only an output of a workflow that succeeded can be reviewed",
             code="approval.not_reviewable",
@@ -207,7 +221,7 @@ def decide(
     """Record the owner's decision; failed QC needs an explicit, reasoned override."""
     _require_person(actor)
     _lock(conn, artifact_id, destination)
-    target = reviewable(conn, artifact_id)
+    target = reviewable(conn, artifact_id, override=qc_override)
     if _published(conn, artifact_id, destination) is not None:
         raise ConflictError(
             "The artifact was already handed off to this destination",
@@ -288,7 +302,7 @@ def hand_off(
         raise ConflictError(
             "The artifact is not approved for this destination", code="publication.not_approved"
         )
-    target = reviewable(conn, artifact_id)
+    target = reviewable(conn, artifact_id, override=bool(governing.qc_override))
     video_finality.require_open(
         conn, target.instance_id, prefix="publication", destination=destination
     )
