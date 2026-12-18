@@ -131,6 +131,15 @@ def test_assisted_review_asks_for_changes_then_approves(flow: Flow, terminal: st
     assert previous_review_only.json()["error"]["code"] == "studio.output_missing"
     assert flow.one("SELECT count(*) FROM studio_document WHERE path LIKE '%-r0.9.md'") == 0
     assert flow.one("SELECT editorial_status FROM studio_video") == "revision_required"
+    wrong_handoff = _doc(
+        f"videos/{VIDEO}/handoff.md", handoff_doc().replace("DEL-API-001", "DEL-OTHER")
+    )
+    mismatch = flow.complete(claim, [wrong_handoff])
+    assert mismatch.status_code == 422
+    assert mismatch.json()["error"]["code"] == "studio.documents_incomplete"
+    assert [item["kind"] for item in mismatch.json()["error"]["details"]["documents"]] == [
+        "handoff"
+    ]
     done = flow.complete(claim, revised_files(revised))
     assert done.status_code == 200, done.text
     assert flow.one("SELECT editorial_status FROM studio_video") == "in_review"

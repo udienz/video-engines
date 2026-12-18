@@ -149,6 +149,9 @@ def requirements(conn: Connection, video_id: str) -> list[Requirement]:
     """Every lifecycle document of this Video, with what is wrong with each one."""
     source = sources(conn, video_id)
     scenes, scenes_problem = _scene_problem(source.body("scenes.json"))
+    deliverable_id = front_matter(source.body("deliverable.md") or "").get("deliverable_id")
+    if deliverable_id and scenes and scenes.get("deliverable_id") not in (None, deliverable_id):
+        scenes_problem = "deliverable_id di scenes.json tidak cocok dengan deliverable.md"
     revision = revision_of(source)
     review = f"handoffs/reviews/{video_id}-r{revision}.md"
     found: list[Requirement] = []
@@ -159,7 +162,9 @@ def requirements(conn: Connection, video_id: str) -> list[Requirement]:
         latest = source.latest.get(path)
         present = latest is not None
         if present and problem is None:
-            problem = _check(path, source.body(path) or "", video_id, scenes, revision)
+            problem = _check(
+                path, source.body(path) or "", video_id, scenes, revision, deliverable_id
+            )
         if not present and problem is None:
             problem = "belum ada"
         found.append(
@@ -228,7 +233,12 @@ def requirements(conn: Connection, video_id: str) -> list[Requirement]:
 
 
 def _check(
-    path: str, body: str, video_id: str, scenes: dict[str, Any] | None, revision: str
+    path: str,
+    body: str,
+    video_id: str,
+    scenes: dict[str, Any] | None,
+    revision: str,
+    deliverable_id: str | None,
 ) -> str | None:
     """Why this stored document is not usable, or ``None``."""
     if not body.strip():
@@ -239,6 +249,8 @@ def _check(
             return "front matter video_id tidak cocok dengan folder Video ini"
         if not data.get("family_id"):
             return "front matter family_id belum ada"
+        if deliverable_id and data.get("deliverable_id") not in (None, deliverable_id):
+            return "deliverable_id di VIDEO.md tidak cocok dengan deliverable.md"
     elif path == "deliverable.md":
         # The gate reads this document for the narration and the deliverable identity; its status
         # line is the editorial repository's convention, so an older deliverable without it is
@@ -258,6 +270,8 @@ def _check(
             return f"front matter handoff.md belum lengkap: {', '.join(missing)}"
         if data.get("handoff_id") != video_id:
             return "front matter handoff_id tidak cocok dengan folder Video ini"
+        if deliverable_id and data["deliverable_id"] != deliverable_id:
+            return "deliverable_id di handoff.md tidak cocok dengan deliverable.md"
         if not REVISION.fullmatch(data.get("revision", "")):
             return f"revisi {data.get('revision')!r} tidak valid"
     elif path.startswith("handoffs/reviews/"):
