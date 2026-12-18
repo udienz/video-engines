@@ -619,6 +619,7 @@ def unpack(
                         STORY_25D_TEMPLATE,
                         SCENE_DECK_TEMPLATE,
                         COMPOSE_TEMPLATE,
+                        COMPOSE_V2_TEMPLATE,
                     )
                 )
             ):

@@ -291,6 +291,44 @@ def test_compose2_bundle_carries_verified_images_and_their_hashes(
     assert shot["params"]["objects"][0]["kind"] == "sprite"
 
 
+def test_a_multi_scene_compose2_story_keeps_one_template_and_is_drawn_by_production(
+    tmp_path: Path,
+) -> None:
+    """Two compose@2 scenes are a story of frozen visuals, not a mix of templates."""
+    scenes = []
+    images: dict[str, bytes] = {}
+    for index in range(2):
+        scene, wanted = _compose2_scene("flat-sprite")
+        images |= wanted
+        scenes.append(
+            {
+                "narration": f"Adegan {index}.",
+                "shots": [
+                    {
+                        "id": f"s{index}",
+                        "template": "compose@2",
+                        "words": [0, 2],
+                        "transition_in": {"type": "cut", "duration_ms": 0},
+                        "assets": sorted(wanted),
+                        "params": scene,
+                    }
+                ],
+            }
+        )
+    source = bundle(tmp_path, schema_version=5, renderer="remotion", fps=30, scenes=scenes)
+    with zipfile.ZipFile(source, "a") as archive:
+        for digest, data in images.items():
+            archive.writestr(f"assets/{digest}.png", data)
+    public = tmp_path / "public"
+    public.mkdir()
+    props = render.unpack(source, public, animation_worker=True)
+    assert [scene["shots"][0]["template"] for scene in props["scenes"]] == [
+        "compose@2",
+        "compose@2",
+    ]
+    assert props["animation"] is False
+
+
 @pytest.mark.parametrize(
     "change",
     [
