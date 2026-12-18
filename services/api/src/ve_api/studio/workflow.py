@@ -21,7 +21,8 @@ from uuid import UUID
 
 from sqlalchemy import Connection, text
 
-from ve_api.studio import animation, inventory, requests, scenes, schedule, visuals
+from ve_api.studio import animation, editorial, inventory, requests, scenes, schedule, visuals
+from ve_api.studio.editorial import front_matter
 from ve_api.studio.queue import Attempt
 from ve_contracts.models import StudioRequestV1
 from ve_orchestrator import notifications
@@ -52,21 +53,6 @@ def script_auto(mode: str, gate_policy: dict[str, Any]) -> bool:
     """The script gate passes by itself: mode automatic, and never for a shadow Video, which
     exists to be compared and is never sent."""
     return mode == "automatic" and not gate_policy.get("shadow")
-
-
-def front_matter(body: str) -> dict[str, str]:
-    """The ``key: value`` lines between the first two ``---`` lines (flat values only)."""
-    lines = body.splitlines()
-    if not lines or lines[0].strip() != "---":
-        return {}
-    data: dict[str, str] = {}
-    for line in lines[1:]:
-        if line.strip() == "---":
-            return data
-        key, sep, value = line.partition(":")
-        if sep and not key.startswith((" ", "-")):
-            data[key.strip()] = value.strip().strip("\"'")
-    return {}
 
 
 def _invalid(message: str, code: str) -> UnprocessableError:
@@ -593,6 +579,9 @@ def after_package(
     if package is not None and package.get("id") != video_id:
         problems.append("the package names another Video")
     if problems:
+        # Which lifecycle documents are missing, so the owner's recovery names them instead of
+        # reading a gate sentence again, and a finished edit can tell it caused this hold.
+        report["documents"] = editorial.snapshot(conn, str(video_id))
         hold(conn, str(video_id), video.video_revision, "gate.pre_handoff_failed", now, report)
         return None
     if video.mode == "manual":

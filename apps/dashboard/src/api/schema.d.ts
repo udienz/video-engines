@@ -1123,6 +1123,33 @@ export interface paths {
          * @description One document of the Video, a given version or the latest, with its version list.
          */
         get: operations["read_document_v1_owner_studio_videos__video_id__document_get"];
+        /**
+         * Write Document
+         * @description Write one editorial document of the Video, then recover the hold it was blocking.
+         *
+         *     An incomplete storyboard follows from the scenes, so Studio writes that one itself; every
+         *     other lifecycle document carries a decision and is the owner's. Nothing is published here.
+         */
+        put: operations["write_document_v1_owner_studio_videos__video_id__document_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/studio/videos/{video_id}/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Documents
+         * @description The editorial documents this Video needs before its package can pass the gate.
+         */
+        get: operations["read_documents_v1_owner_studio_videos__video_id__documents_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3605,6 +3632,20 @@ export interface components {
              */
             readiness: "ready" | "disabled" | "credential_missing" | "credential_rejected";
         };
+        /**
+         * DocumentInventory
+         * @description What the lifecycle of this Video still needs, and who can supply it.
+         */
+        DocumentInventory: {
+            /** Complete */
+            complete: boolean;
+            /** Derived */
+            derived: string[];
+            /** Items */
+            items: components["schemas"]["DocumentStatus"][];
+            /** Video Id */
+            video_id: string;
+        };
         /** DocumentRow */
         DocumentRow: {
             /** Kind */
@@ -3613,6 +3654,28 @@ export interface components {
             path: string;
             /** Version */
             version: number;
+        };
+        /** DocumentStatus */
+        DocumentStatus: {
+            /** Hint */
+            hint: string;
+            /** Kind */
+            kind: string;
+            /** Label */
+            label: string;
+            /** Path */
+            path: string;
+            /** Present */
+            present: boolean;
+            /** Problem */
+            problem: string | null;
+            /**
+             * Recovery
+             * @enum {string}
+             */
+            recovery: "auto" | "owner";
+            /** Version */
+            version: number | null;
         };
         /** DocumentVersion */
         DocumentVersion: {
@@ -3638,6 +3701,31 @@ export interface components {
             version: number;
             /** Versions */
             versions: components["schemas"]["DocumentVersion"][];
+        };
+        /**
+         * DocumentWrite
+         * @description One document as the owner writes it: the text, and why it changed.
+         */
+        DocumentWrite: {
+            /** Body */
+            body: string;
+            /** Path */
+            path: string;
+            /**
+             * Reason
+             * @default
+             */
+            reason: string;
+        };
+        /** DocumentWriteResult */
+        DocumentWriteResult: {
+            documents: components["schemas"]["DocumentInventory"];
+            /** Path */
+            path: string;
+            /** Requeued */
+            requeued: boolean;
+            /** Version */
+            version: number | null;
         };
         /** Draft */
         Draft: {
@@ -3753,6 +3841,8 @@ export interface components {
         GateRow: {
             /** Decided By */
             decided_by: string | null;
+            /** Document Gaps */
+            document_gaps?: string[] | null;
             /** Gate */
             gate: string;
             /** Problems */
@@ -8510,6 +8600,80 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DocumentView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    write_document_v1_owner_studio_videos__video_id__document_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                video_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DocumentWrite"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentWriteResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_documents_v1_owner_studio_videos__video_id__documents_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                video_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentInventory"];
                 };
             };
             /** @description Validation Error */

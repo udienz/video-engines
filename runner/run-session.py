@@ -139,6 +139,48 @@ def decode(engine, output, status):
     return f"exit_{status}" if status else "invalid_result", report
 
 
+def changed(work):
+    """True when the session left anything outside ``.studio/`` in the workspace."""
+    listing = subprocess.run(
+        ["git", "status", "--porcelain", "--untracked-files=all"],
+        cwd=work,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if listing.returncode:
+        return False
+    return any(
+        line[3:].strip() and not line[3:].strip().startswith(".studio/")
+        for line in listing.stdout.splitlines()
+    )
+
+def recover_result(work):
+    """Write the result file the session forgot, from what it actually left behind.
+
+    A CLI that exits 0 without writing ``.studio/result.json`` used to cost the whole attempt: the
+    client refuses a claim without a result, so hours of work were thrown away and the task came
+    back as ``result.missing``. Its work is not a decision: Studio's own gates judge the documents.
+    Only a session that changed nothing is held for a person, because nobody can say what it did.
+    Returns the outcome written, or None when the file was already there.
+    """
+    path = work / ".studio/result.json"
+    if path.is_file():
+        return None
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if changed(work):
+            result = {"outcome": "done", "reason": "runner: session finished without a result file"}
+        else:
+            result = {
+                "outcome": "needs_human",
+                "reason": "the session finished without changing the workspace",
+            }
+        path.write_text(json.dumps(result))
+    except OSError:
+        return None
+    return result["outcome"]
+
 def main():
     if sys.argv[1] == "--check":
         engines()
@@ -295,6 +337,9 @@ def main():
         )
         (root / "usage.json").write_text(json.dumps(report))
         if reason == "completed":
+            recovered = recover_result(work)
+            if recovered is not None:
+                print(f"result={recovered} (written by the runner)", flush=True)
             return
         if (
             engine == order[-1]

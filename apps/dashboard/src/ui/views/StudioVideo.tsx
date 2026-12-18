@@ -27,6 +27,7 @@ import { Languages } from "./StudioLanguages";
 import { Scenes } from "./StudioScenes";
 import { StudioVisuals } from "./StudioVisuals";
 import { Corrections } from "./StudioCorrections";
+import { StudioDocuments } from "./StudioDocuments";
 import { PresetChoice } from "./StudioPreset";
 import { VoiceChoice } from "./StudioVoice";
 import {
@@ -537,6 +538,15 @@ function Production({ video, reload }: { video: Detail; reload: () => void }) {
     <>
       <Made key={shown} videoId={video.video_id} />
       {video.owner === "studio" && (
+        <StudioDocuments
+          videoId={video.video_id}
+          onChanged={() => {
+            refresh((n) => n + 1);
+            reload();
+          }}
+        />
+      )}
+      {video.owner === "studio" && (
         <Corrections
           videoId={video.video_id}
           onChanged={() => {
@@ -713,6 +723,7 @@ function Body({ video, reload }: { video: Detail; reload: () => void }) {
           </Button>
         )}
         {has("open_corrections") && go("produksi", "Buka gaya dan tujuan")}
+        {has("open_documents") && go("produksi", "Buka berkas editorial")}
         {has("open_publication_settings") && (
           <Button asChild variant="outline" className="no-underline">
             <a href="#/pengaturan/publikasi">Buka Pengaturan Publikasi</a>
