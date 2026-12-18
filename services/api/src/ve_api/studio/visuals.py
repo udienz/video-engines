@@ -907,9 +907,14 @@ def resume_video(conn: Connection, video_id: str, now: datetime) -> bool:
         ),
         {"v": video_id},
     ).one_or_none()
-    if video is None or video.editorial_status != "in_review" or video.gate not in (
-        "auto",
-        "approved",
+    if (
+        video is None
+        or video.editorial_status != "in_review"
+        or video.gate
+        not in (
+            "auto",
+            "approved",
+        )
     ):
         return False
     if video.gate == "auto" and not script_auto(video.mode, video.gate_policy):

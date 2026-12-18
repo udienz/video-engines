@@ -650,9 +650,7 @@ def unpack(
     reason = document.get(
         "renderer_reason"
     )  # the producer's note why it did not ask for hyperframes
-    templates = {
-        shot.get("template") for scene in out for shot in scene.get("shots") or [] if shot
-    }
+    templates = {shot.get("template") for scene in out for shot in scene.get("shots") or [] if shot}
     # A version 5 document is drawn by the animation composition, whatever drew the worker, unless
     # it is a Studio story of frozen visuals: compose@2 is drawn from verified bundle images, and
     # only the production composition knows it.

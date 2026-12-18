@@ -86,7 +86,9 @@ def test_only_the_keys_a_shot_binds_count_as_consumed() -> None:
 
 
 def test_a_storyboard_without_bindings_binds_nothing() -> None:
-    assert visuals._bound_keys([json.dumps([{"narration": "a", "compose": {"objects": []}}])]) == set()
+    assert (
+        visuals._bound_keys([json.dumps([{"narration": "a", "compose": {"objects": []}}])]) == set()
+    )
 
 
 def test_an_unreadable_scene_document_binds_nothing() -> None:

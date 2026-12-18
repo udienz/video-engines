@@ -2088,8 +2088,8 @@ visual_requirement = Table(
     CheckConstraint(_in("factuality", VISUAL_FACTUALITY), name="factuality_valid"),
     CheckConstraint(_in("source", ("sidecar", "scenes")), name="source_valid"),
     CheckConstraint(_in("resolution", VISUAL_REQUIREMENT_RESOLUTIONS), name="resolution_valid"),
-    Index(None, "video_id", "video_revision"),
-    Index(None, "demand_id"),
+    Index("ix_visual_requirement_video", "video_id", "video_revision"),
+    Index("ix_visual_requirement_demand", "demand_id"),
 )
 
 visual_demand = Table(
@@ -2122,7 +2122,12 @@ visual_demand = Table(
     CheckConstraint(_in("state", VISUAL_DEMAND_STATES), name="state_valid"),
     CheckConstraint("priority >= 0 AND priority <= 100", name="priority_range"),
     Index(None, "state", "priority"),
-    Index(None, "fingerprint"),
+    Index(
+        "ix_visual_demand_pending_fingerprint",
+        "fingerprint",
+        unique=True,
+        postgresql_where=text("state IN ('open', 'paused')"),
+    ),
 )
 
 visual_demand_candidate = Table(
@@ -2141,7 +2146,7 @@ visual_demand_candidate = Table(
     _updated_at(),
     UniqueConstraint("demand_id", "version_id"),
     CheckConstraint(_in("status", VISUAL_CANDIDATE_STATES), name="status_valid"),
-    Index(None, "demand_id", "status"),
+    Index("ix_visual_demand_candidate_demand", "demand_id", "status"),
 )
 
 visual_binding = Table(
@@ -2168,9 +2173,10 @@ visual_binding = Table(
     Column("scene_ids", ARRAY(Text), nullable=False, server_default=text("'{}'::text[]")),
     Column("continuity_key", Text),
     _created_at(),
+    _updated_at(),
     UniqueConstraint("video_id", "video_revision", "requirement_key"),
     CheckConstraint("sha256 " + SHA256_CHECK, name="sha256_format"),
     CheckConstraint("size_bytes >= 0", name="size_not_negative"),
-    Index(None, "video_id", "video_revision"),
-    Index(None, "version_id"),
+    Index("ix_visual_binding_video", "video_id", "video_revision"),
+    Index("ix_visual_binding_version", "version_id"),
 )
