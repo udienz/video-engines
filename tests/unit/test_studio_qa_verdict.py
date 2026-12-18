@@ -1,6 +1,7 @@
 """The QA note of a revision: a failing verdict in either form blocks the handoff."""
 
 import pytest
+
 from ve_api.studio.editorial import _check
 
 TAIL = "- **Decision ID:** qa-1\n- **Tanggal:** 2026-12-18\n"
