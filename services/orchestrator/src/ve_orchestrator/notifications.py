@@ -12,6 +12,7 @@ the older ones are in English.
 from __future__ import annotations
 
 import logging
+import math
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -400,14 +401,25 @@ def _studio_message(kind: str, payload: dict[str, Any], base: str | None) -> str
             "gate": "gerbang sebelum diserahkan ke intake",
             "task": f"tugas {payload.get('task_kind')}",
         }[payload["source"]]
-        lines = ["Video gagal"]
+        recovery = (
+            payload.get("recovery")
+            or {
+                "task": (
+                    "Buka Studio > Task hold tanpa Video, periksa alasan lalu pilih Coba lagi."
+                    if not payload.get("video_id")
+                    else "Buka tab Task di Studio, perbaiki penyebabnya lalu coba lagi."
+                ),
+                "gate": "Buka tab Produksi, perbaiki berkas yang ditandai lalu susun paket ulang.",
+                "render": "Buka tab Produksi, periksa kegagalan render lalu coba lagi.",
+            }[payload["source"]]
+        )
+        lines = ["Video gagal" if payload.get("video_id") else "Tugas Studio tertahan"]
         if payload.get("video_id"):
             lines.append(f"Video: {payload['video_id']}")
         lines += [
             f"Tahap: {stage}",
             f"Alasan: {payload.get('reason_code') or 'tidak diketahui'}",
-            *([f"Pemulihan: {payload['recovery']}"] if payload.get("recovery") else []),
-            "Video tertahan menunggu tindakan Anda.",
+            f"Pemulihan: {recovery}",
         ]
         return "\n".join([*lines, *_studio_link(base, payload.get("video_id"))])
     if kind == KIND_STUDIO_DESTINATION:
@@ -542,8 +554,9 @@ def _raise_for_send(reply: httpx.Response, name: str) -> None:
         return
     if reply.status_code == 429:
         try:
-            wait = float(reply.json()["parameters"]["retry_after"])
-        except (ValueError, KeyError, TypeError):
+            seconds = float(reply.json()["parameters"]["retry_after"])
+            wait = seconds if math.isfinite(seconds) and seconds > 0 else None
+        except (ValueError, KeyError, TypeError, OverflowError):
             wait = None
         raise SenderError(f"{name}.rate_limited", retry_after=wait)
     raise SenderError(f"{name}.http_{reply.status_code}")
@@ -670,6 +683,9 @@ def _deliver_row(
 ) -> str | None:
     """Send one row to every sender. Returns None when all accepted it, else the error code."""
     message = format_message(row.kind, row.payload, settings.dashboard_base_url)
+    if row.kind in (KIND_STUDIO_FAILED, KIND_STUDIO_DESTINATION, KIND_STUDIO_READY):
+        # Stable over every retry and directly searchable in the outbox.
+        message += f"\nID notifikasi: {row.id}"
     error: str | None = None
     hint: float | None = None
     for sender in senders:
@@ -696,14 +712,18 @@ def _deliver_row(
     NOTIFICATION_FAILURES.inc()
     wait = min(settings.retry_cap_seconds, settings.retry_base_seconds * 2**row.attempts)
     if hint is not None:  # the sender said when it will accept again; take it at its word
-        wait = max(wait, min(hint, settings.retry_cap_seconds))
+        wait = max(wait, hint)
+    try:
+        retry_at = now + timedelta(seconds=wait)
+    except OverflowError:
+        retry_at = now + timedelta(seconds=settings.retry_cap_seconds)
     conn.execute(
         update(notification)
         .where(notification.c.id == row.id)
         .values(
             attempts=notification.c.attempts + 1,
             last_error_code=error,
-            next_attempt_at=now + timedelta(seconds=wait),
+            next_attempt_at=retry_at,
         )
     )
     return error

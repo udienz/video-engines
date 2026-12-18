@@ -281,6 +281,8 @@ def test_a_disabled_deployment_refuses_every_handoff(
         publication.auto_hand_off(conn, artifact_id=production.video, destination="youtube")
     assert caught.value.code == "publication.disabled"
     assert not production.rows("SELECT 1 FROM publication")
+    monkeypatch.setenv("VE_PUBLISHING_ENABLED", "flase")
+    refused("publication.disabled", production.hand_off)
     monkeypatch.delenv("VE_PUBLISHING_ENABLED")
     done = production.hand_off()
     assert (done.approval_id, done.created) == (approval_id, True)
