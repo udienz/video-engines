@@ -626,7 +626,10 @@ def trigger_task(request: Request, video_id: str, body: TaskTrigger, who: Curren
     """Build the package again (after a hold, or after a rejected send); ``render`` also after a
     send, which re-runs the voice and render tasks with the Video's voice choice."""
     now = utcnow()
-    statuses = ["approved", "on_hold"]
+    # "in_review" with an approved script is a Video whose package was never built (an approval
+    # recorded before the approval queued a package, or a package cancelled with the revision it
+    # belonged to). The script gate check below still refuses a script that is not approved.
+    statuses = ["approved", "in_review", "on_hold"]
     if body.kind == "render":
         statuses.append("approved_for_handoff")
     with request.app.state.engine.begin() as conn:

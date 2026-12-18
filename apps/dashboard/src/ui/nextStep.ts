@@ -56,6 +56,8 @@ export interface VideoState {
   autoPrivate?: boolean;
   /** The script of the current revision passed by itself, so the owner may still ask for changes. */
   scriptAuto?: boolean;
+  /** The script of the current revision is approved, by the owner or by the automatic gate. */
+  scriptApproved?: boolean;
   ownerRejected?: boolean;
   gateFailure?: string | null;
   targetPlatformConflict?: boolean;
@@ -266,6 +268,13 @@ function baseStep(video: VideoState): NextStep {
       return { now: "Draf ini belum memiliki task aktif. Periksa riwayat dan laporkan ID video kepada administrator.", waiting: "owner", actions: ["open_tasks", "open_audit"] };
     case "in_review":
     case "revision_required":
+      if (video.scriptApproved) {
+        return {
+          now: "Naskah sudah disetujui tetapi belum ada paket untuk Video ini. Susun paket untuk melanjutkan; naskah dan aset yang ada dipakai lagi.",
+          waiting: "owner",
+          actions: ["repackage", "open_tasks"],
+        };
+      }
       return { now: "Tidak ada revisi aktif atau tindakan yang tersedia. Periksa riwayat dan laporkan ID video kepada administrator.", waiting: "owner", actions: ["open_tasks", "open_audit"] };
     case "approved":
       return { now: "Naskah disetujui, tetapi tidak ada paket yang sedang disusun. Susun paket ulang.", waiting: "owner", actions: ["repackage"] };
@@ -346,6 +355,12 @@ export function fromStudio(video: Detail): VideoState {
     })),
     scriptAuto: video.gates.some(
       (g) => g.gate === "script_review" && g.status === "auto" && g.video_revision === video.video_revision,
+    ),
+    scriptApproved: video.gates.some(
+      (g) =>
+        g.gate === "script_review" &&
+        ["approved", "auto"].includes(g.status) &&
+        g.video_revision === video.video_revision,
     ),
   };
 }

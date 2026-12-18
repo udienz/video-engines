@@ -86,6 +86,10 @@ describe("nextStep", () => {
   it("states without an open task tell the owner what to do", () => {
     expect(nextStep(studio({ editorialStatus: "draft" })).waiting).toBe("owner");
     expect(nextStep(studio({ editorialStatus: "revision_required" })).actions).toEqual(["open_tasks", "open_audit"]);
+    expect(nextStep(studio({ editorialStatus: "in_review", scriptApproved: true }))).toMatchObject({
+      waiting: "owner",
+      actions: ["repackage", "open_tasks"],
+    });
     expect(nextStep(studio({ editorialStatus: "approved" })).actions).toEqual(["repackage"]);
     expect(nextStep(studio({ editorialStatus: "on_hold" })).actions).toEqual(["repackage"]);
   });

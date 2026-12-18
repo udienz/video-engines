@@ -459,6 +459,21 @@ def test_repackage_keeps_the_failed_gate_in_audit(flow: Flow) -> None:
     assert send_package(flow).json()["video_status"] == "approved_for_handoff"
 
 
+def test_a_video_left_in_review_with_an_approved_script_can_be_packaged(flow: Flow) -> None:
+    """A Video whose script was approved before approvals queued a package had no way forward."""
+    create(flow, "manual")
+    owner_post(flow, f"/videos/{VIDEO}/gates/script_review", {"decision": "approve"})
+    with flow.engine.begin() as conn:
+        conn.execute(text("UPDATE studio_task SET status = 'cancelled' WHERE kind = 'package'"))
+        conn.execute(text("UPDATE studio_video SET editorial_status = 'in_review'"))
+    assert owner_post(flow, f"/videos/{VIDEO}/tasks", {"kind": "package"}).status_code == 200
+    assert (
+        flow.one("SELECT status FROM studio_task WHERE kind = 'package' AND status <> 'cancelled'")
+        == "queued"
+    )
+    assert flow.one("SELECT editorial_status FROM studio_video") == "approved"
+
+
 @pytest.mark.parametrize("targets", [[], [""], None])
 def test_automatic_empty_targets_use_only_an_opted_in_destination(
     flow: Flow, targets: list[str] | None
