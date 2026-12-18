@@ -496,7 +496,9 @@ def test_invalid_explicit_target_is_not_silently_replaced(flow: Flow) -> None:
     payload = flow.one("SELECT payload FROM notification WHERE kind='studio.video_failed'")
     assert "youtube" in payload["recovery"] and "Pengaturan > Publikasi" in payload["recovery"]
     assert owner_post(flow, f"/videos/{VIDEO}/tasks", {"kind": "package"}).status_code == 200
-    assert send_package(flow, platforms=["youtube"]).json()["video_status"] == "approved_for_handoff"
+    assert (
+        send_package(flow, platforms=["youtube"]).json()["video_status"] == "approved_for_handoff"
+    )
 
 
 def test_wrong_targets_stop_before_intake_until_the_package_is_corrected(flow: Flow) -> None:

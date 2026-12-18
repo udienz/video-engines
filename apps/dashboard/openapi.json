@@ -4349,7 +4349,6 @@
                 "type": "null"
               }
             ],
-            "default": null,
             "title": "Allowed Values"
           },
           "description": {
