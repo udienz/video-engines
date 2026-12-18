@@ -391,15 +391,17 @@ def _check_documents(found: dict[str, list[Any]]) -> None:
     check_narration(scenes.body, deliverable.body)
 
 
-def check_editorial_documents(conn: Connection, video_id: str) -> None:
+def check_editorial_documents(conn: Connection, video_id: str) -> list[editorial.Requirement]:
     editorial.derive(conn, video_id, SYSTEM)
-    gaps = editorial.snapshot(conn, video_id)
+    requirements = editorial.requirements(conn, video_id)
+    gaps = [item.as_dict(video_id) for item in requirements if item.problem]
     if gaps:
         raise UnprocessableError(
             "Complete the missing editorial documents before retrying this task",
             code="studio.documents_incomplete",
             details={"documents": gaps},
         )
+    return requirements
 
 
 def open_script_review(conn: Connection, video_id: str, mode: str, now: datetime) -> None:
@@ -683,21 +685,15 @@ def after_revise(conn: Connection, attempt: Attempt, now: datetime) -> None:
     script gate of this revision passed by itself, straight on to a new package."""
     video_id = str(attempt.video_id)
     found = _attempt_documents(conn, attempt)
-    if not any(
-        doc.scope_id == video_id
-        for kind in (
-            "deliverable",
-            "scenes",
-            "storyboard",
-            "handoff",
-            "qa_note",
-            "visual_requirements",
-            "asset_manifest",
+    requirements = check_editorial_documents(conn, video_id)
+    paths = {item.path for item in requirements if item.kind != "video_manifest"}
+    paths.update(("storyboard.json", "visual-requirements.json", "assets/ASSET-MANIFEST.md"))
+    eligible = {f"videos/{video_id}/{path}" for path in paths}
+    if not any(doc.path in eligible for documents in found.values() for doc in documents):
+        raise _invalid(
+            "Update an editorial document for the active revision before retrying this task",
+            "studio.output_missing",
         )
-        for doc in found.get(kind, [])
-    ):
-        raise _invalid("No revised editorial output was submitted", "studio.output_missing")
-    check_editorial_documents(conn, video_id)
     docs = latest_video_documents(conn, video_id)
     if "scenes" not in docs or "deliverable" not in docs:
         raise _invalid(

@@ -125,6 +125,12 @@ def test_assisted_review_asks_for_changes_then_approves(flow: Flow, terminal: st
         and no_output.json()["error"]["code"] == "studio.output_missing"
     )
     assert flow.one("SELECT editorial_status FROM studio_video") == "revision_required"
+    obsolete = f"videos/{VIDEO}/handoffs/reviews/{VIDEO}-r0.9.md"
+    previous_review_only = flow.complete(claim, [_doc(obsolete, review_doc())])
+    assert previous_review_only.status_code == 422
+    assert previous_review_only.json()["error"]["code"] == "studio.output_missing"
+    assert flow.one("SELECT count(*) FROM studio_document WHERE path LIKE '%-r0.9.md'") == 0
+    assert flow.one("SELECT editorial_status FROM studio_video") == "revision_required"
     done = flow.complete(claim, revised_files(revised))
     assert done.status_code == 200, done.text
     assert flow.one("SELECT editorial_status FROM studio_video") == "in_review"
