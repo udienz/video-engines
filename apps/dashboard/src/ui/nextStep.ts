@@ -23,7 +23,8 @@ export type Action =
   | "open_visuals"
   | "open_production_settings"
   | "open_publication_settings"
-  | "open_corrections";
+  | "open_corrections"
+  | "open_documents";
 
 export interface NextStep {
   /** One sentence: what is happening now and what comes next. */
@@ -61,6 +62,8 @@ export interface VideoState {
   ownerRejected?: boolean;
   gateFailure?: string | null;
   targetPlatformConflict?: boolean;
+  /** Editorial documents the failed pre-handoff gate named, so the owner knows what to supply. */
+  documentGaps?: string[];
   missingFields?: string;
   /** Required visuals of the current revision that no approved asset satisfies yet. */
   visualWait?: { concept: string; reason: string; demandId: string | null }[];
@@ -307,6 +310,13 @@ function baseStep(video: VideoState): NextStep {
           actions: ["open_visuals", "repackage"],
         };
       }
+      if (video.documentGaps?.length) {
+        return {
+          now: `Paket ditahan karena berkas editorial belum lengkap: ${video.documentGaps.join(", ")}. Lengkapi di tab Produksi (bagian Berkas editorial); paket disusun ulang sendiri setelah berkasnya benar, dengan naskah, suara, dan aset yang sudah ada.`,
+          waiting: "owner",
+          actions: ["open_documents", "repackage"],
+        };
+      }
       if (CORRECTABLE[video.gateFailure ?? ""]) {
         return {
           now: `Paket ditahan. ${CORRECTABLE[video.gateFailure ?? ""]} ${video.gateFailure}. Susun ulang paket setelah koreksinya; naskah, suara, dan aset yang sudah ada dipakai lagi.`,
@@ -338,6 +348,7 @@ export function fromStudio(video: Detail): VideoState {
     ownerRejected: !!rejected?.decided_by && rejected.decided_by !== "studio-policy",
     gateFailure: rejected?.reason,
     targetPlatformConflict: rejected?.problems?.some((p) => p.includes("intake.contract_invalid (package.target_platforms")),
+    documentGaps: rejected?.document_gaps ?? [],
     missingFields: rejected?.problems?.find((p) => p.startsWith("handoff_fields: "))?.slice("handoff_fields: ".length),
     studio: video.owner === "studio",
     editorialStatus: video.editorial_status,

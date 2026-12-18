@@ -2505,6 +2505,41 @@
         "title": "DestinationOut",
         "type": "object"
       },
+      "DocumentInventory": {
+        "description": "What the lifecycle of this Video still needs, and who can supply it.",
+        "properties": {
+          "complete": {
+            "title": "Complete",
+            "type": "boolean"
+          },
+          "derived": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Derived",
+            "type": "array"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DocumentStatus"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "video_id": {
+            "title": "Video Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "video_id",
+          "complete",
+          "items",
+          "derived"
+        ],
+        "title": "DocumentInventory",
+        "type": "object"
+      },
       "DocumentRow": {
         "properties": {
           "kind": {
@@ -2526,6 +2561,72 @@
           "version"
         ],
         "title": "DocumentRow",
+        "type": "object"
+      },
+      "DocumentStatus": {
+        "properties": {
+          "hint": {
+            "title": "Hint",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "present": {
+            "title": "Present",
+            "type": "boolean"
+          },
+          "problem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Problem"
+          },
+          "recovery": {
+            "enum": [
+              "auto",
+              "owner"
+            ],
+            "title": "Recovery",
+            "type": "string"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          }
+        },
+        "required": [
+          "path",
+          "kind",
+          "label",
+          "recovery",
+          "hint",
+          "present",
+          "version",
+          "problem"
+        ],
+        "title": "DocumentStatus",
         "type": "object"
       },
       "DocumentVersion": {
@@ -2586,6 +2687,69 @@
           "versions"
         ],
         "title": "DocumentView",
+        "type": "object"
+      },
+      "DocumentWrite": {
+        "description": "One document as the owner writes it: the text, and why it changed.",
+        "properties": {
+          "body": {
+            "maxLength": 2000000,
+            "minLength": 1,
+            "title": "Body",
+            "type": "string"
+          },
+          "path": {
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Path",
+            "type": "string"
+          },
+          "reason": {
+            "default": "",
+            "maxLength": 20000,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "body"
+        ],
+        "title": "DocumentWrite",
+        "type": "object"
+      },
+      "DocumentWriteResult": {
+        "properties": {
+          "documents": {
+            "$ref": "#/components/schemas/DocumentInventory"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "requeued": {
+            "title": "Requeued",
+            "type": "boolean"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          }
+        },
+        "required": [
+          "path",
+          "version",
+          "requeued",
+          "documents"
+        ],
+        "title": "DocumentWriteResult",
         "type": "object"
       },
       "Draft": {
@@ -2893,6 +3057,20 @@
               }
             ],
             "title": "Decided By"
+          },
+          "document_gaps": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Document Gaps"
           },
           "gate": {
             "title": "Gate",
@@ -16219,6 +16397,196 @@
           }
         },
         "summary": "Read Document",
+        "tags": [
+          "owner-studio"
+        ]
+      },
+      "put": {
+        "description": "Write one editorial document of the Video, then recover the hold it was blocking.\n\nAn incomplete storyboard follows from the scenes, so Studio writes that one itself; every\nother lifecycle document carries a decision and is the owner's. Nothing is published here.",
+        "operationId": "write_document_v1_owner_studio_videos__video_id__document_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "video_id",
+            "required": true,
+            "schema": {
+              "title": "Video Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Origin"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Csrf-Token"
+            }
+          },
+          {
+            "in": "header",
+            "name": "cf-access-jwt-assertion",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cf-Access-Jwt-Assertion"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DocumentWrite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentWriteResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Write Document",
+        "tags": [
+          "owner-studio"
+        ]
+      }
+    },
+    "/v1/owner/studio/videos/{video_id}/documents": {
+      "get": {
+        "description": "The editorial documents this Video needs before its package can pass the gate.",
+        "operationId": "read_documents_v1_owner_studio_videos__video_id__documents_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "video_id",
+            "required": true,
+            "schema": {
+              "title": "Video Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Origin"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Csrf-Token"
+            }
+          },
+          {
+            "in": "header",
+            "name": "cf-access-jwt-assertion",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cf-Access-Jwt-Assertion"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentInventory"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Read Documents",
         "tags": [
           "owner-studio"
         ]

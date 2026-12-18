@@ -18,7 +18,16 @@ from pydantic import BaseModel, Field
 from sqlalchemy import Connection, text
 
 from ve_api.owner_auth import CurrentOwner
-from ve_api.studio import costs, handoff, inventory, production, schedule, workflow
+from ve_api.studio import (
+    costs,
+    editorial,
+    handoff,
+    ingest,
+    inventory,
+    production,
+    schedule,
+    workflow,
+)
 from ve_api.studio.animation import visual_style
 from ve_api.studio.preflight import STYLES, studio_availability, visual_styles
 from ve_orchestrator import app_settings, destinations
@@ -337,6 +346,153 @@ def read_document(
     if doc is None:
         raise NotFoundError("No such version", code="studio.document_not_found")
     return DocumentView(**doc._mapping, versions=[DocumentVersion(**v._mapping) for v in versions])
+
+
+class DocumentStatus(BaseModel):
+    path: str
+    kind: str
+    label: str
+    recovery: Literal["auto", "owner"]
+    hint: str
+    present: bool
+    version: int | None
+    problem: str | None
+
+
+class DocumentInventory(BaseModel):
+    """What the lifecycle of this Video still needs, and who can supply it."""
+
+    video_id: str
+    complete: bool
+    items: list[DocumentStatus]
+    derived: list[str]
+
+
+def _inventory(conn: Connection, video_id: str) -> DocumentInventory:
+    items = editorial.requirements(conn, video_id)
+    return DocumentInventory(
+        video_id=video_id,
+        complete=not any(item.problem for item in items),
+        items=[DocumentStatus(**item.as_dict(video_id)) for item in items],
+        derived=[
+            f"videos/{video_id}/{item.path}"
+            for item in items
+            if item.problem and item.recovery == "auto"
+        ],
+    )
+
+
+@router.get("/videos/{video_id}/documents")
+def read_documents(request: Request, video_id: str, who: CurrentOwner) -> DocumentInventory:
+    """The editorial documents this Video needs before its package can pass the gate."""
+    with request.app.state.engine.connect() as conn:
+        video = conn.execute(
+            text("SELECT owner FROM studio_video WHERE video_id = :v"), {"v": video_id}
+        ).one_or_none()
+        if video is None:
+            raise NotFoundError("No such Studio video", code="studio.video_not_found")
+        return _inventory(conn, video_id)
+
+
+class DocumentWrite(BaseModel):
+    """One document as the owner writes it: the text, and why it changed."""
+
+    path: Annotated[str, Field(min_length=1, max_length=300)]
+    body: Annotated[str, Field(min_length=1, max_length=2_000_000)]
+    reason: Annotated[str, Field(default="", max_length=20000)] = ""
+
+
+class DocumentWriteResult(BaseModel):
+    path: str
+    version: int | None
+    requeued: bool
+    documents: DocumentInventory
+
+
+def _requeue_after_documents(
+    conn: Connection, video: Any, documents: DocumentInventory, who: audit.Actor, now: datetime
+) -> bool:
+    """Package a held Video again once its documents are complete.
+
+    Only a hold that the missing documents caused is recovered here: another cause keeps its own
+    recovery, and a package task that is still open is not duplicated.
+    """
+    if not documents.complete or video.editorial_status != "on_hold":
+        return False
+    blocked = conn.execute(
+        text(
+            "SELECT jsonb_array_length(COALESCE(report -> 'documents', '[]'::jsonb)) AS documents "
+            "FROM studio_gate WHERE video_id = :v AND video_revision = :r "
+            "AND gate = 'pre_handoff' AND status = 'rejected'"
+        ),
+        {"v": video.video_id, "r": video.video_revision},
+    ).one_or_none()
+    if blocked is None or not blocked.documents:
+        return False
+    busy = conn.execute(
+        text(
+            "SELECT 1 FROM studio_task WHERE video_id = :v AND kind = 'package' "
+            "AND status IN ('queued', 'claimed', 'hold')"
+        ),
+        {"v": video.video_id},
+    ).first()
+    if busy is not None:
+        return False
+    conn.execute(
+        text(
+            "DELETE FROM studio_gate WHERE video_id = :v AND video_revision = :r "
+            "AND gate = 'pre_handoff' AND status IN ('rejected', 'pending')"
+        ),
+        {"v": video.video_id, "r": video.video_revision},
+    )
+    workflow.enqueue_package(conn, video.video_id, now)
+    audit.record(
+        conn,
+        actor=who,
+        action="studio.documents.recovered",
+        entity_type="studio_video",
+        entity_id=video.video_id,
+        after={"requeued": True},
+        reason="the missing editorial documents are complete",
+    )
+    return True
+
+
+@router.put("/videos/{video_id}/document")
+def write_document(
+    request: Request, video_id: str, body: DocumentWrite, who: CurrentOwner
+) -> DocumentWriteResult:
+    """Write one editorial document of the Video, then recover the hold it was blocking.
+
+    An incomplete storyboard follows from the scenes, so Studio writes that one itself; every
+    other lifecycle document carries a decision and is the owner's. Nothing is published here.
+    """
+    now = utcnow()
+    media_type = "application/json" if body.path.endswith(".json") else "text/markdown"
+    with request.app.state.engine.begin() as conn:
+        video = _studio_owned(conn, video_id)
+        if video.editorial_status in ("approved_for_handoff", "rejected", "superseded"):
+            raise _refuse("The Video is already sent or closed", "studio.documents_locked")
+        version = ingest.write_document(
+            conn, video_id, body.path, body.body, who.actor, media_type=media_type
+        )
+        audit.record(
+            conn,
+            actor=who.actor,
+            action="studio.document.written"
+            if version is not None
+            else "studio.document.unchanged",
+            entity_type="studio_video",
+            entity_id=video_id,
+            after={"path": body.path, "version": version},
+            reason=body.reason.strip() or None,
+        )
+        editorial.derive(conn, video_id, who.actor)
+        documents = _inventory(conn, video_id)
+        requeued = _requeue_after_documents(conn, video, documents, who.actor, now)
+    return DocumentWriteResult(
+        path=body.path, version=version, requeued=requeued, documents=documents
+    )
 
 
 @router.post("/videos/{video_id}/gates/script_review")

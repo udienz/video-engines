@@ -92,6 +92,11 @@ describe("nextStep", () => {
     });
     expect(nextStep(studio({ editorialStatus: "approved" })).actions).toEqual(["repackage"]);
     expect(nextStep(studio({ editorialStatus: "on_hold" })).actions).toEqual(["repackage"]);
+    const documents = nextStep(
+      studio({ editorialStatus: "on_hold", gateFailure: "gate.pre_handoff_failed", documentGaps: ["videos/x/handoff.md"] }),
+    );
+    expect(documents.actions).toEqual(["open_documents", "repackage"]);
+    expect(documents.now).toContain("videos/x/handoff.md");
   });
 
   it("a Video that waits for a visual says what is missing and opens the Visual tab", () => {

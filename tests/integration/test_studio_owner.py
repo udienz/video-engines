@@ -1632,3 +1632,122 @@ def test_chase_preview_needs_dev_libra_and_dedicated_worker(flow: Flow, tmp_path
     assert started.status_code == 201, started.text
     assert flow.api.get(PREFIX + path).json()["instance_id"] == started.json()["instance_id"]
     assert owner_post(flow, path).status_code == 409
+
+
+def owner_put(flow: Flow, path: str, body: dict[str, Any]) -> Any:
+    return flow.api.put(
+        f"{PREFIX}{path}",
+        json=body,
+        headers={"Origin": ORIGIN, "X-CSRF-Token": "owner-csrf"},
+    )
+
+
+DELIVERABLE = "---\ndeliverable_id: DEL-API-001\ntopic_id: TOP-API-001\nstatus: APPROVED\n---\n"
+
+
+def handoff_doc(revision: str = "1.0") -> str:
+    return (
+        "---\n"
+        f"handoff_id: {VIDEO}\n"
+        "deliverable_id: DEL-API-001\n"
+        "brand_id: science\n"
+        "target_platforms: [youtube]\n"
+        f'revision: "{revision}"\n'
+        "---\n\n# handoff\n"
+    )
+
+
+def review_doc() -> str:
+    return (
+        f"# QA ringan — {VIDEO} r1.0\n\n"
+        f"- **Decision ID:** QA-{VIDEO}-r1.0\n"
+        "- **Tanggal:** 2026-12-18\n"
+        "- **QA:** PASS\n"
+    )
+
+
+def test_documents_name_what_a_held_video_is_missing(flow: Flow) -> None:
+    """R1: the lifecycle is read from the stored documents, and each gap says who fills it."""
+    create(flow, "automatic")
+    held = flow.complete(flow.claim("package"), [], reports=package_reports("HOLD"))
+    assert held.status_code == 200
+    shown = flow.api.get(f"{PREFIX}/videos/{VIDEO}/documents")
+    assert shown.status_code == 200, shown.text
+    inventory = shown.json()
+    assert inventory["complete"] is False
+    gaps = {item["path"]: item for item in inventory["items"] if item["problem"]}
+    assert f"videos/{VIDEO}/handoff.md" in gaps
+    assert f"videos/{VIDEO}/handoffs/reviews/{VIDEO}-r1.0.md" in gaps
+    assert gaps[f"videos/{VIDEO}/handoff.md"]["recovery"] == "owner"
+    assert gap_reason(inventory, f"videos/{VIDEO}/deliverable.md")
+    # The hold records the same gaps, so a later edit can tell it is the one that recovered it.
+    report = flow.one(
+        "SELECT report FROM studio_gate WHERE gate = 'pre_handoff' AND status = 'rejected'"
+    )
+    assert [item["path"] for item in report["documents"]] == [
+        item["path"] for item in inventory["items"] if item["problem"]
+    ]
+
+
+def gap_reason(inventory: dict[str, Any], path: str) -> str | None:
+    return next(item["problem"] for item in inventory["items"] if item["path"] == path)
+
+
+def test_writing_the_documents_packages_the_held_video_again(flow: Flow) -> None:
+    """R1: the owner supplies what only they can decide, and the Video moves by itself."""
+    create(flow, "automatic")
+    assert (
+        flow.complete(flow.claim("package"), [], reports=package_reports("HOLD")).status_code == 200
+    )
+    assert flow.one("SELECT editorial_status FROM studio_video") == "on_hold"
+
+    first = owner_put(
+        flow,
+        f"/videos/{VIDEO}/document",
+        {"path": "deliverable.md", "body": DELIVERABLE, "reason": "lengkapi deliverable"},
+    )
+    assert first.status_code == 200, first.text
+    assert first.json()["requeued"] is False  # more gaps remain
+
+    assert (
+        owner_put(
+            flow, f"/videos/{VIDEO}/document", {"path": "handoff.md", "body": handoff_doc()}
+        ).status_code
+        == 200
+    )
+    last = owner_put(
+        flow,
+        f"/videos/{VIDEO}/document",
+        {"path": f"handoffs/reviews/{VIDEO}-r1.0.md", "body": review_doc()},
+    )
+    assert last.status_code == 200, last.text
+    written = last.json()
+    assert written["version"] == 1
+    assert written["documents"]["complete"] is True
+    assert written["requeued"] is True
+    assert flow.one("SELECT editorial_status FROM studio_video") == "approved"
+    assert (
+        flow.one("SELECT count(*) FROM studio_task WHERE kind = 'package' AND status = 'queued'")
+        == 1
+    )
+    assert (
+        flow.one("SELECT count(*) FROM audit_event WHERE action = 'studio.documents.recovered'")
+        == 1
+    )
+    assert (
+        flow.one(f"SELECT count(*) FROM studio_document WHERE path = 'videos/{VIDEO}/handoff.md'")
+        == 1
+    )
+
+
+def test_a_document_write_is_versioned_and_keeps_the_videos_identity(flow: Flow) -> None:
+    create(flow, "manual")
+    body = {"path": "handoff.md", "body": handoff_doc(), "reason": "tambah handoff"}
+    assert owner_put(flow, f"/videos/{VIDEO}/document", body).status_code == 200
+    again = owner_put(flow, f"/videos/{VIDEO}/document", {**body, "body": handoff_doc("1.1")})
+    assert again.json()["version"] == 2
+    same = owner_put(flow, f"/videos/{VIDEO}/document", {**body, "body": handoff_doc("1.1")})
+    assert same.json()["version"] is None  # unchanged content is not a new version
+    for path in ("../other.md", f"videos/{VIDEO}/package/render-bundle.zip"):
+        refused = owner_put(flow, f"/videos/{VIDEO}/document", {"path": path, "body": "x"})
+        assert refused.status_code == 422, refused.text

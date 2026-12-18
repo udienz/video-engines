@@ -210,6 +210,8 @@ class GateRow(BaseModel):
     decided_by: str | None
     reason: str | None
     problems: list[str] | None = None
+    # Editorial documents the gate found missing or unusable, so the page can name them.
+    document_gaps: list[str] | None = None
 
 
 class TaskRow(BaseModel):
@@ -326,7 +328,9 @@ def owner_read_video(request: Request, video_id: str, who: CurrentOwner) -> Stud
         gates = conn.execute(
             text(
                 "SELECT gate, video_revision, status, decided_by, reason, "
-                "COALESCE(report #> '{send,errors}', report #> '{server,problems}') AS problems "
+                "COALESCE(report #> '{send,errors}', report #> '{server,problems}') AS problems, "
+                "(SELECT array_agg(d ->> 'path') FROM jsonb_array_elements("
+                "COALESCE(report -> 'documents', '[]'::jsonb)) d) AS document_gaps "
                 "FROM studio_gate "
                 "WHERE video_id = :v ORDER BY created_at"
             ),
