@@ -254,10 +254,13 @@ visual-lab-down: env-visual-lab ## Remove the Visual Lab containers and networks
 	VE_DEV_SECRETS_DIR=$(abspath $(VISUAL_LAB_SECRETS_DIR)) $(VISUAL_LAB_COMPOSE) \
 		--profile render down --volumes --timeout 60
 
-visual-lab-network: ## Create the visual-lab-edge network shared with the edge nginx
+visual-lab-network: ## Create the lab networks shared with the edge nginx and the image router
 	@docker network inspect visual-lab-edge >/dev/null 2>&1 || docker network create --driver bridge --label com.udienz.stack=visual-lab visual-lab-edge
+	@docker network inspect visual-lab-9router >/dev/null 2>&1 || docker network create --driver bridge --label com.udienz.stack=visual-lab visual-lab-9router
 	@echo "visual-lab-edge exists; attach the edge nginx with:"
 	@echo "  docker network connect visual-lab-edge edge-nginx   # once; /srv/edge/compose.yaml keeps it"
+	@echo "visual-lab-9router exists; attach the image router with:"
+	@echo "  docker network connect visual-lab-9router 9router   # once; the router's compose keeps it"
 
 visual-lab-status: env-visual-lab ## Show the Visual Lab containers and probe readiness
 	@VE_DEV_SECRETS_DIR=$(abspath $(VISUAL_LAB_SECRETS_DIR)) $(VISUAL_LAB_COMPOSE) --profile render ps
