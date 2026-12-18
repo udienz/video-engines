@@ -140,9 +140,13 @@ the repository:
 VE_SCHEDULER_ENABLED=true make visual-lab-up
 ```
 
-Nothing in this stack can publish: a publication needs a stored destination credential, and the
-lab database has none. No bot token or webhook is mounted, and `compose.telegram.yaml` is never
-added to this project, so a failing task cannot reach a person.
+Nothing in this stack can publish. The overlay sets `VE_PUBLISHING_ENABLED=false` for the API and
+the Orchestrator, and the publication boundary refuses every handoff, automatic ones included, with
+`publication.disabled`; the automatic pass records `approval.auto_skipped` once per artifact and
+reason instead of uploading. The destination rows that a fixture or a bootstrap enrolled stay
+otherwise untouched, so the lab configuration is exercised without a path to a real upload. No bot
+token or webhook is mounted, and `compose.telegram.yaml` is never added to this project, so a
+failing task cannot reach a person.
 
 ## Visual asset work
 

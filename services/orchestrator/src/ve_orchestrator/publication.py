@@ -11,6 +11,7 @@ opted in (docs/architecture/automatic-private-handoff.md). It is the only writer
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass
 from typing import Any, Literal
 from uuid import UUID
@@ -40,6 +41,24 @@ class Handoff:
     publication_id: UUID
     approval_id: int
     created: bool
+
+
+def publishing_enabled() -> bool:
+    """Whether this deployment may hand an artifact to a destination.
+
+    Publishing is on unless ``VE_PUBLISHING_ENABLED`` turns it off, which is how the Visual Lab
+    keeps a working configuration without any path to a real upload. The refusal happens here, at
+    the publication boundary, so a queued automatic upload is refused as well.
+    """
+    raw = os.environ.get("VE_PUBLISHING_ENABLED", "").strip().lower()
+    return raw not in {"0", "false", "no", "off"}
+
+
+def _require_publishing() -> None:
+    if not publishing_enabled():
+        raise ConflictError(
+            "Publishing is disabled in this environment", code="publication.disabled"
+        )
 
 
 def _require_person(actor: audit.Actor) -> None:
@@ -258,6 +277,7 @@ def hand_off(
     conn: Connection, *, artifact_id: UUID, destination: str, actor: audit.Actor
 ) -> Handoff:
     """Hand an approved artifact to a destination. Repeating it returns the first handoff."""
+    _require_publishing()
     _require_person(actor)
     _lock(conn, artifact_id, destination)
     done = _published(conn, artifact_id, destination)
@@ -361,6 +381,7 @@ def auto_hand_off(conn: Connection, *, artifact_id: UUID, destination: str) -> H
     Raises ``ConflictError`` with the code of the first condition that fails, and writes nothing.
     Any earlier decision, even a rejection, means the owner already acted: nothing is written.
     """
+    _require_publishing()
     _lock(conn, artifact_id, destination)
     target = reviewable(conn, artifact_id)
     if _published(conn, artifact_id, destination) is not None or (

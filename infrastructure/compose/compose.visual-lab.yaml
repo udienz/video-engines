@@ -28,6 +28,8 @@
 #   VE_DEV_SECRETS_DIR                         - a directory generated for the lab alone
 #   VE_PRODUCTION_NODE_NAME                    - the lab node, its own tokens and dispatch queue
 #   VE_SCHEDULER_ENABLED                       - false until the fixture tests pass (decision X11)
+#   VE_PUBLISHING_ENABLED                      - false: the publication boundary refuses every
+#                                                handoff, automatic ones included (K-B3)
 #
 # Nothing publishes from here and nothing notifies a person: the lab database starts without a
 # destination credential and the stack never mounts a bot token or a webhook.
@@ -88,6 +90,9 @@ services:
       # A package whose story is drawn from frozen visual bindings (compose@2) is refused while
       # this is off. The lab exists to package and render exactly that, so it is on here.
       VE_STUDIO_ANIMATION_2D_ENABLED: ${VE_STUDIO_ANIMATION_2D_ENABLED:-1}
+      # Publishing stays off whatever the destination table says: the boundary refuses a handoff
+      # with publication.disabled, and the refusal is a lab decision, not a QC or handoff rule.
+      VE_PUBLISHING_ENABLED: ${VE_PUBLISHING_ENABLED:-false}
     volumes: !override
       # The shared staging and object stores (compose.dev.yaml), plus the directory the host
       # writes its resource status into. Read-only: the API never says production is free.
@@ -103,6 +108,8 @@ services:
       VE_ENVIRONMENT: preprod
       # Off until the Visual Lab fixtures pass; the scheduler is a later, deliberate switch.
       VE_SCHEDULER_ENABLED: ${VE_SCHEDULER_ENABLED:-false}
+      # The automatic upload pass reads the same switch as the API.
+      VE_PUBLISHING_ENABLED: ${VE_PUBLISHING_ENABLED:-false}
 
   footage:
     <<: *visual-lab-small

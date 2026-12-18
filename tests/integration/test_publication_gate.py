@@ -236,6 +236,24 @@ def test_passing_qc_alone_publishes_nothing(engine: Engine) -> None:
     assert not production.rows("SELECT 1 FROM publication")
 
 
+def test_a_disabled_deployment_refuses_every_handoff(
+    engine: Engine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    production = running_check(engine)
+    production.complete(report(production.video))
+    approval_id = production.decide()
+    monkeypatch.setenv("VE_PUBLISHING_ENABLED", "false")
+    # The approval stands; only the handoff is refused, with its own reason code.
+    refused("publication.disabled", production.hand_off)
+    with pytest.raises(ConflictError) as caught, engine.begin() as conn:
+        publication.auto_hand_off(conn, artifact_id=production.video, destination="youtube")
+    assert caught.value.code == "publication.disabled"
+    assert not production.rows("SELECT 1 FROM publication")
+    monkeypatch.delenv("VE_PUBLISHING_ENABLED")
+    done = production.hand_off()
+    assert (done.approval_id, done.created) == (approval_id, True)
+
+
 def test_the_latest_decision_governs_one_destination(engine: Engine) -> None:
     production = running_check(engine)
     production.complete(report(production.video))
