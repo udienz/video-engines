@@ -282,7 +282,12 @@ def _check(
         rounds = re.findall(
             r"^\| \d+ \| " + re.escape(revision) + r" \| \d+ \| (PASS|FAIL)", body, re.M
         )
-        verdict = current[1] if current else rounds[-1] if rounds else None
+        # When both forms speak for this revision, a FAIL in either one stands: a stale
+        # `QA: PASS` header must not override a later failing round, and the reverse.
+        verdicts = [
+            v for v in (current[1] if current else None, rounds[-1] if rounds else None) if v
+        ]
+        verdict = "FAIL" if "FAIL" in verdicts else "PASS" if verdicts else None
         if verdict != "PASS":
             return "catatan QA belum menyatakan QA: PASS"
         if not re.search(r"\*\*Decision ID:\*\* \S", body):
