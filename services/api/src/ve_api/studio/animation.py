@@ -73,7 +73,16 @@ def template_capability(template: str) -> str:
 
 
 def visual_style(conn: Connection, video_id: str) -> str:
-    """Resolve the same style for packaging and intake, including an inferred brief style."""
+    """Resolve the same style for packaging and intake, including an inferred brief style.
+
+    The owner's correction wins over everything: it is the only way a Video held for a style it
+    cannot draw continues with the script and assets it already has.
+    """
+    corrected = conn.scalar(
+        text("SELECT visual_style FROM studio_video WHERE video_id = :v"), {"v": video_id}
+    )
+    if corrected:
+        return str(corrected)
     value = conn.execute(
         text(
             "SELECT COALESCE(NULLIF(r.overrides->>'visual_style','auto'), "

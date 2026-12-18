@@ -24,7 +24,6 @@ from ve_contracts.models import TargetPlatform
 from ve_orchestrator import app_settings, credential_tool, credentials, destinations, publication
 from ve_orchestrator.artifacts import StorageSettings
 from ve_orchestrator.errors import ConflictError, NotFoundError, UnprocessableError
-from ve_orchestrator.execution import control
 from ve_orchestrator.execution.dispatch import dispatch_ready
 from ve_orchestrator.execution.settings import ExecutionSettings
 from ve_orchestrator.notifications import NotificationSettings, resolved_settings
@@ -607,44 +606,43 @@ def _ready_production(engine: Engine, package: dict[str, Any] | None) -> Any:
     return instance
 
 
-@pytest.mark.parametrize("cancel", [False, True])
-def test_a_package_with_a_missing_destination_is_held_before_any_work(
-    engine: Engine, client: TestClient, cancel: bool
+def test_a_missing_destination_is_recorded_and_the_work_still_runs(
+    engine: Engine, client: TestClient
 ) -> None:
+    """A publishing configuration problem is not a reason to stop drawing the video."""
     platforms = ["instagram", "tiktok"]  # none has a destination yet
     instance = _ready_production(engine, {"brand_id": "science", "target_platforms": platforms})
-    assert _dispatch(engine) == 0
-    first = _first_task(engine, instance)
-    with engine.connect() as conn:
-        row = conn.execute(
-            text("SELECT state, state_reason_code FROM task_instance WHERE id = :t"), {"t": first}
-        ).one()
-        assert (row.state, row.state_reason_code) == ("HOLD", "destination.unresolved")
-        assert conn.execute(text("SELECT count(*) FROM notification")).scalar_one() == 1
-
-    path = f"/v1/owner/tasks/{first}"
-    if cancel:
-        assert client.post(f"{path}/cancel", headers=WRITE, json={}).status_code == 200
-    for platform in platforms[:1]:
-        task = client.get(f"/v1/owner/instances/{instance}").json()["tasks"][0]
-        assert "retry" not in task["actions"]
-        assert task["destination_blocker"]["detail"] == {
-            "platform": platform,
-            "brand_id": "science",
-        }
-        denied = client.post(f"{path}/retry", headers=WRITE, json={"reason": "try again"})
-        assert (
-            denied.status_code == 409 and denied.json()["error"]["code"] == "destination.unresolved"
-        )
-        assert client.get(path).json()["task"]["state"] == ("CANCELLED" if cancel else "HOLD")
-        add(engine, platform, platform)
-        with engine.begin() as conn:
-            destinations.change(conn, platform, actor=OWNER, enabled=True)
-            credentials.store(conn, Vault(KEY), f"destination:{platform}", SECRET, actor=OWNER)
-    assert "retry" in client.get(path).json()["task"]["actions"]
-    assert client.post(f"{path}/retry", headers=WRITE, json={"reason": "fixed"}).status_code == 200
     assert _dispatch(engine) == 1
-    assert len(client.get(path).json()["attempts"]) == 1
+    first = _first_task(engine, instance)
+    path = f"/v1/owner/tasks/{first}"
+    task = client.get(path).json()["task"]
+    assert task["state"] == "DISPATCHED" and "retry" not in task["actions"]
+    with engine.connect() as conn:
+        codes = [
+            r.state_reason_code
+            for r in conn.execute(text("SELECT state_reason_code FROM task_instance"))
+        ]
+        assert "destination.unresolved" not in codes
+        payload = conn.execute(text("SELECT payload FROM notification")).scalar_one()
+        assert payload["platform"] == "instagram" and payload["brand_id"] == "science"
+        assert payload["video_id"] == "PH-X-001"
+        (event,) = conn.execute(
+            text(
+                "SELECT reason_code, after FROM audit_event "
+                "WHERE action = 'publication.destination_pending'"
+            )
+        ).all()
+        assert (
+            event.reason_code == "destination.unresolved" and event.after["platform"] == "instagram"
+        )
+    # One record per package and reason: a second pass writes nothing more.
+    with engine.begin() as conn:
+        dispatch_ready(conn, CFG, now=at(2))
+    with engine.connect() as conn:
+        assert conn.execute(text("SELECT count(*) FROM notification")).scalar_one() == 1
+    # Publication still needs a ready destination, so nothing can go out because of this.
+    with engine.connect() as conn:
+        raises_code("destination.unresolved", destinations.resolve, conn, "instagram", "science")
 
 
 def test_platforms_without_a_destination_are_skipped_when_one_is_ready(engine: Engine) -> None:
@@ -663,16 +661,17 @@ def test_platforms_without_a_destination_are_skipped_when_one_is_ready(engine: E
     assert state != "HOLD"
 
 
-def test_fixing_the_destination_and_retrying_lets_the_production_run(engine: Engine) -> None:
+def test_a_disabled_destination_is_recorded_and_the_work_still_runs(engine: Engine) -> None:
     instance = _ready_production(engine, {"brand_id": "science", "target_platforms": ["youtube"]})
     add(engine, "youtube-science")
-    assert _dispatch(engine) == 0  # disabled
-    first = _first_task(engine, instance)
-    with engine.begin() as conn:
-        destinations.change(conn, "youtube-science", actor=OWNER, enabled=True)
-        credentials.store(conn, Vault(KEY), "destination:youtube-science", SECRET, actor=OWNER)
-        control.retry_held_task(conn, first, actor=OWNER, reason="destination is ready")
-    assert _dispatch(engine) == 1
+    assert _dispatch(engine) == 1  # disabled, but the work runs
+    with engine.connect() as conn:
+        assert conn.execute(text("SELECT count(*) FROM notification")).scalar_one() == 1
+        state = conn.execute(
+            text("SELECT state FROM task_instance WHERE id = :t"),
+            {"t": _first_task(engine, instance)},
+        ).scalar_one()
+        assert state == "DISPATCHED"
 
 
 @pytest.mark.parametrize(
@@ -690,11 +689,18 @@ def test_a_production_that_names_no_platform_is_never_held_for_a_destination(
     assert _dispatch(engine) == 1
 
 
-def test_platforms_without_a_brand_hold_the_production(engine: Engine) -> None:
+def test_a_package_without_a_brand_records_the_destination_gap(engine: Engine) -> None:
     instance = _ready_production(engine, {"target_platforms": ["youtube"]})
-    assert _dispatch(engine) == 0
-    held = [r.state_reason_code for r in _held_reason(engine, instance) if r.state == "HOLD"]
-    assert held == ["destination.brand_unknown"]
+    assert _dispatch(engine) == 1
+    assert "HOLD" not in {r.state for r in _held_reason(engine, instance)}
+    with engine.connect() as conn:
+        (event,) = conn.execute(
+            text(
+                "SELECT reason_code FROM audit_event "
+                "WHERE action = 'publication.destination_pending'"
+            )
+        ).all()
+        assert event.reason_code == "destination.brand_unknown"
 
 
 # --- execution settings from the dashboard --------------------------------------------------

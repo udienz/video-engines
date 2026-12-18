@@ -1091,6 +1091,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/owner/studio/videos/{video_id}/corrections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Corrections
+         * @description The style and target choices of this Video, with the availability of each one right now.
+         */
+        get: operations["read_corrections_v1_owner_studio_videos__video_id__corrections_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/owner/studio/videos/{video_id}/document": {
         parameters: {
             query?: never;
@@ -1379,6 +1399,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/owner/studio/videos/{video_id}/target-platforms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Target Platforms
+         * @description Correct the platforms a Video asks for, so a package with an unusable target can go out.
+         *
+         *     Only platforms that have a destination for the Video's brand are accepted: the same registry
+         *     the publication check reads, so the owner cannot pick a channel nothing can reach.
+         */
+        put: operations["set_target_platforms_v1_owner_studio_videos__video_id__target_platforms_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/owner/studio/videos/{video_id}/tasks": {
         parameters: {
             query?: never;
@@ -1413,6 +1456,28 @@ export interface paths {
          * @description Choose the voice engine, model and voice of this Video; used by its next package.
          */
         put: operations["set_tts_override_v1_owner_studio_videos__video_id__tts_override_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/studio/videos/{video_id}/visual-style": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Visual Style
+         * @description Correct the style of a Video that is held for a style it cannot draw.
+         *
+         *     The next package uses it and reuses the script, narration and assets the Video already has.
+         */
+        put: operations["set_visual_style_v1_owner_studio_videos__video_id__visual_style_put"];
         post?: never;
         delete?: never;
         options?: never;
@@ -3185,6 +3250,28 @@ export interface components {
         ConnectReply: {
             /** Authorization Url */
             authorization_url: string;
+        };
+        /**
+         * Corrections
+         * @description What the owner may correct on this Video, from the server's own values, and why not.
+         */
+        Corrections: {
+            /** Editable */
+            editable: boolean;
+            /** Locked Because */
+            locked_because?: string | null;
+            /** Target Platforms */
+            target_platforms: string[];
+            /** Target Platforms Corrected */
+            target_platforms_corrected: boolean;
+            /** Target Platforms Options */
+            target_platforms_options: components["schemas"]["TargetOption"][];
+            /** Visual Style */
+            visual_style: string;
+            /** Visual Style Corrected */
+            visual_style_corrected: boolean;
+            /** Visual Styles */
+            visual_styles: components["schemas"]["StyleOption"][];
         };
         /** CostDay */
         CostDay: {
@@ -5319,6 +5406,23 @@ export interface components {
             /** Video Id */
             video_id: string;
         };
+        /**
+         * StyleChoice
+         * @description The visual style this Video should use; ``null`` goes back to the style its request chose.
+         */
+        StyleChoice: {
+            /** Visual Style */
+            visual_style?: string | null;
+        };
+        /** StyleOption */
+        StyleOption: {
+            /** Available */
+            available: boolean;
+            /** Label */
+            label: string;
+            /** Value */
+            value: string;
+        };
         /** Summary */
         Summary: {
             /** Active Productions */
@@ -5342,6 +5446,27 @@ export interface components {
             workers_online: number;
             /** Workers Total */
             workers_total: number;
+        };
+        /**
+         * TargetChoice
+         * @description The publishing platforms this Video asks for; empty or ``null`` asks for none of them.
+         */
+        TargetChoice: {
+            /** Target Platforms */
+            target_platforms?: string[] | null;
+        };
+        /** TargetOption */
+        TargetOption: {
+            /** Available */
+            available: boolean;
+            /** Destination */
+            destination: string;
+            /** Label */
+            label: string;
+            /** Platform */
+            platform: string;
+            /** Readiness */
+            readiness: string;
         };
         /** Task */
         Task: {
@@ -8325,6 +8450,41 @@ export interface operations {
             };
         };
     };
+    read_corrections_v1_owner_studio_videos__video_id__corrections_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                video_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Corrections"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     read_document_v1_owner_studio_videos__video_id__document_get: {
         parameters: {
             query: {
@@ -9040,6 +9200,45 @@ export interface operations {
             };
         };
     };
+    set_target_platforms_v1_owner_studio_videos__video_id__target_platforms_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                video_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TargetChoice"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Result"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     trigger_task_v1_owner_studio_videos__video_id__tasks_post: {
         parameters: {
             query?: never;
@@ -9095,6 +9294,45 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["TtsOverride"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Result"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_visual_style_v1_owner_studio_videos__video_id__visual_style_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                video_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StyleChoice"];
             };
         };
         responses: {

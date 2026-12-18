@@ -39,7 +39,8 @@ from test_worker_gateway import client as gateway_client  # noqa: F401
 from ve_api import workflows
 from ve_api.studio import legacy, production, voice_preview
 from ve_api.studio.presets import sync_presets
-from ve_orchestrator import app_settings
+from ve_orchestrator import app_settings, destinations
+from ve_orchestrator.errors import ConflictError
 from ve_orchestrator.vault import Vault
 from ve_persistence import audit
 
@@ -501,29 +502,27 @@ def test_invalid_explicit_target_is_not_silently_replaced(flow: Flow) -> None:
     )
 
 
-def test_wrong_targets_stop_before_intake_until_the_package_is_corrected(flow: Flow) -> None:
+def test_targets_without_a_ready_destination_do_not_hold_the_package(flow: Flow) -> None:
+    """The video is still drawn; where it goes is settled at approval, not before the render."""
     create(flow, "automatic")
     ready_destination(flow.engine, "youtube", brand=PRESET["brand_id"])
     with flow.engine.begin() as conn:
         conn.execute(text("UPDATE publishing_destination SET auto_private=true WHERE id='youtube'"))
-    held = send_package(flow, platforms=["instagram", "tiktok"])  # youtube is ready, these are not
-    assert held.json()["video_status"] == "on_hold", held.text
-    assert flow.one("SELECT count(*) FROM intake_record") == 0
-    assert flow.one("SELECT count(*) FROM workflow_instance") == 0
-    shown = flow.api.get(f"{PREFIX}/videos/{VIDEO}").json()
-    gate = next(g for g in shown["gates"] if g["gate"] == "pre_handoff")
-    assert gate["reason"] == "destination.unresolved"
-    assert "instagram" in gate["problems"][0]
-    assets = "SELECT array_agg(artifact_id ORDER BY path) FROM studio_asset"
-    before = flow.one(assets)
-    assert owner_post(flow, f"/videos/{VIDEO}/tasks", {"kind": "package"}).status_code == 200
-    reports = package_reports()
-    reports["package"]["target_platforms"] = ["youtube"]
-    done = flow.complete(flow.claim("package"), [], reports=reports)
-    assert done.json()["video_status"] == "approved_for_handoff", done.text
-    assert flow.one(assets) == before
-    assert flow.one("SELECT package->'target_platforms' FROM intake_record") == ["youtube"]
-    assert flow.one("SELECT count(*) FROM workflow_instance") == 1
+    sent = send_package(flow, platforms=["instagram", "tiktok"])  # youtube is ready, these are not
+    assert sent.json()["video_status"] == "approved_for_handoff", sent.text
+    assert flow.one("SELECT package->'target_platforms' FROM intake_record") == [
+        "instagram",
+        "tiktok",
+    ]
+    payload = flow.one("SELECT payload FROM notification WHERE kind='studio.destination_pending'")
+    assert payload["platform"] == "instagram" and payload["brand_id"] == PRESET["brand_id"]
+    assert (
+        flow.one("SELECT count(*) FROM audit_event WHERE action='studio.destination.pending'") == 1
+    )
+    # Nothing can go out: the approval still needs a ready destination.
+    with flow.engine.begin() as conn, pytest.raises(ConflictError) as refused:
+        destinations.require_ready(conn, "instagram")
+    assert refused.value.code == "destination.unknown"
 
 
 def test_correcting_the_preset_reuses_the_held_package(flow: Flow, tmp_path: Path) -> None:
@@ -1031,6 +1030,138 @@ def test_2d_setting_changed_during_packaging_can_be_recovered(
     sent = send_package(flow, bundle=bundle, animation_profile="cartoon-2d")
     assert sent.json()["video_status"] == "approved_for_handoff", sent.text
     assert flow.one("SELECT count(*) FROM intake_record") == 1
+
+
+def _put(flow: Flow, path: str, body: dict[str, Any]) -> Any:
+    return flow.api.put(
+        f"{PREFIX}{path}", json=body, headers={"Origin": ORIGIN, "X-CSRF-Token": "owner-csrf"}
+    )
+
+
+def test_correcting_the_style_recovers_a_2d_hold_without_a_new_video(
+    flow: Flow, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The Video keeps its script, narration and assets; only the style the package carries changes."""
+    _send_sees_template(monkeypatch, {"value": True})
+    flag = f"/v1/owner/managed-settings/{app_settings.ANIMATION_2D_KEY}"
+    # 2D was allowed when the owner asked for it; the setting changed while the package was made.
+    on = flow.api.put(
+        flag, json={"value": "true"}, headers={"Origin": ORIGIN, "X-CSRF-Token": "owner-csrf"}
+    )
+    assert on.status_code == 204, on.text
+    made = owner_post(
+        flow,
+        "/requests",
+        {**BODY, "mode": "assisted", "overrides": {"visual_style": "cartoon-2d"}},
+        key="correct-style",
+    )
+    assert made.status_code == 201, made.text
+    assert flow.complete(flow.claim("develop"), develop_files()).status_code == 200
+    off = flow.api.put(
+        flag, json={"value": "false"}, headers={"Origin": ORIGIN, "X-CSRF-Token": "owner-csrf"}
+    )
+    assert off.status_code == 204, off.text
+    _publish_render_workflow(flow, "production-render-animation")
+    approved = owner_post(flow, f"/videos/{VIDEO}/gates/script_review", {"decision": "approve"})
+    assert approved.status_code == 200, approved.text
+    bundle = _story_bundle("scene-deck@1")
+    held = send_package(flow, bundle=bundle, animation_profile="cartoon-2d")
+    assert held.json()["video_status"] == "on_hold", held.text
+    assert (
+        flow.one("SELECT reason FROM studio_gate WHERE gate='pre_handoff'")
+        == "studio.animation_2d_disabled"
+    )
+
+    shown = flow.api.get(f"{PREFIX}/videos/{VIDEO}/corrections").json()
+    assert shown["editable"] and not shown["visual_style_corrected"]
+    assert shown["visual_style"] == "cartoon-2d"
+    assert [style["value"] for style in shown["visual_styles"]] == [
+        "cartoon-2d",
+        "cartoon-2.5d",
+        "full-3d",
+    ]
+    assert (
+        next(s for s in shown["visual_styles"] if s["value"] == "cartoon-2d")["available"] is False
+    )
+    assert (
+        next(s for s in shown["visual_styles"] if s["value"] == "cartoon-2.5d")["available"] is True
+    )
+
+    unknown = _put(flow, f"/videos/{VIDEO}/visual-style", {"visual_style": "anime"})
+    assert unknown.status_code == 422
+    assert unknown.json()["error"]["details"]["valid"] == [
+        "cartoon-2d",
+        "cartoon-2.5d",
+        "full-3d",
+    ]
+
+    corrected = _put(flow, f"/videos/{VIDEO}/visual-style", {"visual_style": "cartoon-2.5d"})
+    assert corrected.status_code == 200, corrected.text
+    assert flow.one("SELECT visual_style FROM studio_video") == "cartoon-2.5d"
+    assert flow.one("SELECT count(*) FROM studio_request") == 1  # the same Video, not a new one
+    assert (
+        flow.one("SELECT count(*) FROM audit_event WHERE action='studio.visual_style.corrected'")
+        == 1
+    )
+
+    assert owner_post(flow, f"/videos/{VIDEO}/tasks", {"kind": "package"}).status_code == 200
+    sent = send_package(flow, bundle=bundle, animation_profile="cartoon-2.5d")
+    assert sent.json()["video_status"] == "approved_for_handoff", sent.text
+    assert flow.one("SELECT count(*) FROM intake_record") == 1
+    assert flow.one("SELECT count(*) FROM studio_request") == 1
+    assert flow.one("SELECT visual_style FROM studio_video") == "cartoon-2.5d"
+    # Once the package is out, the style is settled again.
+    locked = _put(flow, f"/videos/{VIDEO}/visual-style", {"visual_style": "cartoon-2d"})
+    assert locked.status_code == 409
+    assert locked.json()["error"]["code"] == "studio.corrections_locked"
+
+
+def test_a_style_no_worker_draws_now_is_refused_with_the_ones_that_work(flow: Flow) -> None:
+    create(flow, "assisted")
+    refused = _put(flow, f"/videos/{VIDEO}/visual-style", {"visual_style": "full-3d"})
+    assert refused.status_code == 409
+    assert refused.json()["error"]["code"] == "studio.style_unavailable"
+    assert refused.json()["error"]["details"]["visual_style"] == "full-3d"
+    assert refused.json()["error"]["details"]["available"] == []
+    assert flow.one("SELECT visual_style FROM studio_video") is None
+
+
+def test_correcting_the_targets_recovers_a_package_rejected_for_one(flow: Flow) -> None:
+    """A target the contract refuses, replaced by one this Video's brand can reach."""
+    create(flow, "automatic")
+    ready_destination(flow.engine, "youtube", brand=PRESET["brand_id"])
+    with flow.engine.begin() as conn:
+        conn.execute(text("UPDATE publishing_destination SET auto_private=true WHERE id='youtube'"))
+    held = send_package(flow, platforms=["not-a-platform"])
+    assert held.json()["video_status"] == "on_hold", held.text
+    assert flow.one("SELECT reason FROM studio_gate WHERE gate='pre_handoff'") == "intake.rejected"
+
+    shown = flow.api.get(f"{PREFIX}/videos/{VIDEO}/corrections").json()
+    assert [option["platform"] for option in shown["target_platforms_options"]] == ["youtube"]
+    assert shown["target_platforms_options"][0]["readiness"] == "ready"
+    assert shown["target_platforms"] == []
+
+    refused = _put(flow, f"/videos/{VIDEO}/target-platforms", {"target_platforms": ["tiktok"]})
+    assert refused.status_code == 409
+    assert refused.json()["error"]["code"] == "studio.target_platform_invalid"
+    assert refused.json()["error"]["details"]["valid"] == ["youtube"]
+
+    corrected = _put(flow, f"/videos/{VIDEO}/target-platforms", {"target_platforms": ["youtube"]})
+    assert corrected.status_code == 200, corrected.text
+    assert flow.one("SELECT target_platforms::text FROM studio_video") == '["youtube"]'
+    assert (
+        flow.one(
+            "SELECT count(*) FROM audit_event WHERE action='studio.target_platforms.corrected'"
+        )
+        == 1
+    )
+
+    assert owner_post(flow, f"/videos/{VIDEO}/tasks", {"kind": "package"}).status_code == 200
+    # The report still names the platform the contract refused; the correction replaces it.
+    sent = send_package(flow, platforms=["not-a-platform"])
+    assert sent.json()["video_status"] == "approved_for_handoff", sent.text
+    assert flow.one("SELECT package->'target_platforms' FROM intake_record") == ["youtube"]
+    assert flow.one("SELECT count(*) FROM studio_request") == 1
 
 
 @pytest.mark.parametrize(
