@@ -4,10 +4,12 @@
 <meta charset="utf-8">
 <style>
   html, body { margin: 0; }
-  #root { position: relative; width: __WIDTH__px; height: __HEIGHT__px; overflow: hidden; background: #0b1020; color: #e8ecf6;
+  /* The page is laid out at the bundle size and zoomed by `scale`, so a smaller render is the same
+     picture, not a crop: the same rule the Remotion composition gets from renderScale. */
+  #root { position: relative; width: __WIDTH__px; height: __HEIGHT__px; zoom: __SCALE__; overflow: hidden; background: #0b1020; color: #e8ecf6;
           font-family: "DejaVu Sans", "Noto Sans", sans-serif; }
   #headline { position: absolute; top: 150px; left: 60px; right: 60px; font-size: 40px; text-align: center; }
-  #area { position: absolute; top: 300px; left: 0; width: 1080px; height: 1180px; overflow: hidden; }
+  #area { position: absolute; top: 300px; left: 0; width: __WIDTH__px; height: 1180px; overflow: hidden; }
   #area .layer { position: absolute; inset: 0; overflow: hidden; }
   #area img { width: 100%; height: 100%; object-fit: cover; display: block; }
   #dip { position: absolute; inset: 0; background: #000; opacity: 0; }

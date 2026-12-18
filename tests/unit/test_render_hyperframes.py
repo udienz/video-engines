@@ -40,10 +40,14 @@ def wav(path: Path, seconds: float, rate: int = 8000, channels: int = 1) -> None
 
 def test_what_this_renderer_does_not_draw_is_refused_before_any_time_is_spent() -> None:
     hf.check(props(), 1.0)
-    with pytest.raises(BundleError, match="scale"):
-        hf.check(props(), 0.5)
-    with pytest.raises(BundleError, match="remotion"):
+    hf.check(props(), 0.5)  # a smaller picture is the same page, zoomed
+    template = {"template": "compose@2", "start": 0, "frames": 50, "params": {"layers": []}}
+    with pytest.raises(BundleError, match="compose@2"):
+        hf.check(props([template]), 1.0)
+    with pytest.raises(BundleError, match="clips"):
         hf.check(props([{"clip": "clip0.mp4", "start": 0, "frames": 50}]), 1.0)
+    assert hf.gaps(props(), 1.0) == ()
+    assert hf.gaps(props([template]), 1.0) == ("compose@2",)
 
 
 @pytest.mark.parametrize(("width", "height"), [(1080, 1920), (2560, 1440)])
@@ -124,49 +128,63 @@ def test_the_commands_are_fixed_argument_lists(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize(
-    ("asked", "offered", "reason"),
+    ("asked", "offered"),
     [
-        ("hyperframes", "", "render.renderer_unavailable"),  # neither offered
-        ("remotion", "hyperframes", "render.renderer_unavailable"),  # no fallback this way
-        ("hyperframes", "remotion", None),  # falls back to Remotion
+        ("hyperframes", ""),  # neither offered
+        ("remotion", "hyperframes"),  # no fallback this way
+        ("hyperframes", "remotion"),  # nor that way: an explicit request is never swapped
     ],
 )
-def test_a_renderer_this_worker_does_not_offer_fails_fatally_or_falls_back_to_remotion(
-    tmp_path: Path, asked: str, offered: str, reason: str | None
+def test_a_renderer_this_worker_does_not_offer_fails_fatally(
+    tmp_path: Path, asked: str, offered: str
 ) -> None:
     ctx = context(tmp_path, bundle(tmp_path, renderer=asked), {})
     render = adapter(tmp_path, 'printf video > "$4"')
     render._render = RenderSettings(node_modules=tmp_path / "node_modules", renderers=offered)
-    if reason is None:
-        provenance = render.execute(ctx)["video"].provenance
-        assert provenance["renderer"] == "remotion"
-        assert provenance["renderer_requested"] == "hyperframes"
-        assert provenance["renderer_fallback"] == "unavailable"
-        return
     with pytest.raises(TaskFailureError) as failure:
         render.execute(ctx)
-    assert failure.value.reason_code == reason
+    assert failure.value.reason_code == "render.renderer_unavailable"
     assert failure.value.failure_class == "fatal"
 
 
-def test_a_smaller_picture_goes_to_remotion_or_is_refused_without_it(tmp_path: Path) -> None:
-    ctx = context(tmp_path, bundle(tmp_path, renderer="hyperframes"), {"scale": 0.5})
+def test_a_feature_hyperframes_does_not_draw_fails_by_name_instead_of_by_backend(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """E2: an explicit HyperFrames request is never drawn by Remotion behind the producer's back."""
+    drawn = props([{"template": "story-run-2.5d@1", "start": 0, "frames": 50, "params": {}}])
+    monkeypatch.setattr(
+        "ve_worker_render.adapter.bundle.unpack",
+        lambda *_, **__: {
+            **drawn,
+            "renderer": "hyperframes",
+            "renderer_reason": None,
+            "animation": False,
+            "music": None,
+        },
+    )
+    ctx = context(tmp_path, bundle(tmp_path, renderer="hyperframes"), {})
     render = adapter(tmp_path, 'printf video > "$4"')
     render._render = RenderSettings(
         node_modules=tmp_path / "node_modules", renderers="remotion,hyperframes"
     )
-    output = render.execute(ctx)["video"]
-    assert (output.provenance["renderer"], output.provenance["renderer_fallback"]) == (
-        "remotion",
-        "scale",
-    )
-    (tmp_path / "only").mkdir()
-    only = context(tmp_path / "only", bundle(tmp_path, renderer="hyperframes"), {"scale": 0.5})
-    render._render = RenderSettings(node_modules=tmp_path / "node_modules", renderers="hyperframes")
     with pytest.raises(TaskFailureError) as failure:
-        render.execute(only)
-    assert failure.value.reason_code == "render.bundle_invalid"
-    assert hf.unsupported(props(), 1.0) is None
+        render.execute(ctx)
+    assert failure.value.reason_code == "render.capability_gap"
+    assert failure.value.failure_class == "fatal"
+    assert failure.value.detail == {"renderer": "hyperframes", "gaps": ["story-run-2.5d@1"]}
+
+
+def test_a_scaled_render_is_the_same_page_zoomed(tmp_path: Path) -> None:
+    """Remotion gets `renderScale`; HyperFrames gets the same picture as a zoomed page."""
+    public = tmp_path / "public"
+    public.mkdir()
+    (public / "image0.svg").write_text("<svg/>")
+    page = hf.project(props(), public, tmp_path / "hf", 0.5)
+    html = (page / "index.html").read_text()
+    assert "zoom: 0.5;" in html
+    assert 'data-width="1080" data-height="1920"' in html  # the page keeps the bundle size
+    assert hf.gaps(props(), 0.5) == ()  # scale is a drawn feature, not a gap
+    assert hf.unsupported(props(), 0.5) is None
     assert hf.unsupported(props([{"clip": "clip0.mp4", "start": 0, "frames": 50}]), 1.0) == "clips"
 
 
@@ -184,6 +202,20 @@ def test_the_capability_names_what_an_enabled_renderer_lacks(tmp_path: Path) -> 
     )
     assert report["status"] == "failed" and "hyperframes" in report["details"]["missing"]
     assert report["details"]["renderers"] == ["remotion", "hyperframes"]
+    # The advertisement names what each backend draws; the server derives its gate from this.
+    assert report["details"]["renderer_features"] == {
+        "remotion": [
+            "2d",
+            "captions",
+            "transitions",
+            "clips",
+            "landscape",
+            "scale",
+            "animation-templates",
+            "3d-templates",
+        ],
+        "hyperframes": ["2d", "captions", "transitions", "landscape", "scale"],
+    }
     only = RenderSettings(node_modules=tmp_path, renderers="hyperframes")
     report = next(
         item

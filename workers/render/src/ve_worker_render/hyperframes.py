@@ -23,27 +23,41 @@ HYPERFRAMES_DIR = Path(
     or Path(__file__).resolve().parents[2] / "hyperframes"
 )
 
+# What this page draws, named the way the capability matrix and the adapter talk about it. A feature
+# is here only when the page draws it at parity with the Remotion composition; everything else is a
+# named gap that the worker reports instead of rendering a different picture (plan §27, review B4).
+FEATURES = ("2d", "captions", "transitions", "landscape", "scale")
+
+
+def gaps(props: dict[str, Any], scale: float) -> tuple[str, ...]:
+    """The production features of this bundle the HyperFrames page does not draw yet."""
+    missing: list[str] = []
+    if scale != 1.0 and "scale" not in FEATURES:
+        missing.append("scale")
+    if props["width"] > props["height"] and "landscape" not in FEATURES:
+        missing.append("landscape")
+    for scene in props["scenes"]:
+        for shot in scene.get("shots", ()):
+            name = "clips" if "clip" in shot else shot.get("template")
+            if name and name not in FEATURES and name not in missing:
+                missing.append(name)
+    return tuple(missing)
+
 
 def unsupported(props: dict[str, Any], scale: float) -> str | None:
-    """Why this renderer cannot draw the bundle (``scale`` or ``clips``), or None."""
-    if scale != 1.0:
-        return "scale"
-    for scene in props["scenes"]:
-        if any("clip" in shot for shot in scene.get("shots", [])):
-            return "clips"
-    return None
+    """The first feature this renderer cannot draw, for callers that show one reason."""
+    missing = gaps(props, scale)
+    return missing[0] if missing else None
 
 
 def check(props: dict[str, Any], scale: float) -> None:
     """Refuse what this renderer does not draw, before any time is spent."""
-    if scale != 1.0:
-        raise BundleError("the HyperFrames renderer needs native size (scale 1.0)")
-    for scene in props["scenes"]:
-        if any("clip" in shot for shot in scene.get("shots", [])):
-            raise BundleError("clips (bundle version 3) need the remotion renderer")
+    missing = gaps(props, scale)
+    if missing:
+        raise BundleError(f"the HyperFrames renderer does not draw {', '.join(missing)}")
 
 
-def project(props: dict[str, Any], public: Path, target: Path) -> Path:
+def project(props: dict[str, Any], public: Path, target: Path, scale: float = 1.0) -> Path:
     """The project HyperFrames renders: our page, our scene logic, and the bundle's images."""
     target.mkdir(parents=True)
     assets = target / "assets"
@@ -60,12 +74,15 @@ def project(props: dict[str, Any], public: Path, target: Path) -> Path:
     drawn["scenes"] = [
         {k: v for k, v in scene.items() if k != "audio"} for scene in props["scenes"]
     ]
+    # A scaled render is a smaller page, not a smaller crop: the same picture at the size the
+    # inspector then expects (output.inspect takes the bundle size and the scale).
     page = page.replace("__DURATION__", str(total / props["fps"])).replace(
         "__FPS__", str(props["fps"])
     )
     page = page.replace("__WIDTH__", str(props["width"])).replace(
         "__HEIGHT__", str(props["height"])
     )
+    page = page.replace("__SCALE__", repr(float(scale)))
     page = page.replace("__WIDE__", "true" if props["width"] > props["height"] else "false")
     # The props are JSON inside a script element: "</" must not close it.
     page = page.replace("__PROPS__", json.dumps(drawn, ensure_ascii=False).replace("</", "<\\/"))

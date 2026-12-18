@@ -22,7 +22,7 @@ This task never speaks. It refuses audio spoken from other text than the bundle'
 
 | Reason code | Class |
 |---|---|
-| `render.invalid_parameters`, `task.contract_mismatch`, `render.bundle_invalid`, `render.narration_mismatch`, `render.renderer_unavailable` (the bundle names a renderer this worker does not offer and Remotion cannot stand in for it), `render.animation_story_required` (the isolated animation worker received a bundle without a supported animation template), `render.too_long`, `render.failed`, `render.output_invalid`, `render.music_failed` (the mix of a version 4 music track did not finish) | fatal |
+| `render.invalid_parameters`, `task.contract_mismatch`, `render.bundle_invalid`, `render.narration_mismatch`, `render.renderer_unavailable` (the bundle names a renderer this worker does not offer), `render.capability_gap` (the bundle names HyperFrames for a feature the page does not draw; `detail.gaps` names it), `render.animation_story_required` (the isolated animation worker received a bundle without a supported animation template), `render.too_long`, `render.failed`, `render.output_invalid`, `render.music_failed` (the mix of a version 4 music track did not finish) | fatal |
 | `render.killed` (stopped by a signal, for example the memory limit), `storage.scratch_full`, `storage.unavailable` | transient |
 
 The workflow [`production-render`](../../config/workflows/production-render.json) runs `narrate` (`media.tts`), then this task, then `media.qc`. It has no transcode step: the renderer already writes H.264 and AAC at the delivery size.
@@ -39,7 +39,11 @@ advertises each style with its own tools named, so a missing three.js refuses 3D
 else, and it refuses a bundle it cannot draw (`render.bundle_invalid`) instead of drawing it
 badly. Offering HyperFrames for ordinary 2D work does not revoke the animation templates: those
 compositions exist only in the Remotion project, and a version 5 or 6 bundle is refused unless it
-names `remotion` as its renderer. One attempt runs at a time, so a QC job delays a render rather than competing with it.
+names `remotion` as its renderer. A bundle that names HyperFrames for a feature the page does not
+draw (clips, template shots) is refused as `render.capability_gap` with the feature named; the
+worker never draws it with Remotion instead. What each backend draws is advertised in the
+capability's `details.renderer_features` (`2d`, `captions`, `transitions`, `landscape`, `scale` for
+HyperFrames). One attempt runs at a time, so a QC job delays a render rather than competing with it.
 
 The worker keeps the generic `media.render.animation` capability for Studio preflight and separately advertises `media.render.animation.template.<name>.v<version>` for each validated template (for example, `story-run@1` becomes `media.render.animation.template.story-run.v1`). Bundle template IDs keep `@`; capability names use a dotted version segment. Template-specific workflow tasks require that capability, so older workers with only the generic capability cannot claim a template-bound render.
 

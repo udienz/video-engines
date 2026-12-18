@@ -66,6 +66,21 @@ THREE_TEMPLATES = (
     "wave_field",
 )
 ADAPTER_VERSION = "1"
+# What each backend draws, named as the parity matrix names it (plan §27). HyperFrames reports its
+# own list, so the page and this advertisement cannot drift apart.
+RENDERER_FEATURES: dict[str, tuple[str, ...]] = {
+    "remotion": (
+        "2d",
+        "captions",
+        "transitions",
+        "clips",
+        "landscape",
+        "scale",
+        "animation-templates",
+        "3d-templates",
+    ),
+    "hyperframes": hyperframes.FEATURES,
+}
 INPUT_SLOT = "bundle"
 NARRATION_SLOT = "narration"
 OUTPUT_SLOT = "video"
@@ -230,8 +245,17 @@ class RenderAdapter:
             "capability": "media.render.chase" if self._allow_chase_preview else CAPABILITY,
             "version": ADAPTER_VERSION,
             "status": "failed" if missing else "validated",
-            "details": {"path": "cpu", "missing": missing, "renderers": list(self._render.enabled)},
-        }
+            "details": {
+                "path": "cpu",
+                "missing": missing,
+                "renderers": list(self._render.enabled),
+                "renderer_features": {
+                    name: list(RENDERER_FEATURES[name])
+                    for name in self._render.enabled
+                    if name in RENDERER_FEATURES
+                },
+            },
+        }  # fmt: skip
         if missing:
             report["reason_code"] = "render.tool_missing"
         return report
@@ -452,22 +476,23 @@ class RenderAdapter:
             track = props.pop("music")
             requested = renderer
             if renderer not in self._render.enabled:
-                if renderer == "hyperframes" and "remotion" in self._render.enabled:
-                    # The same props draw in both; never a stuck render. Not the other way round:
-                    # a bundle with clips needs Remotion.
-                    renderer, fallback = "remotion", "unavailable"
-                else:
-                    raise TaskFailureError(
-                        "render.renderer_unavailable",
-                        failure_class="fatal",
-                        detail={"renderer": renderer, "offered": list(self._render.enabled)},
-                    )
-            if renderer == "hyperframes" and "remotion" in self._render.enabled:
-                # What HyperFrames cannot draw goes to Remotion; the reason is kept (D5).
-                cannot = hyperframes.unsupported(props, params.scale)
-                if cannot is not None:
-                    renderer, fallback = "remotion", cannot
+                # An explicit request is never replaced by another backend (plan §27): the
+                # producer asked for this renderer, so the reason is reported and recoverable.
+                raise TaskFailureError(
+                    "render.renderer_unavailable",
+                    failure_class="fatal",
+                    detail={"renderer": renderer, "offered": list(self._render.enabled)},
+                )
             if renderer == "hyperframes":
+                cannot = hyperframes.gaps(props, params.scale)
+                if cannot:
+                    # What HyperFrames cannot draw fails by name instead of being drawn by
+                    # Remotion: a fallback run is not evidence for the requested backend (B4).
+                    raise TaskFailureError(
+                        "render.capability_gap",
+                        failure_class="fatal",
+                        detail={"renderer": "hyperframes", "gaps": list(cannot)},
+                    )
                 hyperframes.check(props, params.scale)
             ctx.progress("narrate")
             seconds, spoken = bundle.apply_narration(
@@ -488,7 +513,7 @@ class RenderAdapter:
         errors = ctx.scratch / f"{renderer}.log"
         ctx.progress("render")
         if renderer == "hyperframes":
-            code = self._render_hyperframes(props, public, target, ctx, errors)
+            code = self._render_hyperframes(props, public, target, ctx, errors, params.scale)
         else:
             if chase_preview:
                 props["renderScale"] = params.scale
@@ -578,10 +603,16 @@ class RenderAdapter:
         return mixed
 
     def _render_hyperframes(
-        self, props: dict[str, Any], public: Path, target: Path, ctx: TaskContext, errors: Path
+        self,
+        props: dict[str, Any],
+        public: Path,
+        target: Path,
+        ctx: TaskContext,
+        errors: Path,
+        scale: float = 1.0,
     ) -> int:
         """Picture with HyperFrames, narration from the WAV files, muxed with FFmpeg."""
-        page = hyperframes.project(props, public, ctx.scratch / "hf-project")
+        page = hyperframes.project(props, public, ctx.scratch / "hf-project", scale)
         picture = ctx.scratch / "picture.mp4"
         code = run_renderer(
             hyperframes.command(

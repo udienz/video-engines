@@ -13,6 +13,21 @@ const chunks = (text) => {
   return out;
 };
 
+// Which caption of a sentence is on screen `into` frames in, and how far that caption is.
+// Remotion imports this too (../remotion/src/index.tsx), so both renderers cut captions at the
+// same frame: one rule, two pictures.
+export const chunkAt = (text, span, into) => {
+  const parts = chunks(text);
+  const at = (into / span) * text.length;
+  let chunkStart = 0;
+  let caption = parts[parts.length - 1];
+  for (const part of parts) {
+    if (chunkStart + part.length + 1 > at) { caption = part; break; }
+    chunkStart += part.length + 1;
+  }
+  return { caption, progress: (at - chunkStart) / Math.max(1, caption.length) };
+};
+
 const STOP_WORDS = new Set("a an and are as at be been but by for from in is it its of on or that the their then there these this to was were what when where which with after before into over under ke dan di dari dengan adalah atau yang ini itu untuk pada setelah sebelum saat bagaimana karena jika maka tidak akan bisa dapat dalam oleh para sebuah seekor mereka kita kami kamu saya".split(" "));
 const meaningful = (word) => /[\p{L}\p{N}]/u.test(word) && !STOP_WORDS.has(word.toLocaleLowerCase().replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ""));
 const captionAt = (text, progress) => {
@@ -68,18 +83,11 @@ export function frameState(props, frame) {
   const shot = shots.find((s) => f < s.start + s.frames) ?? shots[shots.length - 1];
   const cue = scene.cues?.find((c) => f < c.start + c.frames) ?? scene.cues?.[scene.cues.length - 1];
   const text = cue?.text ?? scene.narration;
-  const parts = chunks(text);
   const span = cue?.frames ?? scene.frames;
   const into = Math.max(0, Math.min(f - (cue?.start ?? 0), span - 1));
-  const at = (into / span) * text.length;
-  let chunkStart = 0;
-  let caption = parts[parts.length - 1];
-  for (const part of parts) {
-    if (chunkStart + part.length + 1 > at) { caption = part; break; }
-    chunkStart += part.length + 1;
-  }
+  // The same caption timing the Remotion composition uses (chunkAt is shared).
+  const { caption, progress: captionProgress } = chunkAt(text, span, into);
   const each = scene.frames / Math.max(1, scene.images.length);
-  const captionProgress = (into - Math.max(0, chunkStart)) / Math.max(1, span * caption.length / Math.max(1, text.length));
   return {
     scene: scene.id,
     headline: shot?.screenText ?? scene.screenText,
