@@ -34,6 +34,31 @@ SHARED_FILES = ("scene-3d.js", "scene-3d-build.js", "scene-3d-page.js", "scene-d
 # The 2.5D story scenes: their rules, and the page layer that draws the landscape and the overlay.
 # They need three as well, because a chase scene puts its characters over a 3D landscape.
 STORY_FILES = ("scene-story.js", "scene-story-page.js")
+# The 3D catalogue: the manifests and the picture of every React/r3f template, and the page layer
+# that builds that picture with three. Both need three, like the compose shots.
+CATALOGUE_FILES = ("scene-3d-catalogue.js", "scene-3d-catalogue-page.js")
+CATALOGUE_IDS = (
+    "model_showcase@1",
+    "scale_comparison@1",
+    "network_graph@1",
+    "environment_diorama@1",
+    "mechanical_system@1",
+    "fractal_growth@1",
+    "optics_lab@1",
+    "dna_helix@1",
+    "biological_cell@1",
+    "particle_flow@1",
+    "earth_globe@1",
+    "molecular_structure@1",
+    "terrain_cross_section@1",
+    "city_blocks@1",
+    "wave_field@1",
+    "phone_mockup@1",
+    "orbit_object@1",
+    "exploded_assembly@1",
+    "phyllotaxis@1",
+    "solar_system@1",
+)
 # three's own GLB loader, from the same install, mapped as "three/addons/". A compose scene may name
 # a model object and a 3D template is built around one, so the page needs the real loader, not a
 # lookalike: the files are copied beside it and the import map points at the copy.
@@ -43,6 +68,9 @@ ADDON_FILES = (
     "utils/BufferGeometryUtils.js",
     "utils/SkeletonUtils.js",
 )
+# `phone_mockup` passes a rounded box as a geometry prop, so the catalogue layer imports the addon
+# three keeps beside the core: it travels with the catalogue, not only with a GLB.
+CATALOGUE_ADDON = "geometries/RoundedBoxGeometry.js"
 
 # What this page draws, named the way the capability matrix and the adapter talk about it. A feature
 # is here only when the page draws it at parity with the Remotion composition; everything else is a
@@ -57,6 +85,10 @@ COMPOSE_FEATURES = ("compose@1", "compose@2")
 GLB_FEATURE = "glb"
 # The story scenes are drawn from the same shared rules as the deck; the landscape needs three.
 STORY_FEATURES = ("story-run@1", "story-run-2.5d@1")
+# The coarse name the parity matrix and the adapter use for the whole 3D catalogue.
+TEMPLATES_FEATURE = "3d-templates"
+# The catalogue templates built around a GLB, which need three's loader like a compose model does.
+MODEL_TEMPLATES = ("model_showcase@1", "scale_comparison@1")
 
 
 def three_available() -> bool:
@@ -76,6 +108,15 @@ def story_available() -> bool:
     return three_available() and all((SHARED_DIR / name).is_file() for name in STORY_FILES)
 
 
+def catalogue_available() -> bool:
+    """Whether the page can draw a catalogue template: its manifests, its tree and three's build."""
+    return (
+        three_available()
+        and (ADDON_DIR / CATALOGUE_ADDON).is_file()
+        and all((SHARED_DIR / name).is_file() for name in CATALOGUE_FILES)
+    )
+
+
 def deck_available() -> bool:
     """Whether the page carries the deck's own drawing rules."""
     return (SHARED_DIR / "scene-deck.js").is_file()
@@ -86,7 +127,13 @@ def features() -> tuple[str, ...]:
     drawn = BASE_FEATURES + ((DECK_FEATURE,) if deck_available() else ())
     drawn += COMPOSE_FEATURES if three_available() else ()
     drawn += STORY_FEATURES if story_available() else ()
+    drawn += (TEMPLATES_FEATURE,) if catalogue_available() else ()
     return drawn + ((GLB_FEATURE,) if models_available() else ())
+
+
+def drawn_templates() -> tuple[str, ...]:
+    """The catalogue ids the page draws, for the gap check: the advertisement stays coarse."""
+    return CATALOGUE_IDS if catalogue_available() else ()
 
 
 def _has_model(scene: dict[str, Any]) -> bool:
@@ -96,7 +143,7 @@ def _has_model(scene: dict[str, Any]) -> bool:
 
 def gaps(props: dict[str, Any], scale: float) -> tuple[str, ...]:
     """The production features of this bundle the HyperFrames page does not draw yet."""
-    drawn = features()
+    drawn = features() + drawn_templates()
     missing: list[str] = []
     if scale != 1.0 and "scale" not in drawn:
         missing.append("scale")
@@ -107,11 +154,12 @@ def gaps(props: dict[str, Any], scale: float) -> tuple[str, ...]:
             name = "clips" if "clip" in shot else shot.get("template")
             if name and name not in drawn and name not in missing:
                 missing.append(name)
-            # A compose scene is drawn unless it needs a GLB the page cannot load.
+            # A compose scene, or a catalogue template, is drawn unless it needs a GLB the page
+            # cannot load.
             if (
                 name in drawn
                 and GLB_FEATURE not in drawn
-                and _has_model(shot.get("params") or {})
+                and (_has_model(shot.get("params") or {}) or name in MODEL_TEMPLATES)
                 and GLB_FEATURE not in missing
             ):
                 missing.append(GLB_FEATURE)
@@ -179,11 +227,19 @@ def project(props: dict[str, Any], public: Path, target: Path, scale: float = 1.
     if story_available():
         for name in STORY_FILES:
             shutil.copy(SHARED_DIR / name, target / name)
+    # A catalogue template is drawn from its manifests and tree, with the page layer beside them.
+    if catalogue_available():
+        for name in CATALOGUE_FILES:
+            shutil.copy(SHARED_DIR / name, target / name)
     # A GLB is read from the bundle's own bytes by three's loader, so the loader travels too.
     if models_available():
         for name in ADDON_FILES:
             (target / "vendor" / "addons" / Path(name).parent).mkdir(parents=True, exist_ok=True)
             shutil.copy(ADDON_DIR / name, target / "vendor" / "addons" / name)
+    if catalogue_available():
+        addon = target / "vendor" / "addons" / CATALOGUE_ADDON
+        addon.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(ADDON_DIR / CATALOGUE_ADDON, addon)
     total = sum(s["frames"] for s in props["scenes"])
     page = (HYPERFRAMES_DIR / "template.html").read_text(encoding="utf-8")
     drawn = {k: props[k] for k in ("title", "width", "height", "fps")}

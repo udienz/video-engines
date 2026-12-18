@@ -11,6 +11,7 @@ import {
 } from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { composeFrame, modelHashes } from "./scene-3d-build.js";
+import { isCatalogueShot, paintCatalogue } from "./scene-3d-catalogue-page.js";
 
 const digests = new Map();
 const models = new Map();
@@ -85,6 +86,12 @@ export const ready = () => Promise.all(
     [...digests.values(), ...models.values()].map((entry) => entry.ready),
 );
 
+/** The digest-checked group of one GLB, or null while it loads: the 3D catalogue measures it. */
+export const verifiedModel = (hash) => modelOf(hash);
+
+/** Resolves once every model asked for so far has been verified and parsed. */
+export const modelsReady = ready;
+
 export class Scene3D {
     constructor(canvas, width, height) {
         this.renderer = new WebGLRenderer({canvas, antialias: true, alpha: false});
@@ -101,7 +108,17 @@ export class Scene3D {
         this.renderer.setSize(width, height, false);
     }
 
-    async paint({shot, ms, duration, cues, assets, width, height}) {
+    async paint({shot, ms, duration, cues, assets, progress = 0, picture, width, height}) {
+        // A template from the 3D catalogue is its own picture, drawn in the shot's own box (the
+        // composition's picture area), from the tree the catalogue module builds.
+        if (isCatalogueShot(shot.template)) {
+            return paintCatalogue(this, {
+                shot, progress, box: picture ?? {top: 0, left: 0, width, height},
+            });
+        }
+        // A compose shot takes the whole frame, so the canvas goes back to it.
+        this.renderer.domElement.style.cssText =
+            "inset: 0; display: block; width: 100%; height: 100%;";
         // A model is geometry, not a texture: the graph cannot be built before it has arrived, or
         // the frame would be drawn without it. Every other asset is awaited after the render.
         const hashes = modelHashes(shot.params);

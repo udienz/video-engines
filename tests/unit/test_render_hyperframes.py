@@ -55,8 +55,10 @@ def install_page_three(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     (shared / "scene-deck.js").write_text("// deck\n")
     for name in hf.STORY_FILES:
         (shared / name).write_text("// story\n")
+    for name in hf.CATALOGUE_FILES:
+        (shared / name).write_text("// catalogue\n")
     addons = tmp_path / "addons"
-    for name in hf.ADDON_FILES:
+    for name in (*hf.ADDON_FILES, hf.CATALOGUE_ADDON):
         (addons / name).parent.mkdir(parents=True, exist_ok=True)
         (addons / name).write_text("// addon\n")
     monkeypatch.setattr(hf, "THREE_BUILD", build)
@@ -387,6 +389,38 @@ def test_a_story_shot_is_drawn_from_the_shared_story_modules(
     monkeypatch.setattr(hf, "THREE_BUILD", tmp_path / "none")
     assert hf.gaps(props([chase]), 1.0) == ("story-run@1",)
     assert hf.gaps(props([toba]), 1.0) == ("story-run-2.5d@1",)
+
+
+def test_a_catalogue_template_is_drawn_from_the_shared_catalogue_modules(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The 21 template manifests and the picture each one draws travel with the page."""
+    install_page_three(monkeypatch, tmp_path)
+    public = tmp_path / "public"
+    public.mkdir()
+    (public / "image0.svg").write_text("<svg/>")
+    shot = {"template": "orbit_object@1", "start": 0, "frames": 50, "params": {"color": "amber"}}
+    assert hf.gaps(props([shot]), 1.0) == ()
+    page = hf.project(props([shot]), public, tmp_path / "hf")
+    for name in hf.CATALOGUE_FILES:
+        assert (page / name).is_file()
+    assert (page / "vendor" / "addons" / hf.CATALOGUE_ADDON).is_file()
+    # The advertisement stays coarse, the gap check is per template: both name what is drawn.
+    assert "3d-templates" in hf.features()
+    assert set(hf.drawn_templates()) == set(hf.CATALOGUE_IDS)
+    # A template built around a GLB is still drawn only with three's loader in the image.
+    model = {"template": "model_showcase@1", "start": 0, "frames": 50, "params": {}}
+    # three's loader is not in the image, so the model templates are drawn only without their GLB.
+    addon = tmp_path / "addons-only" / "addons" / hf.CATALOGUE_ADDON
+    addon.parent.mkdir(parents=True)
+    addon.write_text("// addon\n")
+    monkeypatch.setattr(hf, "ADDON_DIR", tmp_path / "addons-only" / "addons")
+    assert hf.gaps(props([model]), 1.0) == ("glb",)
+    assert hf.gaps(props([shot]), 1.0) == ()
+    assert "glb" not in hf.features()
+    # Without the catalogue modules the templates are named gaps again, not drawn as something else.
+    monkeypatch.setattr(hf, "SHARED_DIR", tmp_path / "none")
+    assert hf.gaps(props([shot]), 1.0) == ("orbit_object@1",)
 
 
 def test_a_scaled_render_is_the_same_page_zoomed(tmp_path: Path) -> None:
