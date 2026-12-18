@@ -6,8 +6,8 @@
 // `scene-3d-build.js`. This file only knows how to turn a group into pixels and how to wait for a
 // texture, which is all the page needs and all it should decide.
 import {
-    AmbientLight, CanvasTexture, Color, DirectionalLight, DoubleSide, Group, LoadingManager, Mesh,
-    MeshStandardMaterial, PlaneGeometry, Scene as ThreeScene, WebGLRenderer,
+    ACESFilmicToneMapping, AmbientLight, CanvasTexture, Color, DirectionalLight, DoubleSide, Group,
+    LoadingManager, Mesh, MeshStandardMaterial, PlaneGeometry, Scene as ThreeScene, WebGLRenderer,
 } from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { composeFrame, modelHashes } from "./scene-3d-build.js";
@@ -97,6 +97,10 @@ export class Scene3D {
         this.renderer = new WebGLRenderer({canvas, antialias: true, alpha: false});
         this.renderer.setPixelRatio(1);
         this.renderer.setSize(width, height, false);
+        // The same tone mapping the Remotion compositions get: @react-three/fiber sets
+        // ACESFilmicToneMapping on the renderer it creates, so a frame drawn here matches the
+        // frame the other renderer draws from the same light and material values.
+        this.renderer.toneMapping = ACESFilmicToneMapping;
         this.scene = new ThreeScene();
         this.ambient = new AmbientLight(0xffffff, 1.0);
         this.directional = new DirectionalLight(0xffffff, 2.0);
