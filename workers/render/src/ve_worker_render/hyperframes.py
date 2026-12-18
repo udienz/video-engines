@@ -30,15 +30,28 @@ SHARED_DIR = REMOTION_DIR / "src" / "shared"
 THREE_BUILD = REMOTION_DIR / "node_modules" / "three" / "build"
 # three.module.js imports three.core.js in this three version; both travel with the page.
 THREE_FILES = ("three.module.js", "three.core.js")
-SHARED_FILES = ("scene-3d.js", "scene-3d-build.js", "scene-3d-page.js")
+SHARED_FILES = ("scene-3d.js", "scene-3d-build.js", "scene-3d-page.js", "scene-deck.js")
+# three's own GLB loader, from the same install, mapped as "three/addons/". A compose scene may name
+# a model object and a 3D template is built around one, so the page needs the real loader, not a
+# lookalike: the files are copied beside it and the import map points at the copy.
+ADDON_DIR = REMOTION_DIR / "node_modules" / "three" / "examples" / "jsm"
+ADDON_FILES = (
+    "loaders/GLTFLoader.js",
+    "utils/BufferGeometryUtils.js",
+    "utils/SkeletonUtils.js",
+)
 
 # What this page draws, named the way the capability matrix and the adapter talk about it. A feature
 # is here only when the page draws it at parity with the Remotion composition; everything else is a
 # named gap that the worker reports instead of rendering a different picture (plan §27, review B4).
-BASE_FEATURES = ("2d", "captions", "transitions", "landscape", "scale")
+BASE_FEATURES = ("2d", "captions", "transitions", "clips", "landscape", "scale")
+# The deck is SVG the page draws itself, so it needs no three and no assets: only its module.
+DECK_FEATURE = "scene-deck@1"
 # The declarative 3D shots are drawn by the page's own three runtime, so they need three's build and
 # the shared scene modules in the image; without them the worker advertises them as gaps.
 COMPOSE_FEATURES = ("compose@1", "compose@2")
+# A model object (compose) is a GLB and needs the loader as well as the graphics runtime.
+GLB_FEATURE = "glb"
 
 
 def three_available() -> bool:
@@ -48,13 +61,25 @@ def three_available() -> bool:
     )
 
 
+def models_available() -> bool:
+    """Whether the page can draw a GLB: three's loader beside it and the shared scene modules."""
+    return three_available() and all((ADDON_DIR / name).is_file() for name in ADDON_FILES)
+
+
+def deck_available() -> bool:
+    """Whether the page carries the deck's own drawing rules."""
+    return (SHARED_DIR / "scene-deck.js").is_file()
+
+
 def features() -> tuple[str, ...]:
     """The features this worker's HyperFrames page draws, for the capability advertisement."""
-    return BASE_FEATURES + (COMPOSE_FEATURES if three_available() else ())
+    drawn = BASE_FEATURES + ((DECK_FEATURE,) if deck_available() else ())
+    drawn += COMPOSE_FEATURES if three_available() else ()
+    return drawn + ((GLB_FEATURE,) if models_available() else ())
 
 
 def _has_model(scene: dict[str, Any]) -> bool:
-    """Whether a compose scene holds a GLB, which the page has no loader and no asset for."""
+    """Whether a compose scene holds a GLB, which is only drawn when the page carries a loader."""
     return any(obj.get("kind") == "model" for obj in scene.get("objects", ()))
 
 
@@ -71,9 +96,14 @@ def gaps(props: dict[str, Any], scale: float) -> tuple[str, ...]:
             name = "clips" if "clip" in shot else shot.get("template")
             if name and name not in drawn and name not in missing:
                 missing.append(name)
-            # A compose scene is drawn unless it needs a GLB: compose@1 may name a model object.
-            if name in drawn and _has_model(shot.get("params") or {}) and "glb" not in missing:
-                missing.append("glb")
+            # A compose scene is drawn unless it needs a GLB the page cannot load.
+            if (
+                name in drawn
+                and GLB_FEATURE not in drawn
+                and _has_model(shot.get("params") or {})
+                and GLB_FEATURE not in missing
+            ):
+                missing.append(GLB_FEATURE)
     return tuple(missing)
 
 
@@ -98,8 +128,24 @@ def project(props: dict[str, Any], public: Path, target: Path, scale: float = 1.
     for name in sorted(
         {i for s in props["scenes"] for i in s["images"]}
         | {shot["image"] for s in props["scenes"] for shot in s.get("shots", []) if "image" in shot}
+        # A version 3 clip is already an MP4 the worker prepared; the page only seeks it.
+        | {shot["clip"] for s in props["scenes"] for shot in s.get("shots", []) if "clip" in shot}
     ):
         shutil.copy(public / name, assets / name)
+    # The verified GLBs a shot names, by content address, as the bundle staged them.
+    for scene in props["scenes"]:
+        for shot in scene.get("shots", ()):
+            named = [*(shot.get("models") or ())]
+            named += [
+                obj["model"]
+                for obj in (shot.get("params") or {}).get("objects") or ()
+                if obj.get("kind") == "model" and obj.get("model")
+            ]
+            if named:
+                (target / "models").mkdir(exist_ok=True)
+            for digest in named:
+                name = f"{digest}.glb"
+                shutil.copy(public / "models" / name, target / "models" / name)
     # The verified images of a compose@2 shot, by content address, as the bundle staged them.
     for scene in props["scenes"]:
         for shot in scene.get("shots", ()):
@@ -107,6 +153,8 @@ def project(props: dict[str, Any], public: Path, target: Path, scale: float = 1.
                 (target / Path(file).parent).mkdir(parents=True, exist_ok=True)
                 shutil.copy(public / file, target / file)
     shutil.copy(HYPERFRAMES_DIR / "scene-state.js", target / "scene-state.js")
+    # The deck is plain SVG data: no three, no assets, so the page always gets it.
+    shutil.copy(SHARED_DIR / "scene-deck.js", target / "scene-deck.js")
     # The scene semantics both renderers share, and three's build for the shots that need it: the
     # page imports "./scene-3d-page.js" (dynamically), which imports "./scene-3d.js" and "three",
     # and the template's import map points three at the copy beside the page. No network, no CDN.
@@ -116,6 +164,11 @@ def project(props: dict[str, Any], public: Path, target: Path, scale: float = 1.
         (target / "vendor").mkdir()
         for name in THREE_FILES:
             shutil.copy(THREE_BUILD / name, target / "vendor" / name)
+    # A GLB is read from the bundle's own bytes by three's loader, so the loader travels too.
+    if models_available():
+        for name in ADDON_FILES:
+            (target / "vendor" / "addons" / Path(name).parent).mkdir(parents=True, exist_ok=True)
+            shutil.copy(ADDON_DIR / name, target / "vendor" / "addons" / name)
     total = sum(s["frames"] for s in props["scenes"])
     page = (HYPERFRAMES_DIR / "template.html").read_text(encoding="utf-8")
     drawn = {k: props[k] for k in ("title", "width", "height", "fps")}

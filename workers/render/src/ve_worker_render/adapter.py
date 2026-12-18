@@ -73,10 +73,12 @@ REMOTION_FEATURES = (
     "captions",
     "transitions",
     "clips",
+    "scene-deck@1",
     "landscape",
     "scale",
     "compose@1",
     "compose@2",
+    "glb",
     "animation-templates",
     "3d-templates",
 )

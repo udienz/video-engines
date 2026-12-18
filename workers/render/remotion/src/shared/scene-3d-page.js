@@ -6,12 +6,14 @@
 // `scene-3d-build.js`. This file only knows how to turn a group into pixels and how to wait for a
 // texture, which is all the page needs and all it should decide.
 import {
-    AmbientLight, CanvasTexture, Color, DirectionalLight, DoubleSide, Mesh, MeshStandardMaterial,
-    PlaneGeometry, Scene as ThreeScene, WebGLRenderer,
+    AmbientLight, CanvasTexture, Color, DirectionalLight, DoubleSide, Group, LoadingManager, Mesh,
+    MeshStandardMaterial, PlaneGeometry, Scene as ThreeScene, WebGLRenderer,
 } from "three";
-import { composeFrame } from "./scene-3d-build.js";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { composeFrame, modelHashes } from "./scene-3d-build.js";
 
 const digests = new Map();
+const models = new Map();
 
 const digestOf = async (bytes) => {
     const digest = await crypto.subtle.digest("SHA-256", bytes);
@@ -44,8 +46,44 @@ const textureOf = (file) => {
     return null;
 };
 
-/** Resolves once every image the frames so far asked for has arrived, or rejects as Remotion does. */
-export const ready = () => Promise.all([...digests.values()].map((entry) => entry.ready));
+/**
+ * The group of one content addressed GLB, or null while it loads. A model is only ever read from the
+ * bundle's own bytes and only ever hashed against the digest its scene names, which is what
+ * `templates/model_showcase/index.tsx` does before it renders: a model may not fetch from anywhere.
+ */
+const modelOf = (hash) => {
+    const known = models.get(hash);
+    if (known) return known.group;
+    const entry = {group: null};
+    models.set(hash, entry);
+    entry.ready = (async () => {
+        if (!/^[a-f0-9]{64}$/.test(hash)) throw new Error("model.missing: select a verified asset");
+        const response = await fetch("models/" + hash + ".glb");
+        if (!response.ok) throw new Error("model.missing: rebuild the asset bundle");
+        const bytes = await response.arrayBuffer();
+        if ((await digestOf(bytes)) !== hash) throw new Error("model.integrity: restore the registered bytes");
+        const manager = new LoadingManager();
+        // Every resource a GLB names has to be inside it: a model may not reach the network.
+        manager.setURLModifier((url) => {
+            if (url.startsWith("blob:") || url.startsWith("data:")) return url;
+            throw new Error("model.external: embed all resources");
+        });
+        const {scene} = await new GLTFLoader(manager).parseAsync(bytes, "");
+        const group = new Group();
+        group.add(scene);
+        entry.group = group;
+        return group;
+    })();
+    return null;
+};
+
+/**
+ * Resolves once every image and model the frames so far asked for has arrived, or rejects as the
+ * Remotion render rejects: a frame is never screenshotted with a hole where an asset belongs.
+ */
+export const ready = () => Promise.all(
+    [...digests.values(), ...models.values()].map((entry) => entry.ready),
+);
 
 export class Scene3D {
     constructor(canvas, width, height) {
@@ -63,7 +101,12 @@ export class Scene3D {
         this.renderer.setSize(width, height, false);
     }
 
-    paint({shot, ms, duration, cues, assets, width, height}) {
+    async paint({shot, ms, duration, cues, assets, width, height}) {
+        // A model is geometry, not a texture: the graph cannot be built before it has arrived, or
+        // the frame would be drawn without it. Every other asset is awaited after the render.
+        const hashes = modelHashes(shot.params);
+        for (const hash of hashes) modelOf(hash);
+        await Promise.all(hashes.map((hash) => models.get(hash)?.ready));
         const frame = composeFrame({
             scene: shot.params,
             ms,
@@ -73,6 +116,7 @@ export class Scene3D {
             width,
             height,
             pick: textureOf,
+            models: (hash) => models.get(hash)?.group ?? null,
             createCanvas: () => document.createElement("canvas"),
         });
         this.scene.background = new Color(frame.background);

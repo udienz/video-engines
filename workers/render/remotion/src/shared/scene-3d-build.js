@@ -5,7 +5,8 @@
 // Every rule here has a twin in `workers/render/remotion/src/three/compose/ComposeScene.tsx`; the
 // numbers come from that file, the motion comes from the shared `scene-3d.js`. Where this file
 // cannot reach parity it says so by name instead of drawing something else: a `model` object is a
-// GLB the page has no loader and no asset for, so its presence keeps the shot a named gap.
+// GLB, drawn only when the caller supplies a loader for the bundle's verified bytes (`models`), and
+// named `glb` otherwise (the declaration is the authority, not what this module hoped for).
 import {
     BoxGeometry, CapsuleGeometry, CanvasTexture, CircleGeometry, ConeGeometry, CylinderGeometry,
     DoubleSide, EdgesGeometry, Group, LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial,
@@ -16,14 +17,24 @@ import {
     actionAt, applyPose, bendAt, eased, figurePose, partTransforms, poseAt, sceneStateAt,
 } from "./scene-3d.js";
 
-/** The gap names of one validated compose scene: empty when the page draws all of it. */
-export const composeGaps = (scene) => {
+/**
+ * The gap names of one validated compose scene: empty when the page draws all of it.
+ * `loadsModels` is whether the caller can turn a content addressed GLB into a group; without it a
+ * `model` object cannot be drawn and the shot stays the named gap `glb`.
+ */
+export const composeGaps = (scene, loadsModels = false) => {
     const missing = [];
+    if (loadsModels) return missing;
     for (const object of scene.objects ?? []) {
         if (object.kind === "model" && !missing.includes("glb")) missing.push("glb");
     }
     return missing;
 };
+
+/** Whether a scene names any GLB, so the page knows what to load before it draws a frame. */
+export const modelHashes = (scene) => [
+    ...new Set((scene.objects ?? []).filter((o) => o.kind === "model").map((o) => o.model)),
+];
 
 const line = (a, b) => {
     const start = new Vector3(...a), end = new Vector3(...b);
@@ -219,7 +230,7 @@ const holder = (...children) => {
     return group;
 };
 
-const objectView = (obj, state, flat, assets, action, pick, createCanvas) => {
+const objectView = (obj, state, flat, assets, action, pick, createCanvas, models) => {
     if (obj.kind === "sprite") {
         return holder(spritePlane(assets[obj.asset], obj.size, obj.anchor ?? [0.5, 0.5],
             state.opacity, obj.tint, obj.layer, pick));
@@ -229,6 +240,12 @@ const objectView = (obj, state, flat, assets, action, pick, createCanvas) => {
     }
     if (obj.kind === "label") return holder(labelView(obj, state.opacity, state.color, createCanvas));
     if (obj.kind === "figure") return holder(figureView(obj, state, flat));
+    if (obj.kind === "model") {
+        // Remotion draws `<group scale={obj.size}><Model hash={obj.model} part={0} /></group>`.
+        const group = holder(models ? models(obj.model) : null);
+        group.scale.set(...obj.size);
+        return group;
+    }
     if (["line", "rod", "arrow"].includes(obj.kind)) return holder(segmentView(obj, flat, state));
     return holder(shapeView(obj, state, flat));
 };
@@ -270,6 +287,7 @@ export const cameraFor = (scene, progress, width, height) => {
  */
 export function composeFrame({
     scene, ms, duration, cues = [], assets = {}, width, height, pick = () => null, createCanvas,
+    models = null,
 }) {
     const flat = scene.projection === "flat";
     const states = sceneStateAt(scene, ms, cues, duration);
@@ -277,7 +295,7 @@ export function composeFrame({
     for (const object of scene.objects) {
         const state = states.get(object.id);
         const action = actionAt(scene.motions, object.id, ms, cues, duration);
-        const view = objectView(object, state, flat, assets, action, pick, createCanvas);
+        const view = objectView(object, state, flat, assets, action, pick, createCanvas, models);
         view.matrixAutoUpdate = false;
         view.matrix.copy(state.matrix);
         view.matrixWorldNeedsUpdate = true;

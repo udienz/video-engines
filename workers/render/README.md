@@ -40,10 +40,12 @@ else, and it refuses a bundle it cannot draw (`render.bundle_invalid`) instead o
 badly. Offering HyperFrames for ordinary 2D work does not revoke the animation templates: those
 compositions exist only in the Remotion project, and a version 5 or 6 bundle is refused unless it
 names `remotion` as its renderer. A bundle that names HyperFrames for a feature the page does not
-draw (clips, template shots) is refused as `render.capability_gap` with the feature named; the
+draw (the 3D template shots, `story-run@1`, `story-run-2.5d@1`, a `compose@1`/`compose@2` scene
+whose GLB cannot be loaded) is refused as `render.capability_gap` with the feature named; the
 worker never draws it with Remotion instead. What each backend draws is advertised in the
-capability's `details.renderer_features` (`2d`, `captions`, `transitions`, `landscape`, `scale` for
-HyperFrames). One attempt runs at a time, so a QC job delays a render rather than competing with it.
+capability's `details.renderer_features`: for HyperFrames `2d`, `captions`, `transitions`, `clips`,
+`landscape`, `scale`, plus `scene-deck@1`, and — only when the image carries three's build, its GLB
+loader and the shared scene modules — `compose@1`, `compose@2` and `glb`. One attempt runs at a time, so a QC job delays a render rather than competing with it.
 
 The worker keeps the generic `media.render.animation` capability for Studio preflight and separately advertises `media.render.animation.template.<name>.v<version>` for each validated template (for example, `story-run@1` becomes `media.render.animation.template.story-run.v1`). Bundle template IDs keep `@`; capability names use a dotted version segment. Template-specific workflow tasks require that capability, so older workers with only the generic capability cannot claim a template-bound render.
 
@@ -155,7 +157,7 @@ Only files that `bundle.json` names are read, images are written under generated
 
 ## Not done yet
 
-Captions timed per word (sentence timing is done), pictures that change at a chosen sentence instead of sharing the scene's time evenly, and measurements on the target host. A separate TTS task is only a proposal: keep Piper inside `media.render` for MVP unless target-host profiling or audio-reuse requirements justify another worker ([#159](https://github.com/udienz/video-engines/issues/159), [decision proposal](../../docs/decisions/mvp-tts-in-render-worker.md)). HyperFrames is implemented but off by default; its optional image build and target-host measurement remain open (#175). It draws the declarative `compose@1`/`compose@2` shots from the same scene module Remotion uses (`remotion/src/shared/scene-3d.js`, frozen by `src/shared/scene-3d.golden.json`); the 3D templates and a `compose@1` scene with a GLB remain named gaps. Bundle v3 clips are Remotion-only. The bundle format is in [Render Bundle](../../docs/architecture/render-bundle.md).
+Captions timed per word (sentence timing is done), pictures that change at a chosen sentence instead of sharing the scene's time evenly, and measurements on the target host. A separate TTS task is only a proposal: keep Piper inside `media.render` for MVP unless target-host profiling or audio-reuse requirements justify another worker ([#159](https://github.com/udienz/video-engines/issues/159), [decision proposal](../../docs/decisions/mvp-tts-in-render-worker.md)). HyperFrames is implemented but off by default; its optional image build and target-host measurement remain open (#175). It draws the declarative `compose@1`/`compose@2` shots from the same scene module Remotion uses (`remotion/src/shared/scene-3d.js`, frozen by `src/shared/scene-3d.golden.json`), a `model` object from the bundle's verified GLB through three's own loader, `scene-deck@1` as SVG moved by `remotion/src/shared/scene-deck.js`, and bundle v3 clips by seeking the MP4 the worker prepared (last frame held). The 3D templates, `story-run@1` and `story-run-2.5d@1` remain named gaps. The bundle format is in [Render Bundle](../../docs/architecture/render-bundle.md).
 
 ## Timeline metadata
 

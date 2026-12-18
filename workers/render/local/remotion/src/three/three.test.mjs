@@ -89,6 +89,7 @@ test("versioned animation components match their prototype checksums", () => {
     "ChaseBundle.tsx", "ChaseScene.tsx", "SceneDeck.tsx", "../three/templates/compose/template.json",
     "../three/compose/ComposeScene.tsx", "../three/compose/figure.ts", "../three/compose/state.ts",
     "../three/compose2/parts.ts", "../three/compose2/texture.ts", "../shared/scene-3d.js",
+    "../shared/scene-deck.js",
   ]);
   for (const line of lines) {
     const [hash, file] = line.split(/\s+/);

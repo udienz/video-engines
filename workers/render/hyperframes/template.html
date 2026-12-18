@@ -15,6 +15,13 @@
   /* A template shot is drawn by the 3D layer over the whole frame, as the Remotion composition
      draws it (index.tsx: a compose shot takes the full frame, not the picture area). */
   #three { position: absolute; inset: 0; display: none; }
+  /* A template drawn as SVG or CSS (the deck, the 2D story) keeps the same picture area and the
+     same 3x stage Remotion gives it (ChaseBundle.tsx: a 360x640 stage scaled by 3). */
+  #template { position: absolute; top: 300px; left: 0; width: __WIDTH__px; height: 1180px; overflow: hidden;
+              display: none; transform-origin: top left; }
+  #stage { position: absolute; top: 0; left: 0; width: 360px; height: 640px; transform-origin: top left;
+           transform: scale(3); }
+  #root[data-wide="true"] #template { top: 12%; left: 15%; width: 70%; height: 70%; }
   #dip { position: absolute; inset: 0; background: #000; opacity: 0; }
   #caption { position: absolute; top: 78%; left: 6%; right: 6%; font-size: clamp(32px, 4.5vw, 46px); line-height: 1.28;
              text-align: center; max-height: 2.56em; overflow: hidden; overflow-wrap: anywhere; text-shadow: 0 1px 2px rgba(0,0,0,.45); }
@@ -27,7 +34,7 @@
   #root[data-wide="true"] #caption { top: 84%; font-size: 4.3cqh; }
 </style>
 <script type="importmap">
-  {"imports": {"three": "./vendor/three.module.js"}}
+  {"imports": {"three": "./vendor/three.module.js", "three/addons/": "./vendor/addons/"}}
 </script>
 </head>
 <body>
@@ -36,15 +43,18 @@
   <div id="headline"></div>
   <div id="area"></div>
   <canvas id="three" width="__WIDTH__" height="__HEIGHT__"></canvas>
+  <div id="template"><div id="stage"></div></div>
   <div id="dip"></div>
   <div id="caption"></div>
 </div>
 <script type="application/json" id="props">__PROPS__</script>
 <script type="module">
   import { frameState } from './scene-state.js';
+  import { deckFrame } from './scene-deck.js';
   const props = JSON.parse(document.getElementById('props').textContent);
   const area = document.getElementById('area');
   const canvas = document.getElementById('three');
+  const templateLayer = document.getElementById('template'), stage = document.getElementById('stage');
   const headline = document.getElementById('headline'), caption = document.getElementById('caption'), dip = document.getElementById('dip');
   // The 3D layer is loaded only when a scene asks for it: a bundle of ordinary images never pays
   // for three.js, and a bundle of template shots still draws them the way Remotion does.
@@ -70,16 +80,114 @@
     const img = document.createElement('img'); img.src = 'assets/' + src; layer.appendChild(img); area.appendChild(layer);
     return { layer, img };
   };
+  // A clip is a shot's picture too: a muted video the page seeks to the frame the bundle asked for,
+  // holding its last frame once the clip ends (Remotion's ClipPlayer freezes the same way). The
+  // clip itself was already trimmed and cropped by the worker, so nothing here decides its content.
+  const makeClip = (src, frames) => {
+    const layer = document.createElement('div'); layer.className = 'layer'; layer.style.opacity = 0;
+    const video = document.createElement('video');
+    video.src = 'assets/' + src; video.muted = true; video.playsInline = true;
+    video.preload = 'auto'; video.dataset.frames = String(frames ?? 1);
+    layer.appendChild(video); area.appendChild(layer);
+    return { layer, video, sought: null };
+  };
   // One layer per image of a scene and per shot, created once, in the order Remotion stacks them.
   const scenes = props.scenes.map((scene) => ({
-    shots: (scene.shots ?? []).map((s) => (s.image ? make(s.image) : null)),
+    shots: (scene.shots ?? []).map((s) => (s.clip ? makeClip(s.clip, s.clipFrames) : s.image ? make(s.image) : null)),
     images: scene.images.map((src) => make(src)),
   }));
+  // Setting currentTime is asynchronous: the frame is painted once the browser says it is there,
+  // otherwise the screenshot would catch the previous frame of the clip.
+  const seekClip = (layer, shot) => {
+    const want = Math.max(0, shot.playhead ?? 0);
+    if (Math.abs((layer.sought ?? -1) - want) < 1e-6) return undefined;
+    layer.sought = want;
+    return new Promise((resolve) => {
+      const done = () => { layer.video.removeEventListener('seeked', done); resolve(); };
+      layer.video.addEventListener('seeked', done);
+      layer.video.currentTime = want;
+      // A seek the browser refuses still has to finish, or the frame never paints.
+      setTimeout(done, 1000);
+    });
+  };
+  // The SVG an element of a deck is drawn as. One node per element, built once and moved per frame:
+  // the prototype's own shapes (SceneDeck.tsx), created with the same geometry and colours.
+  const svg = (name, attributes) => {
+    const node = document.createElementNS('http://www.w3.org/2000/svg', name);
+    for (const [key, value] of Object.entries(attributes)) {
+      if (value !== undefined && value !== null) node.setAttribute(key, String(value));
+    }
+    return node;
+  };
+  const deckShape = (element) => {
+    const fill = element.fill ?? 'none', stroke = element.stroke ?? 'none';
+    const width = element.stroke_width ?? 2;
+    if (element.type === 'circle') return svg('circle', {cx: element.x + element.width / 2, cy: element.y + element.height / 2, r: element.width / 2, fill, stroke, 'stroke-width': width});
+    if (element.type === 'ellipse') return svg('ellipse', {cx: element.x + element.width / 2, cy: element.y + element.height / 2, rx: element.width / 2, ry: element.height / 2, fill, stroke, 'stroke-width': width});
+    if (['line', 'arrow', 'flow'].includes(element.type)) {
+      return svg('line', {x1: element.x, y1: element.y, x2: element.x + element.width, y2: element.y + element.height, stroke, 'stroke-width': width, 'marker-end': element.type === 'line' ? undefined : 'url(#deck-arrow)'});
+    }
+    if (element.type === 'label') {
+      return svg('text', {x: element.x, y: element.y, fill: element.fill ?? 'none', 'font-family': 'DejaVu Sans, sans-serif', 'font-size': element.font_size ?? 24, 'dominant-baseline': 'hanging'});
+    }
+    return svg('rect', {x: element.x, y: element.y, width: element.width, height: element.height, rx: element.type === 'layer' ? 10 : 0, fill, stroke, 'stroke-width': width});
+  };
+  const deckOf = (plan) => {
+    const root = svg('svg', {viewBox: '0 0 360 640', width: 360, height: 640});
+    const defs = svg('defs');
+    const marker = svg('marker', {id: 'deck-arrow', markerWidth: 8, markerHeight: 8, refX: 7, refY: 4, orient: 'auto'});
+    marker.append(svg('path', {d: 'M0 0 L8 4 L0 8Z', fill: 'context-stroke'}));
+    defs.append(marker);
+    root.append(defs);
+    const group = svg('g');
+    root.append(group);
+    const nodes = plan.elements.map((element) => {
+      const node = svg('g');
+      const shape = deckShape(element);
+      node.append(shape);
+      if (element.type === 'label') shape.textContent = element.text;
+      else if (element.text) {
+        const label = svg('text', {x: element.x + element.width / 2, y: element.y + element.height / 2,
+          fill: element.text_color ?? '#1f2937', 'font-family': 'DejaVu Sans, sans-serif',
+          'font-size': element.font_size ?? 20, 'text-anchor': 'middle', 'dominant-baseline': 'middle'});
+        label.textContent = element.text;
+        node.append(label);
+      }
+      group.append(node);
+      return node;
+    });
+    return {root, group, nodes};
+  };
+  // A deck is built once per shot and moved per frame; the stage keeps the deck's paper colour.
+  let deck = null;
+  const drawDeck = (shot, scene, frame) => {
+    if (deck?.shot !== shot) {
+      stage.replaceChildren();
+      stage.style.background = shot.params.background;
+      deck = {shot, ...deckOf(shot.params)};
+      stage.append(deck.root);
+    }
+    const {layered, group, elements} = deckFrame({
+      plan: shot.params,
+      cues: (scene.cues ?? []).map((cue) => ({start: cue.start, frames: cue.frames})),
+      frame,
+      frames: shot.frames,
+    });
+    if (layered) deck.group.removeAttribute('transform');
+    else deck.group.setAttribute('transform', group);
+    elements.forEach((element, index) => {
+      const node = deck.nodes[index];
+      node.setAttribute('transform', element.transform);
+      node.setAttribute('opacity', String(element.opacity));
+    });
+  };
+
   function paint(frame) {
     const state = frameState(props, frame);
     const scene = props.scenes.find((s) => s.id === state.scene);
     const shot = state.template ? scene.shots[state.shotIndex] : null;
     const index = props.scenes.findIndex((s) => s.id === state.scene);
+    const seeks = [];
     scenes.forEach((layers, n) => {
       layers.shots.forEach((l) => { if (l) l.layer.style.opacity = 0; });
       layers.images.forEach((l) => { l.layer.style.opacity = 0; });
@@ -88,14 +196,26 @@
         const layer = layers.shots[i];
         if (!layer) return;
         layer.layer.style.opacity = s.opacity;
-        layer.img.style.transform = 'scale(' + s.scale + ')';
+        const picture = layer.img ?? layer.video;
+        picture.style.transform = 'scale(' + s.scale + ')';
+        if (s.clip) seeks.push(seekClip(layer, s));
       });
       state.images.forEach((s, i) => { layers.images[i].layer.style.opacity = s.opacity; });
     });
     area.style.display = shot ? 'none' : 'block';
-    let pending;
-    if (shot) {
-      pending = scene3d(props.width, props.height).then((layer) => layer.resize(props.width, props.height))
+    let pending = seeks.length ? Promise.all(seeks) : undefined;
+    // Which layer draws a template shot: a deck is SVG on the stage, everything else is three's.
+    // `slow_push` zooms the shot's own picture in both renderers, so the stage is what is scaled.
+    const deckShot = !!shot && shot.template === 'scene-deck@1';
+    const zoom = 'scale(' + (state.shots[state.shotIndex]?.scale ?? 1) + ')';
+    templateLayer.style.display = deckShot ? 'block' : 'none';
+    if (deckShot) {
+      templateLayer.style.transform = zoom;
+      drawDeck(shot, scene, state.shotFrame);
+    } else if (shot) {
+      canvas.style.transform = zoom;
+      canvas.style.transformOrigin = 'top left';
+      pending = scene3d(props.width, props.height)
         .then((layer) => layer.paint({
           shot,
           ms: state.shotFrame * 1000 / props.fps,

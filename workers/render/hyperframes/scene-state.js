@@ -98,11 +98,17 @@ export function frameState(props, frame) {
     headline: shot?.screenText ?? scene.screenText,
     caption,
     captionWords: captionAt(caption, captionProgress),
+    // Every shot of the scene, whether it shows an image or a clip. A clip names its file and the
+    // frame of itself to show: past its end the last frame is held, as Remotion's ClipPlayer freezes.
     shots: shots.map((s) => {
-      if (f < s.start) return { image: s.image, opacity: 0, scale: 1 };
+      const shot = { image: s.image, clip: s.clip, opacity: 0, scale: 1, playhead: 0 };
+      if (s.clip) {
+        shot.playhead = Math.min(Math.max(0, f - s.start), Math.max(0, (s.clipFrames ?? 1) - 1)) / props.fps;
+      }
+      if (f < s.start) return shot;
       const o = f - s.start;
       return {
-        image: s.image,
+        ...shot,
         opacity: s.transition === "crossfade" && s.fade > 0 ? lerp(o, 0, s.fade, 0, 1) : 1,
         scale: s.motion === "slow_push" ? lerp(o, 0, s.frames, 1, 1.06) : 1,
       };

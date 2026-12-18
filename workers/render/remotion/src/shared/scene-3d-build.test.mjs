@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {test} from "node:test";
 import {Group} from "three";
-import {composeFrame, composeGaps} from "./scene-3d-build.js";
+import {composeFrame, composeGaps, modelHashes} from "./scene-3d-build.js";
 
 const golden = JSON.parse(readFileSync(new URL("./scene-3d.golden.json", import.meta.url), "utf8"));
 const round = (v) => Number(v.toFixed(9));
@@ -114,7 +114,34 @@ test("what the page cannot draw is named, not drawn as something else", () => {
             rotation: [0, 0, 0], scale: 1, opacity: 1, edges: false},
     ], motions: []};
     assert.deepEqual(composeGaps(glb), ["glb"]);
+    // A page that carries three's loader draws it: the gap is the missing loader, not the object.
+    assert.deepEqual(composeGaps(glb, true), []);
     assert.deepEqual(composeGaps({objects: [{kind: "box"}], motions: []}), []);
+});
+
+test("a model object is one group, scaled by its size, holding the loaded GLB", () => {
+    const scene = {
+        projection: "perspective",
+        background: "#000",
+        objects: [{id: "m", kind: "model", model: "a".repeat(64), size: [2, 2, 2],
+            position: [1, 0, 0], rotation: [0, 0, 0], scale: 1, opacity: 1}],
+        motions: [],
+    };
+    const loaded = new Group();
+    let asked = null;
+    const frame = composeFrame({
+        scene, ms: 0, duration: 1000, width: 720, height: 1280,
+        models: (hash) => { asked = hash; return loaded; },
+    });
+    const group = frame.root.children[0];
+    assert.equal(asked, "a".repeat(64));
+    assert.equal(group.children.includes(loaded), true);
+    assert.deepEqual([group.scale.x, group.scale.y, group.scale.z], [2, 2, 2]);
+    // Without a loader the model is not drawn at all, and the shot is a named gap instead.
+    const bare = composeFrame({scene, ms: 0, duration: 1000, width: 720, height: 1280});
+    assert.equal(bare.root.children[0].children.length, 0); // nothing is drawn for it
+    assert.deepEqual(composeGaps(scene), ["glb"]);
+    assert.deepEqual(modelHashes(scene), ["a".repeat(64)]);
 });
 
 test("a scene with no motion is still the scene's first frame", () => {
