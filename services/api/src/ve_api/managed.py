@@ -119,6 +119,7 @@ class ManagedSetting(BaseModel):
     stored: str | None
     environment: str | None
     effective: str | None
+    allowed_values: list[str] | None = None
 
 
 class ManagedSettingIn(BaseModel):
@@ -150,6 +151,7 @@ class ProductionOptions(BaseModel):
     nfe_default: int
     renderers: list[str]
     image_strategies: list[str]
+    publishing_platforms: list[str]
 
 
 class VaultState(BaseModel):
@@ -302,6 +304,7 @@ def environment_values(request: Request) -> dict[str, str | None]:
         "studio.publish.privacy": app_settings.STUDIO_PUBLISH_PRIVACY,
         "studio.image.strategy": app_settings.IMAGE_STRATEGY_DEFAULT,
         "studio.render.renderer": app_settings.RENDERER_DEFAULT,
+        app_settings.ANIMATION_2D_KEY: app_settings.text_of(settings.studio_animation_2d_enabled),
         "publish.youtube.category_id": app_settings.CATEGORY_DEFAULT,
         "intake.workflow_key": settings.intake_workflow_key,
         "intake.render_workflow_key": settings.intake_render_workflow_key,
@@ -332,6 +335,7 @@ def list_managed_settings(request: Request, who: CurrentOwner) -> list[ManagedSe
             stored=app_settings.text_of(stored.get(key)),
             environment=env.get(key),
             effective=app_settings.text_of(stored.get(key, env.get(key))),
+            allowed_values=list(d.allowed_values) if d.allowed_values is not None else None,
         )
         for key, d in DEFINITIONS.items()
     ]
@@ -354,6 +358,7 @@ def production_options(who: CurrentOwner) -> ProductionOptions:
         nfe_default=F5_NFE_DEFAULT,
         renderers=list(app_settings.RENDERERS),
         image_strategies=list(app_settings.IMAGE_STRATEGIES),
+        publishing_platforms=list(PUBLISHING_PLATFORMS),
     )
 
 

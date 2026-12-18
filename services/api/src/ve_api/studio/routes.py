@@ -73,7 +73,9 @@ def _key(value: str | None) -> str:
 def _availability(conn: Any, request: Request) -> dict[str, bool]:
     return studio_availability(
         conn,
-        animation_2d_enabled=request.app.state.settings.studio_animation_2d_enabled,
+        animation_2d_enabled=app_settings.animation_2d_enabled(
+            conn, request.app.state.settings.studio_animation_2d_enabled
+        ),
         lease_seconds=request.app.state.execution.lease_seconds,
     )
 

@@ -20,7 +20,9 @@ export type Action =
   | "open_tasks"
   | "open_job"
   | "open_publish"
-  | "open_visuals";
+  | "open_visuals"
+  | "open_production_settings"
+  | "open_publication_settings";
 
 export interface NextStep {
   /** One sentence: what is happening now and what comes next. */
@@ -55,6 +57,7 @@ export interface VideoState {
   scriptAuto?: boolean;
   ownerRejected?: boolean;
   gateFailure?: string | null;
+  targetPlatformConflict?: boolean;
   missingFields?: string;
   /** Required visuals of the current revision that no approved asset satisfies yet. */
   visualWait?: { concept: string; reason: string; demandId: string | null }[];
@@ -125,6 +128,7 @@ function production(engine: EngineState | null, place: string, video?: VideoStat
 const HOLD_HELP: Record<string, string> = {
   "studio.brand_mismatch": "Merek paket berbeda dari preset. Pilih preset yang sesuai di Ringkasan.",
   "studio.package_assets_invalid": "Berkas paket tidak sesuai. Periksa aset dan naskah narasi.",
+  "studio.animation_2d_disabled": "Animasi 2D dinonaktifkan. Buka Pengaturan Produksi untuk mengaktifkannya setelah acceptance, atau periksa pilihan kartun 2.5D jika Anda menyetujui perubahan gaya.",
   "studio.animation_template_unavailable": "Worker animasi online belum mengiklankan template ini. Tunggu worker yang mendukung template tersebut, lalu susun ulang paket.",
   "studio.credential_missing": "Kredensial pengiriman tidak tersedia. Minta administrator memulihkannya.",
   "gate.pre_handoff_failed": "Pemeriksaan paket gagal. Perbaiki berkas atau data editorial yang tercantum.",
@@ -262,6 +266,13 @@ function baseStep(video: VideoState): NextStep {
           actions: ["repackage", "open_audit"],
         };
       }
+      if (video.gateFailure === "intake.rejected" && video.targetPlatformConflict) {
+        return {
+          now: "Target platform paket tidak valid. Periksa tujuan di Pengaturan Publikasi, koreksi metadata paket, lalu susun ulang. Jangan mengganti kanal tanpa persetujuan.",
+          waiting: "owner",
+          actions: ["open_publication_settings", "repackage"],
+        };
+      }
       if (video.gateFailure?.startsWith("destination.")) {
         return {
           now: `Paket ditahan (${video.gateFailure}). Periksa platform dan brand di Ringkasan. Koreksi target paket atau minta administrator menyiapkan tujuan publikasi sebelum menyusun ulang.`,
@@ -272,7 +283,9 @@ function baseStep(video: VideoState): NextStep {
       return {
         now: `Paket ditahan. ${HOLD_HELP[video.gateFailure ?? ""] ?? "Periksa log pengiriman dan data paket."} ${video.gateFailure || "Penyebab tidak tercatat."} Susun ulang setelah penyebabnya teratasi.`,
         waiting: "owner",
-        actions: ["repackage"],
+        actions: video.gateFailure === "studio.animation_2d_disabled"
+          ? ["open_production_settings", "repackage"]
+          : ["repackage"],
       };
     case "approved_for_handoff":
       return production(video.engine, "tab Terbit", video);
@@ -292,6 +305,7 @@ export function fromStudio(video: Detail): VideoState {
   return {
     ownerRejected: !!rejected?.decided_by && rejected.decided_by !== "studio-policy",
     gateFailure: rejected?.reason,
+    targetPlatformConflict: rejected?.problems?.some((p) => p.includes("intake.contract_invalid (package.target_platforms")),
     missingFields: rejected?.problems?.find((p) => p.startsWith("handoff_fields: "))?.slice("handoff_fields: ".length),
     studio: video.owner === "studio",
     editorialStatus: video.editorial_status,

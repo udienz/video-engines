@@ -13,13 +13,14 @@ import json
 from datetime import datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from typing import Any
+from typing import Any, get_args
 
 from sqlalchemy import Engine, text
 
 from ve_api import intake
 from ve_api.studio import animation, inventory, preflight, production, workflow
 from ve_artifacts import ArtifactStore, Measured, StorageError
+from ve_contracts.models import TargetPlatform
 from ve_orchestrator import app_settings, destinations, notifications, publication
 from ve_orchestrator.errors import UnavailableError
 from ve_orchestrator.execution.transitions import utcnow
@@ -86,10 +87,13 @@ def build_body(engine: Engine, plan: workflow.SendPlan, now: datetime) -> tuple[
         ).one_or_none()
         refs = _artifact_refs(conn, plan.video_id)
         reported = plan.package
-        # Older runners serialized [] as [""]. Never replace an explicit platform.
+        # Older runners serialized [] as [""]. This sentinel means no target, not a platform.
+        # Never replace an explicitly requested platform, including unknown or mixed values.
+        if reported.get("target_platforms") == [""]:
+            reported = {**reported, "target_platforms": []}
         if (
             video is not None
-            and plan.package.get("target_platforms") in (None, [], [""])
+            and reported.get("target_platforms") in (None, [])
             and workflow.script_auto(video.mode, video.gate_policy or {})
         ):
             # Replays must use the original target even if channel settings changed.
@@ -289,6 +293,9 @@ def send(
             {"v": plan.video_id},
         ).one()
         visual_style = animation.visual_style(conn, plan.video_id)
+        animation_2d_enabled = app_settings.animation_2d_enabled(
+            conn, getattr(defaults, "studio_animation_2d_enabled", False)
+        )
     wants_animation = visual_style in (animation.STYLE, animation.STYLE_25D)
     required_render_capability: str | None = None
     assets = parsed[0].package.assets if isinstance(parsed, tuple) else []
@@ -306,8 +313,27 @@ def send(
     # worker whose image cannot draw it (render.bundle_invalid after the claim).
     templates = None if accepted else _verified_animation_bundle(engine, store, provider, ref)
     if wants_animation and not accepted:
-        if not getattr(defaults, "studio_animation_2d_enabled", False):
-            return _hold(engine, plan, revision_number, "studio.animation_2d_disabled", {})
+        if visual_style == animation.STYLE and not animation_2d_enabled:
+            with engine.connect() as conn:
+                available_25d = preflight.worker_available(
+                    conn,
+                    lease_seconds,
+                    animation.template_capability(animation.STORY_25D_TEMPLATE),
+                    online_only=True,
+                )
+            recovery = (
+                "Buka Pengaturan > Produksi; aktifkan Animasi 2D setelah acceptance, "
+                "lalu Susun ulang paket."
+            )
+            if available_25d:
+                recovery += " Atau pertimbangkan permintaan baru kartun 2.5D jika disetujui."
+            return _hold(
+                engine,
+                plan,
+                revision_number,
+                "studio.animation_2d_disabled",
+                {"errors": [recovery], "owner_recovery": recovery},
+            )
         if templates is None:
             return _hold(
                 engine,
@@ -441,12 +467,24 @@ def send(
         f"{e.code} ({e.path})" if e.path else e.code
         for e in (getattr(result, "errors", None) or [])[:5]
     ]
+    recovery = None
+    if any(
+        e.path == "package.target_platforms" or e.path.startswith("package.target_platforms.")
+        for e in (getattr(result, "errors", None) or [])
+    ):
+        allowed = ", ".join(get_args(TargetPlatform))
+        recovery = (
+            f"Target platform tidak valid. ID adapter yang valid: {allowed}. "
+            "Periksa tujuan di Pengaturan > Publikasi; koreksi metadata paket, lalu susun ulang. "
+            "Jangan memilih kanal lain tanpa persetujuan."
+        )
+        errors.append(recovery)
     return _hold(
         engine,
         plan,
         revision_number,
         "intake.rejected",
-        {"http_status": outcome.http_status, "errors": errors},
+        {"http_status": outcome.http_status, "errors": errors, "owner_recovery": recovery},
     )
 
 

@@ -177,7 +177,13 @@ function ItemRow({
 }
 
 function NewDestination({ done }: { done: () => void }) {
-  const [form, setForm] = useState({ id: "", platform: "youtube", brand_id: "", label: "" });
+  const [form, setForm] = useState({ id: "", platform: "", brand_id: "", label: "" });
+  const options = useResource(
+    useCallback(() => unwrap(api.GET("/v1/owner/production-options")), []),
+    false,
+  );
+  const platforms = options.data?.publishing_platforms ?? [];
+  const platform = form.platform || platforms[0] || "";
   const ids = { id: useId(), platform: useId(), brand: useId(), label: useId() };
   const [added, setAdded] = useState(false);
   const { run, busy, error } = useAction(done);
@@ -185,7 +191,8 @@ function NewDestination({ done }: { done: () => void }) {
   async function submit(event?: FormEvent) {
     event?.preventDefault();
     setAdded(false);
-    const body = { ...form, platform: form.platform as Destination["platform"] };
+    if (!platforms.includes(platform)) return;
+    const body = { ...form, platform: platform as Destination["platform"] };
     if (await run(() => unwrap(api.POST("/v1/owner/destinations", { body })))) {
       setForm({ id: "", platform: form.platform, brand_id: "", label: "" });
       setAdded(true);
@@ -218,12 +225,14 @@ function NewDestination({ done }: { done: () => void }) {
             <label htmlFor={ids.platform}>Platform</label>
             <NativeSelect
               id={ids.platform}
-              value={form.platform}
+              value={platform}
+              disabled={!platforms.length}
               onChange={(e) => setForm({ ...form, platform: e.target.value })}
             >
-              {Object.entries(PLATFORMS).map(([value, name]) => (
+              {!platforms.length && <option value="">Platform belum tersedia</option>}
+              {platforms.map((value) => (
                 <option key={value} value={value}>
-                  {name}
+                  {PLATFORMS[value] ?? value}
                 </option>
               ))}
             </NativeSelect>
@@ -256,7 +265,8 @@ function NewDestination({ done }: { done: () => void }) {
             />
           </div>
         </div>
-        <Button type="submit" disabled={busy}>
+        {options.error && <Failure error={options.error} onRetry={options.reload} />}
+        <Button type="submit" disabled={busy || !platforms.includes(platform)}>
           {busy ? "Menambahkan…" : "Tambah"}
         </Button>
         <p className="muted m-0 mt-2" role="status">

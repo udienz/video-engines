@@ -21,9 +21,10 @@ A request asks Studio to make a video: `{input_type, input_text, preset_key, mod
 Preflight takes the request body without an idempotency key. It returns the effective
 dimensions, fps, language, seconds, style, recognized cartoon skill and blockers.
 An empty blocker list means the known request checks passed. It does not reserve a
-worker or guarantee runtime availability. Bundle versions 1–4 cannot carry character
-tracks, so both APIs reject explicit cartoon and full 3D options before queueing.
-Only automatic selection is currently available for production.
+worker or guarantee runtime availability. Explicit animation styles use a compatible
+render profile and live worker capabilities. Studio, agent requests and the schedule
+use the same managed 2D switch (Settings > Production); resetting it restores the
+host default, false when unset. The independent 2.5D worker check does not use it.
 
 The dashboard builds its style cards from the active preset's `visual_styles`.
 Changing a field clears the previous plan. **Periksa produksi** runs preflight

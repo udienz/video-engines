@@ -59,6 +59,8 @@ describe("nextStep", () => {
     expect(nextStep(studio({ editorialStatus: "on_hold", missingFields: "taxonomy.themes" })).now).toContain("taxonomy.themes");
     expect(nextStep(studio({ editorialStatus: "on_hold", gateFailure: "destination.unresolved" })).now).toContain("Koreksi target");
     expect(nextStep(studio({ editorialStatus: "on_hold", gateFailure: "studio.brand_mismatch" })).now).toContain("Pilih preset");
+    expect(nextStep(studio({ editorialStatus: "on_hold", gateFailure: "studio.animation_2d_disabled" })).actions).toEqual(["open_production_settings", "repackage"]);
+    expect(nextStep(studio({ editorialStatus: "on_hold", gateFailure: "intake.rejected", targetPlatformConflict: true })).actions).toEqual(["open_publication_settings", "repackage"]);
     const animationHeld = nextStep(studio({ editorialStatus: "on_hold", gateFailure: "studio.animation_template_unavailable" }));
     expect(animationHeld.now).toContain("Tunggu worker yang mendukung template");
     expect(animationHeld.actions).toEqual(["repackage"]);

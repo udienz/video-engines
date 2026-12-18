@@ -697,6 +697,16 @@ function Body({ video, reload }: { video: Detail; reload: () => void }) {
         {has("approve_script") && <ScriptGate video={video} act={act} />}
         {has("request_changes") && !has("approve_script") && <ScriptGate video={video} act={act} changesOnly />}
         {has("approve_handoff") && <HandoffGate video={video} act={act} />}
+        {has("open_production_settings") && (
+          <Button asChild variant="outline" className="no-underline">
+            <a href="#/pengaturan/produksi">Buka Pengaturan Produksi</a>
+          </Button>
+        )}
+        {has("open_publication_settings") && (
+          <Button asChild variant="outline" className="no-underline">
+            <a href="#/pengaturan/publikasi">Buka Pengaturan Publikasi</a>
+          </Button>
+        )}
         {has("repackage") && <Repackage video={video} act={act} />}
         {(has("open_tasks") || has("retry_task") || has("open_publish") || has("open_job") || has("open_visuals")) && (
           <div className="actions">

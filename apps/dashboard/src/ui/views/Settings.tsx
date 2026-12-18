@@ -244,6 +244,7 @@ export function Settings() {
 
   /** The values a fixed-list setting offers; while the list loads, only what is already there. */
   function fixedChoices(item: Item): FixedChoices | undefined {
+    if (item.allowed_values) return { values: item.allowed_values };
     const list = options.data;
     const known = (values: string[] | undefined): FixedChoices => ({
       values: list ? (values ?? []) : current(item.key) ? [current(item.key)] : [],

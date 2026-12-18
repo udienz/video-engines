@@ -4337,6 +4337,21 @@
       },
       "ManagedSetting": {
         "properties": {
+          "allowed_values": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Allowed Values"
+          },
           "description": {
             "title": "Description",
             "type": "string"
@@ -5466,6 +5481,13 @@
             "title": "Nfe Min",
             "type": "integer"
           },
+          "publishing_platforms": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Publishing Platforms",
+            "type": "array"
+          },
           "renderers": {
             "items": {
               "type": "string"
@@ -5487,7 +5509,8 @@
           "nfe_max",
           "nfe_default",
           "renderers",
-          "image_strategies"
+          "image_strategies",
+          "publishing_platforms"
         ],
         "title": "ProductionOptions",
         "type": "object"

@@ -33,6 +33,7 @@ from ve_api.studio import (
 )
 from ve_api.studio.credentials import CurrentStudioRunner
 from ve_contracts.models import StudioCompleteV1
+from ve_orchestrator import app_settings
 from ve_orchestrator.artifacts import StorageSettings
 from ve_orchestrator.errors import NotFoundError
 from ve_orchestrator.execution.transitions import utcnow
@@ -234,7 +235,9 @@ def complete(
                 now,
                 **preflight.studio_availability(
                     conn,
-                    animation_2d_enabled=request.app.state.settings.studio_animation_2d_enabled,
+                    animation_2d_enabled=app_settings.animation_2d_enabled(
+                        conn, request.app.state.settings.studio_animation_2d_enabled
+                    ),
                     lease_seconds=request.app.state.execution.lease_seconds,
                 ),
             )

@@ -8,7 +8,7 @@ import json
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, get_args
 
 import pytest
 from execsupport import FakeWorker, at, chain_definition, publish, start_instance, task_ids
@@ -20,6 +20,7 @@ from test_publication_gate import CFG, report, running_check
 
 from ve_api import submitters
 from ve_api.app import create_app
+from ve_contracts.models import TargetPlatform
 from ve_orchestrator import app_settings, credential_tool, credentials, destinations, publication
 from ve_orchestrator.artifacts import StorageSettings
 from ve_orchestrator.errors import ConflictError, NotFoundError, UnprocessableError
@@ -522,6 +523,33 @@ def test_settings_show_the_stored_the_environment_and_the_effective_value(
     assert rows["intake.workflow_key"]["effective"] is None
 
 
+def test_animation_setting_api_default_update_validate_and_reset(
+    client: TestClient, engine: Engine
+) -> None:
+    key = app_settings.ANIMATION_2D_KEY
+    path = f"/v1/owner/managed-settings/{key}"
+
+    def row() -> Any:
+        return next(r for r in client.get("/v1/owner/managed-settings").json() if r["key"] == key)
+
+    assert row()["effective"] == "false"
+    assert row()["stored"] is None
+    assert row()["allowed_values"] == ["true", "false"]
+    assert client.put(path, json={"value": "true"}, headers=WRITE).status_code == 204
+    assert row()["effective"] == "true"
+    with engine.connect() as conn:
+        assert app_settings.animation_2d_enabled(conn, False) is True
+        assert app_settings.stored(conn)[key] is True
+    assert client.put(path, json={"value": "1"}, headers=WRITE).status_code == 422
+    assert row()["effective"] == "true"
+    assert client.put(path, json={"value": "false"}, headers=WRITE).status_code == 204
+    assert row()["stored"] == "false"
+    assert client.put(path, json={"value": None}, headers=WRITE).status_code == 204
+    assert row()["stored"] is None and row()["effective"] == "false"
+    with engine.connect() as conn:
+        assert app_settings.animation_2d_enabled(conn, True) is True
+
+
 def test_without_a_key_the_vault_is_reported_unavailable_and_credentials_are_refused(
     fresh_database_url: str, engine: Engine, tmp_path: Path
 ) -> None:
@@ -845,6 +873,7 @@ def test_the_production_options_are_the_values_the_settings_accept(client: TestC
     assert engines["libra"]["uses_nfe"] is False
     assert options["renderers"] == ["hyperframes", "remotion"]
     assert options["image_strategies"] == ["ai_first", "stock_first"]
+    assert options["publishing_platforms"] == list(get_args(TargetPlatform))
     assert (options["nfe_min"], options["nfe_max"]) == (8, 64)  # legacy schema fields
     refused = client.put(
         "/v1/owner/managed-settings/studio.tts.engine", json={"value": "espeak"}, headers=WRITE
