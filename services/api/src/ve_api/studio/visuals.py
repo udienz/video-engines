@@ -220,7 +220,24 @@ def _latest_document(conn: Connection, video_id: str, kind: str) -> Any:
     ).one_or_none()
 
 
-def _bound_keys(scenes: Any) -> set[str]:
+def _storyboards(conn: Connection, video_id: str) -> list[str]:
+    """The newest body of each storyboard document a revision has.
+
+    A session writes the storyboard twice: ``storyboard.json`` for the bundle builder and
+    ``storyboard.md`` for a reader. Reading only one of them decided by an arbitrary tie is how a
+    bound requirement was demoted to advisory while its shot named it.
+    """
+    rows = conn.execute(
+        text(
+            "SELECT DISTINCT ON (path) body FROM studio_document WHERE scope_type = 'video' "
+            "AND scope_id = :v AND kind = 'storyboard' ORDER BY path, version DESC"
+        ),
+        {"v": video_id},
+    ).all()
+    return [row.body for row in rows]
+
+
+def _bound_keys(bodies: list[str]) -> set[str]:
     """The requirement keys the revision's shots bind as images (``compose2.bindings`` values).
 
     A requirement that no shot binds cannot change a frame: the bundle builder only substitutes an
@@ -228,10 +245,16 @@ def _bound_keys(scenes: Any) -> set[str]:
     the keys from the scene document is therefore how the engine, not the session, decides whether
     a need is worth waiting for.
     """
-    try:
-        document = json.loads(scenes.body)
-    except (AttributeError, ValueError):
-        return set()
+    found: set[str] = set()
+    for body in bodies:
+        try:
+            found |= _keys_in(json.loads(body))
+        except ValueError:
+            continue
+    return found
+
+
+def _keys_in(document: Any) -> set[str]:
     found: set[str] = set()
 
     def walk(node: Any) -> None:
@@ -260,10 +283,10 @@ def _validated_required(
     what the bundle builder reads; a revision with no storyboard is not a document this engine
     understands, and there the session's proposal stands as written.
     """
-    storyboard = _latest_document(conn, video_id, "storyboard")
-    if storyboard is None or not facts:
+    storyboards = _storyboards(conn, video_id)
+    if not storyboards or not facts:
         return facts
-    bound = _bound_keys(storyboard)
+    bound = _bound_keys(storyboards)
     decided: list[dict[str, Any]] = []
     for fact in facts:
         if fact["required"] and fact["requirement_key"] not in bound:

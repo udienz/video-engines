@@ -75,32 +75,31 @@ def test_the_block_reason_carries_the_recovery() -> None:
 # --- what the engine lets a package wait for (VR2) ------------------------------------------------
 
 
-class _Document:
-    """The parts of a ``studio_document`` row these helpers read."""
-
-    def __init__(self, body: str) -> None:
-        self.body = body
-
-
 def test_only_the_keys_a_shot_binds_count_as_consumed() -> None:
-    storyboard = _Document(
-        json.dumps(
-            [
-                {"narration": "a", "compose2": {"bindings": {"hero": "lampion"}, "scene": {}}},
-                {"narration": "b", "compose": {"objects": [{"kind": "circle"}]}},
-            ]
-        )
+    storyboard = json.dumps(
+        [
+            {"narration": "a", "compose2": {"bindings": {"hero": "lampion"}, "scene": {}}},
+            {"narration": "b", "compose": {"objects": [{"kind": "circle"}]}},
+        ]
     )
-    assert visuals._bound_keys(storyboard) == {"lampion"}
+    assert visuals._bound_keys([storyboard]) == {"lampion"}
 
 
 def test_a_storyboard_without_bindings_binds_nothing() -> None:
-    storyboard = _Document(json.dumps([{"narration": "a", "compose": {"objects": []}}]))
-    assert visuals._bound_keys(storyboard) == set()
+    assert visuals._bound_keys([json.dumps([{"narration": "a", "compose": {"objects": []}}])]) == set()
 
 
 def test_an_unreadable_scene_document_binds_nothing() -> None:
-    assert visuals._bound_keys(_Document("{not json")) == set()
+    assert visuals._bound_keys(["{not json"]) == set()
+
+
+def test_bindings_of_every_storyboard_document_of_a_revision_count() -> None:
+    """The session writes storyboard.json for the bundle and storyboard.md for a reader."""
+    machine = json.dumps(
+        [{"narration": "a", "compose2": {"bindings": {"lantai": "keramik-basah"}, "scene": {}}}]
+    )
+    reader = "| Scene | Isi | Template |\n|---|---|---|\n| S1 | lantai basah | compose@2 |\n"
+    assert visuals._bound_keys([machine, reader]) == {"keramik-basah"}
 
 
 # --- the resource gate trusts a fresh status only -------------------------------------------------

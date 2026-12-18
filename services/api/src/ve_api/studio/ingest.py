@@ -41,7 +41,7 @@ _TOPIC_DIRS = ("topics/", "research/", "concepts/", "story-treatments/")
 _KINDS = (
     (re.compile(r"^metadata/original-input\.md$"), "original_input"),
     (re.compile(r"^deliverable\.md$"), "deliverable"),
-    (re.compile(r"^storyboard\.md$"), "storyboard"),
+    (re.compile(r"^storyboard\.(?:md|json)$"), "storyboard"),
     (re.compile(r"^scenes\.json$"), "scenes"),
     (re.compile(r"^visual-requirements\.json$"), "visual_requirements"),
     (re.compile(r"^visual-bindings\.json$"), "visual_bindings"),

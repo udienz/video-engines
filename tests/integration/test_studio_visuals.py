@@ -627,6 +627,32 @@ def test_a_requirement_no_shot_binds_is_advisory_and_never_holds_the_package(
     assert event == "studio.visual_requirement_not_bound"
 
 
+def test_a_reader_storyboard_does_not_erase_the_bindings_of_the_machine_one(
+    conn: Connection,
+) -> None:
+    """A session writes storyboard.json for the bundle and storyboard.md for a reader."""
+    storyboard_document(
+        conn,
+        [{"narration": "a", "compose2": {"bindings": {"hero": "timun"}, "scene": {"objects": []}}}],
+    )
+    reader = "| S1 | timun | compose@2 |\n"
+    conn.execute(
+        text(
+            "INSERT INTO studio_document (scope_type, scope_id, path, version, kind, media_type, "
+            "body, body_sha256, created_by) VALUES ('video', :v, 'storyboard.md', 1, "
+            "'storyboard', 'text/markdown', :b, "
+            "encode(sha256(convert_to(:b, 'UTF8')), 'hex'), 'system:studio')"
+        ),
+        {"v": VIDEO, "b": reader},
+    )
+    sidecar(conn, VIDEO, [timun()])
+    visuals.sync_requirements(conn, VIDEO, utcnow())
+
+    (row,) = requirements(conn)
+    assert row.required is True
+    assert row.resolution == "demand"
+
+
 def test_a_requirement_a_shot_binds_stays_required_and_holds_the_package(
     conn: Connection,
 ) -> None:
