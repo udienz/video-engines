@@ -467,24 +467,24 @@ def send(
         f"{e.code} ({e.path})" if e.path else e.code
         for e in (getattr(result, "errors", None) or [])[:5]
     ]
-    recovery = None
+    target_recovery: str | None = None
     if any(
         e.path == "package.target_platforms" or e.path.startswith("package.target_platforms.")
         for e in (getattr(result, "errors", None) or [])
     ):
         allowed = ", ".join(get_args(TargetPlatform))
-        recovery = (
+        target_recovery = (
             f"Target platform tidak valid. ID adapter yang valid: {allowed}. "
             "Periksa tujuan di Pengaturan > Publikasi; koreksi metadata paket, lalu susun ulang. "
             "Jangan memilih kanal lain tanpa persetujuan."
         )
-        errors.append(recovery)
+        errors.append(target_recovery)
     return _hold(
         engine,
         plan,
         revision_number,
         "intake.rejected",
-        {"http_status": outcome.http_status, "errors": errors, "owner_recovery": recovery},
+        {"http_status": outcome.http_status, "errors": errors, "owner_recovery": target_recovery},
     )
 
 
