@@ -26,10 +26,26 @@ depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
-    op.add_column("studio_video", sa.Column("visual_style", sa.Text(), nullable=True))
     op.add_column(
         "studio_video",
-        sa.Column("target_platforms", postgresql.JSONB(), nullable=True),
+        sa.Column(
+            "visual_style",
+            sa.Text(),
+            nullable=True,
+            comment="The visual style the owner corrected for this Video; null means the style "
+            "its first request asked for. Values are validated by the API "
+            "(studio.preflight.STYLES)",
+        ),
+    )
+    op.add_column(
+        "studio_video",
+        sa.Column(
+            "target_platforms",
+            postgresql.JSONB(),
+            nullable=True,
+            comment="The publishing platforms the owner corrected for this Video; null means the "
+            "targets the package report carries",
+        ),
     )
 
 
