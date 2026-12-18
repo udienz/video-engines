@@ -66,7 +66,8 @@ test-local-render: ## Node tests of the local render tools (frame-state, 3D temp
 	npm ci --no-audit --no-fund --prefix workers/render/remotion
 	node --test workers/render/local/shared/frame-state.test.mjs workers/render/local/remotion/src/three/three.test.mjs \
 		workers/render/remotion/src/shared/scene-3d.test.mjs workers/render/remotion/src/shared/scene-3d-build.test.mjs \
-		workers/render/remotion/src/shared/scene-deck.test.mjs
+		workers/render/remotion/src/shared/scene-deck.test.mjs \
+		workers/render/remotion/src/shared/scene-story.test.mjs
 
 docs-check: ## Broken links, missing anchors, orphan documents, links into docs/archive
 	$(UV) run --locked python scripts/check_docs.py

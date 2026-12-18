@@ -53,6 +53,8 @@ def install_page_three(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     for name in hf.SHARED_FILES:
         (shared / name).write_text("// scene\n")
     (shared / "scene-deck.js").write_text("// deck\n")
+    for name in hf.STORY_FILES:
+        (shared / name).write_text("// story\n")
     addons = tmp_path / "addons"
     for name in hf.ADDON_FILES:
         (addons / name).parent.mkdir(parents=True, exist_ok=True)
@@ -65,8 +67,8 @@ def install_page_three(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
 def test_what_this_renderer_does_not_draw_is_refused_before_any_time_is_spent() -> None:
     hf.check(props(), 1.0)
     hf.check(props(), 0.5)  # a smaller picture is the same page, zoomed
-    template = {"template": "story-run@1", "start": 0, "frames": 50, "params": {}}
-    with pytest.raises(BundleError, match="story-run@1"):
+    template = {"template": "unknown-template@1", "start": 0, "frames": 50, "params": {}}
+    with pytest.raises(BundleError, match="unknown-template@1"):
         hf.check(props([template]), 1.0)
     hf.check(props([{"clip": "clip0.mp4", "clipFrames": 50, "start": 0, "frames": 50}]), 1.0)
     assert hf.gaps(props(), 1.0) == ()
@@ -74,7 +76,7 @@ def test_what_this_renderer_does_not_draw_is_refused_before_any_time_is_spent() 
         hf.gaps(props([{"clip": "clip0.mp4", "clipFrames": 50, "start": 0, "frames": 50}]), 1.0)
         == ()
     )
-    assert hf.gaps(props([template]), 1.0) == ("story-run@1",)
+    assert hf.gaps(props([template]), 1.0) == ("unknown-template@1",)
 
 
 def test_a_compose_shot_is_a_gap_only_when_the_page_has_no_three(
@@ -214,7 +216,9 @@ def test_a_feature_hyperframes_does_not_draw_fails_by_name_instead_of_by_backend
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """E2: an explicit HyperFrames request is never drawn by Remotion behind the producer's back."""
-    drawn = props([{"template": "story-run-2.5d@1", "start": 0, "frames": 50, "params": {}}])
+    # A template the page does not draw is still a named gap: the story scenes, the deck and the
+    # compose shots are drawn now, so this uses one that has no drawing rule at all.
+    drawn = props([{"template": "unknown-template@1", "start": 0, "frames": 50, "params": {}}])
     monkeypatch.setattr(
         "ve_worker_render.adapter.bundle.unpack",
         lambda *_, **__: {
@@ -234,7 +238,7 @@ def test_a_feature_hyperframes_does_not_draw_fails_by_name_instead_of_by_backend
         render.execute(ctx)
     assert failure.value.reason_code == "render.capability_gap"
     assert failure.value.failure_class == "fatal"
-    assert failure.value.detail == {"renderer": "hyperframes", "gaps": ["story-run-2.5d@1"]}
+    assert failure.value.detail == {"renderer": "hyperframes", "gaps": ["unknown-template@1"]}
 
 
 def test_a_compose_project_carries_the_page_its_three_and_its_verified_images(
@@ -349,6 +353,42 @@ def test_a_deck_shot_is_drawn_as_svg_from_the_shared_deck_module(tmp_path: Path)
     assert 'id="stage"' in html and "drawDeck" in html
 
 
+def test_a_story_shot_is_drawn_from_the_shared_story_modules(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """story-run@1 and story-run-2.5d@1 are the page's own: their rules, their layer, and three."""
+    install_page_three(monkeypatch, tmp_path)
+    chase = {
+        "template": "story-run@1",
+        "start": 0,
+        "frames": 50,
+        "environment": "forest",
+        "actors": {"timun-mas": ["walk"]},
+    }
+    toba = {
+        "template": "story-run-2.5d@1",
+        "start": 0,
+        "frames": 50,
+        "params": {"toba": True, "environment": "lake", "actors": {"toba": ["fish"]}},
+    }
+    public = tmp_path / "public"
+    public.mkdir()
+    (public / "image0.svg").write_text("<svg/>")
+    for i, shot in enumerate((chase, toba)):
+        assert hf.gaps(props([shot]), 1.0) == ()
+        page = hf.project(props([shot]), public, tmp_path / f"hf-{i}")
+        for name in hf.STORY_FILES:
+            assert (page / name).is_file()
+        html = (page / "index.html").read_text()
+        assert "scene-story-page.js" in html and "paintChase" in html and "paintToba" in html
+        assert 'id="story-canvas"' in html and 'id="story-overlay"' in html
+    assert {"story-run@1", "story-run-2.5d@1"} <= set(hf.features())
+    # Without three the landscape cannot be drawn, so both story templates stay named gaps.
+    monkeypatch.setattr(hf, "THREE_BUILD", tmp_path / "none")
+    assert hf.gaps(props([chase]), 1.0) == ("story-run@1",)
+    assert hf.gaps(props([toba]), 1.0) == ("story-run-2.5d@1",)
+
+
 def test_a_scaled_render_is_the_same_page_zoomed(tmp_path: Path) -> None:
     """Remotion gets `renderScale`; HyperFrames gets the same picture as a zoomed page."""
     public = tmp_path / "public"
@@ -389,6 +429,8 @@ def test_the_capability_names_what_an_enabled_renderer_lacks(
             "transitions",
             "clips",
             "scene-deck@1",
+            "story-run@1",
+            "story-run-2.5d@1",
             "landscape",
             "scale",
             "compose@1",

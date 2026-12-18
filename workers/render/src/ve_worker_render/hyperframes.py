@@ -31,6 +31,9 @@ THREE_BUILD = REMOTION_DIR / "node_modules" / "three" / "build"
 # three.module.js imports three.core.js in this three version; both travel with the page.
 THREE_FILES = ("three.module.js", "three.core.js")
 SHARED_FILES = ("scene-3d.js", "scene-3d-build.js", "scene-3d-page.js", "scene-deck.js")
+# The 2.5D story scenes: their rules, and the page layer that draws the landscape and the overlay.
+# They need three as well, because a chase scene puts its characters over a 3D landscape.
+STORY_FILES = ("scene-story.js", "scene-story-page.js")
 # three's own GLB loader, from the same install, mapped as "three/addons/". A compose scene may name
 # a model object and a 3D template is built around one, so the page needs the real loader, not a
 # lookalike: the files are copied beside it and the import map points at the copy.
@@ -52,6 +55,8 @@ DECK_FEATURE = "scene-deck@1"
 COMPOSE_FEATURES = ("compose@1", "compose@2")
 # A model object (compose) is a GLB and needs the loader as well as the graphics runtime.
 GLB_FEATURE = "glb"
+# The story scenes are drawn from the same shared rules as the deck; the landscape needs three.
+STORY_FEATURES = ("story-run@1", "story-run-2.5d@1")
 
 
 def three_available() -> bool:
@@ -66,6 +71,11 @@ def models_available() -> bool:
     return three_available() and all((ADDON_DIR / name).is_file() for name in ADDON_FILES)
 
 
+def story_available() -> bool:
+    """Whether the page can draw a 2.5D story scene: its rules, its layer, and three's build."""
+    return three_available() and all((SHARED_DIR / name).is_file() for name in STORY_FILES)
+
+
 def deck_available() -> bool:
     """Whether the page carries the deck's own drawing rules."""
     return (SHARED_DIR / "scene-deck.js").is_file()
@@ -75,6 +85,7 @@ def features() -> tuple[str, ...]:
     """The features this worker's HyperFrames page draws, for the capability advertisement."""
     drawn = BASE_FEATURES + ((DECK_FEATURE,) if deck_available() else ())
     drawn += COMPOSE_FEATURES if three_available() else ()
+    drawn += STORY_FEATURES if story_available() else ()
     return drawn + ((GLB_FEATURE,) if models_available() else ())
 
 
@@ -164,6 +175,10 @@ def project(props: dict[str, Any], public: Path, target: Path, scale: float = 1.
         (target / "vendor").mkdir()
         for name in THREE_FILES:
             shutil.copy(THREE_BUILD / name, target / "vendor" / name)
+    # A story scene is drawn from its own module, which the page imports the same way.
+    if story_available():
+        for name in STORY_FILES:
+            shutil.copy(SHARED_DIR / name, target / name)
     # A GLB is read from the bundle's own bytes by three's loader, so the loader travels too.
     if models_available():
         for name in ADDON_FILES:

@@ -86,10 +86,11 @@ test("versioned animation components match their prototype checksums", () => {
   const prototypeDir = path.resolve(here, "../prototype");
   const lines = readFileSync(path.join(prototypeDir, "SHA256SUMS"), "utf8").trim().split("\n");
   assert.deepEqual(lines.map((line) => line.split(/\s+/)[1]), [
-    "ChaseBundle.tsx", "ChaseScene.tsx", "SceneDeck.tsx", "../three/templates/compose/template.json",
+    "ChaseBundle.tsx", "ChaseScene.tsx", "SceneDeck.tsx", "Toba.tsx",
+    "../three/templates/compose/template.json",
     "../three/compose/ComposeScene.tsx", "../three/compose/figure.ts", "../three/compose/state.ts",
     "../three/compose2/parts.ts", "../three/compose2/texture.ts", "../shared/scene-3d.js",
-    "../shared/scene-deck.js",
+    "../shared/scene-deck.js", "../shared/scene-story.js",
   ]);
   for (const line of lines) {
     const [hash, file] = line.split(/\s+/);

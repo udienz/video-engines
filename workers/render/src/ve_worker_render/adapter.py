@@ -74,6 +74,8 @@ REMOTION_FEATURES = (
     "transitions",
     "clips",
     "scene-deck@1",
+    "story-run@1",
+    "story-run-2.5d@1",
     "landscape",
     "scale",
     "compose@1",
@@ -498,13 +500,11 @@ class RenderAdapter:
             if self._three_d_only and not production_three:
                 raise TaskFailureError("render.three_d_required", failure_class="fatal")
             # The page brings its own three for the declarative shots it draws, so those do not
-            # need the Remotion 3D worker; a template it does not draw is a named gap below.
-            drawn_by_page = renderer == "hyperframes" and all(
-                template in hyperframes.features() for template in templates
-            )
+            # need the Remotion 3D worker; a template it does not draw is the named gap below,
+            # reported against the requested backend instead of a different worker.
             if (
                 production_three
-                and not drawn_by_page
+                and renderer != "hyperframes"
                 and not self._three_d_only
                 and not self._universal
             ):

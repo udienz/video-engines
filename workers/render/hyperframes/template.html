@@ -21,6 +21,13 @@
               display: none; transform-origin: top left; }
   #stage { position: absolute; top: 0; left: 0; width: 360px; height: 640px; transform-origin: top left;
            transform: scale(3); }
+  /* A story scene is a 360x640 stage like the deck: three's landscape on a canvas, the characters
+     as the SVG the shared story module builds, both inside `#template`'s zoom. */
+  #story { position: absolute; top: 0; left: 0; width: 360px; height: 640px; display: none;
+           transform-origin: top left; transform: scale(3); }
+  #story-canvas { position: absolute; top: 0; left: 0; width: 360px; height: 640px; display: block; }
+  #story-overlay { position: absolute; inset: 0; }
+  #story-overlay svg { position: absolute; inset: 0; width: 100%; height: 100%; }
   #root[data-wide="true"] #template { top: 12%; left: 15%; width: 70%; height: 70%; }
   #dip { position: absolute; inset: 0; background: #000; opacity: 0; }
   #caption { position: absolute; top: 78%; left: 6%; right: 6%; font-size: clamp(32px, 4.5vw, 46px); line-height: 1.28;
@@ -43,7 +50,10 @@
   <div id="headline"></div>
   <div id="area"></div>
   <canvas id="three" width="__WIDTH__" height="__HEIGHT__"></canvas>
-  <div id="template"><div id="stage"></div></div>
+  <div id="template">
+    <div id="stage"></div>
+    <div id="story"><canvas id="story-canvas" width="360" height="640"></canvas><div id="story-overlay"></div></div>
+  </div>
   <div id="dip"></div>
   <div id="caption"></div>
 </div>
@@ -55,6 +65,7 @@
   const area = document.getElementById('area');
   const canvas = document.getElementById('three');
   const templateLayer = document.getElementById('template'), stage = document.getElementById('stage');
+  const storyLayer = document.getElementById('story');
   const headline = document.getElementById('headline'), caption = document.getElementById('caption'), dip = document.getElementById('dip');
   // The 3D layer is loaded only when a scene asks for it: a bundle of ordinary images never pays
   // for three.js, and a bundle of template shots still draws them the way Remotion does.
@@ -66,6 +77,16 @@
       canvas.style.display = 'block';
     }
     return three;
+  };
+  // A story scene is a canvas plus the characters over it, drawn from the same shared module the
+  // Remotion composition imports. Loaded only when a scene asks for it, like the 3D layer.
+  let storyPage = null;
+  const storyOf = async () => {
+    if (!storyPage) {
+      const { StoryPage } = await import('./scene-story-page.js');
+      storyPage = new StoryPage(document.getElementById('story-canvas'), document.getElementById('story-overlay'));
+    }
+    return storyPage;
   };
   // The cues of one shot, in the shot's own milliseconds: what the Remotion composition passes to
   // ThreeShot (index.tsx filters the scene's cues to the shot and rebases them).
@@ -207,11 +228,23 @@
     // Which layer draws a template shot: a deck is SVG on the stage, everything else is three's.
     // `slow_push` zooms the shot's own picture in both renderers, so the stage is what is scaled.
     const deckShot = !!shot && shot.template === 'scene-deck@1';
+    // `story-run@1` carries its plan on the shot itself; `story-run-2.5d@1` names it in `params`.
+    const storyShot = !!shot && (shot.template === 'story-run@1' || shot.template === 'story-run-2.5d@1');
     const zoom = 'scale(' + (state.shots[state.shotIndex]?.scale ?? 1) + ')';
-    templateLayer.style.display = deckShot ? 'block' : 'none';
+    templateLayer.style.display = deckShot || storyShot ? 'block' : 'none';
+    stage.style.display = deckShot ? 'block' : 'none';
+    storyLayer.style.display = storyShot ? 'block' : 'none';
     if (deckShot) {
       templateLayer.style.transform = zoom;
       drawDeck(shot, scene, state.shotFrame);
+    } else if (storyShot) {
+      templateLayer.style.transform = zoom;
+      const plan = shot.params ?? shot;
+      // The scene's own sentence cues, in scene frames: the story modules time actions with them.
+      const storyCues = (scene.cues ?? []).map((cue) => ({start: cue.start, frames: cue.frames}));
+      pending = storyOf().then((layer) => (plan.toba
+        ? layer.paintToba({plan, cues: storyCues, frame: state.shotFrame, frames: shot.frames})
+        : layer.paintChase({plan, cues: storyCues, frame: state.shotFrame, frames: shot.frames, fps: props.fps})));
     } else if (shot) {
       canvas.style.transform = zoom;
       canvas.style.transformOrigin = 'top left';
