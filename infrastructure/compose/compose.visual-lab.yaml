@@ -99,6 +99,13 @@ services:
       - dev-artifacts-staging:/var/lib/video-engines/artifacts/staging
       - dev-artifacts-objects:/var/lib/video-engines/artifacts/objects
       - ${VE_VISUAL_LAB_DATA_DIR:?Set VE_VISUAL_LAB_DATA_DIR in .env.visual-lab}/visual-resource:/var/lib/video-engines/visual-resource:ro
+    networks:
+      control: {}
+      workers: {}
+      # The image router on this host (decision K-F1, F01): the API reaches 9router by service
+      # name on a dedicated network instead of the public hostname or the host loopback. Joined
+      # by both containers only, so nothing else in either stack sees the other.
+      visual-lab-9router: {}
     ports: !reset []
 
   orchestrator:
@@ -258,6 +265,11 @@ networks:
   visual-lab-edge:
     external: true
     name: visual-lab-edge
+  # Shared with the host's image router (docker network create visual-lab-9router). The API and
+  # 9router are its only members; the router keeps its own loopback listener for the host.
+  visual-lab-9router:
+    external: true
+    name: visual-lab-9router
 
 volumes:
   # The database and the artifact store live on the host, not in Docker's volume store, so no

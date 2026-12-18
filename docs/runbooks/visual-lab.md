@@ -235,12 +235,24 @@ routes and the dashboard is served from the same listener. The lab's Caddyfile i
 `infrastructure/caddy/Caddyfile.visual-lab`, not the shared one, because in this stack the 8080
 listener is the only way in rather than a loopback debugging path.
 
-One-time host setup, both persisted:
+One-time host setup, all persisted:
 
 ```bash
 docker network create --driver bridge --label com.udienz.stack=visual-lab visual-lab-edge
 docker network connect visual-lab-edge edge-nginx    # /srv/edge/compose.yaml keeps it
+
+# The image router on this host (decision K-F1). The API joins the same network, so it reaches
+# 9router as http://9router:20128/v1 by service name — not through the public hostname (401
+# without a key on the LAN boundary) and not through the host loopback, which a container cannot
+# see. Only the API and the router are members.
+docker network create --driver bridge --label com.udienz.stack=visual-lab visual-lab-9router
+docker network connect visual-lab-9router 9router
 ```
+
+The image router is then configured from the dashboard, not from Compose: *studio.image.base_url*
+`http://9router:20128/v1` and the credential `studio.image_api_key` (an active 9router client key).
+`POST /v1/owner/image-router/test` lists the router's models with the saved key and never returns
+the key itself; on the lab that answer is 195 models.
 
 The vhost resolves the ingress name through Docker's DNS (`resolver 127.0.0.11 valid=10s`), so a
 recreated ingress container is picked up without a reload. It allows `127.0.0.1`,
