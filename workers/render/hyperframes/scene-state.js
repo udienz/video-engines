@@ -90,6 +90,11 @@ export function frameState(props, frame) {
   const each = scene.frames / Math.max(1, scene.images.length);
   return {
     scene: scene.id,
+    // Which shot is on screen and where its own clock stands: a template shot is drawn by the 3D
+    // layer from these, at the millisecond the Remotion composition passes it.
+    shotIndex: shots.indexOf(shot),
+    shotFrame: shot ? Math.max(0, f - shot.start) : 0,
+    template: shot?.template ?? null,
     headline: shot?.screenText ?? scene.screenText,
     caption,
     captionWords: captionAt(caption, captionProgress),

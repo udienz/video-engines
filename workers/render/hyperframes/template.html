@@ -12,6 +12,9 @@
   #area { position: absolute; top: 300px; left: 0; width: __WIDTH__px; height: 1180px; overflow: hidden; }
   #area .layer { position: absolute; inset: 0; overflow: hidden; }
   #area img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  /* A template shot is drawn by the 3D layer over the whole frame, as the Remotion composition
+     draws it (index.tsx: a compose shot takes the full frame, not the picture area). */
+  #three { position: absolute; inset: 0; display: none; }
   #dip { position: absolute; inset: 0; background: #000; opacity: 0; }
   #caption { position: absolute; top: 78%; left: 6%; right: 6%; font-size: clamp(32px, 4.5vw, 46px); line-height: 1.28;
              text-align: center; max-height: 2.56em; overflow: hidden; overflow-wrap: anywhere; text-shadow: 0 1px 2px rgba(0,0,0,.45); }
@@ -23,12 +26,16 @@
   #root[data-wide="true"] #area { top: 12%; left: 15%; width: 70%; height: 70%; }
   #root[data-wide="true"] #caption { top: 84%; font-size: 4.3cqh; }
 </style>
+<script type="importmap">
+  {"imports": {"three": "./vendor/three.module.js"}}
+</script>
 </head>
 <body>
 <div id="root" data-composition-id="root" data-no-timeline data-start="0" data-duration="__DURATION__"
      data-width="__WIDTH__" data-height="__HEIGHT__" data-wide="__WIDE__" data-fps="__FPS__">
   <div id="headline"></div>
   <div id="area"></div>
+  <canvas id="three" width="__WIDTH__" height="__HEIGHT__"></canvas>
   <div id="dip"></div>
   <div id="caption"></div>
 </div>
@@ -37,7 +44,27 @@
   import { frameState } from './scene-state.js';
   const props = JSON.parse(document.getElementById('props').textContent);
   const area = document.getElementById('area');
+  const canvas = document.getElementById('three');
   const headline = document.getElementById('headline'), caption = document.getElementById('caption'), dip = document.getElementById('dip');
+  // The 3D layer is loaded only when a scene asks for it: a bundle of ordinary images never pays
+  // for three.js, and a bundle of template shots still draws them the way Remotion does.
+  let three = null;
+  const scene3d = async (width, height) => {
+    if (!three) {
+      const { Scene3D } = await import('./scene-3d-page.js');
+      three = new Scene3D(canvas, width, height);
+      canvas.style.display = 'block';
+    }
+    return three;
+  };
+  // The cues of one shot, in the shot's own milliseconds: what the Remotion composition passes to
+  // ThreeShot (index.tsx filters the scene's cues to the shot and rebases them).
+  const cuesOf = (scene, shot) => (scene.cues ?? [])
+    .filter((cue) => cue.start < shot.start + shot.frames && cue.start + cue.frames > shot.start)
+    .map((cue) => ({
+      start: Math.max(0, cue.start - shot.start) * 1000 / props.fps,
+      end: Math.min(shot.frames, cue.start + cue.frames - shot.start) * 1000 / props.fps,
+    }));
   const make = (src) => {
     const layer = document.createElement('div'); layer.className = 'layer'; layer.style.opacity = 0;
     const img = document.createElement('img'); img.src = 'assets/' + src; layer.appendChild(img); area.appendChild(layer);
@@ -45,22 +72,40 @@
   };
   // One layer per image of a scene and per shot, created once, in the order Remotion stacks them.
   const scenes = props.scenes.map((scene) => ({
-    shots: (scene.shots ?? []).map((s) => make(s.image)),
+    shots: (scene.shots ?? []).map((s) => (s.image ? make(s.image) : null)),
     images: scene.images.map((src) => make(src)),
   }));
   function paint(frame) {
     const state = frameState(props, frame);
+    const scene = props.scenes.find((s) => s.id === state.scene);
+    const shot = state.template ? scene.shots[state.shotIndex] : null;
     const index = props.scenes.findIndex((s) => s.id === state.scene);
     scenes.forEach((layers, n) => {
-      layers.shots.forEach((l) => { l.layer.style.opacity = 0; });
+      layers.shots.forEach((l) => { if (l) l.layer.style.opacity = 0; });
       layers.images.forEach((l) => { l.layer.style.opacity = 0; });
-      if (n !== index) return;
+      if (n !== index || shot) return;
       state.shots.forEach((s, i) => {
-        layers.shots[i].layer.style.opacity = s.opacity;
-        layers.shots[i].img.style.transform = 'scale(' + s.scale + ')';
+        const layer = layers.shots[i];
+        if (!layer) return;
+        layer.layer.style.opacity = s.opacity;
+        layer.img.style.transform = 'scale(' + s.scale + ')';
       });
       state.images.forEach((s, i) => { layers.images[i].layer.style.opacity = s.opacity; });
     });
+    area.style.display = shot ? 'none' : 'block';
+    let pending;
+    if (shot) {
+      pending = scene3d(props.width, props.height).then((layer) => layer.resize(props.width, props.height))
+        .then((layer) => layer.paint({
+          shot,
+          ms: state.shotFrame * 1000 / props.fps,
+          duration: shot.frames * 1000 / props.fps,
+          cues: cuesOf(scene, shot),
+          assets: shot.assets ?? {},
+          width: props.width,
+          height: props.height,
+        }));
+    }
     headline.textContent = state.headline;
     const line = document.createElement('span'); line.className = 'line';
     state.captionWords.forEach((c, index) => {
@@ -76,9 +121,13 @@
     });
     caption.replaceChildren(line);
     dip.style.opacity = state.dip;
+    return pending;
   }
-  window.addEventListener('hf-seek', (e) => paint(Math.round(e.detail.time * props.fps)));
-  paint(0);
+  // The render waits for the frame it asked for, textures included: a screenshot taken before the
+  // picture is complete would be the wrong frame, not a slow one.
+  window.hfPaint = paint;
+  window.addEventListener('hf-seek', (e) => { window.hfFrame = paint(Math.round(e.detail.time * props.fps)); });
+  window.hfFrame = paint(0);
 </script>
 </body>
 </html>

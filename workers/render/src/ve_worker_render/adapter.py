@@ -68,19 +68,35 @@ THREE_TEMPLATES = (
 ADAPTER_VERSION = "1"
 # What each backend draws, named as the parity matrix names it (plan §27). HyperFrames reports its
 # own list, so the page and this advertisement cannot drift apart.
-RENDERER_FEATURES: dict[str, tuple[str, ...]] = {
-    "remotion": (
-        "2d",
-        "captions",
-        "transitions",
-        "clips",
-        "landscape",
-        "scale",
-        "animation-templates",
-        "3d-templates",
-    ),
-    "hyperframes": hyperframes.FEATURES,
-}
+REMOTION_FEATURES = (
+    "2d",
+    "captions",
+    "transitions",
+    "clips",
+    "landscape",
+    "scale",
+    "compose@1",
+    "compose@2",
+    "animation-templates",
+    "3d-templates",
+)
+
+
+def renderer_features(enabled: tuple[str, ...]) -> dict[str, list[str]]:
+    """What each enabled renderer draws, for the capability advertisement.
+
+    HyperFrames reports its own list, which depends on what its image carries (three's build and the
+    shared scene modules), so the server can gate on the deployed backend instead of a static list.
+    """
+    out: dict[str, list[str]] = {}
+    for name in enabled:
+        if name == "remotion":
+            out[name] = list(REMOTION_FEATURES)
+        elif name == "hyperframes":
+            out[name] = list(hyperframes.features())
+    return out
+
+
 INPUT_SLOT = "bundle"
 NARRATION_SLOT = "narration"
 OUTPUT_SLOT = "video"
@@ -249,11 +265,7 @@ class RenderAdapter:
                 "path": "cpu",
                 "missing": missing,
                 "renderers": list(self._render.enabled),
-                "renderer_features": {
-                    name: list(RENDERER_FEATURES[name])
-                    for name in self._render.enabled
-                    if name in RENDERER_FEATURES
-                },
+                "renderer_features": renderer_features(self._render.enabled),
             },
         }  # fmt: skip
         if missing:
@@ -369,6 +381,9 @@ class RenderAdapter:
                 "../three/compose/figure.ts",
                 "../three/compose/state.ts",
                 "../three/templates/compose/template.json",
+                # The evaluator the re-exported modules call: without it the components cannot
+                # place anything, so compose is not available either.
+                "../shared/scene-3d.js",
             )
         )
 
@@ -433,6 +448,18 @@ class RenderAdapter:
             )
             # Which composition draws this bundle, decided by the bundle's own version.
             drawn_by_animation = props.pop("animation", self._animation_worker)
+            # An explicit request is never replaced by another backend (plan §27): the producer
+            # asked for this renderer, so the reason is reported and recoverable.
+            renderer = props.pop("renderer")
+            fallback = props.pop("renderer_reason")
+            track = props.pop("music")
+            requested = renderer
+            if renderer not in self._render.enabled:
+                raise TaskFailureError(
+                    "render.renderer_unavailable",
+                    failure_class="fatal",
+                    detail={"renderer": renderer, "offered": list(self._render.enabled)},
+                )
             templates = [
                 shot.get("template")
                 for scene in props["scenes"]
@@ -468,21 +495,19 @@ class RenderAdapter:
             production_three = any(template not in animation for template in templates)
             if self._three_d_only and not production_three:
                 raise TaskFailureError("render.three_d_required", failure_class="fatal")
-            if production_three and not self._three_d_only and not self._universal:
+            # The page brings its own three for the declarative shots it draws, so those do not
+            # need the Remotion 3D worker; a template it does not draw is a named gap below.
+            drawn_by_page = renderer == "hyperframes" and all(
+                template in hyperframes.features() for template in templates
+            )
+            if (
+                production_three
+                and not drawn_by_page
+                and not self._three_d_only
+                and not self._universal
+            ):
                 raise TaskFailureError("render.three_d_worker_required", failure_class="fatal")
             chase_preview = any(template in animation for template in templates)
-            renderer = props.pop("renderer")
-            fallback = props.pop("renderer_reason")
-            track = props.pop("music")
-            requested = renderer
-            if renderer not in self._render.enabled:
-                # An explicit request is never replaced by another backend (plan §27): the
-                # producer asked for this renderer, so the reason is reported and recoverable.
-                raise TaskFailureError(
-                    "render.renderer_unavailable",
-                    failure_class="fatal",
-                    detail={"renderer": renderer, "offered": list(self._render.enabled)},
-                )
             if renderer == "hyperframes":
                 cannot = hyperframes.gaps(props, params.scale)
                 if cannot:

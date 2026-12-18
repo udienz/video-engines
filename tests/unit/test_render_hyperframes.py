@@ -41,13 +41,39 @@ def wav(path: Path, seconds: float, rate: int = 8000, channels: int = 1) -> None
 def test_what_this_renderer_does_not_draw_is_refused_before_any_time_is_spent() -> None:
     hf.check(props(), 1.0)
     hf.check(props(), 0.5)  # a smaller picture is the same page, zoomed
-    template = {"template": "compose@2", "start": 0, "frames": 50, "params": {"layers": []}}
-    with pytest.raises(BundleError, match="compose@2"):
+    template = {"template": "story-run@1", "start": 0, "frames": 50, "params": {}}
+    with pytest.raises(BundleError, match="story-run@1"):
         hf.check(props([template]), 1.0)
     with pytest.raises(BundleError, match="clips"):
         hf.check(props([{"clip": "clip0.mp4", "start": 0, "frames": 50}]), 1.0)
     assert hf.gaps(props(), 1.0) == ()
+    assert hf.gaps(props([template]), 1.0) == ("story-run@1",)
+
+
+def test_a_compose_shot_is_a_gap_only_when_the_page_has_no_three(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The declarative 3D shots are the page's own; without three in the image they are named."""
+    template = {"template": "compose@2", "start": 0, "frames": 50, "params": {"objects": []}}
+    assert hf.gaps(props([template]), 1.0) == ()  # this checkout carries three and the page
+    monkeypatch.setattr(hf, "THREE_BUILD", tmp_path / "none")
     assert hf.gaps(props([template]), 1.0) == ("compose@2",)
+    with pytest.raises(BundleError, match="compose@2"):
+        hf.check(props([template]), 1.0)
+
+
+def test_a_compose_shot_that_needs_a_glb_is_named() -> None:
+    template = {
+        "template": "compose@1",
+        "start": 0,
+        "frames": 50,
+        "params": {
+            "objects": [{"id": "m", "kind": "model", "model": "molymod", "position": [0, 0, 0],
+                "rotation": [0, 0, 0], "scale": 1, "opacity": 1, "edges": False}],
+            "motions": [],
+        },
+    }  # fmt: skip
+    assert hf.gaps(props([template]), 1.0) == ("glb",)
 
 
 @pytest.mark.parametrize(("width", "height"), [(1080, 1920), (2560, 1440)])
@@ -70,7 +96,9 @@ def test_the_page_holds_the_props_as_data_and_a_script_end_tag_cannot_break_out(
         f'data-width="{width}" data-height="{height}" data-wide="{str(width > height).lower()}"'
         in html
     )
-    assert html.count("</script>") == 2  # the props and the module: the narration closes neither
+    # The props, the import map that points three at the page's own copy, and the module: the
+    # narration closes none of them.
+    assert html.count("</script>") == 3
     start = html.index('id="props">') + len('id="props">')
     data = json.loads(html[start : html.index("</script>", start)].replace("<\\/", "</"))
     assert data["scenes"][0]["narration"] == narration
@@ -174,6 +202,41 @@ def test_a_feature_hyperframes_does_not_draw_fails_by_name_instead_of_by_backend
     assert failure.value.detail == {"renderer": "hyperframes", "gaps": ["story-run-2.5d@1"]}
 
 
+def test_a_compose_project_carries_the_page_its_three_and_its_verified_images(
+    tmp_path: Path,
+) -> None:
+    """A compose shot is drawn by the page, from the page's own copy of three and the bundle bytes."""
+    if not hf.three_available():
+        pytest.skip("this checkout has no three build for the page")
+    digest = "ab" * 32
+    template = {
+        "template": "compose@2",
+        "start": 0,
+        "frames": 50,
+        "params": {
+            "projection": "flat",
+            "background": "#101820",
+            "objects": [{"id": "kartu", "kind": "sprite", "asset": digest, "size": [1, 1],
+                "position": [0, 0, 0], "rotation": [0, 0, 0], "scale": 1, "opacity": 1}],
+            "motions": [],
+        },
+        "assets": {digest: f"assets/{digest}.png"},
+    }  # fmt: skip
+    public = tmp_path / "public"
+    (public / "assets").mkdir(parents=True)
+    (public / "image0.svg").write_text("<svg/>")
+    (public / "assets" / f"{digest}.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+    page = hf.project(props([template]), public, tmp_path / "hf")
+    for name in (*hf.SHARED_FILES, "scene-state.js"):
+        assert (page / name).is_file()
+    for name in hf.THREE_FILES:
+        assert (page / "vendor" / name).read_bytes() == (hf.THREE_BUILD / name).read_bytes()
+    assert (page / "assets" / f"{digest}.png").read_bytes() == b"\x89PNG\r\n\x1a\n"
+    html = (page / "index.html").read_text()
+    assert '<canvas id="three"' in html
+    assert '{"imports": {"three": "./vendor/three.module.js"}}' in html
+
+
 def test_a_scaled_render_is_the_same_page_zoomed(tmp_path: Path) -> None:
     """Remotion gets `renderScale`; HyperFrames gets the same picture as a zoomed page."""
     public = tmp_path / "public"
@@ -188,7 +251,11 @@ def test_a_scaled_render_is_the_same_page_zoomed(tmp_path: Path) -> None:
     assert hf.unsupported(props([{"clip": "clip0.mp4", "start": 0, "frames": 50}]), 1.0) == "clips"
 
 
-def test_the_capability_names_what_an_enabled_renderer_lacks(tmp_path: Path) -> None:
+def test_the_capability_names_what_an_enabled_renderer_lacks(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The checkout may or may not carry three; the advertisement is the same question either way.
+    monkeypatch.setattr(hf, "THREE_BUILD", tmp_path / "none")
     settings = WorkerSettings(storage_dir=tmp_path, **BASE)
     both = RenderSettings(
         node_modules=tmp_path,
@@ -211,11 +278,24 @@ def test_the_capability_names_what_an_enabled_renderer_lacks(tmp_path: Path) -> 
             "clips",
             "landscape",
             "scale",
+            "compose@1",
+            "compose@2",
             "animation-templates",
             "3d-templates",
         ],
         "hyperframes": ["2d", "captions", "transitions", "landscape", "scale"],
     }
+    # With three and the shared scene modules in the image, the declarative 3D shots are drawn.
+    monkeypatch.undo()
+    if hf.three_available():
+        report = next(
+            item
+            for item in RenderAdapter(settings, both).capabilities()
+            if item["capability"] == "media.render"
+        )
+        assert {"compose@1", "compose@2"} <= set(
+            report["details"]["renderer_features"]["hyperframes"]
+        )
     only = RenderSettings(node_modules=tmp_path, renderers="hyperframes")
     report = next(
         item

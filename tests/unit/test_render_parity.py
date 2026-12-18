@@ -21,7 +21,7 @@ from test_render_bundle import narration_zip
 
 from ve_worker_render import bundle as render
 from ve_worker_render import hyperframes as hf
-from ve_worker_render.adapter import RENDERER_FEATURES
+from ve_worker_render.adapter import REMOTION_FEATURES, renderer_features
 
 FIXTURE = Path(__file__).resolve().parents[1] / "fixtures" / "e2-parity"
 CAL = "Kalimat pertama untuk cerita."  # four words: two shots cover the scene
@@ -103,9 +103,9 @@ def test_a_plain_2d_bundle_has_no_gap_in_either_backend(tmp_path: Path) -> None:
     assert hf.gaps(props, 1.0) == ()
     assert hf.gaps(props, 0.5) == ()  # a smaller picture is drawn, not downgraded
     assert {"2d", "captions", "transitions", "landscape", "scale"} <= set(
-        RENDERER_FEATURES["hyperframes"]
+        renderer_features(("hyperframes",))["hyperframes"]
     )
-    assert set(RENDERER_FEATURES["hyperframes"]) <= set(RENDERER_FEATURES["remotion"])
+    assert set(renderer_features(("hyperframes",))["hyperframes"]) <= set(REMOTION_FEATURES)
 
 
 def test_the_page_receives_the_same_timing_and_the_same_assets(tmp_path: Path) -> None:

@@ -61,9 +61,11 @@ test-fast: ## lint + typecheck + unit and contract tests: the fast profile, no d
 test-maintenance: ## Legacy import, backfill, and Studio history: the maintenance profile (needs VE_TEST_* variables)
 	$(UV) run --locked pytest $(PYTEST_PARALLEL) -m maintenance
 
-test-local-render: ## Node tests of the local render tools (frame-state, 3D templates)
+test-local-render: ## Node tests of the local render tools (frame-state, 3D templates, shared scenes)
 	npm ci --no-audit --no-fund --prefix workers/render/local/remotion
-	node --test workers/render/local/shared/frame-state.test.mjs workers/render/local/remotion/src/three/three.test.mjs
+	npm ci --no-audit --no-fund --prefix workers/render/remotion
+	node --test workers/render/local/shared/frame-state.test.mjs workers/render/local/remotion/src/three/three.test.mjs \
+		workers/render/remotion/src/shared/scene-3d.test.mjs workers/render/remotion/src/shared/scene-3d-build.test.mjs
 
 docs-check: ## Broken links, missing anchors, orphan documents, links into docs/archive
 	$(UV) run --locked python scripts/check_docs.py

@@ -16,31 +16,64 @@ import wave
 from pathlib import Path
 from typing import Any
 
-from ve_worker_render.bundle import BundleError
+from ve_worker_render.bundle import REMOTION_DIR, BundleError
 
 HYPERFRAMES_DIR = Path(
     os.environ.get("VE_RENDER_HYPERFRAMES_DIR")
     or Path(__file__).resolve().parents[2] / "hyperframes"
 )
 
+# The scene semantics and the page's 3D layer. They live with the Remotion project because they
+# import three, which that project installs; the page gets a copy of them and one import map entry,
+# so both renderers run the same motion code (workers/render/README.md).
+SHARED_DIR = REMOTION_DIR / "src" / "shared"
+THREE_BUILD = REMOTION_DIR / "node_modules" / "three" / "build"
+# three.module.js imports three.core.js in this three version; both travel with the page.
+THREE_FILES = ("three.module.js", "three.core.js")
+SHARED_FILES = ("scene-3d.js", "scene-3d-build.js", "scene-3d-page.js")
+
 # What this page draws, named the way the capability matrix and the adapter talk about it. A feature
 # is here only when the page draws it at parity with the Remotion composition; everything else is a
 # named gap that the worker reports instead of rendering a different picture (plan §27, review B4).
-FEATURES = ("2d", "captions", "transitions", "landscape", "scale")
+BASE_FEATURES = ("2d", "captions", "transitions", "landscape", "scale")
+# The declarative 3D shots are drawn by the page's own three runtime, so they need three's build and
+# the shared scene modules in the image; without them the worker advertises them as gaps.
+COMPOSE_FEATURES = ("compose@1", "compose@2")
+
+
+def three_available() -> bool:
+    """Whether the page can draw a compose shot at all: its 3D module and three's build files."""
+    return all((THREE_BUILD / name).is_file() for name in THREE_FILES) and all(
+        (SHARED_DIR / name).is_file() for name in SHARED_FILES
+    )
+
+
+def features() -> tuple[str, ...]:
+    """The features this worker's HyperFrames page draws, for the capability advertisement."""
+    return BASE_FEATURES + (COMPOSE_FEATURES if three_available() else ())
+
+
+def _has_model(scene: dict[str, Any]) -> bool:
+    """Whether a compose scene holds a GLB, which the page has no loader and no asset for."""
+    return any(obj.get("kind") == "model" for obj in scene.get("objects", ()))
 
 
 def gaps(props: dict[str, Any], scale: float) -> tuple[str, ...]:
     """The production features of this bundle the HyperFrames page does not draw yet."""
+    drawn = features()
     missing: list[str] = []
-    if scale != 1.0 and "scale" not in FEATURES:
+    if scale != 1.0 and "scale" not in drawn:
         missing.append("scale")
-    if props["width"] > props["height"] and "landscape" not in FEATURES:
+    if props["width"] > props["height"] and "landscape" not in drawn:
         missing.append("landscape")
     for scene in props["scenes"]:
         for shot in scene.get("shots", ()):
             name = "clips" if "clip" in shot else shot.get("template")
-            if name and name not in FEATURES and name not in missing:
+            if name and name not in drawn and name not in missing:
                 missing.append(name)
+            # A compose scene is drawn unless it needs a GLB: compose@1 may name a model object.
+            if name in drawn and _has_model(shot.get("params") or {}) and "glb" not in missing:
+                missing.append("glb")
     return tuple(missing)
 
 
@@ -67,7 +100,22 @@ def project(props: dict[str, Any], public: Path, target: Path, scale: float = 1.
         | {shot["image"] for s in props["scenes"] for shot in s.get("shots", []) if "image" in shot}
     ):
         shutil.copy(public / name, assets / name)
+    # The verified images of a compose@2 shot, by content address, as the bundle staged them.
+    for scene in props["scenes"]:
+        for shot in scene.get("shots", ()):
+            for file in (shot.get("assets") or {}).values():
+                (target / Path(file).parent).mkdir(parents=True, exist_ok=True)
+                shutil.copy(public / file, target / file)
     shutil.copy(HYPERFRAMES_DIR / "scene-state.js", target / "scene-state.js")
+    # The scene semantics both renderers share, and three's build for the shots that need it: the
+    # page imports "./scene-3d-page.js" (dynamically), which imports "./scene-3d.js" and "three",
+    # and the template's import map points three at the copy beside the page. No network, no CDN.
+    if three_available():
+        for name in SHARED_FILES:
+            shutil.copy(SHARED_DIR / name, target / name)
+        (target / "vendor").mkdir()
+        for name in THREE_FILES:
+            shutil.copy(THREE_BUILD / name, target / "vendor" / name)
     total = sum(s["frames"] for s in props["scenes"])
     page = (HYPERFRAMES_DIR / "template.html").read_text(encoding="utf-8")
     drawn = {k: props[k] for k in ("title", "width", "height", "fps")}
