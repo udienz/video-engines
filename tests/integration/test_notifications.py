@@ -154,6 +154,20 @@ def test_webhook_and_telegram_senders_carry_ids_and_a_link_but_no_secrets(engine
     assert deliver(engine, senders, cfg, at(4)) == 0  # delivered once
 
 
+def test_a_rate_limited_sender_decides_when_the_next_attempt_happens(engine: Engine) -> None:
+    """Telegram answers 429 with ``retry_after``; retrying sooner only burns attempts."""
+    hold_one(engine)
+    cfg = notifications.NotificationSettings(
+        webhook_url=SecretStr("https://hooks.example/x"), max_attempts=3
+    )
+    limited = httpx.Response(429, json={"parameters": {"retry_after": 120}})
+    senders = notifications.senders_from_settings(cfg, client(lambda r: limited))
+    assert deliver(engine, senders, cfg, at(10)) == 0
+    (row,) = rows(engine)
+    assert row.last_error_code == "webhook.rate_limited"
+    assert row.next_attempt_at == at(10) + timedelta(seconds=120)  # the sender's own wait
+
+
 def test_a_failed_delivery_is_retried_with_backoff_and_stops_after_the_limit(
     engine: Engine,
 ) -> None:
@@ -170,7 +184,7 @@ def test_a_failed_delivery_is_retried_with_backoff_and_stops_after_the_limit(
     senders = notifications.senders_from_settings(cfg, client(failing))
     assert deliver(engine, senders, cfg, at(10)) == 0
     (row,) = rows(engine)
-    assert (row.attempts, row.last_error_code, row.sent_at) == (1, "webhook.HTTPStatusError", None)
+    assert (row.attempts, row.last_error_code, row.sent_at) == (1, "webhook.http_500", None)
     assert row.next_attempt_at == at(10) + timedelta(seconds=30)
     assert deliver(engine, senders, cfg, at(20)) == 0 and len(calls) == 1  # not due yet
     deliver(engine, senders, cfg, at(41))
@@ -181,7 +195,7 @@ def test_a_failed_delivery_is_retried_with_backoff_and_stops_after_the_limit(
     assert len(calls) == 3  # three attempts is the limit
     still = rows(engine)[0]
     assert (
-        still.sent_at is None and still.last_error_code == "webhook.HTTPStatusError"
+        still.sent_at is None and still.last_error_code == "webhook.http_500"
     )  # visible, not lost
 
     ok = notifications.senders_from_settings(cfg, client(lambda r: httpx.Response(200)))

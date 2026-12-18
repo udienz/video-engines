@@ -523,6 +523,32 @@ def format_message(kind: str, payload: dict[str, Any], dashboard_base_url: str |
     return "\n".join(lines)
 
 
+class SenderError(Exception):
+    """A sender refused the message. ``retry_after`` is the sender's own guidance, if any."""
+
+    def __init__(self, code: str, *, retry_after: float | None = None) -> None:
+        super().__init__(code)
+        self.code = code
+        self.retry_after = retry_after
+
+
+def _raise_for_send(reply: httpx.Response, name: str) -> None:
+    """Turn a refused send into a code that names the sender and keeps the status.
+
+    Telegram answers 429 with ``parameters.retry_after`` when a chat receives too much at once;
+    ignoring it means every following row fails the same way until the burst passes.
+    """
+    if reply.is_success:
+        return
+    if reply.status_code == 429:
+        try:
+            wait = float(reply.json()["parameters"]["retry_after"])
+        except (ValueError, KeyError, TypeError):
+            wait = None
+        raise SenderError(f"{name}.rate_limited", retry_after=wait)
+    raise SenderError(f"{name}.http_{reply.status_code}")
+
+
 class Sender(Protocol):
     name: str
 
@@ -536,9 +562,12 @@ class WebhookSender:
     name: str = "webhook"
 
     def send(self, text: str, payload: dict[str, Any]) -> None:
-        self.client.post(
-            self.url, json={"text": text, **payload}, timeout=SEND_TIMEOUT_SECONDS
-        ).raise_for_status()
+        _raise_for_send(
+            self.client.post(
+                self.url, json={"text": text, **payload}, timeout=SEND_TIMEOUT_SECONDS
+            ),
+            self.name,
+        )
 
 
 @dataclass
@@ -549,11 +578,14 @@ class TelegramSender:
     name: str = "telegram"
 
     def send(self, text: str, payload: dict[str, Any]) -> None:
-        self.client.post(
-            f"https://api.telegram.org/bot{self.bot_token}/sendMessage",
-            json={"chat_id": self.chat_id, "text": text},
-            timeout=SEND_TIMEOUT_SECONDS,
-        ).raise_for_status()
+        _raise_for_send(
+            self.client.post(
+                f"https://api.telegram.org/bot{self.bot_token}/sendMessage",
+                json={"chat_id": self.chat_id, "text": text},
+                timeout=SEND_TIMEOUT_SECONDS,
+            ),
+            self.name,
+        )
 
 
 def resolved_settings(
@@ -639,13 +671,16 @@ def _deliver_row(
     """Send one row to every sender. Returns None when all accepted it, else the error code."""
     message = format_message(row.kind, row.payload, settings.dashboard_base_url)
     error: str | None = None
+    hint: float | None = None
     for sender in senders:
         try:
             sender.send(message, row.payload)
         except (
             Exception
         ) as exc:  # any failure means retry later; the code names the sender and error
-            error = f"{sender.name}.{type(exc).__name__}"
+            refusal = exc if isinstance(exc, SenderError) else None
+            error = refusal.code if refusal else f"{sender.name}.{type(exc).__name__}"
+            hint = refusal.retry_after if refusal else None
             log.warning(
                 "notification failed",
                 extra={"fields": {"notification_id": row.id, "error": error}},
@@ -660,6 +695,8 @@ def _deliver_row(
         return None
     NOTIFICATION_FAILURES.inc()
     wait = min(settings.retry_cap_seconds, settings.retry_base_seconds * 2**row.attempts)
+    if hint is not None:  # the sender said when it will accept again; take it at its word
+        wait = max(wait, min(hint, settings.retry_cap_seconds))
     conn.execute(
         update(notification)
         .where(notification.c.id == row.id)
