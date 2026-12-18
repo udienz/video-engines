@@ -227,6 +227,38 @@ def test_a_failure_before_the_upload_waits_and_then_tries_again(
     assert (row.state, row.remote_id, row.attempts) == ("PUBLISHED", "vid2", 2)
 
 
+def test_a_disabled_deployment_makes_no_outbound_call_on_any_path(
+    engine: Engine, store: FakeStore, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The switch sits before the work, not after it: queued, retried and thumbnail paths all stop."""
+    thumbnail_setup(engine, store, tmp_path)
+    adapter = FakeAdapter(
+        UploadError("publish.rejected"),
+        UploadError("publish.rejected"),
+        Remote("vid", "https://y/vid"),
+        thumbnails=(UploadError("publish.thumbnail_rejected"),),
+    )
+    monkeypatch.setenv("VE_PUBLISHING_ENABLED", "true")
+    run(engine, adapter, store)
+    with engine.begin() as conn:
+        conn.execute(
+            text("UPDATE publication_attempt SET next_attempt_at = :t, thumbnail_state = 'PENDING'"),
+            {"t": NOW - timedelta(minutes=5)},
+        )
+    sent = (list(adapter.calls), list(adapter.thumbnail_calls))
+    with monkeypatch.context() as disabled:
+        disabled.setenv("VE_PUBLISHING_ENABLED", "false")
+        assert run(engine, adapter, store, NOW) == 0
+        assert run(engine, adapter, store, NOW + timedelta(hours=1)) == 0
+        assert (adapter.calls, adapter.thumbnail_calls) == sent
+        with engine.begin() as conn, pytest.raises(ConflictError) as refusal:
+            publishing.retry(conn, handoff_id(engine), actor=OWNER, reason="test")
+        assert refusal.value.code == "publication.disabled"
+        with engine.begin() as conn, pytest.raises(ConflictError) as refusal:
+            publishing.retry_thumbnail(conn, handoff_id(engine), actor=OWNER, reason="test")
+        assert refusal.value.code == "publication.disabled"
+
+
 def test_retries_stop_after_the_limit_and_the_owner_is_told(
     engine: Engine, store: FakeStore
 ) -> None:
