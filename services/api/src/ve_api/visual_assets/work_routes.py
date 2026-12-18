@@ -63,7 +63,7 @@ class JobView(BaseModel):
 class CancelBody(BaseModel):
     """Why a job is cancelled. The UI asks for it; the audit keeps it with the change."""
 
-    reason: Annotated[str, Field(default="", max_length=20000)] = ""
+    reason: Annotated[str, Field(min_length=1, max_length=20000, pattern=r"\S")]
 
 
 class JobPage(BaseModel):
@@ -462,9 +462,7 @@ def retry_job(request: Request, job_id: UUID, who: CurrentOwner) -> JobView:
 
 
 @router.post("/jobs/{job_id}/cancel", response_model=JobView)
-def cancel_job(
-    request: Request, job_id: UUID, who: CurrentOwner, body: CancelBody | None = None
-) -> JobView:
+def cancel_job(request: Request, job_id: UUID, who: CurrentOwner, body: CancelBody) -> JobView:
     now = datetime.now(UTC)
     with request.app.state.engine.begin() as conn:
         jobs.cancel(
@@ -472,7 +470,7 @@ def cancel_job(
             job_id=job_id,
             actor=who.actor,
             now=now,
-            reason=(body.reason.strip() if body else "") or None,
+            reason=body.reason.strip(),
         )
     with request.app.state.engine.connect() as conn:
         return _job_view(_job_row(conn, job_id))

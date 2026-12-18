@@ -503,3 +503,19 @@ The ordinary brief form and the production worker retain their existing limits.
 
 The [two-scene plan](../../config/examples/timun-mas-story.json) documents the
 earlier prototype. Keep the Danau Toba fixture mounted for the current dashboard.
+
+### Destination intent and task recovery
+
+For Videos created directly or by a schedule, the owner correction endpoint requires
+`target_platforms`. Its default stored value is SQL NULL. Sending JSON null resets the correction
+and inherits the editorial package. An empty array explicitly renders without a destination.
+Otherwise send distinct platform strings from the brand's destination registry. The unique
+brand/platform pair identifies one destination. Read the options and readiness from corrections
+and change or reset the selection in Production. A disabled destination remains an intention
+until configured. It cannot be substituted or used for delivery. Missing targets can inherit
+one ready, opted-in automatic route only under automatic policy. Replaying an accepted revision
+retains its recorded targets. Publication still requires authorization.
+
+Cancellation requires a nonblank reason up to 20,000 characters on both job screens.
+Refresh the task after a conflict. An obsolete revision or a later success for the same
+request, kind and input retires the original Studio task's retry and cancellation actions.

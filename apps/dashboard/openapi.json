@@ -8341,13 +8341,14 @@
         "type": "object"
       },
       "TargetChoice": {
-        "description": "The publishing platforms this Video asks for; empty or ``null`` asks for none of them.",
+        "description": "Video targets. [] clears targets and null restores inheritance.",
         "properties": {
           "target_platforms": {
             "anyOf": [
               {
                 "items": {
                   "maxLength": 40,
+                  "minLength": 1,
                   "type": "string"
                 },
                 "type": "array"
@@ -8359,6 +8360,9 @@
             "title": "Target Platforms"
           }
         },
+        "required": [
+          "target_platforms"
+        ],
         "title": "TargetChoice",
         "type": "object"
       },
@@ -10524,12 +10528,16 @@
         "description": "Why a task is cancelled. The UI asks for it; the audit keeps it with the change.",
         "properties": {
           "reason": {
-            "default": "",
             "maxLength": 20000,
+            "minLength": 1,
+            "pattern": "\\S",
             "title": "Reason",
             "type": "string"
           }
         },
+        "required": [
+          "reason"
+        ],
         "title": "CancelBody",
         "type": "object"
       },
@@ -10537,12 +10545,16 @@
         "description": "Why a job is cancelled. The UI asks for it; the audit keeps it with the change.",
         "properties": {
           "reason": {
-            "default": "",
             "maxLength": 20000,
+            "minLength": 1,
+            "pattern": "\\S",
             "title": "Reason",
             "type": "string"
           }
         },
+        "required": [
+          "reason"
+        ],
         "title": "CancelBody",
         "type": "object"
       }
@@ -15958,18 +15970,11 @@
           "content": {
             "application/json": {
               "schema": {
-                "anyOf": [
-                  {
-                    "$ref": "#/components/schemas/ve_api__studio__owner__CancelBody"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Body"
+                "$ref": "#/components/schemas/ve_api__studio__owner__CancelBody"
               }
             }
-          }
+          },
+          "required": true
         },
         "responses": {
           "200": {
@@ -23364,18 +23369,11 @@
           "content": {
             "application/json": {
               "schema": {
-                "anyOf": [
-                  {
-                    "$ref": "#/components/schemas/ve_api__visual_assets__work_routes__CancelBody"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Body"
+                "$ref": "#/components/schemas/ve_api__visual_assets__work_routes__CancelBody"
               }
             }
-          }
+          },
+          "required": true
         },
         "responses": {
           "200": {

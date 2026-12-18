@@ -490,11 +490,17 @@ def test_a_repeated_validation_is_recorded_once_and_cancel_keeps_its_reason(lab:
     cancelling = lab.client.post(
         f"{WORK}/versions/{version_id}/validate", headers=_headers()
     ).json()
+    path = f"{WORK}/jobs/{cancelling['id']}/cancel"
+    for invalid in ({}, {"reason": " "}):
+        assert lab.client.post(path, json=invalid, headers=_headers()).status_code == 422
     cancelled = lab.client.post(
         f"{WORK}/jobs/{cancelling['id']}/cancel", json={"reason": "duplikat"}, headers=_headers()
     )
     assert cancelled.status_code == 200, cancelled.text
     assert cancelled.json()["allowed_actions"] == ["retry"]
+    assert (
+        lab.client.post(path, json={"reason": "duplicate"}, headers=_headers()).status_code == 409
+    )
     with lab.engine.connect() as conn:
         assert (
             conn.execute(

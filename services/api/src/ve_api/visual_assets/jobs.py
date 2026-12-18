@@ -787,8 +787,8 @@ def cancel(
     conn: Connection, *, job_id: UUID, actor: audit.Actor, now: datetime, reason: str | None = None
 ) -> None:
     row = _job(conn, job_id)
-    if row.status in ("succeeded", "failed", "cancelled"):
-        return
+    if "cancel" not in allowed_actions(row.status):
+        raise ConflictError("The job is already finished", code="visual.job_not_cancellable")
     conn.execute(
         text(
             "UPDATE visual_asset_job SET status = 'cancelled', finished_at = :now, "

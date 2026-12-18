@@ -106,7 +106,7 @@ def test_assisted_review_asks_for_changes_then_approves(flow: Flow, terminal: st
 
     if terminal == "cancelled":
         task = flow.one("SELECT task_id FROM studio_task WHERE kind = 'revise'")
-        assert owner_post(flow, f"/tasks/{task}/cancel").status_code == 200
+        assert owner_post(flow, f"/tasks/{task}/cancel", {"reason": "Replaced"}).status_code == 200
     else:
         with flow.engine.begin() as conn:
             conn.execute(text("UPDATE studio_task SET status = 'failed' WHERE kind = 'revise'"))
@@ -315,14 +315,16 @@ def test_a_hold_a_later_task_replaced_is_marked_superseded(flow: Flow) -> None:
     create(flow, "automatic")
     with flow.engine.begin() as conn:
         conn.execute(
-            text("UPDATE studio_task SET status = 'hold', hold_reason = 'studio_package failed'")
+            text(
+                "UPDATE studio_task SET status = 'hold', hold_reason = 'studio_package failed' WHERE kind='package'"
+            )
         )
         conn.execute(
             text(
-                "INSERT INTO studio_task (task_id, video_id, kind, status, attempts, max_attempts, "
+                "INSERT INTO studio_task (task_id, video_id, kind, status, attempts, max_attempts, input, "
                 "created_at, updated_at) SELECT gen_random_uuid(), video_id, kind, 'succeeded', 1, "
-                "3, created_at + interval '1 minute', created_at + interval '1 minute' "
-                "FROM studio_task LIMIT 1"
+                "3, input, created_at + interval '1 minute', created_at + interval '1 minute' "
+                "FROM studio_task WHERE kind='package' LIMIT 1"
             )
         )
     detail = flow.api.get(f"{PREFIX}/videos/{VIDEO}").json()
@@ -330,6 +332,20 @@ def test_a_hold_a_later_task_replaced_is_marked_superseded(flow: Flow) -> None:
     # The hold is history: a later task of the same kind succeeded, so it offers no action.
     assert by_status["hold"]["superseded"] is True
     assert by_status["hold"]["allowed_actions"] == []
+    task = by_status["hold"]["task_id"]
+    for action in ("retry", "cancel"):
+        assert (
+            owner_post(flow, f"/tasks/{task}/{action}", {"reason": "obsolete"}).status_code == 409
+        )
+    with flow.engine.begin() as conn:
+        conn.execute(
+            text("UPDATE studio_task SET input = '{}' WHERE kind='package' AND status='succeeded'")
+        )
+    detail = flow.api.get(f"{PREFIX}/videos/{VIDEO}").json()
+    assert next(t for t in detail["tasks"] if t["status"] == "hold")["allowed_actions"] == [
+        "retry",
+        "cancel",
+    ]
     assert by_status["succeeded"]["allowed_actions"] == []
 
 
@@ -451,6 +467,7 @@ def test_retry_and_cancel_only_apply_to_the_right_tasks(flow: Flow) -> None:
     )
     assert flow.one("SELECT max_attempts FROM studio_task") == 4
     # Cancelling asks why, and the audit keeps the reason with the change.
+    assert owner_post(flow, f"/tasks/{task}/cancel", {"reason": " "}).status_code == 422
     assert owner_post(flow, f"/tasks/{task}/cancel", {"reason": " Duplikat "}).json()["status"] == (
         "cancelled"
     )
@@ -458,7 +475,7 @@ def test_retry_and_cancel_only_apply_to_the_right_tasks(flow: Flow) -> None:
         flow.one("SELECT reason FROM audit_event WHERE action = 'studio.task.cancelled'")
         == "Duplikat"
     )
-    assert owner_post(flow, f"/tasks/{task}/cancel").status_code == 409
+    assert owner_post(flow, f"/tasks/{task}/cancel", {"reason": "Duplicate"}).status_code == 409
 
 
 def test_repackage_keeps_the_failed_gate_in_audit(flow: Flow) -> None:
@@ -497,7 +514,7 @@ def test_a_video_left_in_review_with_an_approved_script_can_be_packaged(flow: Fl
 
 
 @pytest.mark.parametrize("targets", [[], [""], None])
-def test_automatic_empty_targets_use_only_an_opted_in_destination(
+def test_only_absent_targets_can_inherit_an_opted_in_destination(
     flow: Flow, targets: list[str] | None
 ) -> None:
     create(flow, "automatic")
@@ -506,7 +523,9 @@ def test_automatic_empty_targets_use_only_an_opted_in_destination(
         conn.execute(text("UPDATE publishing_destination SET auto_private=true WHERE id='youtube'"))
     done = send_package(flow, platforms=targets)
     assert done.json()["video_status"] == "approved_for_handoff", done.text
-    assert flow.one("SELECT package->'target_platforms' FROM intake_record") == ["youtube"]
+    assert flow.one("SELECT package->'target_platforms' FROM intake_record") == (
+        ["youtube"] if targets is None else []
+    )
     assert flow.one("SELECT count(*) FROM workflow_instance") == 1
 
 
@@ -1183,12 +1202,20 @@ def test_correcting_the_targets_recovers_a_package_rejected_for_one(flow: Flow) 
     assert refused.json()["error"]["code"] == "studio.target_platform_invalid"
     assert refused.json()["error"]["details"]["valid"] == ["youtube"]
 
+    endpoint = f"/videos/{VIDEO}/target-platforms"
+    for invalid in (["youtube", "youtube"], [""], [" "], [1], "youtube"):
+        assert _put(flow, endpoint, {"target_platforms": invalid}).status_code in (409, 422)
+    assert _put(flow, endpoint, {}).status_code == 422
+    assert _put(flow, endpoint, {"target_platforms": []}).status_code == 200
+    assert flow.one("SELECT target_platforms FROM studio_video") == []
+    assert _put(flow, endpoint, {"target_platforms": None}).status_code == 200
+    assert flow.one("SELECT target_platforms IS NULL FROM studio_video")
     corrected = _put(flow, f"/videos/{VIDEO}/target-platforms", {"target_platforms": ["youtube"]})
     assert corrected.status_code == 200, corrected.text
     assert flow.one("SELECT target_platforms::text FROM studio_video") == '["youtube"]'
     assert (
         flow.one(
-            "SELECT count(*) FROM audit_event WHERE action='studio.target_platforms.corrected'"
+            "SELECT count(*) FROM audit_event WHERE action='studio.target_platforms.corrected' AND after->'target_platforms' <> '[]'::jsonb"
         )
         == 1
     )

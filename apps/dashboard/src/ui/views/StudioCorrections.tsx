@@ -43,7 +43,7 @@ export function Corrections({ videoId, onChanged }: { videoId: string; onChanged
         const chosenTargets = targets ?? info.target_platforms;
         const styleChanged = style !== undefined && style !== info.visual_style;
         const targetsChanged =
-          targets !== undefined && [...targets].sort().join(",") !== [...info.target_platforms].sort().join(",");
+          targets !== undefined && (!info.target_platforms_corrected || [...targets].sort().join(",") !== [...info.target_platforms].sort().join(","));
         const toggle = (platform: string) =>
           setTargets(
             chosenTargets.includes(platform)
@@ -94,10 +94,13 @@ export function Corrections({ videoId, onChanged }: { videoId: string; onChanged
                   </label>
                 ))
               )}
+              <Button type="button" variant="outline" onClick={() => setTargets([])}>
+                Pilih tanpa tujuan
+              </Button>
             </fieldset>
             <p className="muted">
               {info.target_platforms_corrected
-                ? "Tujuan ini sudah dikoreksi untuk Video ini dan menggantikan tujuan di paket."
+                ? info.target_platforms.length ? "Pilihan ini menggantikan tujuan di paket." : "Video ini diproses tanpa tujuan publikasi."
                 : "Tujuan berasal dari paket. Pilih di sini untuk menggantinya."}
             </p>
             <div className="actions">
