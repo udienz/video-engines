@@ -180,9 +180,6 @@ function HeldTasks() {
   }
 
   const act = useAct(reloadTasks);
-  const cancel = (taskId: string) => act.run(() => unwrap(api.POST(
-    "/v1/owner/studio/tasks/{task_id}/cancel", { params: { path: { task_id: taskId } } },
-  )));
 
   return (
     <section aria-labelledby={titleId}>
@@ -216,15 +213,16 @@ function HeldTasks() {
                       }))}
                       done={reloadTasks}
                     />
-                    <Button
-                      type="button"
-                      variant="outline"
-                      aria-label={`Batalkan ${kindLabel(task.kind)} (${task.task_id})`}
-                      disabled={act.busy}
-                      onClick={() => void cancel(task.task_id)}
-                    >
-                      Batalkan
-                    </Button>
+                    <ReasonAction
+                      label="Batalkan"
+                      subject={`${kindLabel(task.kind)} (${task.task_id})`}
+                      required
+                      run={(reason) => unwrap(api.POST("/v1/owner/studio/tasks/{task_id}/cancel", {
+                        params: { path: { task_id: task.task_id } },
+                        body: { reason },
+                      }))}
+                      done={reloadTasks}
+                    />
                   </span>,
                 ],
               }))}

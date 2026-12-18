@@ -15,6 +15,7 @@ import {
   versionContentUrl,
   versionTone,
   type AssetDetail,
+  type Validation,
   type VersionDetail,
 } from "./api";
 import { Facts, VaBadge } from "./parts";
@@ -183,24 +184,75 @@ export function VersionPanel({
       {validations.length === 0 ? (
         <p className="muted m-0">Belum ada catatan validasi untuk versi ini.</p>
       ) : (
-        <ul className="va-checks">
-          {validations.map((item) => (
-            <li key={item.id} className={item.result === "pass" ? "good" : item.result === "fail" ? "bad" : "warn"}>
-              <strong>
-                {item.kind} · {item.result} · {item.validator_version}
-              </strong>
-              <br />
-              <span className="muted">
-                {when(item.created_at)}
-                {item.reviewer ? ` oleh ${item.reviewer}` : ""}
-              </span>
-              <pre>{JSON.stringify(item.detail, null, 1)}</pre>
-            </li>
-          ))}
-        </ul>
+        <ValidationList validations={validations} />
       )}
     </div>
   );
+}
+
+const RESULT_LABEL: Record<string, string> = {
+  pass: "Lolos",
+  fail: "Gagal",
+  warn: "Perlu diperiksa",
+};
+
+/**
+ * The latest answer per kind of check, one line each, with the repeats folded away. A version's
+ * bytes never change, so 488 identical rows per version said nothing the first row did not.
+ */
+function ValidationList({ validations }: { validations: Validation[] }) {
+  const newest = new Map<string, Validation>();
+  for (const item of validations) newest.set(item.kind, item);
+  const current = [...newest.values()];
+  const history = validations.filter((item) => !current.includes(item)).reverse();
+  return (
+    <>
+      <ul className="va-checks">
+        {current.map((item) => (
+          <li key={item.id} className={item.result === "pass" ? "good" : item.result === "fail" ? "bad" : "warn"}>
+            <strong>
+              {item.kind} · {RESULT_LABEL[item.result] ?? item.result}
+            </strong>{" "}
+            <span className="muted">
+              {when(item.created_at)} · {item.validator_version}
+            </span>
+            <br />
+            <span>{validationSummary(item.detail ?? {})}</span>
+          </li>
+        ))}
+      </ul>
+      {history.length > 0 && (
+        <details className="advanced">
+          <summary>Riwayat validasi sebelumnya ({history.length})</summary>
+          <ul className="va-checks">
+            {history.map((item) => (
+              <li key={item.id}>
+                <span className="muted">
+                  {when(item.created_at)} · {item.kind} · {RESULT_LABEL[item.result] ?? item.result} ·{" "}
+                  {item.validator_version}
+                </span>
+                <br />
+                <span>{validationSummary(item.detail ?? {})}</span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </>
+  );
+}
+
+/** What a check measured, in the words an owner reads, not a JSON blob. */
+function validationSummary(detail: Record<string, unknown>): string {
+  const parts: string[] = [];
+  if (typeof detail.width === "number" && typeof detail.height === "number") {
+    parts.push(`${detail.width}×${detail.height}`);
+  }
+  if (typeof detail.frames === "number") parts.push(`${detail.frames} frame`);
+  if (typeof detail.bytes === "number") parts.push(size(detail.bytes));
+  if (typeof detail.format === "string") parts.push(detail.format.toUpperCase());
+  if (typeof detail.message === "string") parts.push(detail.message);
+  return parts.length > 0 ? parts.join(", ") : "Tidak ada ukuran yang dicatat.";
 }
 
 /** The format an owner reads: the extension in capitals. */

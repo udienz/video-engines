@@ -125,7 +125,10 @@ def test_every_operational_route_needs_the_owner(owner: Owner) -> None:
     owner.client.cookies.clear()
     checked = 0
     for path, methods in paths.items():
-        if not path.startswith("/v1/owner/") or path.endswith(("/login", "/callback")):
+        # Public on purpose: the sign-in screen reads it before anyone signs in.
+        if not path.startswith("/v1/owner/") or path.endswith(
+            ("/login", "/callback", "/environment")
+        ):
             continue
         url = path
         for name in ("workflow_id", "instance_id", "task_id", "artifact_id"):

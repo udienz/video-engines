@@ -43,7 +43,8 @@ export interface VideoState {
   shadow: boolean;
   /** The gate of the current revision that waits for the owner, if any. */
   pendingGate: string | null;
-  tasks: { kind: string; status: string; hold_reason?: string | null }[];
+  /** Newest task per kind decides the step; an earlier one a later task replaced is history. */
+  tasks: { kind: string; status: string; hold_reason?: string | null; superseded?: boolean }[];
   /** The latest package's production, or null before any package reached the engine. */
   engine: EngineState | null;
   /** Where the Video stops: "ready" (the owner publishes). "publish" only appears on Videos made before 2026-12-16; nothing uploads by itself. */
@@ -170,7 +171,11 @@ function baseStep(video: VideoState): NextStep {
       actions: ["open_editorial"],
     };
   }
-  const held = video.tasks.find((t) => t.status === "hold");
+  // Only the newest task of each kind can ask the owner for something: a hold that a later task of
+  // the same kind replaced is history, and pointing at it sends the owner to redo finished work.
+  const newest = new Map<string, VideoState["tasks"][number]>();
+  for (const task of video.tasks) newest.set(task.kind, task);
+  const held = [...newest.values()].find((t) => t.status === "hold" && !t.superseded);
   if (held) {
     return {
       now: `Task "${kindLabel(held.kind)}" ditahan${held.hold_reason?.trim() ? `: ${held.hold_reason}` : ". Penyebab tidak tercatat"}. Periksa input dan log runner di waktu kegagalan. Setelah penyebabnya teratasi, buka Task dan isi alasan untuk mencoba lagi.`,

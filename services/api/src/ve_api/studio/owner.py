@@ -95,6 +95,12 @@ class RetryBody(BaseModel):
     reason: Annotated[str, Field(max_length=20000)]
 
 
+class CancelBody(BaseModel):
+    """Why a task is cancelled. The UI asks for it; the audit keeps it with the change."""
+
+    reason: Annotated[str, Field(default="", max_length=20000)] = ""
+
+
 def _reason(value: str | None) -> str:
     if not value or not value.strip():
         raise UnprocessableError("Provide a reason", code="studio.reason_required")
@@ -783,8 +789,11 @@ def retry_task(
 
 
 @router.post("/tasks/{task_id}/cancel")
-def cancel_task(request: Request, task_id: UUID, who: CurrentOwner) -> dict[str, str]:
+def cancel_task(
+    request: Request, task_id: UUID, who: CurrentOwner, body: CancelBody | None = None
+) -> dict[str, str]:
     now = utcnow()
+    reason = (body.reason if body else "").strip()
     with request.app.state.engine.begin() as conn:
         moved = conn.execute(
             text(
@@ -803,6 +812,8 @@ def cancel_task(request: Request, task_id: UUID, who: CurrentOwner) -> dict[str,
             action="studio.task.cancelled",
             entity_type="studio_task",
             entity_id=task_id,
+            after={"status": "cancelled"},
+            reason=reason or None,
         )
     return {"task_id": str(task_id), "status": "cancelled"}
 

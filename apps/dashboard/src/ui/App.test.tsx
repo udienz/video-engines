@@ -135,6 +135,7 @@ beforeEach(() => {
   sent = [];
   urls = [];
   replies = {
+    "GET /api/v1/owner/environment": { environment: "dev", production: false, session_seconds: 28800 },
     "GET /api/v1/owner/session": { subject: "sub", display_name: "Operator", csrf_token: "t-1" },
     "GET /api/v1/owner/summary": summary,
     "GET /api/v1/owner/instances": { items: [job], next: null },
@@ -199,7 +200,7 @@ describe("dashboard", () => {
     replies = {};
     render(<App />);
 
-    const link = await screen.findByRole("link", { name: "Masuk" });
+    const link = await screen.findByRole("link", { name: "Masuk lewat auth.udienz.web.id" });
     expect(link.getAttribute("href")).toBe("/api/v1/owner/login");
     expect(screen.queryByRole("navigation")).toBeNull();
   });
@@ -1400,11 +1401,12 @@ describe("buttons", () => {
 });
 
 describe("navigation behaviour", () => {
-  it("names the tab after the page", async () => {
+  it("names the tab after the page, and marks a host that is not production", async () => {
     window.location.hash = "#/jobs";
     render(<App />);
     await screen.findByText("Semua job");
-    expect(document.title).toBe("Jobs · Video Engines");
+    // The mock session answers environment "dev", so the tab says which host this is (F03).
+    expect(document.title).toBe("[DEV] Jobs · Video Engines");
   });
 
   it("replaces #/tasks, which has no page, with the job list", async () => {

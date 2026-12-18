@@ -4,11 +4,11 @@ import { Sheet, SheetClose, SheetContent, SheetTitle, SheetTrigger } from "@/com
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { api, ApiError, openSession, SIGNED_OUT, unwrap, type Schemas } from "../api/client";
-import { useResource, useRoute, type Resource } from "./hooks";
+import { parseHash, useHashQuery, useResource, useRoute, type Resource } from "./hooks";
 import { HEADINGS, pageTitle } from "./headings";
 import { Icon } from "./icons";
 import { BELOW_DESKTOP, PHONE, useMedia } from "./media";
-import { ErrorBoundary, Failure } from "./parts";
+import { Code, ErrorBoundary, Failure } from "./parts";
 import { AccountMenu, Brand, SidebarBody, SidebarButton } from "./Sidebar";
 import { ThemeToggle } from "./ThemeToggle";
 import { useTheme } from "./theme";
@@ -93,6 +93,8 @@ function health(summary: Resource<Schemas["Summary"]>): [string, "good" | "warn"
 }
 
 const SIDEBAR_KEY = "ve.sidebar";
+/** Where the owner asked to go before signing in. Kept in this tab only. */
+const RETURN_KEY = "ve.returnTo";
 /** Pages whose second address segment is the id of the thing shown. */
 const ID_PAGES = new Set(["jobs", "tasks", "graph", "qc", "visual-assets"]);
 const HIDE_QC: ReadonlySet<string> = new Set(["qc"]);
@@ -152,7 +154,15 @@ function Health({ summary }: { summary: Resource<Schemas["Summary"]> }) {
   );
 }
 
-function Shell({ owner, signOut }: { owner: string; signOut: () => void }) {
+function Shell({
+  owner,
+  signOut,
+  environment,
+}: {
+  owner: string;
+  signOut: () => void;
+  environment?: Schemas["OwnerEnvironment"];
+}) {
   const route = useRoute();
   const path = route.join("/");
   const main = useRef<HTMLElement>(null);
@@ -186,8 +196,8 @@ function Shell({ owner, signOut }: { owner: string; signOut: () => void }) {
   }, [route, path]);
 
   useEffect(() => {
-    document.title = pageTitle(section);
-  }, [section]);
+    document.title = pageTitle(section, environment);
+  }, [section, environment]);
 
   // "#/tasks" has no page of its own; replace it so Back does not return to it.
   useEffect(() => {
@@ -213,7 +223,7 @@ function Shell({ owner, signOut }: { owner: string; signOut: () => void }) {
         </button>
         {phone ? (
           <header className="sidebar m-2.5 mb-0 flex items-center justify-between gap-2 rounded-2xl bg-sidebar p-2.5 text-sidebar-foreground">
-            <Brand folded={false} />
+            <Brand folded={false} environment={environment} />
             <Sheet open={menuOpen} onOpenChange={(open) => setOpenAt(open ? path : undefined)}>
               <SheetTrigger asChild>
                 <SidebarButton label="Menu" icon="menu" />
@@ -229,6 +239,7 @@ function Shell({ owner, signOut }: { owner: string; signOut: () => void }) {
                   selected={selected}
                   hidden={hidden}
                   folded={false}
+                  environment={environment}
                   owner={owner}
                   signOut={signOut}
                   corner={
@@ -251,6 +262,7 @@ function Shell({ owner, signOut }: { owner: string; signOut: () => void }) {
               selected={selected}
               hidden={hidden}
               folded={folded}
+              environment={environment}
               owner={owner}
               signOut={signOut}
               corner={
@@ -273,6 +285,7 @@ function Shell({ owner, signOut }: { owner: string; signOut: () => void }) {
               <p className="m-0 text-muted-foreground">{subtitle}</p>
             </div>
             <div className="flex flex-wrap items-center gap-3">
+              <EnvironmentBadge environment={environment} />
               <Health summary={summary} />
               <ThemeToggle />
               {rail && <AccountMenu owner={owner} signOut={signOut} compact />}
@@ -289,29 +302,113 @@ function Shell({ owner, signOut }: { owner: string; signOut: () => void }) {
   );
 }
 
+function EnvironmentBadge({ environment }: { environment?: Schemas["OwnerEnvironment"] }) {
+  if (!environment || environment.production) return null;
+  return (
+    <p className="m-0 flex min-h-11 items-center rounded-full border border-warn-border bg-warn-surface px-4 py-1 text-sm font-bold text-warn">
+      {environment.environment.toUpperCase()}, bukan produksi
+    </p>
+  );
+}
+
+/** Why the last sign-in did not open a session, in words that say what to do next. */
+const SIGN_IN_FAILURES: Record<string, string> = {
+  "auth.owner_mismatch": "Akun itu bukan akun pemilik, jadi sesi tidak dibuka. Coba akun lain.",
+  "auth.unauthorized":
+    "Percobaan masuk tidak cocok dengan browser ini, atau sudah kedaluwarsa. Mulai lagi dari tombol Masuk.",
+  "auth.not_configured": "Penyedia login belum dikonfigurasi di server ini. Laporkan kode ini ke administrator.",
+  "auth.provider_unavailable": "Penyedia login tidak menjawab. Tunggu sebentar, lalu coba lagi.",
+  "auth.rate_limited": "Terlalu banyak percobaan masuk. Tunggu satu menit, lalu coba lagi.",
+};
+
 function SignIn({ error }: { error?: Error }) {
+  const [query] = useHashQuery();
+  const environment = useResource(
+    useCallback(() => unwrap(api.GET("/v1/owner/environment")), []),
+    false,
+  );
+  const remembered = (() => {
+    try {
+      return sessionStorage.getItem(RETURN_KEY);
+    } catch {
+      return null;
+    }
+  })();
+  const failed = query.get("error");
   const unauthenticated = !error || (error instanceof ApiError && error.status === 401);
+  const hours = environment.data ? Math.round(environment.data.session_seconds / 360) / 10 : undefined;
   return (
     <main className="signin">
-      <h1>Video Engines</h1>
-      {unauthenticated ? (
-        <p>Masuk dengan akun pemilik untuk melihat produksi.</p>
-      ) : (
-        <Failure error={error} />
-      )}
-      <p>
-        <Button asChild className="no-underline">
-          <a href="/api/v1/owner/login">Masuk</a>
-        </Button>
-      </p>
+      <div className="signin-card">
+        <p className="m-0 flex items-center gap-2.5">
+          <span className="grid size-11 flex-none place-items-center rounded-full bg-primary text-primary-foreground">
+            <Icon name="publish" size={22} />
+          </span>
+          <strong className="text-lg" translate="no">
+            Video Engines
+          </strong>
+        </p>
+        <EnvironmentBadge environment={environment.data} />
+        <h1 className="m-0">Masuk ke dashboard</h1>
+        <p className="m-0 muted">
+          Hanya akun pemilik yang bisa masuk. Tombol di bawah membawa Anda ke
+          auth.udienz.web.id, lalu kembali ke sini.
+        </p>
+        {failed && (
+          <p className="failure m-0" role="alert">
+            {SIGN_IN_FAILURES[failed] ?? "Masuk gagal."} <Code>{failed}</Code>
+          </p>
+        )}
+        {remembered && (
+          <p className="m-0 muted">
+            Setelah masuk, Anda kembali ke <Code>{remembered}</Code>.
+          </p>
+        )}
+        {hours !== undefined && (
+          <p className="m-0 muted">Sesi berlaku sekitar {hours} jam; setelah itu Anda masuk lagi.</p>
+        )}
+        {unauthenticated ? null : <Failure error={error} />}
+        <p className="m-0">
+          <Button asChild className="min-h-12 no-underline">
+            <a href="/api/v1/owner/login" onClick={rememberWhereToReturn}>
+              Masuk lewat auth.udienz.web.id
+            </a>
+          </Button>
+        </p>
+      </div>
     </main>
   );
+}
+
+/** Keeps the page the owner asked for, so signing in returns them to it (a notification link). */
+function rememberWhereToReturn() {
+  const { path } = parseHash(window.location.hash);
+  if (path.length === 0 || path[0] === "masuk") return;
+  try {
+    sessionStorage.setItem(RETURN_KEY, window.location.hash);
+  } catch {
+    // Storage is blocked: signing in still works, it just lands on the overview.
+  }
+}
+
+function takeWhereToReturn(): string | undefined {
+  try {
+    const target = sessionStorage.getItem(RETURN_KEY);
+    sessionStorage.removeItem(RETURN_KEY);
+    return target ?? undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 export function App() {
   // Keeps the page's theme right while the device changes between light and dark.
   useTheme();
   const session = useResource(useCallback(() => openSession(), []), false);
+  const environment = useResource(
+    useCallback(() => unwrap(api.GET("/v1/owner/environment")), []),
+    false,
+  );
   const [signedOut, setSignedOut] = useState(false);
 
   useEffect(() => {
@@ -319,6 +416,15 @@ export function App() {
     window.addEventListener(SIGNED_OUT, leave);
     return () => window.removeEventListener(SIGNED_OUT, leave);
   }, []);
+
+  // A link that arrived without a session lands where it pointed once the session is open.
+  useEffect(() => {
+    if (!session.data) return;
+    const { path } = parseHash(window.location.hash);
+    const target = takeWhereToReturn();
+    if (path[0] === "masuk") window.location.replace(target ?? "#/ringkasan");
+    else if (target) window.location.replace(target);
+  }, [session.data]);
 
   async function signOut() {
     await unwrap(api.POST("/v1/owner/logout"));
@@ -333,5 +439,11 @@ export function App() {
       </main>
     );
   }
-  return <Shell owner={session.data.display_name} signOut={() => void signOut()} />;
+  return (
+    <Shell
+      owner={session.data.display_name}
+      signOut={() => void signOut()}
+      environment={environment.data}
+    />
+  );
 }

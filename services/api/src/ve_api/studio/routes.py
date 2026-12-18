@@ -217,6 +217,10 @@ class TaskRow(BaseModel):
     attempts: int
     max_attempts: int
     hold_reason: str | None
+    # A later task of the same kind succeeded, so this one no longer decides the next step.
+    superseded: bool = False
+    # What the server lets the owner do with this task now; the page renders only these.
+    allowed_actions: list[str] = []
     created_at: datetime
     updated_at: datetime
 
@@ -285,6 +289,18 @@ class StudioVideoDetail(BaseModel):
     voice: dict[str, Any] | None
 
 
+def _task_actions(status: str, superseded: bool = False) -> list[str]:
+    """What the owner may do with a task in this state. ``cancel`` and ``retry`` match the API."""
+    if superseded:
+        # A later task of the same kind already succeeded: this one is history, not a next step.
+        return []
+    if status == "hold":
+        return ["retry", "cancel"]
+    if status == "queued":
+        return ["cancel"]
+    return []
+
+
 @owner_router.get("/videos/{video_id}")
 def owner_read_video(request: Request, video_id: str, who: CurrentOwner) -> StudioVideoDetail:
     """The Video's Studio state with its gates, tasks, latest documents, and production status."""
@@ -319,8 +335,12 @@ def owner_read_video(request: Request, video_id: str, who: CurrentOwner) -> Stud
                 "SELECT task_id, kind, status, attempts, max_attempts, "
                 "CASE WHEN status IN ('hold', 'failed') THEN COALESCE(NULLIF(hold_reason, ''), "
                 "(SELECT reason_code FROM studio_task_attempt a WHERE a.task_id = t.task_id "
-                "ORDER BY generation DESC LIMIT 1)) END AS hold_reason, created_at, "
-                "updated_at FROM studio_task t WHERE video_id = :v ORDER BY created_at"
+                "ORDER BY generation DESC LIMIT 1)) END AS hold_reason, "
+                # A hold that a later task of the same kind replaced is history, not a next step.
+                "EXISTS (SELECT 1 FROM studio_task n WHERE n.video_id = t.video_id "
+                "AND n.kind = t.kind AND n.created_at > t.created_at AND n.status = 'succeeded') "
+                "AS superseded, "
+                "created_at, updated_at FROM studio_task t WHERE video_id = :v ORDER BY created_at"
             ),
             {"v": video_id},
         ).all()
@@ -379,7 +399,13 @@ def owner_read_video(request: Request, video_id: str, who: CurrentOwner) -> Stud
         input=InputRow(**first._mapping) if first else None,
         visual_wait=[BlockedVisual(**item) for item in visual_wait],
         gates=[GateRow(**g._mapping) for g in gates],
-        tasks=[TaskRow(**t._mapping) for t in tasks],
+        tasks=[
+            TaskRow(
+                **t._mapping,
+                allowed_actions=_task_actions(t.status, t._mapping["superseded"]),
+            )
+            for t in tasks
+        ],
         documents=[DocumentRow(**d._mapping) for d in documents],
         assets=[AssetRow(**a._mapping) for a in assets],
         production=production,

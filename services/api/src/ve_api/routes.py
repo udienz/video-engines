@@ -7,6 +7,7 @@ import hashlib
 import re
 from datetime import datetime
 from typing import Annotated, Any
+from urllib.parse import urlencode
 from uuid import UUID
 
 from fastapi import APIRouter, Header, Path, Query, Request, Response
@@ -63,6 +64,14 @@ class OwnerSession(BaseModel):
     csrf_token: str
 
 
+class OwnerEnvironment(BaseModel):
+    """What this host runs, so the dashboard marks a rehearsal before and after signing in."""
+
+    environment: str
+    production: bool
+    session_seconds: int
+
+
 class WorkflowCreated(BaseModel):
     workflow_id: UUID
 
@@ -115,7 +124,12 @@ async def login(request: Request) -> RedirectResponse:
     tags=["owner-auth"],
 )
 async def login_callback(request: Request, code: str, state: str) -> RedirectResponse:
-    return await owner_callback(request, code, state)
+    try:
+        return await owner_callback(request, code, state)
+    except VideoEnginesError as exc:
+        # A browser is the only caller of this route. Answering JSON leaves the owner on a page with
+        # nothing to read and no way back, so send the reason code to the sign-in screen instead.
+        return RedirectResponse(f"/#/masuk?{urlencode({'error': exc.code})}", status_code=303)
 
 
 @router.get("/owner/session")
@@ -127,6 +141,17 @@ def owner_session(request: Request, who: CurrentOwner) -> OwnerSession:
         subject=who.subject,
         display_name=who.display_name or request.app.state.settings.owner_display_name,
         csrf_token=csrf,
+    )
+
+
+@router.get("/owner/environment")
+def owner_environment(request: Request) -> OwnerEnvironment:
+    """What this host runs. Public: the sign-in page marks a rehearsal before anyone signs in."""
+    settings: ApiSettings = request.app.state.settings
+    return OwnerEnvironment(
+        environment=settings.environment,
+        production=settings.production,
+        session_seconds=settings.owner_session_seconds,
     )
 
 

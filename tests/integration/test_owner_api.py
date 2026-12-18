@@ -339,7 +339,10 @@ def test_owner_login_flow_binds_state_to_browser_and_redirects_to_api_session(
         params={"code": "fake-code", "state": state},
         headers=remote_headers,
     )
-    assert wrong_browser.status_code == 401
+    # The callback answers a browser, so a failure goes back to the sign-in screen with the reason
+    # code instead of leaving the owner on a page of JSON (A8).
+    assert wrong_browser.status_code == 303
+    assert wrong_browser.headers["location"] == "/#/masuk?error=auth.unauthorized"
     with engine.connect() as conn:
         assert (
             conn.execute(
@@ -366,6 +369,12 @@ def test_owner_login_flow_binds_state_to_browser_and_redirects_to_api_session(
     signed_in = client.get("/v1/owner/session", headers=remote_headers)
     assert signed_in.status_code == 200, signed_in.text
     assert signed_in.json()["display_name"] == "Ada Owner"
+    # The sign-in screen marks a rehearsal and says how long a session lasts, before anyone signs in.
+    environment = client.get("/v1/owner/environment")
+    assert environment.status_code == 200, environment.text
+    assert environment.json()["environment"] == "dev"
+    assert environment.json()["production"] is False
+    assert environment.json()["session_seconds"] > 0
     assert any(
         value.startswith("ve_owner_login_state=") and "max-age=0" in value.lower()
         for value in callback.headers.get_list("set-cookie")
@@ -377,4 +386,5 @@ def test_owner_login_flow_binds_state_to_browser_and_redirects_to_api_session(
         params={"code": "fake-code", "state": state},
         headers=remote_headers,
     )
-    assert replay.status_code == 401
+    assert replay.status_code == 303
+    assert replay.headers["location"].startswith("/#/masuk?error=")

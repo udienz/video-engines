@@ -9,6 +9,24 @@ import { AuditFeed } from "../panels/AuditFeed";
 import { Pipeline } from "../panels/Pipeline";
 import { WorkerList } from "../panels/WorkerList";
 
+type Tone = "quiet" | "teal" | "blue" | "amber" | "green";
+
+/** How many standing items each count is. */
+type Kind = "active" | "waiting" | "hold" | "workers";
+
+/**
+ * The colour follows the number, not the card: quiet at zero, a warning when something waits for
+ * the owner. Colour here means "needs action", so it cannot be decoration.
+ */
+function toneOf(kind: Kind, count: number | undefined, healthy?: boolean): Tone {
+  if (count === undefined) return "quiet";
+  if (kind === "workers") return count > 0 && healthy ? "green" : "amber";
+  if (count === 0) return "quiet";
+  if (kind === "hold") return "amber";
+  if (kind === "waiting") return "blue";
+  return "teal";
+}
+
 function Kpi({
   href,
   icon,
@@ -20,7 +38,7 @@ function Kpi({
   icon: string;
   label: string;
   value: string;
-  tone: "teal" | "blue" | "amber" | "green";
+  tone: Tone;
 }) {
   return (
     <li>
@@ -72,28 +90,32 @@ export function Ringkasan({ summary }: { summary: Resource<Schemas["Summary"]> }
         <Kpi
           href="#/jobs"
           icon="layers"
-          tone="teal"
+          tone={toneOf("active", counts?.active_productions)}
           label="Job aktif"
           value={show(counts?.active_productions)}
         />
         <Kpi
           href="#/qc"
           icon="shield"
-          tone="blue"
+          tone={toneOf("waiting", counts?.awaiting_review)}
           label="Menunggu QC"
           value={show(counts?.awaiting_review)}
         />
         <Kpi
           href="#/jobs"
           icon="pause"
-          tone="amber"
+          tone={toneOf("hold", counts?.held_tasks)}
           label="HOLD"
           value={show(counts?.held_tasks)}
         />
         <Kpi
           href="#/workers"
           icon="server"
-          tone="green"
+          tone={toneOf(
+            "workers",
+            counts?.workers_online,
+            counts !== undefined && counts.workers_online === counts.workers_total,
+          )}
           label="Worker online"
           value={counts ? `${counts.workers_online}/${counts.workers_total}` : "–"}
         />

@@ -392,6 +392,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/owner/environment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Owner Environment
+         * @description What this host runs. Public: the sign-in page marks a rehearsal before anyone signs in.
+         */
+        get: operations["owner_environment_v1_owner_environment_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/owner/image-router/test": {
         parameters: {
             query?: never;
@@ -4046,6 +4066,8 @@ export interface components {
         };
         /** JobView */
         JobView: {
+            /** Allowed Actions */
+            allowed_actions?: string[];
             /** Attempts */
             attempts: number;
             /** Batch Id */
@@ -4324,6 +4346,18 @@ export interface components {
              * @enum {string}
              */
             outcome: "sent" | "failed" | "no_channel";
+        };
+        /**
+         * OwnerEnvironment
+         * @description What this host runs, so the dashboard marks a rehearsal before and after signing in.
+         */
+        OwnerEnvironment: {
+            /** Environment */
+            environment: string;
+            /** Production */
+            production: boolean;
+            /** Session Seconds */
+            session_seconds: number;
         };
         /** OwnerSession */
         OwnerSession: {
@@ -5377,6 +5411,11 @@ export interface components {
         };
         /** TaskRow */
         TaskRow: {
+            /**
+             * Allowed Actions
+             * @default []
+             */
+            allowed_actions: string[];
             /** Attempts */
             attempts: number;
             /**
@@ -5392,6 +5431,11 @@ export interface components {
             max_attempts: number;
             /** Status */
             status: string;
+            /**
+             * Superseded
+             * @default false
+             */
+            superseded: boolean;
             /**
              * Task Id
              * Format: uuid
@@ -6037,6 +6081,28 @@ export interface components {
              * Format: uuid
              */
             workflow_id: string;
+        };
+        /**
+         * CancelBody
+         * @description Why a task is cancelled. The UI asks for it; the audit keeps it with the change.
+         */
+        ve_api__studio__owner__CancelBody: {
+            /**
+             * Reason
+             * @default
+             */
+            reason: string;
+        };
+        /**
+         * CancelBody
+         * @description Why a job is cancelled. The UI asks for it; the audit keeps it with the change.
+         */
+        ve_api__visual_assets__work_routes__CancelBody: {
+            /**
+             * Reason
+             * @default
+             */
+            reason: string;
         };
     };
     responses: never;
@@ -6849,6 +6915,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    owner_environment_v1_owner_environment_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnerEnvironment"];
                 };
             };
         };
@@ -8058,7 +8144,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ve_api__studio__owner__CancelBody"] | null;
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
@@ -10515,7 +10605,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ve_api__visual_assets__work_routes__CancelBody"] | null;
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

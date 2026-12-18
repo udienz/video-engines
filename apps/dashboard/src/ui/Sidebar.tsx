@@ -8,6 +8,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
+import type { Schemas } from "../api/client";
 import { initials } from "./format";
 import { Icon, TelegramMark, YouTubeMark } from "./icons";
 
@@ -114,7 +115,17 @@ export function AccountMenu({
   );
 }
 
-export function Brand({ folded }: { folded: boolean }) {
+export function Brand({
+  folded,
+  environment,
+}: {
+  folded: boolean;
+  environment?: Schemas["OwnerEnvironment"];
+}) {
+  // A host that is not production says so under the name, not only in the tab title.
+  const subtitle = environment && !environment.production
+    ? `${environment.environment.toUpperCase()}, bukan produksi`
+    : "Production Pipeline";
   return (
     <a
       href="#/ringkasan"
@@ -129,7 +140,9 @@ export function Brand({ folded }: { folded: boolean }) {
           <strong className="block truncate text-base" translate="no">
             Video Engines
           </strong>
-          <span className="block truncate text-xs text-sidebar-muted">Production Pipeline</span>
+          <span className={cn("block truncate text-xs", environment && !environment.production ? "font-semibold text-warn" : "text-sidebar-muted")}>
+            {subtitle}
+          </span>
         </span>
       )}
     </a>
@@ -145,6 +158,7 @@ export function SidebarBody({
   corner,
   bottom,
   hidden,
+  environment,
 }: {
   selected: string;
   /** Sections with nothing to show, left out of the menu. */
@@ -154,11 +168,12 @@ export function SidebarBody({
   signOut: () => void;
   corner?: ReactNode;
   bottom?: ReactNode;
+  environment?: Schemas["OwnerEnvironment"];
 }) {
   return (
     <div className={cn("flex min-h-full flex-col gap-1", folded && "items-center")}>
       <div className="mb-3 flex items-center justify-between gap-1">
-        <Brand folded={folded} />
+        <Brand folded={folded} environment={environment} />
         {corner}
       </div>
       <nav aria-label="Menu utama" className="flex flex-col gap-0.5">

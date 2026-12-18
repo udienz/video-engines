@@ -34,6 +34,7 @@ const job: Schemas["JobView"] = {
   created_at: NOW,
   started_at: null,
   finished_at: null,
+  allowed_actions: ["pause", "cancel"],
 };
 
 let replies: Record<string, unknown> = {};

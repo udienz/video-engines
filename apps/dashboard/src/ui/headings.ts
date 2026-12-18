@@ -21,8 +21,12 @@ export const HEADINGS: Record<string, [string, string]> = {
 
 const NAME = "Video Engines";
 
-/** The text of the browser tab: the page, then the product. Unknown pages have only the product. */
-export function pageTitle(section: string): string {
+/**
+ * The text of the browser tab: the page, then the product. A non-production host keeps its name in
+ * front of everything, because a rehearsal must never be mistaken for production.
+ */
+export function pageTitle(section: string, environment?: { environment: string; production: boolean }): string {
   const title = HEADINGS[section]?.[0];
-  return title ? `${title} · ${NAME}` : NAME;
+  const page = title ? `${title} · ${NAME}` : NAME;
+  return environment && !environment.production ? `[${environment.environment.toUpperCase()}] ${page}` : page;
 }
