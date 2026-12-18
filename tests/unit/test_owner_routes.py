@@ -105,7 +105,13 @@ def test_every_owner_data_route_uses_owner_auth_dependency():
         route
         for route in router.routes
         if route.path.startswith("/v1/owner/")
-        and route.path not in {"/v1/owner/login", "/v1/owner/callback"}
+        and route.path
+        not in {
+            "/v1/owner/login",
+            "/v1/owner/callback",
+            # Public on purpose: the sign-in screen marks a rehearsal before anyone signs in.
+            "/v1/owner/environment",
+        }
     ]
     assert len(protected) >= 8
     assert all(current_owner in set(_dependency_calls(route.dependant)) for route in protected)

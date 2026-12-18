@@ -279,8 +279,35 @@ def test_reject_closes_the_video_and_abandon_stops_an_open_one(flow: Flow) -> No
 def test_abandon_cancels_what_is_queued(flow: Flow) -> None:
     create(flow, "automatic")  # the package task is queued
     assert flow.one("SELECT count(*) FROM studio_task WHERE status = 'queued'") == 1
+    # The page renders only what the server allows, and a queued task can only be cancelled.
+    detail = flow.api.get(f"{PREFIX}/videos/{VIDEO}").json()
+    queued = [task for task in detail["tasks"] if task["status"] == "queued"]
+    assert [task["allowed_actions"] for task in queued] == [["cancel"]]
+    assert [task["superseded"] for task in detail["tasks"]] == [False] * len(detail["tasks"])
     assert owner_post(flow, f"/videos/{VIDEO}/abandon").json()["editorial_status"] == "rejected"
     assert flow.one("SELECT count(*) FROM studio_task WHERE status IN ('queued', 'hold')") == 0
+
+
+def test_a_hold_a_later_task_replaced_is_marked_superseded(flow: Flow) -> None:
+    create(flow, "automatic")
+    with flow.engine.begin() as conn:
+        conn.execute(
+            text("UPDATE studio_task SET status = 'hold', hold_reason = 'studio_package failed'")
+        )
+        conn.execute(
+            text(
+                "INSERT INTO studio_task (task_id, video_id, kind, status, attempts, max_attempts, "
+                "created_at, updated_at) SELECT gen_random_uuid(), video_id, kind, 'succeeded', 1, "
+                "3, created_at + interval '1 minute', created_at + interval '1 minute' "
+                "FROM studio_task LIMIT 1"
+            )
+        )
+    detail = flow.api.get(f"{PREFIX}/videos/{VIDEO}").json()
+    by_status = {task["status"]: task for task in detail["tasks"]}
+    # The hold is history: a later task of the same kind succeeded, so it offers no action.
+    assert by_status["hold"]["superseded"] is True
+    assert by_status["hold"]["allowed_actions"] == []
+    assert by_status["succeeded"]["allowed_actions"] == []
 
 
 @pytest.mark.parametrize("reject", [False, True])
@@ -400,7 +427,14 @@ def test_retry_and_cancel_only_apply_to_the_right_tasks(flow: Flow) -> None:
         == "x"
     )
     assert flow.one("SELECT max_attempts FROM studio_task") == 4
-    assert owner_post(flow, f"/tasks/{task}/cancel").json()["status"] == "cancelled"
+    # Cancelling asks why, and the audit keeps the reason with the change.
+    assert owner_post(flow, f"/tasks/{task}/cancel", {"reason": " Duplikat "}).json()["status"] == (
+        "cancelled"
+    )
+    assert (
+        flow.one("SELECT reason FROM audit_event WHERE action = 'studio.task.cancelled'")
+        == "Duplikat"
+    )
     assert owner_post(flow, f"/tasks/{task}/cancel").status_code == 409
 
 

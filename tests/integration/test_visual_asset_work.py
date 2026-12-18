@@ -455,6 +455,58 @@ def test_a_schedule_fires_once_per_instant_and_never_doubles(lab: Lab) -> None:
     assert row.next_fire_at > datetime.now(UTC)
 
 
+def test_a_repeated_validation_is_recorded_once_and_cancel_keeps_its_reason(lab: Lab) -> None:
+    version_id = _imported_version(lab, png(), fmt="png", name="Repeat")
+    _drain(lab)
+
+    def validations() -> int:
+        with lab.engine.connect() as conn:
+            return int(
+                conn.execute(
+                    text("SELECT count(*) FROM visual_asset_validation WHERE version_id = :v"),
+                    {"v": version_id},
+                ).scalar_one()
+            )
+
+    before = validations()
+    queued = lab.client.post(f"{WORK}/versions/{version_id}/validate", headers=_headers())
+    assert queued.status_code == 202, queued.text
+    job = queued.json()
+    # The page offers only what the API allows for this status.
+    assert job["allowed_actions"] == ["pause", "cancel"]
+
+    # A schedule may ask again and again; the same version and validator answer the same, so the
+    # second and third run add neither a row nor an audit event.
+    for _ in range(2):
+        assert (
+            lab.client.post(
+                f"{WORK}/versions/{version_id}/validate", headers=_headers()
+            ).status_code
+            == 202
+        )
+        _drain(lab)
+    assert validations() == before + 1
+
+    cancelling = lab.client.post(
+        f"{WORK}/versions/{version_id}/validate", headers=_headers()
+    ).json()
+    cancelled = lab.client.post(
+        f"{WORK}/jobs/{cancelling['id']}/cancel", json={"reason": "duplikat"}, headers=_headers()
+    )
+    assert cancelled.status_code == 200, cancelled.text
+    assert cancelled.json()["allowed_actions"] == ["retry"]
+    with lab.engine.connect() as conn:
+        assert (
+            conn.execute(
+                text(
+                    "SELECT reason FROM audit_event WHERE action = 'visual_asset.job.cancelled' "
+                    "ORDER BY id DESC LIMIT 1"
+                )
+            ).scalar_one()
+            == "duplikat"
+        )
+
+
 def test_a_bad_cron_is_refused_and_a_paused_schedule_stops(lab: Lab) -> None:
     bad = lab.client.post(
         f"{WORK}/schedules",
