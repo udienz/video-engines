@@ -188,4 +188,4 @@ def test_a_landscape_bundle_is_drawn_with_the_wide_layout(tmp_path: Path) -> Non
     page = hf.project(props, public, tmp_path / "hf", 1.0)
     html = (page / "index.html").read_text()
     assert 'data-wide="true"' in html and 'data-width="1920" data-height="1080"' in html
-    assert "#root[data-wide=\"true\"] #area" in html  # the wide picture area, as Remotion uses
+    assert '#root[data-wide="true"] #area' in html  # the wide picture area, as Remotion uses
