@@ -151,6 +151,12 @@ beforeEach(() => {
     "GET /api/v1/owner/workflows": [],
     "GET /api/v1/owner/production-options": productionOptions,
     "GET /api/v1/owner/studio/schedules": { items: [] },
+    "GET /api/v1/owner/preferences": {
+      locale: "id",
+      default: "id",
+      options: ["en", "id"],
+      updated_at: null,
+    },
   };
   detail([]);
   vi.stubGlobal("fetch", async (request: Request) => {
@@ -966,6 +972,31 @@ describe("settings tabs", () => {
     await waitFor(() => expect(writes()).toHaveLength(1));
     expect(writes()[0]).toMatchObject({ body: { value: "200000" }, csrf: "t-1" });
     expect(await screen.findByText("Tersimpan.")).toBeTruthy();
+  });
+
+  it("stores the account's language and offers only the values the API accepts", async () => {
+    replies["GET /api/v1/owner/settings"] = {
+      storage_provider: "filesystem",
+      max_artifact_bytes: 1_000_000,
+      session_seconds: 28_800,
+    };
+    replies["PUT /api/v1/owner/preferences"] = {
+      locale: "en",
+      default: "id",
+      options: ["en", "id"],
+      updated_at: NOW,
+    };
+    window.location.hash = "#/pengaturan/lanjutan";
+    render(<App />);
+    const english = await screen.findByRole("button", { name: "English" });
+    expect(screen.getByRole("button", { name: "Bahasa Indonesia" }).getAttribute("aria-pressed")).toBe(
+      "true",
+    );
+
+    fireEvent.click(english);
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    expect(writes()[0]).toMatchObject({ method: "PUT", body: { locale: "en" }, csrf: "t-1" });
+    await waitFor(() => expect(english.getAttribute("aria-pressed")).toBe("true"));
   });
 
   it("sends a test message and says what came of it", async () => {

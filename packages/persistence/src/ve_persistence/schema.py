@@ -1344,6 +1344,32 @@ owner_session = Table(
     Index(None, "expires_at"),
 )
 
+OWNER_LOCALES = ("en", "id")
+
+owner_preference = Table(
+    "owner_preference",
+    metadata,
+    # One row per authenticated subject, not per session: the choice follows the account to any
+    # browser and any device/decision K-E3.
+    Column(
+        "subject",
+        Text,
+        primary_key=True,
+        comment="The OIDC subject of the account, as owner_session.subject holds it",
+    ),
+    Column(
+        "locale",
+        Text,
+        nullable=False,
+        server_default=text("'id'"),
+        comment="The dashboard language this account chose; the catalogs live in the dashboard",
+    ),
+    _created_at(),
+    _updated_at(),
+    CheckConstraint(_in("locale", OWNER_LOCALES), name="locale_valid"),
+    comment="Per-account dashboard preferences; a missing row means the deployment default",
+)
+
 owner_auth_rate = Table(
     "owner_auth_rate",
     metadata,

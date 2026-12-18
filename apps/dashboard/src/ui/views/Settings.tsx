@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { api, unwrap, type Schemas } from "../../api/client";
+import { api, ApiError, unwrap, type Schemas } from "../../api/client";
 import { size } from "../format";
 import { parseHash, useResource, useRoute } from "../hooks";
 import { Icon } from "../icons";
 import { choiceLabel } from "../labels";
 import { Failure, Loaded } from "../parts";
+import { setLocale, useLocale } from "../preferences";
 import { applyTheme, THEMES, useTheme, type Theme } from "../theme";
 import { CredentialCard, Destinations, SETTINGS_FORM, SettingField, type FixedChoices } from "./Configuration";
 import { ImageRouterTest } from "./ImageRouterTest";
@@ -60,11 +61,54 @@ const COMMON = new Set([
 ]);
 
 const THEME_LABELS: Record<Theme, string> = { auto: "Otomatis", light: "Siang", dark: "Malam" };
+/** How each locale the API offers is named here; an unknown code shows as it is. */
+const LOCALE_LABELS: Record<string, string> = { en: "English", id: "Bahasa Indonesia" };
+
+function Language() {
+  const locale = useLocale();
+  const [error, setError] = useState<string | undefined>();
+  const preferences = useResource(
+    useCallback(() => unwrap(api.GET("/v1/owner/preferences")), []),
+    false,
+  );
+  // The options come from the server, so the selector cannot offer a value it would refuse.
+  const options = preferences.data?.options ?? [];
+  async function choose(value: string) {
+    try {
+      const saved = await unwrap(api.PUT("/v1/owner/preferences", { body: { locale: value } }));
+      setLocale(saved.locale);
+      setError(undefined);
+    } catch (cause) {
+      setError(cause instanceof ApiError ? cause.message : "Bahasa tidak tersimpan. Coba lagi.");
+    }
+  }
+  return (
+    <div className="stack">
+      <div role="group" aria-label="Bahasa" className="segmented">
+        {options.map((value) => (
+          <Button
+            key={value}
+            variant={locale === value ? "default" : "outline"}
+            aria-pressed={locale === value}
+            onClick={() => choose(value)}
+          >
+            {LOCALE_LABELS[value] ?? value}
+          </Button>
+        ))}
+      </div>
+      <p className="muted m-0">
+        Tersimpan di akun Anda, jadi berlaku juga di browser dan perangkat lain.
+      </p>
+      {error ? <p className="error m-0">{error}</p> : null}
+    </div>
+  );
+}
 
 function Appearance() {
   const { theme } = useTheme();
   return (
-    <SectionCard icon="sun" title="Tampilan" note="Pilihan ini hanya berlaku di browser ini.">
+    <>
+    <SectionCard icon="sun" title="Tampilan" note="Tema hanya berlaku di browser ini.">
       <div role="group" aria-label="Tema" className="segmented">
         {THEMES.map((value) => (
           <Button
@@ -79,6 +123,10 @@ function Appearance() {
       </div>
       <p className="muted m-0">Otomatis mengikuti pengaturan siang atau malam di perangkat.</p>
     </SectionCard>
+    <SectionCard icon="language" title="Bahasa" note="Tanggal dan angka mengikuti pilihan ini.">
+      <Language />
+    </SectionCard>
+    </>
   );
 }
 
