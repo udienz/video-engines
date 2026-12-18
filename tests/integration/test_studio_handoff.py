@@ -309,7 +309,7 @@ def test_a_package_task_carries_the_visual_style_of_its_video(
     """Issue #422 root cause: Full 3D has no 2D template profile, and its style was dropped."""
     # A live 3D worker is a precondition of accepting the request; how it is dispatched is not
     # what this test is about.
-    monkeypatch.setattr("ve_api.studio.routes.worker_available", lambda *_a, **_k: True)
+    monkeypatch.setattr("ve_api.studio.preflight.worker_available", lambda *_a, **_k: True)
     r = flow.api.post(
         "/v1/studio/requests",
         json={**BODY, "overrides": {"visual_style": "full-3d"}},

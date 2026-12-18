@@ -138,7 +138,7 @@ def test_full_3d_request_requires_a_live_3d_worker(
     agent = _token(engine, "agent", "request")
     available = {("media.render.3d", None)}
     monkeypatch.setattr(
-        "ve_api.studio.routes.worker_available",
+        "ve_api.studio.preflight.worker_available",
         lambda _conn, _lease, capability, template=None, **kwargs: (
             (capability, template) in available
         ),
@@ -216,7 +216,7 @@ def test_owner_gets_preset_mode_and_lists_presets(
     assert plan.json()["style"] == "cartoon-2.5d"
     assert len(plan.json()["blockers"]) == 2
     monkeypatch.setattr(
-        "ve_api.studio.routes.worker_available",
+        "ve_api.studio.preflight.worker_available",
         lambda _conn, _lease, capability, template=None, **kwargs: (
             capability == template_capability("scene-deck@1")
             and template is None

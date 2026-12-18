@@ -8,6 +8,7 @@ import json
 import logging
 import zipfile
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import httpx
@@ -782,8 +783,7 @@ def _publish_render_workflow(flow: Flow, key: str, *, wrong_capability: bool = F
 def test_studio_handoff_uses_the_requested_isolated_render_workflow(
     flow: Flow, monkeypatch: pytest.MonkeyPatch, style: str, failure: str | None
 ) -> None:
-    monkeypatch.setattr("ve_api.studio.routes.worker_available", lambda *_, **__: True)
-    monkeypatch.setattr("ve_api.studio.handoff.preflight.worker_available", lambda *_, **__: True)
+    monkeypatch.setattr("ve_api.studio.preflight.worker_available", lambda *_, **__: True)
     state = flow.api.app.state
     state.settings = state.settings.model_copy(update={"studio_animation_2d_enabled": True})
     made = owner_post(
@@ -851,6 +851,17 @@ def test_studio_handoff_uses_the_requested_isolated_render_workflow(
             assert workflow_key == key
 
 
+def _send_sees_template(monkeypatch: pytest.MonkeyPatch, availability: dict[str, bool]) -> None:
+    """Every worker answers online; only the hand-off's template question reads ``availability``."""
+    monkeypatch.setattr("ve_api.studio.preflight.worker_available", lambda *_, **__: True)
+    monkeypatch.setattr(
+        "ve_api.studio.handoff.preflight",
+        SimpleNamespace(
+            worker_available=lambda *_, **__: availability["value"],
+        ),
+    )
+
+
 @pytest.mark.parametrize(
     "template, style",
     [
@@ -872,11 +883,7 @@ def test_nondefault_animation_template_requires_live_worker_capability(
     expected_status: str,
 ) -> None:
     availability = {"value": template_available}
-    monkeypatch.setattr("ve_api.studio.routes.worker_available", lambda *_, **__: True)
-    monkeypatch.setattr(
-        "ve_api.studio.handoff.preflight.worker_available",
-        lambda *_, **__: availability["value"],
-    )
+    _send_sees_template(monkeypatch, availability)
     state = flow.api.app.state
     state.settings = state.settings.model_copy(update={"studio_animation_2d_enabled": True})
     made = owner_post(
@@ -934,11 +941,7 @@ def test_a_bundle_in_the_animation_profile_needs_its_template_worker_for_any_sty
     from ve_api.studio.animation import template_capability
 
     availability = {"value": template_available}
-    monkeypatch.setattr("ve_api.studio.routes.worker_available", lambda *_, **__: True)
-    monkeypatch.setattr(
-        "ve_api.studio.handoff.preflight.worker_available",
-        lambda *_, **__: availability["value"],
-    )
+    _send_sees_template(monkeypatch, availability)
     state = flow.api.app.state
     state.settings = state.settings.model_copy(update={"studio_animation_2d_enabled": True})
     made = owner_post(

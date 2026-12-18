@@ -343,9 +343,21 @@ def _normal(title: str) -> str:
     return " ".join(re.sub(r"[^\w\s]", " ", title.casefold()).split())
 
 
-def after_discover(conn: Connection, attempt: Attempt, now: datetime) -> str | None:
+def after_discover(
+    conn: Connection,
+    attempt: Attempt,
+    now: datetime,
+    *,
+    animation_2d_available: bool = False,
+    animation_2_5d_available: bool = False,
+    three_d_available: bool = False,
+) -> str | None:
     """Turn the brief a discover task wrote into a request. Returns the title when it repeats one
-    that exists, so the caller can run the task once more with that title excluded."""
+    that exists, so the caller can run the task once more with that title excluded.
+
+    A scheduled request has no owner form behind it, so the caller hands in what the render workers
+    can draw right now; without it a brief that asks for 2D is refused although a 2D worker waits.
+    """
     task = conn.execute(
         text("SELECT input FROM studio_task WHERE task_id = :t"), {"t": attempt.task_id}
     ).scalar_one()
@@ -379,6 +391,9 @@ def after_discover(conn: Connection, attempt: Attempt, now: datetime) -> str | N
         ),
         schedule_key=task["schedule_key"],
         shadow=bool(task.get("shadow")),
+        animation_2d_available=animation_2d_available,
+        animation_2_5d_available=animation_2_5d_available,
+        three_d_available=three_d_available,
     )
     return None
 

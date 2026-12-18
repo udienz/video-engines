@@ -25,6 +25,7 @@ from ve_api.studio import (
     handoff,
     ingest,
     materialize,
+    preflight,
     production,
     queue,
     scenes,
@@ -227,7 +228,16 @@ def complete(
         elif attempt.kind == "scene_visual":
             counts["candidates"] = scenes.after_scene_visual(conn, attempt, now)
         elif attempt.kind == "discover":
-            repeated = workflow.after_discover(conn, attempt, now)
+            repeated = workflow.after_discover(
+                conn,
+                attempt,
+                now,
+                **preflight.studio_availability(
+                    conn,
+                    animation_2d_enabled=request.app.state.settings.studio_animation_2d_enabled,
+                    lease_seconds=request.app.state.execution.lease_seconds,
+                ),
+            )
             if repeated is not None:  # run it once more with this title excluded
                 conn.execute(
                     text(

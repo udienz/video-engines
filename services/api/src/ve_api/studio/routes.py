@@ -18,9 +18,9 @@ from sqlalchemy import text
 
 from ve_api import videos
 from ve_api.owner_auth import CurrentOwner
-from ve_api.studio import animation, visuals
 from ve_api.studio import production as studio_production
 from ve_api.studio import requests as studio_requests
+from ve_api.studio import visuals
 from ve_api.studio import workflow as studio_workflow
 from ve_api.studio.credentials import CurrentStudioAgent
 from ve_api.studio.models import RequestOutcome, StudioRequestV1
@@ -28,8 +28,8 @@ from ve_api.studio.preflight import (
     VisualPlan,
     inspect_request,
     preset_defaults,
+    studio_availability,
     visual_styles,
-    worker_available,
 )
 from ve_artifacts import StorageError
 from ve_orchestrator import app_settings
@@ -70,15 +70,11 @@ def _key(value: str | None) -> str:
     return value
 
 
-def _animation_2d_available(conn: Any, request: Request) -> bool:
-    return bool(
-        request.app.state.settings.studio_animation_2d_enabled
-        and worker_available(
-            conn,
-            request.app.state.execution.lease_seconds,
-            animation.template_capability(animation.SCENE_DECK_TEMPLATE),
-            online_only=True,
-        )
+def _availability(conn: Any, request: Request) -> dict[str, bool]:
+    return studio_availability(
+        conn,
+        animation_2d_enabled=request.app.state.settings.studio_animation_2d_enabled,
+        lease_seconds=request.app.state.execution.lease_seconds,
     )
 
 
@@ -91,22 +87,16 @@ def _create(
     forced_mode: str | None,
 ) -> RequestView:
     with request.app.state.engine.begin() as conn:
+        availability = _availability(conn, request)
         outcome = studio_requests.create_request(
             conn,
             actor=actor,
             key=_key(key),
             body=body,
             forced_mode=forced_mode,
-            animation_2d_available=_animation_2d_available(conn, request),
-            animation_2_5d_available=worker_available(
-                conn,
-                request.app.state.execution.lease_seconds,
-                animation.template_capability(animation.STORY_25D_TEMPLATE),
-                online_only=True,
-            ),
-            three_d_available=worker_available(
-                conn, request.app.state.execution.lease_seconds, "media.render.3d"
-            ),
+            animation_2d_available=availability["animation_2d_available"],
+            animation_2_5d_available=availability["animation_2_5d_available"],
+            three_d_available=availability["three_d_available"],
         )
     response.status_code = 200 if outcome.replayed else 201
     return _view(outcome)
@@ -130,21 +120,14 @@ def list_presets(request: Request, who: CurrentOwner) -> list[PresetView]:
                 "WHERE active ORDER BY preset_key"
             )
         ).all()
-        animation_2d_available = _animation_2d_available(conn, request)
-        animation_2_5d_available = worker_available(
-            conn,
-            request.app.state.execution.lease_seconds,
-            animation.template_capability(animation.STORY_25D_TEMPLATE),
-            online_only=True,
-        )
-        available_3d = worker_available(
-            conn, request.app.state.execution.lease_seconds, "media.render.3d"
-        )
+        availability = _availability(conn, request)
     return [
         PresetView(
             **row._mapping,
             visual_styles=visual_styles(
-                animation_2d_available, animation_2_5d_available, available_3d
+                availability["animation_2d_available"],
+                availability["animation_2_5d_available"],
+                availability["three_d_available"],
             ),
         )
         for row in rows
@@ -154,22 +137,13 @@ def list_presets(request: Request, who: CurrentOwner) -> list[PresetView]:
 @owner_router.post("/preflight")
 def preflight(request: Request, body: StudioRequestV1, who: CurrentOwner) -> VisualPlan:
     with request.app.state.engine.connect() as conn:
-        animation_2d_available = _animation_2d_available(conn, request)
-        animation_2_5d_available = worker_available(
-            conn,
-            request.app.state.execution.lease_seconds,
-            animation.template_capability(animation.STORY_25D_TEMPLATE),
-            online_only=True,
-        )
-        available_3d = worker_available(
-            conn, request.app.state.execution.lease_seconds, "media.render.3d"
-        )
+        availability = _availability(conn, request)
         return inspect_request(
             preset_defaults(conn, body),
             body,
-            animation_2d_available=animation_2d_available,
-            animation_2_5d_available=animation_2_5d_available,
-            three_d_available=available_3d,
+            animation_2d_available=availability["animation_2d_available"],
+            animation_2_5d_available=availability["animation_2_5d_available"],
+            three_d_available=availability["three_d_available"],
         )
 
 
@@ -195,23 +169,14 @@ def agent_preflight(
     request: Request, body: StudioRequestV1, caller: CurrentStudioAgent
 ) -> VisualPlan:
     with request.app.state.engine.connect() as conn:
-        animation_2d_available = _animation_2d_available(conn, request)
-        animation_2_5d_available = worker_available(
-            conn,
-            request.app.state.execution.lease_seconds,
-            animation.template_capability(animation.STORY_25D_TEMPLATE),
-            online_only=True,
-        )
-        available_3d = worker_available(
-            conn, request.app.state.execution.lease_seconds, "media.render.3d"
-        )
+        availability = _availability(conn, request)
         return inspect_request(
             preset_defaults(conn, body),
             body,
             studio_requests.AGENT_MODE,
-            animation_2d_available=animation_2d_available,
-            animation_2_5d_available=animation_2_5d_available,
-            three_d_available=available_3d,
+            animation_2d_available=availability["animation_2d_available"],
+            animation_2_5d_available=availability["animation_2_5d_available"],
+            three_d_available=availability["three_d_available"],
         )
 
 
