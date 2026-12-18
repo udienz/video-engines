@@ -1431,6 +1431,70 @@
         "title": "ConnectReply",
         "type": "object"
       },
+      "Corrections": {
+        "description": "What the owner may correct on this Video, from the server's own values, and why not.",
+        "properties": {
+          "editable": {
+            "title": "Editable",
+            "type": "boolean"
+          },
+          "locked_because": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Locked Because"
+          },
+          "target_platforms": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Target Platforms",
+            "type": "array"
+          },
+          "target_platforms_corrected": {
+            "title": "Target Platforms Corrected",
+            "type": "boolean"
+          },
+          "target_platforms_options": {
+            "items": {
+              "$ref": "#/components/schemas/TargetOption"
+            },
+            "title": "Target Platforms Options",
+            "type": "array"
+          },
+          "visual_style": {
+            "title": "Visual Style",
+            "type": "string"
+          },
+          "visual_style_corrected": {
+            "title": "Visual Style Corrected",
+            "type": "boolean"
+          },
+          "visual_styles": {
+            "items": {
+              "$ref": "#/components/schemas/StyleOption"
+            },
+            "title": "Visual Styles",
+            "type": "array"
+          }
+        },
+        "required": [
+          "editable",
+          "visual_style",
+          "visual_style_corrected",
+          "visual_styles",
+          "target_platforms",
+          "target_platforms_corrected",
+          "target_platforms_options"
+        ],
+        "title": "Corrections",
+        "type": "object"
+      },
       "CostDay": {
         "properties": {
           "day": {
@@ -7927,6 +7991,48 @@
         "title": "StudioVideoRow",
         "type": "object"
       },
+      "StyleChoice": {
+        "description": "The visual style this Video should use; ``null`` goes back to the style its request chose.",
+        "properties": {
+          "visual_style": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Visual Style"
+          }
+        },
+        "title": "StyleChoice",
+        "type": "object"
+      },
+      "StyleOption": {
+        "properties": {
+          "available": {
+            "title": "Available",
+            "type": "boolean"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "value",
+          "label",
+          "available"
+        ],
+        "title": "StyleOption",
+        "type": "object"
+      },
       "Summary": {
         "properties": {
           "active_productions": {
@@ -7987,6 +8093,61 @@
           "server_time"
         ],
         "title": "Summary",
+        "type": "object"
+      },
+      "TargetChoice": {
+        "description": "The publishing platforms this Video asks for; empty or ``null`` asks for none of them.",
+        "properties": {
+          "target_platforms": {
+            "anyOf": [
+              {
+                "items": {
+                  "maxLength": 40,
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Platforms"
+          }
+        },
+        "title": "TargetChoice",
+        "type": "object"
+      },
+      "TargetOption": {
+        "properties": {
+          "available": {
+            "title": "Available",
+            "type": "boolean"
+          },
+          "destination": {
+            "title": "Destination",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "platform": {
+            "title": "Platform",
+            "type": "string"
+          },
+          "readiness": {
+            "title": "Readiness",
+            "type": "string"
+          }
+        },
+        "required": [
+          "platform",
+          "label",
+          "destination",
+          "readiness",
+          "available"
+        ],
+        "title": "TargetOption",
         "type": "object"
       },
       "Task": {
@@ -15854,6 +16015,97 @@
         ]
       }
     },
+    "/v1/owner/studio/videos/{video_id}/corrections": {
+      "get": {
+        "description": "The style and target choices of this Video, with the availability of each one right now.",
+        "operationId": "read_corrections_v1_owner_studio_videos__video_id__corrections_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "video_id",
+            "required": true,
+            "schema": {
+              "title": "Video Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Origin"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Csrf-Token"
+            }
+          },
+          {
+            "in": "header",
+            "name": "cf-access-jwt-assertion",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cf-Access-Jwt-Assertion"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Corrections"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Read Corrections",
+        "tags": [
+          "owner-studio"
+        ]
+      }
+    },
     "/v1/owner/studio/videos/{video_id}/document": {
       "get": {
         "description": "One document of the Video, a given version or the latest, with its version list.",
@@ -17831,6 +18083,107 @@
         ]
       }
     },
+    "/v1/owner/studio/videos/{video_id}/target-platforms": {
+      "put": {
+        "description": "Correct the platforms a Video asks for, so a package with an unusable target can go out.\n\nOnly platforms that have a destination for the Video's brand are accepted: the same registry\nthe publication check reads, so the owner cannot pick a channel nothing can reach.",
+        "operationId": "set_target_platforms_v1_owner_studio_videos__video_id__target_platforms_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "video_id",
+            "required": true,
+            "schema": {
+              "title": "Video Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Origin"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Csrf-Token"
+            }
+          },
+          {
+            "in": "header",
+            "name": "cf-access-jwt-assertion",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cf-Access-Jwt-Assertion"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TargetChoice"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Target Platforms",
+        "tags": [
+          "owner-studio"
+        ]
+      }
+    },
     "/v1/owner/studio/videos/{video_id}/tasks": {
       "post": {
         "description": "Build the package again (after a hold, or after a rejected send); ``render`` also after a\nsend, which re-runs the voice and render tasks with the Video's voice choice.",
@@ -18028,6 +18381,107 @@
           }
         },
         "summary": "Set Tts Override",
+        "tags": [
+          "owner-studio"
+        ]
+      }
+    },
+    "/v1/owner/studio/videos/{video_id}/visual-style": {
+      "put": {
+        "description": "Correct the style of a Video that is held for a style it cannot draw.\n\nThe next package uses it and reuses the script, narration and assets the Video already has.",
+        "operationId": "set_visual_style_v1_owner_studio_videos__video_id__visual_style_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "video_id",
+            "required": true,
+            "schema": {
+              "title": "Video Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Origin"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Csrf-Token"
+            }
+          },
+          {
+            "in": "header",
+            "name": "cf-access-jwt-assertion",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cf-Access-Jwt-Assertion"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StyleChoice"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Visual Style",
         "tags": [
           "owner-studio"
         ]

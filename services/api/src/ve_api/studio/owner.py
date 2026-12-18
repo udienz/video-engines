@@ -19,6 +19,9 @@ from sqlalchemy import Connection, text
 
 from ve_api.owner_auth import CurrentOwner
 from ve_api.studio import costs, handoff, inventory, production, schedule, workflow
+from ve_api.studio.animation import visual_style
+from ve_api.studio.preflight import STYLES, studio_availability, visual_styles
+from ve_orchestrator import app_settings, destinations
 from ve_orchestrator.errors import ConflictError, NotFoundError, UnprocessableError
 from ve_orchestrator.execution import control
 from ve_orchestrator.execution.transitions import utcnow
@@ -747,6 +750,242 @@ def set_preset(request: Request, video_id: str, body: PresetChoice, who: Current
             entity_id=video_id,
             before={"preset_key": video.preset_key},
             after={"preset_key": body.preset_key},
+        )
+    return Result(video_id=video_id, editorial_status=video.editorial_status)
+
+
+# The styles a Video can be corrected to, and the availability flag that makes each one drawable.
+# ``auto`` is not one of them: it is the absence of a choice, which clearing the correction is.
+CORRECTABLE_STYLES = tuple(style for style in STYLES if style != "auto")
+STYLE_AVAILABILITY = {
+    "cartoon-2d": "animation_2d_available",
+    "cartoon-2.5d": "animation_2_5d_available",
+    "full-3d": "three_d_available",
+}
+
+
+class StyleChoice(BaseModel):
+    """The visual style this Video should use; ``null`` goes back to the style its request chose."""
+
+    visual_style: str | None = Field(default=None, max_length=40)
+
+
+class TargetChoice(BaseModel):
+    """The publishing platforms this Video asks for; empty or ``null`` asks for none of them."""
+
+    target_platforms: list[Annotated[str, Field(max_length=40)]] | None = None
+
+
+class StyleOption(BaseModel):
+    value: str
+    label: str
+    available: bool
+
+
+class TargetOption(BaseModel):
+    platform: str
+    label: str
+    destination: str
+    # ``ready`` or the readiness of that destination for this Video's brand (credentials, enabled).
+    readiness: str
+    available: bool
+
+
+class Corrections(BaseModel):
+    """What the owner may correct on this Video, from the server's own values, and why not."""
+
+    editable: bool
+    locked_because: str | None = None
+    visual_style: str
+    visual_style_corrected: bool
+    visual_styles: list[StyleOption]
+    target_platforms: list[str]
+    target_platforms_corrected: bool
+    target_platforms_options: list[TargetOption]
+
+
+def _corrections_open(video: Any) -> str | None:
+    """Why the corrections are closed, or ``None`` when the owner may still change them."""
+    if video.editorial_status in ("approved_for_handoff", "rejected", "superseded"):
+        return "Video sudah diserahkan atau ditutup."
+    return None
+
+
+@router.get("/videos/{video_id}/corrections")
+def read_corrections(request: Request, video_id: str, who: CurrentOwner) -> Corrections:
+    """The style and target choices of this Video, with the availability of each one right now."""
+    with request.app.state.engine.connect() as conn:
+        video = conn.execute(
+            text("SELECT * FROM studio_video WHERE video_id = :v"), {"v": video_id}
+        ).one_or_none()
+        if video is None:
+            raise NotFoundError("No such Studio video", code="studio.video_not_found")
+        if video.owner != "studio":
+            raise _refuse(
+                "This Video is edited in Git; adopt it in Studio first", "studio.git_owned"
+            )
+        availability = studio_availability(
+            conn,
+            animation_2d_enabled=app_settings.animation_2d_enabled(
+                conn, request.app.state.settings.studio_animation_2d_enabled
+            ),
+            lease_seconds=request.app.state.execution.lease_seconds,
+        )
+        labels = visual_styles(
+            availability["animation_2d_available"],
+            availability["animation_2_5d_available"],
+            availability["three_d_available"],
+        )
+        options = [
+            StyleOption(
+                value=value,
+                label=labels[value],
+                available=availability[STYLE_AVAILABILITY[value]],
+            )
+            for value in CORRECTABLE_STYLES
+        ]
+        brand = conn.scalar(
+            text(
+                "SELECT p.brand_id FROM studio_video v JOIN studio_preset p USING (preset_key) "
+                "WHERE v.video_id = :v"
+            ),
+            {"v": video_id},
+        )
+        reachable = [d for d in destinations.list_all(conn) if d.brand_id == brand]
+        style = visual_style(conn, video_id)
+    locked = _corrections_open(video)
+    return Corrections(
+        editable=locked is None,
+        locked_because=locked,
+        visual_style=style,
+        visual_style_corrected=bool(video.visual_style),
+        visual_styles=options,
+        target_platforms=list(video.target_platforms or []),
+        target_platforms_corrected=video.target_platforms is not None,
+        target_platforms_options=[
+            TargetOption(
+                platform=d.platform,
+                label=d.label,
+                destination=d.id,
+                readiness=d.readiness,
+                available=d.readiness != "disabled",
+            )
+            for d in reachable
+        ],
+    )
+
+
+@router.put("/videos/{video_id}/visual-style")
+def set_visual_style(
+    request: Request, video_id: str, body: StyleChoice, who: CurrentOwner
+) -> Result:
+    """Correct the style of a Video that is held for a style it cannot draw.
+
+    The next package uses it and reuses the script, narration and assets the Video already has.
+    """
+    with request.app.state.engine.begin() as conn:
+        video = _studio_owned(conn, video_id)
+        locked = _corrections_open(video)
+        if locked is not None:
+            raise _refuse(locked, "studio.corrections_locked")
+        if body.visual_style is not None:
+            if body.visual_style not in STYLE_AVAILABILITY:
+                raise UnprocessableError(
+                    "That is not a style this system draws",
+                    code="studio.style_unknown",
+                    details={"invalid": body.visual_style, "valid": list(CORRECTABLE_STYLES)},
+                )
+            availability = studio_availability(
+                conn,
+                animation_2d_enabled=app_settings.animation_2d_enabled(
+                    conn, request.app.state.settings.studio_animation_2d_enabled
+                ),
+                lease_seconds=request.app.state.execution.lease_seconds,
+            )
+            if not availability[STYLE_AVAILABILITY[body.visual_style]]:
+                raise ConflictError(
+                    "No online worker draws this style right now",
+                    code="studio.style_unavailable",
+                    details={
+                        "visual_style": body.visual_style,
+                        "available": [
+                            style
+                            for style in CORRECTABLE_STYLES
+                            if availability[STYLE_AVAILABILITY[style]]
+                        ],
+                    },
+                )
+        before = visual_style(conn, video_id)
+        conn.execute(
+            text("UPDATE studio_video SET visual_style = :s WHERE video_id = :v"),
+            {"s": body.visual_style, "v": video_id},
+        )
+        audit.record(
+            conn,
+            actor=who.actor,
+            action=(
+                "studio.visual_style.corrected"
+                if body.visual_style
+                else "studio.visual_style.cleared"
+            ),
+            entity_type="studio_video",
+            entity_id=video_id,
+            before={"visual_style": before},
+            after={"visual_style": body.visual_style or before},
+        )
+    return Result(video_id=video_id, editorial_status=video.editorial_status)
+
+
+@router.put("/videos/{video_id}/target-platforms")
+def set_target_platforms(
+    request: Request, video_id: str, body: TargetChoice, who: CurrentOwner
+) -> Result:
+    """Correct the platforms a Video asks for, so a package with an unusable target can go out.
+
+    Only platforms that have a destination for the Video's brand are accepted: the same registry
+    the publication check reads, so the owner cannot pick a channel nothing can reach.
+    """
+    chosen = list(dict.fromkeys(body.target_platforms or []))
+    with request.app.state.engine.begin() as conn:
+        video = _studio_owned(conn, video_id)
+        locked = _corrections_open(video)
+        if locked is not None:
+            raise _refuse(locked, "studio.corrections_locked")
+        brand = conn.scalar(
+            text(
+                "SELECT p.brand_id FROM studio_video v JOIN studio_preset p USING (preset_key) "
+                "WHERE v.video_id = :v"
+            ),
+            {"v": video_id},
+        )
+        allowed = {d.platform for d in destinations.list_all(conn) if d.brand_id == brand}
+        unknown = [p for p in chosen if p not in allowed]
+        if unknown:
+            raise ConflictError(
+                "No destination of this Video's brand serves that platform",
+                code="studio.target_platform_invalid",
+                details={"invalid": unknown, "valid": sorted(allowed)},
+            )
+        before = conn.scalar(
+            text("SELECT target_platforms FROM studio_video WHERE video_id = :v"),
+            {"v": video_id},
+        )
+        conn.execute(
+            text(
+                "UPDATE studio_video SET target_platforms = CAST(:t AS jsonb) WHERE video_id = :v"
+            ),
+            {"t": json.dumps(chosen) if chosen else None, "v": video_id},
+        )
+        audit.record(
+            conn,
+            actor=who.actor,
+            action=(
+                "studio.target_platforms.corrected" if chosen else "studio.target_platforms.cleared"
+            ),
+            entity_type="studio_video",
+            entity_id=video_id,
+            before={"target_platforms": before},
+            after={"target_platforms": chosen},
         )
     return Result(video_id=video_id, editorial_status=video.editorial_status)
 

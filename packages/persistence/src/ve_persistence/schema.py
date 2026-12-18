@@ -1442,6 +1442,18 @@ studio_video = Table(
         comment="The voice profile (engine, model, voice or nfe) the owner chose for this Video; "
         "null means the global studio.tts.* settings",
     ),
+    Column(
+        "visual_style",
+        Text,
+        comment="The visual style the owner corrected for this Video; null means the style its "
+        "first request asked for. Values are validated by the API (studio.preflight.STYLES)",
+    ),
+    Column(
+        "target_platforms",
+        JSONB,
+        comment="The publishing platforms the owner corrected for this Video; null means the "
+        "targets the package report carries",
+    ),
     _created_at(),
     _updated_at(),
     CheckConstraint(_in("mode", STUDIO_MODES), name="mode_valid"),

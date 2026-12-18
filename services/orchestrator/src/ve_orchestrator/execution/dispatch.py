@@ -19,7 +19,7 @@ from dramatiq.brokers.redis import RedisBroker
 from sqlalchemy import Connection, func, insert, select, text, update
 
 from ve_contracts.models import DispatchMessageV1
-from ve_orchestrator import destinations
+from ve_orchestrator import destinations, notifications
 from ve_orchestrator.definitions.projection import check_projection
 from ve_orchestrator.execution.inputs import task_inputs
 from ve_orchestrator.execution.scheduling import (
@@ -33,6 +33,7 @@ from ve_orchestrator.execution.settings import ExecutionSettings
 from ve_orchestrator.execution.states import Event
 from ve_orchestrator.execution.transitions import SYSTEM, transition_task, utcnow
 from ve_orchestrator.metrics import OUTBOX_PUBLISH_FAILURES
+from ve_persistence import audit
 from ve_persistence.schema import dispatch_outbox, task_attempt, task_instance
 
 log = logging.getLogger(__name__)
@@ -101,6 +102,44 @@ def _ready_tasks(conn: Connection, now: datetime, settings: ExecutionSettings) -
     )
 
 
+def _destination_pending(
+    conn: Connection, instance_id: UUID, blocker: destinations.Blocker, now: datetime
+) -> None:
+    """Record the destination a production cannot reach yet, once per package and reason.
+
+    The notification is the record: its dedupe key is the package, the revision, and the reason,
+    so a dispatch tick that sees the same thing again writes nothing.
+    """
+    row = conn.execute(
+        text(
+            "SELECT package_id, package_revision FROM intake_record "
+            "WHERE workflow_instance_id = :i ORDER BY created_at DESC LIMIT 1"
+        ),
+        {"i": instance_id},
+    ).one_or_none()
+    if row is None:
+        return
+    detail = blocker.detail
+    if notifications.enqueue_studio_destination_pending(
+        conn,
+        str(row.package_id),
+        str(row.package_revision),
+        code=blocker.code,
+        platform=detail.get("platform"),
+        brand_id=detail.get("brand_id"),
+        now=now,
+    ):
+        audit.record(
+            conn,
+            actor=SYSTEM,
+            action="publication.destination_pending",
+            entity_type="workflow_instance",
+            entity_id=str(instance_id),
+            reason_code=blocker.code,
+            after=dict(detail),
+        )
+
+
 def dispatch_ready(
     conn: Connection, settings: ExecutionSettings, *, now: datetime | None = None
 ) -> int:
@@ -143,17 +182,11 @@ def dispatch_ready(
             )
         blocker = blockers[task.workflow_instance_id]
         if blocker is not None:
-            # Hold early, not after the render; the owner fixes the destination, then retries.
-            transition_task(
-                conn,
-                task.id,
-                Event.HOLD,
-                actor=SYSTEM,
-                now=now,
-                reason_code=blocker.code,
-                detail=blocker.detail,
-            )
-            continue
+            # Where the video goes is a publishing question, not a rendering one: record the
+            # platform that is not ready, tell the owner, and let the work run. Approval still
+            # needs a ready destination (``publication.require_ready``), so nothing can go out
+            # because of this.
+            _destination_pending(conn, task.workflow_instance_id, blocker, now)
         inputs = task_inputs(conn, task.id)
         if sorted(r.name for r in inputs) != sorted(s["name"] for s in task.spec.get("inputs", [])):
             # A slot without exactly one source would fail every claim: hold it instead.

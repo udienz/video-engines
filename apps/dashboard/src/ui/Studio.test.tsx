@@ -102,6 +102,43 @@ afterEach(() => {
   window.location.hash = "";
 });
 
+describe("Koreksi gaya dan tujuan", () => {
+  it("offers only what the server allows and saves the owner's choice", async () => {
+    const base = `/api/v1/owner/studio/videos/${VIDEO}`;
+    const path = `${base}/corrections`;
+    replies[`GET ${path}`] = {
+      editable: true,
+      locked_because: null,
+      visual_style: "cartoon-2d",
+      visual_style_corrected: false,
+      visual_styles: [
+        { value: "cartoon-2d", label: "Kartun 2D", available: false },
+        { value: "cartoon-2.5d", label: "Kartun 2.5D", available: true },
+      ],
+      target_platforms: [],
+      target_platforms_corrected: false,
+      target_platforms_options: [
+        { destination: "youtube-sains", platform: "youtube", label: "Sains", readiness: "ready" },
+        { destination: "tiktok-sains", platform: "tiktok", label: "Sains", readiness: "disabled" },
+      ],
+    };
+    replies[`PUT ${base}/visual-style`] = { video_id: VIDEO };
+    window.location.hash = `#/studio/${VIDEO}?tab=produksi`;
+    render(<App />);
+    const select = (await screen.findByLabelText("Gaya visual")) as HTMLSelectElement;
+    expect(select.value).toBe("cartoon-2d");
+    expect((screen.getByRole("option", { name: "Kartun 2D" }) as HTMLOptionElement).disabled).toBe(true);
+    expect(screen.getByText("(siap)")).toBeTruthy();
+    expect(screen.getByText("(dimatikan)")).toBeTruthy();
+    fireEvent.change(select, { target: { value: "cartoon-2.5d" } });
+    fireEvent.click(screen.getByRole("button", { name: "Simpan gaya" }));
+    await waitFor(() => expect(posts.map((post) => post.path)).toContain(`${base}/visual-style`));
+    expect(posts.find((post) => post.path === `${base}/visual-style`)?.body).toEqual({
+      visual_style: "cartoon-2.5d",
+    });
+  });
+});
+
 describe("Buat Video", () => {
   it("plays the promoted chase artifact without submitting a brief", async () => {
     const path = "/api/v1/owner/studio/chase-preview";

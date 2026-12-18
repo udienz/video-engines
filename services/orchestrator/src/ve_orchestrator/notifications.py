@@ -41,6 +41,7 @@ KIND_FOOTAGE_CREDENTIAL = "footage.credential_missing"
 KIND_STUDIO_COST_LIMIT = "studio.cost_limit"
 KIND_STUDIO_ACCEPTED = "studio.video_accepted"
 KIND_STUDIO_FAILED = "studio.video_failed"
+KIND_STUDIO_DESTINATION = "studio.destination_pending"
 KIND_STUDIO_PUBLISHED = "studio.video_published"
 KIND_STUDIO_READY = "studio.ready_to_publish"
 KIND_SCHEDULE_RAN = "studio.schedule_ran"
@@ -226,6 +227,32 @@ def enqueue_studio_gate_held(
     return _insert(conn, KIND_STUDIO_FAILED, key, payload, now)
 
 
+def enqueue_studio_destination_pending(
+    conn: Connection,
+    video_id: str,
+    package_revision: str,
+    *,
+    code: str,
+    platform: str | None,
+    brand_id: str | None,
+    now: datetime,
+) -> bool:
+    """A package goes on to rendering although no requested destination can be reached yet.
+
+    One per package revision and reason: the owner fixes the destination in the settings and the
+    next package says the same thing again only if it is still unresolved.
+    """
+    key = f"studio-destination:{video_id}:{package_revision}:{code}"
+    payload = {
+        "video_id": video_id,
+        "package_revision": package_revision,
+        "reason_code": code[:REASON_LIMIT],
+        "platform": platform,
+        "brand_id": brand_id,
+    }
+    return _insert(conn, KIND_STUDIO_DESTINATION, key, payload, now)
+
+
 def enqueue_studio_published(conn: Connection, publication_id: Any, *, now: datetime) -> bool:
     """A Studio Video's upload became PUBLISHED; one per publication, nothing for other Videos."""
     found = conn.execute(
@@ -383,6 +410,20 @@ def _studio_message(kind: str, payload: dict[str, Any], base: str | None) -> str
             "Video tertahan menunggu tindakan Anda.",
         ]
         return "\n".join([*lines, *_studio_link(base, payload.get("video_id"))])
+    if kind == KIND_STUDIO_DESTINATION:
+        lines = [
+            "Tujuan publikasi belum siap, render tetap berjalan",
+            f"Video: {payload['video_id']}",
+            f"Revisi paket: {payload['package_revision']}",
+            f"Alasan: {payload.get('reason_code') or 'tidak diketahui'}",
+        ]
+        if payload.get("platform"):
+            lines.append(f"Platform: {payload['platform']} ({payload.get('brand_id') or '-'})")
+        lines.append(
+            "Lengkapi tujuan di Pengaturan > Publikasi. Video tetap dirender dan menunggu "
+            "persetujuan Anda sebelum terbit."
+        )
+        return "\n".join([*lines, *_studio_link(base, payload.get("video_id"))])
     if kind == KIND_STUDIO_PUBLISHED:
         lines = [
             "Video terbit",
@@ -427,6 +468,7 @@ STUDIO_KINDS = frozenset(
         KIND_TEST,
         KIND_STUDIO_ACCEPTED,
         KIND_STUDIO_FAILED,
+        KIND_STUDIO_DESTINATION,
         KIND_STUDIO_PUBLISHED,
         KIND_STUDIO_READY,
         KIND_SCHEDULE_RAN,

@@ -535,11 +535,11 @@ def hold(
     )
     inventory.report_status(conn, video_id, "on_hold", now)
     # Only server-generated incident diagnostics, not runner-supplied text (may contain secrets).
-    recovery = (
-        report.get("send", {}).get("owner_recovery")
-        if reason in ("studio.animation_2d_disabled", "intake.rejected")
-        else None
-    )
+    # Every hold that names a recovery wrote it in this module or in ``handoff``, so all of them
+    # reach the owner's message; a hold without one says so by leaving the line out.
+    send = report.get("send")
+    send = send if isinstance(send, dict) else {}
+    recovery = send.get("owner_recovery") or send.get("recovery")
     notifications.enqueue_studio_gate_held(
         conn, video_id, revision, reason, now=now, recovery=recovery
     )

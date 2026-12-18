@@ -22,7 +22,8 @@ export type Action =
   | "open_publish"
   | "open_visuals"
   | "open_production_settings"
-  | "open_publication_settings";
+  | "open_publication_settings"
+  | "open_corrections";
 
 export interface NextStep {
   /** One sentence: what is happening now and what comes next. */
@@ -128,11 +129,19 @@ function production(engine: EngineState | null, place: string, video?: VideoStat
 const HOLD_HELP: Record<string, string> = {
   "studio.brand_mismatch": "Merek paket berbeda dari preset. Pilih preset yang sesuai di Ringkasan.",
   "studio.package_assets_invalid": "Berkas paket tidak sesuai. Periksa aset dan naskah narasi.",
-  "studio.animation_2d_disabled": "Animasi 2D dinonaktifkan. Buka Pengaturan Produksi untuk mengaktifkannya setelah acceptance, atau periksa pilihan kartun 2.5D jika Anda menyetujui perubahan gaya.",
   "studio.animation_template_unavailable": "Worker animasi online belum mengiklankan template ini. Tunggu worker yang mendukung template tersebut, lalu susun ulang paket.",
   "studio.credential_missing": "Kredensial pengiriman tidak tersedia. Minta administrator memulihkannya.",
   "gate.pre_handoff_failed": "Pemeriksaan paket gagal. Perbaiki berkas atau data editorial yang tercantum.",
   "intake.rejected": "Video Engines menolak paket. Periksa kesalahan pengiriman di Ringkasan.",
+};
+
+/**
+ * Holds the owner answers by correcting the Video itself, in "Gaya dan tujuan" on the Produksi tab.
+ * The Video keeps its script, narration, and assets: only the style or the targets change.
+ */
+const CORRECTABLE: Record<string, string> = {
+  "studio.animation_2d_disabled": "Animasi 2D sedang dimatikan, jadi gaya itu tidak bisa digambar. Pilih gaya lain yang tersedia untuk Video ini.",
+  "studio.animation_bundle_incompatible": "Bundel animasi tidak cocok dengan gaya Video ini. Pilih gaya yang sesuai dengan bundel yang sudah ada.",
 };
 
 const AFTER_AUTO = ["approved", "approved_for_handoff", "on_hold"];
@@ -268,24 +277,29 @@ function baseStep(video: VideoState): NextStep {
       }
       if (video.gateFailure === "intake.rejected" && video.targetPlatformConflict) {
         return {
-          now: "Target platform paket tidak valid. Periksa tujuan di Pengaturan Publikasi, koreksi metadata paket, lalu susun ulang. Jangan mengganti kanal tanpa persetujuan.",
+          now: "Target platform paket tidak valid. Koreksi tujuan Video ini di tab Produksi (bagian Gaya dan tujuan), lalu susun ulang paket. Jangan mengganti kanal tanpa persetujuan.",
           waiting: "owner",
-          actions: ["open_publication_settings", "repackage"],
+          actions: ["open_corrections", "open_publication_settings", "repackage"],
         };
       }
       if (video.gateFailure?.startsWith("destination.")) {
         return {
-          now: `Paket ditahan (${video.gateFailure}). Periksa platform dan brand di Ringkasan. Koreksi target paket atau minta administrator menyiapkan tujuan publikasi sebelum menyusun ulang.`,
+          now: `Paket ditahan (${video.gateFailure}). Periksa platform dan brand di Ringkasan. Koreksi tujuan Video ini di tab Produksi, atau minta administrator menyiapkan tujuan publikasi, lalu susun ulang.`,
           waiting: "owner",
-          actions: ["repackage"],
+          actions: ["open_corrections", "repackage"],
+        };
+      }
+      if (CORRECTABLE[video.gateFailure ?? ""]) {
+        return {
+          now: `Paket ditahan. ${CORRECTABLE[video.gateFailure ?? ""]} ${video.gateFailure}. Susun ulang paket setelah koreksinya; naskah, suara, dan aset yang sudah ada dipakai lagi.`,
+          waiting: "owner",
+          actions: ["open_corrections", "repackage"],
         };
       }
       return {
         now: `Paket ditahan. ${HOLD_HELP[video.gateFailure ?? ""] ?? "Periksa log pengiriman dan data paket."} ${video.gateFailure || "Penyebab tidak tercatat."} Susun ulang setelah penyebabnya teratasi.`,
         waiting: "owner",
-        actions: video.gateFailure === "studio.animation_2d_disabled"
-          ? ["open_production_settings", "repackage"]
-          : ["repackage"],
+        actions: ["repackage"],
       };
     case "approved_for_handoff":
       return production(video.engine, "tab Terbit", video);

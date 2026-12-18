@@ -78,7 +78,7 @@ def build_body(engine: Engine, plan: workflow.SendPlan, now: datetime) -> tuple[
         video = conn.execute(
             text(
                 "SELECT v.video_revision, v.next_package_seq, v.language, v.format, v.edition, "
-                "v.mode, v.gate_policy, "
+                "v.mode, v.gate_policy, v.target_platforms, "
                 "f.family_id, f.family_slug, f.topic_id, p.brand_id FROM studio_video v "
                 "JOIN studio_family f USING (family_id) "
                 "JOIN studio_preset p USING (preset_key) WHERE v.video_id = :v"
@@ -87,6 +87,11 @@ def build_body(engine: Engine, plan: workflow.SendPlan, now: datetime) -> tuple[
         ).one_or_none()
         refs = _artifact_refs(conn, plan.video_id)
         reported = plan.package
+        # The owner's correction wins: it is how a Video rejected for an invalid target continues
+        # with the package it already has. A report that names a platform the owner did not keep
+        # is replaced, never merged.
+        if video is not None and video.target_platforms is not None:
+            reported = {**reported, "target_platforms": list(video.target_platforms)}
         # Older runners serialized [] as [""]. This sentinel means no target, not a platform.
         # Never replace an explicitly requested platform, including unknown or mixed values.
         if reported.get("target_platforms") == [""]:
@@ -282,9 +287,10 @@ def send(
                 else destinations.package_blocker(conn, parsed[0].package.model_dump())
             )
         if blocked:
-            detail = blocked.detail
-            errors = [f"platform={detail.get('platform')}, brand={detail.get('brand_id')}"]
-            return _hold(engine, plan, revision_number, blocked.code, {**detail, "errors": errors})
+            # A destination that is not ready is about publishing, not about drawing the video.
+            # The package goes to intake so the render can run, the owner is told which platform
+            # waits, and the approval still needs a ready destination (publication.require_ready).
+            _destination_pending(engine, plan.video_id, revision, blocked, now)
     # The owner's voice profile (managed settings studio.tts.*) as a copy of the render workflow.
     base_key = render_key or workflow_key
     with engine.connect() as conn:
@@ -486,6 +492,35 @@ def send(
         "intake.rejected",
         {"http_status": outcome.http_status, "errors": errors, "owner_recovery": target_recovery},
     )
+
+
+def _destination_pending(
+    engine: Engine, video_id: str, package_revision: str, blocked: Any, now: datetime
+) -> None:
+    """Record that a platform still has no ready destination, without stopping the render.
+
+    Publishing requires a ready destination (``publication.require_ready``) and the owner's
+    approval, so the check is not lost: it moves to where it belongs, and the video keeps going.
+    """
+    detail = dict(blocked.detail)
+    with engine.begin() as conn:
+        audit.record(
+            conn,
+            actor=ACTOR,
+            action="studio.destination.pending",
+            entity_type="studio_video",
+            entity_id=video_id,
+            after={"code": blocked.code, **detail},
+        )
+        notifications.enqueue_studio_destination_pending(
+            conn,
+            video_id,
+            package_revision,
+            code=blocked.code,
+            platform=detail.get("platform"),
+            brand_id=detail.get("brand_id"),
+            now=now,
+        )
 
 
 def _hold(
