@@ -113,6 +113,14 @@ const productionOptions: Schemas["ProductionOptions"] = {
   publishing_platforms: ["youtube", "instagram", "tiktok"],
 };
 
+const rendererOptions = {
+  renderers: [
+    { name: "hyperframes", available: true, features: ["2d", "compose@1"], templates: [] },
+    { name: "remotion", available: true, features: ["2d", "clips"], templates: ["compose@1"] },
+  ],
+  auto: true,
+};
+
 const knownDestination = (id: string, brand: string, readiness = "ready"): Schemas["DestinationOut"] => ({
   id,
   platform: "youtube",
@@ -150,6 +158,7 @@ beforeEach(() => {
     "GET /api/v1/owner/managed-settings": [],
     "GET /api/v1/owner/workflows": [],
     "GET /api/v1/owner/production-options": productionOptions,
+    "GET /api/v1/owner/studio/renderers": rendererOptions,
     "GET /api/v1/owner/studio/schedules": { items: [] },
     "GET /api/v1/owner/preferences": {
       locale: "id",
@@ -1060,6 +1069,9 @@ describe("settings tabs", () => {
     render(<App />);
     expect(await screen.findByRole("combobox", { name: /Renderer video/ })).toBeTruthy();
     expect(screen.getByRole("combobox", { name: /Model gambar AI/ })).toBeTruthy();
+    // What each backend draws here comes from the worker advertisement, not a hardcoded menu.
+    expect(await screen.findByText("Renderer yang tersedia")).toBeTruthy();
+    expect(screen.getByText("2 fitur, 1 template 3D")).toBeTruthy();
     fireEvent.click(button("Uji koneksi"));
     expect(await screen.findByText(/Tersambung. 2 model tersedia/)).toBeTruthy();
     const model = screen.getByRole("combobox", { name: /Model gambar AI/ });

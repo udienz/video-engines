@@ -930,6 +930,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/owner/studio/renderers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Owner Renderers
+         * @description The render backends this deployment can draw with, as the workers advertise them.
+         *
+         *     Settings shows the same list, so the owner sees what each backend draws here (its features and
+         *     3D templates) before asking for one; ``auto`` is resolved at render time from the same data.
+         */
+        get: operations["owner_renderers_v1_owner_studio_renderers_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/owner/studio/requests": {
         parameters: {
             query?: never;
@@ -4760,6 +4783,11 @@ export interface components {
              */
             image_models: string[];
             renderer: components["schemas"]["RendererUsed"] | null;
+            /**
+             * Renderer Alternatives
+             * @default []
+             */
+            renderer_alternatives: string[];
             tts: components["schemas"]["VoiceUsed"] | null;
             tts_override?: components["schemas"]["VoiceUsed"] | null;
             /**
@@ -4969,12 +4997,47 @@ export interface components {
              */
             result: "created" | "updated" | "unchanged" | "duplicate_event";
         };
+        /**
+         * RendererOption
+         * @description One backend as the deployed workers advertise it.
+         */
+        RendererOption: {
+            /** Available */
+            available: boolean;
+            /**
+             * Features
+             * @default []
+             */
+            features: string[];
+            /** Name */
+            name: string;
+            /**
+             * Templates
+             * @default []
+             */
+            templates: string[];
+        };
+        /**
+         * RendererOptions
+         * @description The backends Studio may ask for, plus ``auto`` resolved from these capabilities.
+         */
+        RendererOptions: {
+            /**
+             * Auto
+             * @default true
+             */
+            auto: boolean;
+            /** Renderers */
+            renderers: components["schemas"]["RendererOption"][];
+        };
         /** RendererUsed */
         RendererUsed: {
             /** Name */
             name: string;
             /** Reason */
             reason?: string | null;
+            /** Requested */
+            requested?: string | null;
             /**
              * Source
              * @enum {string}
@@ -8267,6 +8330,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PresetView"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    owner_renderers_v1_owner_studio_renderers_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RendererOptions"];
                 };
             };
             /** @description Validation Error */

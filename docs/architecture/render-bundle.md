@@ -80,7 +80,7 @@ This keeps the producer independent of the voice: it names words, not seconds, s
 
 ### Transitions and motion
 
-`cut` switches at the boundary. `crossfade` fades the new shot in over the previous one for `duration_ms`. `dip` goes through black, reaching full black at the boundary over `duration_ms` in total. A transition is shortened to half of the shorter neighbouring shot, so it never swallows a shot. Scenes do not overlap (each has its own audio), so at the first shot of a scene `crossfade` fades in from the background and `dip` fades in from black. Both renderers must give the same result before a version 2 bundle may name `hyperframes`.
+`cut` switches at the boundary. `crossfade` fades the new shot in over the previous one for `duration_ms`. `dip` goes through black, reaching full black at the boundary over `duration_ms` in total. A transition is shortened to half of the shorter neighbouring shot, so it never swallows a shot. Scenes do not overlap (each has its own audio), so at the first shot of a scene `crossfade` fades in from the background and `dip` fades in from black. Both renderers draw it; what each one draws is its advertised capability ([renderer-capabilities](renderer-capabilities.md)), not a byte-identical result.
 
 ### Clips and animation
 

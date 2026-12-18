@@ -419,6 +419,7 @@ describe("Langkah berikutnya", () => {
       workflow_key: "production-render",
       tts: { engine: "libra", model: "Libra-TTS", voice: "nina", nfe: null, source: "workflow" },
       renderer: { name: "remotion", source: "bundle", reason: "clips" },
+      renderer_alternatives: ["remotion", "hyperframes"],
       image_models: ["gpt-image-1"],
       voice_setting: "incomplete",
     };
@@ -429,6 +430,7 @@ describe("Langkah berikutnya", () => {
     expect(screen.getByText("remotion")).toBeTruthy();
     expect(screen.getByText(/diminta paket; belum dirender/)).toBeTruthy();
     expect(screen.getByText(/Remotion karena klip/)).toBeTruthy();
+    expect(screen.getByText(/Alternatif tersedia/)).toBeTruthy();
     expect(screen.getByText("gpt-image-1")).toBeTruthy();
     expect(screen.getByText(/belum lengkap/)).toBeTruthy();
   });

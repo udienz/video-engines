@@ -5716,6 +5716,14 @@
               }
             ]
           },
+          "renderer_alternatives": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Renderer Alternatives",
+            "type": "array"
+          },
           "tts": {
             "anyOf": [
               {
@@ -6399,6 +6407,63 @@
         "title": "RegisterResult",
         "type": "object"
       },
+      "RendererOption": {
+        "description": "One backend as the deployed workers advertise it.",
+        "properties": {
+          "available": {
+            "title": "Available",
+            "type": "boolean"
+          },
+          "features": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Features",
+            "type": "array"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "templates": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Templates",
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "available"
+        ],
+        "title": "RendererOption",
+        "type": "object"
+      },
+      "RendererOptions": {
+        "description": "The backends Studio may ask for, plus ``auto`` resolved from these capabilities.",
+        "properties": {
+          "auto": {
+            "default": true,
+            "title": "Auto",
+            "type": "boolean"
+          },
+          "renderers": {
+            "items": {
+              "$ref": "#/components/schemas/RendererOption"
+            },
+            "title": "Renderers",
+            "type": "array"
+          }
+        },
+        "required": [
+          "renderers"
+        ],
+        "title": "RendererOptions",
+        "type": "object"
+      },
       "RendererUsed": {
         "properties": {
           "name": {
@@ -6415,6 +6480,17 @@
               }
             ],
             "title": "Reason"
+          },
+          "requested": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requested"
           },
           "source": {
             "enum": [
@@ -15437,6 +15513,88 @@
           }
         },
         "summary": "List Presets",
+        "tags": [
+          "owner-studio"
+        ]
+      }
+    },
+    "/v1/owner/studio/renderers": {
+      "get": {
+        "description": "The render backends this deployment can draw with, as the workers advertise them.\n\nSettings shows the same list, so the owner sees what each backend draws here (its features and\n3D templates) before asking for one; ``auto`` is resolved at render time from the same data.",
+        "operationId": "owner_renderers_v1_owner_studio_renderers_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Origin"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Csrf-Token"
+            }
+          },
+          {
+            "in": "header",
+            "name": "cf-access-jwt-assertion",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cf-Access-Jwt-Assertion"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RendererOptions"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Owner Renderers",
         "tags": [
           "owner-studio"
         ]

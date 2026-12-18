@@ -455,8 +455,12 @@ const TTS_SOURCE = {
   setting: "pengaturan Produksi; dipakai paket berikutnya",
 } as const;
 
-/** Why Remotion drew a Video although HyperFrames was asked for. */
+/**
+ * Why this backend drew the Video. ``auto`` means the worker picked the first backend that draws
+ * the bundle; anything else is the worker's own gap name, shown as it came.
+ */
 const RENDERER_REASON: Record<string, string> = {
+  auto: "Auto: renderer pertama yang bisa menggambar kebutuhan video ini",
   clips: "Remotion karena klip: HyperFrames tidak menggambar klip video",
   size: "Remotion karena ukuran: HyperFrames hanya 1080x1920",
   scale: "Remotion karena skala: HyperFrames hanya skala penuh",
@@ -475,7 +479,7 @@ function Made({ videoId }: { videoId: string }) {
   );
   return (
     <Loaded resource={info} what="info produksi">
-      {({ workflow_key, tts, renderer, image_models, voice_setting }) => (
+      {({ workflow_key, tts, renderer, image_models, voice_setting, renderer_alternatives = [] }) => (
         <dl className="facts">
           <dt>Alur produksi</dt>
           <dd translate="no">{workflow_key ?? "Belum diatur (intake.render_workflow_key kosong)"}</dd>
@@ -511,8 +515,23 @@ function Made({ videoId }: { videoId: string }) {
                 <small className="muted">
                   ({renderer.source === "render" ? "dipakai render terakhir" : "diminta paket; belum dirender"})
                 </small>
+                {renderer.requested && renderer.requested !== renderer.name && (
+                  <small className="muted block">
+                    diminta <span translate="no">{renderer.requested}</span>
+                  </small>
+                )}
                 {renderer.reason && (
-                  <small className="block">{RENDERER_REASON[renderer.reason] ?? `Remotion (${renderer.reason})`}</small>
+                  <small className="block">
+                    {RENDERER_REASON[renderer.reason] ?? <span translate="no">{renderer.reason}</span>}
+                  </small>
+                )}
+                {renderer_alternatives.some((name) => name !== renderer.name) && (
+                  <small className="muted block">
+                    Alternatif tersedia:{" "}
+                    <span translate="no">
+                      {renderer_alternatives.filter((name) => name !== renderer.name).join(", ")}
+                    </span>
+                  </small>
                 )}
               </>
             ) : (

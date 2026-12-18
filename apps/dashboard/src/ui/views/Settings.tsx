@@ -12,6 +12,7 @@ import { applyTheme, THEMES, useTheme, type Theme } from "../theme";
 import { CredentialCard, Destinations, SETTINGS_FORM, SettingField, type FixedChoices } from "./Configuration";
 import { ImageRouterTest } from "./ImageRouterTest";
 import { NotificationTest } from "./NotificationTest";
+import { RendererCapabilities } from "./RendererCapabilities";
 import { SectionCard } from "./SectionCard";
 import { StudioSchedules } from "./StudioSchedules";
 
@@ -445,6 +446,7 @@ export function Settings() {
         <>
           {cards}
           <ImageRouterTest onModels={setImageModels} />
+          <RendererCapabilities />
         </>
       )}
       {tab === "notifikasi" && cards}
