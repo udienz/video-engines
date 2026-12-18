@@ -205,7 +205,14 @@ export function describeEvent(event: Event): { text: string; icon: string; tone:
     case "workflow.publish":
       return { text: "Versi workflow diterbitkan", icon: "graph", tone: "plain" };
     default:
-      return null;
+      // An action the feed has no sentence for yet still happened: show its code and reason
+      // instead of dropping the event, which once left the panel claiming it was empty while the
+      // log was full.
+      return {
+        text: `${event.action}${event.reason_code ? `: ${reasonLabel(event.reason_code)}` : ""}`,
+        icon: "list",
+        tone: "plain",
+      };
   }
 }
 

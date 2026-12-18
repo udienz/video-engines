@@ -577,6 +577,38 @@ function Output({
 }
 
 /**
+ * Studio outputs that wait for the owner, listed where the QC menu would otherwise look empty: the
+ * counter on Ringkasan and this page must agree.
+ */
+function StudioWaiting() {
+  const waiting = useResource(
+    useCallback(
+      () => unwrap(api.GET("/v1/owner/reviews", { params: { query: { limit: 20, studio: true } } })),
+      [],
+    ),
+    false,
+  );
+  const items = waiting.data?.items ?? [];
+  if (items.length === 0) return null;
+  return (
+    <div className="panel" role="note">
+      <p className="m-0">
+        <strong>
+          {items.length} output Video Studio menunggu keputusan Anda di tab Terbit masing-masing:
+        </strong>
+      </p>
+      <ul>
+        {items.map((item) => (
+          <li key={item.artifact.id}>
+            <a href={`#/studio/${encodeURIComponent(item.studio_video_id ?? "")}?tab=terbit`}>{item.title}</a>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/**
  * The outputs to review. `videoId` keeps one Video's (the Studio Terbit tab); `studio` keeps only
  * Studio-owned (true) or only other (false) Videos. An output of a Studio Video opened here by its
  * ID moves to that Video's Terbit tab, where the Studio's outputs are decided.
@@ -649,6 +681,7 @@ export function Review({ chosen, videoId, studio }: { chosen?: string; videoId?:
                 {studio === false && " Output Video Studio ditinjau di tab Terbit halaman Studio-nya."}
               </p>
             )}
+            {studio === false && page.items.length === 0 && <StudioWaiting />}
             {page.items.map((item) => (
               <Output
                 key={item.artifact.id}

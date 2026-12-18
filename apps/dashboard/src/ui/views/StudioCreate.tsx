@@ -186,7 +186,7 @@ function Form({ presets }: { presets: Preset[] }) {
         </div>
         <VisualStyles key={presetKey} styles={styles} />
         <details className="advanced">
-          <summary>Pengaturan lanjutan</summary>
+          <summary>Pengaturan lanjutan: ukuran, durasi, dan seed</summary>
           <div className="fields">
             {ADVANCED.map(([name, text, kind]) => (
               <div className="field" key={name}>

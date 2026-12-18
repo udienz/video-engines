@@ -28,7 +28,16 @@ export function AuditFeed() {
               return said ? [{ event, ...said }] : [];
             })
             .slice(0, 5);
-          if (shown.length === 0) return <p className="empty">Belum ada aktivitas tercatat.</p>;
+          if (shown.length === 0) {
+            // Say why it is empty and where the whole story is, instead of a line the owner cannot
+            // tell apart from a broken page.
+            return (
+              <p className="empty">
+                Tidak ada kejadian produksi dalam {page.items.length} kejadian terakhir.{" "}
+                <a href="#/audit">Buka Audit Log</a>.
+              </p>
+            );
+          }
           return (
             <ul className="feed">
               {shown.map(({ event, text, icon, tone }) => (
@@ -39,7 +48,9 @@ export function AuditFeed() {
                     <Icon name={icon} size={18} />
                   </span>
                   <span>
-                    {text}
+                    <a href={`#/audit/${event.entity_type}/${encodeURIComponent(event.entity_id)}`}>
+                      {text}
+                    </a>
                     {event.workflow_instance_id &&
                       ` (${event.package_id ?? `JOB-${short(event.workflow_instance_id)}`})`}
                   </span>

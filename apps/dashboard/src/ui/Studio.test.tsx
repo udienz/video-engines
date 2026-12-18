@@ -51,6 +51,7 @@ beforeEach(() => {
   posts = [];
   urls = [];
   replies = {
+    "GET /api/v1/owner/environment": { environment: "dev", production: false, session_seconds: 28800 },
     "GET /api/v1/owner/session": { subject: "sub", display_name: "Operator", csrf_token: "t" },
     "GET /api/v1/owner/summary": { orchestrator_active: true, storage_ready: true },
     "GET /api/v1/owner/studio/held-tasks": { items: [], total: 0, page: 1 },
@@ -484,8 +485,11 @@ describe("Task hold tanpa Video", () => {
     const cancelTask = await screen.findByRole("button", { name: cancelLabel });
     replies[`GET ${path}`] = { items: [task], total: 1, page: 1 };
     fireEvent.click(cancelTask);
+    // Cancelling asks for a reason first, and the audit keeps it with the change (F02).
+    fireEvent.change(screen.getByLabelText(/Alasan untuk batalkan/), { target: { value: "Duplikat" } });
+    fireEvent.click(screen.getByRole("button", { name: "Konfirmasi batalkan" }));
     await waitFor(() => expect(screen.queryByRole("button", { name: cancelLabel })).toBeNull());
-    expect(posts.find((post) => post.path === cancelPath)?.body).toBeNull();
+    expect(posts.find((post) => post.path === cancelPath)?.body).toEqual({ reason: "Duplikat" });
     fireEvent.click(await screen.findByRole("button", { name: `Coba lagi Riset topik (${taskId})` }));
     fireEvent.change(screen.getByLabelText(/Alasan untuk coba lagi/), { target: { value: "Provider recovered" } });
     replies[`GET ${path}`] = { items: [], total: 0, page: 1 };

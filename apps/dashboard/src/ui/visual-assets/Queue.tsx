@@ -2,7 +2,7 @@ import { useCallback, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { api, unwrap } from "../../api/client";
 import { useHashQuery, type Resource } from "../hooks";
-import { Code, Failure, Pager, Panel } from "../parts";
+import { Code, Failure, Pager, Panel, ReasonAction } from "../parts";
 import { when } from "../format";
 import {
   JOB_STATUS_LABEL,
@@ -52,7 +52,7 @@ function JobEvents({ jobId }: { jobId: string }) {
 function JobRow({ job, changed }: { job: Job; changed: () => void }) {
   const { busy, error, run } = useAct(changed);
   const [log, setLog] = useState(false);
-  const act = (action: "pause" | "resume" | "retry" | "cancel") =>
+  const act = (action: "pause" | "resume" | "retry") =>
     void run(() =>
       unwrap(
         api.POST(`/v1/owner/visual-assets/work/jobs/{job_id}/${action}`, {
@@ -60,6 +60,9 @@ function JobRow({ job, changed }: { job: Job; changed: () => void }) {
         }),
       ),
     );
+  // The server says which actions this status allows, so a finished job offers neither pause nor
+  // cancel and the page never shows a button the API would refuse.
+  const may = (action: string) => (job.allowed_actions ?? []).includes(action);
   return (
     <li className="grid gap-1">
       <div className="va-row">
@@ -83,18 +86,37 @@ function JobRow({ job, changed }: { job: Job; changed: () => void }) {
         </span>
       </div>
       <div className="actions">
-        <Button variant="outline" disabled={busy} onClick={() => act("pause")}>
-          Jeda
-        </Button>
-        <Button variant="outline" disabled={busy} onClick={() => act("resume")}>
-          Lanjutkan
-        </Button>
-        <Button variant="outline" disabled={busy} onClick={() => act("retry")}>
-          Ulangi
-        </Button>
-        <Button variant="outline" disabled={busy} onClick={() => act("cancel")}>
-          Batalkan
-        </Button>
+        {may("pause") && (
+          <Button variant="outline" disabled={busy} onClick={() => act("pause")}>
+            Jeda
+          </Button>
+        )}
+        {may("resume") && (
+          <Button variant="outline" disabled={busy} onClick={() => act("resume")}>
+            Lanjutkan
+          </Button>
+        )}
+        {may("retry") && (
+          <Button variant="outline" disabled={busy} onClick={() => act("retry")}>
+            Ulangi
+          </Button>
+        )}
+        {may("cancel") && (
+          <ReasonAction
+            label="Batalkan"
+            subject={`job ${job.id.slice(0, 8)}`}
+            required
+            run={(reason) =>
+              unwrap(
+                api.POST("/v1/owner/visual-assets/work/jobs/{job_id}/cancel", {
+                  params: { path: { job_id: job.id } },
+                  body: { reason },
+                }),
+              )
+            }
+            done={changed}
+          />
+        )}
         <Button variant="outline" onClick={() => setLog((value) => !value)} aria-expanded={log}>
           {log ? "Sembunyikan log" : "Log job"}
         </Button>

@@ -349,52 +349,74 @@ function Assets({ video }: { video: Detail }) {
 }
 
 function Tasks({ video, act }: { video: Detail; act: ReturnType<typeof useAct> }) {
-  const cancel = (id: string) =>
-    act.run(() => unwrap(api.POST("/v1/owner/studio/tasks/{task_id}/cancel", { params: { path: { task_id: id } } })));
   const open = video.tasks.some((t) => ["queued", "claimed", "hold"].includes(t.status) && t.kind === "package");
   const canPackage = ["approved", "on_hold"].includes(video.editorial_status) && !open;
+  // The newest task of each kind is the one that decides what happens next; the rest is history.
+  const newest = new Map<string, Detail["tasks"][number]>();
+  for (const task of video.tasks) newest.set(task.kind, task);
+  const current = [...newest.values()];
+  const history = video.tasks.filter((task) => !current.includes(task));
+  const row = (task: Detail["tasks"][number]) => ({
+    key: task.task_id,
+    cells: [
+      kindLabel(task.kind),
+      <span key="s" className={`badge ${taskStatusTone(task.status)}`}>
+        {taskStatusLabel(task.status)}
+      </span>,
+      `${task.attempts} dari ${task.max_attempts}`,
+      task.status === "failed"
+        ? `${task.hold_reason || "Penyebab tidak tercatat."} Task sudah berakhir. Ikuti langkah pemulihan Video untuk membuat task baru.`
+        : task.hold_reason?.trim() || (task.status === "hold" ? (
+            <span key="missing">Penyebab tidak tercatat. Minta administrator memeriksa log runner untuk task <Code>{task.task_id}</Code>.</span>
+          ) : "—"),
+      recent(task.created_at),
+      <span key="a" className="actions">
+        {task.allowed_actions.includes("retry") && (
+          <ReasonAction
+            label="Coba lagi"
+            subject={kindLabel(task.kind)}
+            required
+            run={(reason) => unwrap(api.POST("/v1/owner/studio/tasks/{task_id}/retry", {
+              params: { path: { task_id: task.task_id } },
+              body: { reason },
+            }))}
+            done={act.reload}
+          />
+        )}
+        {task.allowed_actions.includes("cancel") && (
+          <ReasonAction
+            label="Batalkan"
+            subject={kindLabel(task.kind)}
+            required
+            run={(reason) => unwrap(api.POST("/v1/owner/studio/tasks/{task_id}/cancel", {
+              params: { path: { task_id: task.task_id } },
+              body: { reason },
+            }))}
+            done={act.reload}
+          />
+        )}
+      </span>,
+    ],
+  });
   return (
     <>
       <Table
-        caption="Task"
+        caption="Task terbaru per jenis"
         columns={["Jenis", "Status", "Percobaan", "Keterangan", "Dimulai", "Tindakan"]}
         empty="Belum ada task."
-        rows={video.tasks.map((task) => ({
-          key: task.task_id,
-          cells: [
-            kindLabel(task.kind),
-            <span key="s" className={`badge ${taskStatusTone(task.status)}`}>
-              {taskStatusLabel(task.status)}
-            </span>,
-            `${task.attempts} dari ${task.max_attempts}`,
-            task.status === "failed"
-              ? `${task.hold_reason || "Penyebab tidak tercatat."} Task sudah berakhir. Ikuti langkah pemulihan Video untuk membuat task baru.`
-              : task.hold_reason?.trim() || (task.status === "hold" ? (
-                  <span key="missing">Penyebab tidak tercatat. Minta administrator memeriksa log runner untuk task <Code>{task.task_id}</Code>.</span>
-                ) : "—"),
-            recent(task.created_at),
-            <span key="a" className="actions">
-              {task.status === "hold" && (
-                <ReasonAction
-                  label="Coba lagi"
-                  subject={kindLabel(task.kind)}
-                  required
-                  run={(reason) => unwrap(api.POST("/v1/owner/studio/tasks/{task_id}/retry", {
-                    params: { path: { task_id: task.task_id } },
-                    body: { reason },
-                  }))}
-                  done={act.reload}
-                />
-              )}
-              {["queued", "hold"].includes(task.status) && (
-                <Button type="button" variant="outline" disabled={act.busy} onClick={() => void cancel(task.task_id)}>
-                  Batalkan
-                </Button>
-              )}
-            </span>,
-          ],
-        }))}
+        rows={current.map(row)}
       />
+      {history.length > 0 && (
+        <details className="advanced">
+          <summary>Riwayat task sebelumnya ({history.length})</summary>
+          <Table
+            caption="Task sebelumnya"
+            columns={["Jenis", "Status", "Percobaan", "Keterangan", "Dimulai", "Tindakan"]}
+            empty="Belum ada task."
+            rows={history.map(row)}
+          />
+        </details>
+      )}
       {canPackage && <Repackage video={video} act={act} />}
     </>
   );
@@ -621,9 +643,11 @@ function Tabs({
 
 function Body({ video, reload }: { video: Detail; reload: () => void }) {
   const act = useAct(reload);
-  const [query] = useHashQuery();
+  const [query, setQuery] = useHashQuery();
   const asked = query.get("tab");
-  const [open, setOpen] = useState<TabKey>(isTab(asked) ? asked : "ringkasan");
+  // The tab lives in the address, so a reload, a shared link, and the Back button keep it (F05).
+  const open: TabKey = isTab(asked) ? asked : "ringkasan";
+  const setOpen = (key: TabKey) => setQuery({ tab: key === "ringkasan" ? undefined : key });
   const step = nextStep(fromStudio(video));
   const abandonable = video.owner === "studio" && !["approved_for_handoff", "rejected", "superseded"].includes(video.editorial_status);
   const has = (action: Action) => step.actions.includes(action);
