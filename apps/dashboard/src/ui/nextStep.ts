@@ -131,6 +131,8 @@ const HOLD_HELP: Record<string, string> = {
   "studio.package_assets_invalid": "Berkas paket tidak sesuai. Periksa aset dan naskah narasi.",
   "studio.animation_template_unavailable": "Worker animasi online belum mengiklankan template ini. Tunggu worker yang mendukung template tersebut, lalu susun ulang paket.",
   "studio.credential_missing": "Kredensial pengiriman tidak tersedia. Minta administrator memulihkannya.",
+  "studio.animation_workflow_unavailable": "Alur produksi gaya ini belum terpasang. Minta administrator menerbitkan workflow-nya, lalu susun ulang paket.",
+  "studio.narration_mismatch": "Naskah narasi tidak lagi cocok dengan naskah Video. Perbaiki naskahnya, lalu susun ulang paket; naskah yang sudah ada dipakai lagi.",
   "gate.pre_handoff_failed": "Pemeriksaan paket gagal. Perbaiki berkas atau data editorial yang tercantum.",
   "intake.rejected": "Video Engines menolak paket. Periksa kesalahan pengiriman di Ringkasan.",
 };
@@ -287,6 +289,13 @@ function baseStep(video: VideoState): NextStep {
           now: `Paket ditahan (${video.gateFailure}). Periksa platform dan brand di Ringkasan. Koreksi tujuan Video ini di tab Produksi, atau minta administrator menyiapkan tujuan publikasi, lalu susun ulang.`,
           waiting: "owner",
           actions: ["open_corrections", "repackage"],
+        };
+      }
+      if (video.gateFailure === "studio.visuals_pending") {
+        return {
+          now: "Visual yang dibekukan paket ini belum siap. Periksa tab Visual, lengkapi requirement-nya, lalu susun ulang paket.",
+          waiting: "owner",
+          actions: ["open_visuals", "repackage"],
         };
       }
       if (CORRECTABLE[video.gateFailure ?? ""]) {
