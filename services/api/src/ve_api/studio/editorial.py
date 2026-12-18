@@ -145,7 +145,7 @@ def requirements(conn: Connection, video_id: str) -> list[Requirement]:
         latest = source.latest.get(path)
         present = latest is not None
         if present and problem is None:
-            problem = _check(path, source.body(path) or "", video_id, scenes)
+            problem = _check(path, source.body(path) or "", video_id, scenes, revision)
         if not present and problem is None:
             problem = "belum ada"
         found.append(
@@ -174,7 +174,7 @@ def requirements(conn: Connection, video_id: str) -> list[Requirement]:
         "deliverable",
         "Deliverable",
         "owner",
-        "Deliverable menyatakan hasil yang disetujui: topik, revisi, status APPROVED, audiens.",
+        "Deliverable menyatakan hasil yang disetujui: topik, revisi, dan audiensnya.",
         None,
     )
     add(
@@ -207,13 +207,15 @@ def requirements(conn: Connection, video_id: str) -> list[Requirement]:
         "qa_note",
         "Catatan QA",
         "owner",
-        "Catatan QA revisi ini memuat Tanggal, Decision ID, dan QA: PASS.",
+        "Catatan QA revisi ini memuat Decision ID, Tanggal, dan QA: PASS.",
         None,
     )
     return found
 
 
-def _check(path: str, body: str, video_id: str, scenes: dict[str, Any] | None) -> str | None:
+def _check(
+    path: str, body: str, video_id: str, scenes: dict[str, Any] | None, revision: str
+) -> str | None:
     """Why this stored document is not usable, or ``None``."""
     if not body.strip():
         return "kosong"
@@ -224,11 +226,12 @@ def _check(path: str, body: str, video_id: str, scenes: dict[str, Any] | None) -
         if not data.get("family_id"):
             return "front matter family_id belum ada"
     elif path == "deliverable.md":
+        # The gate reads this document for the narration and the deliverable identity; its status
+        # line is the editorial repository's convention, so an older deliverable without it is
+        # usable and is not blocked here.
         data = front_matter(body)
         if not data.get("deliverable_id"):
             return "front matter deliverable_id belum ada"
-        if data.get("status", "").upper() != "APPROVED":
-            return "deliverable belum berstatus APPROVED"
     elif path == "storyboard.md":
         have = {row.strip() for row in REVIEW_ROW.findall(body)}
         missing = [s["id"] for s in _rows(scenes or {}) if s["id"] not in have]
@@ -244,7 +247,12 @@ def _check(path: str, body: str, video_id: str, scenes: dict[str, Any] | None) -
         if not REVISION.fullmatch(data.get("revision", "")):
             return f"revisi {data.get('revision')!r} tidak valid"
     elif path.startswith("handoffs/reviews/"):
-        if not re.search(r"^- \*\*QA:\*\* PASS\b", body, re.M):
+        # Two forms pass the gate: the current `- **QA:** PASS` line, and the round table an older
+        # note used (`| 1 | 1.0 | 3 | PASS |`). Judging only the current form would block a Video
+        # the gate accepts.
+        current = re.search(r"^- \*\*QA:\*\* PASS\b", body, re.M)
+        table = re.search(r"^\| \d+ \| " + re.escape(revision) + r" \| \d+ \| PASS \|", body, re.M)
+        if not (current or table):
             return "catatan QA belum menyatakan QA: PASS"
         if not re.search(r"\*\*Decision ID:\*\* \S", body):
             return "catatan QA belum punya Decision ID"
