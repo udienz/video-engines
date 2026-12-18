@@ -399,6 +399,7 @@ class DocumentWrite(BaseModel):
 
     path: Annotated[str, Field(min_length=1, max_length=300)]
     body: Annotated[str, Field(min_length=1, max_length=2_000_000)]
+    expected_version: Annotated[int, Field(ge=1)] | None
     reason: Annotated[str, Field(default="", max_length=20000)] = ""
 
 
@@ -445,17 +446,17 @@ def _requeue_after_documents(
         ),
         {"v": video.video_id, "r": video.video_revision},
     )
-    workflow.enqueue_package(conn, video.video_id, now)
+    requeued = workflow.enqueue_package(conn, video.video_id, now) is not None
     audit.record(
         conn,
         actor=who,
         action="studio.documents.recovered",
         entity_type="studio_video",
         entity_id=video.video_id,
-        after={"requeued": True},
+        after={"requeued": requeued},
         reason="the missing editorial documents are complete",
     )
-    return True
+    return requeued
 
 
 @router.put("/videos/{video_id}/document")
@@ -473,9 +474,28 @@ def write_document(
         video = _studio_owned(conn, video_id)
         if video.editorial_status in ("approved_for_handoff", "rejected", "superseded"):
             raise _refuse("The Video is already sent or closed", "studio.documents_locked")
+        prefix = f"videos/{video_id}/"
+        rel = body.path.removeprefix(prefix)
+        requirements = editorial.requirements(conn, video_id)
+        item = next((doc for doc in requirements if doc.path == rel), None)
+        if item is None or item.recovery != "owner":
+            raise ingest.bad_path(body.path, "is not an editable editorial document of this Video")
+        if body.expected_version != item.version:
+            raise _refuse(
+                "This document changed. Reload the Video before saving your edit.",
+                "studio.document_stale",
+            )
         version = ingest.write_document(
-            conn, video_id, body.path, body.body, who.actor, media_type=media_type
+            conn, video_id, rel, body.body, who.actor, media_type=media_type
         )
+        documents = _inventory(conn, video_id)
+        saved = next(doc for doc in documents.items if doc.path == prefix + rel)
+        if saved.problem:
+            raise UnprocessableError(
+                saved.problem,
+                code="studio.document_invalid",
+                details={"path": saved.path},
+            )
         audit.record(
             conn,
             actor=who.actor,

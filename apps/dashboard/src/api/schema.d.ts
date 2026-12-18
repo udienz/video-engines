@@ -3727,6 +3727,8 @@ export interface components {
         DocumentWrite: {
             /** Body */
             body: string;
+            /** Expected Version */
+            expected_version: number | null;
             /** Path */
             path: string;
             /**

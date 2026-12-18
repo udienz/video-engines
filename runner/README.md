@@ -9,7 +9,7 @@ repository's branch tip at task time.
 runner/
   run-runner.sh        one pass: claim, prepare worktree, run, collect   (host-only)
   run-session.py       runs the agent CLI inside the claim               (host-only)
-  scripts/             studio client, package builder, image client       (vendored)
+  scripts/             Studio client, package builder, image client
   schemas/             claim/complete/request schemas the client validates (vendored)
   config/              defaults the client and package builder read       (vendored)
   templates/           package templates the builder renders              (vendored)
@@ -18,12 +18,10 @@ runner/
   provenance.json      where every vendored file came from and its sha256
 ```
 
-`scripts`, `schemas`, `config`, `templates`, `prompts` and `content/.claude` are byte-identical
-copies of the same paths in `udienz/video-editorial` at the commit recorded in `provenance.json`.
-They are read-only inputs of the runner, so they are excluded from ruff and mypy: reformatting them
-would break that parity check for no benefit. Refresh them together with
-`python3 scripts/sync_runner_content.py --editorial <checkout>` (skills and agents) and the
-provenance entries for the rest.
+The release records the SHA-256 of each bundled file in `provenance.json`. The engine owns
+`scripts/studio_client.py`, which completes runner attempts. Refresh the remaining vendored files
+from the recorded `udienz/video-editorial` commit with
+`python3 scripts/sync_runner_content.py --editorial <checkout>`. The sync preserves the engine client.
 
 ## Build
 
@@ -68,6 +66,15 @@ set changes nothing. Manual `VE_AI_ENGINE` ignores all of this.
 
 The session reports which engine it used and how sure it is about the amount: `actual` when the CLI
 reported a cost, `unknown` when it reported none (stored as zero, so the attempt is still visible).
+
+## When a completed editor session loses its result
+
+Materialization records file hashes next to the runner's private claim. After a successful CLI
+exit, the client compares editor output against those hashes. For `develop` and `revise`, it can
+send candidate files to Studio even when `.studio/result.json` is missing or malformed. Studio
+checks documents, task scope and lease generation before marking the attempt succeeded and
+advancing the Video. The recovery audit records the attempt and `result.missing` or `result.invalid`.
+An empty or rejected candidate goes to the task's existing hold and retry flow.
 
 ## Why it is split this way
 

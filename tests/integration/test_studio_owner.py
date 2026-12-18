@@ -77,7 +77,7 @@ def create(flow: Flow, mode: str) -> None:
 def revised_files(narration: str) -> list[dict[str, str]]:
     scenes = {**SCENES, "scenes": [{"id": "S1", "narration": narration}]}
     return [
-        _doc(f"videos/{VIDEO}/deliverable.md", f"# Script\n\n“{narration}”\n"),
+        _doc(f"videos/{VIDEO}/deliverable.md", f"{DELIVERABLE}\n# Script\n\n“{narration}”\n"),
         _doc(f"videos/{VIDEO}/scenes.json", json.dumps(scenes)),
     ]
 
@@ -118,7 +118,14 @@ def test_assisted_review_asks_for_changes_then_approves(flow: Flow, terminal: st
         == terminal
     )
     revised = "Api lilin bulat di ruang hampa."
-    done = flow.complete(flow.claim("revise"), revised_files(revised))
+    claim = flow.claim("revise")
+    no_output = flow.complete(claim, [])
+    assert (
+        no_output.status_code == 422
+        and no_output.json()["error"]["code"] == "studio.output_missing"
+    )
+    assert flow.one("SELECT editorial_status FROM studio_video") == "revision_required"
+    done = flow.complete(claim, revised_files(revised))
     assert done.status_code == 200, done.text
     assert flow.one("SELECT editorial_status FROM studio_video") == "in_review"
     assert flow.one("SELECT status FROM studio_gate WHERE gate = 'script_review'") == "pending"
@@ -1564,13 +1571,16 @@ def test_git_draft_rejects_studio_writes_until_adoption(flow: Flow, tmp_path: Pa
     assert denied.status_code == 409 and denied.json()["error"]["code"] == "studio.git_owned"
     assert flow.one("SELECT owner || ':' || editorial_status FROM studio_video") == "git:draft"
 
-    write(repo, f"videos/{VIDEO}/deliverable.md", NARRATION)
+    deliverable = DELIVERABLE + NARRATION
+    write(repo, f"videos/{VIDEO}/deliverable.md", deliverable)
     write(repo, f"videos/{VIDEO}/scenes.json", json.dumps(SCENES))
+    write(repo, f"videos/{VIDEO}/handoff.md", handoff_doc())
+    write(repo, f"videos/{VIDEO}/handoffs/reviews/{VIDEO}-r1.0.md", review_doc())
     legacy.adopt(flow.engine, state.store, state.storage, repo, "b" * 40, VIDEO)
     assert flow.one("SELECT artifact_id FROM studio_asset") == image
     assert (
         flow.one("SELECT body FROM studio_document WHERE kind='deliverable' AND version=2")
-        == NARRATION
+        == deliverable
     )
     gate = f"/videos/{VIDEO}/gates/script_review"
     assert owner_post(flow, gate, {"decision": "approve"}).status_code == 200
@@ -1666,9 +1676,24 @@ def review_doc() -> str:
     )
 
 
-def test_documents_name_what_a_held_video_is_missing(flow: Flow) -> None:
+def adopt_incomplete_video(flow: Flow, tmp_path: Path) -> None:
+    repo = tmp_path / "editorial"
+    assert git_video(repo, status="DRAFT") == VIDEO
+    write(repo, f"videos/{VIDEO}/scenes.json", json.dumps(SCENES))
+    state = flow.api.app.state  # type: ignore[attr-defined]
+    legacy.import_repo(flow.engine, state.store, state.storage, repo, "a" * 40, dry_run=False)
+    legacy.adopt(flow.engine, state.store, state.storage, repo, "b" * 40, VIDEO)
+    assert (
+        owner_post(
+            flow, f"/videos/{VIDEO}/gates/script_review", {"decision": "approve"}
+        ).status_code
+        == 200
+    )
+
+
+def test_documents_name_what_a_held_video_is_missing(flow: Flow, tmp_path: Path) -> None:
     """R1: the lifecycle is read from the stored documents, and each gap says who fills it."""
-    create(flow, "automatic")
+    adopt_incomplete_video(flow, tmp_path)
     held = flow.complete(flow.claim("package"), [], reports=package_reports("HOLD"))
     assert held.status_code == 200
     shown = flow.api.get(f"{PREFIX}/videos/{VIDEO}/documents")
@@ -1693,9 +1718,9 @@ def gap_reason(inventory: dict[str, Any], path: str) -> str | None:
     return next(item["problem"] for item in inventory["items"] if item["path"] == path)
 
 
-def test_writing_the_documents_packages_the_held_video_again(flow: Flow) -> None:
+def test_writing_the_documents_packages_the_held_video_again(flow: Flow, tmp_path: Path) -> None:
     """R1: the owner supplies what only they can decide, and the Video moves by itself."""
-    create(flow, "automatic")
+    adopt_incomplete_video(flow, tmp_path)
     assert (
         flow.complete(flow.claim("package"), [], reports=package_reports("HOLD")).status_code == 200
     )
@@ -1704,21 +1729,32 @@ def test_writing_the_documents_packages_the_held_video_again(flow: Flow) -> None
     first = owner_put(
         flow,
         f"/videos/{VIDEO}/document",
-        {"path": "deliverable.md", "body": DELIVERABLE, "reason": "lengkapi deliverable"},
+        {
+            "path": "deliverable.md",
+            "body": DELIVERABLE + NARRATION,
+            "expected_version": 1,
+            "reason": "lengkapi deliverable",
+        },
     )
     assert first.status_code == 200, first.text
     assert first.json()["requeued"] is False  # more gaps remain
 
     assert (
         owner_put(
-            flow, f"/videos/{VIDEO}/document", {"path": "handoff.md", "body": handoff_doc()}
+            flow,
+            f"/videos/{VIDEO}/document",
+            {"path": "handoff.md", "body": handoff_doc(), "expected_version": None},
         ).status_code
         == 200
     )
     last = owner_put(
         flow,
         f"/videos/{VIDEO}/document",
-        {"path": f"handoffs/reviews/{VIDEO}-r1.0.md", "body": review_doc()},
+        {
+            "path": f"handoffs/reviews/{VIDEO}-r1.0.md",
+            "body": review_doc(),
+            "expected_version": None,
+        },
     )
     assert last.status_code == 200, last.text
     written = last.json()
@@ -1742,12 +1778,24 @@ def test_writing_the_documents_packages_the_held_video_again(flow: Flow) -> None
 
 def test_a_document_write_is_versioned_and_keeps_the_videos_identity(flow: Flow) -> None:
     create(flow, "manual")
-    body = {"path": "handoff.md", "body": handoff_doc(), "reason": "tambah handoff"}
-    assert owner_put(flow, f"/videos/{VIDEO}/document", body).status_code == 200
-    again = owner_put(flow, f"/videos/{VIDEO}/document", {**body, "body": handoff_doc("1.1")})
+    path = f"/videos/{VIDEO}/document"
+    body = {"path": "handoff.md", "body": handoff_doc("1.1"), "expected_version": 1}
+    assert flow.api.put(f"{PREFIX}{path}", json=body).status_code == 401
+    again = owner_put(flow, path, body)
     assert again.json()["version"] == 2
-    same = owner_put(flow, f"/videos/{VIDEO}/document", {**body, "body": handoff_doc("1.1")})
+    stale = owner_put(flow, path, body)
+    assert stale.status_code == 409 and stale.json()["error"]["code"] == "studio.document_stale"
+    same = owner_put(flow, path, {**body, "expected_version": 2})
     assert same.json()["version"] is None  # unchanged content is not a new version
-    for path in ("../other.md", f"videos/{VIDEO}/package/render-bundle.zip"):
-        refused = owner_put(flow, f"/videos/{VIDEO}/document", {"path": path, "body": "x"})
+    for forbidden in (
+        "../other.md",
+        f"videos/{VIDEO}/package/render-bundle.zip",
+        "videos/other_id_short_std/handoff.md",
+        f"handoffs/reviews/{VIDEO}-r1.0.md",
+    ):
+        refused = owner_put(flow, path, {"path": forbidden, "body": "x", "expected_version": None})
         assert refused.status_code == 422, refused.text
+    invalid = owner_put(flow, path, {**body, "expected_version": 2, "body": "# Invalid"})
+    assert (
+        invalid.status_code == 422 and invalid.json()["error"]["code"] == "studio.document_invalid"
+    )

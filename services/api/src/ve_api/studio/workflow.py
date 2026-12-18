@@ -117,7 +117,8 @@ def after_develop(conn: Connection, attempt: Attempt, now: datetime) -> str:
         family.get("family_id") or ""
     ).startswith("fam_"):
         raise _invalid("VIDEO.md and FAMILY.md name different families", "studio.identity_invalid")
-    _check_documents(found)
+    check_editorial_documents(conn, video_id)
+    check_narration(_one(found, "scenes").body, _one(found, "deliverable").body)
     known = conn.execute(
         text(
             "SELECT (SELECT count(*) FROM video WHERE video_id = :v) "
@@ -390,6 +391,17 @@ def _check_documents(found: dict[str, list[Any]]) -> None:
     check_narration(scenes.body, deliverable.body)
 
 
+def check_editorial_documents(conn: Connection, video_id: str) -> None:
+    editorial.derive(conn, video_id, SYSTEM)
+    gaps = editorial.snapshot(conn, video_id)
+    if gaps:
+        raise UnprocessableError(
+            "Complete the missing editorial documents before retrying this task",
+            code="studio.documents_incomplete",
+            details={"documents": gaps},
+        )
+
+
 def open_script_review(conn: Connection, video_id: str, mode: str, now: datetime) -> None:
     """automatic: the gate passes and packaging starts. Otherwise it waits for the owner."""
     video = conn.execute(
@@ -431,8 +443,10 @@ def enqueue_package(conn: Connection, video_id: str, now: datetime) -> UUID | No
     ``visuals.resume_video`` packages it when a demand is fulfilled.
     """
     revision = conn.execute(
-        text("SELECT video_revision FROM studio_video WHERE video_id = :v"), {"v": video_id}
+        text("SELECT video_revision FROM studio_video WHERE video_id = :v FOR UPDATE"),
+        {"v": video_id},
     ).scalar_one()
+    editorial.derive(conn, video_id, SYSTEM)
     ready, blocked = visuals.gate(conn, video_id, revision)
     if not ready:
         visuals.hold_for_visuals(conn, video_id, revision, blocked, now)
@@ -551,6 +565,7 @@ def after_package(
     package = reports.get("package") if isinstance(reports.get("package"), dict) else None
     decision = reports.get("decision") if isinstance(reports.get("decision"), dict) else None
     report: dict[str, Any] = {"editorial": gates, "server": {}}
+    gaps = editorial.snapshot(conn, str(video_id))
     built = package is not None and decision is not None
     # A build that writes no package says why in gates.json; asking for a bundle it never made
     # hides the real cause behind "missing package/render-bundle.zip".
@@ -578,10 +593,12 @@ def after_package(
                     problems.append(f"{gate_name}: {why}")
     if package is not None and package.get("id") != video_id:
         problems.append("the package names another Video")
+    if gaps:
+        problems.append("editorial documents are incomplete")
     if problems:
         # Which lifecycle documents are missing, so the owner's recovery names them instead of
         # reading a gate sentence again, and a finished edit can tell it caused this hold.
-        report["documents"] = editorial.snapshot(conn, str(video_id))
+        report["documents"] = gaps
         hold(conn, str(video_id), video.video_revision, "gate.pre_handoff_failed", now, report)
         return None
     if video.mode == "manual":
@@ -665,6 +682,22 @@ def after_revise(conn: Connection, attempt: Attempt, now: datetime) -> None:
     """A revise task changed the files: back to review with the same gate pending, or, when the
     script gate of this revision passed by itself, straight on to a new package."""
     video_id = str(attempt.video_id)
+    found = _attempt_documents(conn, attempt)
+    if not any(
+        doc.scope_id == video_id
+        for kind in (
+            "deliverable",
+            "scenes",
+            "storyboard",
+            "handoff",
+            "qa_note",
+            "visual_requirements",
+            "asset_manifest",
+        )
+        for doc in found.get(kind, [])
+    ):
+        raise _invalid("No revised editorial output was submitted", "studio.output_missing")
+    check_editorial_documents(conn, video_id)
     docs = latest_video_documents(conn, video_id)
     if "scenes" not in docs or "deliverable" not in docs:
         raise _invalid(

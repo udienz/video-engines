@@ -2698,6 +2698,18 @@
             "title": "Body",
             "type": "string"
           },
+          "expected_version": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Version"
+          },
           "path": {
             "maxLength": 300,
             "minLength": 1,
@@ -2713,7 +2725,8 @@
         },
         "required": [
           "path",
-          "body"
+          "body",
+          "expected_version"
         ],
         "title": "DocumentWrite",
         "type": "object"
