@@ -36,7 +36,7 @@ export function Jobs() {
 
   return (
     <Panel icon="layers" title="Semua job" note="Terbaru di atas.">
-      <p className="filter">
+      <div className="filter">
         <label htmlFor={filter}>Status job</label>
         <NativeSelect
           id={filter}
@@ -52,7 +52,7 @@ export function Jobs() {
             </option>
           ))}
         </NativeSelect>
-      </p>
+      </div>
       <Loaded resource={list} what="job">
         {(page) => (
           <>

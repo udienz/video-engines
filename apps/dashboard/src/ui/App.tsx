@@ -8,7 +8,7 @@ import { useResource, useRoute, type Resource } from "./hooks";
 import { HEADINGS, pageTitle } from "./headings";
 import { Icon } from "./icons";
 import { BELOW_DESKTOP, PHONE, useMedia } from "./media";
-import { Failure } from "./parts";
+import { ErrorBoundary, Failure } from "./parts";
 import { AccountMenu, Brand, SidebarBody, SidebarButton } from "./Sidebar";
 import { ThemeToggle } from "./ThemeToggle";
 import { useTheme } from "./theme";
@@ -279,7 +279,9 @@ function Shell({ owner, signOut }: { owner: string; signOut: () => void }) {
             </div>
           </header>
           <main ref={main} tabIndex={-1} className="min-w-0">
-            <View route={route} summary={summary} />
+            <ErrorBoundary resetKey={route.join("/")}>
+              <View route={route} summary={summary} />
+            </ErrorBoundary>
           </main>
         </div>
       </div>

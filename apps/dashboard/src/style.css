@@ -402,6 +402,7 @@ video { max-width: 100%; }
 .pages { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem; }
 .pages button { min-width: 2.75rem; min-height: 2.75rem; }
 .crumbs { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin: 0 0 0.7rem; font-size: 0.92rem; }
+.crumbs a { display: inline-flex; align-items: center; min-height: 44px; }
 .item-head h2 { margin: 0; }
 .item-head > p { margin: 0.2rem 0 0; }
 .strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: 0.8rem 1.4rem; margin: 1rem 0 0; }

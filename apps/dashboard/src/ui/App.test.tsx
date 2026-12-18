@@ -6,6 +6,7 @@ import { App } from "./App";
 import { age, aspect, initials, recent, size } from "./format";
 import { pageTitle } from "./headings";
 import { parseHash, useHashQuery } from "./hooks";
+import { ErrorBoundary } from "./parts";
 import { isLight, readTheme, THEME_KEY, type Theme } from "./theme";
 import themeScript from "../../public/theme.js?raw";
 
@@ -1814,5 +1815,35 @@ describe("forms", () => {
     expect(screen.getByText("id-ID")).toBeTruthy();
     expect(screen.queryByLabelText("Bahasa judul dan deskripsi")).toBeNull();
     expect(screen.queryByLabelText("Bahasa audio")).toBeNull();
+  });
+});
+
+describe("ErrorBoundary", () => {
+  it("keeps a throwing view from blanking its neighbours and recovers when the page changes", () => {
+    const boom = (): never => {
+      throw new Error("worker row is broken");
+    };
+    const Bad = () => boom();
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const { rerender } = render(
+      <>
+        <p>Rest of the page</p>
+        <ErrorBoundary resetKey="a">
+          <Bad />
+        </ErrorBoundary>
+      </>,
+    );
+    expect(screen.getByText("Rest of the page")).toBeTruthy();
+    expect(screen.getByRole("alert").textContent).toContain("worker row is broken");
+    rerender(
+      <>
+        <p>Rest of the page</p>
+        <ErrorBoundary resetKey="b">
+          <span>fine now</span>
+        </ErrorBoundary>
+      </>,
+    );
+    expect(screen.getByText("fine now")).toBeTruthy();
+    quiet.mockRestore();
   });
 });
