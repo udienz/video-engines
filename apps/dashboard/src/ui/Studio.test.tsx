@@ -388,6 +388,22 @@ describe("Langkah berikutnya", () => {
     expect(screen.getByText("Runner Studio")).toBeTruthy();
   });
 
+  it("tells a finished package check apart from an accepted package", async () => {
+    replies[`GET /api/v1/owner/studio/videos/${VIDEO}`] = detail({
+      editorial_status: "on_hold",
+      gates: [],
+      tasks: [
+        {
+          task_id: "t9", kind: "package", status: "succeeded", attempts: 1, max_attempts: 3, hold_reason: null, allowed_actions: [],
+          created_at: "2026-12-11T01:00:00Z", updated_at: "2026-12-11T01:00:00Z",
+        },
+      ],
+    });
+    window.location.hash = `#/studio/${VIDEO}?tab=task`;
+    render(<App />);
+    expect(await screen.findByText(/Pemeriksaan paket selesai, tetapi paket belum diterima/)).toBeTruthy();
+  });
+
   it("opens the Terbit tab from the address and shows this Video's outputs only", async () => {
     replies[`GET /api/v1/owner/studio/videos/${VIDEO}`] = detail({ editorial_status: "approved_for_handoff", gates: [] });
     replies["GET /api/v1/owner/reviews"] = { items: [], next: null };
