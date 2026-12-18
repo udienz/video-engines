@@ -660,10 +660,9 @@ def unpack(
     # it is a Studio story of frozen visuals: compose@2 is drawn from verified bundle images, and
     # only the production composition knows it.
     drawn_by_animation = version == 5 and templates != {COMPOSE_V2_TEMPLATE}
-    if drawn_by_animation and renderer == "hyperframes":
-        # The animation composition is Remotion's. Naming the gap here keeps the refusal at the
-        # bundle instead of a render that the worker cannot draw (plan §27).
-        raise BundleError("animation requires Remotion")
+    # A requested backend is never refused here: the page draws the story, deck and compose shots
+    # it advertises, and what it does not draw is the adapter's named gap for that backend
+    # (plan §27, capability selection).
     return {
         "renderer": renderer,
         "renderer_reason": reason if isinstance(reason, str) and len(reason) <= 40 else None,

@@ -43,7 +43,7 @@ const build = (node) => {
         for (const child of children) group.add(build(child));
         return group;
     }
-    if (element === "hemisphereLight") return new HemisphereLight(...args);
+    if (element === "hemisphereLight") return new HemisphereLight(...(args ?? props.args ?? []));
     if (element === "directionalLight") {
         const light = new DirectionalLight(0xffffff, props.intensity);
         return place(light, props);

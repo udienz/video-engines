@@ -15,9 +15,10 @@
   /* A template shot is drawn by the 3D layer: a compose shot over the whole frame, a catalogue
      template in the picture area, as `usePicture()` hands it to the composition. */
   #three { position: absolute; inset: 0; display: none; }
-  /* A template drawn as SVG or CSS (the deck, the 2D story) keeps the same picture area and the
-     same 3x stage Remotion gives it (ChaseBundle.tsx: a 360x640 stage scaled by 3). */
-  #template { position: absolute; top: 300px; left: 0; width: __WIDTH__px; height: 1180px; overflow: hidden;
+  /* A template drawn as SVG or CSS (the deck, the 2D story) is the same full frame Remotion draws:
+     `ChaseBundle.tsx` puts a 360x640 stage at the composition's top left and scales it by 3, and the
+     composition, not the picture area, is what clips it. */
+  #template { position: absolute; top: 0; left: 0; width: __WIDTH__px; height: __HEIGHT__px; overflow: hidden;
               display: none; transform-origin: top left; }
   #stage { position: absolute; top: 0; left: 0; width: 360px; height: 640px; transform-origin: top left;
            transform: scale(3); }
@@ -28,7 +29,6 @@
   #story-canvas { position: absolute; top: 0; left: 0; width: 360px; height: 640px; display: block; }
   #story-overlay { position: absolute; inset: 0; }
   #story-overlay svg { position: absolute; inset: 0; width: 100%; height: 100%; }
-  #root[data-wide="true"] #template { top: 12%; left: 15%; width: 70%; height: 70%; }
   #dip { position: absolute; inset: 0; background: #000; opacity: 0; }
   #caption { position: absolute; top: 78%; left: 6%; right: 6%; font-size: clamp(32px, 4.5vw, 46px); line-height: 1.28;
              text-align: center; max-height: 2.56em; overflow: hidden; overflow-wrap: anywhere; text-shadow: 0 1px 2px rgba(0,0,0,.45); }
@@ -133,7 +133,7 @@
   };
   // The SVG an element of a deck is drawn as. One node per element, built once and moved per frame:
   // the prototype's own shapes (SceneDeck.tsx), created with the same geometry and colours.
-  const svg = (name, attributes) => {
+  const svg = (name, attributes = {}) => {
     const node = document.createElementNS('http://www.w3.org/2000/svg', name);
     for (const [key, value] of Object.entries(attributes)) {
       if (value !== undefined && value !== null) node.setAttribute(key, String(value));

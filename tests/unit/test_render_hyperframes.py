@@ -192,6 +192,9 @@ def test_the_commands_are_fixed_argument_lists(tmp_path: Path) -> None:
     assert argv[-2:] == ["-o", str(tmp_path / "v.mp4")]
     ffmpeg = hf.mux(tmp_path / "v.mp4", tmp_path / "n.wav", tmp_path / "o.mp4")
     assert ffmpeg[0] == "ffmpeg" and ffmpeg[ffmpeg.index("-c:v") + 1] == "copy"
+    # The same track Remotion writes, so a published video does not depend on which backend drew it.
+    assert ffmpeg[ffmpeg.index("-ar") + 1] == "48000"
+    assert ffmpeg[ffmpeg.index("-ac") + 1] == "2"
 
 
 @pytest.mark.parametrize(
@@ -384,7 +387,7 @@ def test_a_story_shot_is_drawn_from_the_shared_story_modules(
         html = (page / "index.html").read_text()
         assert "scene-story-page.js" in html and "paintChase" in html and "paintToba" in html
         assert 'id="story-canvas"' in html and 'id="story-overlay"' in html
-    assert {"story-run@1", "story-run-2.5d@1"} <= set(hf.features())
+    assert {"story-run@1", "story-run-2.5d@1", "animation-templates"} <= set(hf.features())
     # Without three the landscape cannot be drawn, so both story templates stay named gaps.
     monkeypatch.setattr(hf, "THREE_BUILD", tmp_path / "none")
     assert hf.gaps(props([chase]), 1.0) == ("story-run@1",)
@@ -423,6 +426,29 @@ def test_a_catalogue_template_is_drawn_from_the_shared_catalogue_modules(
     assert hf.gaps(props([shot]), 1.0) == ("orbit_object@1",)
 
 
+def test_the_page_draws_a_node_with_no_attributes_and_a_light_with_no_args(
+    tmp_path: Path,
+) -> None:
+    """A deck's groups and a story's light have no props of their own.
+
+    Both are built with the empty defaults instead of failing inside ``Object.entries`` or a spread,
+    which reached the browser as a page error and left the stage blank while the renderer reported
+    success (acceptance E2-03, 2026-12-19).
+    """
+    public = tmp_path / "public"
+    public.mkdir()
+    (public / "image0.svg").write_text("<svg/>")
+    page = hf.project(props(), public, tmp_path / "hf")
+    html = (page / "index.html").read_text()
+    assert "const svg = (name, attributes = {})" in html
+    assert "svg('g')" in html
+    story = (hf.SHARED_DIR / "scene-story-page.js").read_text()
+    assert "new HemisphereLight(...(args ?? props.args ?? []))" in story
+    # The stage is the composition's, top left and 3x, so the frame clips it exactly as Remotion does.
+    assert "#template { position: absolute; top: 0; left: 0;" in html
+    assert "#template { position: absolute; top: 300px" not in html
+
+
 def test_a_scaled_render_is_the_same_page_zoomed(tmp_path: Path) -> None:
     """Remotion gets `renderScale`; HyperFrames gets the same picture as a zoomed page."""
     public = tmp_path / "public"
@@ -431,7 +457,10 @@ def test_a_scaled_render_is_the_same_page_zoomed(tmp_path: Path) -> None:
     page = hf.project(props(), public, tmp_path / "hf", 0.5)
     html = (page / "index.html").read_text()
     assert "zoom: 0.5;" in html
-    assert 'data-width="1080" data-height="1920"' in html  # the page keeps the bundle size
+    # The composition declares the picture's size, so the capture is 540x960 and the inspector
+    # accepts it; the layout inside is still the bundle size, zoomed.
+    assert 'data-width="540" data-height="960"' in html
+    assert "width: 1080px; height: 1920px" in html
     assert hf.gaps(props(), 0.5) == ()  # scale is a drawn feature, not a gap
     assert hf.unsupported(props(), 0.5) is None
     assert hf.unsupported(props(), 1.0) is None
@@ -491,7 +520,7 @@ def test_the_capability_names_what_an_enabled_renderer_lacks(
         for item in RenderAdapter(settings, both).capabilities()
         if item["capability"] == "media.render"
     )
-    assert {"compose@1", "compose@2", "glb"} <= set(
+    assert {"compose@1", "compose@2", "glb", "animation-templates"} <= set(
         report["details"]["renderer_features"]["hyperframes"]
     )
     only = RenderSettings(node_modules=tmp_path, renderers="hyperframes")

@@ -605,17 +605,13 @@ def studio_story_document(
         "width": size[0],
         "height": size[1],
         "fps": 30,
-        # The requested renderer is written as asked (plan §27). An animation story is Remotion's
-        # composition only, so asking HyperFrames for one is refused here instead of a bundle that
-        # silently asks for the other backend; a 3D catalogue is drawn by either, and a template
-        # the page does not carry is refused by name at render.
+        # The requested renderer is written as asked (plan §27). Both backends draw the story
+        # templates this builder writes (story-run@1, story-run-2.5d@1, compose@2), so the builder
+        # does not refuse a backend it cannot see: a template the page does not carry is named at
+        # render (`render.capability_gap`), and `auto` is resolved by the worker.
         "renderer": renderer or "remotion",
         "scenes": output_scenes,
     }
-    if renderer == "hyperframes" and style != "full-3d":
-        raise BundleError(
-            "an animation story is drawn by Remotion only; choose remotion or auto"
-        )
     return document
 
 

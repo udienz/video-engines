@@ -84,7 +84,10 @@ COMPOSE_FEATURES = ("compose@1", "compose@2")
 # A model object (compose) is a GLB and needs the loader as well as the graphics runtime.
 GLB_FEATURE = "glb"
 # The story scenes are drawn from the same shared rules as the deck; the landscape needs three.
+# A version 5 animation story is what these templates make, so the page advertises that too once
+# its story modules are in the image (the same condition as the story templates themselves).
 STORY_FEATURES = ("story-run@1", "story-run-2.5d@1")
+ANIMATION_FEATURE = "animation-templates"
 # The coarse name the parity matrix and the adapter use for the whole 3D catalogue.
 TEMPLATES_FEATURE = "3d-templates"
 # The catalogue templates built around a GLB, which need three's loader like a compose model does.
@@ -126,7 +129,7 @@ def features() -> tuple[str, ...]:
     """The features this worker's HyperFrames page draws, for the capability advertisement."""
     drawn = BASE_FEATURES + ((DECK_FEATURE,) if deck_available() else ())
     drawn += COMPOSE_FEATURES if three_available() else ()
-    drawn += STORY_FEATURES if story_available() else ()
+    drawn += STORY_FEATURES + (ANIMATION_FEATURE,) if story_available() else ()
     drawn += (TEMPLATES_FEATURE,) if catalogue_available() else ()
     return drawn + ((GLB_FEATURE,) if models_available() else ())
 
@@ -248,6 +251,12 @@ def project(props: dict[str, Any], public: Path, target: Path, scale: float = 1.
     ]
     # A scaled render is a smaller page, not a smaller crop: the same picture at the size the
     # inspector then expects (output.inspect takes the bundle size and the scale).
+    # The composition's declared size is the video's size: the page is laid out at the bundle size
+    # and zoomed, so a scaled render is captured at exactly the width and height the inspector
+    # expects (output.inspect takes the bundle size and the scale).
+    page = page.replace(
+        'data-width="__WIDTH__"', f'data-width="{round(props["width"] * scale)}"'
+    ).replace('data-height="__HEIGHT__"', f'data-height="{round(props["height"] * scale)}"')
     page = page.replace("__DURATION__", str(total / props["fps"])).replace(
         "__FPS__", str(props["fps"])
     )
@@ -307,9 +316,15 @@ def narration(props: dict[str, Any], public: Path, target: Path) -> float:
 
 
 def mux(video: Path, audio: Path, target: Path) -> list[str]:
-    """FFmpeg argv: the picture as it is, the narration as AAC."""
+    """FFmpeg argv: the picture as it is, the narration as AAC.
+
+    The narration is resampled to the rate Remotion's own encoder writes (48 kHz stereo, 128 kbit/s):
+    a published video must not depend on which backend drew it, and a 24 kHz mono track would be a
+    quieter, narrower copy of the same script.
+    """
     return [
         "ffmpeg", "-nostdin", "-v", "error", "-i", str(video), "-i", str(audio),
-        "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy", "-c:a", "aac", "-b:a", "128k",
+        "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy", "-c:a", "aac",
+        "-ar", "48000", "-ac", "2", "-b:a", "128k",
         "-shortest", "-movflags", "+faststart", "-y", str(target),
     ]  # fmt: skip
