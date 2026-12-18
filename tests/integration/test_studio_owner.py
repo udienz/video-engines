@@ -1774,6 +1774,9 @@ def test_writing_the_documents_packages_the_held_video_again(flow: Flow, tmp_pat
         flow.one(f"SELECT count(*) FROM studio_document WHERE path = 'videos/{VIDEO}/handoff.md'")
         == 1
     )
+    sent = send_package(flow)
+    assert sent.json()["video_status"] == "approved_for_handoff", sent.text
+    assert flow.one("SELECT package_id FROM intake_record") == VIDEO
 
 
 def test_a_document_write_is_versioned_and_keeps_the_videos_identity(flow: Flow) -> None:
