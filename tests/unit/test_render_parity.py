@@ -14,6 +14,7 @@ import subprocess
 import wave
 import zipfile
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -21,7 +22,13 @@ from test_render_bundle import narration_zip
 
 from ve_worker_render import bundle as render
 from ve_worker_render import hyperframes as hf
-from ve_worker_render.adapter import REMOTION_FEATURES, renderer_features
+from ve_worker import TaskFailureError
+from ve_worker_render.adapter import (
+    REMOTION_FEATURES,
+    RenderAdapter,
+    renderer_features,
+    renderer_templates,
+)
 
 FIXTURE = Path(__file__).resolve().parents[1] / "fixtures" / "e2-parity"
 CAL = "Kalimat pertama untuk cerita."  # four words: two shots cover the scene
@@ -189,3 +196,37 @@ def test_a_landscape_bundle_is_drawn_with_the_wide_layout(tmp_path: Path) -> Non
     html = (page / "index.html").read_text()
     assert 'data-wide="true"' in html and 'data-width="1920" data-height="1080"' in html
     assert '#root[data-wide="true"] #area' in html  # the wide picture area, as Remotion uses
+
+
+def test_auto_picks_the_first_enabled_backend_that_draws_every_needed_feature(
+    tmp_path: Path,
+) -> None:
+    """`auto` is resolved from the host, in the operator's order, and never downgraded."""
+    props, _ = staged(tmp_path, parity_bundle(tmp_path))
+    stub = SimpleNamespace(_render=SimpleNamespace(enabled=("hyperframes", "remotion")))
+    name, choice = RenderAdapter._auto_renderer(stub, props, 1.0)
+    assert name == "hyperframes"
+    assert choice["missing"] == {}
+    stub._render.enabled = ("remotion", "hyperframes")
+    assert RenderAdapter._auto_renderer(stub, props, 1.0)[0] == "remotion"
+
+
+def test_auto_fails_by_name_when_no_backend_draws_the_bundle(tmp_path: Path) -> None:
+    """A feature neither backend carries is a named gap, not a render on the other one."""
+    props, _ = staged(tmp_path, parity_bundle(tmp_path))
+    props["scenes"][0]["shots"][0]["template"] = "mystery@9"
+    stub = SimpleNamespace(_render=SimpleNamespace(enabled=("hyperframes", "remotion")))
+    with pytest.raises(TaskFailureError) as refused:
+        RenderAdapter._auto_renderer(stub, props, 1.0)
+    assert refused.value.reason_code == "render.capability_gap"
+    assert "mystery@9" in refused.value.detail["needed"]
+    assert refused.value.detail["missing"]["hyperframes"]
+    assert refused.value.detail["missing"]["remotion"]
+
+
+def test_the_advertisement_names_the_templates_each_backend_can_draw() -> None:
+    """Features say a backend draws the catalogue; this says which templates are on the host."""
+    templates = renderer_templates(("hyperframes", "remotion"))
+    assert set(templates) == {"hyperframes", "remotion"}
+    assert "compose@1" in templates["remotion"]
+    assert set(templates["hyperframes"]) <= set(templates["remotion"])

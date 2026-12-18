@@ -4,7 +4,9 @@
   travels to the runner in the claim of a task that makes pictures, so no file on the runner host
   holds it ([decision](../../../../../docs/decisions/studio-image-key-in-claim.md)).
 - The renderer travels in the claim of a ``package`` task; the editorial bundle builder writes it
-  into ``bundle.json`` and falls back to Remotion for a bundle HyperFrames cannot draw.
+  into ``bundle.json`` as asked. ``auto`` lets the render worker pick the first enabled backend
+  that draws every feature the bundle needs, and a bundle no backend draws fails by name
+  (``render.capability_gap``) instead of being swapped for the other renderer (plan §27).
 - The voice profile is applied when Studio sends a package: task parameters belong to a workflow
   definition, so Studio publishes a copy of the render workflow with the profile in its
   ``media.tts`` task (``studio-render-<hash>``), the way the voice preview does.

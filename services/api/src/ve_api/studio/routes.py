@@ -41,7 +41,6 @@ owner_router = APIRouter(prefix="/v1/owner/studio", tags=["owner-studio"])
 agent_router = APIRouter(prefix="/v1/studio", tags=["studio"])
 
 KEY = re.compile(r"^[A-Za-z0-9._:-]{1,128}$")
-RENDERERS = ("remotion", "hyperframes")  # what a render bundle may ask for (render worker)
 
 
 class RequestView(BaseModel):
@@ -481,7 +480,7 @@ def _bundle_renderer(conn: Any, request: Request, video_id: str) -> tuple[str, s
         return None
     renderer = document.get("renderer", "remotion")
     reason = document.get("renderer_reason")
-    if renderer not in RENDERERS:
+    if renderer not in app_settings.RENDERERS:
         return None
     return renderer, reason if isinstance(reason, str) and len(reason) <= 40 else None
 
