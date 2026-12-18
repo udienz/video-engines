@@ -8,6 +8,7 @@ import { parseHash, useHashQuery, useResource, useRoute, type Resource } from ".
 import { HEADINGS, pageTitle } from "./headings";
 import { Icon } from "./icons";
 import { BELOW_DESKTOP, PHONE, useMedia } from "./media";
+import { setLocale } from "./preferences";
 import { Code, ErrorBoundary, Failure } from "./parts";
 import { AccountMenu, Brand, SidebarBody, SidebarButton } from "./Sidebar";
 import { ThemeToggle } from "./ThemeToggle";
@@ -416,6 +417,17 @@ export function App() {
     window.addEventListener(SIGNED_OUT, leave);
     return () => window.removeEventListener(SIGNED_OUT, leave);
   }, []);
+
+  // The account's language, read once the session is open: a second browser or device gets the
+  // same choice, because the API stores it on the account (decision K-E3).
+  useEffect(() => {
+    if (!session.data) return;
+    unwrap(api.GET("/v1/owner/preferences")).then(
+      (preferences) => setLocale(preferences.locale),
+      // A dashboard that cannot read the preference still works in the default language.
+      () => undefined,
+    );
+  }, [session.data]);
 
   // A link that arrived without a session lands where it pointed once the session is open.
   useEffect(() => {
