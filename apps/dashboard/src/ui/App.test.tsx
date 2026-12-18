@@ -110,6 +110,7 @@ const productionOptions: Schemas["ProductionOptions"] = {
   nfe_default: 32,
   renderers: ["hyperframes", "remotion"],
   image_strategies: ["ai_first", "stock_first"],
+  publishing_platforms: ["youtube", "instagram", "tiktok"],
 };
 
 const knownDestination = (id: string, brand: string, readiness = "ready"): Schemas["DestinationOut"] => ({
@@ -992,6 +993,25 @@ describe("settings tabs", () => {
     expect(await screen.findByText(/Gagal terkirim \(telegram.HTTPStatusError\)/)).toBeTruthy();
   });
 
+  it("uses server-supplied animation values and can save them", async () => {
+    const key = "studio.animation.2d_enabled";
+    replies["GET /api/v1/owner/managed-settings"] = [{
+      ...setting(key, "Studio: Produksi"), environment: "false", effective: "false",
+      allowed_values: ["true", "false"],
+    }];
+    replies[`PUT /api/v1/owner/managed-settings/${key}`] = new Response(null, { status: 204 });
+    window.location.hash = "#/pengaturan/produksi";
+    render(<App />);
+    const field = await screen.findByRole("combobox", { name: /Animasi 2D/ });
+    expect(within(field).getAllByRole("option").map((o) => o.textContent)).toEqual([
+      "Nilai server: Nonaktif", "Aktif", "Nonaktif",
+    ]);
+    fireEvent.change(field, { target: { value: "true" } });
+    fireEvent.click(button("Simpan perubahan"));
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    expect(writes()[0].body).toEqual({ value: "true" });
+  });
+
   it("tests the image router and offers its models for the model field", async () => {
     replies["GET /api/v1/owner/managed-settings"] = [
       setting("studio.image.model", "Studio: Produksi"),
@@ -1782,6 +1802,8 @@ describe("forms", () => {
 
     fireEvent.click(screen.getByText("Tambah tujuan"));
     const form = screen.getByRole("form", { name: "Tambah tujuan" });
+    expect(await within(form).findByRole("option", { name: "YouTube" })).toBeTruthy();
+    expect(within(form).getAllByRole("option").map((o) => (o as HTMLOptionElement).value)).toEqual(productionOptions.publishing_platforms);
     fireEvent.change(within(form).getByLabelText("ID"), { target: { value: "yt-two" } });
     fireEvent.change(within(form).getByLabelText("Brand"), { target: { value: "science" } });
     fireEvent.change(within(form).getByLabelText("Nama tampilan"), { target: { value: "Dua" } });

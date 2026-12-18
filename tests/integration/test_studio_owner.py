@@ -472,6 +472,35 @@ def test_automatic_empty_targets_use_only_an_opted_in_destination(
     assert flow.one("SELECT count(*) FROM workflow_instance") == 1
 
 
+def test_legacy_blank_target_without_a_destination_still_reaches_intake(flow: Flow) -> None:
+    create(flow, "automatic")
+    done = send_package(flow, platforms=[""])
+    assert done.json()["video_status"] == "approved_for_handoff", done.text
+    assert flow.one("SELECT package->'target_platforms' FROM intake_record") == []
+    assert flow.one("SELECT count(*) FROM workflow_instance") == 1
+
+
+def test_invalid_explicit_target_is_not_silently_replaced(flow: Flow) -> None:
+    create(flow, "automatic")
+    ready_destination(flow.engine, "youtube", brand=PRESET["brand_id"])
+    with flow.engine.begin() as conn:
+        conn.execute(text("UPDATE publishing_destination SET auto_private=true WHERE id='youtube'"))
+    held = send_package(flow, platforms=["not-a-platform"])
+    assert held.json()["video_status"] == "on_hold", held.text
+    assert flow.one("SELECT count(*) FROM workflow_instance") == 0
+    shown = flow.api.get(f"{PREFIX}/videos/{VIDEO}").json()
+    gate = next(g for g in shown["gates"] if g["gate"] == "pre_handoff")
+    assert gate["reason"] == "intake.rejected"
+    assert any("package.target_platforms.0" in problem for problem in gate["problems"])
+    assert any("Pengaturan > Publikasi" in problem for problem in gate["problems"])
+    payload = flow.one("SELECT payload FROM notification WHERE kind='studio.video_failed'")
+    assert "youtube" in payload["recovery"] and "Pengaturan > Publikasi" in payload["recovery"]
+    assert owner_post(flow, f"/videos/{VIDEO}/tasks", {"kind": "package"}).status_code == 200
+    assert (
+        send_package(flow, platforms=["youtube"]).json()["video_status"] == "approved_for_handoff"
+    )
+
+
 def test_wrong_targets_stop_before_intake_until_the_package_is_corrected(flow: Flow) -> None:
     create(flow, "automatic")
     ready_destination(flow.engine, "youtube", brand=PRESET["brand_id"])
@@ -919,7 +948,13 @@ def test_nondefault_animation_template_requires_live_worker_capability(
     availability = {"value": template_available}
     _send_sees_template(monkeypatch, availability)
     state = flow.api.app.state
-    state.settings = state.settings.model_copy(update={"studio_animation_2d_enabled": True})
+    state.settings = state.settings.model_copy(update={"studio_animation_2d_enabled": False})
+    # 2.5D remains available with the 2D policy off. For actual 2D, the managed flag wins.
+    if style == "cartoon-2d":
+        with flow.engine.begin() as conn:
+            app_settings.put(
+                conn, app_settings.ANIMATION_2D_KEY, "true", actor=audit.Actor("user", "owner")
+            )
     made = owner_post(
         flow,
         "/requests",
@@ -955,6 +990,47 @@ def test_nondefault_animation_template_requires_live_worker_capability(
         )
         assert resent.json()["video_status"] == "approved_for_handoff", resent.text
         assert flow.one("SELECT count(*) FROM intake_record") == 1
+
+
+def test_2d_setting_changed_during_packaging_can_be_recovered(
+    flow: Flow, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _send_sees_template(monkeypatch, {"value": True})
+    path = f"/v1/owner/managed-settings/{app_settings.ANIMATION_2D_KEY}"
+
+    def set_flag(value: str) -> None:
+        response = flow.api.put(
+            path, json={"value": value}, headers={"Origin": ORIGIN, "X-CSRF-Token": "owner-csrf"}
+        )
+        assert response.status_code == 204, response.text
+
+    set_flag("true")
+    made = owner_post(
+        flow,
+        "/requests",
+        {**BODY, "mode": "assisted", "overrides": {"visual_style": "cartoon-2d"}},
+        key="toggle-2d",
+    )
+    assert made.status_code == 201, made.text
+    assert flow.complete(flow.claim("develop"), develop_files()).status_code == 200
+    _publish_render_workflow(flow, "production-render-animation")
+    approved = owner_post(flow, f"/videos/{VIDEO}/gates/script_review", {"decision": "approve"})
+    assert approved.status_code == 200, approved.text
+    set_flag("false")
+    bundle = _story_bundle("scene-deck@1")
+    held = send_package(flow, bundle=bundle, animation_profile="cartoon-2d")
+    assert held.json()["video_status"] == "on_hold", held.text
+    assert flow.one("SELECT reason FROM studio_gate WHERE gate='pre_handoff'") == (
+        "studio.animation_2d_disabled"
+    )
+    assert flow.one("SELECT count(*) FROM intake_record") == 0
+    payload = flow.one("SELECT payload FROM notification WHERE kind='studio.video_failed'")
+    assert "2.5D" in payload["recovery"]
+    set_flag("true")
+    assert owner_post(flow, f"/videos/{VIDEO}/tasks", {"kind": "package"}).status_code == 200
+    sent = send_package(flow, bundle=bundle, animation_profile="cartoon-2d")
+    assert sent.json()["video_status"] == "approved_for_handoff", sent.text
+    assert flow.one("SELECT count(*) FROM intake_record") == 1
 
 
 @pytest.mark.parametrize(

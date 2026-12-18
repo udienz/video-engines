@@ -534,7 +534,15 @@ def hold(
         after={"revision": revision},
     )
     inventory.report_status(conn, video_id, "on_hold", now)
-    notifications.enqueue_studio_gate_held(conn, video_id, revision, reason, now=now)
+    # Only server-generated incident diagnostics, not runner-supplied text (may contain secrets).
+    recovery = (
+        report.get("send", {}).get("owner_recovery")
+        if reason in ("studio.animation_2d_disabled", "intake.rejected")
+        else None
+    )
+    notifications.enqueue_studio_gate_held(
+        conn, video_id, revision, reason, now=now, recovery=recovery
+    )
 
 
 def after_package(

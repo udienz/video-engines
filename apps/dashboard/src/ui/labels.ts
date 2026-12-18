@@ -270,6 +270,7 @@ const SETTING_TEXT: Record<string, [string, string]> = {
   "studio.image.price_usd": ["Harga satu gambar AI (USD)", "angka 0 sampai 100"],
   "studio.image.strategy": ["Sumber gambar adegan", "AI dulu atau stok dulu"],
   "studio.render.renderer": ["Renderer video", "HyperFrames atau Remotion"],
+  "studio.animation.2d_enabled": ["Animasi 2D", "Aktif atau nonaktif; reset memakai nilai server."],
   "studio.tts.engine": ["Mesin suara (TTS)", "Libra TTS"],
   "studio.tts.model": ["Model suara", "model milik mesin yang dipilih"],
   "studio.tts.voice": ["Suara Libra", "salah satu suara bawaan Libra"],
@@ -302,6 +303,7 @@ const CHOICE_LABELS: Record<string, Record<string, string>> = {
   "studio.tts.engine": {
     libra: "Libra",
   },
+  "studio.animation.2d_enabled": { true: "Aktif", false: "Nonaktif" },
   "studio.render.renderer": {
     hyperframes: "HyperFrames (utama)",
     remotion: "Remotion (untuk klip dan ukuran selain 1080x1920)",

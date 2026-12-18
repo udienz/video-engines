@@ -206,11 +206,23 @@ def enqueue_studio_task_failed(
 
 
 def enqueue_studio_gate_held(
-    conn: Connection, video_id: str, revision: int, reason_code: str, *, now: datetime
+    conn: Connection,
+    video_id: str,
+    revision: int,
+    reason_code: str,
+    *,
+    now: datetime,
+    recovery: str | None = None,
 ) -> bool:
     """The pre-handoff gate or the send to intake put a Video on hold."""
     key = f"studio-failed:gate:{video_id}:{revision}:{now.isoformat()}"
-    payload = {"source": "gate", "video_id": video_id, "reason_code": reason_code[:REASON_LIMIT]}
+    payload: dict[str, Any] = {
+        "source": "gate",
+        "video_id": video_id,
+        "reason_code": reason_code[:REASON_LIMIT],
+    }
+    if recovery:
+        payload["recovery"] = recovery[:500]
     return _insert(conn, KIND_STUDIO_FAILED, key, payload, now)
 
 
@@ -367,6 +379,7 @@ def _studio_message(kind: str, payload: dict[str, Any], base: str | None) -> str
         lines += [
             f"Tahap: {stage}",
             f"Alasan: {payload.get('reason_code') or 'tidak diketahui'}",
+            *([f"Pemulihan: {payload['recovery']}"] if payload.get("recovery") else []),
             "Video tertahan menunggu tindakan Anda.",
         ]
         return "\n".join([*lines, *_studio_link(base, payload.get("video_id"))])

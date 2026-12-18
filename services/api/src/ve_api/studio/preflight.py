@@ -167,10 +167,13 @@ def inspect_request(
     if skill and style == "full-3d" and not re.search(r"\bfull[ -]?3d\b", brief):
         blockers.append("Skill cartoon-3d-short memakai karakter datar. Sesuaikan gaya atau brief.")
     if style == "cartoon-2d" and not animation_2d_available:
-        blockers.append(
+        recovery = (
             "Studio 2D belum dibuka atau worker animasi belum online. Coba lagi setelah tersedia, "
             "atau ubah gaya dan brief jika animasi tidak wajib."
         )
+        if animation_2_5d_available:
+            recovery += " Kartun 2.5D tersedia jika Anda menyetujui perubahan gaya."
+        blockers.append(recovery)
     elif style == "cartoon-2.5d" and not animation_2_5d_available:
         blockers.append(
             "Worker animasi 2.5D belum online. Coba lagi setelah worker 2.5D tersedia, "

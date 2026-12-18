@@ -4174,6 +4174,8 @@ export interface components {
         };
         /** ManagedSetting */
         ManagedSetting: {
+            /** Allowed Values */
+            allowed_values?: string[] | null;
             /** Description */
             description: string;
             /** Effective */
@@ -4566,6 +4568,8 @@ export interface components {
             nfe_max: number;
             /** Nfe Min */
             nfe_min: number;
+            /** Publishing Platforms */
+            publishing_platforms: string[];
             /** Renderers */
             renderers: string[];
             /** Voice Engines */
