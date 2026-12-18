@@ -145,8 +145,44 @@ def test_an_incompatible_version_is_refused_with_its_reason(
     assert error_code(refused) == "visual.asset_incompatible"
 
 
-def test_pausing_a_demand_keeps_the_video_waiting_and_reopening_it_asks_again(
+def test_a_manual_video_resumes_when_the_owner_already_approved_the_script(
     client: TestClient, db: Connection
+) -> None:
+    """The owner approves a manual script, the visual is still missing, then it arrives.
+
+    The gate keeps the owner's approval: the fulfilment must queue the package, or a manual Video
+    that waited for a visual could never be packaged.
+    """
+    sidecar(db, VIDEO, [timun()])
+    db.execute(
+        text(
+            "UPDATE studio_video SET mode = 'manual' WHERE video_id = :v"
+        ),
+        {"v": VIDEO},
+    )
+    db.execute(
+        text(
+            "UPDATE studio_gate SET status = 'approved', decided_by = 'user:test' "
+            "WHERE video_id = :v AND gate = 'script_review'"
+        ),
+        {"v": VIDEO},
+    )
+    visuals.sync_requirements(db, VIDEO, utcnow())
+    (demand,) = client.get(ROOT, headers=_headers()).json()["items"]
+    _, version = asset(db, "timun-manual", tags=["green dress"], manifest={"actions": ["run"]})
+
+    satisfied = client.post(
+        f"{ROOT}/{demand['id']}/satisfy", json={"version_id": str(version)}, headers=_headers()
+    )
+    assert satisfied.status_code == 200, satisfied.text
+    queued = db.execute(
+        text("SELECT count(*) FROM studio_task WHERE video_id = :v AND kind = 'package'"),
+        {"v": VIDEO},
+    ).scalar_one()
+    assert queued == 1
+
+
+def test_pausing_a_demand_keeps_the_video_waiting_and_reopening_it_asks_again(    client: TestClient, db: Connection
 ) -> None:
     sidecar(db, VIDEO, [timun()])
     visuals.sync_requirements(db, VIDEO, utcnow())

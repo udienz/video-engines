@@ -892,8 +892,9 @@ def resume_video(conn: Connection, video_id: str, now: datetime) -> bool:
     """Package a Video that waited for visuals, when it is ready and the gate allows it.
 
     A Video whose script gate waits for the owner is not resumed: the owner's decision is still
-    missing. An automatic gate that already passed resumes exactly once, because an unfinished
-    package task of the same Video is not created twice.
+    missing. A gate that already passed (by itself, or by the owner before the last visual
+    arrived) resumes exactly once, because an unfinished package task of the same Video is not
+    created twice.
     """
     from ve_api.studio.workflow import enqueue_package, script_auto  # cycle at import time
 
@@ -906,9 +907,12 @@ def resume_video(conn: Connection, video_id: str, now: datetime) -> bool:
         ),
         {"v": video_id},
     ).one_or_none()
-    if video is None or video.editorial_status != "in_review" or video.gate != "auto":
+    if video is None or video.editorial_status != "in_review" or video.gate not in (
+        "auto",
+        "approved",
+    ):
         return False
-    if not script_auto(video.mode, video.gate_policy):
+    if video.gate == "auto" and not script_auto(video.mode, video.gate_policy):
         return False
     ready, _blocked = gate(conn, video_id, video.video_revision)
     if not ready:
