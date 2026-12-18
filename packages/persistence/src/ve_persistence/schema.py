@@ -1351,7 +1351,12 @@ owner_preference = Table(
     metadata,
     # One row per authenticated subject, not per session: the choice follows the account to any
     # browser and any device/decision K-E3.
-    Column("subject", Text, primary_key=True),
+    Column(
+        "subject",
+        Text,
+        primary_key=True,
+        comment="The OIDC subject of the account, as owner_session.subject holds it",
+    ),
     Column(
         "locale",
         Text,
