@@ -491,8 +491,11 @@ def unpack(
                 raise BundleError(f"a bundle holds 1 to {MAX_SCENES} scenes")
             if version == 5 and (renderer != "remotion" or fps != 30):
                 raise BundleError("animation requires Remotion at 30 fps")
-            if version == 6 and renderer != "remotion":
-                raise BundleError("3D templates require Remotion")
+            # Version 6 is the 3D profile. The bundle stays readable with either renderer: the
+            # worker that draws it names what it cannot draw (`render.capability_gap`), so a
+            # HyperFrames request for compose@1/compose@2 is drawn by the page while a request for
+            # a template the page does not have fails by name instead of being swapped for
+            # Remotion (plan §27).
             names: dict[str, str] = {}
 
             def image_name(image: Any) -> str:
