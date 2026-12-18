@@ -501,7 +501,7 @@ def test_a_refused_test_message_says_why_and_is_not_sent_again_later(flow: Flow)
     )
     assert done.status_code == 200
     assert done.json()["outcome"] == "failed"
-    assert done.json()["error_code"] == "telegram.HTTPStatusError"
+    assert done.json()["error_code"] == "telegram.http_401"
     assert deliver(flow.engine) == []  # the orchestrator does not deliver a stale "test" later
 
 
