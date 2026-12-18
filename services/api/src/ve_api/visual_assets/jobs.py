@@ -483,6 +483,28 @@ def _validate_version(deps: Deps, version_id: UUID, actor: audit.Actor, now: dat
         )
     with deps.engine.begin() as conn:
         registry.version(conn, version_id)
+        # A version's bytes never change and this constant versions the validator, so the same
+        # answer is not worth a second row or audit event: a schedule running this check again
+        # and again would otherwise bury every other event in the log.
+        previous = conn.execute(
+            text(
+                "SELECT id, result, detail FROM visual_asset_validation "
+                "WHERE version_id = :v AND validator_version = :vv AND kind = 'technical' "
+                "ORDER BY created_at DESC LIMIT 1"
+            ),
+            {"v": version_id, "vv": VALIDATOR_VERSION},
+        ).one_or_none()
+        if (
+            previous is not None
+            and previous.result == check.result
+            and dict(previous.detail) == check.detail
+        ):
+            return Outcome(
+                ok=check.result != "fail",
+                version_id=version_id,
+                code=None if check.result != "fail" else "visual.validation_failed",
+                detail={"validation_id": str(previous.id), "result": check.result, "reused": True},
+            )
         validation_id = registry.record_validation(
             conn,
             version_id=version_id,
@@ -761,7 +783,9 @@ def resume(conn: Connection, *, job_id: UUID, actor: audit.Actor, now: datetime)
     )
 
 
-def cancel(conn: Connection, *, job_id: UUID, actor: audit.Actor, now: datetime) -> None:
+def cancel(
+    conn: Connection, *, job_id: UUID, actor: audit.Actor, now: datetime, reason: str | None = None
+) -> None:
     row = _job(conn, job_id)
     if row.status in ("succeeded", "failed", "cancelled"):
         return
@@ -779,6 +803,7 @@ def cancel(conn: Connection, *, job_id: UUID, actor: audit.Actor, now: datetime)
         entity_type="visual_asset_job",
         entity_id=job_id,
         after={"from": row.status},
+        reason=reason,
     )
 
 
@@ -836,6 +861,20 @@ def job_events(conn: Connection, job_id: UUID) -> list[dict[str, Any]]:
     ]
 
 
+def allowed_actions(status: str) -> list[str]:
+    """What the owner may do with a job in this state. The page offers only these."""
+    actions: list[str] = []
+    if status in ("queued", "retry_wait"):
+        actions.append("pause")
+    if status == "paused":
+        actions.append("resume")
+    if status not in ("succeeded", "failed", "cancelled"):
+        actions.append("cancel")
+    if status in ("failed", "cancelled", "needs_action"):
+        actions.append("retry")
+    return actions
+
+
 def job_view(conn: Connection, row: Any) -> dict[str, Any]:
     return {
         "id": row.id,
@@ -855,4 +894,5 @@ def job_view(conn: Connection, row: Any) -> dict[str, Any]:
         "created_at": row.created_at,
         "started_at": row.started_at,
         "finished_at": row.finished_at,
+        "allowed_actions": allowed_actions(row.status),
     }

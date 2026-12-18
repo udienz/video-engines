@@ -32,6 +32,11 @@ class ApiSettings(ServiceSettings, DatabaseSettings, CredentialSettings):
     cloudflare_access_audience: str | None = None
     owner_session_seconds: int = Field(default=28800, gt=0, le=86400)
 
+    @property
+    def production(self) -> bool:
+        """Whether a real publication may come from this host. ``preprod`` is a rehearsal."""
+        return self.environment == "prod"
+
     @field_validator(
         "owner_subject",
         "oidc_issuer",

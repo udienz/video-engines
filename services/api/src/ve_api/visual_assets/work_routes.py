@@ -55,6 +55,15 @@ class JobView(BaseModel):
     created_at: datetime
     started_at: datetime | None = None
     finished_at: datetime | None = None
+    # What the server allows now: "pause", "resume", "retry", "cancel". A finished job has none but
+    # "retry", so the page never offers an action the API would refuse.
+    allowed_actions: list[str] = Field(default_factory=list)
+
+
+class CancelBody(BaseModel):
+    """Why a job is cancelled. The UI asks for it; the audit keeps it with the change."""
+
+    reason: Annotated[str, Field(default="", max_length=20000)] = ""
 
 
 class JobPage(BaseModel):
@@ -453,8 +462,20 @@ def retry_job(request: Request, job_id: UUID, who: CurrentOwner) -> JobView:
 
 
 @router.post("/jobs/{job_id}/cancel", response_model=JobView)
-def cancel_job(request: Request, job_id: UUID, who: CurrentOwner) -> JobView:
-    return _act(request, job_id, who, "cancel")
+def cancel_job(
+    request: Request, job_id: UUID, who: CurrentOwner, body: CancelBody | None = None
+) -> JobView:
+    now = datetime.now(UTC)
+    with request.app.state.engine.begin() as conn:
+        jobs.cancel(
+            conn,
+            job_id=job_id,
+            actor=who.actor,
+            now=now,
+            reason=(body.reason.strip() if body else "") or None,
+        )
+    with request.app.state.engine.connect() as conn:
+        return _job_view(_job_row(conn, job_id))
 
 
 # --- schedules ----------------------------------------------------------------------------------

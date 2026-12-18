@@ -4026,6 +4026,13 @@
       },
       "JobView": {
         "properties": {
+          "allowed_actions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Allowed Actions",
+            "type": "array"
+          },
           "attempts": {
             "title": "Attempts",
             "type": "integer"
@@ -4867,6 +4874,30 @@
           "error_code"
         ],
         "title": "NotificationTestResult",
+        "type": "object"
+      },
+      "OwnerEnvironment": {
+        "description": "What this host runs, so the dashboard marks a rehearsal before and after signing in.",
+        "properties": {
+          "environment": {
+            "title": "Environment",
+            "type": "string"
+          },
+          "production": {
+            "title": "Production",
+            "type": "boolean"
+          },
+          "session_seconds": {
+            "title": "Session Seconds",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "environment",
+          "production",
+          "session_seconds"
+        ],
+        "title": "OwnerEnvironment",
         "type": "object"
       },
       "OwnerSession": {
@@ -8158,6 +8189,14 @@
       },
       "TaskRow": {
         "properties": {
+          "allowed_actions": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Allowed Actions",
+            "type": "array"
+          },
           "attempts": {
             "title": "Attempts",
             "type": "integer"
@@ -8189,6 +8228,11 @@
           "status": {
             "title": "Status",
             "type": "string"
+          },
+          "superseded": {
+            "default": false,
+            "title": "Superseded",
+            "type": "boolean"
           },
           "task_id": {
             "format": "uuid",
@@ -10046,6 +10090,32 @@
           "workflow_id"
         ],
         "title": "WorkflowCreated",
+        "type": "object"
+      },
+      "ve_api__studio__owner__CancelBody": {
+        "description": "Why a task is cancelled. The UI asks for it; the audit keeps it with the change.",
+        "properties": {
+          "reason": {
+            "default": "",
+            "maxLength": 20000,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "title": "CancelBody",
+        "type": "object"
+      },
+      "ve_api__visual_assets__work_routes__CancelBody": {
+        "description": "Why a job is cancelled. The UI asks for it; the audit keeps it with the change.",
+        "properties": {
+          "reason": {
+            "default": "",
+            "maxLength": 20000,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "title": "CancelBody",
         "type": "object"
       }
     }
@@ -11912,6 +11982,25 @@
         "tags": [
           "owner-configuration"
         ]
+      }
+    },
+    "/v1/owner/environment": {
+      "get": {
+        "description": "What this host runs. Public: the sign-in page marks a rehearsal before anyone signs in.",
+        "operationId": "owner_environment_v1_owner_environment_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnerEnvironment"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Owner Environment"
       }
     },
     "/v1/owner/image-router/test": {
@@ -15267,6 +15356,23 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/ve_api__studio__owner__CancelBody"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "content": {
@@ -22173,6 +22279,23 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/ve_api__visual_assets__work_routes__CancelBody"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "content": {
