@@ -20,9 +20,9 @@ from typing import Any
 import pytest
 from test_render_bundle import narration_zip
 
+from ve_worker import TaskFailureError
 from ve_worker_render import bundle as render
 from ve_worker_render import hyperframes as hf
-from ve_worker import TaskFailureError
 from ve_worker_render.adapter import (
     REMOTION_FEATURES,
     RenderAdapter,

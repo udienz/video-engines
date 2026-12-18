@@ -1271,9 +1271,10 @@ def required_features(props: dict[str, Any], scale: float = 1.0) -> list[str]:
             if template and template not in needed:
                 needed.append(template)
             params = shot.get("params") or {}
-            if any(obj.get("kind") == "model" for obj in params.get("objects", ())):
-                if "glb" not in needed:
-                    needed.append("glb")
+            if "glb" not in needed and any(
+                obj.get("kind") == "model" for obj in params.get("objects", ())
+            ):
+                needed.append("glb")
     return needed
 
 

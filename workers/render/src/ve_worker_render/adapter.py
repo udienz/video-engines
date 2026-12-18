@@ -102,10 +102,10 @@ def renderer_features(enabled: tuple[str, ...]) -> dict[str, list[str]]:
 
 
 def renderer_templates(enabled: tuple[str, ...]) -> dict[str, list[str]]:
-    """The 3D catalogue each enabled renderer can actually draw, for the capability advertisement.
+    """The 3D catalogue each enabled renderer can draw, for the capability advertisement.
 
     The coarse features say that a backend draws the catalogue; this says which templates are on
-    the host, so a Studio package can be gated per template instead of discovering the gap at render.
+    the host, so a Studio package can be gated per template instead of finding the gap at render.
     """
     out: dict[str, list[str]] = {}
     for name in enabled:
@@ -437,9 +437,7 @@ class RenderAdapter:
         except OSError:
             return False
 
-    def _auto_renderer(
-        self, props: dict[str, Any], scale: float
-    ) -> tuple[str, dict[str, Any]]:
+    def _auto_renderer(self, props: dict[str, Any], scale: float) -> tuple[str, dict[str, Any]]:
         """The first enabled backend that draws everything this bundle needs.
 
         ``auto`` is resolved from what the host actually carries, in the operator's order, so a
