@@ -51,14 +51,16 @@ def definition() -> dict[str, Any]:
     }
 
 
-def report(subject: UUID, verdict: str = "PASS", sha256: str = "a" * 64) -> dict[str, Any]:
+def report(
+    subject: UUID, verdict: str = "PASS", sha256: str = "a" * 64, severity: str = "failure"
+) -> dict[str, Any]:
     return {
         "schema_version": 1,
         "checker": "media.qc",
         "checker_version": "1",
         "subject": {"artifact_id": str(subject), "sha256": sha256},
         "verdict": verdict,
-        "findings": [{"rule": "media.decodes", "passed": verdict == "PASS"}],
+        "findings": [{"rule": "media.decodes", "passed": verdict == "PASS", "severity": severity}],
     }
 
 
@@ -89,7 +91,13 @@ class Production:
         return written
 
     def decide(
-        self, decision: str = "APPROVED", destination: str = "youtube", actor: Actor = OWNER
+        self,
+        decision: str = "APPROVED",
+        destination: str = "youtube",
+        actor: Actor = OWNER,
+        *,
+        reason: str | None = None,
+        qc_override: bool = False,
     ) -> int:
         ready_destination(self.engine, destination)
         with self.engine.begin() as conn:
@@ -99,6 +107,8 @@ class Production:
                 destination=destination,
                 decision=decision,  # type: ignore[arg-type]
                 actor=actor,
+                reason=reason,
+                qc_override=qc_override,
             )
 
     def hand_off(self, destination: str = "youtube", actor: Actor = OWNER) -> publication.Handoff:
@@ -201,6 +211,28 @@ def test_a_stored_failure_refuses_the_review(engine: Engine) -> None:
     _record(production, "FAIL", task_ids(engine, production.instance)["check"])
     refused("approval.qc_failed", production.decide)
     production.decide("REJECTED")  # a person may always say no
+
+
+def test_a_quarantined_check_can_be_accepted_with_a_reasoned_override(
+    engine: Engine,
+) -> None:
+    """QC reports; it never makes a Video unpublishable. The remedy is a recorded override."""
+    production = running_check(engine)
+    production.complete(report(production.video, "FAIL", severity="critical"))
+    (artifact,) = production.rows("SELECT state FROM artifact WHERE id = :v", v=production.video)
+    assert artifact.state == "QUARANTINED"
+    refused("approval.not_reviewable", production.decide)
+    refused("approval.override_reason_required", production.decide, qc_override=True)
+    approval = production.decide(reason="pixels checked by hand", qc_override=True)
+    (row,) = production.rows("SELECT qc_override, reason FROM approval WHERE id = :a", a=approval)
+    assert (row.qc_override, row.reason) == (True, "pixels checked by hand")
+    (event,) = production.rows("SELECT after FROM audit_event WHERE action = 'approval.decided'")
+    assert event.after["qc_override"] is True
+    assert event.after["qc_result_ids"] == [
+        r.id for r in production.rows("SELECT id FROM qc_result")
+    ]
+    handed = production.hand_off()
+    assert handed.approval_id == approval
 
 
 def test_an_artifact_nobody_checked_cannot_be_approved(engine: Engine) -> None:

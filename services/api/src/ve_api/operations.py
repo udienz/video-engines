@@ -831,12 +831,14 @@ def artifact_content(request: Request, artifact_id: UUID, who: CurrentOwner) -> 
     with request.app.state.engine.connect() as conn:
         rows = _rows(
             conn,
+            # A quarantined artifact stays readable: its bytes are the evidence the owner
+            # weighs before accepting or rejecting a failed quality check.
             "SELECT object_key, media_type, storage_provider FROM artifact "
-            "WHERE id = :id AND state = 'PROMOTED'",
+            "WHERE id = :id AND state IN ('PROMOTED', 'QUARANTINED')",
             id=artifact_id,
         )
     if not rows or rows[0]["storage_provider"] != request.app.state.storage.provider:
-        raise NotFoundError("No promoted artifact with this ID", code="artifact.not_found")
+        raise NotFoundError("No readable artifact with this ID", code="artifact.not_found")
     try:
         path = request.app.state.store.readable_path(rows[0]["object_key"])
     except StorageError as exc:
@@ -982,7 +984,10 @@ def list_reviews(
             "LEFT JOIN intake_record r ON r.workflow_instance_id = i.id "
             "LEFT JOIN LATERAL (SELECT u.metadata FROM intake_metadata_update u "
             "WHERE u.intake_record_id = r.id ORDER BY u.id DESC LIMIT 1) um ON true "
-            "WHERE w.owner_subject = :owner AND i.state = 'SUCCEEDED' AND x.state = 'PROMOTED' "
+            # A held production with a quarantined artifact is still the owner's to review:
+            # a failed check is reported here, and the remedy is their recorded decision.
+            "WHERE w.owner_subject = :owner AND i.state IN ('SUCCEEDED', 'FAILED') "
+            "AND x.state IN ('PROMOTED', 'QUARANTINED') "
             "AND EXISTS (SELECT 1 FROM qc_result q JOIN task_instance qt ON qt.id = q.task_id "
             " WHERE q.subject_artifact_id = x.id AND qt.workflow_instance_id = i.id) "
             f"{filters} ORDER BY x.created_at DESC, x.id DESC LIMIT :limit",

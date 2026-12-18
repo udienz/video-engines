@@ -199,6 +199,35 @@ def test_review_approval_and_handoff(owner: Owner) -> None:
     ]
 
 
+def test_a_failed_check_is_reviewed_and_overridden_through_the_api(owner: Owner) -> None:
+    """QC never hides a Video: the held output stays visible, watchable, and overridable."""
+    production = running_check(owner.engine)
+    production.complete(report(production.video, "FAIL", severity="critical"))
+    (review,) = owner.get("/reviews")["items"]
+    assert review["artifact"]["id"] == str(production.video)
+    assert review["qc_passed"] is False
+    target = {"artifact_id": str(production.video), "destination": "youtube"}
+    plain = owner.post("/approvals", {**target, "decision": "APPROVED"})
+    assert (plain.status_code, plain.json()["error"]["code"]) == (
+        409,
+        "approval.not_reviewable",
+    )
+    overridden = owner.post(
+        "/approvals",
+        {
+            **target,
+            "decision": "APPROVED",
+            "reason": "watched it, defect acceptable",
+            "qc_override": True,
+        },
+    )
+    assert overridden.status_code == 201, overridden.text
+    (review,) = owner.get("/reviews")["items"]
+    assert review["decisions"][0]["qc_override"] is True
+    assert review["decisions"][0]["reason"] == "watched it, defect acceptable"
+    assert owner.post("/publications", target).status_code == 201
+
+
 def test_another_owners_work_is_not_visible_or_actionable(owner: Owner) -> None:
     production = running_check(owner.engine)
     production.complete(report(production.video))
@@ -285,8 +314,9 @@ def test_instances_tasks_workers_and_the_actions_on_them(owner: Owner) -> None:
     ("media_type", "served", "disposition"),
     [("video/mp4", "video/mp4", "inline"), ("text/html", "application/octet-stream", "attachment")],
 )
+@pytest.mark.parametrize("state", ["PROMOTED", "QUARANTINED"])
 def test_artifact_content_never_runs_a_stored_document(
-    owner: Owner, media_type: str, served: str, disposition: str
+    owner: Owner, media_type: str, served: str, disposition: str, state: str
 ) -> None:
     artifact_id = uuid4()
     upload = owner.store.upload(100)
@@ -298,9 +328,10 @@ def test_artifact_content_never_runs_a_stored_document(
             text(
                 "INSERT INTO artifact (id, artifact_type, media_type, state, storage_provider, "
                 "object_key, size_bytes, sha256, promoted_at) VALUES (:i, 'media.video', :m, "
-                "'PROMOTED', 'test', :k, :s, :h, now())"
+                ":st, 'test', :k, :s, :h, now())"
             ),
             {
+                "st": state,
                 "i": artifact_id,
                 "m": media_type,
                 "k": object_key(artifact_id),
