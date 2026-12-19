@@ -557,6 +557,8 @@ class Deps:
     storage: StorageSettings
     settings: VisualAssetSettings
     owner: str = "visual-asset-studio"
+    vault: Any = None
+    acquire_router: Any = None
 
 
 def process_item(

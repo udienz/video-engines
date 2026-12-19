@@ -38,7 +38,14 @@ log = logging.getLogger("ve_api.visual_assets.jobs")
 LOCK_KEY = "visual-asset-studio-coordinator"
 SYSTEM_ACTOR = audit.Actor("system", "visual-asset-studio")
 POLL_SECONDS = 5.0
-RETRYABLE = frozenset({"visual.url_unreachable", "visual.preview_pending"})
+RETRYABLE = frozenset(
+    {
+        "visual.url_unreachable",
+        "visual.preview_pending",
+        "acquire.router_timeout",
+        "acquire.router_unreachable",
+    }
+)
 VALIDATOR_VERSION = "visual.assets.workers@1"
 
 
@@ -310,7 +317,11 @@ def _claimed(
                      WHERE (status IN ('queued', 'retry_wait')
                             AND next_attempt_at <= :now
                             AND (lease_expires_at IS NULL OR lease_expires_at < :now))
-                        OR (status = 'running' AND next_attempt_at <= :now)
+                        -- A running row is only claimable again when its lease has expired:
+                        -- a live lease means another runner is still executing this attempt.
+                        OR (status = 'running'
+                            AND lease_expires_at IS NOT NULL
+                            AND lease_expires_at < :now)
                      ORDER BY next_attempt_at, created_at
                      FOR UPDATE SKIP LOCKED
                      LIMIT :limit
@@ -380,7 +391,10 @@ def _finish(
     settings: VisualAssetSettings,
 ) -> None:
     """Settle one attempt: success, a wait before another try, or a final failure."""
-    if not _fence(conn, claim, now):
+    # The lease is checked against the real clock at the moment of the write, not the instant the
+    # tick began: a dispatch can outlive its lease while it is still doing work.
+    checked_at = max(now, datetime.now(UTC))
+    if not _fence(conn, claim, checked_at):
         log.info("attempt of job %s is stale; leaving the row to its owner", claim.id)
         return
     if ok:
@@ -571,9 +585,96 @@ def _actor_of(created_by: str) -> audit.Actor:
     return audit.Actor("user" if kind == "user" else "system", ident or created_by)
 
 
+def _dispatch_acquire(deps: Deps, claim: Claim, actor: audit.Actor) -> None:
+    """Run the acquisition steps remaining in the persisted checkpoint of this attempt."""
+    from ve_api.visual_assets import acquisition, router_client
+
+    attempt_now = datetime.now(UTC)
+    if not deps.settings.acquire_enabled:
+        with deps.engine.begin() as conn:
+            acquisition.mark_outcome(
+                conn,
+                claim.id,
+                claim.generation,
+                acquisition.StepOutcome(
+                    "needs_action",
+                    "acquire.disabled",
+                    {"next_action": "enable acquisition in the visual lab configuration"},
+                ),
+                attempt_now,
+            )
+        return
+    if deps.acquire_router is None:
+        code = "acquire.router_unconfigured"
+        detail: dict[str, Any] = {}
+        target = None
+        with deps.engine.connect() as conn:
+            try:
+                target = acquisition.default_router(conn, deps.vault, deps.settings)
+                target.validated()
+            except Exception as exc:  # vault unavailable is an explicit refusal, not a crash
+                code = getattr(exc, "code", "acquire.router_unconfigured")
+                target = None
+                detail = {"reason": type(exc).__name__}
+        if target is None:
+            with deps.engine.begin() as conn:
+                acquisition.mark_outcome(
+                    conn,
+                    claim.id,
+                    claim.generation,
+                    acquisition.StepOutcome(
+                        "needs_action",
+                        str(code),
+                        {"next_action": "configure the router URL, model and key", **detail},
+                    ),
+                    attempt_now,
+                )
+            return
+
+        def caller(step: str, payload: dict[str, Any], limits: Any, budget: Any) -> Any:
+            return router_client.complete_json(
+                target,
+                step=step,
+                system=acquisition.SYSTEM_PROMPTS[step],
+                payload=payload,
+                schema=acquisition.STEP_SCHEMAS[step],
+                timeout_seconds=min(60.0, float(limits.max_active_seconds)),
+            )
+
+    else:
+        caller = deps.acquire_router
+    outcome = acquisition.advance(
+        type("_Deps", (), {"engine": deps.engine, "acquire_router": caller})(),
+        claim,
+        actor,
+        attempt_now,
+    )
+    if outcome.status == "succeeded":
+        return
+    if outcome.status == "needs_action":
+        with deps.engine.begin() as conn:
+            acquisition.mark_outcome(conn, claim.id, claim.generation, outcome, datetime.now(UTC))
+        return
+    if outcome.code in ("acquire.cancelled", "acquire.lease_lost"):
+        return
+    with deps.engine.begin() as conn:
+        _finish(
+            conn,
+            claim,
+            ok=False,
+            code=outcome.code,
+            detail=outcome.detail or {},
+            now=datetime.now(UTC),
+            settings=deps.settings,
+        )
+
+
 def _dispatch(deps: Deps, claim: Claim, now: datetime) -> None:
     """Run one claimed unit, outside the claim transaction."""
     actor = _actor_of(claim.created_by)
+    if claim.kind == "acquire":
+        _dispatch_acquire(deps, claim, actor)
+        return
     if claim.kind == "import":
         if claim.batch_item_id is None:
             with deps.engine.begin() as conn:
@@ -857,7 +958,7 @@ def job_events(conn: Connection, job_id: UUID) -> list[dict[str, Any]]:
     rows = conn.execute(
         text(
             "SELECT action, reason, after, occurred_at, actor_type, actor_id FROM audit_event "
-            "WHERE entity_type = 'visual_asset_job' AND entity_id = :id "
+            "WHERE entity_type = 'visual_asset_job' AND entity_id = CAST(:id AS text) "
             "ORDER BY occurred_at LIMIT 200"
         ),
         {"id": job_id},

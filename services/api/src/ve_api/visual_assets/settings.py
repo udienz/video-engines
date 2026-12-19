@@ -63,3 +63,18 @@ class VisualAssetSettings(CommonSettings):
     preview_height: int = Field(default=1920, ge=360)
     preview_contact_frames: int = Field(default=6, ge=2, le=12)
     preview_contact_columns: int = Field(default=3, ge=1, le=6)
+
+    # Acquisition (Wave F, F-A1/F-A7). Off by default: the factory path must keep working when
+    # the router or the model step is unavailable. Bounds are finite and copied into each job.
+    acquire_enabled: bool = False
+    acquire_router_base_url: str = ""
+    acquire_router_model: str = ""
+    acquire_max_turns: int = Field(default=12, ge=1, le=12)
+    acquire_max_tool_calls: int = Field(default=30, ge=0, le=30)
+    acquire_max_corrections: int = Field(default=2, ge=0, le=2)
+    acquire_max_documents: int = Field(default=20, ge=1, le=20)
+    acquire_max_download_bytes: int = Field(default=50 * MIB, ge=1, le=50 * MIB)
+    acquire_max_tokens: int = Field(default=60_000, ge=1000, le=60_000)
+    acquire_max_active_seconds: int = Field(default=900, ge=30, le=900)
+    acquire_skills_dir: str = ""
+    acquire_provenance_path: str = ""
