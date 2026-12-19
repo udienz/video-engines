@@ -318,11 +318,13 @@ def _claimed(
                      WHERE (status IN ('queued', 'retry_wait')
                             AND next_attempt_at <= :now
                             AND (lease_expires_at IS NULL OR lease_expires_at < :now))
-                        -- A running row is only claimable again when its lease has expired:
-                        -- a live lease means another runner is still executing this attempt.
+                        -- A running row is claimable again when its lease has expired, or when
+                        -- the runner released the lease between polls (a preview waiting on its
+                        -- instance keeps the row running with no lease). A live lease still
+                        -- means another runner is executing this attempt.
                         OR (status = 'running'
-                            AND lease_expires_at IS NOT NULL
-                            AND lease_expires_at < :now)
+                            AND ((lease_expires_at IS NOT NULL AND lease_expires_at < :now)
+                                 OR (lease_expires_at IS NULL AND next_attempt_at <= :now)))
                      ORDER BY next_attempt_at, created_at
                      FOR UPDATE SKIP LOCKED
                      LIMIT :limit

@@ -692,6 +692,50 @@ def test_queuing_a_preview_twice_reuses_the_open_job_and_force_makes_a_new_one(l
     assert jobs_count == 2
 
 
+def test_a_preview_waiting_on_its_instance_is_polled_again(
+    lab: Lab, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A started preview releases its lease between polls; the next tick must claim it again."""
+    version_id = _imported_version(lab, png(), fmt="png", name="Poll")
+    with lab.engine.begin() as conn:
+        job_id, _ = previews.queue(
+            conn,
+            version_id=__import__("uuid").UUID(version_id),
+            params={},
+            actor=audit.Actor(type="user", id="owner"),
+            now=datetime.now(UTC),
+            settings=lab.settings,
+        )
+        conn.execute(
+            text(
+                "UPDATE visual_asset_job SET status = 'running', result = :result, "
+                "lease_owner = NULL, lease_expires_at = NULL, next_attempt_at = :now "
+                "WHERE id = :id"
+            ),
+            {
+                "id": job_id,
+                "result": json.dumps({"instance_id": "00000000-0000-0000-0000-000000000001"}),
+                "now": datetime.now(UTC),
+            },
+        )
+    polled: list[str] = []
+
+    def pending(deps: Any, *, job_id: Any, now: Any) -> previews.Progress:
+        polled.append(str(job_id))
+        return previews.Progress("pending")
+
+    monkeypatch.setattr(previews, "advance", pending)
+    assert jobs.tick(lab.deps) == 1
+    assert polled == [str(job_id)]
+    with lab.engine.connect() as conn:
+        row = conn.execute(
+            text("SELECT status, lease_expires_at FROM visual_asset_job WHERE id = :id"),
+            {"id": job_id},
+        ).one()
+    assert row.status == "running"
+    assert row.lease_expires_at is None
+
+
 def test_a_finished_preview_is_reused_without_rendering_again(lab: Lab) -> None:
     version_id = _imported_version(lab, png(), fmt="png", name="Basket")
     with lab.engine.begin() as conn:
