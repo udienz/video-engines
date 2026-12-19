@@ -710,10 +710,14 @@ def _discover_repository(
                 text = get(_raw_url(owner, name, pinned, path)).body[:TEXT_MAX_PARSE_BYTES]
             except fetch.DownloadError:
                 break
-            stated = license_of(text.decode("utf-8", "replace"))
-            if stated:
+            found_license = license_of(text.decode("utf-8", "replace"))
+            if found_license:
                 discovery.licenses.append(
-                    {**stated, "evidence": _raw_url(owner, name, pinned, path), "path": path}
+                    {
+                        **found_license,
+                        "evidence": _raw_url(owner, name, pinned, path),
+                        "path": path,
+                    }
                 )
                 break
     for candidate in discovery.candidates:
