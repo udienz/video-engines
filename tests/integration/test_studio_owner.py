@@ -438,6 +438,38 @@ def test_a_package_the_contract_refuses_is_reported_as_that_and_not_as_a_style(
     assert flow.one("SELECT count(*) FROM intake_record") == 0
 
 
+def test_a_bundle_the_renderer_would_refuse_is_held_with_the_scene_named(flow: Flow) -> None:
+    """A version 1 scene with no pictures is held before dispatch, not failed after the claim."""
+    data = io.BytesIO()
+    with zipfile.ZipFile(data, "w") as archive:
+        archive.writestr(
+            "bundle.json",
+            json.dumps(
+                {
+                    "schema_version": 1,
+                    "renderer": "hyperframes",
+                    "width": 1080,
+                    "height": 1920,
+                    "fps": 30,
+                    "scenes": [{"id": "S1", "narration": NARRATION, "screen_text": "x", "images": []}],
+                }
+            ),
+        )
+    create(flow, "manual")
+    owner_post(flow, f"/videos/{VIDEO}/gates/script_review", {"decision": "approve"})
+    assert "video_status" not in send_package(flow, bundle=data.getvalue()).json()
+    sent = owner_post(flow, f"/videos/{VIDEO}/gates/pre_handoff", {"decision": "approve"})
+    assert sent.json()["editorial_status"] == "on_hold", sent.text
+    assert flow.one("SELECT reason FROM studio_gate WHERE gate = 'pre_handoff'") == (
+        "studio.render_bundle_invalid"
+    )
+    report = flow.one(
+        "SELECT report::text FROM studio_gate WHERE gate = 'pre_handoff' AND status = 'rejected'"
+    )
+    assert "scene S1 has 0 pictures" in report
+    assert flow.one("SELECT count(*) FROM intake_record") == 0
+
+
 def test_owner_lists_held_tasks_without_a_video(flow: Flow) -> None:
     flow.request()
     claim = flow.claim("develop")
@@ -814,7 +846,13 @@ def test_production_info_names_the_voice_and_renderer_before_and_after_the_send(
     # Sent: the instance intake started, and the renderer the bundle asks for.
     owner_post(flow, f"/videos/{VIDEO}/gates/script_review", {"decision": "approve"})
     claim = flow.claim("package")
-    bundle = bundle_zip({"schema_version": 2, "renderer": "hyperframes"})
+    bundle = bundle_zip(
+        {
+            "schema_version": 2,
+            "renderer": "hyperframes",
+            "scenes": [{"id": "S1", "shots": [{"id": "S1-A"}]}],
+        }
+    )
     script = json.dumps({"scenes": [{"id": "S1", "narration": NARRATION}]}).encode()
     flow.upload(claim, f"videos/{VIDEO}/package/render-bundle.zip", bundle)
     flow.upload(claim, f"videos/{VIDEO}/package/narration-script.json", script)

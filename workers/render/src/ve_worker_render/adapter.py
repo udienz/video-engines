@@ -584,7 +584,9 @@ class RenderAdapter:
             raise TaskFailureError("render.narration_mismatch", failure_class="fatal") from None
         except (bundle.BundleError, audio_archive.NarrationError) as exc:
             log.error("bundle refused: %s", json.dumps(str(exc))[1:-1])
-            raise TaskFailureError("render.bundle_invalid", failure_class="fatal") from None
+            raise TaskFailureError(
+                "render.bundle_invalid", failure_class="fatal", detail={"issue": str(exc)[:300]}
+            ) from None
         if seconds > (params.max_seconds or bundle.duration_limit(props)):
             raise TaskFailureError(
                 "render.too_long", failure_class="fatal", detail={"seconds": round(seconds, 1)}

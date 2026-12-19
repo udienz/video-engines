@@ -229,3 +229,29 @@ def test_values_reuse_the_same_template_with_another_input_set(tmp_path: Path) -
     )
     (label,) = [obj for obj in shot["params"]["objects"] if obj["kind"] == "label"]
     assert label["text"] == "Mitokondria"
+
+
+def test_auto_style_draws_a_compose_storyboard_that_has_no_pictures(tmp_path: Path) -> None:
+    narration = "Satu. Dua."
+    (tmp_path / ".studio").mkdir()
+    (tmp_path / ".studio/task.json").write_text(
+        json.dumps({"input": {"visual_style": "auto", "format": "short"}})
+    )
+    compose = json.loads(
+        (ROOT / "tests/contract/fixtures/compose-scene/valid/flat.json").read_text()
+    )
+    (tmp_path / "storyboard.json").write_text(
+        json.dumps([{"narration": narration, "compose": compose}])
+    )
+    scenes = {
+        "title": "T",
+        "language": "id",
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "scenes": [{"id": "S1", "narration": narration, "assets": []}],
+    }
+    document = build_bundle.studio_story_document(tmp_path, tmp_path, scenes)
+    assert document["schema_version"] == 5
+    scenes["scenes"][0]["assets"] = ["AST-1"]
+    assert build_bundle.studio_story_document(tmp_path, tmp_path, scenes) is None
