@@ -95,7 +95,12 @@ def test_custom_skill_lifecycle_versions_and_pinning(
     assert first["origin"] == "custom" and first["status"] == "validated"
     assert first["current_version"] == 1 and first["enabled"] is False
     v1 = first["digest"]
-    assert v1 == hashlib.sha256(skill_md("paper-print", "Cut the paper.", "cartoon-2d").encode()).hexdigest()
+    assert (
+        v1
+        == hashlib.sha256(
+            skill_md("paper-print", "Cut the paper.", "cartoon-2d").encode()
+        ).hexdigest()
+    )
 
     # Not in the selector until enabled.
     listed = client.get("/v1/owner/studio/production-skills", headers=HEADERS).json()
@@ -119,9 +124,7 @@ def test_custom_skill_lifecycle_versions_and_pinning(
     assert second["enabled"] is True
     assert [item["version"] for item in second["versions"]] == [2, 1]
 
-    rolled = client.post(
-        f"{PREFIX}/paper-print/rollback", json={"version": 1}, headers=HEADERS
-    )
+    rolled = client.post(f"{PREFIX}/paper-print/rollback", json={"version": 1}, headers=HEADERS)
     assert rolled.status_code == 200, rolled.text
     assert rolled.json()["current_version"] == 1 and rolled.json()["digest"] == v1
 

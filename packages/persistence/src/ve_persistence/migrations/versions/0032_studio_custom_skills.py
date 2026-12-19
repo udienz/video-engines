@@ -21,7 +21,12 @@ depends_on: str | Sequence[str] | None = None
 def upgrade() -> None:
     op.create_table(
         "studio_skill",
-        sa.Column("name", sa.Text(), primary_key=True),
+        sa.Column(
+            "name",
+            sa.Text(),
+            primary_key=True,
+            comment="The skill identifier in .claude/skills",
+        ),
         sa.Column("enabled", sa.Boolean(), nullable=False, server_default=sa.text("false")),
         sa.Column("current_version", sa.Integer()),
         sa.Column(
@@ -53,9 +58,24 @@ def upgrade() -> None:
         "studio_skill_version",
         sa.Column("skill_name", sa.Text(), sa.ForeignKey("studio_skill.name"), primary_key=True),
         sa.Column("version", sa.Integer(), primary_key=True),
-        sa.Column("digest", sa.Text(), nullable=False),
-        sa.Column("skill_md_sha256", sa.Text(), nullable=False),
-        sa.Column("manifest", postgresql.JSONB(), nullable=False),
+        sa.Column(
+            "digest",
+            sa.Text(),
+            nullable=False,
+            comment="SHA-256 of the canonical package manifest",
+        ),
+        sa.Column(
+            "skill_md_sha256",
+            sa.Text(),
+            nullable=False,
+            comment="SHA-256 of SKILL.md",
+        ),
+        sa.Column(
+            "manifest",
+            postgresql.JSONB(),
+            nullable=False,
+            comment="Every file of the version: path, sha256, bytes, artifact id",
+        ),
         sa.Column(
             "metadata",
             postgresql.JSONB(),
@@ -67,6 +87,7 @@ def upgrade() -> None:
             postgresql.JSONB(),
             nullable=False,
             server_default=sa.text("'{}'::jsonb"),
+            comment="status, findings, validated_at, validated_by",
         ),
         sa.Column(
             "source",
@@ -81,7 +102,9 @@ def upgrade() -> None:
             nullable=False,
             server_default=sa.text("now()"),
         ),
-        sa.UniqueConstraint("skill_name", "version", name="studio_skill_version_unique"),
+        sa.UniqueConstraint(
+            "skill_name", "version", name="uq_studio_skill_version_skill_name_version"
+        ),
         sa.CheckConstraint("version >= 1", name="studio_skill_version_positive"),
         sa.CheckConstraint("digest ~ '^[0-9a-f]{64}$'", name="studio_skill_version_digest_format"),
         sa.CheckConstraint(
