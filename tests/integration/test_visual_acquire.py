@@ -23,7 +23,7 @@ from sqlalchemy import Engine, text
 from test_owner_api import _register_owner_session, _settings
 
 from ve_api.app import create_app
-from ve_api.visual_assets import acquisition, jobs
+from ve_api.visual_assets import acquisition, adaptation, discovery, jobs
 from ve_api.visual_assets.imports import Deps
 from ve_api.visual_assets.router_client import ModelReply, RouterError
 from ve_api.visual_assets.settings import VisualAssetSettings
@@ -35,13 +35,59 @@ pytestmark = pytest.mark.integration
 
 NOW = datetime.now(UTC)
 ACTOR = audit.Actor("user", "owner-1")
-BODY = acquisition.AcquireCreate(
-    url="https://example.test/style?token=secret",
-    brief="torn paper editorial style",
+PAGE_URL = "https://example.test/style?token=secret"
+IMAGE_URL = "https://example.test/cover.png"
+STYLE_URL = "https://example.test/pack.json"
+IMAGE_ID = discovery._stable_id(IMAGE_URL, None)
+STYLE_ID = discovery._stable_id(STYLE_URL, None)
+PAGE = (
+    b"<html><head><title>Kit</title></head><body>"
+    b"<p>Released under CC0 1.0</p>"
+    b'<img src="cover.png">'
+    b'<a href="pack.json">style pack</a>'
+    b"</body></html>"
 )
+
+
+def _png(color: tuple[int, int, int] = (200, 120, 40)) -> bytes:
+    import io as _io
+
+    from PIL import Image
+
+    out = _io.BytesIO()
+    Image.new("RGB", (64, 64), color).save(out, format="PNG")
+    return out.getvalue()
+
+
+IMAGE = _png()
+STYLE_DOC = json.dumps({"name": "cut-paper", "license": "CC0-1.0"}).encode()
+
+
+def fetcher(mapping: dict[str, tuple[bytes, str]] | None = None):
+    """A discovery fetcher: the page, its links, and nothing else."""
+    pages = {
+        PAGE_URL: (PAGE, "text/html"),
+        "https://example.test/style": (PAGE, "text/html"),
+        IMAGE_URL: (IMAGE, "image/png"),
+        STYLE_URL: (STYLE_DOC, "application/json"),
+    }
+    pages.update(mapping or {})
+
+    def get(url: str, **_: Any):
+        from ve_api.visual_assets.fetch import Document, DownloadError
+
+        if url not in pages:
+            raise DownloadError("visual.url_unreachable", f"not mapped: {url}")
+        body, content_type = pages[url]
+        return Document(body=body, final_url=url, content_type=content_type, etag='"e1"')
+
+    return get
+
+
+BODY = acquisition.AcquireCreate(url=PAGE_URL, brief="torn paper editorial style")
 OUTPUTS = {
-    "pick_resource": {"source_id": "pack-1", "reason": "paper and print"},
-    "map_style": {"style": "cut-paper", "parameters": {"seed": 7, "intensity": 0.5}},
+    "pick_resource": {"source_id": IMAGE_ID, "reason": "paper and print"},
+    "map_style": {"style": "cut-paper", "parameters": {"ground": "sand", "layers": 5}},
     "write_metadata": {
         "name": "Cut paper",
         "description": "Torn paper layers",
@@ -56,6 +102,8 @@ class Lab:
     engine: Engine
     settings: VisualAssetSettings
     client: TestClient
+    store: Any
+    storage: StorageSettings
 
 
 ORIGIN = "https://lan.internal:8443"
@@ -74,7 +122,13 @@ def lab(monkeypatch: pytest.MonkeyPatch, fresh_database_url: str, engine: Engine
         _register_owner_session(engine, "owner-token", "owner-csrf")
         client.cookies.set("ve_owner_session", "owner-token", domain="lan.internal", path="/")
         client.cookies.set("ve_owner_csrf", "owner-csrf", domain="lan.internal", path="/")
-        yield Lab(engine=engine, settings=app.state.visual, client=client)
+        yield Lab(
+            engine=engine,
+            settings=app.state.visual,
+            client=client,
+            store=store,
+            storage=StorageSettings(dir=store.root),
+        )
 
 
 def _create(
@@ -97,9 +151,10 @@ def _create(
 
 def _claim(lab: Lab, now: datetime = NOW) -> jobs.Claim:
     with lab.engine.begin() as conn:
-        claims = jobs._claimed(conn, now, 1, lab.settings)
-    assert claims, "expected a claimable acquisition job"
-    return claims[0]
+        claims = jobs._claimed(conn, now, 5, lab.settings)
+    acquire = [claim for claim in claims if claim.kind == "acquire"]
+    assert acquire, "expected a claimable acquisition job"
+    return acquire[0]
 
 
 class FakeCaller:
@@ -128,13 +183,16 @@ class FakeCaller:
         )
 
 
-def _run(lab: Lab, caller: FakeCaller, claim: jobs.Claim) -> acquisition.StepOutcome:
+def _run(
+    lab: Lab, caller: FakeCaller, claim: jobs.Claim, *, fetch: Any = None
+) -> acquisition.StepOutcome:
     deps = Deps(
         engine=lab.engine,
-        store=None,  # type: ignore[arg-type]
-        storage=None,  # type: ignore[arg-type]
+        store=lab.store,
+        storage=lab.storage,
         settings=lab.settings,
         acquire_router=caller,
+        acquire_fetch=fetch or fetcher(),
     )
     return acquisition.advance(deps, claim, ACTOR, NOW)
 
@@ -169,8 +227,8 @@ def test_three_steps_run_once_and_checkpoint_in_the_job(lab: Lab) -> None:
     job_id, _ = _create(lab)
     caller = FakeCaller()
     outcome = _run(lab, caller, _claim(lab))
-    assert outcome.status == "succeeded"
-    assert caller.calls == list(acquisition.STEPS)
+    assert outcome.status == "succeeded", outcome
+    assert caller.calls == list(acquisition.MODEL_STEPS)
     row = _row(lab, job_id)
     assert row.status == "succeeded"
     result = row.result
@@ -298,8 +356,9 @@ def test_disabled_acquisition_needs_action_with_an_explicit_reason(lab: Lab) -> 
     job_id, _ = _create(lab)
     deps = Deps(
         engine=lab.engine,
-        store=None,  # type: ignore[arg-type]
-        storage=None,  # type: ignore[arg-type]
+        store=lab.store,
+        storage=lab.storage,
+        acquire_fetch=fetcher(),
         settings=lab.settings,
         acquire_router=FakeCaller(),
     )
@@ -374,8 +433,9 @@ def test_the_skill_index_is_selected_as_data_and_recorded_in_the_result(
 
     deps = Deps(
         engine=lab.engine,
-        store=None,  # type: ignore[arg-type]
-        storage=None,  # type: ignore[arg-type]
+        store=lab.store,
+        storage=lab.storage,
+        acquire_fetch=fetcher(),
         settings=settings,
         acquire_router=Capture(),
     )
@@ -420,8 +480,9 @@ def test_the_real_router_caller_runs_through_the_coordinator(
     job_id, _ = _create(lab, settings=settings)
     deps = Deps(
         engine=lab.engine,
-        store=None,  # type: ignore[arg-type]
-        storage=None,  # type: ignore[arg-type]
+        store=lab.store,
+        storage=lab.storage,
+        acquire_fetch=fetcher(),
         settings=settings,
     )
     with lab.engine.begin() as conn:
@@ -432,7 +493,7 @@ def test_the_real_router_caller_runs_through_the_coordinator(
     assert jobs.tick(deps) == 1
     row = _row(lab, job_id)
     assert row.status == "succeeded", row.reason
-    assert seen == list(acquisition.STEPS)
+    assert seen == list(acquisition.MODEL_STEPS)
 
 
 def test_the_coordinator_passes_settings_to_the_skill_index_and_selection(
@@ -470,8 +531,9 @@ def test_the_coordinator_passes_settings_to_the_skill_index_and_selection(
     job_id, _ = _create(lab)
     deps = Deps(
         engine=lab.engine,
-        store=None,  # type: ignore[arg-type]
-        storage=None,  # type: ignore[arg-type]
+        store=lab.store,
+        storage=lab.storage,
+        acquire_fetch=fetcher(),
         settings=settings,
         acquire_router=FakeCaller(),
     )
@@ -552,3 +614,151 @@ def test_acquire_settings_and_credential_are_owner_managed(lab: Lab) -> None:
     with lab.engine.connect() as conn:
         target = acquisition.default_router(conn, None, lab.settings)
     assert target.model == "kgw/kilo-auto/free"
+
+
+# --- F03/F04: discovery, provenance, adaptation ------------------------------------------------
+
+
+def _versions(lab: Lab) -> list[Any]:
+    with lab.engine.connect() as conn:
+        return list(
+            conn.execute(
+                text(
+                    "SELECT id, asset_id, format, manifest, status FROM visual_asset_version "
+                    "ORDER BY created_at"
+                )
+            )
+        )
+
+
+def test_an_acquired_media_file_becomes_a_version_with_provenance(lab: Lab) -> None:
+    job_id, _ = _create(lab)
+    outcome = _run(lab, FakeCaller(), _claim(lab))
+    assert outcome.status == "succeeded", outcome
+    result = _row(lab, job_id).result
+    assert result["discovery"]["source"]["sha256"]
+    assert result["candidate"]["kind"] == "asset"
+    assert result["candidate"]["license_id"] == "CC0-1.0"
+    versions = _versions(lab)
+    assert len(versions) == 1
+    manifest = versions[0].manifest
+    assert manifest["acquired"]["license"]["id"] == "CC0-1.0"
+    assert manifest["acquired"]["candidate"]["source_id"] == IMAGE_ID
+    assert manifest["acquired"]["source"]["sha256"]
+
+
+def test_a_second_acquisition_of_the_same_bytes_reuses_the_version(lab: Lab) -> None:
+    _create(lab, key="first")
+    assert _run(lab, FakeCaller(), _claim(lab)).status == "succeeded"
+    _create(lab, key="second")
+    outcome = _run(lab, FakeCaller(), _claim(lab))
+    assert outcome.status == "succeeded", outcome
+    assert len(_versions(lab)) == 1
+
+
+def test_an_acquired_style_becomes_a_versioned_preset(lab: Lab) -> None:
+    outputs = {
+        **OUTPUTS,
+        "pick_resource": {"source_id": STYLE_ID, "reason": "style pack"},
+    }
+    job_id, _ = _create(lab)
+    outcome = _run(lab, FakeCaller(outputs), _claim(lab))
+    assert outcome.status == "succeeded", outcome
+    result = _row(lab, job_id).result
+    assert result["candidate"]["kind"] == "style-preset"
+    assert result["candidate"]["parameters"]["ground"] == "sand"
+    assert result["candidate"]["parameters"]["layers"] == 5
+    versions = _versions(lab)
+    assert len(versions) == 1
+    assert versions[0].format == "style"
+    manifest = versions[0].manifest
+    assert manifest["kind"] == "visual.style-preset"
+    assert manifest["license"]["id"] == "CC0-1.0"
+    assert manifest["required_features"] == list(adaptation.REQUIRED_FEATURES)
+    with lab.engine.connect() as conn:
+        validations = conn.execute(
+            text("SELECT kind, result FROM visual_asset_validation WHERE version_id = :v"),
+            {"v": versions[0].id},
+        ).all()
+    assert ("technical", "pass") in [(v.kind, v.result) for v in validations]
+
+
+def test_an_unknown_licence_blocks_reuse_with_actionable_reason(lab: Lab) -> None:
+    page = b"<html><head><title>No licence</title></head><body><img src='cover.png'></body></html>"
+    fetch = fetcher(
+        {PAGE_URL: (page, "text/html"), "https://example.test/style": (page, "text/html")}
+    )
+    _create(lab)
+    claim0 = _claim(lab)
+    outcome = _run(lab, FakeCaller(), claim0, fetch=fetch)
+    assert outcome.status == "needs_action", (_row(lab, claim0.id).result, outcome)
+    assert outcome.code == "visual.license_unknown"
+    assert outcome.detail and outcome.detail["next_action"]
+    assert _versions(lab) == []
+
+
+def test_a_changed_source_between_discovery_and_import_imports_nothing(lab: Lab) -> None:
+    url = "https://example.test/pack.md"
+    calls = {"n": 0}
+
+    def changing(target: str, **_: Any):
+        from ve_api.visual_assets.fetch import Document
+
+        calls["n"] += 1
+        body = b"Licensed under CC0 1.0\n" if calls["n"] == 1 else b"Licensed under CC0 1.0\nmore\n"
+        return Document(body=body, final_url=target, content_type="text/markdown", etag='"e1"')
+
+    outputs = {
+        **OUTPUTS,
+        "pick_resource": {
+            "source_id": discovery._stable_id(url, None),
+            "reason": "style document",
+        },
+    }
+    body = acquisition.AcquireCreate(url=url, brief="a style document")
+    _create(lab, key="changed", body=body)
+    outcome = _run(lab, FakeCaller(outputs), _claim(lab), fetch=changing)
+    assert outcome.status == "needs_action"
+    assert outcome.code == "visual.source_changed"
+    assert _versions(lab) == []
+
+
+def test_an_executable_resource_becomes_a_development_proposal(lab: Lab) -> None:
+    source = b"process.exit(1)\n"
+
+    def only(url: str, **_: Any):
+        from ve_api.visual_assets.fetch import Document
+
+        return Document(body=source, final_url=url, content_type="text/plain", etag=None)
+
+    body = acquisition.AcquireCreate(url="https://example.test/build.py", brief="a build script")
+    job_id, _ = _create(lab, key="exe", body=body)
+    outputs = {
+        **OUTPUTS,
+        "pick_resource": {
+            "source_id": discovery._stable_id("https://example.test/build.py", None),
+            "reason": "script",
+        },
+    }
+    outcome = _run(lab, FakeCaller(outputs), _claim(lab), fetch=only)
+    assert outcome.status == "needs_action"
+    assert outcome.code == "visual.acquire.executable_resource"
+    result = _row(lab, job_id).result
+    assert result["proposal"]["kind"] == "development_proposal"
+    assert _versions(lab) == []
+
+
+def test_acquire_options_come_from_the_server_contract(lab: Lab) -> None:
+    path = "/v1/owner/visual-assets/acquisitions/options"
+    response = lab.client.get(path, headers=HEADERS)
+    assert response.status_code == 200, response.text
+    body = response.json()
+    settings = lab.settings
+    assert body["limits"]["max_tokens"] == settings.acquire_max_tokens
+    assert body["limits"]["max_documents"] == settings.acquire_max_documents
+    assert body["bounds"]["max_tokens"] == {"min": 1000, "max": 60_000}
+    assert body["steps"][0] == "discover_source" and body["steps"][-1] == "import_candidate"
+    assert "layers" in body["style_parameters"]
+    reusable = {item["id"]: item["reusable"] for item in body["licenses"]}
+    assert reusable["CC0-1.0"] is True
+    assert reusable["CC-BY-NC-4.0"] is False

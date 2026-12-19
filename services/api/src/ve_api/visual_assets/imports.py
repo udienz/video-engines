@@ -559,6 +559,7 @@ class Deps:
     owner: str = "visual-asset-studio"
     vault: Any = None
     acquire_router: Any = None
+    acquire_fetch: Any = None
 
 
 def process_item(
@@ -692,6 +693,71 @@ def _materialize(
     return path, sha256, size, artifact.id
 
 
+def store_bytes(deps: Deps, body: bytes, *, media_type: str, actor: audit.Actor) -> artifacts.Asset:
+    """Store one file group as a promoted artifact, through the same store the imports use."""
+    return _store_bytes(deps, body, media_type=media_type, actor=actor)
+
+
+def import_bytes(
+    deps: Deps,
+    item: ImportItem,
+    body: bytes,
+    *,
+    actor: audit.Actor,
+    now: datetime,
+    manifest_extra: dict[str, Any] | None = None,
+) -> Outcome:
+    """Import bytes the caller already fetched and verified, without a batch row.
+
+    The acquisition pipeline uses this: it owns the fetch, the digest check and the job checkpoint,
+    and it still wants the immutable version, the technical validation and the source row.
+    """
+    with tempfile.TemporaryDirectory(prefix="visual-import-") as scratch:
+        path = Path(scratch) / "payload"
+        path.write_bytes(body)
+        sha256, size = storage.measure(path)
+        if item.source.expected_sha256 and item.source.expected_sha256 != sha256:
+            return _failed(
+                "visual.sha_mismatch",
+                "The fetched bytes have another SHA-256",
+                {"expected": item.source.expected_sha256, "found": sha256},
+            )
+        if size > deps.settings.max_item_bytes:
+            return _failed(
+                "file.too_large",
+                f"The file is larger than {deps.settings.max_item_bytes} bytes",
+                {"bytes": size},
+            )
+        check = validation.inspect(
+            path,
+            declared=item.format,
+            max_bytes=deps.settings.max_item_bytes,
+            max_pixels=deps.settings.max_image_pixels,
+            max_texture=deps.settings.max_texture_dimension,
+            max_svg_bytes=deps.settings.max_svg_bytes,
+        )
+        if not check.safe:
+            return _failed(
+                str(check.detail.get("issue", "format.unsupported")),
+                str(check.detail.get("message", "The bytes cannot become a version")),
+                check.detail,
+            )
+        media_type = check.media_type
+        stored = _store_bytes(deps, body, media_type=media_type, actor=actor)
+        return _record(
+            deps,
+            item,
+            actor,
+            now,
+            None,
+            stored.artifact_id,
+            stored.sha256,
+            stored.size_bytes,
+            check,
+            manifest_extra,
+        )
+
+
 def _object_key(deps: Deps, artifact_id: UUID) -> str:
     with deps.engine.connect() as conn:
         row = conn.execute(
@@ -741,11 +807,12 @@ def _record(
     item: ImportItem,
     actor: audit.Actor,
     now: datetime,
-    batch_item_id: UUID,
+    batch_item_id: UUID | None,
     artifact_id: UUID,
     sha256: str,
     size: int,
     check: validation.Validation,
+    manifest_extra: dict[str, Any] | None = None,
 ) -> Outcome:
     """Write the version, its file, its source and its validation, or reuse what exists."""
     fmt = check.format or (item.format or "bin").lower().lstrip(".")
@@ -762,7 +829,8 @@ def _record(
                 reused=True,
                 detail={"sha256": sha256},
             )
-            _settle(conn, batch_item_id, now, outcome)
+            if batch_item_id is not None:
+                _settle(conn, batch_item_id, now, outcome)
             return outcome
         source_id = registry.add_source(
             conn,
@@ -810,6 +878,7 @@ def _record(
                     }
                 ],
                 "demand_ids": item.demand_ids,
+                **(manifest_extra or {}),
             },
             source_id=source_id,
             actor=actor,
@@ -865,7 +934,8 @@ def _record(
             detail={"sha256": sha256, "format": fmt, **check.detail},
             code="visual.quarantined" if quarantined else None,
         )
-        _settle(conn, batch_item_id, now, outcome)
+        if batch_item_id is not None:
+            _settle(conn, batch_item_id, now, outcome)
         if not quarantined and item.preview:
             _queue_preview(conn, version.id, actor, now, deps.settings)
         return outcome

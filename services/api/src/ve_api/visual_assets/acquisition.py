@@ -18,17 +18,19 @@ import json
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
+from urllib.parse import urlsplit
 from uuid import UUID, uuid4
 
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import Connection, text
 
-from ve_api.visual_assets import router_client, skills, tools
+from ve_api.visual_assets import discovery, fetch, router_client, skills, tools
 from ve_api.visual_assets.router_client import ModelReply, RouterError
 from ve_orchestrator.errors import ConflictError, NotFoundError
 from ve_persistence import audit
 
-STEPS: tuple[str, ...] = ("pick_resource", "map_style", "write_metadata")
+MODEL_STEPS: tuple[str, ...] = ("pick_resource", "map_style", "write_metadata")
+STEPS: tuple[str, ...] = ("discover_source", *MODEL_STEPS, "import_candidate")
 ARMED_STEP = STEPS[0]
 
 
@@ -237,7 +239,14 @@ def acquisition_view(conn: Connection, job_id: UUID) -> dict[str, Any]:
         "step": result.get("step"),
         "steps": result.get("steps", {}),
         "budget": result.get("budget", {}),
+        "limits": row.params.get("limits", {}),
         "usage": result.get("usage", []),
+        "discovery": result.get("discovery"),
+        "provenance": result.get("provenance"),
+        "candidate": result.get("candidate"),
+        "proposal": result.get("proposal"),
+        "error": result.get("error"),
+        "skill": result.get("skill"),
         "created_at": row.created_at,
         "started_at": row.started_at,
         "finished_at": row.finished_at,
@@ -319,6 +328,11 @@ def _spend(budget: dict[str, Any], report: ModelReply, reserved: int) -> None:
     budget["reserved_remaining"] = max(0, int(budget.get("max_tokens", 0)) - budget["tokens_used"])
 
 
+def limits_candidates(claim: Any) -> int:
+    limits = (claim.params or {}).get("limits") or {}
+    return int(limits.get("max_documents", 20))
+
+
 def advance(
     deps: Any,
     claim: Any,
@@ -360,6 +374,48 @@ def advance(
         if steps.get(step, {}).get("status") == "done":
             continue
         result["step"] = step
+        if step == "discover_source":
+            outcome = _discover_step(deps, claim, actor, now, result, limits)
+            if outcome is not None:
+                return outcome
+            steps["discover_source"] = {
+                "status": "done",
+                "candidates": len(result["discovery"]["candidates"]),
+            }
+            with deps.engine.begin() as conn:
+                if not _fenced_write(conn, claim.id, claim.generation, now, result=result):
+                    return StepOutcome("failed", "acquire.lease_lost", {"step": step})
+                audit.record(
+                    conn,
+                    actor=actor,
+                    action="visual_asset.acquire.discovered",
+                    entity_type="visual_asset_job",
+                    entity_id=claim.id,
+                    after={
+                        "kind": result["discovery"]["source"].get("kind"),
+                        "url": result["discovery"]["source"].get("url"),
+                        "ref": result["discovery"]["source"].get("ref"),
+                        "sha256": result["discovery"]["source"].get("sha256"),
+                        "candidates": len(result["discovery"]["candidates"]),
+                        "licenses": [entry.get("id") for entry in result["discovery"]["licenses"]],
+                    },
+                )
+            continue
+        if step == "import_candidate":
+            outcome = _import_step(deps, claim, actor, now, result, limits)
+            if outcome is not None:
+                # Keep what the step recorded (a proposal, a licence verdict) with the outcome.
+                with deps.engine.begin() as conn:
+                    _fenced_write(conn, claim.id, claim.generation, now, result=result)
+                return outcome
+            steps["import_candidate"] = {
+                "status": "done",
+                "output": result.get("candidate"),
+            }
+            with deps.engine.begin() as conn:
+                if not _fenced_write(conn, claim.id, claim.generation, now, result=result):
+                    return StepOutcome("failed", "acquire.lease_lost", {"step": step})
+            continue
         # Pause/cancel/lease changes are checked before spending a model call.
         checked_at = max(now, datetime.now(UTC))
         with deps.engine.begin() as conn:
@@ -595,7 +651,16 @@ def _step_payload(step: str, claim: Any, result: dict[str, Any]) -> dict[str, An
     }
     steps = result.get("steps", {})
     if step == "pick_resource":
-        base["candidates"] = (claim.params or {}).get("candidates", [])
+        base["candidates"] = [
+            {
+                "source_id": item.get("source_id"),
+                "path": item.get("path"),
+                "format": item.get("format"),
+                "kind": item.get("kind"),
+                "license_id": item.get("license_id"),
+            }
+            for item in (result.get("discovery") or {}).get("candidates", [])
+        ][: limits_candidates(claim)]
     elif step == "map_style":
         base["selected"] = steps.get("pick_resource", {}).get("output")
         base["parameter_schema"] = (claim.params or {}).get("compose_parameters", {})
@@ -652,6 +717,388 @@ def mark_outcome(
         reason=outcome.code,
         after={"detail": outcome.detail or {}},
     )
+
+
+def _discovery_limits(deps: Any, limits: AcquireLimits) -> Any:
+    settings = getattr(deps, "settings", None)
+    return discovery.Limits(
+        max_documents=limits.max_documents,
+        max_download_bytes=limits.max_download_bytes,
+        timeout=float(getattr(settings, "download_timeout_seconds", 30.0)),
+        max_redirects=int(getattr(settings, "download_max_redirects", 3)),
+    )
+
+
+def _discover_step(
+    deps: Any,
+    claim: Any,
+    actor: audit.Actor,
+    now: datetime,
+    result: dict[str, Any],
+    limits: AcquireLimits,
+) -> StepOutcome | None:
+    """Read the source once and keep the candidate list, its licences and its dependencies."""
+    if result.get("discovery"):
+        return None
+    url = str((claim.params or {}).get("url", ""))
+    fetch_document = getattr(deps, "acquire_fetch", None)
+    try:
+        record = discovery.discover(
+            url,
+            limits=_discovery_limits(deps, limits),
+            fetch_document=fetch_document,
+        )
+    except fetch.DownloadError as exc:
+        return StepOutcome("failed", exc.code, {"url": url, "message": exc.message})
+    except discovery.DiscoveryError as exc:
+        return StepOutcome(
+            "needs_action",
+            exc.code,
+            {
+                "url": url,
+                "message": exc.message,
+                **exc.detail,
+                "next_action": (
+                    "open the URL in a browser, then pass a page or archive that "
+                    "serves the files directly"
+                ),
+            },
+        )
+    if not record.candidates:
+        return StepOutcome(
+            "needs_action",
+            "visual.discover_empty",
+            {
+                "url": url,
+                "refusals": record.refusals,
+                "next_action": "pass the page that links the files, or the archive itself",
+            },
+        )
+    result["discovery"] = record.as_dict()
+    result["provenance"] = {
+        "source": result["discovery"]["source"],
+        "licenses": result["discovery"]["licenses"],
+        "dependencies": result["discovery"]["dependencies"],
+    }
+    return None
+
+
+def _sha256(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def _materialize(
+    deps: Any, candidate: dict[str, Any], record: dict[str, Any], limits: AcquireLimits
+) -> tuple[bytes, list[dict[str, Any]]]:
+    """Fetch the chosen candidate again and prove it is still the one discovery listed."""
+    document = getattr(deps, "acquire_fetch", None) or fetch.download_document
+    source = record.get("source") or {}
+    disc_limits = _discovery_limits(deps, limits)
+    fetched = document(
+        candidate["url"],
+        limit=limits.max_download_bytes,
+        timeout=disc_limits.timeout,
+        max_redirects=disc_limits.max_redirects,
+    )
+    body = fetched.body
+    if source.get("sha256") and _sha256(body) != source["sha256"] and candidate.get("path"):
+        raise AcquireError(
+            "visual.source_changed",
+            "The source changed since discovery, so nothing was imported",
+            {"expected": source.get("sha256"), "found": _sha256(body)},
+        )
+    if candidate.get("path") is not None:
+        data = discovery.read_entry(body, str(candidate["path"]), disc_limits)
+        dependencies = discovery.reference_hashes(body, str(candidate["path"]), disc_limits)
+    else:
+        data = body
+        dependencies = []
+    if candidate.get("sha256") and _sha256(data) != candidate["sha256"]:
+        raise AcquireError(
+            "visual.source_changed",
+            "The selected file changed since discovery, so nothing was imported",
+            {"expected": candidate["sha256"], "found": _sha256(data)},
+        )
+    if len(data) > limits.max_download_bytes:
+        raise AcquireError("visual.url_too_large", "The selected file is larger than the limit")
+    return data, dependencies
+
+
+def _import_step(
+    deps: Any,
+    claim: Any,
+    actor: audit.Actor,
+    now: datetime,
+    result: dict[str, Any],
+    limits: AcquireLimits,
+) -> StepOutcome | None:
+    """Adapt the chosen candidate: a validated asset version, a style preset, or a proposal."""
+    from ve_api.visual_assets import adaptation, imports
+
+    if result.get("candidate"):
+        return None
+    record = result.get("discovery") or {}
+    chosen = (result.get("steps") or {}).get("pick_resource", {}).get("output") or {}
+    metadata = (result.get("steps") or {}).get("write_metadata", {}).get("output") or {}
+    style = (result.get("steps") or {}).get("map_style", {}).get("output") or {}
+    candidate = next(
+        (
+            item
+            for item in record.get("candidates", [])
+            if item.get("source_id") == chosen.get("source_id")
+        ),
+        None,
+    )
+    if candidate is None:
+        return StepOutcome(
+            "needs_action",
+            "visual.discover_candidate_missing",
+            {"chosen": chosen.get("source_id"), "next_action": "retry the acquisition"},
+        )
+    # A direct URL has no archive path, so its own last segment names it.
+    path = candidate.get("path") or urlsplit(str(candidate.get("url") or "")).path.lstrip("/")
+    unsupported = adaptation.unsupported(path)
+    if unsupported:
+        result["proposal"] = adaptation.proposal(
+            path,
+            unsupported,
+            "This resource would have to run its own code, which the acquisition never does",
+        )
+        return StepOutcome(
+            "needs_action",
+            unsupported,
+            {**result["proposal"], "next_action": result["proposal"]["next_action"]},
+        )
+    license_id = candidate.get("license_id") or next(
+        (entry.get("id") for entry in record.get("licenses", [])), None
+    )
+    reusable, refusal = discovery.reuse_verdict(license_id)
+    if not reusable:
+        return StepOutcome(
+            "needs_action",
+            refusal or "visual.license_unknown",
+            {
+                "license_id": license_id,
+                "path": path,
+                "next_action": (
+                    "pass a source whose licence is stated and allows reuse, "
+                    "or import it by hand with evidence"
+                ),
+            },
+        )
+    try:
+        body, dependencies = _materialize(deps, candidate, record, limits)
+    except fetch.DownloadError as exc:
+        return StepOutcome("failed", exc.code, {"url": candidate["url"], "message": exc.message})
+    except AcquireError as exc:
+        return StepOutcome(
+            "needs_action", exc.code, {**exc.detail, "next_action": "retry the acquisition"}
+        )
+    except Exception as exc:  # a refused entry keeps its code
+        code = getattr(exc, "code", "visual.source_unreadable")
+        return StepOutcome(
+            "needs_action", code, {"message": str(exc), "next_action": "retry the acquisition"}
+        )
+
+    fmt = adaptation.media_format(path, candidate.get("format"))
+    license_entry: dict[str, Any] = next(
+        (entry for entry in record.get("licenses", []) if entry.get("id") == license_id), {}
+    )
+    provenance = {
+        "acquired": {
+            "source": record.get("source"),
+            "candidate": candidate,
+            "license": license_entry,
+            "dependencies": dependencies,
+        }
+    }
+    demand_id = (claim.params or {}).get("demand_id")
+    if fmt is not None:
+        item = imports.ImportItem(
+            item_key=("acquire-" + str(candidate["source_id"]))[:64],
+            name=str(metadata.get("name") or path or "Acquired asset")[:200],
+            category="acquired",
+            tags=[str(tag)[:64] for tag in (metadata.get("tags") or [])][:16],
+            description=str(metadata.get("description") or "")[:4000] or None,
+            format=fmt,
+            source=imports.ImportSource(
+                kind="url",
+                url=str(candidate["url"]),
+                expected_sha256=_sha256(body),
+            ),
+            creator=candidate.get("attribution"),
+            license_id=license_id,
+            license_url=candidate.get("license_url") or license_entry.get("url"),
+            attribution=candidate.get("attribution") or license_entry.get("attribution"),
+            commercial_use=license_entry.get("commercial_use"),
+            redistribution=license_entry.get("redistribution"),
+            derivative_allowed=license_entry.get("derivative_allowed"),
+            preview=True,
+            demand_ids=[demand_id] if demand_id else [],
+        )
+        outcome = imports.import_bytes(
+            deps, item, body, actor=actor, now=now, manifest_extra=provenance
+        )
+        if not outcome.ok:
+            return StepOutcome(
+                "needs_action",
+                outcome.code or "visual.import_refused",
+                {
+                    **outcome.detail,
+                    "next_action": "inspect the file, then retry or import it by hand",
+                },
+            )
+        result["candidate"] = {
+            "kind": "asset",
+            "asset_id": str(outcome.asset_id) if outcome.asset_id else None,
+            "version_id": str(outcome.version_id) if outcome.version_id else None,
+            "sha256": _sha256(body),
+            "format": fmt,
+            "license_id": license_id,
+            "dependencies": dependencies,
+            "quarantined": bool(outcome.quarantined),
+        }
+        return None
+
+    if not adaptation.is_style_candidate(path, fmt, candidate.get("note")):
+        return StepOutcome(
+            "needs_action",
+            "visual.acquire.unsupported_format",
+            {
+                "path": path,
+                "format": fmt,
+                "next_action": "pass an image, model, audio file, style document or archive",
+            },
+        )
+    try:
+        document = adaptation.preset_document(
+            style=str(style.get("style") or "acquired")[:128],
+            parameters=dict(style.get("parameters") or {}),
+            name=str(metadata.get("name") or "Acquired style"),
+            description=str(metadata.get("description") or ""),
+            license_id=license_id,
+            license_url=candidate.get("license_url") or license_entry.get("url"),
+            attribution=candidate.get("attribution") or license_entry.get("attribution"),
+            source_url=str((record.get("source") or {}).get("url") or candidate["url"]),
+            source_ref=(record.get("source") or {}).get("ref"),
+            source_digest=_sha256(body),
+            dependencies=dependencies,
+        )
+    except adaptation.AdaptationError as exc:
+        result["proposal"] = adaptation.proposal(path, exc.code, str(exc))
+        return StepOutcome(
+            "needs_action",
+            exc.code,
+            {**exc.detail, "next_action": result["proposal"]["next_action"]},
+        )
+    return _register_preset(deps, claim, actor, now, result, document, provenance)
+
+
+def _register_preset(
+    deps: Any,
+    claim: Any,
+    actor: audit.Actor,
+    now: datetime,
+    result: dict[str, Any],
+    document: dict[str, Any],
+    provenance: dict[str, Any],
+) -> StepOutcome | None:
+    """Register the preset as a version so approval, preview and demand reuse stay unchanged."""
+    from ve_api.visual_assets import adaptation, imports, previews, registry
+
+    payload = adaptation.preset_json(document)
+    stored = imports.store_bytes(deps, payload, media_type="application/json", actor=actor)
+    sha256 = stored.sha256
+    with deps.engine.begin() as conn:
+        source_id = registry.add_source(
+            conn,
+            {
+                "source_url": document["source"]["url"],
+                "creator": document["license"].get("attribution"),
+                "license_id": document["license"]["id"],
+                "license_url": document["license"].get("url"),
+                "attribution": document["license"].get("attribution"),
+                "retrieved_at": now,
+                "commercial_use": True,
+                "redistribution": True,
+                "derivative_allowed": True,
+                "evidence_artifact_id": None,
+            },
+        )
+        asset_id = registry.create_asset(
+            conn,
+            slug=f"style-{document['style']}-{sha256[:8]}"[:63].lower().replace(" ", "-"),
+            name=document["name"],
+            description=document["description"],
+            category="style",
+            tags=list(document.get("capabilities") or []),
+            now=now,
+        )
+        version = registry.add_version(
+            conn,
+            asset_id=asset_id,
+            artifact_id=stored.artifact_id,
+            sha256=sha256,
+            format_="style",
+            manifest={**document, "schema_version": 1, **provenance},
+            source_id=source_id,
+            actor=actor,
+            now=now,
+        )
+        registry.add_file(
+            conn,
+            version_id=version.id,
+            role="document",
+            relative_path=f"document/style-{sha256[:8]}.json",
+            artifact_id=stored.artifact_id,
+            sha256=sha256,
+            bytes=stored.size_bytes,
+        )
+        registry.record_validation(
+            conn,
+            version_id=version.id,
+            validator_version="visual.assets.style@1",
+            kind="technical",
+            result="pass",
+            detail={
+                "parameters": sorted(document["parameters"]),
+                "features": document["required_features"],
+            },
+        )
+        audit.record(
+            conn,
+            actor=actor,
+            action="visual_asset.style_preset.registered",
+            entity_type="visual_asset_version",
+            entity_id=version.id,
+            after={
+                "asset_id": str(asset_id),
+                "style": document["style"],
+                "sha256": sha256,
+                "features": document["required_features"],
+                "license_id": document["license"]["id"],
+            },
+        )
+        previews.queue(
+            conn,
+            version_id=version.id,
+            params={"style_preset": True},
+            actor=actor,
+            now=now,
+            settings=deps.settings,
+        )
+    result["candidate"] = {
+        "kind": "style-preset",
+        "asset_id": str(asset_id),
+        "version_id": str(version.id),
+        "sha256": sha256,
+        "format": "style",
+        "style": document["style"],
+        "parameters": document["values"],
+        "license_id": document["license"]["id"],
+        "dependencies": document.get("dependencies") or [],
+    }
+    return None
 
 
 def acquire_enabled(conn: Connection, settings: Any) -> bool:

@@ -117,6 +117,83 @@ describe("Visual Asset Studio", () => {
     ]);
   });
 
+  it("starts an acquisition with the server's own plan and shows its candidates", async () => {
+    const ACQUIRE = "55555555-5555-5555-5555-555555555555";
+    const options: Schemas["AcquireOptions"] = {
+      limits: {
+        max_tokens: 60000,
+        max_turns: 12,
+        max_documents: 20,
+        max_download_bytes: 52428800,
+        max_active_seconds: 900,
+      },
+      bounds: {
+        max_tokens: { min: 1000, max: 60000 },
+        max_turns: { min: 1, max: 12 },
+        max_documents: { min: 1, max: 20 },
+        max_download_bytes: { min: 1, max: 52428800 },
+        max_active_seconds: { min: 30, max: 900 },
+      },
+      steps: ["discover_source", "pick_resource", "map_style", "write_metadata", "import_candidate"],
+      style_parameters: { layers: { type: "integer", min: 2, max: 8, default: 4 } },
+      licenses: [{ id: "CC0-1.0", reusable: true }],
+    };
+    const acquisition: Schemas["AcquireView"] = {
+      id: ACQUIRE,
+      status: "succeeded",
+      reason: null,
+      attempts: 1,
+      generation: 1,
+      url: "https://example.test/style",
+      brief: "torn paper",
+      step: "done",
+      steps: {},
+      budget: { tokens_used: 120, turns: 3 },
+      limits: { max_tokens: 60000, max_turns: 12 },
+      usage: [],
+      discovery: {
+        source: { url: "https://example.test/style", kind: "page", sha256: "a".repeat(64) },
+        candidates: [{ source_id: "src-1", path: "cover.png", kind: "file", license_id: "CC0-1.0" }],
+        licenses: [{ id: "CC0-1.0" }],
+        dependencies: [],
+        refusals: [],
+      },
+      provenance: null,
+      candidate: { kind: "asset", asset_id: "a-1", version_id: "v-1", license_id: "CC0-1.0" },
+      proposal: null,
+      error: null,
+      skill: null,
+      created_at: NOW,
+      started_at: NOW,
+      finished_at: NOW,
+      allowed_actions: ["retry"],
+    };
+    replies["GET /api/v1/owner/visual-assets/acquisitions/options"] = options;
+    replies["GET /api/v1/owner/visual-assets/acquisitions"] = { items: [acquisition] };
+    replies[`GET /api/v1/owner/visual-assets/acquisitions/${ACQUIRE}`] = acquisition;
+    replies[`GET /api/v1/owner/visual-assets/acquisitions/${ACQUIRE}/events`] = [];
+    replies["POST /api/v1/owner/visual-assets/acquisitions"] = acquisition;
+    replies["GET /api/v1/owner/visual-assets/demands?state=open"] = { items: [], total: 0, next_before: null };
+
+    render(<VisualAssets route={["visual-assets", "acquire"]} />);
+
+    const url = (await screen.findByLabelText("URL sumber (HTTPS)")) as HTMLInputElement;
+    const brief = screen.getByLabelText("Ringkasan kebutuhan aset") as HTMLTextAreaElement;
+    fireEvent.change(url, { target: { value: "https://example.test/style" } });
+    fireEvent.change(brief, { target: { value: "torn paper" } });
+    fireEvent.click(screen.getByRole("button", { name: "Mulai akuisisi" }));
+
+    await vi.waitFor(() =>
+      expect(
+        sent.some(
+          (call) => call.method === "POST" && call.path === "/api/v1/owner/visual-assets/acquisitions",
+        ),
+      ).toBe(true),
+    );
+    expect(await screen.findByText(/cover\.png/)).toBeTruthy();
+    expect(screen.getByText("Buka aset untuk pratinjau dan persetujuan")).toBeTruthy();
+  });
+
   it("opens the Asset Demands inbox and links each demand to its page", async () => {
     replies["GET /api/v1/owner/visual-assets/demands"] = {
       items: [
