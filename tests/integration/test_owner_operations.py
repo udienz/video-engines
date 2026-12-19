@@ -197,6 +197,24 @@ def test_review_approval_and_handoff(owner: Owner) -> None:
         "approval.decided",
         "qc.recorded",
     ]
+    assert {e["subject_href"] for e in events["items"]} == {"#/artifacts"}
+    exported = owner.client.get(
+        "/v1/owner/audit/export",
+        params={"entity_type": "artifact", "entity_id": str(production.video)},
+    )
+    assert exported.status_code == 200
+    assert exported.headers["content-type"].startswith("text/csv")
+    assert exported.headers["content-disposition"] == 'attachment; filename="audit.csv"'
+    lines = exported.text.splitlines()
+    assert lines[0] == (
+        "occurred_at,action,subject_label,subject_href,actor_name,actor_type,actor_id,"
+        "reason_code,reason,before,after"
+    )
+    assert [line.split(",")[1] for line in lines[1:]] == [
+        "publication.handoff",
+        "approval.decided",
+        "qc.recorded",
+    ]
 
 
 def test_a_failed_check_is_reviewed_and_overridden_through_the_api(owner: Owner) -> None:

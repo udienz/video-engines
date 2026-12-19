@@ -679,45 +679,81 @@ type TabKey = (typeof TABS)[number][0];
 
 const isTab = (value: string | null): value is TabKey => TABS.some(([key]) => key === value);
 
+/** Four groups, so ten tabs read as four things to do instead of a wall (F06). */
+const GROUPS: { label: string; keys: TabKey[] }[] = [
+  { label: "Konten", keys: ["ringkasan", "naskah", "storyboard"] },
+  { label: "Media", keys: ["aset", "visual", "scene", "suara"] },
+  { label: "Proses", keys: ["task", "produksi"] },
+  { label: "Penerbitan", keys: ["terbit"] },
+];
+const TAB_LABEL = Object.fromEntries(TABS) as Record<TabKey, string>;
+
+type Mark = { count?: number; alert?: boolean; label?: string };
+
 function Tabs({
   panels,
   open,
   setOpen,
+  marks = {},
 }: {
   panels: Record<TabKey, ReactNode>;
   open: TabKey;
   setOpen: (tab: TabKey) => void;
+  marks?: Partial<Record<TabKey, Mark>>;
 }) {
   const base = useId();
   const refs = useRef<Record<string, HTMLButtonElement | null>>({});
-  const move = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
+  const order = GROUPS.flatMap((group) => group.keys);
+  const move = (event: KeyboardEvent<HTMLButtonElement>, key: TabKey) => {
     const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
     if (!step) return;
     event.preventDefault();
-    const next = TABS[(index + step + TABS.length) % TABS.length][0];
+    const index = order.indexOf(key);
+    const next = order[(index + step + order.length) % order.length];
     setOpen(next);
     refs.current[next]?.focus();
   };
   return (
     <div className="tabs">
-      <div role="tablist" aria-label={translate("Isi Video")}>
-        {TABS.map(([key, label], index) => (
-          <button
-            key={key}
-            ref={(node) => {
-              refs.current[key] = node;
-            }}
-            id={`${base}-tab-${key}`}
-            type="button"
-            role="tab"
-            aria-selected={open === key}
-            aria-controls={`${base}-panel-${key}`}
-            tabIndex={open === key ? 0 : -1}
-            onClick={() => setOpen(key)}
-            onKeyDown={(event) => move(event, index)}
-          >
-            {translate(label)}
-          </button>
+      <div role="tablist" aria-label={translate("Isi Video")} className="tab-strip">
+        {GROUPS.map((group) => (
+          <div key={group.label} role="presentation" className="tab-group">
+            <span className="tab-group-label" aria-hidden="true">
+              {translate(group.label)}
+            </span>
+            {group.keys.map((key) => {
+              const mark = marks[key];
+              return (
+                <button
+                  key={key}
+                  ref={(node) => {
+                    refs.current[key] = node;
+                  }}
+                  id={`${base}-tab-${key}`}
+                  type="button"
+                  role="tab"
+                  aria-selected={open === key}
+                  aria-controls={`${base}-panel-${key}`}
+                  tabIndex={open === key ? 0 : -1}
+                  onClick={() => setOpen(key)}
+                  onKeyDown={(event) => move(event, key)}
+                >
+                  {translate(TAB_LABEL[key])}
+                  {mark && (
+                    <span
+                      className={`tab-mark ${mark.alert ? "alert" : ""}`}
+                      title={mark.label}
+                      aria-label={mark.label}
+                    >
+                      {mark.alert ? <span aria-hidden="true">●</span> : null}
+                      {mark.count !== undefined && mark.count > 0 ? <span>{mark.count}</span> : null}
+                      {mark.alert && mark.count === undefined ? <span className="visually-hidden">{mark.label}</span> : null}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
         ))}
       </div>
       <div role="tabpanel" id={`${base}-panel-${open}`} aria-labelledby={`${base}-tab-${open}`}>
@@ -742,6 +778,40 @@ function Body({ video, reload }: { video: Detail; reload: () => void }) {
       {translate(label)}
     </Button>
   );
+  const tasks = video.tasks ?? [];
+  const assets = video.assets ?? [];
+  const visualWait = video.visual_wait ?? [];
+  const heldTasks = tasks.filter((task) => ["HOLD", "FAILED"].includes(task.status)).length;
+  const marks: Partial<Record<TabKey, Mark>> = {
+    naskah:
+      has("approve_script") || has("request_changes")
+        ? { alert: true, label: translate("Menunggu keputusan Anda") }
+        : undefined,
+    aset: assets.length > 0 ? { count: assets.length, label: translate("{count} aset", { count: assets.length }) } : undefined,
+    visual:
+      visualWait.length > 0 || has("open_visuals")
+        ? {
+            alert: true,
+            count: visualWait.length > 0 ? visualWait.length : undefined,
+            label: translate("Aset visual menunggu"),
+          }
+        : undefined,
+    task:
+      heldTasks > 0 || has("open_tasks") || has("retry_task")
+        ? {
+            alert: true,
+            count: heldTasks > 0 ? heldTasks : undefined,
+            label: heldTasks > 0 ? translate("{count} task perlu tindakan", { count: heldTasks }) : translate("Ada task perlu tindakan"),
+          }
+        : tasks.length > 0
+          ? { count: tasks.length, label: translate("{count} task", { count: tasks.length }) }
+          : undefined,
+    produksi:
+      has("open_documents") || has("open_corrections")
+        ? { alert: true, label: translate("Menunggu keputusan Anda") }
+        : undefined,
+    terbit: has("open_publish") ? { alert: true, label: translate("Menunggu keputusan Anda") } : undefined,
+  };
   return (
     <div className="panel">
       <header>
@@ -819,6 +889,7 @@ function Body({ video, reload }: { video: Detail; reload: () => void }) {
       <Tabs
         open={open}
         setOpen={setOpen}
+        marks={marks}
         panels={{
           ringkasan: <Summary video={video} reload={reload} />,
           naskah: <Script video={video} />,

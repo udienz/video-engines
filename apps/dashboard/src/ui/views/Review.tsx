@@ -17,7 +17,7 @@ import { api, contentUrl, unwrap, type Schemas } from "../../api/client";
 import { size, when } from "../format";
 import { useHashQuery, useResource } from "../hooks";
 import { translate } from "../i18n";
-import { jobRef, reasonLabel } from "../labels";
+import { jobRef, reasonLabel, waiting } from "../labels";
 import { Badge, Code, Failure, Loaded, Pager, Panel, ReasonAction, Table } from "../parts";
 import { PublishFields } from "./PublishFields";
 import { planOf, type Edits } from "./publishPlan";
@@ -142,6 +142,80 @@ function Confirm({
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
+  );
+}
+
+/** Failing findings first; rules that passed stay folded, with the raw report one link away. */
+function QcFindings({ item }: { item: Item }) {
+  return (
+    <>
+      {item.qc.map((result) => {
+        const failed = result.findings.filter(blockingFailure);
+        const passed = result.findings.filter((finding) => !blockingFailure(finding));
+        const table = (rows: typeof result.findings, caption: string) => (
+          <Table
+            caption={caption}
+            columns={[
+              translate("Aturan"),
+              translate("Tingkat"),
+              translate("Hasil"),
+              translate("Diharapkan"),
+              translate("Terukur"),
+            ]}
+            empty={translate("Tidak ada temuan.")}
+            rows={rows.map((finding, index) => ({
+              key: index,
+              cells: [
+                <Code>{String(finding.rule)}</Code>,
+                String(finding.severity ?? "failure"),
+                verdict(finding),
+                String(finding.expected ?? EMPTY),
+                String(finding.actual ?? EMPTY),
+              ],
+            }))}
+          />
+        );
+        return (
+          <div key={result.id}>
+            <h3>
+              {translate("{checker} versi {version}", {
+                checker: result.checker,
+                version: result.checker_version,
+              })}
+            </h3>
+            {failed.length > 0 && (
+              <>
+                <h4>{translate("Temuan yang gagal ({count})", { count: failed.length })}</h4>
+                {table(
+                  failed,
+                  translate("Temuan gagal {checker} untuk {title}", {
+                    checker: result.checker,
+                    title: item.title,
+                  }),
+                )}
+              </>
+            )}
+            {passed.length > 0 && (
+              <details>
+                <summary>
+                  {translate("{count} aturan lolos", { count: passed.length })}
+                </summary>
+                {table(
+                  passed,
+                  translate("Aturan lolos {checker} untuk {title}", {
+                    checker: result.checker,
+                    title: item.title,
+                  }),
+                )}
+              </details>
+            )}
+            <p>
+              <a href={contentUrl(result.report_artifact_id)}>{translate("Laporan lengkap")}</a>
+            </p>
+          </div>
+        );
+      })}
+    </>
   );
 }
 
@@ -286,43 +360,7 @@ function Output({
             {translate("Buka berkas")} <span className="visually-hidden">{item.title}</span>
           </a>
         </p>
-        {item.qc.map((result) => (
-          <div key={result.id}>
-            <h3>
-              {translate("{checker} versi {version}", {
-                checker: result.checker,
-                version: result.checker_version,
-              })}
-            </h3>
-            <Table
-              caption={translate("Temuan {checker} untuk {title}", {
-                checker: result.checker,
-                title: item.title,
-              })}
-              columns={[
-                translate("Aturan"),
-                translate("Tingkat"),
-                translate("Hasil"),
-                translate("Diharapkan"),
-                translate("Terukur"),
-              ]}
-              empty={translate("Tidak ada temuan.")}
-              rows={result.findings.map((finding, index) => ({
-                key: index,
-                cells: [
-                  <Code>{String(finding.rule)}</Code>,
-                  String(finding.severity ?? "failure"),
-                  verdict(finding),
-                  String(finding.expected ?? EMPTY),
-                  String(finding.actual ?? EMPTY),
-                ],
-              }))}
-            />
-            <p>
-              <a href={contentUrl(result.report_artifact_id)}>{translate("Laporan lengkap")}</a>
-            </p>
-          </div>
-        ))}
+        <QcFindings item={item} />
         {((item.credits ?? []).length > 0 || item.credits_error) && (
           <>
             <h3>{translate("Kredit footage")}</h3>
@@ -487,6 +525,7 @@ function Output({
             )}
           </div>
         ))}
+        <div className="decision-bar">
         <form className="decision" onSubmit={(e) => e.preventDefault()}>
           <label htmlFor={`${ids}-destination`}>{translate("Tujuan publikasi")}</label>
           <NativeSelect
@@ -639,6 +678,7 @@ function Output({
           )}
           {error && <Failure error={error} onRetry={() => last.current && void send(last.current)} />}
         </form>
+        </div>
       </Panel>
     </div>
   );
@@ -687,6 +727,7 @@ function StudioWaiting() {
 export function Review({ chosen, videoId, studio }: { chosen?: string; videoId?: string; studio?: boolean }) {
   const [query, setQuery] = useHashQuery();
   const before = query.get("before") ?? undefined;
+  const picked = query.get("hasil") ?? chosen;
   const list = useResource(
     useCallback(
       () =>
@@ -762,15 +803,71 @@ export function Review({ chosen, videoId, studio }: { chosen?: string; videoId?:
               </p>
             )}
             {studio === false && <StudioWaiting />}
-            {page.items.map((item) => (
-              <Output
-                key={item.artifact.id}
-                item={item}
-                destinations={destinations.data ?? []}
-                chosen={item.artifact.id === chosen}
-                done={list.reload}
-              />
-            ))}
+            {(() => {
+              // One item opens straight away; a queue shows its list first, then one detail (F07).
+              const open = picked
+                ? page.items.find((item) => item.artifact.id === picked)
+                : page.items.length === 1
+                  ? page.items[0]
+                  : undefined;
+              if (!open) {
+                return (
+                  <Table
+                    caption={translate("Output yang perlu ditinjau")}
+                    columns={[
+                      translate("Judul"),
+                      translate("Paket"),
+                      translate("QC"),
+                      translate("Status"),
+                    ]}
+                    empty={translate("Belum ada yang perlu ditinjau.")}
+                    rows={page.items.map((item) => ({
+                      key: item.artifact.id,
+                      cells: [
+                        <a
+                          href={`#${window.location.hash.split("?")[0].slice(1)}?${new URLSearchParams({ ...Object.fromEntries(query), hasil: item.artifact.id })}`}
+                          onClick={(event) => {
+                            event.preventDefault();
+                            setQuery({ hasil: item.artifact.id });
+                          }}
+                        >
+                          {item.title}
+                        </a>,
+                        jobRef({ package_id: item.package_id, id: item.workflow_instance_id }),
+                        item.qc_passed ? translate("QC lolos") : translate("QC gagal"),
+                        item.publications.length > 0
+                          ? translate("Sudah diserahkan")
+                          : waiting(item)
+                            ? translate("Menunggu keputusan")
+                            : translate("Sudah diputuskan"),
+                      ],
+                    }))}
+                  />
+                );
+              }
+              return (
+                <>
+                  {page.items.length > 1 && (
+                    <p>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => setQuery({ hasil: undefined })}
+                      >
+                        {translate("Kembali ke daftar")}
+                      </Button>
+                    </p>
+                  )}
+                  <Output
+                    key={open.artifact.id}
+                    item={open}
+                    destinations={destinations.data ?? []}
+                    chosen={open.artifact.id === chosen}
+                    done={list.reload}
+                  />
+                </>
+              );
+            })()}
             <Pager cursor={before} next={page.next} onChange={(cursor) => setQuery({ before: cursor })} />
           </>
         )}

@@ -8,12 +8,15 @@ writes the audit events; this module decides nothing on its own.
 
 from __future__ import annotations
 
+import csv
+import io
+import json
 import logging
 from datetime import datetime
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Query, Request
+from fastapi import APIRouter, Query, Request, Response
 from fastapi.responses import FileResponse
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 from sqlalchemy import Connection, text
@@ -220,6 +223,10 @@ class AuditEvent(BaseModel):
     package_id: str | None
     title: str | None
     node_id: str | None
+    # Server-derived subject and actor names. The UI never builds a route from an audit payload.
+    subject_label: str | None = None
+    subject_href: str | None = None
+    actor_name: str | None = None
 
 
 class AuditPage(BaseModel):
@@ -869,8 +876,46 @@ WITH page AS (
     FROM audit_event e WHERE {where} ORDER BY e.id DESC LIMIT :limit
 )
 SELECT page.*, i.id AS workflow_instance_id, r.package_id,
-       coalesce(r.package ->> 'title', w.display_name) AS title, link.node_id
+       coalesce(r.package ->> 'title', w.display_name) AS title, link.node_id,
+       CASE page.entity_type
+           WHEN 'studio_video' THEN sf.title
+           WHEN 'visual_asset_version' THEN vast.name || ' v' || vv.version
+           WHEN 'visual_asset_job' THEN trim(vj.kind || ' ' || coalesce(vast_job.name, ''))
+           WHEN 'visual_demand' THEN vd.concept
+           WHEN 'worker' THEN wk.name
+           WHEN 'workflow_instance' THEN coalesce(r.package ->> 'title', w.display_name)
+           WHEN 'intake_record' THEN coalesce(r.package ->> 'title', w.display_name)
+       END AS subject_label,
+       CASE page.entity_type
+           WHEN 'studio_video' THEN '#/studio/' || page.entity_id
+           WHEN 'visual_asset_version' THEN '#/visual-assets/assets/' || vast.id::text
+           WHEN 'visual_asset_job' THEN '#/visual-assets/queue'
+           WHEN 'visual_demand' THEN '#/visual-assets/demands/' || page.entity_id
+           WHEN 'worker' THEN '#/workers'
+           WHEN 'artifact' THEN '#/artifacts'
+       END AS subject_href,
+       CASE
+           WHEN page.actor_type = 'system' THEN sc.name
+           WHEN page.actor_type = 'worker' THEN wk_actor.name
+       END AS actor_name
 FROM page
+LEFT JOIN studio_video sv
+       ON page.entity_type = 'studio_video' AND sv.video_id = page.entity_id
+LEFT JOIN studio_family sf ON sf.family_id = sv.family_id
+LEFT JOIN visual_asset_version vv
+       ON page.entity_type = 'visual_asset_version' AND vv.id = page.ref
+LEFT JOIN visual_asset vast ON vast.id = vv.asset_id
+LEFT JOIN visual_asset_job vj
+       ON page.entity_type = 'visual_asset_job' AND vj.id = page.ref
+LEFT JOIN visual_asset vast_job ON vast_job.id = vj.asset_id
+LEFT JOIN visual_demand vd
+       ON page.entity_type = 'visual_demand' AND vd.id = page.ref
+LEFT JOIN worker wk
+       ON page.entity_type = 'worker' AND wk.id = page.ref
+LEFT JOIN visual_asset_schedule sc
+       ON page.actor_type = 'system' AND sc.id::text = page.actor_id
+LEFT JOIN worker wk_actor
+       ON page.actor_type = 'worker' AND wk_actor.id::text = page.actor_id
 LEFT JOIN LATERAL (
     SELECT t.workflow_instance_id AS instance_id, t.node_id FROM task_instance t
     WHERE page.entity_type = 'task_instance' AND t.id = page.ref
@@ -921,6 +966,71 @@ def list_audit(
         )
     items, following = _page(rows, limit)
     return AuditPage(items=[AuditEvent(**r) for r in items], next=following)
+
+
+AUDIT_EXPORT_LIMIT = 5000
+
+
+@router.get("/audit/export")
+def export_audit(
+    request: Request,
+    who: CurrentOwner,
+    entity_type: Annotated[str | None, Query(max_length=64)] = None,
+    entity_id: Annotated[str | None, Query(max_length=256)] = None,
+    limit: Annotated[int, Query(ge=1, le=AUDIT_EXPORT_LIMIT)] = AUDIT_EXPORT_LIMIT,
+) -> Response:
+    """The audit rows the owner filtered, as CSV: readable without the dashboard or a session."""
+    where = ["true"]
+    if entity_type is not None:
+        where.append("entity_type = :entity_type")
+    if entity_id is not None:
+        where.append("entity_id = :entity_id")
+    with request.app.state.engine.connect() as conn:
+        rows = _rows(
+            conn,
+            _AUDIT.format(where=" AND ".join(where)),
+            entity_type=entity_type,
+            entity_id=entity_id,
+            limit=limit,
+        )
+    buffer = io.StringIO()
+    writer = csv.writer(buffer)
+    writer.writerow(
+        [
+            "occurred_at",
+            "action",
+            "subject_label",
+            "subject_href",
+            "actor_name",
+            "actor_type",
+            "actor_id",
+            "reason_code",
+            "reason",
+            "before",
+            "after",
+        ]
+    )
+    for row in rows:
+        writer.writerow(
+            [
+                row["occurred_at"].isoformat(),
+                row["action"],
+                row["subject_label"] or row["entity_type"],
+                row["subject_href"] or "",
+                row["actor_name"] or "",
+                row["actor_type"],
+                row["actor_id"],
+                row["reason_code"] or "",
+                row["reason"] or "",
+                json.dumps(row["before"], ensure_ascii=False) if row["before"] else "",
+                json.dumps(row["after"], ensure_ascii=False) if row["after"] else "",
+            ]
+        )
+    return Response(
+        content=buffer.getvalue(),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="audit.csv"'},
+    )
 
 
 # The Studio Video that owns an intake record: Studio sends its packages under the Video's ID.

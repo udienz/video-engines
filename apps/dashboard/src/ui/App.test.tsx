@@ -615,9 +615,17 @@ describe("destination defaults and the handoff form", () => {
     window.location.hash = "#/qc";
     render(<App />);
 
+    // A queue lists its outputs first, then opens one at a time (F07).
+    const links = await screen.findAllByRole("link", { name: "Judul contoh" });
+    expect(links).toHaveLength(2);
+    fireEvent.click(links[0]);
     expect(await screen.findByText("Ada Lovelace")).toBeTruthy();
     expect(screen.getByText("Pexels License")).toBeTruthy();
-    expect(screen.getByText("credits.bundle_unreadable")).toBeTruthy();
+    fireEvent.click(button("Kembali ke daftar"));
+    act(() => {
+      window.location.hash = `#/qc?hasil=${"9".repeat(36)}`;
+    });
+    expect(await screen.findByText("credits.bundle_unreadable")).toBeTruthy();
   });
 
   it("sends no plan when the owner changed nothing", async () => {
@@ -1948,5 +1956,45 @@ describe("ErrorBoundary", () => {
     );
     expect(screen.getByText("fine now")).toBeTruthy();
     quiet.mockRestore();
+  });
+});
+
+describe("the audit feed", () => {
+  it("names the subject and actor from the server, and exports the filter as CSV", async () => {
+    replies["GET /api/v1/owner/audit"] = {
+      items: [
+        {
+          id: 1,
+          occurred_at: NOW,
+          actor_type: "system",
+          actor_id: "a2bf1ed7-e9c3-4d09-8819-18448f429ce1",
+          actor_name: "lab validate every minute",
+          action: "visual_asset.version.validated",
+          entity_type: "visual_asset_version",
+          entity_id: "cae83f4e-34fa-4ac7-9006-a44d3ead09e3",
+          subject_label: "Lampion Kertas v2",
+          subject_href: "#/visual-assets/assets/6f1c1f69-0000-0000-0000-000000000000",
+          reason_code: null,
+          reason: null,
+          before: { status: "draft" },
+          after: { status: "approved" },
+          workflow_instance_id: null,
+          package_id: null,
+          title: null,
+          node_id: null,
+        },
+      ],
+      next: null,
+    };
+    window.location.hash = "#/audit";
+    render(<App />);
+
+    const subject = await screen.findByRole("link", { name: "Lampion Kertas v2" });
+    expect(subject.getAttribute("href")).toBe("#/visual-assets/assets/6f1c1f69-0000-0000-0000-000000000000");
+    expect(screen.getByText("Versi aset lolos validasi")).toBeTruthy();
+    expect(screen.getByText("lab validate every minute")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Unduh CSV (filter ini)" }).getAttribute("href")).toBe(
+      "/api/v1/owner/audit/export?",
+    );
   });
 });

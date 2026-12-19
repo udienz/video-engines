@@ -5,6 +5,7 @@ import { useResource, type Resource } from "../hooks";
 import { Icon } from "../icons";
 import { JobsTable } from "../JobsTable";
 import { Loaded, Panel } from "../parts";
+import { waiting } from "../labels";
 import { AttentionPanel } from "../panels/AttentionPanel";
 import { AuditFeed } from "../panels/AuditFeed";
 import { Pipeline } from "../panels/Pipeline";
@@ -84,9 +85,31 @@ export function Ringkasan({ summary }: { summary: Resource<Schemas["Summary"]> }
   const show = (value: number | undefined) => (value === undefined ? "–" : String(value));
   // Follow the production the owner is most likely to act on.
   const followed = jobs.data?.items.find((job) => job.awaiting_review) ?? jobs.data?.items[0];
+  // The decision the owner came for sits first, and an empty panel is not shown (A1).
+  const standing =
+    (reviews.data?.items.some(waiting) ?? false) || (held.data?.items.length ?? 0) > 0;
 
   return (
     <>
+      {standing && (
+        <Loaded resource={held} what={translate("task HOLD")}>
+          {(page) => (
+            <Loaded resource={reviews} what={translate("antrean review")}>
+              {(queue) => (
+                <AttentionPanel
+                  reviews={queue.items}
+                  held={page.items}
+                  done={() => {
+                    held.reload();
+                    jobs.reload();
+                    summary.reload();
+                  }}
+                />
+              )}
+            </Loaded>
+          )}
+        </Loaded>
+      )}
       <ul className="kpis" aria-label={translate("Ringkasan angka")}>
         <Kpi
           href="#/jobs"
@@ -145,23 +168,6 @@ export function Ringkasan({ summary }: { summary: Resource<Schemas["Summary"]> }
             {(list) => <WorkerList workers={list.items} now={list.server_time} />}
           </Loaded>
         </Panel>
-        <Loaded resource={held} what={translate("task HOLD")}>
-          {(page) => (
-            <Loaded resource={reviews} what={translate("antrean review")}>
-              {(queue) => (
-                <AttentionPanel
-                  reviews={queue.items}
-                  held={page.items}
-                  done={() => {
-                    held.reload();
-                    jobs.reload();
-                    summary.reload();
-                  }}
-                />
-              )}
-            </Loaded>
-          )}
-        </Loaded>
         <AuditFeed />
       </div>
     </>
