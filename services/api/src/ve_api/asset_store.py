@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+from typing import Any
 
 from fastapi import Request
 
@@ -73,3 +74,36 @@ async def store_asset(
             upload.abort()  # a no-op once registered
     except StorageError as exc:
         raise artifacts.api_error(exc) from None
+
+
+def store_bytes(
+    store: ArtifactStore,
+    engine: Any,
+    settings: StorageSettings,
+    data: bytes,
+    *,
+    artifact_type: str,
+    media_type: str | None,
+    actor: audit.Actor,
+) -> artifacts.Asset:
+    """Publish bytes prepared by the server (for example a skill file) as an artifact."""
+    digest = hashlib.sha256(data).hexdigest()
+    upload = store.upload(settings.max_artifact_bytes)
+    try:
+        upload.write(data)
+        measured = upload.seal()
+        if measured.sha256 != digest:
+            raise UnprocessableError(
+                "The stored bytes have another SHA-256", code="artifact.integrity_mismatch"
+            )
+        return artifacts.register_asset(
+            engine,
+            settings,
+            upload,
+            measured,
+            artifact_type=artifact_type,
+            media_type=media_type,
+            actor=actor,
+        )
+    finally:
+        upload.abort()

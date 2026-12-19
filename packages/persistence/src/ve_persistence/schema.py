@@ -1588,6 +1588,11 @@ studio_video = Table(
         comment="SHA-256 of the selected production skill's SKILL.md at creation, pinned by "
         "runner/provenance.json",
     ),
+    Column(
+        "production_skill_version",
+        Integer,
+        comment="The pinned custom skill version; null for a system skill or Automatic",
+    ),
     _created_at(),
     _updated_at(),
     CheckConstraint(_in("mode", STUDIO_MODES), name="mode_valid"),
@@ -2330,4 +2335,56 @@ visual_binding = Table(
     CheckConstraint("size_bytes >= 0", name="size_not_negative"),
     Index("ix_visual_binding_video", "video_id", "video_revision"),
     Index("ix_visual_binding_version", "version_id"),
+)
+
+# --- Skills managed from the dashboard ------------------------------------------------
+# System skills live in the runner bundle and stay pinned by runner/provenance.json. A custom
+# skill is the same kind of package (SKILL.md plus supporting files), stored as immutable
+# versions; each version's files are artifacts in the artifact store. Removing a skill keeps its
+# versions so queued, running, and historical productions can still materialize the version they
+# pinned.
+
+SKILL_VALIDATION_STATES = ("pending", "validated", "failed")
+
+studio_skill = Table(
+    "studio_skill",
+    metadata,
+    Column("name", Text, primary_key=True, comment="The skill identifier in .claude/skills"),
+    Column("enabled", Boolean, nullable=False, server_default=text("false")),
+    Column("current_version", Integer),
+    Column("source", JSONB, nullable=False, server_default=text("'{}'::jsonb")),
+    Column("removed_at", DateTime(timezone=True)),
+    _created_at(),
+    _updated_at(),
+    CheckConstraint("name ~ '^[a-z][a-z0-9-]{1,63}$'", name="name_format"),
+    CheckConstraint("current_version IS NULL OR current_version >= 1", name="version_positive"),
+)
+
+studio_skill_version = Table(
+    "studio_skill_version",
+    metadata,
+    Column("skill_name", Text, ForeignKey("studio_skill.name"), primary_key=True),
+    Column("version", Integer, primary_key=True),
+    Column("digest", Text, nullable=False, comment="SHA-256 of the canonical package manifest"),
+    Column("skill_md_sha256", Text, nullable=False, comment="SHA-256 of SKILL.md"),
+    Column(
+        "manifest",
+        JSONB,
+        nullable=False,
+        comment="Every file of the version: path, sha256, bytes, artifact id",
+    ),
+    Column("metadata", JSONB, nullable=False, server_default=text("'{}'::jsonb")),
+    Column(
+        "validation",
+        JSONB,
+        nullable=False,
+        server_default=text("'{}'::jsonb"),
+        comment="status, findings, validated_at, validated_by",
+    ),
+    Column("source", JSONB, nullable=False, server_default=text("'{}'::jsonb")),
+    Column("created_by", Text, nullable=False),
+    _created_at(),
+    CheckConstraint("version >= 1", name="version_positive"),
+    CheckConstraint("digest " + SHA256_CHECK, name="digest_format"),
+    CheckConstraint("skill_md_sha256 " + SHA256_CHECK, name="skill_md_sha256_format"),
 )

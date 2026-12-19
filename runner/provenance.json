@@ -98,7 +98,7 @@
     "scripts/music.py": "977498ef712df3722f00b9070617377d4874e0b85fda34efe5199e770c489414",
     "scripts/plan_visuals.py": "1e4dba1d8464c9169d2b9718a74ec76205d86ec1142ca6a5d19e918c0ac7e03d",
     "scripts/send_handoff.py": "da44c4ad81d71ce9b4d0e34a0bffab7413e7d0b9957040ad10fdff154b5eb87f",
-    "scripts/studio_client.py": "3e32c14da0e7659b7f49763bdd9e02ddc6b4ff65de229651b0d1193e7bdfe7fb",
+    "scripts/studio_client.py": "0841404ae88c98c27f66b404d1c7369125cddd982f3fcb75dcd3ee279ea07f43",
     "scripts/studio_package.py": "efe4708d638667341b5b2db458f956425007d1208f3ff6578a97423d29404ccd",
     "scripts/submit_handoff.py": "87c3b32b305d36c51021c620a87adaf78c320ab0d2090524c90c7d33b37738f9",
     "scripts/sync_inventory.py": "f6f00c1aeffb2f66abcb6e739dcceac873c27112c523f6546da9a2b5535b1f34",

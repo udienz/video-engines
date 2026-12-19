@@ -244,7 +244,7 @@ def complete(
                     ),
                     lease_seconds=request.app.state.execution.lease_seconds,
                 ),
-                skills=studio_skills.catalogue(request.app.state.settings),
+                skills=studio_skills.catalogue(request.app.state.settings, conn),
             )
             if repeated is not None:  # run it once more with this title excluded
                 conn.execute(

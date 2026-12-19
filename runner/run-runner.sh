@@ -216,7 +216,7 @@ else:
 if name:
     path = skills / name / "SKILL.md"
     if not path.is_file() or path.is_symlink():
-        print(f"the selected production skill {name} is not installed in the bundle")
+        print(f"the selected production skill {name} was not materialized for this task")
         raise SystemExit(1)
     if hashlib.sha256(path.read_bytes()).hexdigest() != digest:
         print(f"the installed skill {name} does not match its pinned digest")

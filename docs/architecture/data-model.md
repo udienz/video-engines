@@ -100,7 +100,7 @@ Migration `0013` ([Studio](studio.md), [decision](../decisions/mvp-studio-module
 | `studio_preset` | A format preset synced from `video-editorial` `config/presets`: `preset_key`, `format`, `defaults` (fps, size, target seconds, language, gate policy), `source_sha`, `active` | Synced by `python -m ve_api.studio.presets`; a repeat sync changes nothing |
 | `studio_request` | One Buat Video request: actor, `idempotency_key`, `input_type` (`brief`, `raw_script`), `input_text`, `preset_key`, `mode`, `language`, `overrides`, `request_sha256`, `video_id` | Unique `(actor, idempotency_key)`; **the input fields cannot change and the row cannot be deleted** (trigger) |
 | `studio_task`, `studio_task_attempt` | The editorial queue and its attempts (`generation` for fencing, lease columns, `usage`) | Unique `(task_id, generation)`; see [Studio](studio.md#built-in-s2-the-editorial-queue-and-the-runner-protocol) |
-| `studio_topic`, `studio_family`, `studio_video` | The editorial identity of a Video, with `owner` (`git` or `studio`) and `editorial_status`; `production_skill` and `production_skill_digest` pin the selected production skill (null means Automatic) | `studio_family.family_slug` unique |
+| `studio_topic`, `studio_family`, `studio_video` | The editorial identity of a Video, with `owner` (`git` or `studio`) and `editorial_status`; `production_skill`, `production_skill_digest` and `production_skill_version` pin the selected production skill (null means Automatic; version is null for a system skill) | `studio_family.family_slug` unique |
 | `studio_document` | Versioned editorial text; the identity is `(scope_type, scope_id, path)` | Unique with `version`; **append-only** (trigger) |
 | `studio_asset` | A file of a Video or Family that lives in artifact storage (`artifact_id`) | Unique `(scope_type, scope_id, asset_id)` |
 | `studio_scene` | What a scene should show (brief, strategy), per Family | Primary key `(family_id, scene_id)` |
@@ -108,6 +108,7 @@ Migration `0013` ([Studio](studio.md), [decision](../decisions/mvp-studio-module
 | `studio_gate` | One gate decision per Video revision | Unique `(video_id, video_revision, gate)` |
 | `studio_runner_credential` | A `vsr_` token (SHA-256 only) with scope `runner` or `request` | Unique hash |
 | `studio_schedule` | A schedule that makes requests (used from S6), with the optional `production_skill` its requests carry (null means Automatic) | |
+| `studio_skill`, `studio_skill_version` | Dashboard-managed custom skills: `enabled`, `current_version`, `removed_at`, `source`; immutable versions with `digest`, `skill_md_sha256`, `manifest` (file path, sha256, bytes, artifact id), `metadata`, `validation`, `source` | Unique `(skill_name, version)`; version rows are never deleted, so a pinned historical task still materializes its files |
 
 Migration `0014` adds `studio` to the inventory producers (the three `producer` checks of `inventory_credential`, `inventory_item`, and `inventory_event`).
 

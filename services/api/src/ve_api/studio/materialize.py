@@ -11,6 +11,7 @@ import hashlib
 import json
 import re
 from dataclasses import dataclass
+from typing import Any
 from uuid import UUID
 
 from sqlalchemy import Connection, text
@@ -73,12 +74,19 @@ def build_manifest(conn: Connection, task_id: UUID) -> list[MaterialFile]:
         # Automatic (the video-write and video-rewrite workflow). On a develop task the Video does
         # not exist yet, so the same pair arrives in ``input.visual_plan``.
         "production_skill": (
-            {"name": task.production_skill, "digest": task.production_skill_digest}
+            {
+                "name": task.production_skill,
+                "digest": task.production_skill_digest,
+                "version": task.production_skill_version,
+            }
             if task.production_skill and task.production_skill_digest
             else None
         ),
     }
     files.append(_generated(TASK_PATH, "task", json.dumps(info, sort_keys=True, indent=2).encode()))
+    skill_name, skill_digest, skill_version = _chosen_skill(task)
+    if skill_name and skill_digest and skill_version:
+        files += _skill_files(conn, skill_name, skill_digest, int(skill_version))
     if task.video_id is None:
         return files
     scopes = conn.execute(
@@ -153,6 +161,58 @@ def build_manifest(conn: Connection, task_id: UUID) -> list[MaterialFile]:
             )
     files += _topic_documents(conn, task.video_id)
     return [f for f in files if "/package/" not in f.path]  # earlier packages are not needed
+
+
+def _chosen_skill(task: Any) -> tuple[str | None, str | None, int | None]:
+    """The custom skill version a task pinned, from the Video or from the discover plan."""
+    if task.production_skill and task.production_skill_digest:
+        return task.production_skill, task.production_skill_digest, task.production_skill_version
+    plan = (task.input or {}).get("visual_plan")
+    if isinstance(plan, dict) and plan.get("skill") and plan.get("skill_digest"):
+        return plan["skill"], plan["skill_digest"], plan.get("skill_version")
+    return None, None, None
+
+
+def _skill_files(conn: Connection, name: str, digest: str, version: int) -> list[MaterialFile]:
+    """The files of a pinned custom skill version, materialized into the session workdir.
+
+    The version is addressed by number and digest, never by the skill's current version, so an
+    edit or removal after the task was queued leaves this task's pinned bytes intact.
+    """
+    row = conn.execute(
+        text(
+            "SELECT manifest FROM studio_skill_version "
+            "WHERE skill_name = :n AND version = :v AND skill_md_sha256 = :d"
+        ),
+        {"n": name, "v": version, "d": digest},
+    ).scalar_one_or_none()
+    if not row:
+        return []
+    found: list[MaterialFile] = []
+    for item in row:
+        path = str(item.get("path") or "")
+        if not path or ".." in path.split("/") or path.startswith("/") or "\\" in path:
+            continue
+        artifact_id = item.get("artifact_id")
+        try:
+            key = conn.execute(
+                text("SELECT object_key FROM artifact WHERE id = :i"),
+                {"i": UUID(str(artifact_id))},
+            ).scalar_one_or_none()
+        except (ValueError, TypeError):
+            key = None
+        if key is None:
+            continue
+        found.append(
+            MaterialFile(
+                f".claude/skills/{name}/{path}",
+                str(item["sha256"]),
+                int(item["bytes"]),
+                "skill",
+                object_key=key,
+            )
+        )
+    return found
 
 
 def _visual_bindings(conn: Connection, task_id: UUID, video_id: str | None) -> list[MaterialFile]:

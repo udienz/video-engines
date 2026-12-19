@@ -32,19 +32,56 @@ again. The automatic option leaves the style override unset. Explicit selections
 keep the API's availability labels and pass through the same checks.
 
 The **Skill produksi** selector lists what `GET /v1/owner/studio/production-skills`
-returns: every installed skill whose frontmatter says `user-invocable: true`,
-verified against `runner/provenance.json` (internal workflow skills such as
-`video-qa` stay out), with its description and compatible styles. A skill whose
-installed bytes no longer match its pinned digest is listed as unavailable, so the
-owner sees why it cannot be chosen. Automatic (the default) follows the existing
-`video-write` workflow and sends no `production_skill` override. The selector is
-independent of the visual style; preflight refuses a skill whose frontmatter
-`styles` does not include the chosen style, an unknown or internal skill, and an
-unverified skill with `studio.visual_conflict`, never replacing the choice with
-another skill. A chosen skill is pinned by its digest in
-`input.visual_plan.skill`/`skill_digest` and stored on `studio_video` so revision,
-packaging and retry keep it; `.studio/task.json` carries it to the editor session,
-which follows the named skill instead of `video-write`.
+returns: every skill whose frontmatter says `user-invocable: true`, system and custom
+together, with its description, compatible styles, origin and version. System skills
+come from the bundle and are verified against `runner/provenance.json` (internal
+workflow skills such as `video-qa` stay out); a system skill whose installed bytes no
+longer match its pinned digest is listed as unavailable. Custom skills come from the
+owner's skill library (Pengaturan > Skill): those that are enabled and whose current
+version was validated. Automatic (the default) follows the existing `video-write`
+workflow and sends no `production_skill` override. The selector is independent of the
+visual style; preflight refuses a skill whose frontmatter `styles` does not include
+the chosen style, an unknown, disabled, removed or internal skill, and an unverified
+skill with `studio.visual_conflict`, never replacing the choice with another skill.
+A chosen skill is pinned by its `SKILL.md` digest in
+`input.visual_plan.skill`/`skill_digest` (plus `skill_version` for a custom skill) and
+stored on `studio_video.production_skill`, `production_skill_digest` and
+`production_skill_version` so revision, packaging and retry keep it. `.studio/task.json`
+carries the pin to the editor session, which follows the named skill instead of
+`video-write`. For a custom skill the materialize manifest also carries every file of
+the pinned version into `.claude/skills/<name>/`, addressed by version and digest, so
+a later edit, disable or removal never changes what a queued or historical task sees.
+
+## Custom skills
+
+System skills travel in the runner bundle and stay read-only. A custom skill is the
+same package (`SKILL.md` and supporting files), managed from the dashboard:
+create, import (GitHub URL, ZIP or `SKILL.md`), edit, update from source, validate,
+enable/disable, remove, version history and rollback. Every edit stores a new immutable
+version (`studio_skill_version`); each file is an artifact in the artifact store and
+the version manifest lists them. Validation reads the package as data: frontmatter
+fields, injection markers, scripts, dependency files and install commands are reported
+as findings, `hooks` is an error, and nothing in a package is executed by the API.
+Enabling requires a validated current version; a new version that fails validation
+disables the skill instead of leaving the old version active. Removal sets
+`removed_at` and disables the skill; the rows and artifacts stay so a task that pinned
+the version still materializes it. Creating the same name again revives it, keeping its
+versions and continuing the numbering. Custom names cannot collide with a system skill.
+
+| Endpoint (`/v1/owner/skills`) | Does |
+|---|---|
+| `GET /` | System skills (protected) and the custom library with status, origin, version |
+| `GET /{name}` | One skill: files of the current version with content, and all versions |
+| `POST /` | Create from `SKILL.md` and supporting text files; audit `skill.version.created` |
+| `POST /import` | Import from a GitHub URL, ZIP (base64) or `SKILL.md`; refuses a URL that resolves inside the network |
+| `PUT /{name}` | Edit: a new version, audit `skill.version.created` |
+| `POST /{name}/update` | Fetch the stored URL source again; a changed package becomes a new version |
+| `POST /{name}/validate` | Re-run validation on the current version; audit `skill.validated` |
+| `POST /{name}/enable`, `/{name}/disable` | Toggle selection; 422 `skill.not_validated` until validated; audit `skill.enabled`/`skill.disabled` |
+| `POST /{name}/rollback` | Move the current pointer to a validated version; audit `skill.rolled_back` |
+| `DELETE /{name}` | Remove (disable and set `removed_at`, keep versions); audit `skill.removed` |
+
+A system skill refuses every mutation with 409 `skill.system_protected`.
 
 At handoff, `cartoon-2d` and `cartoon-2.5d` use the isolated
 `production-render-animation` workflow; the latter requires `story-run-2.5d@1`
@@ -168,7 +205,7 @@ Owner routes under `/v1/owner/studio` (session and CSRF like every owner write; 
 | `PUT /videos/{id}/target-platforms` | Correct the platforms this Video asks for, stored in `studio_video.target_platforms`; an empty list or `null` goes back to the platforms the package report carries. A platform without a destination of the Video's brand is refused with `studio.target_platform_invalid` and the valid ones. The correction replaces the report's list, which is how a package rejected for an invalid target continues with the same Video |
 | `POST /videos/{id}/tasks` with `kind: render` | Render again: builds and sends the package again from `approved_for_handoff` too (the pre-handoff gate is asked again), so the voice and render tasks run with the Video's voice. The global default stays Libra |
 | `POST /videos/{id}/scenes/{scene}/regenerate` with `generator: ai` | A `scene_visual` task whose input says `generator: ai`: make the picture with the image router (AI first) |
-| `GET /production-skills` | The installed, verified, user-invocable production skills the Create form and the schedules may choose (available flag, digest, compatible styles) |
+| `GET /production-skills` | The user-invocable production skills the Create form and the schedules may choose: system and custom together (available flag, digest, compatible styles, origin, version) |
 | `POST /schedules/{key}/production-skill` | Choose the production skill a fired schedule requests (`production_skill: null` or `"auto"` returns to Automatic), audit `studio.schedule.production_skill`; an unknown skill is 422 `studio.production_skill_unknown`, an unverified one 422 `studio.production_skill_unverified` |
 
 A gate decision only applies to a gate that is still `pending` (409 `studio.gate_not_pending` otherwise), so a second click or a second tab cannot decide twice. A finished `revise` task checks the narration again and returns the Video to `in_review` with the same gate pending.
@@ -463,7 +500,7 @@ What enforces it:
 
 **"Minta perubahan" after the script passed by itself.** `POST .../gates/script_review` with `request_changes` also applies to a Video in `approved`, `approved_for_handoff`, or `on_hold` whose script gate of the current revision is `auto`: the notes are stored, every open package task is cancelled (a running one too: its attempt is closed, so its late complete is refused as `attempt.stale`), a `revise` task is queued, and the Video becomes `revision_required`. When the revision finishes, the script passes by itself again and a new package follows, which intake takes as the next package revision. A Video already final on YouTube is refused (409 `studio.video_final`); one revision at a time (409 `studio.gate_not_pending`). A gate that waits for the owner (assisted, manual, a promoted shadow Video) keeps waiting after a revision.
 
-**The schedule switch.** `GET /v1/owner/studio/schedules` lists the schedules with `stop_at` of their next Videos. `POST /v1/owner/studio/schedules/{key}/activate` clears the shadow flag (audit `studio.schedule.activated`) and `POST .../shadow` sets it again (`studio.schedule.shadowed`); both need the owner session and CSRF token and answer 409 `studio.schedule_unchanged` when nothing changes. Pengaturan > Publikasi also shows a **Skill produksi** selector per schedule, defaulting to Otomatis. Turning a schedule real affects only the next occurrence: a `discover` task already queued keeps the flag it was queued with. Back to shadow also cancels a real `discover` task still queued; it cannot stop a topic search already running or a Video already made (the owner stops that one from its page; abandoning a Video cancels its running engine production). A real schedule runs from the topic to a package that waits for the owner's publish approval; nothing is uploaded without that approval. Before a runner session starts, `runner/run-runner.sh` checks that the selected skill's `SKILL.md` is installed and matches the pinned digest; otherwise the task fails with `skill.unavailable` instead of silently using another skill. The dashboard shows the schedules in Pengaturan, Publikasi, and asks before turning one real: "Nyalakan jadwal sungguhan: video berikutnya dari jadwal ini akan berjalan sampai siap terbit dan menunggu persetujuan Anda". We do not turn any schedule real ourselves; the live schedule stays shadow until the owner presses the button.
+**The schedule switch.** `GET /v1/owner/studio/schedules` lists the schedules with `stop_at` of their next Videos. `POST /v1/owner/studio/schedules/{key}/activate` clears the shadow flag (audit `studio.schedule.activated`) and `POST .../shadow` sets it again (`studio.schedule.shadowed`); both need the owner session and CSRF token and answer 409 `studio.schedule_unchanged` when nothing changes. Pengaturan > Publikasi also shows a **Skill produksi** selector per schedule, defaulting to Otomatis. Turning a schedule real affects only the next occurrence: a `discover` task already queued keeps the flag it was queued with. Back to shadow also cancels a real `discover` task still queued; it cannot stop a topic search already running or a Video already made (the owner stops that one from its page; abandoning a Video cancels its running engine production). A real schedule runs from the topic to a package that waits for the owner's publish approval; nothing is uploaded without that approval. Before a runner session starts, `runner/run-runner.sh` checks that the selected skill's `SKILL.md` is materialized (bundle or `.claude/skills/<name>`) and matches the pinned digest; otherwise the task fails with `skill.unavailable` instead of silently using another skill. The dashboard shows the schedules in Pengaturan, Publikasi, and asks before turning one real: "Nyalakan jadwal sungguhan: video berikutnya dari jadwal ini akan berjalan sampai siap terbit dan menunggu persetujuan Anda". We do not turn any schedule real ourselves; the live schedule stays shadow until the owner presses the button.
 
 Not built: an automatic upload as `unlisted` or `public` (see the decision record for what it would need), and a ready message for a `publish` Video whose destination has `auto_private` on but cannot upload (no credential, for example); that case is audited as `approval.auto_skipped`.
 

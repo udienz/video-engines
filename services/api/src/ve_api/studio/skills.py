@@ -1,8 +1,9 @@
 """Production skills: the verified skills a Studio request may tell an editor session to follow.
 
-The index is the one in ``visual_assets.skills``: frontmatter only, pinned by
-``runner/provenance.json``. Internal workflow skills (``user-invocable: false``) stay out of the
-owner's selector, and an untrusted or modified skill is listed as unavailable instead of being used.
+The catalogue is the one registry: system skills from the runner bundle (pinned by
+``runner/provenance.json``) plus the enabled, validated custom skills managed from the dashboard.
+Internal workflow skills (``user-invocable: false``) stay out of the owner's selector, and an
+untrusted or modified skill is listed as unavailable instead of being used.
 """
 
 from __future__ import annotations
@@ -10,17 +11,25 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+from sqlalchemy import Connection
+
+from ve_api.skill_lifecycle import custom_metas
 from ve_api.visual_assets.skills import SkillMeta, production_skills
 
 AUTOMATIC = "auto"
 
 
-def catalogue(settings: Any) -> list[SkillMeta]:
-    """The production skills the installed bundle carries, verified against its provenance."""
-    return production_skills(
+def catalogue(settings: Any, conn: Connection | None = None) -> list[SkillMeta]:
+    """The production skills a Studio request may follow, system and custom together."""
+    system = production_skills(
         Path(str(settings.studio_skills_dir)),
         Path(str(settings.studio_skills_provenance)),
     )
+    if conn is None:
+        return system
+    names = {meta.name for meta in system}
+    custom = [meta for meta in custom_metas(conn) if meta.name not in names]
+    return sorted(system + custom, key=lambda meta: meta.name)
 
 
 def selected(value: object) -> str | None:
