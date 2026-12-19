@@ -199,6 +199,7 @@ function voiceProblem(get: (key: string) => string, options: Options | undefined
 }
 
 export function Settings() {
+  const t = useT();
   const part = useRoute()[1] ?? "";
   const tab: Tab = part.startsWith("oauth-")
     ? "publikasi"
@@ -248,7 +249,7 @@ export function Settings() {
     if (!unsaved) return;
     const guard = (event: HashChangeEvent) => {
       if (!event.oldURL || parseHash(window.location.hash).path[0] === "pengaturan") return;
-      if (!window.confirm("Ada perubahan yang belum disimpan. Tinggalkan Pengaturan tanpa menyimpan?")) {
+      if (!window.confirm(t("Ada perubahan yang belum disimpan. Tinggalkan Pengaturan tanpa menyimpan?"))) {
         window.location.replace(event.oldURL);
       }
     };
@@ -372,11 +373,12 @@ export function Settings() {
   function group(name: string) {
     const own = items.filter((item) => item.group === name);
     const [icon, title, note] = GROUP_CARD[name] ?? ["sliders", name, ""];
+    const [titleText, noteText] = [t(title), note ? t(note) : ""];
     const folded = name === "Eksekusi" ? own.filter((item) => !COMMON.has(item.key)) : [];
     const shown = own.filter((item) => !folded.includes(item) && applies(item));
     const problem = name === "Studio: Produksi" ? voiceProblem(current, options.data) : undefined;
     return (
-      <SectionCard key={name} icon={icon} title={title} note={note}>
+      <SectionCard key={name} icon={icon} title={titleText} note={noteText}>
         <div className={cn(own.length > 2 && "grid gap-x-5 md:grid-cols-2")}>{shown.map(field)}</div>
         {problem && (
           <p className="text-warn m-0 mt-3 font-bold" role="status">
@@ -419,10 +421,10 @@ export function Settings() {
             )}
           >
             <Icon name={icon} size={19} />
-            {label}
+            {t(label)}
             {dirty.some((item) => tabOf(item) === id) && (
               <span className="dot text-warn">
-                <span className="sr-only">, belum disimpan</span>
+                <span className="sr-only">{t(", belum disimpan")}</span>
               </span>
             )}
           </a>
@@ -501,12 +503,12 @@ export function Settings() {
             role="status"
           >
             {busy
-              ? "Menyimpan…"
+              ? t("Menyimpan…")
               : here.length
-                ? `${here.length} perubahan belum disimpan`
+                ? t("{count} perubahan belum disimpan", { count: here.length })
                 : saved
-                  ? "Tersimpan."
-                  : "Belum ada perubahan"}
+                  ? t("Tersimpan.")
+                  : t("Belum ada perubahan")}
           </p>
           <Button
             variant="outline"

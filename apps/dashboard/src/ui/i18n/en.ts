@@ -1465,4 +1465,21 @@ export const en: Record<string, string> = {
 
   // Publish fields
   "tidak disebut": "not stated",
+
+  // Settings, health and remaining copy
+  "Orchestrator diam": "Orchestrator silent",
+  "Artifact store tidak siap": "Artifact store not ready",
+  "Workflow Intake": "Intake workflow",
+  "Workflow yang dijalankan paket editorial yang diterima.": "The workflow run for an accepted editorial package.",
+  "Tujuan notifikasi": "Notification destination",
+  "Penerima pesan dan alamat yang ditautkan di dalamnya.": "The message recipients and the links inside it.",
+  "Bawaan upload": "Upload defaults",
+  "Berlaku untuk semua tujuan YouTube.": "Applies to every YouTube destination.",
+  "Produksi video Studio": "Studio video production",
+  "Router dan model gambar AI, renderer, dan suara. Berlaku untuk task Studio berikutnya.": "The AI image router and models, the renderer and the voice. Applies to the next Studio tasks.",
+  ", belum disimpan": ", not saved yet",
+  "Ada perubahan yang belum disimpan. Tinggalkan Pengaturan tanpa menyimpan?": "There are unsaved changes. Leave Settings without saving?",
+  "{count} perubahan belum disimpan": "{count} changes are not saved yet",
+  "Belum ada perubahan": "No changes yet",
+  "Gambar yang dipakai": "The picture in use",
 };

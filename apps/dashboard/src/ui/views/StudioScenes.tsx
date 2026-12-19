@@ -193,7 +193,7 @@ function SceneCard({
         {scene.current.map((picture) => (
           <li key={picture.id}>
             <button type="button" className="thumb-button" aria-pressed={selected?.id === picture.id} onClick={() => select(scene, picture)}>
-              <Thumb picture={picture} scene={scene} what="Gambar yang dipakai" />
+              <Thumb picture={picture} scene={scene} what={translate("Gambar yang dipakai")} />
               <span>{fileName(picture.path)}</span>
             </button>
             {picture.locked && <span className="badge">{translate("Terkunci")}</span>}

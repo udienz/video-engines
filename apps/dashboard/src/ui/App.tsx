@@ -131,8 +131,8 @@ function Health({ summary }: { summary: Resource<Schemas["Summary"]> }) {
   const [text, tone] = health(summary);
   const data = summary.data;
   const causes = [
-    data && !data.orchestrator_active && "Orchestrator diam",
-    data && !data.storage_ready && "Artifact store tidak siap",
+    data && !data.orchestrator_active && translate("Orchestrator diam"),
+    data && !data.storage_ready && translate("Artifact store tidak siap"),
   ].filter(Boolean);
   return (
     <p
