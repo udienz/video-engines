@@ -725,6 +725,57 @@ def test_a_finished_preview_is_reused_without_rendering_again(lab: Lab) -> None:
     assert latest.json()["status"] == "succeeded"
 
 
+def test_a_started_preview_returns_to_the_queue_instead_of_holding_a_dead_lease(
+    lab: Lab, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Starting a preview frees the row with a short lease, so the next pass can poll it."""
+    from types import SimpleNamespace
+    from uuid import UUID, uuid4
+
+    version_id = _imported_version(lab, png(), fmt="png", name="Lease")
+    queued = lab.client.post(
+        f"{WORK}/versions/{version_id}/preview",
+        json={"params": {"screen_text": "Lease"}},
+        headers=_headers(),
+    )
+    assert queued.status_code == 202, queued.text
+    job_id = queued.json()["job_id"]
+    instance_id = uuid4()
+
+    def start(deps: Any, *, job_id: UUID, actor: Any, now: Any) -> Any:
+        with deps.engine.begin() as conn:
+            conn.execute(
+                text(
+                    "UPDATE visual_asset_job SET status = 'running', "
+                    "result = CAST(:result AS jsonb) WHERE id = :id"
+                ),
+                {"id": job_id, "result": json.dumps({"instance_id": str(instance_id)})},
+            )
+        return SimpleNamespace(instance_id=instance_id)
+
+    monkeypatch.setattr(previews, "start", start)
+    assert jobs.tick(lab.deps) == 1
+    with lab.engine.connect() as conn:
+        row = conn.execute(
+            text("SELECT status, lease_expires_at FROM visual_asset_job WHERE id = :id"),
+            {"id": job_id},
+        ).one()
+    assert row.status == "running"
+    assert row.lease_expires_at is not None
+
+    # The poll lease expires and the row is claimed again; without it the job never advances.
+    monkeypatch.setattr(previews, "advance", lambda *a, **k: previews.Progress("pending"))
+    with lab.engine.begin() as conn:
+        conn.execute(
+            text(
+                "UPDATE visual_asset_job SET lease_expires_at = now() - interval '1 second', "
+                "next_attempt_at = now() - interval '1 second' WHERE id = :id"
+            ),
+            {"id": job_id},
+        )
+    assert jobs.tick(lab.deps) == 1
+
+
 def test_the_work_status_reports_the_queue_and_the_gate(lab: Lab) -> None:
     response = lab.client.get(f"{WORK}/status", headers=_headers())
     assert response.status_code == 200, response.text
