@@ -272,6 +272,27 @@ def send(
     if credential is None:
         return _hold(engine, plan, revision_number, "studio.credential_missing", {})
     parsed = intake.parse(body)
+    if not isinstance(parsed, tuple):
+        # The contract refused the package itself. Hold with the issues intake reported, so the
+        # owner reads the real cause (for example a family_id that is not a family id) instead of
+        # a later symptom of the assets the invalid package never reached.
+        issues = [issue.model_dump() for issue in parsed]
+        return _hold(
+            engine,
+            plan,
+            revision_number,
+            "studio.package_contract_invalid",
+            {
+                "issues": issues,
+                "errors": [
+                    f"{issue['code']} {issue['path']}: {issue['message']}" for issue in issues
+                ],
+                "owner_recovery": (
+                    "Perbaiki dokumen yang disebut di issues (mis. family_id di FAMILY.md dan "
+                    "VIDEO.md), lalu Susun ulang paket."
+                ),
+            },
+        )
     accepted = None
     if isinstance(parsed, tuple):
         # A previously accepted revision must still reach intake for replay after a crash.
