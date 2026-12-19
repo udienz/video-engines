@@ -471,9 +471,11 @@ def studio_story_document(
         style = overrides.get("visual_style", "auto")
     if style not in ("auto", "cartoon-2d", "cartoon-2.5d", "full-3d"):
         raise BundleError(f"unsupported Studio visual style: {style!r}")
-    if style == "auto" or (style == "full-3d" and video_dir is None):
+    if style == "full-3d" and video_dir is None:
         return None
     if video_dir is None:
+        if style == "auto":
+            return None
         raise BundleError(f"Studio {style} needs a Video storyboard")
     path = video_dir / "storyboard.json"
     try:
@@ -495,6 +497,15 @@ def studio_story_document(
         raise BundleError(f"renderer tidak dikenal: {renderer!r}")
     if not isinstance(storyboard, list) or len(storyboard) != len(scenes["scenes"]):
         raise BundleError("Studio storyboard must have one story entry per scene")
+
+    if style == "auto":
+        # A develop session can draw a story as code (compose/compose@2/scene-deck) while the
+        # Video declares no style. Build it from what the storyboard actually draws instead of
+        # falling back to a version 1 bundle that carries no images and no shots.
+        if not all(
+            story_kind(entry) in ("compose", "compose2", "scene_deck") for entry in storyboard
+        ):
+            return None
 
     size = scenes.get("width"), scenes.get("height")
     kinds = [story_kind(entry) for entry in storyboard]
@@ -534,11 +545,19 @@ def studio_story_document(
             )
         kind = story_kind(story)
         if kind == "compose":
-            projection = {"cartoon-2d": "flat", "cartoon-2.5d": "layered", "full-3d": "perspective"}[style]
+            projections: str | set[str]
+            if style == "auto":
+                projections = {"flat", "layered", "perspective"}
+            else:
+                projections = {
+                    "cartoon-2d": "flat",
+                    "cartoon-2.5d": "layered",
+                    "full-3d": "perspective",
+                }[style]
             sentence_count = len(re.split(r"(?<=[.!?])\s+", scene["narration"].strip()))
             try:
                 params = compose_scene.validate(
-                    story["compose"], projections={projection}, sentence_count=sentence_count
+                    story["compose"], projections=projections, sentence_count=sentence_count
                 )
             except ValueError as exc:
                 raise BundleError(f"{scene['id']}: {exc}") from None
@@ -1003,6 +1022,14 @@ def build(
                 "id": scene["id"], "image": images[0], "words": [0, len(scene["narration"].split())],
                 "transition_in": {"type": "cut", "duration_ms": 0},
             }]
+    if plan is None:
+        # A version 1/2 bundle carries its pictures per scene; a scene with neither images nor
+        # shots is refused here (the render worker reports render.bundle_invalid after the claim).
+        for scene in document["scenes"]:
+            if not scene.get("images") and not scene.get("shots"):
+                raise BundleError(
+                    f"{scene['id']}: no image or visual plan; register an asset or draw the scene"
+                )
     try:
         track = music.load(where.video_dir, media_dir)
     except music.MusicError as exc:
