@@ -370,7 +370,9 @@ function Tasks({ video, act }: { video: Detail; act: ReturnType<typeof useAct> }
         ? `${task.hold_reason || "Penyebab tidak tercatat."} Task sudah berakhir. Ikuti langkah pemulihan Video untuk membuat task baru.`
         : task.hold_reason?.trim() || (task.status === "hold" ? (
             <span key="missing">Penyebab tidak tercatat. Minta administrator memeriksa log runner untuk task <Code>{task.task_id}</Code>.</span>
-          ) : "—"),
+          ) : task.kind === "package" && task.status === "succeeded" && video.editorial_status === "on_hold"
+            ? "Pemeriksaan paket selesai, tetapi paket belum diterima. Lihat Langkah berikutnya di atas."
+            : "—"),
       recent(task.created_at),
       <span key="a" className="actions">
         {task.allowed_actions.includes("retry") && (

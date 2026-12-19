@@ -392,6 +392,15 @@ def _finish(
             ),
             {"id": claim.id, "now": now, "result": json.dumps(detail or {})},
         )
+        # The job row keeps the full schedule history. Only a scheduled check that
+        # observed no change is quiet. Manual runs, new results and failures stay audited.
+        if (
+            claim.kind == "validate"
+            and claim.created_by.startswith("schedule:")
+            and detail is not None
+            and detail.get("changed") == 0
+        ):
+            return
         audit.record(
             conn,
             actor=SYSTEM_ACTOR,
@@ -549,7 +558,11 @@ def _run_validate(deps: Deps, claim: Claim, actor: audit.Actor, now: datetime) -
     return Outcome(
         ok=not failed,
         code=failed[0].code if failed else None,
-        detail={"checked": len(outcomes), "failed": len(failed)},
+        detail={
+            "checked": len(outcomes),
+            "failed": len(failed),
+            "changed": sum(out.detail.get("reused") is not True for out in outcomes),
+        },
     )
 
 
@@ -787,8 +800,8 @@ def cancel(
     conn: Connection, *, job_id: UUID, actor: audit.Actor, now: datetime, reason: str | None = None
 ) -> None:
     row = _job(conn, job_id)
-    if row.status in ("succeeded", "failed", "cancelled"):
-        return
+    if "cancel" not in allowed_actions(row.status):
+        raise ConflictError("The job is already finished", code="visual.job_not_cancellable")
     conn.execute(
         text(
             "UPDATE visual_asset_job SET status = 'cancelled', finished_at = :now, "

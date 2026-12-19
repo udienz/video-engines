@@ -681,7 +681,7 @@ export function Review({ chosen, videoId, studio }: { chosen?: string; videoId?:
                 {studio === false && " Output Video Studio ditinjau di tab Terbit halaman Studio-nya."}
               </p>
             )}
-            {studio === false && page.items.length === 0 && <StudioWaiting />}
+            {studio === false && <StudioWaiting />}
             {page.items.map((item) => (
               <Output
                 key={item.artifact.id}

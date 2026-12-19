@@ -30,6 +30,7 @@ from ve_api.studio import (
 )
 from ve_api.studio.animation import visual_style
 from ve_api.studio.preflight import STYLES, studio_availability, visual_styles
+from ve_api.studio.queue import SUPERSEDED_SQL
 from ve_orchestrator import app_settings, destinations
 from ve_orchestrator.errors import ConflictError, NotFoundError, UnprocessableError
 from ve_orchestrator.execution import control
@@ -110,7 +111,7 @@ class RetryBody(BaseModel):
 class CancelBody(BaseModel):
     """Why a task is cancelled. The UI asks for it; the audit keeps it with the change."""
 
-    reason: Annotated[str, Field(default="", max_length=20000)] = ""
+    reason: Annotated[str, Field(min_length=1, max_length=20000, pattern=r"\S")]
 
 
 def _reason(value: str | None) -> str:
@@ -399,6 +400,7 @@ class DocumentWrite(BaseModel):
 
     path: Annotated[str, Field(min_length=1, max_length=300)]
     body: Annotated[str, Field(min_length=1, max_length=2_000_000)]
+    expected_version: Annotated[int, Field(ge=1)] | None
     reason: Annotated[str, Field(default="", max_length=20000)] = ""
 
 
@@ -445,17 +447,17 @@ def _requeue_after_documents(
         ),
         {"v": video.video_id, "r": video.video_revision},
     )
-    workflow.enqueue_package(conn, video.video_id, now)
+    requeued = workflow.enqueue_package(conn, video.video_id, now) is not None
     audit.record(
         conn,
         actor=who,
         action="studio.documents.recovered",
         entity_type="studio_video",
         entity_id=video.video_id,
-        after={"requeued": True},
+        after={"requeued": requeued},
         reason="the missing editorial documents are complete",
     )
-    return True
+    return requeued
 
 
 @router.put("/videos/{video_id}/document")
@@ -473,9 +475,28 @@ def write_document(
         video = _studio_owned(conn, video_id)
         if video.editorial_status in ("approved_for_handoff", "rejected", "superseded"):
             raise _refuse("The Video is already sent or closed", "studio.documents_locked")
+        prefix = f"videos/{video_id}/"
+        rel = body.path.removeprefix(prefix)
+        requirements = editorial.requirements(conn, video_id)
+        item = next((doc for doc in requirements if doc.path == rel), None)
+        if item is None or item.recovery != "owner":
+            raise ingest.bad_path(body.path, "is not an editable editorial document of this Video")
+        if body.expected_version != item.version:
+            raise _refuse(
+                "This document changed. Reload the Video before saving your edit.",
+                "studio.document_stale",
+            )
         version = ingest.write_document(
-            conn, video_id, body.path, body.body, who.actor, media_type=media_type
+            conn, video_id, rel, body.body, who.actor, media_type=media_type
         )
+        documents = _inventory(conn, video_id)
+        saved = next(doc for doc in documents.items if doc.path == prefix + rel)
+        if saved.problem:
+            raise UnprocessableError(
+                saved.problem,
+                code="studio.document_invalid",
+                details={"path": saved.path},
+            )
         audit.record(
             conn,
             actor=who.actor,
@@ -930,9 +951,9 @@ class StyleChoice(BaseModel):
 
 
 class TargetChoice(BaseModel):
-    """The publishing platforms this Video asks for; empty or ``null`` asks for none of them."""
+    """Video targets. [] clears targets and null restores inheritance."""
 
-    target_platforms: list[Annotated[str, Field(max_length=40)]] | None = None
+    target_platforms: list[Annotated[str, Field(min_length=1, max_length=40)]] | None
 
 
 class StyleOption(BaseModel):
@@ -1104,7 +1125,7 @@ def set_target_platforms(
     Only platforms that have a destination for the Video's brand are accepted: the same registry
     the publication check reads, so the owner cannot pick a channel nothing can reach.
     """
-    chosen = list(dict.fromkeys(body.target_platforms or []))
+    chosen = body.target_platforms
     with request.app.state.engine.begin() as conn:
         video = _studio_owned(conn, video_id)
         locked = _corrections_open(video)
@@ -1118,10 +1139,10 @@ def set_target_platforms(
             {"v": video_id},
         )
         allowed = {d.platform for d in destinations.list_all(conn) if d.brand_id == brand}
-        unknown = [p for p in chosen if p not in allowed]
-        if unknown:
+        unknown = [p for p in chosen or [] if p not in allowed]
+        if unknown or (chosen and len(set(chosen)) != len(chosen)):
             raise ConflictError(
-                "No destination of this Video's brand serves that platform",
+                "Choose each platform once for this brand, or save an empty list",
                 code="studio.target_platform_invalid",
                 details={"invalid": unknown, "valid": sorted(allowed)},
             )
@@ -1133,13 +1154,15 @@ def set_target_platforms(
             text(
                 "UPDATE studio_video SET target_platforms = CAST(:t AS jsonb) WHERE video_id = :v"
             ),
-            {"t": json.dumps(chosen) if chosen else None, "v": video_id},
+            {"t": json.dumps(chosen) if chosen is not None else None, "v": video_id},
         )
         audit.record(
             conn,
             actor=who.actor,
             action=(
-                "studio.target_platforms.corrected" if chosen else "studio.target_platforms.cleared"
+                "studio.target_platforms.corrected"
+                if chosen is not None
+                else "studio.target_platforms.cleared"
             ),
             entity_type="studio_video",
             entity_id=video_id,
@@ -1158,7 +1181,8 @@ def retry_task(
         reason = _reason(body.reason)
         task = conn.execute(
             text(
-                "SELECT hold_reason, attempts FROM studio_task WHERE task_id = :t "
+                "SELECT hold_reason, attempts FROM studio_task t WHERE task_id = :t "  # noqa: S608 - static SQL only
+                f"AND NOT {SUPERSEDED_SQL} "
                 "AND status = 'hold' FOR UPDATE"
             ),
             {"t": task_id},
@@ -1188,15 +1212,16 @@ def retry_task(
 
 @router.post("/tasks/{task_id}/cancel")
 def cancel_task(
-    request: Request, task_id: UUID, who: CurrentOwner, body: CancelBody | None = None
+    request: Request, task_id: UUID, who: CurrentOwner, body: CancelBody
 ) -> dict[str, str]:
     now = utcnow()
-    reason = (body.reason if body else "").strip()
+    reason = _reason(body.reason)
     with request.app.state.engine.begin() as conn:
         moved = conn.execute(
             text(
-                "UPDATE studio_task SET status = 'cancelled', updated_at = :n "
-                "WHERE task_id = :t AND status IN ('queued', 'hold') RETURNING 1"
+                "UPDATE studio_task t SET status = 'cancelled', updated_at = :n "  # noqa: S608 - static SQL only
+                "WHERE task_id = :t AND status IN ('queued', 'hold') "
+                f"AND NOT {SUPERSEDED_SQL} RETURNING 1"
             ),
             {"t": task_id, "n": now},
         ).first()

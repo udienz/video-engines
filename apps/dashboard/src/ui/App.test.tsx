@@ -204,11 +204,14 @@ function detail(tasks: Schemas["Task"][]) {
 
 describe("dashboard", () => {
   it("asks for a sign-in when there is no session", async () => {
+    sessionStorage.setItem("ve.returnTo", "https://example.org/untrusted");
     replies = {};
     render(<App />);
 
     const link = await screen.findByRole("link", { name: "Masuk lewat auth.udienz.web.id" });
     expect(link.getAttribute("href")).toBe("/api/v1/owner/login");
+    expect(screen.queryByText("https://example.org/untrusted")).toBeNull();
+    sessionStorage.removeItem("ve.returnTo");
     expect(screen.queryByRole("navigation")).toBeNull();
   });
 

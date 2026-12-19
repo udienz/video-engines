@@ -454,6 +454,29 @@ def test_a_schedule_fires_once_per_instant_and_never_doubles(lab: Lab) -> None:
     assert row.last_fire_key is not None
     assert row.next_fire_at > datetime.now(UTC)
 
+    # A draft changes the answer once. Keep both runs, but only audit the first.
+    version_id = _imported_version(lab, png(), fmt="png", name="Scheduled")
+    for _ in range(2):
+        with lab.engine.begin() as conn:
+            conn.execute(
+                text("UPDATE visual_asset_schedule SET next_fire_at = now() WHERE id = :id"),
+                {"id": schedule["id"]},
+            )
+        _drain(lab)
+    manual = lab.client.post(f"{WORK}/versions/{version_id}/validate", headers=_headers())
+    assert manual.status_code == 202
+    _drain(lab)
+    with lab.engine.connect() as conn:
+        history = conn.execute(
+            text(
+                "SELECT j.result->>'changed', a.id IS NOT NULL FROM visual_asset_job j "
+                "LEFT JOIN audit_event a ON a.entity_id = j.id::text "
+                "AND a.action = 'visual_asset.job.succeeded' "
+                "WHERE j.kind = 'validate' AND j.status = 'succeeded' ORDER BY j.created_at"
+            )
+        ).all()
+    assert history == [("0", False), ("1", True), ("0", False), ("0", True)]
+
 
 def test_a_repeated_validation_is_recorded_once_and_cancel_keeps_its_reason(lab: Lab) -> None:
     version_id = _imported_version(lab, png(), fmt="png", name="Repeat")
@@ -490,11 +513,17 @@ def test_a_repeated_validation_is_recorded_once_and_cancel_keeps_its_reason(lab:
     cancelling = lab.client.post(
         f"{WORK}/versions/{version_id}/validate", headers=_headers()
     ).json()
+    path = f"{WORK}/jobs/{cancelling['id']}/cancel"
+    for invalid in ({}, {"reason": " "}):
+        assert lab.client.post(path, json=invalid, headers=_headers()).status_code == 422
     cancelled = lab.client.post(
         f"{WORK}/jobs/{cancelling['id']}/cancel", json={"reason": "duplikat"}, headers=_headers()
     )
     assert cancelled.status_code == 200, cancelled.text
     assert cancelled.json()["allowed_actions"] == ["retry"]
+    assert (
+        lab.client.post(path, json={"reason": "duplicate"}, headers=_headers()).status_code == 409
+    )
     with lab.engine.connect() as conn:
         assert (
             conn.execute(

@@ -417,7 +417,17 @@ def test_the_state_shows_what_the_platform_holds_and_every_change_made_here(
     api: TestClient,
     google: Google,
     published: Any,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    with monkeypatch.context() as disabled:
+        disabled.setenv("VE_PUBLISHING_ENABLED", "false")
+        refused = ask(api, published, title="Do not send")
+        assert refused.status_code == 409
+        assert refused.json()["error"]["code"] == "publication.disabled"
+        state = api.get(url(published), headers=REMOTE).json()
+        assert state["current_error"] == "publication.disabled"
+        assert state["history"] == []
+        assert not google.requests
     empty = api.get(url(published), headers=REMOTE).json()
     assert empty["history"] == [] and empty["current_error"] is None
     assert empty["current"]["title"] == "Judul lama"

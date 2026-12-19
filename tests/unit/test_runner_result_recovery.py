@@ -1,69 +1,109 @@
-"""The runner writes the result file a session forgot, so its work is not thrown away."""
+"""A missing editor result is recoverable only through Studio's normal completion checks."""
 
 from __future__ import annotations
 
-import importlib.util
+import argparse
+import importlib
 import json
-import subprocess
 import sys
 from pathlib import Path
-from types import ModuleType
+from typing import Any
 
 import pytest
 
-SCRIPT = Path(__file__).resolve().parents[2] / "runner" / "run-session.py"
-
-
-def load() -> ModuleType:
-    spec = importlib.util.spec_from_file_location("run_session_result", SCRIPT)
-    assert spec and spec.loader
-    module = importlib.util.module_from_spec(spec)
-    sys.modules["run_session_result"] = module
-    spec.loader.exec_module(module)
-    return module
-
-
-session = load()
+SCRIPTS = Path(__file__).resolve().parents[2] / "runner" / "scripts"
 
 
 @pytest.fixture
-def work(tmp_path: Path) -> Path:
-    """A workspace like the one the runner prepares: a git checkout of the bundle."""
+def work(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Any, argparse.Namespace]:
+    monkeypatch.syspath_prepend(str(SCRIPTS))
+    client = importlib.import_module("studio_client")
     folder = tmp_path / "work"
-    (folder / "videos" / "demo_id_short_std").mkdir(parents=True)
-    (folder / "README.md").write_text("bundle content\n")
-    subprocess.run(["git", "init", "-q"], cwd=folder, check=True)
-    subprocess.run(
-        ["git", "-c", "user.name=t", "-c", "user.email=t@localhost", "add", "-A"],
-        cwd=folder,
-        check=True,
+    (folder / ".studio").mkdir(parents=True)
+    claim = tmp_path / "claim.json"
+    claim.write_text(json.dumps({"kind": "develop", "attempt_id": "test", "generation": 1}))
+    return client, argparse.Namespace(claim=str(claim), workdir=str(folder), usage_file=None)
+
+
+@pytest.mark.parametrize("result", [None, b"{", b'{"outcome":"done"}'])
+def test_materialized_files_are_not_output(
+    work: tuple[Any, argparse.Namespace], monkeypatch: pytest.MonkeyPatch, result: bytes | None
+) -> None:
+    client, args = work
+    folder = Path(args.workdir)
+    rel = "videos/demo_id_short_std/VIDEO.md"
+    path = folder / rel
+    path.parent.mkdir(parents=True)
+    path.write_text("materialized by the runner\n")
+    Path(args.claim).with_name(client.SNAPSHOT).write_text(
+        json.dumps({rel: client.sha256(path.read_bytes())})
     )
-    subprocess.run(
-        ["git", "-c", "user.name=t", "-c", "user.email=t@localhost", "commit", "-qm", "base"],
-        cwd=folder,
-        check=True,
-    )
-    return folder
+    (folder / "README.md").write_text("Unrelated dirty file")
+    if result is not None:
+        (folder / client.RESULT).write_bytes(result)
+
+    def fail(failure: argparse.Namespace) -> int:
+        assert failure.failure_class == "input"
+        assert (
+            failure.reason
+            == {
+                None: "result.missing",
+                b"{": "result.invalid",
+                b'{"outcome":"done"}': "studio.output_missing",
+            }[result]
+        )
+        return 0
+
+    monkeypatch.setattr(client, "cmd_fail", fail)
+    assert client.cmd_collect(args) == 0
 
 
-def test_a_written_result_is_left_alone(work: Path) -> None:
-    (work / ".studio").mkdir()
-    (work / ".studio" / "result.json").write_text('{"outcome": "done", "reason": "written"}')
-    assert session.recover_result(work) is None
-    assert json.loads((work / ".studio" / "result.json").read_text())["reason"] == "written"
+@pytest.mark.parametrize("result", [None, b"{", b'{"outcome":"done"}'])
+@pytest.mark.parametrize("server_status", [200, 422, 409])
+def test_recovery_submits_candidate_output_for_studio_to_judge(
+    work: tuple[Any, argparse.Namespace],
+    monkeypatch: pytest.MonkeyPatch,
+    result: bytes | None,
+    server_status: int,
+) -> None:
+    client, args = work
+    folder = Path(args.workdir)
+    rel = "videos/demo_id_short_std/handoff.md"
+    path = folder / rel
+    path.parent.mkdir(parents=True)
+    path.write_text("# candidate\n")
+    if result is not None:
+        (folder / client.RESULT).write_bytes(result)
+    Path(args.claim).with_name(client.SNAPSHOT).write_text("{}")
+    calls = []
 
+    def post(method: str, url: str, *, body: bytes, **_kwargs: object) -> tuple[int, bytes]:
+        calls.append(url)
+        assert method == "POST" and url == "/attempts/test/complete"
+        payload = json.loads(body)
+        assert [file["path"] for file in payload["files"]] == [rel]
+        assert (
+            payload.get("reports", {}).get("result_recovery")
+            == {None: "result.missing", b"{": "result.invalid", b'{"outcome":"done"}': None}[result]
+        )
+        data = {
+            200: b'{"status":"succeeded"}',
+            422: b'{"error":{"code":"studio.documents_incomplete","message":"Missing QA"}}',
+            409: b'{"error":{"code":"attempt.stale"}}',
+        }
+        return server_status, data[server_status]
 
-def test_work_without_a_result_finishes_as_done(work: Path) -> None:
-    (work / "videos" / "demo_id_short_std" / "handoff.md").write_text("# handoff\n")
-    assert session.recover_result(work) == "done"
-    result = json.loads((work / ".studio" / "result.json").read_text())
-    assert result["outcome"] == "done"
-    assert "without a result file" in result["reason"]
+    def fail(failure: argparse.Namespace) -> int:
+        assert failure.failure_class == "input"
+        assert failure.reason == "studio.documents_incomplete"
+        calls.append("fail")
+        return 0
 
-
-def test_a_session_that_changed_nothing_asks_for_a_person(work: Path) -> None:
-    (work / ".studio").mkdir()
-    (work / ".studio" / "image-costs.jsonl").write_text("{}\n")
-    assert session.recover_result(work) == "needs_human"
-    result = json.loads((work / ".studio" / "result.json").read_text())
-    assert result["outcome"] == "needs_human"
+    monkeypatch.setattr(client, "call", post)
+    monkeypatch.setattr(client, "cmd_fail", fail)
+    assert client.cmd_collect(args) == 0
+    assert calls == ["/attempts/test/complete"] + (["fail"] if server_status == 422 else [])
+    assert (
+        (folder / client.RESULT).read_bytes() if (folder / client.RESULT).exists() else None
+    ) == result
+    assert str(SCRIPTS) in sys.path

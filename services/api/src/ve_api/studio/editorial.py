@@ -93,9 +93,7 @@ def sources(conn: Connection, video_id: str) -> Source:
 
 def _rows(scenes: dict[str, Any]) -> list[dict[str, Any]]:
     found = scenes.get("scenes")
-    return (
-        [s for s in found if isinstance(s, dict) and s.get("id")] if isinstance(found, list) else []
-    )
+    return [s for s in found if isinstance(s, dict)] if isinstance(found, list) else []
 
 
 def storyboard(scenes: dict[str, Any], video_id: str) -> str:
@@ -107,9 +105,14 @@ def storyboard(scenes: dict[str, Any], video_id: str) -> str:
         "|---|---|---|",
     ]
     for scene in _rows(scenes):
-        seen = ", ".join(str(a) for a in scene.get("assets") or []) or "-"
+        assets = scene.get("assets")
+        seen = (
+            ", ".join(str(a) for a in assets).replace("|", "\\|")
+            if isinstance(assets, list)
+            else ""
+        )
         screen = str(scene.get("screen_text") or "").replace("|", "\\|") or "-"
-        lines.append(f"| {scene['id']} | {seen} | {screen} |")
+        lines.append(f"| {scene['id']} | {seen or '-'} | {screen} |")
     return "\n".join(lines) + "\n"
 
 
@@ -120,8 +123,19 @@ def _scene_problem(body: str | None) -> tuple[dict[str, Any] | None, str | None]
         scenes = json.loads(body)
     except ValueError:
         return None, "scenes.json bukan JSON yang sah"
-    if not isinstance(scenes, dict) or not _rows(scenes):
+    if not isinstance(scenes, dict) or not (rows := _rows(scenes)):
         return None, "scenes.json tidak memuat daftar adegan"
+    if len(rows) != len(scenes["scenes"]) or any(
+        not isinstance(s.get("id"), str)
+        or not s["id"].strip()
+        or any(char in s["id"] for char in "\r\n|")
+        or not isinstance(s.get("narration"), str)
+        or not s["narration"].strip()
+        for s in rows
+    ):
+        return None, "scenes.json memuat adegan tanpa ID atau narasi yang sah"
+    if len({s["id"] for s in rows}) != len(rows):
+        return None, "scenes.json memuat ID adegan ganda"
     return scenes, None
 
 
@@ -135,6 +149,9 @@ def requirements(conn: Connection, video_id: str) -> list[Requirement]:
     """Every lifecycle document of this Video, with what is wrong with each one."""
     source = sources(conn, video_id)
     scenes, scenes_problem = _scene_problem(source.body("scenes.json"))
+    deliverable_id = front_matter(source.body("deliverable.md") or "").get("deliverable_id")
+    if deliverable_id and scenes and scenes.get("deliverable_id") not in (None, deliverable_id):
+        scenes_problem = "deliverable_id di scenes.json tidak cocok dengan deliverable.md"
     revision = revision_of(source)
     review = f"handoffs/reviews/{video_id}-r{revision}.md"
     found: list[Requirement] = []
@@ -145,7 +162,9 @@ def requirements(conn: Connection, video_id: str) -> list[Requirement]:
         latest = source.latest.get(path)
         present = latest is not None
         if present and problem is None:
-            problem = _check(path, source.body(path) or "", video_id, scenes, revision)
+            problem = _check(
+                path, source.body(path) or "", video_id, scenes, revision, deliverable_id
+            )
         if not present and problem is None:
             problem = "belum ada"
         found.append(
@@ -214,7 +233,12 @@ def requirements(conn: Connection, video_id: str) -> list[Requirement]:
 
 
 def _check(
-    path: str, body: str, video_id: str, scenes: dict[str, Any] | None, revision: str
+    path: str,
+    body: str,
+    video_id: str,
+    scenes: dict[str, Any] | None,
+    revision: str,
+    deliverable_id: str | None,
 ) -> str | None:
     """Why this stored document is not usable, or ``None``."""
     if not body.strip():
@@ -225,6 +249,8 @@ def _check(
             return "front matter video_id tidak cocok dengan folder Video ini"
         if not data.get("family_id"):
             return "front matter family_id belum ada"
+        if deliverable_id and data.get("deliverable_id") not in (None, deliverable_id):
+            return "deliverable_id di VIDEO.md tidak cocok dengan deliverable.md"
     elif path == "deliverable.md":
         # The gate reads this document for the narration and the deliverable identity; its status
         # line is the editorial repository's convention, so an older deliverable without it is
@@ -244,15 +270,25 @@ def _check(
             return f"front matter handoff.md belum lengkap: {', '.join(missing)}"
         if data.get("handoff_id") != video_id:
             return "front matter handoff_id tidak cocok dengan folder Video ini"
+        if deliverable_id and data["deliverable_id"] != deliverable_id:
+            return "deliverable_id di handoff.md tidak cocok dengan deliverable.md"
         if not REVISION.fullmatch(data.get("revision", "")):
             return f"revisi {data.get('revision')!r} tidak valid"
     elif path.startswith("handoffs/reviews/"):
         # Two forms pass the gate: the current `- **QA:** PASS` line, and the round table an older
         # note used (`| 1 | 1.0 | 3 | PASS |`). Judging only the current form would block a Video
         # the gate accepts.
-        current = re.search(r"^- \*\*QA:\*\* PASS\b", body, re.M)
-        table = re.search(r"^\| \d+ \| " + re.escape(revision) + r" \| \d+ \| PASS \|", body, re.M)
-        if not (current or table):
+        current = re.search(r"^- \*\*QA:\*\* (PASS|FAIL)\b", body, re.M)
+        rounds = re.findall(
+            r"^\| \d+ \| " + re.escape(revision) + r" \| \d+ \| (PASS|FAIL)", body, re.M
+        )
+        # When both forms speak for this revision, a FAIL in either one stands: a stale
+        # `QA: PASS` header must not override a later failing round, and the reverse.
+        verdicts = [
+            v for v in (current[1] if current else None, rounds[-1] if rounds else None) if v
+        ]
+        verdict = "FAIL" if "FAIL" in verdicts else "PASS" if verdicts else None
+        if verdict != "PASS":
             return "catatan QA belum menyatakan QA: PASS"
         if not re.search(r"\*\*Decision ID:\*\* \S", body):
             return "catatan QA belum punya Decision ID"
@@ -277,10 +313,27 @@ def derive(conn: Connection, video_id: str, actor: audit.Actor) -> list[str]:
     source = sources(conn, video_id)
     scenes, problem = _scene_problem(source.body("scenes.json"))
     if scenes is not None and problem is None:
-        # Only an absent storyboard is derived: an incomplete one the owner already wrote stays
-        # theirs to finish, so a derivation never overwrites a curation.
+        existing = source.body("storyboard.md")
         body = storyboard(scenes, video_id)
-        absent = source.body("storyboard.md") is None
-        if absent and ingest.write_document(conn, video_id, "storyboard.md", body, actor):
+        if existing is not None and existing.strip():
+            # Append only missing rows to the existing scene table, preserving its curated cells.
+            lines = existing.splitlines()
+            indexes = [i for i, line in enumerate(lines) if REVIEW_ROW.match(line)]
+            have = {match.strip() for match in REVIEW_ROW.findall(existing)}
+            missing = {s["id"] for s in _rows(scenes)} - have
+            if not missing:
+                return written
+            if indexes:
+                added = [
+                    line
+                    for line in body.splitlines()[4:]
+                    if (match := REVIEW_ROW.match(line)) and match[1] in missing
+                ]
+                end = indexes[-1] + 1
+                lines[end:end] = added
+                body = "\n".join(lines) + "\n"
+            else:
+                body = existing.rstrip() + "\n\n" + body
+        if ingest.write_document(conn, video_id, "storyboard.md", body, actor):
             written.append(f"videos/{video_id}/storyboard.md")
     return written

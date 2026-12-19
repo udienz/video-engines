@@ -66,8 +66,12 @@ def main() -> int:
         print("no content found; is --editorial an editorial checkout?", file=sys.stderr)
         return 2
 
+    document = json.loads(PROVENANCE.read_text(encoding="utf-8"))
+    overrides = set(document.get("engine_owned_paths", []))
     written: dict[str, str] = {}
     for name in listed:
+        if name in overrides:
+            continue
         data = git(repo, "show", f"{commit}:{name}")
         in_content = any(name.startswith(f"{tree}/") for tree in CONTENT_TREES)
         target = (CONTENT / name) if in_content else (BUNDLE / name)
@@ -84,6 +88,7 @@ def main() -> int:
             if path.is_file()
             and "__pycache__" not in path.parts
             and str(path.relative_to(BUNDLE)) not in written
+            and str(path.relative_to(BUNDLE)) not in overrides
         ]
     stale += [
         str(path.relative_to(BUNDLE))
@@ -97,7 +102,6 @@ def main() -> int:
     for name in stale:
         (BUNDLE / name).unlink()
 
-    document = json.loads(PROVENANCE.read_text(encoding="utf-8"))
     recorded = {k: v for k, v in document["files"].items() if k not in written}
     recorded.update(written)
     document["files"] = dict(sorted(recorded.items()))

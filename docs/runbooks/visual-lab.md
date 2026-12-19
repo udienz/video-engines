@@ -143,19 +143,27 @@ the repository:
 VE_SCHEDULER_ENABLED=true make visual-lab-up
 ```
 
-Nothing in this stack can publish. The overlay sets `VE_PUBLISHING_ENABLED=false` for the API and
-the Orchestrator, and the publication boundary refuses every handoff, automatic ones included, with
-`publication.disabled`; the automatic pass records `approval.auto_skipped` once per artifact and
-reason instead of uploading. The destination rows that a fixture or a bootstrap enrolled stay
-otherwise untouched, so the lab configuration is exercised without a path to a real upload. No bot
-token or webhook is mounted, and `compose.telegram.yaml` is never added to this project, so a
-failing task cannot reach a person.
+Keep `VE_PUBLISHING_ENABLED=false` on both the API and Orchestrator. The overlay sets it
+by default. Manual and automatic handoffs, upload retries, thumbnail retries and remote
+metadata changes return `publication.disabled`. Metadata history remains readable locally.
+The publisher leaves existing work untouched, including overdue retries and thumbnails.
+Inspect that backlog before enabling publishing in any environment. QC decisions remain available.
+
+Use isolated test destinations with inert credentials. Never mount production secrets.
+The lab does not include the Telegram overlay, but the dashboard can store a bot and chat
+in the lab database. Check the recipient and all enabled senders before a notification test.
+Studio failures, destination warnings and ready notices include the notification row ID.
+Use it to correlate retries and the delivery timestamp. A sender's retry_after overrides
+the local backoff cap when the sender requires a longer wait.
 
 ## Visual asset work
 
 The API hosts the coordinator that runs import, preview and validation jobs
 (`VE_VISUAL_JOBS_ENABLED`, on by default in this overlay). It claims a job with a lease, bumps a
-generation, and finishes the row, so an API restart mid-job resumes instead of losing the work. It
+generation, and finishes the row, so an API restart mid-job resumes instead of losing the work.
+The schedule editor controls cron and enablement. The job history includes every scheduled
+validation, including empty runs and unchanged results. Only these successful no-op runs omit
+the extra job success audit event. Manual validation, changes and failures remain audited. It
 reads `visual-resource/status.json` under the data directory and `/proc/meminfo` before it claims
 anything: with `VE_VISUAL_RESOURCE_GATE=enforced`, a busy or unknown host defers the job with a
 reason code and the job waits in the rows. Preview concurrency is one, deliberately.

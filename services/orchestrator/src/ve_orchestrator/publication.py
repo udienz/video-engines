@@ -50,14 +50,15 @@ def publishing_enabled() -> bool:
     keeps a working configuration without any path to a real upload. The refusal happens here, at
     the publication boundary, so a queued automatic upload is refused as well.
     """
-    raw = os.environ.get("VE_PUBLISHING_ENABLED", "").strip().lower()
-    return raw not in {"0", "false", "no", "off"}
+    raw = os.environ.get("VE_PUBLISHING_ENABLED", "true").strip().lower()
+    return raw in {"1", "true", "yes", "on"}
 
 
-def _require_publishing() -> None:
+def require_publishing() -> None:
     if not publishing_enabled():
         raise ConflictError(
-            "Publishing is disabled in this environment", code="publication.disabled"
+            "Publishing is disabled here. Keep the draft and use an authorized environment.",
+            code="publication.disabled",
         )
 
 
@@ -291,7 +292,7 @@ def hand_off(
     conn: Connection, *, artifact_id: UUID, destination: str, actor: audit.Actor
 ) -> Handoff:
     """Hand an approved artifact to a destination. Repeating it returns the first handoff."""
-    _require_publishing()
+    require_publishing()
     _require_person(actor)
     _lock(conn, artifact_id, destination)
     done = _published(conn, artifact_id, destination)
@@ -395,7 +396,7 @@ def auto_hand_off(conn: Connection, *, artifact_id: UUID, destination: str) -> H
     Raises ``ConflictError`` with the code of the first condition that fails, and writes nothing.
     Any earlier decision, even a rejection, means the owner already acted: nothing is written.
     """
-    _require_publishing()
+    require_publishing()
     _lock(conn, artifact_id, destination)
     target = reviewable(conn, artifact_id)
     if _published(conn, artifact_id, destination) is not None or (

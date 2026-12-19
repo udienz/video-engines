@@ -31,6 +31,7 @@ from ve_api.studio.preflight import (
     studio_availability,
     visual_styles,
 )
+from ve_api.studio.queue import SUPERSEDED_SQL
 from ve_artifacts import StorageError
 from ve_orchestrator import app_settings
 from ve_orchestrator.errors import NotFoundError, UnprocessableError
@@ -338,14 +339,11 @@ def owner_read_video(request: Request, video_id: str, who: CurrentOwner) -> Stud
         ).all()
         tasks = conn.execute(
             text(
-                "SELECT task_id, kind, status, attempts, max_attempts, "
+                "SELECT task_id, kind, status, attempts, max_attempts, "  # noqa: S608 - static SQL only
                 "CASE WHEN status IN ('hold', 'failed') THEN COALESCE(NULLIF(hold_reason, ''), "
                 "(SELECT reason_code FROM studio_task_attempt a WHERE a.task_id = t.task_id "
                 "ORDER BY generation DESC LIMIT 1)) END AS hold_reason, "
-                # A hold that a later task of the same kind replaced is history, not a next step.
-                "EXISTS (SELECT 1 FROM studio_task n WHERE n.video_id = t.video_id "
-                "AND n.kind = t.kind AND n.created_at > t.created_at AND n.status = 'succeeded') "
-                "AS superseded, "
+                f"{SUPERSEDED_SQL} AS superseded, "
                 "created_at, updated_at FROM studio_task t WHERE video_id = :v ORDER BY created_at"
             ),
             {"v": video_id},

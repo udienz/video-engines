@@ -322,6 +322,13 @@ const SIGN_IN_FAILURES: Record<string, string> = {
   "auth.rate_limited": "Terlalu banyak percobaan masuk. Tunggu satu menit, lalu coba lagi.",
 };
 
+function localReturnTarget(): string | undefined {
+  const target = sessionStorage.getItem(RETURN_KEY);
+  return target && /^#\/[a-z][a-z0-9-]*(?:[/?]|$)/.test(target) && parseHash(target).path[0] !== "masuk"
+    ? target
+    : undefined;
+}
+
 function SignIn({ error }: { error?: Error }) {
   const [query] = useHashQuery();
   const environment = useResource(
@@ -330,7 +337,7 @@ function SignIn({ error }: { error?: Error }) {
   );
   const remembered = (() => {
     try {
-      return sessionStorage.getItem(RETURN_KEY);
+      return localReturnTarget();
     } catch {
       return null;
     }
@@ -394,7 +401,7 @@ function rememberWhereToReturn() {
 
 function takeWhereToReturn(): string | undefined {
   try {
-    const target = sessionStorage.getItem(RETURN_KEY);
+    const target = localReturnTarget();
     sessionStorage.removeItem(RETURN_KEY);
     return target ?? undefined;
   } catch {

@@ -105,6 +105,12 @@ What `complete` accepts (`ve_api/studio/ingest.py`):
 The path of an automatic Video, from a develop task to intake:
 
 1. **Develop completes** (`workflow.after_develop`). Studio reads `VIDEO.md` and `FAMILY.md` of the task's files and creates the identity in the same transaction: `studio_topic`, `studio_family`, `studio_video` (status `in_review`), and binds the task and the request to the Video. The `video_id` must equal `<family_slug>_<lang>_<format>_<edition>` and the files must sit in the folders of that Video and Family; an existing Video or Family is refused (422 `studio.scope_not_allowed` or 409 `studio.identity_conflict`). Studio also checks that every scene's narration in `scenes.json` appears in `deliverable.md` exactly (422 `studio.narration_mismatch`).
+
+   Develop and revise validate the stored lifecycle documents before advancing. Studio derives missing
+   storyboard rows from the current scenes and preserves authored rows. A missing or invalid handoff,
+   deliverable or review note for the handoff revision returns `studio.documents_incomplete` with the
+   file paths and reasons. The attempt's changes roll back. Package submission uses the same inventory,
+   including on Videos imported before the completion check was introduced.
 2. **Script gate.** Mode `automatic`: the gate is `auto` and a `package` task is queued (status `approved`). Other modes: the gate is `pending` and waits for the owner (S5).
 3. **Package completes.** A runner builds the package without AI (editorial `studio_package.py`) and completes with the bundle and the narration script as assets (`package/render-bundle.zip`, `package/narration-script.json`) and `reports` holding `gates` (the editorial `evaluate_gates` result), `package`, and `decision`. Studio repeats its own checks (both assets exist, narration still matches). The pre-handoff gate is `auto` only when the editorial outcome is `AUTO_ACCEPT` and the checks pass; otherwise the Video is `on_hold` (`gate.pre_handoff_failed`) and nothing is sent. A build that the editorial gates stop writes `gates.json` and no package, so the gate report says `no package was built: editorial gates HOLD` together with the failing gate and its reason, and it does not ask for a bundle that was never made. In mode `manual` the gate waits for the owner.
 4. **Send** (`handoff.send`, after the transaction commits). Studio sets what it must own: `package_revision` = `<video_revision>.<next_package_seq>`, the artifact references of the two assets, the `brand_id` of the Video's preset (it picks the channel; a report that names another brand holds the Video with `studio.brand_mismatch`), and a decision record decided by `studio-policy`. The owner's corrections win over the report: `studio_video.target_platforms` replaces `package.target_platforms` when it is set, and `animation.visual_style` reads `studio_video.visual_style` before the request overrides. A platform with no ready destination is recorded (`studio.destination.pending` audit event, `studio.destination_pending` notification) but does not stop the send: publication still needs a ready destination and the owner's approval. It then calls `ve_api.intake.submit` in process as `system:studio` with the submitter credential named `studio` (`make studio-credentials`). Accepted: status `approved_for_handoff` and `next_package_seq` + 1. Sending again with the same revision is an intake replay, so a crash between intake and the status update is safe. Rejected: `on_hold` with the intake codes in the gate report.
@@ -132,6 +138,7 @@ Owner routes under `/v1/owner/studio` (session and CSRF like every owner write; 
 | `GET /videos`, `GET /videos/{id}` | List with `status`, `mode`, `q`, `page`; detail with gates, tasks, latest documents, assets, and the production status |
 | `GET /videos/{id}/document?path=&version=` | One document version and the list of versions |
 | `POST /videos/{id}/gates/script_review` | `approve` queues the `package` task; `request_changes` (notes required) stores `metadata/review-notes.md` as a new document version, queues a `revise` task, and sets `revision_required`; `reject` requires nonblank `notes` and closes the Video. After an owner rejection, `request_changes` starts a new revision for manual script review. While the Video needs revision, fresh notes can replace a failed or cancelled revision task. Its history stays intact. The action also works after the script passed by itself (see [Autonomy](#autonomy-stop_at-and-the-schedule-switch)) |
+| `GET /videos/{id}/documents` and `PUT /videos/{id}/document` | **Berkas editorial** lists the lifecycle gaps. The owner can repair the listed editable paths. The write requires `expected_version` from the inventory (`null` for an absent file), rejects stale edits with `studio.document_stale`, and requeues a document-related package hold when the set is complete and visuals are ready. |
 | `POST /videos/{id}/gates/pre_handoff` | Mode `manual` only: `approve` sends the package kept in the gate report, `reject` requires a nonblank `reason` and closes the Video |
 | `POST /videos/{id}/tasks` | Build the package again (status `approved` or `on_hold`, script approved, no open package task) |
 | `POST /tasks/{id}/retry`, `/cancel` | Retry a task on hold with a nonblank `reason`. The audit event keeps the previous hold reason and attempt count. Cancel a queued task or one on hold |
@@ -496,3 +503,19 @@ The ordinary brief form and the production worker retain their existing limits.
 
 The [two-scene plan](../../config/examples/timun-mas-story.json) documents the
 earlier prototype. Keep the Danau Toba fixture mounted for the current dashboard.
+
+### Destination intent and task recovery
+
+For Videos created directly or by a schedule, the owner correction endpoint requires
+`target_platforms`. Its default stored value is SQL NULL. Sending JSON null resets the correction
+and inherits the editorial package. An empty array explicitly renders without a destination.
+Otherwise send distinct platform strings from the brand's destination registry. The unique
+brand/platform pair identifies one destination. Read the options and readiness from corrections
+and change or reset the selection in Production. A disabled destination remains an intention
+until configured. It cannot be substituted or used for delivery. Missing targets can inherit
+one ready, opted-in automatic route only under automatic policy. Replaying an accepted revision
+retains its recorded targets. Publication still requires authorization.
+
+Cancellation requires a nonblank reason up to 20,000 characters on both job screens.
+Refresh the task after a conflict. An obsolete revision or a later success for the same
+request, kind and input retires the original Studio task's retry and cancellation actions.

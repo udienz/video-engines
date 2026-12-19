@@ -96,11 +96,7 @@ def build_body(engine: Engine, plan: workflow.SendPlan, now: datetime) -> tuple[
         # Never replace an explicitly requested platform, including unknown or mixed values.
         if reported.get("target_platforms") == [""]:
             reported = {**reported, "target_platforms": []}
-        if (
-            video is not None
-            and reported.get("target_platforms") in (None, [])
-            and workflow.script_auto(video.mode, video.gate_policy or {})
-        ):
+        if video is not None:
             # Replays must use the original target even if channel settings changed.
             prior = conn.scalar(
                 text(
@@ -110,11 +106,14 @@ def build_body(engine: Engine, plan: workflow.SendPlan, now: datetime) -> tuple[
             )
             if prior is not None:
                 reported = {**reported, "target_platforms": prior.get("target_platforms")}
-            else:
+            elif reported.get("target_platforms") is None and workflow.script_auto(
+                video.mode, video.gate_policy or {}
+            ):
                 eligible = [
                     d.platform
                     for d in destinations.list_all(conn)
                     if d.brand_id == video.brand_id
+                    and d.readiness == "ready"
                     and d.auto_private
                     and d.platform in publication.PRIVATE_PLATFORMS
                 ]

@@ -77,7 +77,7 @@ def create(flow: Flow, mode: str) -> None:
 def revised_files(narration: str) -> list[dict[str, str]]:
     scenes = {**SCENES, "scenes": [{"id": "S1", "narration": narration}]}
     return [
-        _doc(f"videos/{VIDEO}/deliverable.md", f"# Script\n\n“{narration}”\n"),
+        _doc(f"videos/{VIDEO}/deliverable.md", f"{DELIVERABLE}\n# Script\n\n“{narration}”\n"),
         _doc(f"videos/{VIDEO}/scenes.json", json.dumps(scenes)),
     ]
 
@@ -106,7 +106,7 @@ def test_assisted_review_asks_for_changes_then_approves(flow: Flow, terminal: st
 
     if terminal == "cancelled":
         task = flow.one("SELECT task_id FROM studio_task WHERE kind = 'revise'")
-        assert owner_post(flow, f"/tasks/{task}/cancel").status_code == 200
+        assert owner_post(flow, f"/tasks/{task}/cancel", {"reason": "Replaced"}).status_code == 200
     else:
         with flow.engine.begin() as conn:
             conn.execute(text("UPDATE studio_task SET status = 'failed' WHERE kind = 'revise'"))
@@ -118,7 +118,29 @@ def test_assisted_review_asks_for_changes_then_approves(flow: Flow, terminal: st
         == terminal
     )
     revised = "Api lilin bulat di ruang hampa."
-    done = flow.complete(flow.claim("revise"), revised_files(revised))
+    claim = flow.claim("revise")
+    no_output = flow.complete(claim, [])
+    assert (
+        no_output.status_code == 422
+        and no_output.json()["error"]["code"] == "studio.output_missing"
+    )
+    assert flow.one("SELECT editorial_status FROM studio_video") == "revision_required"
+    obsolete = f"videos/{VIDEO}/handoffs/reviews/{VIDEO}-r0.9.md"
+    previous_review_only = flow.complete(claim, [_doc(obsolete, review_doc())])
+    assert previous_review_only.status_code == 422
+    assert previous_review_only.json()["error"]["code"] == "studio.output_missing"
+    assert flow.one("SELECT count(*) FROM studio_document WHERE path LIKE '%-r0.9.md'") == 0
+    assert flow.one("SELECT editorial_status FROM studio_video") == "revision_required"
+    wrong_handoff = _doc(
+        f"videos/{VIDEO}/handoff.md", handoff_doc().replace("DEL-API-001", "DEL-OTHER")
+    )
+    mismatch = flow.complete(claim, [wrong_handoff])
+    assert mismatch.status_code == 422
+    assert mismatch.json()["error"]["code"] == "studio.documents_incomplete"
+    assert [item["kind"] for item in mismatch.json()["error"]["details"]["documents"]] == [
+        "handoff"
+    ]
+    done = flow.complete(claim, revised_files(revised))
     assert done.status_code == 200, done.text
     assert flow.one("SELECT editorial_status FROM studio_video") == "in_review"
     assert flow.one("SELECT status FROM studio_gate WHERE gate = 'script_review'") == "pending"
@@ -293,14 +315,16 @@ def test_a_hold_a_later_task_replaced_is_marked_superseded(flow: Flow) -> None:
     create(flow, "automatic")
     with flow.engine.begin() as conn:
         conn.execute(
-            text("UPDATE studio_task SET status = 'hold', hold_reason = 'studio_package failed'")
+            text(
+                "UPDATE studio_task SET status = 'hold', hold_reason = 'studio_package failed' WHERE kind='package'"
+            )
         )
         conn.execute(
             text(
-                "INSERT INTO studio_task (task_id, video_id, kind, status, attempts, max_attempts, "
+                "INSERT INTO studio_task (task_id, video_id, kind, status, attempts, max_attempts, input, "
                 "created_at, updated_at) SELECT gen_random_uuid(), video_id, kind, 'succeeded', 1, "
-                "3, created_at + interval '1 minute', created_at + interval '1 minute' "
-                "FROM studio_task LIMIT 1"
+                "3, input, created_at + interval '1 minute', created_at + interval '1 minute' "
+                "FROM studio_task WHERE kind='package' LIMIT 1"
             )
         )
     detail = flow.api.get(f"{PREFIX}/videos/{VIDEO}").json()
@@ -308,6 +332,20 @@ def test_a_hold_a_later_task_replaced_is_marked_superseded(flow: Flow) -> None:
     # The hold is history: a later task of the same kind succeeded, so it offers no action.
     assert by_status["hold"]["superseded"] is True
     assert by_status["hold"]["allowed_actions"] == []
+    task = by_status["hold"]["task_id"]
+    for action in ("retry", "cancel"):
+        assert (
+            owner_post(flow, f"/tasks/{task}/{action}", {"reason": "obsolete"}).status_code == 409
+        )
+    with flow.engine.begin() as conn:
+        conn.execute(
+            text("UPDATE studio_task SET input = '{}' WHERE kind='package' AND status='succeeded'")
+        )
+    detail = flow.api.get(f"{PREFIX}/videos/{VIDEO}").json()
+    assert next(t for t in detail["tasks"] if t["status"] == "hold")["allowed_actions"] == [
+        "retry",
+        "cancel",
+    ]
     assert by_status["succeeded"]["allowed_actions"] == []
 
 
@@ -429,6 +467,7 @@ def test_retry_and_cancel_only_apply_to_the_right_tasks(flow: Flow) -> None:
     )
     assert flow.one("SELECT max_attempts FROM studio_task") == 4
     # Cancelling asks why, and the audit keeps the reason with the change.
+    assert owner_post(flow, f"/tasks/{task}/cancel", {"reason": " "}).status_code == 422
     assert owner_post(flow, f"/tasks/{task}/cancel", {"reason": " Duplikat "}).json()["status"] == (
         "cancelled"
     )
@@ -436,7 +475,7 @@ def test_retry_and_cancel_only_apply_to_the_right_tasks(flow: Flow) -> None:
         flow.one("SELECT reason FROM audit_event WHERE action = 'studio.task.cancelled'")
         == "Duplikat"
     )
-    assert owner_post(flow, f"/tasks/{task}/cancel").status_code == 409
+    assert owner_post(flow, f"/tasks/{task}/cancel", {"reason": "Duplicate"}).status_code == 409
 
 
 def test_repackage_keeps_the_failed_gate_in_audit(flow: Flow) -> None:
@@ -475,7 +514,7 @@ def test_a_video_left_in_review_with_an_approved_script_can_be_packaged(flow: Fl
 
 
 @pytest.mark.parametrize("targets", [[], [""], None])
-def test_automatic_empty_targets_use_only_an_opted_in_destination(
+def test_only_absent_targets_can_inherit_an_opted_in_destination(
     flow: Flow, targets: list[str] | None
 ) -> None:
     create(flow, "automatic")
@@ -484,7 +523,9 @@ def test_automatic_empty_targets_use_only_an_opted_in_destination(
         conn.execute(text("UPDATE publishing_destination SET auto_private=true WHERE id='youtube'"))
     done = send_package(flow, platforms=targets)
     assert done.json()["video_status"] == "approved_for_handoff", done.text
-    assert flow.one("SELECT package->'target_platforms' FROM intake_record") == ["youtube"]
+    assert flow.one("SELECT package->'target_platforms' FROM intake_record") == (
+        ["youtube"] if targets is None else []
+    )
     assert flow.one("SELECT count(*) FROM workflow_instance") == 1
 
 
@@ -1161,12 +1202,20 @@ def test_correcting_the_targets_recovers_a_package_rejected_for_one(flow: Flow) 
     assert refused.json()["error"]["code"] == "studio.target_platform_invalid"
     assert refused.json()["error"]["details"]["valid"] == ["youtube"]
 
+    endpoint = f"/videos/{VIDEO}/target-platforms"
+    for invalid in (["youtube", "youtube"], [""], [" "], [1], "youtube"):
+        assert _put(flow, endpoint, {"target_platforms": invalid}).status_code in (409, 422)
+    assert _put(flow, endpoint, {}).status_code == 422
+    assert _put(flow, endpoint, {"target_platforms": []}).status_code == 200
+    assert flow.one("SELECT target_platforms FROM studio_video") == []
+    assert _put(flow, endpoint, {"target_platforms": None}).status_code == 200
+    assert flow.one("SELECT target_platforms IS NULL FROM studio_video")
     corrected = _put(flow, f"/videos/{VIDEO}/target-platforms", {"target_platforms": ["youtube"]})
     assert corrected.status_code == 200, corrected.text
     assert flow.one("SELECT target_platforms::text FROM studio_video") == '["youtube"]'
     assert (
         flow.one(
-            "SELECT count(*) FROM audit_event WHERE action='studio.target_platforms.corrected'"
+            "SELECT count(*) FROM audit_event WHERE action='studio.target_platforms.corrected' AND after->'target_platforms' <> '[]'::jsonb"
         )
         == 1
     )
@@ -1564,13 +1613,16 @@ def test_git_draft_rejects_studio_writes_until_adoption(flow: Flow, tmp_path: Pa
     assert denied.status_code == 409 and denied.json()["error"]["code"] == "studio.git_owned"
     assert flow.one("SELECT owner || ':' || editorial_status FROM studio_video") == "git:draft"
 
-    write(repo, f"videos/{VIDEO}/deliverable.md", NARRATION)
+    deliverable = DELIVERABLE + NARRATION
+    write(repo, f"videos/{VIDEO}/deliverable.md", deliverable)
     write(repo, f"videos/{VIDEO}/scenes.json", json.dumps(SCENES))
+    write(repo, f"videos/{VIDEO}/handoff.md", handoff_doc())
+    write(repo, f"videos/{VIDEO}/handoffs/reviews/{VIDEO}-r1.0.md", review_doc())
     legacy.adopt(flow.engine, state.store, state.storage, repo, "b" * 40, VIDEO)
     assert flow.one("SELECT artifact_id FROM studio_asset") == image
     assert (
         flow.one("SELECT body FROM studio_document WHERE kind='deliverable' AND version=2")
-        == NARRATION
+        == deliverable
     )
     gate = f"/videos/{VIDEO}/gates/script_review"
     assert owner_post(flow, gate, {"decision": "approve"}).status_code == 200
@@ -1666,9 +1718,24 @@ def review_doc() -> str:
     )
 
 
-def test_documents_name_what_a_held_video_is_missing(flow: Flow) -> None:
+def adopt_incomplete_video(flow: Flow, tmp_path: Path) -> None:
+    repo = tmp_path / "editorial"
+    assert git_video(repo, status="DRAFT") == VIDEO
+    write(repo, f"videos/{VIDEO}/scenes.json", json.dumps(SCENES))
+    state = flow.api.app.state  # type: ignore[attr-defined]
+    legacy.import_repo(flow.engine, state.store, state.storage, repo, "a" * 40, dry_run=False)
+    legacy.adopt(flow.engine, state.store, state.storage, repo, "b" * 40, VIDEO)
+    assert (
+        owner_post(
+            flow, f"/videos/{VIDEO}/gates/script_review", {"decision": "approve"}
+        ).status_code
+        == 200
+    )
+
+
+def test_documents_name_what_a_held_video_is_missing(flow: Flow, tmp_path: Path) -> None:
     """R1: the lifecycle is read from the stored documents, and each gap says who fills it."""
-    create(flow, "automatic")
+    adopt_incomplete_video(flow, tmp_path)
     held = flow.complete(flow.claim("package"), [], reports=package_reports("HOLD"))
     assert held.status_code == 200
     shown = flow.api.get(f"{PREFIX}/videos/{VIDEO}/documents")
@@ -1693,9 +1760,9 @@ def gap_reason(inventory: dict[str, Any], path: str) -> str | None:
     return next(item["problem"] for item in inventory["items"] if item["path"] == path)
 
 
-def test_writing_the_documents_packages_the_held_video_again(flow: Flow) -> None:
+def test_writing_the_documents_packages_the_held_video_again(flow: Flow, tmp_path: Path) -> None:
     """R1: the owner supplies what only they can decide, and the Video moves by itself."""
-    create(flow, "automatic")
+    adopt_incomplete_video(flow, tmp_path)
     assert (
         flow.complete(flow.claim("package"), [], reports=package_reports("HOLD")).status_code == 200
     )
@@ -1704,21 +1771,32 @@ def test_writing_the_documents_packages_the_held_video_again(flow: Flow) -> None
     first = owner_put(
         flow,
         f"/videos/{VIDEO}/document",
-        {"path": "deliverable.md", "body": DELIVERABLE, "reason": "lengkapi deliverable"},
+        {
+            "path": "deliverable.md",
+            "body": DELIVERABLE + NARRATION,
+            "expected_version": 1,
+            "reason": "lengkapi deliverable",
+        },
     )
     assert first.status_code == 200, first.text
     assert first.json()["requeued"] is False  # more gaps remain
 
     assert (
         owner_put(
-            flow, f"/videos/{VIDEO}/document", {"path": "handoff.md", "body": handoff_doc()}
+            flow,
+            f"/videos/{VIDEO}/document",
+            {"path": "handoff.md", "body": handoff_doc(), "expected_version": None},
         ).status_code
         == 200
     )
     last = owner_put(
         flow,
         f"/videos/{VIDEO}/document",
-        {"path": f"handoffs/reviews/{VIDEO}-r1.0.md", "body": review_doc()},
+        {
+            "path": f"handoffs/reviews/{VIDEO}-r1.0.md",
+            "body": review_doc(),
+            "expected_version": None,
+        },
     )
     assert last.status_code == 200, last.text
     written = last.json()
@@ -1738,16 +1816,31 @@ def test_writing_the_documents_packages_the_held_video_again(flow: Flow) -> None
         flow.one(f"SELECT count(*) FROM studio_document WHERE path = 'videos/{VIDEO}/handoff.md'")
         == 1
     )
+    sent = send_package(flow)
+    assert sent.json()["video_status"] == "approved_for_handoff", sent.text
+    assert flow.one("SELECT package_id FROM intake_record") == VIDEO
 
 
 def test_a_document_write_is_versioned_and_keeps_the_videos_identity(flow: Flow) -> None:
     create(flow, "manual")
-    body = {"path": "handoff.md", "body": handoff_doc(), "reason": "tambah handoff"}
-    assert owner_put(flow, f"/videos/{VIDEO}/document", body).status_code == 200
-    again = owner_put(flow, f"/videos/{VIDEO}/document", {**body, "body": handoff_doc("1.1")})
+    path = f"/videos/{VIDEO}/document"
+    body = {"path": "handoff.md", "body": handoff_doc("1.1"), "expected_version": 1}
+    assert flow.api.put(f"{PREFIX}{path}", json=body).status_code == 401
+    again = owner_put(flow, path, body)
     assert again.json()["version"] == 2
-    same = owner_put(flow, f"/videos/{VIDEO}/document", {**body, "body": handoff_doc("1.1")})
+    stale = owner_put(flow, path, body)
+    assert stale.status_code == 409 and stale.json()["error"]["code"] == "studio.document_stale"
+    same = owner_put(flow, path, {**body, "expected_version": 2})
     assert same.json()["version"] is None  # unchanged content is not a new version
-    for path in ("../other.md", f"videos/{VIDEO}/package/render-bundle.zip"):
-        refused = owner_put(flow, f"/videos/{VIDEO}/document", {"path": path, "body": "x"})
+    for forbidden in (
+        "../other.md",
+        f"videos/{VIDEO}/package/render-bundle.zip",
+        "videos/other_id_short_std/handoff.md",
+        f"handoffs/reviews/{VIDEO}-r1.0.md",
+    ):
+        refused = owner_put(flow, path, {"path": forbidden, "body": "x", "expected_version": None})
         assert refused.status_code == 422, refused.text
+    invalid = owner_put(flow, path, {**body, "expected_version": 2, "body": "# Invalid"})
+    assert (
+        invalid.status_code == 422 and invalid.json()["error"]["code"] == "studio.document_invalid"
+    )

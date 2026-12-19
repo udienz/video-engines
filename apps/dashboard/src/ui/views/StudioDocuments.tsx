@@ -30,7 +30,7 @@ export function StudioDocuments({ videoId, onChanged }: { videoId: string; onCha
     data.reload();
     onChanged();
   });
-  const [editing, setEditing] = useState<string>();
+  const [editing, setEditing] = useState<{ path: string; version: number | null }>();
   const [body, setBody] = useState("");
   const editor = useId();
   return (
@@ -57,7 +57,7 @@ export function StudioDocuments({ videoId, onChanged }: { videoId: string; onCha
                           type="button"
                           variant="outline"
                           onClick={() => {
-                            setEditing(item.path);
+                            setEditing({ path: item.path, version: item.version });
                             setBody("");
                           }}
                         >
@@ -77,7 +77,12 @@ export function StudioDocuments({ videoId, onChanged }: { videoId: string; onCha
                     const result = await unwrap(
                       api.PUT("/v1/owner/studio/videos/{video_id}/document", {
                         params: { path: { video_id: videoId } },
-                        body: { path: editing, body, reason: "melengkapi berkas editorial" },
+                        body: {
+                          path: editing.path,
+                          expected_version: editing.version,
+                          body,
+                          reason: "melengkapi berkas editorial",
+                        },
                       }),
                     );
                     setEditing(undefined);
@@ -86,7 +91,7 @@ export function StudioDocuments({ videoId, onChanged }: { videoId: string; onCha
                 }}
               >
                 <div className="field wide">
-                  <label htmlFor={editor}>{editing}</label>
+                  <label htmlFor={editor}>{editing.path}</label>
                   <Textarea id={editor} required rows={12} value={body} onChange={(event) => setBody(event.target.value)} />
                   <small className="muted">
                     Tersimpan sebagai versi baru. Bila paket hanya tertahan karena berkas ini, paket disusun ulang

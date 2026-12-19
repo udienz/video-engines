@@ -3727,6 +3727,8 @@ export interface components {
         DocumentWrite: {
             /** Body */
             body: string;
+            /** Expected Version */
+            expected_version: number | null;
             /** Path */
             path: string;
             /**
@@ -5579,11 +5581,11 @@ export interface components {
         };
         /**
          * TargetChoice
-         * @description The publishing platforms this Video asks for; empty or ``null`` asks for none of them.
+         * @description Video targets. [] clears targets and null restores inheritance.
          */
         TargetChoice: {
             /** Target Platforms */
-            target_platforms?: string[] | null;
+            target_platforms: string[] | null;
         };
         /** TargetOption */
         TargetOption: {
@@ -6346,10 +6348,7 @@ export interface components {
          * @description Why a task is cancelled. The UI asks for it; the audit keeps it with the change.
          */
         ve_api__studio__owner__CancelBody: {
-            /**
-             * Reason
-             * @default
-             */
+            /** Reason */
             reason: string;
         };
         /**
@@ -6357,10 +6356,7 @@ export interface components {
          * @description Why a job is cancelled. The UI asks for it; the audit keeps it with the change.
          */
         ve_api__visual_assets__work_routes__CancelBody: {
-            /**
-             * Reason
-             * @default
-             */
+            /** Reason */
             reason: string;
         };
     };
@@ -8473,9 +8469,9 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: {
+        requestBody: {
             content: {
-                "application/json": components["schemas"]["ve_api__studio__owner__CancelBody"] | null;
+                "application/json": components["schemas"]["ve_api__studio__owner__CancelBody"];
             };
         };
         responses: {
@@ -11121,9 +11117,9 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: {
+        requestBody: {
             content: {
-                "application/json": components["schemas"]["ve_api__visual_assets__work_routes__CancelBody"] | null;
+                "application/json": components["schemas"]["ve_api__visual_assets__work_routes__CancelBody"];
             };
         };
         responses: {
