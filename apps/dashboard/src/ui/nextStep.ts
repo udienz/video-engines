@@ -1,4 +1,5 @@
 import type { Schemas } from "../api/client";
+import { translate } from "./i18n";
 import { kindLabel } from "./studioLabels";
 
 /** Who the Video waits for now. "editorial" is the Git catalog in video-editorial. */
@@ -76,6 +77,7 @@ export const WAITING_LABEL: Record<Waiting, string> = {
   editorial: "Video Editorial (Git)",
   none: "Tidak ada",
 };
+export const waitingLabel = (waiting: Waiting) => translate(WAITING_LABEL[waiting]);
 
 const OPEN = ["queued", "claimed"];
 
@@ -83,51 +85,51 @@ const OPEN = ["queued", "claimed"];
 function awaiting(place: string, video?: VideoState): NextStep {
   if (video?.studio) {
     return {
-      now: `Siap terbit: Video lolos QC dan menunggu keputusan publikasi Anda di ${place}. Hanya langkah ini yang menunggu Anda.`,
+      now: translate("Siap terbit: Video lolos QC dan menunggu keputusan publikasi Anda di {place}. Hanya langkah ini yang menunggu Anda.", { place }),
       waiting: "owner",
       actions: ["open_publish"],
     };
   }
-  return { now: `Video lolos QC dan menunggu keputusan publikasi Anda di ${place}.`, waiting: "owner", actions: ["open_publish"] };
+  return { now: translate("Video lolos QC dan menunggu keputusan publikasi Anda di {place}.", { place }), waiting: "owner", actions: ["open_publish"] };
 }
 
 /** `place` is where the owner decides publication: Studio's Terbit tab, or the QC menu for Git Videos. */
 function production(engine: EngineState | null, place: string, video?: VideoState): NextStep {
   if (!engine) {
-    return { now: "Penerimaan paket belum tercatat. Muat ulang status. Jika tetap kosong, minta administrator memeriksa pengiriman dengan ID video ini.", waiting: "system", actions: ["refresh", "open_audit"] };
+    return { now: translate("Penerimaan paket belum tercatat. Muat ulang status. Jika tetap kosong, minta administrator memeriksa pengiriman dengan ID video ini."), waiting: "system", actions: ["refresh", "open_audit"] };
   }
   const publication = engine.stages?.publication ?? "none";
   switch (engine.status) {
     case "accepted":
-      return { now: "Paket diterima Video Engines dan menunggu worker render mengambilnya.", waiting: "system", actions: ["open_job"] };
+      return { now: translate("Paket diterima Video Engines dan menunggu worker render mengambilnya."), waiting: "system", actions: ["open_job"] };
     case "in_progress":
       return engine.stage === "checking" || engine.stages?.render === "done"
-        ? { now: "Video selesai dirender dan sedang diperiksa QC.", waiting: "system", actions: ["open_job"] }
-        : { now: "Video sedang dibuat: narasi, lalu render gambar.", waiting: "system", actions: ["open_job"] };
+        ? { now: translate("Video selesai dirender dan sedang diperiksa QC."), waiting: "system", actions: ["open_job"] }
+        : { now: translate("Video sedang dibuat: narasi, lalu render gambar."), waiting: "system", actions: ["open_job"] };
     case "hold":
-      return { now: "Produksi ditahan dan menunggu Anda. Buka job untuk melihat penyebabnya. Coba lagi hanya jika tindakan itu tersedia setelah penyebabnya diatasi.", waiting: "owner", actions: ["open_job"] };
+      return { now: translate("Produksi ditahan dan menunggu Anda. Buka job untuk melihat penyebabnya. Coba lagi hanya jika tindakan itu tersedia setelah penyebabnya diatasi."), waiting: "owner", actions: ["open_job"] };
     case "failed":
-      return { now: "Produksi gagal. Buka job untuk melihat penyebab dan opsi pemulihan. Studio tidak dapat mengulang task produksi.", waiting: "owner", actions: ["open_job"] };
+      return { now: translate("Produksi gagal. Buka job untuk melihat penyebab dan opsi pemulihan. Studio tidak dapat mengulang task produksi."), waiting: "owner", actions: ["open_job"] };
     case "cancelled":
-      return { now: "Produksi dibatalkan. Tidak ada langkah lagi untuk paket ini.", waiting: "none", actions: ["open_job"] };
+      return { now: translate("Produksi dibatalkan. Tidak ada langkah lagi untuk paket ini."), waiting: "none", actions: ["open_job"] };
     case "awaiting_approval":
       return awaiting(place, video);
     case "done":
       break;
     default:
-      return { now: `Status produksi: ${engine.status}.`, waiting: "system", actions: ["open_job"] };
+      return { now: translate("Status produksi: {status}.", { status: engine.status }), waiting: "system", actions: ["open_job"] };
   }
   switch (publication) {
     case "queued":
     case "uploading":
     case "retrying":
-      return { now: "Video disetujui dan sedang diunggah.", waiting: "system", actions: ["open_publish"] };
+      return { now: translate("Video disetujui dan sedang diunggah."), waiting: "system", actions: ["open_publish"] };
     case "published":
-      return { now: `Video sudah terbit. Tautannya ada di ${place}.`, waiting: "none", actions: ["open_publish"] };
+      return { now: translate("Video sudah terbit. Tautannya ada di {place}.", { place }), waiting: "none", actions: ["open_publish"] };
     case "failed":
-      return { now: `Unggahan gagal. Ulangi atau periksa kanal dari ${place}.`, waiting: "owner", actions: ["open_publish"] };
+      return { now: translate("Unggahan gagal. Ulangi atau periksa kanal dari {place}.", { place }), waiting: "owner", actions: ["open_publish"] };
     default:
-      return { now: `Video disetujui tetapi belum diserahkan ke publikasi. Serahkan dari ${place}.`, waiting: "owner", actions: ["open_publish"] };
+      return { now: translate("Video disetujui tetapi belum diserahkan ke publikasi. Serahkan dari {place}.", { place }), waiting: "owner", actions: ["open_publish"] };
   }
 }
 
@@ -168,25 +170,25 @@ function baseStep(video: VideoState): NextStep {
   const status = video.editorialStatus;
   if (status === "rejected" && video.studio && video.ownerRejected) {
     return {
-      now: "Video ditolak. Lihat alasan di Ringkasan, lalu kirim catatan revisi untuk ditinjau ulang.",
+      now: translate("Video ditolak. Lihat alasan di Ringkasan, lalu kirim catatan revisi untuk ditinjau ulang."),
       waiting: "owner",
       actions: ["request_changes"],
     };
   }
   if (status === "rejected") {
-    return { now: "Video ini ditolak atau dihentikan. Tidak ada langkah lagi.", waiting: "none", actions: [] };
+    return { now: translate("Video ini ditolak atau dihentikan. Tidak ada langkah lagi."), waiting: "none", actions: [] };
   }
   if (status === "superseded") {
-    return { now: "Video ini sudah digantikan revisi lain. Tidak ada langkah lagi.", waiting: "none", actions: [] };
+    return { now: translate("Video ini sudah digantikan revisi lain. Tidak ada langkah lagi."), waiting: "none", actions: [] };
   }
   if (!video.studio) {
     // A Git Video moves in video-editorial until its package reaches the engine.
-    if (video.engine) return production(video.engine, "menu QC & Approval");
+    if (video.engine) return production(video.engine, translate("menu QC & Approval"));
     return {
       now:
         status === "approved_for_handoff"
-          ? "Penerimaan belum tercatat. Periksa bukti pengiriman di Video Editorial sebelum mengirim ulang."
-          : "Video ini dikerjakan di repositori video-editorial. Studio hanya bisa membacanya. Untuk beralih ke Studio, minta pengelola mengonfirmasi revisi terbaru dan memperbarui daftar kepemilikan di Git.",
+          ? translate("Penerimaan belum tercatat. Periksa bukti pengiriman di Video Editorial sebelum mengirim ulang.")
+          : translate("Video ini dikerjakan di repositori video-editorial. Studio hanya bisa membacanya. Untuk beralih ke Studio, minta pengelola mengonfirmasi revisi terbaru dan memperbarui daftar kepemilikan di Git."),
       waiting: "editorial",
       actions: ["open_editorial"],
     };
@@ -198,7 +200,10 @@ function baseStep(video: VideoState): NextStep {
   const held = [...newest.values()].find((t) => t.status === "hold" && !t.superseded);
   if (held) {
     return {
-      now: `Task "${kindLabel(held.kind)}" ditahan${held.hold_reason?.trim() ? `: ${held.hold_reason}` : ". Penyebab tidak tercatat"}. Periksa input dan log runner di waktu kegagalan. Setelah penyebabnya teratasi, buka Task dan isi alasan untuk mencoba lagi.`,
+      now:
+        held.hold_reason?.trim()
+          ? translate('Task "{task}" ditahan: {reason}. Periksa input dan log runner di waktu kegagalan. Setelah penyebabnya teratasi, buka Task dan isi alasan untuk mencoba lagi.', { task: kindLabel(held.kind), reason: held.hold_reason })
+          : translate('Task "{task}" ditahan. Penyebab tidak tercatat. Periksa input dan log runner di waktu kegagalan. Setelah penyebabnya teratasi, buka Task dan isi alasan untuk mencoba lagi.', { task: kindLabel(held.kind) }),
       waiting: "owner",
       actions: ["retry_task", "open_tasks"],
     };
@@ -207,14 +212,16 @@ function baseStep(video: VideoState): NextStep {
     const revision = [...video.tasks].reverse().find((t) => t.kind === "revise");
     if (revision?.status === "cancelled") {
       return {
-        now: "Revisi dibatalkan. Kirim catatan baru untuk melanjutkan revisi tanpa menghapus riwayat sebelumnya.",
+        now: translate("Revisi dibatalkan. Kirim catatan baru untuk melanjutkan revisi tanpa menghapus riwayat sebelumnya."),
         waiting: "owner",
         actions: ["request_changes", "open_tasks"],
       };
     }
     if (revision?.status === "failed") {
       return {
-        now: `Revisi gagal. ${revision.hold_reason || "Periksa log runner."} Kirim catatan perbaikan untuk membuat revisi baru.`,
+        now: translate("Revisi gagal. {reason} Kirim catatan perbaikan untuk membuat revisi baru.", {
+          reason: revision.hold_reason || translate("Periksa log runner."),
+        }),
         waiting: "owner",
         actions: ["request_changes", "open_tasks"],
       };
@@ -222,7 +229,7 @@ function baseStep(video: VideoState): NextStep {
   }
   if (video.shadow && status === "in_review") {
     return {
-      now: "Video shadow: dibuat jadwal uji hanya untuk dibandingkan dengan scheduler lama, jadi tidak pernah dikirim. Jadikan video nyata bila Anda ingin memproduksinya.",
+      now: translate("Video shadow: dibuat jadwal uji hanya untuk dibandingkan dengan scheduler lama, jadi tidak pernah dikirim. Jadikan video nyata bila Anda ingin memproduksinya."),
       waiting: "owner",
       actions: ["promote"],
     };
@@ -230,10 +237,14 @@ function baseStep(video: VideoState): NextStep {
   const waitingVisuals = video.visualWait ?? [];
   if (status === "in_review" && video.pendingGate === "script_review") {
     const still = waitingVisuals.length
-      ? ` Setelah disetujui, paket masih menunggu aset visual: ${waitingVisuals.map((item) => `${item.concept} (${item.reason})`).join("; ")}.`
+      ? translate(" Setelah disetujui, paket masih menunggu aset visual: {list}.", {
+          list: waitingVisuals.map((item) => `${item.concept} (${item.reason})`).join("; "),
+        })
       : "";
     return {
-      now: `Naskah menunggu persetujuan Anda. Baca tab Naskah dan Storyboard, lalu putuskan; menyetujui langsung menyusun paket.${still}`,
+      now:
+        translate("Naskah menunggu persetujuan Anda. Baca tab Naskah dan Storyboard, lalu putuskan; menyetujui langsung menyusun paket.") +
+        still,
       waiting: "owner",
       actions: [...(waitingVisuals.length ? (["open_visuals"] as Action[]) : []), "approve_script", "request_changes", "reject_script"],
     };
@@ -243,14 +254,14 @@ function baseStep(video: VideoState): NextStep {
     // the same thing to the owner: the script is done and a visual is missing.
     const lines = waitingVisuals.map((item) => `${item.concept} (${item.reason})`).join("; ");
     return {
-      now: `Paket menunggu aset visual: ${lines}. Buka tab Visual untuk melihat permintaan asetnya; memenuhinya menyusun paket sendiri.`,
+      now: translate("Paket menunggu aset visual: {list}. Buka tab Visual untuk melihat permintaan asetnya; memenuhinya menyusun paket sendiri.", { list: lines }),
       waiting: "owner",
       actions: ["open_visuals", "open_tasks"],
     };
   }
   if (video.pendingGate === "pre_handoff") {
     return {
-      now: "Paket lolos gerbang editorial dan menunggu persetujuan pengiriman Anda ke Video Engines.",
+      now: translate("Paket lolos gerbang editorial dan menunggu persetujuan pengiriman Anda ke Video Engines."),
       waiting: "owner",
       actions: ["approve_handoff", "reject_handoff"],
     };
@@ -260,79 +271,82 @@ function baseStep(video: VideoState): NextStep {
     return {
       now:
         active.status === "claimed"
-          ? `"${kindLabel(active.kind)}" sedang dikerjakan runner Studio.`
-          : `"${kindLabel(active.kind)}" antre; runner Studio akan mengambilnya.`,
+          ? translate('"{task}" sedang dikerjakan runner Studio.', { task: kindLabel(active.kind) })
+          : translate('"{task}" antre; runner Studio akan mengambilnya.', { task: kindLabel(active.kind) }),
       waiting: "runner",
       actions: ["open_tasks"],
     };
   }
   switch (status) {
     case "draft":
-      return { now: "Draf ini belum memiliki task aktif. Periksa riwayat dan laporkan ID video kepada administrator.", waiting: "owner", actions: ["open_tasks", "open_audit"] };
+      return { now: translate("Draf ini belum memiliki task aktif. Periksa riwayat dan laporkan ID video kepada administrator."), waiting: "owner", actions: ["open_tasks", "open_audit"] };
     case "in_review":
     case "revision_required":
       if (video.scriptApproved) {
         return {
-          now: "Naskah sudah disetujui tetapi belum ada paket untuk Video ini. Susun paket untuk melanjutkan; naskah dan aset yang ada dipakai lagi.",
+          now: translate("Naskah sudah disetujui tetapi belum ada paket untuk Video ini. Susun paket untuk melanjutkan; naskah dan aset yang ada dipakai lagi."),
           waiting: "owner",
           actions: ["repackage", "open_tasks"],
         };
       }
-      return { now: "Tidak ada revisi aktif atau tindakan yang tersedia. Periksa riwayat dan laporkan ID video kepada administrator.", waiting: "owner", actions: ["open_tasks", "open_audit"] };
+      return { now: translate("Tidak ada revisi aktif atau tindakan yang tersedia. Periksa riwayat dan laporkan ID video kepada administrator."), waiting: "owner", actions: ["open_tasks", "open_audit"] };
     case "approved":
-      return { now: "Naskah disetujui, tetapi tidak ada paket yang sedang disusun. Susun paket ulang.", waiting: "owner", actions: ["repackage"] };
+      return { now: translate("Naskah disetujui, tetapi tidak ada paket yang sedang disusun. Susun paket ulang."), waiting: "owner", actions: ["repackage"] };
     case "on_hold":
       if (video.missingFields) {
         return {
-          now: `Paket belum lengkap. Kolom yang perlu diperbaiki: ${video.missingFields}. Minta pengelola melengkapi data topik atau metadata publikasi, lalu susun ulang paket.`,
+          now: translate("Paket belum lengkap. Kolom yang perlu diperbaiki: {fields}. Minta pengelola melengkapi data topik atau metadata publikasi, lalu susun ulang paket.", { fields: video.missingFields }),
           waiting: "owner",
           actions: ["repackage", "open_audit"],
         };
       }
       if (video.gateFailure === "intake.rejected" && video.targetPlatformConflict) {
         return {
-          now: "Target platform paket tidak valid. Koreksi tujuan Video ini di tab Produksi (bagian Gaya dan tujuan), lalu susun ulang paket. Jangan mengganti kanal tanpa persetujuan.",
+          now: translate("Target platform paket tidak valid. Koreksi tujuan Video ini di tab Produksi (bagian Gaya dan tujuan), lalu susun ulang paket. Jangan mengganti kanal tanpa persetujuan."),
           waiting: "owner",
           actions: ["open_corrections", "open_publication_settings", "repackage"],
         };
       }
       if (video.gateFailure?.startsWith("destination.")) {
         return {
-          now: `Paket ditahan (${video.gateFailure}). Periksa platform dan brand di Ringkasan. Koreksi tujuan Video ini di tab Produksi, atau minta administrator menyiapkan tujuan publikasi, lalu susun ulang.`,
+          now: translate("Paket ditahan ({reason}). Periksa platform dan brand di Ringkasan. Koreksi tujuan Video ini di tab Produksi, atau minta administrator menyiapkan tujuan publikasi, lalu susun ulang.", { reason: video.gateFailure ?? "" }),
           waiting: "owner",
           actions: ["open_corrections", "repackage"],
         };
       }
       if (video.gateFailure === "studio.visuals_pending") {
         return {
-          now: "Visual yang dibekukan paket ini belum siap. Periksa tab Visual, lengkapi requirement-nya, lalu susun ulang paket.",
+          now: translate("Visual yang dibekukan paket ini belum siap. Periksa tab Visual, lengkapi requirement-nya, lalu susun ulang paket."),
           waiting: "owner",
           actions: ["open_visuals", "repackage"],
         };
       }
       if (video.documentGaps?.length) {
         return {
-          now: `Paket ditahan karena berkas editorial belum lengkap: ${video.documentGaps.join(", ")}. Lengkapi di tab Produksi (bagian Berkas editorial); paket disusun ulang sendiri setelah berkasnya benar, dengan naskah, suara, dan aset yang sudah ada.`,
+          now: translate("Paket ditahan karena berkas editorial belum lengkap: {files}. Lengkapi di tab Produksi (bagian Berkas editorial); paket disusun ulang sendiri setelah berkasnya benar, dengan naskah, suara, dan aset yang sudah ada.", { files: video.documentGaps.join(", ") }),
           waiting: "owner",
           actions: ["open_documents", "repackage"],
         };
       }
       if (CORRECTABLE[video.gateFailure ?? ""]) {
         return {
-          now: `Paket ditahan. ${CORRECTABLE[video.gateFailure ?? ""]} ${video.gateFailure}. Susun ulang paket setelah koreksinya; naskah, suara, dan aset yang sudah ada dipakai lagi.`,
+          now: translate("Paket ditahan. {help} {reason}. Susun ulang paket setelah koreksinya; naskah, suara, dan aset yang sudah ada dipakai lagi.", { help: translate(CORRECTABLE[video.gateFailure ?? ""] ?? ""), reason: video.gateFailure ?? "" }),
           waiting: "owner",
           actions: ["open_corrections", "repackage"],
         };
       }
       return {
-        now: `Paket ditahan. ${HOLD_HELP[video.gateFailure ?? ""] ?? "Periksa log pengiriman dan data paket."} ${video.gateFailure || "Penyebab tidak tercatat."} Susun ulang setelah penyebabnya teratasi.`,
+        now: translate("Paket ditahan. {help} {reason} Susun ulang setelah penyebabnya teratasi.", {
+          help: translate(HOLD_HELP[video.gateFailure ?? ""] ?? "Periksa log pengiriman dan data paket."),
+          reason: video.gateFailure || translate("Penyebab tidak tercatat."),
+        }),
         waiting: "owner",
         actions: ["repackage"],
       };
     case "approved_for_handoff":
-      return production(video.engine, "tab Terbit", video);
+      return production(video.engine, translate("tab Terbit"), video);
     default:
-      return { now: `Status editorial: ${status ?? "belum ada"}.`, waiting: "none", actions: [] };
+      return { now: translate("Status editorial: {status}.", { status: status ?? translate("belum ada") }), waiting: "none", actions: [] };
   }
 }
 

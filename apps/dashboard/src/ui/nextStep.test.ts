@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { nextStep, type EngineState, type VideoState } from "./nextStep";
+import { setLocale } from "./preferences";
 
 const studio = (over: Partial<VideoState> = {}): VideoState => ({
   studio: true,
@@ -15,6 +16,9 @@ const sent = (engine: EngineState | null) => studio({ editorialStatus: "approved
 const stages = (publication: string) => ({ render: "done", qc: "passed", approval: "approved", publication });
 
 describe("nextStep", () => {
+  // The sentences below are the Indonesian copy; English has its own coverage in App.test.
+  beforeEach(() => setLocale("id"));
+
   it("offers corrections only for owner rejections", () => {
     expect(nextStep(studio({ editorialStatus: "rejected", ownerRejected: true })).actions).toEqual(["request_changes"]);
     for (const status of ["rejected", "superseded"]) {
