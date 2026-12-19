@@ -62,6 +62,14 @@ An invitation pins the issuer and a lowercased verified email, expires, and is c
 `DELETE ... RETURNING` inside the real login, so it is single-use and cannot be moved to another
 identity. The user row appears only after the invited account signs in.
 
+The identity provider must return `email` and `email_verified` in the ID token for the requested
+`email` scope; an identity whose email is absent or unverified cannot redeem an invitation and is
+refused with `auth.user_not_member`. In authentik, the provider only has this when it carries an
+`email` scope mapping that marks verified addresses: the built-in `OpenID 'email'` mapping always
+returns `email_verified: False`, so the deployment uses the site mapping
+`udienz: OpenID email (verified when from Google)` instead. A provider without that mapping
+breaks invitations even though existing members can still sign in.
+
 ## Sessions
 
 Sessions stay server-side (`owner_session`) with an HttpOnly cookie and a CSRF token. Each row
