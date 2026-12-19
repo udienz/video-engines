@@ -17,14 +17,13 @@ owner can use the AI suggestion for it. Nothing is published and no approval is 
 
 from __future__ import annotations
 
-import json
 from datetime import datetime
 from typing import Any
 
 from pydantic import BaseModel
 from sqlalchemy import Connection, text
 
-from ve_api.studio import editorial, ingest, workflow
+from ve_api.studio import editorial, workflow
 from ve_api.studio.queue import SUPERSEDED_SQL
 from ve_persistence import audit
 
@@ -42,46 +41,6 @@ class Outcome(BaseModel):
     repackaged: bool
     requeued_tasks: int
     remaining: list[Remaining]
-
-
-def _with_deliverable_id(body: str, deliverable_id: str) -> str:
-    """Add ``deliverable_id`` to the front matter, creating the block when there is none."""
-    lines = body.splitlines()
-    if lines and lines[0].strip() == "---":
-        for index, line in enumerate(lines[1:], start=1):
-            if line.strip() == "---":
-                lines.insert(index, f"deliverable_id: {deliverable_id}")
-                return "\n".join(lines) + "\n"
-    return f"---\ndeliverable_id: {deliverable_id}\n---\n\n{body}"
-
-
-def _deliverable_id(source: editorial.Source, video_id: str) -> str:
-    handoff = editorial.front_matter(source.body("handoff.md") or "").get("deliverable_id")
-    if handoff:
-        return handoff
-    try:
-        scenes = json.loads(source.body("scenes.json") or "")
-    except ValueError:
-        scenes = None
-    named = scenes.get("deliverable_id") if isinstance(scenes, dict) else None
-    return named if isinstance(named, str) and named.strip() else video_id
-
-
-def _fix_deliverable(conn: Connection, video_id: str, actor: audit.Actor) -> str | None:
-    source = editorial.sources(conn, video_id)
-    body = source.body("deliverable.md")
-    if body is None or not body.strip():
-        return None
-    if editorial.front_matter(body).get("deliverable_id"):
-        return None
-    version = ingest.write_document(
-        conn,
-        video_id,
-        "deliverable.md",
-        _with_deliverable_id(body, _deliverable_id(source, video_id)),
-        actor,
-    )
-    return "deliverable.md" if version is not None else None
 
 
 def _repackage(conn: Connection, video: Any, now: datetime) -> bool:
@@ -131,7 +90,7 @@ def apply(conn: Connection, video: Any, actor: audit.Actor, now: datetime) -> Ou
     """Apply every deterministic repair of one Studio-owned Video in the caller's transaction."""
     video_id = video.video_id
     fixed: list[str] = []
-    if (name := _fix_deliverable(conn, video_id, actor)) is not None:
+    if (name := editorial.ensure_deliverable_id(conn, video_id, actor)) is not None:
         fixed.append(name)
     fixed += editorial.derive(conn, video_id, actor)
     # Work goes back to the queue only when no document is still missing: a package or a develop

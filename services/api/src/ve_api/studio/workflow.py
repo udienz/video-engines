@@ -418,6 +418,7 @@ def _check_documents(found: dict[str, list[Any]]) -> None:
 
 
 def check_editorial_documents(conn: Connection, video_id: str) -> list[editorial.Requirement]:
+    editorial.ensure_deliverable_id(conn, video_id, SYSTEM)
     editorial.derive(conn, video_id, SYSTEM)
     requirements = editorial.requirements(conn, video_id)
     gaps = [item.as_dict(video_id) for item in requirements if item.problem]

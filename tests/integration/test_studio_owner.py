@@ -1981,13 +1981,13 @@ def test_autofix_repairs_what_it_can_and_names_what_is_left(flow: Flow, tmp_path
 
 
 def test_autofix_adds_the_missing_deliverable_id_to_the_front_matter() -> None:
-    from ve_api.studio import autofix
-    from ve_api.studio.editorial import front_matter
+    from ve_api.studio import editorial
 
-    framed = autofix._with_deliverable_id("---\ntitle: T\n---\n\nbody\n", "DEL-1")
-    assert front_matter(framed) == {"title": "T", "deliverable_id": "DEL-1"}
-    bare = autofix._with_deliverable_id("only text", "DEL-1")
-    assert front_matter(bare) == {"deliverable_id": "DEL-1"} and bare.endswith("only text")
+    framed = editorial.with_deliverable_id("---\ntitle: T\n---\n\nbody\n", "DEL-1")
+    assert editorial.front_matter(framed) == {"title": "T", "deliverable_id": "DEL-1"}
+    bare = editorial.with_deliverable_id("only text", "DEL-1")
+    assert editorial.front_matter(bare) == {"deliverable_id": "DEL-1"}
+    assert bare.endswith("only text")
 
 
 def test_a_document_write_is_versioned_and_keeps_the_videos_identity(flow: Flow) -> None:

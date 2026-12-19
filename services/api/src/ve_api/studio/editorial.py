@@ -96,6 +96,50 @@ def _rows(scenes: dict[str, Any]) -> list[dict[str, Any]]:
     return [s for s in found if isinstance(s, dict)] if isinstance(found, list) else []
 
 
+def with_deliverable_id(body: str, deliverable_id: str) -> str:
+    """Add ``deliverable_id`` to the front matter, creating the block when there is none."""
+    lines = body.splitlines()
+    if lines and lines[0].strip() == "---":
+        for index, line in enumerate(lines[1:], start=1):
+            if line.strip() == "---":
+                lines.insert(index, f"deliverable_id: {deliverable_id}")
+                return "\n".join(lines) + "\n"
+    return f"---\ndeliverable_id: {deliverable_id}\n---\n\n{body}"
+
+
+def _deliverable_id_from(source: Source, video_id: str) -> str:
+    """The id the deliverable already names elsewhere, else the Video id it belongs to."""
+    handoff = front_matter(source.body("handoff.md") or "").get("deliverable_id")
+    if handoff:
+        return handoff
+    try:
+        scenes = json.loads(source.body("scenes.json") or "")
+    except ValueError:
+        scenes = None
+    named = scenes.get("deliverable_id") if isinstance(scenes, dict) else None
+    return named if isinstance(named, str) and named.strip() else video_id
+
+
+def ensure_deliverable_id(conn: Connection, video_id: str, actor: audit.Actor) -> str | None:
+    """Give a deliverable written without ``deliverable_id`` the id its own work already names.
+
+    The identity is a fact of the Video, not an owner decision: a session that forgets the line
+    should not lose its whole attempt to the gate. Returns the path when a version was written.
+    """
+    source = sources(conn, video_id)
+    body = source.body("deliverable.md")
+    if body is None or not body.strip() or front_matter(body).get("deliverable_id"):
+        return None
+    version = ingest.write_document(
+        conn,
+        video_id,
+        "deliverable.md",
+        with_deliverable_id(body, _deliverable_id_from(source, video_id)),
+        actor,
+    )
+    return "deliverable.md" if version is not None else None
+
+
 def storyboard(scenes: dict[str, Any], video_id: str) -> str:
     """A storyboard table derived from the scenes: who is seen, what is on screen."""
     lines = [

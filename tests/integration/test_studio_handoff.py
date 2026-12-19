@@ -213,6 +213,32 @@ def test_a_developed_video_gets_its_identity_and_an_automatic_script_gate(flow: 
     assert flow.one("SELECT count(*) FROM studio_document WHERE path LIKE '%.gitkeep'") == 0
 
 
+def test_a_deliverable_without_an_id_takes_the_one_its_handoff_names(flow: Flow) -> None:
+    """A session that forgets the deliverable_id line still gets its Video, not a lost attempt."""
+    flow.request()
+    files = [
+        _doc(f["path"], f["body"].replace("deliverable_id: DEL-API-001\n", ""))
+        if f["path"].endswith("/deliverable.md")
+        else f
+        for f in develop_files()
+    ]
+    done = flow.complete(flow.claim("develop"), files)
+    assert done.status_code == 200, done.text
+    assert flow.one("SELECT video_id FROM studio_request") == VIDEO
+    body = flow.one(
+        f"SELECT body FROM studio_document WHERE scope_id = '{VIDEO}' "
+        "AND path LIKE '%/deliverable.md' ORDER BY version DESC LIMIT 1"
+    )
+    assert "deliverable_id: DEL-API-001" in body
+    assert (
+        flow.one(
+            f"SELECT count(*) FROM studio_document WHERE scope_id = '{VIDEO}' "
+            "AND path LIKE '%/deliverable.md'"
+        )
+        == 2
+    )
+
+
 def test_a_family_id_that_is_not_a_family_id_is_refused_at_develop(flow: Flow) -> None:
     """A session writes FAMILY.md freely, so the engine checks the family id it will store."""
     flow.request()
