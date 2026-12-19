@@ -247,7 +247,10 @@ def test_checksum_records_what_the_bytes_are_now(client: TestClient, tmp_path: P
     assert detail["validations"][0]["kind"] == "technical"
 
     # Damage the stored object: the registry reports it instead of pretending nothing happened.
-    object_file = next((tmp_path / "store" / "objects").glob("*"))
+    # The area also holds the store's own marker, and pathlib's glob matches it: pick the object.
+    (object_file,) = [
+        path for path in (tmp_path / "store" / "objects").glob("*") if path.name != ".ve-store"
+    ]
     object_file.chmod(0o644)  # the store writes objects read-only
     object_file.write_bytes(b"tampered")
     after = client.post(f"{ROOT}/versions/{version['id']}/checksum", headers=_headers())

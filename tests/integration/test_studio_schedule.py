@@ -7,7 +7,6 @@ from __future__ import annotations
 import json
 import threading
 from datetime import timedelta
-from typing import Any
 
 import pytest
 from sqlalchemy import text
@@ -16,6 +15,7 @@ from test_studio_owner import PREFIX, flow, owner_post, revised_files  # noqa: F
 
 from ve_api.studio import preflight
 from ve_api.studio.schedule import fire_due, set_schedule, set_shadow
+from ve_orchestrator import app_settings
 from ve_orchestrator.errors import ConflictError
 from ve_orchestrator.execution.transitions import utcnow
 from ve_persistence import audit
@@ -82,12 +82,13 @@ def test_a_scheduled_brief_asking_for_2d_needs_an_online_2d_worker(flow: Flow) -
 
 
 def test_a_scheduled_brief_asking_for_2d_is_created_when_a_2d_worker_is_online(
-    flow: Flow, api: Any, monkeypatch: pytest.MonkeyPatch
+    flow: Flow, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(preflight, "worker_available", lambda *a, **k: True)
-    api.app.state.settings = api.app.state.settings.model_copy(
-        update={"studio_animation_2d_enabled": True}
-    )
+    with flow.engine.begin() as conn:
+        app_settings.put(
+            conn, app_settings.ANIMATION_2D_KEY, "true", actor=audit.Actor("user", "owner")
+        )
     schedule(flow)
     done = flow.complete(flow.claim("discover"), brief_2d("Gaya gesek di lantai basah"))
     assert done.status_code == 200, done.text

@@ -21,9 +21,10 @@ A request asks Studio to make a video: `{input_type, input_text, preset_key, mod
 Preflight takes the request body without an idempotency key. It returns the effective
 dimensions, fps, language, seconds, style, recognized cartoon skill and blockers.
 An empty blocker list means the known request checks passed. It does not reserve a
-worker or guarantee runtime availability. Bundle versions 1–4 cannot carry character
-tracks, so both APIs reject explicit cartoon and full 3D options before queueing.
-Only automatic selection is currently available for production.
+worker or guarantee runtime availability. Explicit animation styles use a compatible
+render profile and live worker capabilities. Studio, agent requests and the schedule
+use the same managed 2D switch (Settings > Production); resetting it restores the
+host default, false when unset. The independent 2.5D worker check does not use it.
 
 The dashboard builds its style cards from the active preset's `visual_styles`.
 Changing a field clears the previous plan. **Periksa produksi** runs preflight
@@ -104,9 +105,15 @@ What `complete` accepts (`ve_api/studio/ingest.py`):
 The path of an automatic Video, from a develop task to intake:
 
 1. **Develop completes** (`workflow.after_develop`). Studio reads `VIDEO.md` and `FAMILY.md` of the task's files and creates the identity in the same transaction: `studio_topic`, `studio_family`, `studio_video` (status `in_review`), and binds the task and the request to the Video. The `video_id` must equal `<family_slug>_<lang>_<format>_<edition>` and the files must sit in the folders of that Video and Family; an existing Video or Family is refused (422 `studio.scope_not_allowed` or 409 `studio.identity_conflict`). Studio also checks that every scene's narration in `scenes.json` appears in `deliverable.md` exactly (422 `studio.narration_mismatch`).
+
+   Develop and revise validate the stored lifecycle documents before advancing. Studio derives missing
+   storyboard rows from the current scenes and preserves authored rows. A missing or invalid handoff,
+   deliverable or review note for the handoff revision returns `studio.documents_incomplete` with the
+   file paths and reasons. The attempt's changes roll back. Package submission uses the same inventory,
+   including on Videos imported before the completion check was introduced.
 2. **Script gate.** Mode `automatic`: the gate is `auto` and a `package` task is queued (status `approved`). Other modes: the gate is `pending` and waits for the owner (S5).
 3. **Package completes.** A runner builds the package without AI (editorial `studio_package.py`) and completes with the bundle and the narration script as assets (`package/render-bundle.zip`, `package/narration-script.json`) and `reports` holding `gates` (the editorial `evaluate_gates` result), `package`, and `decision`. Studio repeats its own checks (both assets exist, narration still matches). The pre-handoff gate is `auto` only when the editorial outcome is `AUTO_ACCEPT` and the checks pass; otherwise the Video is `on_hold` (`gate.pre_handoff_failed`) and nothing is sent. A build that the editorial gates stop writes `gates.json` and no package, so the gate report says `no package was built: editorial gates HOLD` together with the failing gate and its reason, and it does not ask for a bundle that was never made. In mode `manual` the gate waits for the owner.
-4. **Send** (`handoff.send`, after the transaction commits). Studio sets what it must own: `package_revision` = `<video_revision>.<next_package_seq>`, the artifact references of the two assets, the `brand_id` of the Video's preset (it picks the channel; a report that names another brand holds the Video with `studio.brand_mismatch`), and a decision record decided by `studio-policy`. It then calls `ve_api.intake.submit` in process as `system:studio` with the submitter credential named `studio` (`make studio-credentials`). Accepted: status `approved_for_handoff` and `next_package_seq` + 1. Sending again with the same revision is an intake replay, so a crash between intake and the status update is safe. Rejected: `on_hold` with the intake codes in the gate report.
+4. **Send** (`handoff.send`, after the transaction commits). Studio sets what it must own: `package_revision` = `<video_revision>.<next_package_seq>`, the artifact references of the two assets, the `brand_id` of the Video's preset (it picks the channel; a report that names another brand holds the Video with `studio.brand_mismatch`), and a decision record decided by `studio-policy`. The owner's corrections win over the report: `studio_video.target_platforms` replaces `package.target_platforms` when it is set, and `animation.visual_style` reads `studio_video.visual_style` before the request overrides. A platform with no ready destination is recorded (`studio.destination.pending` audit event, `studio.destination_pending` notification) but does not stop the send: publication still needs a ready destination and the owner's approval. It then calls `ve_api.intake.submit` in process as `system:studio` with the submitter credential named `studio` (`make studio-credentials`). Accepted: status `approved_for_handoff` and `next_package_seq` + 1. Sending again with the same revision is an intake replay, so a crash between intake and the status update is safe. Rejected: `on_hold` with the intake codes in the gate report.
 
 Trust boundary: the editorial gate outcome comes from the runner, which runs the pinned editorial code under the `runner` credential; a Claude session holds no credential. Studio does not take the package on trust beyond that. It rebuilds who the package is about (id, family, topic, language, format, edition, revisions) from its own records, accepts exactly the two assets it stored and sets their references itself, and refuses a `video_id` that intake or the inventory already knows (409 `studio.identity_conflict`). A report that lists other assets holds the Video (`studio.package_assets_invalid`). The inventory is not written for an item another producer created.
 
@@ -120,7 +127,7 @@ The dashboard section `#/studio` has three views: **Buat Video** (`#/studio/baru
 
 Above the tabs, the **Langkah berikutnya** panel says in one sentence what is happening, who the Video waits for (Anda, Runner Studio, Video Engines, Video Editorial (Git), or nobody), and shows only the actions that apply. One pure function computes it from the editorial status, the pending gate of the current revision, the open and held tasks, the shadow flag, the owner, and the latest package's production status (`apps/dashboard/src/ui/nextStep.ts`, tested per status). The inventory pages of a Video and of a package show the same panel; for a Studio Video they link to its Studio page, and for a Git Video they say that the work happens in video-editorial until its package reaches the engine.
 
-**Produksi** shows the TTS engine, model, and voice and the renderer, from `GET /v1/owner/studio/videos/{id}/production-info`: what the latest render recorded in its output's provenance (`renderer`, `narration`), otherwise the `media.tts` task parameters of the production's workflow version (or, before any package was sent, of the active version of the workflow intake would start: `intake.render_workflow_key`, else `intake.workflow_key`) and the `renderer` field of the Video's current `render-bundle.zip` (`bundle.json`, default `remotion`). Before the first package is sent, a complete voice profile of the [production settings](#production-settings) wins over the workflow's. It also shows why Remotion drew a Video that asked for HyperFrames (`renderer.reason`: `clips`, `size`, or `scale`), the models of the Video's AI pictures (`image_models`), and the state of the owner's voice setting (`voice_setting`: `none`, `set`, `incomplete`, or `invalid`; the last two are not applied).
+**Produksi** first offers **Gaya dan tujuan Video ini** (`Corrections`, from `GET /videos/{id}/corrections`): the visual style and the publishing platforms of the Video, each from the server's own list, with the reset that goes back to what the request or the package said. It is the way out of a hold about a style nobody draws or a platform nothing can reach, without starting a new Video. It then shows the TTS engine, model, and voice and the renderer, from `GET /v1/owner/studio/videos/{id}/production-info`: what the latest render recorded in its output's provenance (`renderer`, `narration`), otherwise the `media.tts` task parameters of the production's workflow version (or, before any package was sent, of the active version of the workflow intake would start: `intake.render_workflow_key`, else `intake.workflow_key`) and the `renderer` field of the Video's current `render-bundle.zip` (`bundle.json`, default `remotion`). Before the first package is sent, a complete voice profile of the [production settings](#production-settings) wins over the workflow's. It also shows why Remotion drew a Video that asked for HyperFrames (`renderer.reason`: `clips`, `size`, or `scale`), the models of the Video's AI pictures (`image_models`), and the state of the owner's voice setting (`voice_setting`: `none`, `set`, `incomplete`, or `invalid`; the last two are not applied).
 
 **Terbit** gathers what used to need the QC menu: the QC result, the publication decision, the handoff, the upload state with its YouTube link, and the published metadata. It reuses the QC view filtered to the Video (`GET /v1/owner/reviews?video_id=`) and the publication metadata view. The QC menu (`#/qc`) asks only for outputs of Videos Studio does not own (`studio=false`), is left out of the sidebar while it has none, and moves a `#/qc/<artifact>` link of a Studio Video to that Video's Terbit tab.
 
@@ -131,6 +138,7 @@ Owner routes under `/v1/owner/studio` (session and CSRF like every owner write; 
 | `GET /videos`, `GET /videos/{id}` | List with `status`, `mode`, `q`, `page`; detail with gates, tasks, latest documents, assets, and the production status |
 | `GET /videos/{id}/document?path=&version=` | One document version and the list of versions |
 | `POST /videos/{id}/gates/script_review` | `approve` queues the `package` task; `request_changes` (notes required) stores `metadata/review-notes.md` as a new document version, queues a `revise` task, and sets `revision_required`; `reject` requires nonblank `notes` and closes the Video. After an owner rejection, `request_changes` starts a new revision for manual script review. While the Video needs revision, fresh notes can replace a failed or cancelled revision task. Its history stays intact. The action also works after the script passed by itself (see [Autonomy](#autonomy-stop_at-and-the-schedule-switch)) |
+| `GET /videos/{id}/documents` and `PUT /videos/{id}/document` | **Berkas editorial** lists the lifecycle gaps. The owner can repair the listed editable paths. The write requires `expected_version` from the inventory (`null` for an absent file), rejects stale edits with `studio.document_stale`, and requeues a document-related package hold when the set is complete and visuals are ready. |
 | `POST /videos/{id}/gates/pre_handoff` | Mode `manual` only: `approve` sends the package kept in the gate report, `reject` requires a nonblank `reason` and closes the Video |
 | `POST /videos/{id}/tasks` | Build the package again (status `approved` or `on_hold`, script approved, no open package task) |
 | `POST /tasks/{id}/retry`, `/cancel` | Retry a task on hold with a nonblank `reason`. The audit event keeps the previous hold reason and attempt count. Cancel a queued task or one on hold |
@@ -138,6 +146,9 @@ Owner routes under `/v1/owner/studio` (session and CSRF like every owner write; 
 | `POST /videos/{id}/promote` | Turn a shadow Video in review into a real one (removes `gate_policy.shadow`, audit event `studio.video.promoted`); 409 `studio.not_shadow` or `studio.not_promotable` otherwise. The script gate stays pending |
 | `GET /videos/{id}/production-info` | The TTS voice and renderer of the latest production (Produksi tab) |
 | `PUT /videos/{id}/tts-override` | Choose a Libra voice for this Video, stored in `studio_video.tts_override`; `engine: null` clears it. Unsupported engines are refused with `studio.tts_invalid_engine`. Its package uses it instead of the global `studio.tts.*` profile |
+| `GET /videos/{id}/corrections` | The style and the publishing targets of this Video with the availability of each one now: every correctable style with the label the create form uses, and one entry per ready-or-not destination of the Video's brand. `editable` is false, with `locked_because`, once the Video is sent or closed |
+| `PUT /videos/{id}/visual-style` | Correct the style of this Video, stored in `studio_video.visual_style`; `visual_style: null` goes back to the style its first request chose. An unknown style is refused with `studio.style_unknown` and the valid list, a style no online worker draws with `studio.style_unavailable` and the available ones, and a sent or closed Video with `studio.corrections_locked`. The next package uses it, so a Video held for a style it cannot draw continues with its script, narration, and assets |
+| `PUT /videos/{id}/target-platforms` | Correct the platforms this Video asks for, stored in `studio_video.target_platforms`; an empty list or `null` goes back to the platforms the package report carries. A platform without a destination of the Video's brand is refused with `studio.target_platform_invalid` and the valid ones. The correction replaces the report's list, which is how a package rejected for an invalid target continues with the same Video |
 | `POST /videos/{id}/tasks` with `kind: render` | Render again: builds and sends the package again from `approved_for_handoff` too (the pre-handoff gate is asked again), so the voice and render tasks run with the Video's voice. The global default stays Libra |
 | `POST /videos/{id}/scenes/{scene}/regenerate` with `generator: ai` | A `scene_visual` task whose input says `generator: ai`: make the picture with the image router (AI first) |
 
@@ -492,3 +503,19 @@ The ordinary brief form and the production worker retain their existing limits.
 
 The [two-scene plan](../../config/examples/timun-mas-story.json) documents the
 earlier prototype. Keep the Danau Toba fixture mounted for the current dashboard.
+
+### Destination intent and task recovery
+
+For Videos created directly or by a schedule, the owner correction endpoint requires
+`target_platforms`. Its default stored value is SQL NULL. Sending JSON null resets the correction
+and inherits the editorial package. An empty array explicitly renders without a destination.
+Otherwise send distinct platform strings from the brand's destination registry. The unique
+brand/platform pair identifies one destination. Read the options and readiness from corrections
+and change or reset the selection in Production. A disabled destination remains an intention
+until configured. It cannot be substituted or used for delivery. Missing targets can inherit
+one ready, opted-in automatic route only under automatic policy. Replaying an accepted revision
+retains its recorded targets. Publication still requires authorization.
+
+Cancellation requires a nonblank reason up to 20,000 characters on both job screens.
+Refresh the task after a conflict. An obsolete revision or a later success for the same
+request, kind and input retires the original Studio task's retry and cancellation actions.

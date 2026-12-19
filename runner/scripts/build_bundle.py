@@ -38,10 +38,11 @@ MAX_CLIPS = 20
 MAX_CLIP_BYTES = 40 * 1024 * 1024
 CLIP_REF = re.compile(r"^AST-(PEXELS|PIXABAY)-([0-9A-F]{16})$")
 ROW = re.compile(r"^\| (AST-\S+) \| `([^`]+)` \| (\d+) \| `([0-9a-f]{64})` \|", re.M)
-# Renderer yang boleh diminta bundel (field `renderer`, render-bundle.md di video-engines). HyperFrames
-# hanya menggambar 1080x1920 tanpa klip; selain itu bundel jatuh ke Remotion.
-RENDERERS = ("hyperframes", "remotion")
-HYPERFRAMES_SIZE = (1080, 1920)
+# Renderer yang boleh diminta bundel (field `renderer`, render-bundle.md di video-engines). Both
+# backends draw every production feature (plan §27), so the builder never swaps a request for the
+# other backend; `auto` lets the worker pick the first enabled backend that draws the bundle, and a
+# bundle no backend covers fails by name (`render.capability_gap`) instead of being downgraded.
+RENDERERS = ("hyperframes", "remotion", "auto")
 
 
 class BundleError(Exception):
@@ -604,14 +605,13 @@ def studio_story_document(
         "width": size[0],
         "height": size[1],
         "fps": 30,
-        "renderer": "remotion",
+        # The requested renderer is written as asked (plan §27). Both backends draw the story
+        # templates this builder writes (story-run@1, story-run-2.5d@1, compose@2), so the builder
+        # does not refuse a backend it cannot see: a template the page does not carry is named at
+        # render (`render.capability_gap`), and `auto` is resolved by the worker.
+        "renderer": renderer or "remotion",
         "scenes": output_scenes,
     }
-    if renderer == "hyperframes":
-        # HyperFrames draws neither a 3D template nor an animation story, so the bundle asks for
-        # Remotion and keeps the requested renderer and the reason for the Production tab.
-        document["renderer_requested"] = renderer
-        document["renderer_reason"] = "3d" if style == "full-3d" else "animation"
     return document
 
 
@@ -760,26 +760,16 @@ def narration_script(scenes: dict, lexicon: list | None = None) -> bytes:
 def choose_renderer(document: dict, wanted: str | None) -> None:
     """Tulis renderer pilihan Studio (`studio.render.renderer`) ke bundle.json.
 
-    Tanpa pilihan, bundel tidak berubah (Remotion, seperti sebelumnya). HyperFrames tidak menggambar
-    klip (versi 3) atau ukuran selain 1080x1920, jadi bundel seperti itu memakai Remotion dan
-    alasannya dicatat di `renderer_reason` (`clips` atau `size`), yang ditampilkan tab Produksi.
+    Tanpa pilihan, bundel tidak berubah (Remotion, seperti sebelumnya). Pilihan eksplisit ditulis
+    apa adanya: kedua backend menggambar seluruh fitur produksi, jadi builder tidak menurunkan
+    permintaan. `auto` diselesaikan worker dari capability yang benar-benar terpasang, dengan
+    backend dan alasannya dicatat sebagai provenance.
     """
     if wanted is None:
         return
     if wanted not in RENDERERS:
         raise BundleError(f"renderer tidak dikenal: {wanted!r}")
-    reason = None
-    if wanted == "hyperframes":
-        if document.get("schema_version") == 6:
-            reason = "3d"
-        elif any("clip" in shot for scene in document["scenes"] for shot in scene.get("shots", [])):
-            reason = "clips"
-        elif (document["width"], document["height"]) != HYPERFRAMES_SIZE:
-            reason = "size"
-    document["renderer"] = "remotion" if reason else wanted
-    if reason:
-        document["renderer_requested"] = wanted
-        document["renderer_reason"] = reason
+    document["renderer"] = wanted
 
 
 def studio_visuals(root: Path, document: dict, files: dict[str, bytes]) -> None:

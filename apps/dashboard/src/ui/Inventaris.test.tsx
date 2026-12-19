@@ -97,8 +97,15 @@ let urls: string[] = [];
 beforeEach(() => {
   urls = [];
   replies = {
+    "GET /api/v1/owner/environment": { environment: "dev", production: false, session_seconds: 28800 },
     "GET /api/v1/owner/session": { subject: "sub", display_name: "Operator", csrf_token: "t" },
     "GET /api/v1/owner/summary": { orchestrator_active: true, storage_ready: true },
+    "GET /api/v1/owner/preferences": {
+      locale: "id",
+      default: "en",
+      options: ["en", "id"],
+      updated_at: null,
+    },
     "GET /api/v1/owner/inventory": { items: [published, unreported], total: 2, page: 1, page_size: 25, total_capped: false },
     "GET /api/v1/owner/inventory/PH-FRACTAL-001/1.10": {
       item: published,

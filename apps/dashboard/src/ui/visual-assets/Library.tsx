@@ -1,15 +1,16 @@
 import { useCallback, useId } from "react";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { NativeSelect } from "@/components/ui/native-select";
 import { api, unwrap } from "../../api/client";
 import { useHashQuery } from "../hooks";
-import { Code, Failure, Pager, Panel } from "../parts";
+import { translate } from "../i18n";
+import { Failure, Pager, Panel } from "../parts";
 import { when } from "../format";
 import {
-  VERSION_STATUS_LABEL,
   artifactUrl,
   formatLabel,
   useOnce,
+  versionStatusLabel,
   versionTone,
   type Asset,
   type Status,
@@ -24,28 +25,29 @@ function Card({ asset }: { asset: Asset }) {
       <a
         href={`#/visual-assets/assets/${asset.id}`}
         className="va-thumb"
-        aria-label={`Buka ${asset.name}`}
+        aria-label={translate("Buka {name}", { name: asset.name })}
       >
-        {thumb ? <img src={thumb} alt={`Pratinjau ${asset.name}`} loading="lazy" /> : <span>Belum ada pratinjau</span>}
+        {thumb ? (
+          <img src={thumb} alt={translate("Pratinjau {name}", { name: asset.name })} loading="lazy" />
+        ) : (
+          <span>{translate("Belum ada pratinjau")}</span>
+        )}
       </a>
       <div className="va-card-body">
         <h3>
           <a href={`#/visual-assets/assets/${asset.id}`}>{asset.name}</a>
         </h3>
         <p className="muted m-0">
-          {asset.category} · {(asset.formats ?? []).map(formatLabel).join(", ") || "format belum ada"}
+          {asset.category} · {(asset.formats ?? []).map(formatLabel).join(", ") || translate("format belum ada")}
         </p>
         <div className="va-row">
           {asset.status ? (
-            <VaBadge
-              label={VERSION_STATUS_LABEL[asset.status] ?? asset.status}
-              tone={versionTone(asset.status)}
-            />
+            <VaBadge label={versionStatusLabel(asset.status)} tone={versionTone(asset.status)} />
           ) : (
-            <VaBadge label="Tanpa versi" tone="plain" />
+            <VaBadge label={translate("Tanpa versi")} tone="plain" />
           )}
           <span className="muted">
-            {asset.versions} versi · {when(asset.updated_at)}
+            {translate("{count} versi", { count: asset.versions })} · {when(asset.updated_at)}
           </span>
         </div>
       </div>
@@ -90,8 +92,15 @@ export function Library({ status }: { status: Status | undefined }) {
     <Panel
       icon="inbox"
       title="Asset Library"
-      note={`${status?.counts.assets ?? 0} aset terdaftar, ${status?.counts.approved ?? 0} disetujui, ${status?.counts.quarantined ?? 0} di karantina.`}
-      link={{ href: "#/visual-assets/import", label: "Impor aset" }}
+      note={translate(
+        "{registered} aset terdaftar, {approved} disetujui, {quarantined} di karantina.",
+        {
+          registered: status?.counts.assets ?? 0,
+          approved: status?.counts.approved ?? 0,
+          quarantined: status?.counts.quarantined ?? 0,
+        },
+      )}
+      link={{ href: "#/visual-assets/import", label: translate("Impor aset") }}
     >
       <form
         className="filter"
@@ -102,48 +111,45 @@ export function Library({ status }: { status: Status | undefined }) {
         }}
       >
         <label htmlFor={searchId} className="sr-only">
-          Cari aset
+          {translate("Cari aset")}
         </label>
         <Input
           id={searchId}
           type="search"
-          placeholder="Cari nama atau slug"
+          placeholder={translate("Cari nama atau slug")}
           defaultValue={q}
           onBlur={(event) => setQuery({ q: event.target.value, cursor: undefined })}
         />
         <label htmlFor={nextId} className="sr-only">
-          Kategori
+          {translate("Kategori")}
         </label>
         <Input
           id={nextId}
-          placeholder="Kategori"
+          placeholder={translate("Kategori")}
           defaultValue={category}
           onBlur={(event) => setQuery({ category: event.target.value, cursor: undefined })}
         />
-        <label>
-          <span className="sr-only">Status versi terbaru</span>
-          <select
+        <div className="min-w-0">
+          <NativeSelect
+            aria-label={translate("Status versi terbaru")}
             value={state}
             onChange={(event) => setQuery({ status: event.target.value, cursor: undefined })}
           >
-            <option value="">Semua status</option>
-            <option value="draft">Draf</option>
-            <option value="approved">Disetujui</option>
-            <option value="quarantined">Karantina</option>
-            <option value="deprecated">Usang</option>
-          </select>
-        </label>
-        <Button type="submit" variant="outline">
-          Terapkan
-        </Button>
+            <option value="">{translate("Semua status")}</option>
+            <option value="draft">{translate("Draf")}</option>
+            <option value="approved">{translate("Disetujui")}</option>
+            <option value="quarantined">{translate("Karantina")}</option>
+            <option value="deprecated">{translate("Usang")}</option>
+          </NativeSelect>
+        </div>
         <Refresh onRefresh={assets.reload} />
       </form>
 
       {assets.error && <Failure error={assets.error} onRetry={assets.reload} />}
       {assets.data && assets.data.items.length === 0 && (
         <p className="empty">
-          Tidak ada aset yang cocok. Ubah filter, atau{" "}
-          <a href="#/visual-assets/import">impor aset baru</a>.
+          {translate("Tidak ada aset yang cocok. Ubah filter, atau")}{" "}
+          <a href="#/visual-assets/import">{translate("impor aset baru")}</a>.
         </p>
       )}
       {assets.data && assets.data.items.length > 0 && (
@@ -162,12 +168,11 @@ export function Library({ status }: { status: Status | undefined }) {
       )}
       {!assets.data && !assets.error && (
         <p className="loading" role="status">
-          Memuat aset…
+          {translate("Memuat aset…")}
         </p>
       )}
       <p className="muted">
-        <Code>/v1/owner/visual-assets</Code> menyaring nama, kategori, format, tag, dan status versi
-        terbaru.
+        {translate("Daftar ini menyaring nama, kategori, format, tag, dan status versi terbaru.")}
       </p>
     </Panel>
   );

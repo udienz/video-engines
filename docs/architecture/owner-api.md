@@ -2,12 +2,15 @@
 
 - Status: Implemented for issues [#62](https://github.com/udienz/video-engines/issues/62) and [#45](https://github.com/udienz/video-engines/issues/45)
 - Code: [`ve_api.routes`](../../services/api/src/ve_api/routes.py) (authoring), [`ve_api.operations`](../../services/api/src/ve_api/operations.py) (operations and the approval gate)
-- Authentication: [Owner Access](https://github.com/udienz/claude-project/blob/main/project/video-engines/docs-dell/owner-access.md)
+- Authentication: [Owner Access](https://github.com/udienz/claude-project/blob/main/project/video-engines/docs-dell/owner-access.md), [Authentication and accounts](../runbooks/authentication.md)
 
-Paths are as the API serves them; the ingress adds the `/api` prefix. Every route except login and callback needs the owner session. Writes also need `Origin` and `X-CSRF-Token`. The full schema is at `/openapi.json`.
+Paths are as the API serves them; the ingress adds the `/api` prefix. Every route except the sign-in routes (`login`, `login/password`, `callback`, and the public `environment`) needs the owner session. Writes also need `Origin` and `X-CSRF-Token`. The full schema is at `/openapi.json`. Roles apply: `viewer` and `test` read only, and every route below marked owner-only is refused for them.
 
 | Route | Does |
 |---|---|
+| `GET /v1/owner/environment`, `POST /v1/owner/login/password` | Public. What this host runs (mode, enabled methods, session length, production) and password sign-in ([Authentication](../runbooks/authentication.md)) |
+| `GET /v1/owner/auth`, `POST /v1/owner/auth/password` | The auth state and policy bounds; turn the password method on or off (owner, recent OIDC login to turn it off) |
+| `GET`/`POST /v1/owner/users`, `PATCH /v1/owner/users/{subject}`, `POST .../{subject}/reset-password`, `POST .../{subject}/sessions/revoke`, `GET`/`POST /v1/owner/users/invitations`, `DELETE .../invitations/{id}`, `POST /v1/owner/users/transfer-owner` | Owner-managed accounts: local passwords, roles, statuses, OIDC invitations, passphrase reset and session revocation ([Authentication](../runbooks/authentication.md)) |
 | `POST /v1/owner/workflows`, `GET /v1/owner/workflows` | Create and list workflows |
 | `GET`/`PUT /v1/owner/workflows/{id}/draft` | Read and save the draft (`ETag`, `If-Match`) |
 | `POST .../publish`, `GET .../versions`, `POST .../rollback`, `POST .../instances` | [Workflow engine](workflow-engine.md) operations |

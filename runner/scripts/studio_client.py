@@ -38,7 +38,7 @@ RETRY_STATUS = (502, 503, 504)
 ATTEMPTS = 5
 USER_AGENT = "video-editorial-studio/1.0"
 WATCHED = ("videos/", "families/", "topics/", "research/", "concepts/", "story-treatments/")
-SNAPSHOT = ".studio/materialized.json"
+SNAPSHOT = "materialized.json"  # runner-owned, beside the claim and outside the editor workspace
 RESULT = ".studio/result.json"
 NO_TASK = 3
 PACKAGE_FILE = re.compile(r"^videos/[^/]+/package/")
@@ -207,7 +207,7 @@ def cmd_materialize(args: argparse.Namespace) -> int:
     # Files that came with the checkout (existing topics, research) are the baseline too.
     for path, data in regular_files(workdir):
         snapshot.setdefault(path.relative_to(workdir).as_posix(), sha256(data))
-    (workdir / SNAPSHOT).write_text(json.dumps(snapshot, sort_keys=True))
+    Path(args.claim).with_name(SNAPSHOT).write_text(json.dumps(snapshot, sort_keys=True))
     production = public_production(claim)
     if production:
         write_file(workdir / PRODUCTION, json.dumps(production, sort_keys=True).encode())
@@ -291,9 +291,9 @@ def regular_files(workdir: Path) -> list[tuple[Path, bytes]]:
     return found
 
 
-def changed_files(workdir: Path) -> list[tuple[Path, bytes]]:
+def changed_files(workdir: Path, snapshot_path: Path) -> list[tuple[Path, bytes]]:
     """Files that are new or differ from the baseline written by ``materialize``."""
-    snapshot = json.loads((workdir / SNAPSHOT).read_text()) if (workdir / SNAPSHOT).is_file() else {}
+    snapshot = json.loads(snapshot_path.read_text())
     return [
         (path, data)
         for path, data in regular_files(workdir)
@@ -380,14 +380,29 @@ def cmd_fail(args: argparse.Namespace) -> int:
 def cmd_collect(args: argparse.Namespace) -> int:
     claim = load_claim(args.claim)
     workdir = Path(args.workdir)
-    result_file = workdir / RESULT
-    result = json.loads(result_file.read_text()) if result_file.is_file() else {}
-    if result.get("outcome") != "done":
-        args.failure_class, args.reason = "input", "needs_human" if result else "result.missing"
-        args.detail = str(result.get("reason", "the session wrote no result"))
+    raw = None if (workdir / ".studio").is_symlink() else read_regular(workdir / RESULT)
+    try:
+        result = json.loads(raw) if raw is not None else None
+    except ValueError:
+        result = None
+    outcome = result.get("outcome") if isinstance(result, dict) else None
+    if outcome == "needs_human":
+        args.failure_class, args.reason = "input", "needs_human"
+        args.detail = str(result.get("reason", "The session requested editorial input"))
         return cmd_fail(args)
+    recovery = None
+    if outcome != "done":
+        recovery = "result.invalid" if raw is not None else "result.missing"
+        if claim["kind"] not in ("develop", "revise"):
+            args.failure_class, args.reason = "input", recovery
+            args.detail = "The session did not write a valid result. Review the task and retry."
+            return cmd_fail(args)
     base = f"/attempts/{claim['attempt_id']}"
-    files = changed_files(workdir)
+    files = changed_files(workdir, Path(args.claim).with_name(SNAPSHOT))
+    if claim["kind"] in ("develop", "revise") and not files:
+        args.failure_class, args.reason = "input", recovery or "studio.output_missing"
+        args.detail = "The session submitted no editorial output. Review the task and retry."
+        return cmd_fail(args)
     try:
         validate_local(workdir, files)
     except StudioError as exc:
@@ -426,9 +441,35 @@ def cmd_collect(args: argparse.Namespace) -> int:
     body = {"generation": claim["generation"], "files": entries, "usage": usage}
     if claim["kind"] == "package":
         body["reports"] = package_reports(workdir, claim)
-    elif images := image_provenance_from(workdir):
-        body["reports"] = {"images": images}
-    reply = call_json("POST", f"{base}/complete", body)
+    else:
+        reports = {}
+        if images := image_provenance_from(workdir):
+            reports["images"] = images
+        if recovery:
+            reports["result_recovery"] = recovery
+        if reports:
+            body["reports"] = reports
+    status, data = call(
+        "POST", f"{base}/complete", body=json.dumps(body).encode(),
+        headers={"Content-Type": "application/json"},
+    )
+    if status in (409, 422):
+        error = json.loads(data).get("error", {})
+        code = error.get("code", "studio.result_rejected")
+        if code in ("attempt.stale", "attempt.cancelled"):
+            print(f"completion refused: {code}, attempt={claim['attempt_id']}")
+            return 0
+        args.failure_class, args.reason = "input", code
+        gaps = (error.get("details") or {}).get("documents", [])
+        args.detail = str(error.get("message", "Studio rejected the editorial output"))
+        if gaps:
+            args.detail += ": " + "; ".join(f"{doc['path']}: {doc['problem']}" for doc in gaps)
+        return cmd_fail(args)
+    if status >= 300:
+        raise StudioError(f"POST {base}/complete: HTTP {status}")
+    reply = json.loads(data)
+    if recovery and reply.get("status") == "succeeded":
+        print(f"{recovery}: Studio accepted the editorial output, attempt={claim['attempt_id']}")
     print(f"completed: {json.dumps(reply)}")
     return 0
 

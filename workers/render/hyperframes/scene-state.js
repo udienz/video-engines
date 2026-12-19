@@ -13,6 +13,21 @@ const chunks = (text) => {
   return out;
 };
 
+// Which caption of a sentence is on screen `into` frames in, and how far that caption is.
+// Remotion imports this too (../remotion/src/index.tsx), so both renderers cut captions at the
+// same frame: one rule, two pictures.
+export const chunkAt = (text, span, into) => {
+  const parts = chunks(text);
+  const at = (into / span) * text.length;
+  let chunkStart = 0;
+  let caption = parts[parts.length - 1];
+  for (const part of parts) {
+    if (chunkStart + part.length + 1 > at) { caption = part; break; }
+    chunkStart += part.length + 1;
+  }
+  return { caption, progress: (at - chunkStart) / Math.max(1, caption.length) };
+};
+
 const STOP_WORDS = new Set("a an and are as at be been but by for from in is it its of on or that the their then there these this to was were what when where which with after before into over under ke dan di dari dengan adalah atau yang ini itu untuk pada setelah sebelum saat bagaimana karena jika maka tidak akan bisa dapat dalam oleh para sebuah seekor mereka kita kami kamu saya".split(" "));
 const meaningful = (word) => /[\p{L}\p{N}]/u.test(word) && !STOP_WORDS.has(word.toLocaleLowerCase().replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ""));
 const captionAt = (text, progress) => {
@@ -68,28 +83,32 @@ export function frameState(props, frame) {
   const shot = shots.find((s) => f < s.start + s.frames) ?? shots[shots.length - 1];
   const cue = scene.cues?.find((c) => f < c.start + c.frames) ?? scene.cues?.[scene.cues.length - 1];
   const text = cue?.text ?? scene.narration;
-  const parts = chunks(text);
   const span = cue?.frames ?? scene.frames;
   const into = Math.max(0, Math.min(f - (cue?.start ?? 0), span - 1));
-  const at = (into / span) * text.length;
-  let chunkStart = 0;
-  let caption = parts[parts.length - 1];
-  for (const part of parts) {
-    if (chunkStart + part.length + 1 > at) { caption = part; break; }
-    chunkStart += part.length + 1;
-  }
+  // The same caption timing the Remotion composition uses (chunkAt is shared).
+  const { caption, progress: captionProgress } = chunkAt(text, span, into);
   const each = scene.frames / Math.max(1, scene.images.length);
-  const captionProgress = (into - Math.max(0, chunkStart)) / Math.max(1, span * caption.length / Math.max(1, text.length));
   return {
     scene: scene.id,
+    // Which shot is on screen and where its own clock stands: a template shot is drawn by the 3D
+    // layer from these, at the millisecond the Remotion composition passes it.
+    shotIndex: shots.indexOf(shot),
+    shotFrame: shot ? Math.max(0, f - shot.start) : 0,
+    template: shot?.template ?? null,
     headline: shot?.screenText ?? scene.screenText,
     caption,
     captionWords: captionAt(caption, captionProgress),
+    // Every shot of the scene, whether it shows an image or a clip. A clip names its file and the
+    // frame of itself to show: past its end the last frame is held, as Remotion's ClipPlayer freezes.
     shots: shots.map((s) => {
-      if (f < s.start) return { image: s.image, opacity: 0, scale: 1 };
+      const shot = { image: s.image, clip: s.clip, opacity: 0, scale: 1, playhead: 0 };
+      if (s.clip) {
+        shot.playhead = Math.min(Math.max(0, f - s.start), Math.max(0, (s.clipFrames ?? 1) - 1)) / props.fps;
+      }
+      if (f < s.start) return shot;
       const o = f - s.start;
       return {
-        image: s.image,
+        ...shot,
         opacity: s.transition === "crossfade" && s.fade > 0 ? lerp(o, 0, s.fade, 0, 1) : 1,
         scale: s.motion === "slow_push" ? lerp(o, 0, s.frames, 1, 1.06) : 1,
       };

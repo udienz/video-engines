@@ -3,6 +3,7 @@ import { useJobWatch } from "./watch";
 import { Button } from "@/components/ui/button";
 import { api, unwrap } from "../../api/client";
 import { useResource } from "../hooks";
+import { translate } from "../i18n";
 import { Code, Failure } from "../parts";
 import {
   versionContentUrl,
@@ -21,7 +22,7 @@ export function VaBadge({ label, tone }: { label: string; tone: string }) {
 export function Refresh({ onRefresh }: { onRefresh: () => void }) {
   return (
     <Button variant="outline" type="button" onClick={onRefresh}>
-      Segarkan
+      {translate("Segarkan")}
     </Button>
   );
 }
@@ -49,48 +50,55 @@ export function PreviewFiles({ job }: { job: Preview }) {
     <div className="va-stage">
       {video && (
         <video src={video} controls loop muted playsInline poster={poster}>
-          <a href={video}>Unduh cuplikan pratinjau</a>
+          <a href={video}>{translate("Unduh cuplikan pratinjau")}</a>
         </video>
       )}
-      {!video && poster && <img src={poster} alt="Poster pratinjau hasil render" />}
+      {!video && poster && <img src={poster} alt={translate("Poster pratinjau hasil render")} />}
       {!video && !poster && (
         <p className="va-stage-note">
-          Pratinjau ini belum punya berkas yang bisa ditampilkan. Lihat log job untuk alasannya.
+          {translate("Pratinjau ini belum punya berkas yang bisa ditampilkan. Lihat log job untuk alasannya.")}
         </p>
       )}
       <p className="va-stage-note">
-        Cuplikan {job.seconds ? `${job.seconds.toFixed(1)} detik, ` : ""}hasil worker render.
-        {job.stills_unavailable ? ` Poster dan contact sheet tidak tersedia: ${job.stills_unavailable}.` : ""}
+        {job.seconds
+          ? translate("Cuplikan {seconds} detik, hasil worker render.", { seconds: job.seconds.toFixed(1) })
+          : translate("Cuplikan hasil worker render.")}
+        {job.stills_unavailable
+          ? translate(" Poster dan contact sheet tidak tersedia: {reason}.", { reason: job.stills_unavailable })
+          : ""}
       </p>
       <div className="actions">
         {video && (
           <Button asChild variant="outline">
             <a href={video} download={`preview-${job.job_id}.mp4`}>
-              Unduh cuplikan
+              {translate("Unduh cuplikan")}
             </a>
           </Button>
         )}
         {poster && (
           <Button asChild variant="outline">
             <a href={poster} download={`poster-${job.job_id}.png`}>
-              Unduh poster
+              {translate("Unduh poster")}
             </a>
           </Button>
         )}
         {contact && (
           <Button asChild variant="outline">
             <a href={contact} download={`contact-${job.job_id}.png`}>
-              Unduh contact sheet
+              {translate("Unduh contact sheet")}
             </a>
           </Button>
         )}
         {contact && (
           <a href={contact} target="_blank" rel="noreferrer">
-            Buka contact sheet
+            {translate("Buka contact sheet")}
           </a>
         )}
       </div>
-      {contact && <img src={contact} alt="Contact sheet: potongan bingkai dari cuplikan pratinjau" />}
+      {contact && <img
+        src={contact}
+        alt={translate("Contact sheet: potongan bingkai dari cuplikan pratinjau")}
+      />}
     </div>
   );
 }
@@ -141,8 +149,9 @@ export function PreviewPanel({ version }: { version: VersionDetail }) {
   if (kind === "none") {
     return (
       <p className="muted">
-        Format {version.format} belum punya pratinjau yang bisa dirender. Unduh berkasnya lewat
-        tautan di atas.
+        {translate("Format {format} belum punya pratinjau yang bisa dirender. Unduh berkasnya lewat tautan di atas.", {
+          format: version.format ?? "",
+        })}
       </p>
     );
   }
@@ -175,12 +184,17 @@ export function PreviewPanel({ version }: { version: VersionDetail }) {
         <PreviewFiles job={shown} />
       ) : latest.data ? (
         <p className="va-stage-note" role="status">
-          Pratinjau terakhir berstatus {latest.data.status}
-          {latest.data.reason ? ` (${latest.data.reason})` : ""}. Render ulang untuk mencoba lagi.
+          {translate(
+            "Pratinjau terakhir berstatus {status}{reason}. Render ulang untuk mencoba lagi.",
+            {
+              status: latest.data.status,
+              reason: latest.data.reason ? ` (${latest.data.reason})` : "",
+            },
+          )}
         </p>
       ) : (
         <p className="va-stage-note" role="status">
-          Belum ada pratinjau untuk versi ini. Render satu untuk melihat hasil renderer sebenarnya.
+          {translate("Belum ada pratinjau untuk versi ini. Render satu untuk melihat hasil renderer sebenarnya.")}
         </p>
       )}
       <form
@@ -191,7 +205,7 @@ export function PreviewPanel({ version }: { version: VersionDetail }) {
         }}
       >
         <label className="wide">
-          <span>Teks di layar (opsional)</span>
+          <span>{translate("Teks di layar (opsional)")}</span>
           <input
             type="text"
             maxLength={300}
@@ -203,16 +217,20 @@ export function PreviewPanel({ version }: { version: VersionDetail }) {
         <label className="flex-row items-center gap-2">
           <span className="flex items-center gap-2">
             <input type="checkbox" checked={force} onChange={(event) => setForce(event.target.checked)} />
-            Render ulang walau sudah ada
+            {translate("Render ulang walau sudah ada")}
           </span>
         </label>
         <div className="wide actions">
           <Button type="submit" disabled={running}>
-            {running ? "Merender…" : shown ? "Render ulang" : "Render pratinjau"}
+            {running
+              ? translate("Merender…")
+              : shown
+                ? translate("Render ulang")
+                : translate("Render pratinjau")}
           </Button>
           {job && (
             <span role="status">
-              Job {KIND_JOB_TEXT[job.status] ?? job.status}
+              Job {translate(KIND_JOB_TEXT[job.status] ?? job.status)}
               {job.reason ? ` · ${job.reason}` : ""}
             </span>
           )}
@@ -222,14 +240,16 @@ export function PreviewPanel({ version }: { version: VersionDetail }) {
       {watchError && <Failure error={watchError} />}
       {job?.status === "failed" && (
         <p className="failure" role="alert">
-          Pratinjau gagal. {String((job.result as { error?: { detail?: unknown } }).error?.detail ?? "")}{" "}
+          {translate("Pratinjau gagal.")}{" "}
+          {String((job.result as { error?: { detail?: unknown } }).error?.detail ?? "")}{" "}
           <Code>{job.reason ?? "visual.preview_failed"}</Code>
         </p>
       )}
       <p className="va-stage-note">
-        Pratinjau memakai worker render yang sama dengan produksi; hasilnya cuplikan{" "}
-        {kind === "3d" ? "model 3D" : "komposisi 2D"}. Kontrol kamera dan material mengikuti apa yang
-        sudah didukung renderer untuk format ini.
+        {translate(
+          "Pratinjau memakai worker render yang sama dengan produksi; hasilnya cuplikan {kind}. Kontrol kamera dan material mengikuti apa yang sudah didukung renderer untuk format ini.",
+          { kind: kind === "3d" ? translate("model 3D") : translate("komposisi 2D") },
+        )}
       </p>
     </div>
   );
@@ -258,7 +278,7 @@ export function SavedPreview({ versionId, alt }: { versionId: string; alt: strin
   const preview = resource.data;
   if (resource.error) return <Failure error={resource.error} />;
   if (!preview || preview.status !== "succeeded") {
-    return <p className="va-stage-note">Belum ada pratinjau hasil render untuk versi ini.</p>;
+    return <p className="va-stage-note">{translate("Belum ada pratinjau hasil render untuk versi ini.")}</p>;
   }
   if (preview.poster_artifact_id) {
     return <img src={previewContentUrl(preview.job_id, "poster")} alt={alt} />;

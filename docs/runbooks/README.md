@@ -4,6 +4,7 @@ Operational procedures for deployment, health checks, incident response, backup,
 
 - [MVP host bring-up](https://github.com/udienz/claude-project/blob/main/project/video-engines/docs-dell/mvp-host-bringup.md): empty host to first production, with troubleshooting and the MVP acceptance checklist.
 - [Owner actions](owner-actions.md): everything only the owner can provide (credentials, infrastructure, decisions).
+- [Authentication and accounts](authentication.md): the three sign-in modes, host bootstrap and recovery, roles, invitations, and how a password method is turned off.
 - [Deployment, upgrade, and rollback](deployment.md)
 - [PREPROD](preprod.md): the isolated acceptance copy, what it isolates, and how to bring it up and stop it.
 - [Visual Lab](visual-lab.md): the persistent PREPROD copy (project `video-engines-visual-lab`) with bind-mounted data, its own OIDC client, and backup/restore.

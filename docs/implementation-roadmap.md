@@ -365,6 +365,30 @@ Tugas dan kategorinya: [M11 di GitHub](https://github.com/udienz/video-engines/m
 
 Dikerjakan pada 2026-12-06 (#187, #188): rute status paket `GET /v1/intake/{package_id}/{revision}` untuk pengirim, dengan alasan HOLD, dan keputusannya ([MVP Intake Status](decisions/mvp-intake-status.md)). Kedua issue engine ditutup. Sisi editorial (penjadwal mencatat status) ada di milestone `Serba otomatis` di `video-editorial` (issue #18 masih terbuka). Milestone ini baru bisa ditutup setelah penjadwal editorial terbukti memakai rute itu pada run nyata (#163).
 
+## E-AUTH: tiga mode masuk (2026-12-19, [#471](https://github.com/udienz/video-engines/issues/471))
+
+Kami memisahkan cara masuk dari kepemilikan tunggal tanpa mengganti mesin sesi yang ada. Server
+menurunkan mode dari dua sumber saja: flag `auth.password_enabled` di `app_setting` dan
+konfigurasi OIDC di lingkungan. Tidak ada mode yang aktif diam-diam, tidak ada password yang
+dibuat otomatis, dan deployment OIDC lama tetap berjalan karena pemilik yang dikonfigurasi
+disediakan otomatis saat API mulai.
+
+Yang dibangun: `app_user` dan `app_invitation` beserta migrasi `0029`, kolom `method` dan
+`auth_at` pada `owner_session`, Argon2id dan kebijakan frasa sandi, login password dengan batas
+laju per akun dan per sumber, peran `owner`/`operator`/`viewer`/`test` dengan `test` hanya di
+PREPROD dan selalu berakhir, undangan sekali pakai yang terikat issuer dan email terverifikasi,
+serta perintah host `python -m ve_api.bootstrap init|recover`. Mematikan password mensyaratkan
+login OIDC yang masih segar, mengakhiri semua sesi password, dan ditolak server pada setiap
+permintaan sesudahnya. Dashboard menampilkan form password, tombol OIDC, atau keduanya sesuai
+yang dilaporkan server; Pengaturan mendapat tab **Keamanan** dan **Pengguna**. Rincian dan
+prosedurnya di [Authentication and accounts](runbooks/authentication.md).
+
+Bukti lokal: `ruff`, `mypy`, `pytest` unit dan integrasi untuk login, peran, penjaga pemilik
+terakhir, undangan, dan bootstrap; `migrate check` tanpa selisih setelah `0029`; dashboard
+lolos typecheck, lint, i18n, dan 166 tes. Belum diuji: host PREPROD dengan akun uji sungguhan
+dan satu login OIDC pengganti peran; keduanya butuh akses host dan klien OIDC, bukan perubahan
+kode.
+
 ## Penyatuan migration (2026-12-02)
 
 Sebelum rilis pertama dan atas persetujuan pemilik, ketiga belas migration (`0001` sampai `0013`) disatukan menjadi satu `0001_initial_schema` (#140). Nomor lama tetap muncul di bukti milestone di atas dan di issue serta PR lama, sebagai riwayat. Buktinya: dua database kosong, satu lewat ketiga belas migration lama dan satu lewat migration baru, dibandingkan lewat katalog PostgreSQL (kolom, constraint, indeks, trigger, fungsi, komentar, urutan). Hasilnya sama, kecuali dua constraint `CHECK` (`thumbnail_state_valid` dan `defaults_object`) yang ada di `schema.py` tetapi tidak pernah masuk database lewat `0013` lama, karena Alembic tidak melihat constraint CHECK pada tabel yang sudah ada; migration baru memilikinya. Database yang berada di revisi lama tidak bisa naik ke migration baru dan harus dibuat ulang (dev stack, VM pengembangan, VPS sementara). Setelah rilis pertama, migration kembali maju saja dan tidak ada yang diubah setelah di-merge.

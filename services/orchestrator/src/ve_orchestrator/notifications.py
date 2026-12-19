@@ -12,6 +12,7 @@ the older ones are in English.
 from __future__ import annotations
 
 import logging
+import math
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -41,6 +42,7 @@ KIND_FOOTAGE_CREDENTIAL = "footage.credential_missing"
 KIND_STUDIO_COST_LIMIT = "studio.cost_limit"
 KIND_STUDIO_ACCEPTED = "studio.video_accepted"
 KIND_STUDIO_FAILED = "studio.video_failed"
+KIND_STUDIO_DESTINATION = "studio.destination_pending"
 KIND_STUDIO_PUBLISHED = "studio.video_published"
 KIND_STUDIO_READY = "studio.ready_to_publish"
 KIND_SCHEDULE_RAN = "studio.schedule_ran"
@@ -206,12 +208,50 @@ def enqueue_studio_task_failed(
 
 
 def enqueue_studio_gate_held(
-    conn: Connection, video_id: str, revision: int, reason_code: str, *, now: datetime
+    conn: Connection,
+    video_id: str,
+    revision: int,
+    reason_code: str,
+    *,
+    now: datetime,
+    recovery: str | None = None,
 ) -> bool:
     """The pre-handoff gate or the send to intake put a Video on hold."""
     key = f"studio-failed:gate:{video_id}:{revision}:{now.isoformat()}"
-    payload = {"source": "gate", "video_id": video_id, "reason_code": reason_code[:REASON_LIMIT]}
+    payload: dict[str, Any] = {
+        "source": "gate",
+        "video_id": video_id,
+        "reason_code": reason_code[:REASON_LIMIT],
+    }
+    if recovery:
+        payload["recovery"] = recovery[:500]
     return _insert(conn, KIND_STUDIO_FAILED, key, payload, now)
+
+
+def enqueue_studio_destination_pending(
+    conn: Connection,
+    video_id: str,
+    package_revision: str,
+    *,
+    code: str,
+    platform: str | None,
+    brand_id: str | None,
+    now: datetime,
+) -> bool:
+    """A package goes on to rendering although no requested destination can be reached yet.
+
+    One per package revision and reason: the owner fixes the destination in the settings and the
+    next package says the same thing again only if it is still unresolved.
+    """
+    key = f"studio-destination:{video_id}:{package_revision}:{code}"
+    payload = {
+        "video_id": video_id,
+        "package_revision": package_revision,
+        "reason_code": code[:REASON_LIMIT],
+        "platform": platform,
+        "brand_id": brand_id,
+    }
+    return _insert(conn, KIND_STUDIO_DESTINATION, key, payload, now)
 
 
 def enqueue_studio_published(conn: Connection, publication_id: Any, *, now: datetime) -> bool:
@@ -361,14 +401,40 @@ def _studio_message(kind: str, payload: dict[str, Any], base: str | None) -> str
             "gate": "gerbang sebelum diserahkan ke intake",
             "task": f"tugas {payload.get('task_kind')}",
         }[payload["source"]]
-        lines = ["Video gagal"]
+        recovery = (
+            payload.get("recovery")
+            or {
+                "task": (
+                    "Buka Studio > Task hold tanpa Video, periksa alasan lalu pilih Coba lagi."
+                    if not payload.get("video_id")
+                    else "Buka tab Task di Studio, perbaiki penyebabnya lalu coba lagi."
+                ),
+                "gate": "Buka tab Produksi, perbaiki berkas yang ditandai lalu susun paket ulang.",
+                "render": "Buka tab Produksi, periksa kegagalan render lalu coba lagi.",
+            }[payload["source"]]
+        )
+        lines = ["Video gagal" if payload.get("video_id") else "Tugas Studio tertahan"]
         if payload.get("video_id"):
             lines.append(f"Video: {payload['video_id']}")
         lines += [
             f"Tahap: {stage}",
             f"Alasan: {payload.get('reason_code') or 'tidak diketahui'}",
-            "Video tertahan menunggu tindakan Anda.",
+            f"Pemulihan: {recovery}",
         ]
+        return "\n".join([*lines, *_studio_link(base, payload.get("video_id"))])
+    if kind == KIND_STUDIO_DESTINATION:
+        lines = [
+            "Tujuan publikasi belum siap, render tetap berjalan",
+            f"Video: {payload['video_id']}",
+            f"Revisi paket: {payload['package_revision']}",
+            f"Alasan: {payload.get('reason_code') or 'tidak diketahui'}",
+        ]
+        if payload.get("platform"):
+            lines.append(f"Platform: {payload['platform']} ({payload.get('brand_id') or '-'})")
+        lines.append(
+            "Lengkapi tujuan di Pengaturan > Publikasi. Video tetap dirender dan menunggu "
+            "persetujuan Anda sebelum terbit."
+        )
         return "\n".join([*lines, *_studio_link(base, payload.get("video_id"))])
     if kind == KIND_STUDIO_PUBLISHED:
         lines = [
@@ -414,6 +480,7 @@ STUDIO_KINDS = frozenset(
         KIND_TEST,
         KIND_STUDIO_ACCEPTED,
         KIND_STUDIO_FAILED,
+        KIND_STUDIO_DESTINATION,
         KIND_STUDIO_PUBLISHED,
         KIND_STUDIO_READY,
         KIND_SCHEDULE_RAN,
@@ -468,6 +535,33 @@ def format_message(kind: str, payload: dict[str, Any], dashboard_base_url: str |
     return "\n".join(lines)
 
 
+class SenderError(Exception):
+    """A sender refused the message. ``retry_after`` is the sender's own guidance, if any."""
+
+    def __init__(self, code: str, *, retry_after: float | None = None) -> None:
+        super().__init__(code)
+        self.code = code
+        self.retry_after = retry_after
+
+
+def _raise_for_send(reply: httpx.Response, name: str) -> None:
+    """Turn a refused send into a code that names the sender and keeps the status.
+
+    Telegram answers 429 with ``parameters.retry_after`` when a chat receives too much at once;
+    ignoring it means every following row fails the same way until the burst passes.
+    """
+    if reply.is_success:
+        return
+    if reply.status_code == 429:
+        try:
+            seconds = float(reply.json()["parameters"]["retry_after"])
+            wait = seconds if math.isfinite(seconds) and seconds > 0 else None
+        except (ValueError, KeyError, TypeError, OverflowError):
+            wait = None
+        raise SenderError(f"{name}.rate_limited", retry_after=wait)
+    raise SenderError(f"{name}.http_{reply.status_code}")
+
+
 class Sender(Protocol):
     name: str
 
@@ -481,9 +575,12 @@ class WebhookSender:
     name: str = "webhook"
 
     def send(self, text: str, payload: dict[str, Any]) -> None:
-        self.client.post(
-            self.url, json={"text": text, **payload}, timeout=SEND_TIMEOUT_SECONDS
-        ).raise_for_status()
+        _raise_for_send(
+            self.client.post(
+                self.url, json={"text": text, **payload}, timeout=SEND_TIMEOUT_SECONDS
+            ),
+            self.name,
+        )
 
 
 @dataclass
@@ -494,11 +591,14 @@ class TelegramSender:
     name: str = "telegram"
 
     def send(self, text: str, payload: dict[str, Any]) -> None:
-        self.client.post(
-            f"https://api.telegram.org/bot{self.bot_token}/sendMessage",
-            json={"chat_id": self.chat_id, "text": text},
-            timeout=SEND_TIMEOUT_SECONDS,
-        ).raise_for_status()
+        _raise_for_send(
+            self.client.post(
+                f"https://api.telegram.org/bot{self.bot_token}/sendMessage",
+                json={"chat_id": self.chat_id, "text": text},
+                timeout=SEND_TIMEOUT_SECONDS,
+            ),
+            self.name,
+        )
 
 
 def resolved_settings(
@@ -583,14 +683,20 @@ def _deliver_row(
 ) -> str | None:
     """Send one row to every sender. Returns None when all accepted it, else the error code."""
     message = format_message(row.kind, row.payload, settings.dashboard_base_url)
+    if row.kind in (KIND_STUDIO_FAILED, KIND_STUDIO_DESTINATION, KIND_STUDIO_READY):
+        # Stable over every retry and directly searchable in the outbox.
+        message += f"\nID notifikasi: {row.id}"
     error: str | None = None
+    hint: float | None = None
     for sender in senders:
         try:
             sender.send(message, row.payload)
         except (
             Exception
         ) as exc:  # any failure means retry later; the code names the sender and error
-            error = f"{sender.name}.{type(exc).__name__}"
+            refusal = exc if isinstance(exc, SenderError) else None
+            error = refusal.code if refusal else f"{sender.name}.{type(exc).__name__}"
+            hint = refusal.retry_after if refusal else None
             log.warning(
                 "notification failed",
                 extra={"fields": {"notification_id": row.id, "error": error}},
@@ -605,13 +711,19 @@ def _deliver_row(
         return None
     NOTIFICATION_FAILURES.inc()
     wait = min(settings.retry_cap_seconds, settings.retry_base_seconds * 2**row.attempts)
+    if hint is not None:  # the sender said when it will accept again; take it at its word
+        wait = max(wait, hint)
+    try:
+        retry_at = now + timedelta(seconds=wait)
+    except OverflowError:
+        retry_at = now + timedelta(seconds=settings.retry_cap_seconds)
     conn.execute(
         update(notification)
         .where(notification.c.id == row.id)
         .values(
             attempts=notification.c.attempts + 1,
             last_error_code=error,
-            next_attempt_at=now + timedelta(seconds=wait),
+            next_attempt_at=retry_at,
         )
     )
     return error

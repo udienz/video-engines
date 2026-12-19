@@ -18,7 +18,20 @@ from pydantic import BaseModel, Field
 from sqlalchemy import Connection, text
 
 from ve_api.owner_auth import CurrentOwner
-from ve_api.studio import costs, handoff, inventory, production, schedule, workflow
+from ve_api.studio import (
+    costs,
+    editorial,
+    handoff,
+    ingest,
+    inventory,
+    production,
+    schedule,
+    workflow,
+)
+from ve_api.studio.animation import visual_style
+from ve_api.studio.preflight import STYLES, studio_availability, visual_styles
+from ve_api.studio.queue import SUPERSEDED_SQL
+from ve_orchestrator import app_settings, destinations
 from ve_orchestrator.errors import ConflictError, NotFoundError, UnprocessableError
 from ve_orchestrator.execution import control
 from ve_orchestrator.execution.transitions import utcnow
@@ -93,6 +106,12 @@ class HandoffDecision(BaseModel):
 
 class RetryBody(BaseModel):
     reason: Annotated[str, Field(max_length=20000)]
+
+
+class CancelBody(BaseModel):
+    """Why a task is cancelled. The UI asks for it; the audit keeps it with the change."""
+
+    reason: Annotated[str, Field(min_length=1, max_length=20000, pattern=r"\S")]
 
 
 def _reason(value: str | None) -> str:
@@ -328,6 +347,173 @@ def read_document(
     if doc is None:
         raise NotFoundError("No such version", code="studio.document_not_found")
     return DocumentView(**doc._mapping, versions=[DocumentVersion(**v._mapping) for v in versions])
+
+
+class DocumentStatus(BaseModel):
+    path: str
+    kind: str
+    label: str
+    recovery: Literal["auto", "owner"]
+    hint: str
+    present: bool
+    version: int | None
+    problem: str | None
+
+
+class DocumentInventory(BaseModel):
+    """What the lifecycle of this Video still needs, and who can supply it."""
+
+    video_id: str
+    complete: bool
+    items: list[DocumentStatus]
+    derived: list[str]
+
+
+def _inventory(conn: Connection, video_id: str) -> DocumentInventory:
+    items = editorial.requirements(conn, video_id)
+    return DocumentInventory(
+        video_id=video_id,
+        complete=not any(item.problem for item in items),
+        items=[DocumentStatus(**item.as_dict(video_id)) for item in items],
+        derived=[
+            f"videos/{video_id}/{item.path}"
+            for item in items
+            if item.problem and item.recovery == "auto"
+        ],
+    )
+
+
+@router.get("/videos/{video_id}/documents")
+def read_documents(request: Request, video_id: str, who: CurrentOwner) -> DocumentInventory:
+    """The editorial documents this Video needs before its package can pass the gate."""
+    with request.app.state.engine.connect() as conn:
+        video = conn.execute(
+            text("SELECT owner FROM studio_video WHERE video_id = :v"), {"v": video_id}
+        ).one_or_none()
+        if video is None:
+            raise NotFoundError("No such Studio video", code="studio.video_not_found")
+        return _inventory(conn, video_id)
+
+
+class DocumentWrite(BaseModel):
+    """One document as the owner writes it: the text, and why it changed."""
+
+    path: Annotated[str, Field(min_length=1, max_length=300)]
+    body: Annotated[str, Field(min_length=1, max_length=2_000_000)]
+    expected_version: Annotated[int, Field(ge=1)] | None
+    reason: Annotated[str, Field(default="", max_length=20000)] = ""
+
+
+class DocumentWriteResult(BaseModel):
+    path: str
+    version: int | None
+    requeued: bool
+    documents: DocumentInventory
+
+
+def _requeue_after_documents(
+    conn: Connection, video: Any, documents: DocumentInventory, who: audit.Actor, now: datetime
+) -> bool:
+    """Package a held Video again once its documents are complete.
+
+    Only a hold that the missing documents caused is recovered here: another cause keeps its own
+    recovery, and a package task that is still open is not duplicated.
+    """
+    if not documents.complete or video.editorial_status != "on_hold":
+        return False
+    blocked = conn.execute(
+        text(
+            "SELECT jsonb_array_length(COALESCE(report -> 'documents', '[]'::jsonb)) AS documents "
+            "FROM studio_gate WHERE video_id = :v AND video_revision = :r "
+            "AND gate = 'pre_handoff' AND status = 'rejected'"
+        ),
+        {"v": video.video_id, "r": video.video_revision},
+    ).one_or_none()
+    if blocked is None or not blocked.documents:
+        return False
+    busy = conn.execute(
+        text(
+            "SELECT 1 FROM studio_task WHERE video_id = :v AND kind = 'package' "
+            "AND status IN ('queued', 'claimed', 'hold')"
+        ),
+        {"v": video.video_id},
+    ).first()
+    if busy is not None:
+        return False
+    conn.execute(
+        text(
+            "DELETE FROM studio_gate WHERE video_id = :v AND video_revision = :r "
+            "AND gate = 'pre_handoff' AND status IN ('rejected', 'pending')"
+        ),
+        {"v": video.video_id, "r": video.video_revision},
+    )
+    requeued = workflow.enqueue_package(conn, video.video_id, now) is not None
+    audit.record(
+        conn,
+        actor=who,
+        action="studio.documents.recovered",
+        entity_type="studio_video",
+        entity_id=video.video_id,
+        after={"requeued": requeued},
+        reason="the missing editorial documents are complete",
+    )
+    return requeued
+
+
+@router.put("/videos/{video_id}/document")
+def write_document(
+    request: Request, video_id: str, body: DocumentWrite, who: CurrentOwner
+) -> DocumentWriteResult:
+    """Write one editorial document of the Video, then recover the hold it was blocking.
+
+    An incomplete storyboard follows from the scenes, so Studio writes that one itself; every
+    other lifecycle document carries a decision and is the owner's. Nothing is published here.
+    """
+    now = utcnow()
+    media_type = "application/json" if body.path.endswith(".json") else "text/markdown"
+    with request.app.state.engine.begin() as conn:
+        video = _studio_owned(conn, video_id)
+        if video.editorial_status in ("approved_for_handoff", "rejected", "superseded"):
+            raise _refuse("The Video is already sent or closed", "studio.documents_locked")
+        prefix = f"videos/{video_id}/"
+        rel = body.path.removeprefix(prefix)
+        requirements = editorial.requirements(conn, video_id)
+        item = next((doc for doc in requirements if doc.path == rel), None)
+        if item is None or item.recovery != "owner":
+            raise ingest.bad_path(body.path, "is not an editable editorial document of this Video")
+        if body.expected_version != item.version:
+            raise _refuse(
+                "This document changed. Reload the Video before saving your edit.",
+                "studio.document_stale",
+            )
+        version = ingest.write_document(
+            conn, video_id, rel, body.body, who.actor, media_type=media_type
+        )
+        documents = _inventory(conn, video_id)
+        saved = next(doc for doc in documents.items if doc.path == prefix + rel)
+        if saved.problem:
+            raise UnprocessableError(
+                saved.problem,
+                code="studio.document_invalid",
+                details={"path": saved.path},
+            )
+        audit.record(
+            conn,
+            actor=who.actor,
+            action="studio.document.written"
+            if version is not None
+            else "studio.document.unchanged",
+            entity_type="studio_video",
+            entity_id=video_id,
+            after={"path": body.path, "version": version},
+            reason=body.reason.strip() or None,
+        )
+        editorial.derive(conn, video_id, who.actor)
+        documents = _inventory(conn, video_id)
+        requeued = _requeue_after_documents(conn, video, documents, who.actor, now)
+    return DocumentWriteResult(
+        path=body.path, version=version, requeued=requeued, documents=documents
+    )
 
 
 @router.post("/videos/{video_id}/gates/script_review")
@@ -617,7 +803,10 @@ def trigger_task(request: Request, video_id: str, body: TaskTrigger, who: Curren
     """Build the package again (after a hold, or after a rejected send); ``render`` also after a
     send, which re-runs the voice and render tasks with the Video's voice choice."""
     now = utcnow()
-    statuses = ["approved", "on_hold"]
+    # "in_review" with an approved script is a Video whose package was never built (an approval
+    # recorded before the approval queued a package, or a package cancelled with the revision it
+    # belonged to). The script gate check below still refuses a script that is not approved.
+    statuses = ["approved", "in_review", "on_hold"]
     if body.kind == "render":
         statuses.append("approved_for_handoff")
     with request.app.state.engine.begin() as conn:
@@ -745,6 +934,244 @@ def set_preset(request: Request, video_id: str, body: PresetChoice, who: Current
     return Result(video_id=video_id, editorial_status=video.editorial_status)
 
 
+# The styles a Video can be corrected to, and the availability flag that makes each one drawable.
+# ``auto`` is not one of them: it is the absence of a choice, which clearing the correction is.
+CORRECTABLE_STYLES = tuple(style for style in STYLES if style != "auto")
+STYLE_AVAILABILITY = {
+    "cartoon-2d": "animation_2d_available",
+    "cartoon-2.5d": "animation_2_5d_available",
+    "full-3d": "three_d_available",
+}
+
+
+class StyleChoice(BaseModel):
+    """The visual style this Video should use; ``null`` goes back to the style its request chose."""
+
+    visual_style: str | None = Field(default=None, max_length=40)
+
+
+class TargetChoice(BaseModel):
+    """Video targets. [] clears targets and null restores inheritance."""
+
+    target_platforms: list[Annotated[str, Field(min_length=1, max_length=40)]] | None
+
+
+class StyleOption(BaseModel):
+    value: str
+    label: str
+    available: bool
+
+
+class TargetOption(BaseModel):
+    platform: str
+    label: str
+    destination: str
+    # ``ready`` or the readiness of that destination for this Video's brand (credentials, enabled).
+    readiness: str
+    available: bool
+
+
+class Corrections(BaseModel):
+    """What the owner may correct on this Video, from the server's own values, and why not."""
+
+    editable: bool
+    locked_because: str | None = None
+    visual_style: str
+    visual_style_corrected: bool
+    visual_styles: list[StyleOption]
+    target_platforms: list[str]
+    target_platforms_corrected: bool
+    target_platforms_options: list[TargetOption]
+
+
+def _corrections_open(video: Any) -> str | None:
+    """Why the corrections are closed, or ``None`` when the owner may still change them."""
+    if video.editorial_status in ("approved_for_handoff", "rejected", "superseded"):
+        return "Video sudah diserahkan atau ditutup."
+    return None
+
+
+@router.get("/videos/{video_id}/corrections")
+def read_corrections(request: Request, video_id: str, who: CurrentOwner) -> Corrections:
+    """The style and target choices of this Video, with the availability of each one right now."""
+    with request.app.state.engine.connect() as conn:
+        video = conn.execute(
+            text("SELECT * FROM studio_video WHERE video_id = :v"), {"v": video_id}
+        ).one_or_none()
+        if video is None:
+            raise NotFoundError("No such Studio video", code="studio.video_not_found")
+        if video.owner != "studio":
+            raise _refuse(
+                "This Video is edited in Git; adopt it in Studio first", "studio.git_owned"
+            )
+        availability = studio_availability(
+            conn,
+            animation_2d_enabled=app_settings.animation_2d_enabled(
+                conn, request.app.state.settings.studio_animation_2d_enabled
+            ),
+            lease_seconds=request.app.state.execution.lease_seconds,
+        )
+        labels = visual_styles(
+            availability["animation_2d_available"],
+            availability["animation_2_5d_available"],
+            availability["three_d_available"],
+        )
+        options = [
+            StyleOption(
+                value=value,
+                label=labels[value],
+                available=availability[STYLE_AVAILABILITY[value]],
+            )
+            for value in CORRECTABLE_STYLES
+        ]
+        brand = conn.scalar(
+            text(
+                "SELECT p.brand_id FROM studio_video v JOIN studio_preset p USING (preset_key) "
+                "WHERE v.video_id = :v"
+            ),
+            {"v": video_id},
+        )
+        reachable = [d for d in destinations.list_all(conn) if d.brand_id == brand]
+        style = visual_style(conn, video_id)
+    locked = _corrections_open(video)
+    return Corrections(
+        editable=locked is None,
+        locked_because=locked,
+        visual_style=style,
+        visual_style_corrected=bool(video.visual_style),
+        visual_styles=options,
+        target_platforms=list(video.target_platforms or []),
+        target_platforms_corrected=video.target_platforms is not None,
+        target_platforms_options=[
+            TargetOption(
+                platform=d.platform,
+                label=d.label,
+                destination=d.id,
+                readiness=d.readiness,
+                available=d.readiness != "disabled",
+            )
+            for d in reachable
+        ],
+    )
+
+
+@router.put("/videos/{video_id}/visual-style")
+def set_visual_style(
+    request: Request, video_id: str, body: StyleChoice, who: CurrentOwner
+) -> Result:
+    """Correct the style of a Video that is held for a style it cannot draw.
+
+    The next package uses it and reuses the script, narration and assets the Video already has.
+    """
+    with request.app.state.engine.begin() as conn:
+        video = _studio_owned(conn, video_id)
+        locked = _corrections_open(video)
+        if locked is not None:
+            raise _refuse(locked, "studio.corrections_locked")
+        if body.visual_style is not None:
+            if body.visual_style not in STYLE_AVAILABILITY:
+                raise UnprocessableError(
+                    "That is not a style this system draws",
+                    code="studio.style_unknown",
+                    details={"invalid": body.visual_style, "valid": list(CORRECTABLE_STYLES)},
+                )
+            availability = studio_availability(
+                conn,
+                animation_2d_enabled=app_settings.animation_2d_enabled(
+                    conn, request.app.state.settings.studio_animation_2d_enabled
+                ),
+                lease_seconds=request.app.state.execution.lease_seconds,
+            )
+            if not availability[STYLE_AVAILABILITY[body.visual_style]]:
+                raise ConflictError(
+                    "No online worker draws this style right now",
+                    code="studio.style_unavailable",
+                    details={
+                        "visual_style": body.visual_style,
+                        "available": [
+                            style
+                            for style in CORRECTABLE_STYLES
+                            if availability[STYLE_AVAILABILITY[style]]
+                        ],
+                    },
+                )
+        before = visual_style(conn, video_id)
+        conn.execute(
+            text("UPDATE studio_video SET visual_style = :s WHERE video_id = :v"),
+            {"s": body.visual_style, "v": video_id},
+        )
+        audit.record(
+            conn,
+            actor=who.actor,
+            action=(
+                "studio.visual_style.corrected"
+                if body.visual_style
+                else "studio.visual_style.cleared"
+            ),
+            entity_type="studio_video",
+            entity_id=video_id,
+            before={"visual_style": before},
+            after={"visual_style": body.visual_style or before},
+        )
+    return Result(video_id=video_id, editorial_status=video.editorial_status)
+
+
+@router.put("/videos/{video_id}/target-platforms")
+def set_target_platforms(
+    request: Request, video_id: str, body: TargetChoice, who: CurrentOwner
+) -> Result:
+    """Correct the platforms a Video asks for, so a package with an unusable target can go out.
+
+    Only platforms that have a destination for the Video's brand are accepted: the same registry
+    the publication check reads, so the owner cannot pick a channel nothing can reach.
+    """
+    chosen = body.target_platforms
+    with request.app.state.engine.begin() as conn:
+        video = _studio_owned(conn, video_id)
+        locked = _corrections_open(video)
+        if locked is not None:
+            raise _refuse(locked, "studio.corrections_locked")
+        brand = conn.scalar(
+            text(
+                "SELECT p.brand_id FROM studio_video v JOIN studio_preset p USING (preset_key) "
+                "WHERE v.video_id = :v"
+            ),
+            {"v": video_id},
+        )
+        allowed = {d.platform for d in destinations.list_all(conn) if d.brand_id == brand}
+        unknown = [p for p in chosen or [] if p not in allowed]
+        if unknown or (chosen and len(set(chosen)) != len(chosen)):
+            raise ConflictError(
+                "Choose each platform once for this brand, or save an empty list",
+                code="studio.target_platform_invalid",
+                details={"invalid": unknown, "valid": sorted(allowed)},
+            )
+        before = conn.scalar(
+            text("SELECT target_platforms FROM studio_video WHERE video_id = :v"),
+            {"v": video_id},
+        )
+        conn.execute(
+            text(
+                "UPDATE studio_video SET target_platforms = CAST(:t AS jsonb) WHERE video_id = :v"
+            ),
+            {"t": json.dumps(chosen) if chosen is not None else None, "v": video_id},
+        )
+        audit.record(
+            conn,
+            actor=who.actor,
+            action=(
+                "studio.target_platforms.corrected"
+                if chosen is not None
+                else "studio.target_platforms.cleared"
+            ),
+            entity_type="studio_video",
+            entity_id=video_id,
+            before={"target_platforms": before},
+            after={"target_platforms": chosen},
+        )
+    return Result(video_id=video_id, editorial_status=video.editorial_status)
+
+
 @router.post("/tasks/{task_id}/retry")
 def retry_task(
     request: Request, task_id: UUID, body: RetryBody, who: CurrentOwner
@@ -754,7 +1181,8 @@ def retry_task(
         reason = _reason(body.reason)
         task = conn.execute(
             text(
-                "SELECT hold_reason, attempts FROM studio_task WHERE task_id = :t "
+                "SELECT hold_reason, attempts FROM studio_task t WHERE task_id = :t "  # noqa: S608 - static SQL only
+                f"AND NOT {SUPERSEDED_SQL} "
                 "AND status = 'hold' FOR UPDATE"
             ),
             {"t": task_id},
@@ -783,13 +1211,17 @@ def retry_task(
 
 
 @router.post("/tasks/{task_id}/cancel")
-def cancel_task(request: Request, task_id: UUID, who: CurrentOwner) -> dict[str, str]:
+def cancel_task(
+    request: Request, task_id: UUID, who: CurrentOwner, body: CancelBody
+) -> dict[str, str]:
     now = utcnow()
+    reason = _reason(body.reason)
     with request.app.state.engine.begin() as conn:
         moved = conn.execute(
             text(
-                "UPDATE studio_task SET status = 'cancelled', updated_at = :n "
-                "WHERE task_id = :t AND status IN ('queued', 'hold') RETURNING 1"
+                "UPDATE studio_task t SET status = 'cancelled', updated_at = :n "  # noqa: S608 - static SQL only
+                "WHERE task_id = :t AND status IN ('queued', 'hold') "
+                f"AND NOT {SUPERSEDED_SQL} RETURNING 1"
             ),
             {"t": task_id, "n": now},
         ).first()
@@ -803,6 +1235,8 @@ def cancel_task(request: Request, task_id: UUID, who: CurrentOwner) -> dict[str,
             action="studio.task.cancelled",
             entity_type="studio_task",
             entity_id=task_id,
+            after={"status": "cancelled"},
+            reason=reason or None,
         )
     return {"task_id": str(task_id), "status": "cancelled"}
 

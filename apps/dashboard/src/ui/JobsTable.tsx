@@ -7,6 +7,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import type { Schemas } from "../api/client";
 import { aspect, recent } from "./format";
+import { translate } from "./i18n";
 import { Icon } from "./icons";
 import { jobRef, nodeLabel, reasonLabel, stateLabel, stateTone } from "./labels";
 
@@ -30,7 +31,7 @@ export function Phase({ job }: { job: Job }) {
   let percent: number | null = null;
 
   if (job.awaiting_review) {
-    [tone, icon, title, detail] = ["busy", "shield", "QC", "Menunggu tinjauan"];
+    [tone, icon, title, detail] = ["busy", "shield", "QC", translate("Menunggu tinjauan")];
   } else if (task?.state === "HOLD") {
     [tone, icon, title] = ["warn", "pause", "HOLD"];
     detail = reasonLabel(task.state_reason_code);
@@ -42,7 +43,7 @@ export function Phase({ job }: { job: Job }) {
     title = nodeLabel(task.node_id);
     percent = task.progress_percent;
     detail =
-      task.state === "RUNNING" ? (task.phase ?? "Fase belum dilaporkan") : stateLabel(task.state);
+      task.state === "RUNNING" ? (task.phase ?? translate("Fase belum dilaporkan")) : stateLabel(task.state);
   }
 
   return (
@@ -51,7 +52,7 @@ export function Phase({ job }: { job: Job }) {
       <span className="phase-title">{title}</span>
       {typeof percent === "number" ? (
         <span className="phase-progress">
-          <progress max={100} value={percent} aria-label={`Progres ${title}`} />
+          <progress max={100} value={percent} aria-label={translate("Progres {task}", { task: title })} />
           <span>{Math.round(percent)}%</span>
         </span>
       ) : (
@@ -64,17 +65,17 @@ export function Phase({ job }: { job: Job }) {
 export function JobsTable({ jobs, empty }: { jobs: Job[]; empty: string }) {
   if (jobs.length === 0) return <p className="empty">{empty}</p>;
   return (
-    <div className="scroll" role="region" aria-label="Daftar job" tabIndex={0}>
+    <div className="scroll" role="region" aria-label={translate("Daftar job")} tabIndex={0}>
       <table className="jobs">
-        <caption className="visually-hidden">Daftar job</caption>
+        <caption className="visually-hidden">{translate("Daftar job")}</caption>
         <thead>
           <tr>
-            <th scope="col">Judul Job</th>
-            <th scope="col">Format / Rasio</th>
-            <th scope="col">Fase Produksi</th>
-            <th scope="col">Update Terakhir</th>
+            <th scope="col">{translate("Judul Job")}</th>
+            <th scope="col">{translate("Alur kerja / Rasio")}</th>
+            <th scope="col">{translate("Fase Produksi")}</th>
+            <th scope="col">{translate("Update Terakhir")}</th>
             <th scope="col">
-              <span className="visually-hidden">Menu</span>
+              <span className="visually-hidden">{translate("Menu")}</span>
             </th>
           </tr>
         </thead>
@@ -105,16 +106,16 @@ export function JobsTable({ jobs, empty }: { jobs: Job[]; empty: string }) {
               <td>
                 <DropdownMenu modal={false}>
                   <DropdownMenuTrigger asChild>
-                    <Button variant="ghost" size="icon" aria-label={`Menu ${job.title}`}>
+                    <Button variant="ghost" size="icon" aria-label={translate("Menu {title}", { title: job.title })}>
                       <Icon name="dots" size={18} />
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end">
-                    <MenuLink href={`#/jobs/${job.id}`}>Lihat detail</MenuLink>
+                    <MenuLink href={`#/jobs/${job.id}`}>{translate("Lihat detail")}</MenuLink>
                     {job.current_task?.state === "HOLD" && (
-                      <MenuLink href={`#/tasks/${job.current_task.id}`}>Tangani HOLD</MenuLink>
+                      <MenuLink href={`#/tasks/${job.current_task.id}`}>{translate("Tangani HOLD")}</MenuLink>
                     )}
-                    <MenuLink href={`#/graph/${job.id}`}>Task Graph</MenuLink>
+                    <MenuLink href={`#/graph/${job.id}`}>{translate("Grafik Task")}</MenuLink>
                     <MenuLink href={`#/audit/workflow_instance/${job.id}`}>Audit job</MenuLink>
                   </DropdownMenuContent>
                 </DropdownMenu>

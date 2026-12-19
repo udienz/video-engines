@@ -153,10 +153,16 @@ def actions(engine: Engine) -> list[str]:
 
 
 def test_an_approved_handoff_is_uploaded_once_with_its_credentials(
-    engine: Engine, store: FakeStore
+    engine: Engine, store: FakeStore, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     handoff(engine)
     adapter = FakeAdapter(Remote("vid1", "https://www.youtube.com/watch?v=vid1"))
+    with monkeypatch.context() as disabled:
+        disabled.setenv("VE_PUBLISHING_ENABLED", "false")
+        assert run(engine, adapter, store) == 0
+        assert not adapter.calls and not adapter.thumbnail_calls
+        with engine.connect() as conn:
+            assert conn.execute(text("SELECT count(*) FROM publication_attempt")).scalar_one() == 0
     assert run(engine, adapter, store) == 1
     row = attempt(engine)
     assert (row.state, row.remote_id, row.error_code) == ("PUBLISHED", "vid1", None)
@@ -196,7 +202,7 @@ def test_the_dashboard_options_reach_the_adapter(engine: Engine, store: FakeStor
 
 
 def test_a_failure_before_the_upload_waits_and_then_tries_again(
-    engine: Engine, store: FakeStore
+    engine: Engine, store: FakeStore, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     handoff(engine)
     adapter = FakeAdapter(
@@ -211,9 +217,48 @@ def test_a_failure_before_the_upload_waits_and_then_tries_again(
     )
     assert row.next_attempt_at == NOW + timedelta(seconds=publishing.BACKOFF_BASE_SECONDS)
     assert run(engine, adapter, store, NOW + timedelta(seconds=30)) == 0  # too early
+    with monkeypatch.context() as disabled:
+        disabled.setenv("VE_PUBLISHING_ENABLED", "false")
+        assert run(engine, adapter, store, NOW + timedelta(seconds=61)) == 0
+        assert len(adapter.calls) == 1
+        assert attempt(engine).state == "RETRY_WAIT"
     assert run(engine, adapter, store, NOW + timedelta(seconds=61)) == 1
     row = attempt(engine)
     assert (row.state, row.remote_id, row.attempts) == ("PUBLISHED", "vid2", 2)
+
+
+def test_a_disabled_deployment_makes_no_outbound_call_on_any_path(
+    engine: Engine, store: FakeStore, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The switch sits before the work, not after it: queued, retried and thumbnail paths all stop."""
+    thumbnail_setup(engine, store, tmp_path)
+    adapter = FakeAdapter(
+        UploadError("publish.rejected"),
+        UploadError("publish.rejected"),
+        Remote("vid", "https://y/vid"),
+        thumbnails=(UploadError("publish.thumbnail_rejected"),),
+    )
+    monkeypatch.setenv("VE_PUBLISHING_ENABLED", "true")
+    run(engine, adapter, store)
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "UPDATE publication_attempt SET next_attempt_at = :t, thumbnail_state = 'PENDING'"
+            ),
+            {"t": NOW - timedelta(minutes=5)},
+        )
+    sent = (list(adapter.calls), list(adapter.thumbnail_calls))
+    with monkeypatch.context() as disabled:
+        disabled.setenv("VE_PUBLISHING_ENABLED", "false")
+        assert run(engine, adapter, store, NOW) == 0
+        assert run(engine, adapter, store, NOW + timedelta(hours=1)) == 0
+        assert (adapter.calls, adapter.thumbnail_calls) == sent
+        with engine.begin() as conn, pytest.raises(ConflictError) as refusal:
+            publishing.retry(conn, handoff_id(engine), actor=OWNER, reason="test")
+        assert refusal.value.code == "publication.disabled"
+        with engine.begin() as conn, pytest.raises(ConflictError) as refusal:
+            publishing.retry_thumbnail(conn, handoff_id(engine), actor=OWNER, reason="test")
+        assert refusal.value.code == "publication.disabled"
 
 
 def test_retries_stop_after_the_limit_and_the_owner_is_told(
@@ -338,7 +383,7 @@ def test_the_database_refuses_a_published_attempt_without_a_video_id(engine: Eng
 
 
 def test_a_failed_thumbnail_is_notified_apart_and_the_owner_may_try_it_again(
-    engine: Engine, store: FakeStore, tmp_path: Path
+    engine: Engine, store: FakeStore, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     thumbnail_setup(engine, store, tmp_path)
     adapter = FakeAdapter(
@@ -351,10 +396,20 @@ def test_a_failed_thumbnail_is_notified_apart_and_the_owner_may_try_it_again(
     )
     run(engine, adapter, store)
     published = handoff_id(engine)
+    with monkeypatch.context() as disabled:
+        disabled.setenv("VE_PUBLISHING_ENABLED", "false")
+        with engine.begin() as conn, pytest.raises(ConflictError) as refusal:
+            publishing.retry_thumbnail(conn, published, actor=OWNER, reason="test")
+        assert refusal.value.code == "publication.disabled"
     with engine.begin() as conn:
         publishing.retry_thumbnail(conn, published, actor=OWNER, reason="verified the channel")
     assert attempt(engine).thumbnail_state == "PENDING"
     later = datetime.now(UTC) + timedelta(seconds=5)
+    with monkeypatch.context() as disabled:
+        disabled.setenv("VE_PUBLISHING_ENABLED", "false")
+        assert run(engine, adapter, store, later) == 0
+        assert attempt(engine).thumbnail_state == "PENDING"
+        assert len(adapter.thumbnail_calls) == 1
     run(engine, adapter, store, later)
     with engine.begin() as conn:
         publishing.retry_thumbnail(conn, published, actor=OWNER, reason="again")
@@ -398,13 +453,18 @@ def test_an_upload_that_fails_again_after_each_retry_is_notified_each_time(
 
 
 def test_the_owner_may_retry_only_a_failed_upload_and_it_is_audited(
-    engine: Engine, store: FakeStore
+    engine: Engine, store: FakeStore, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     production = handoff(engine)
     adapter = FakeAdapter(UploadError("publish.rejected"), Remote("v", "https://y/v"))
     with engine.begin() as conn, pytest.raises(NotFoundError):
         publishing.retry(conn, production.publication_id, actor=OWNER, reason="x")
     run(engine, adapter, store)
+    with monkeypatch.context() as disabled:
+        disabled.setenv("VE_PUBLISHING_ENABLED", "false")
+        with engine.begin() as conn, pytest.raises(ConflictError) as refusal:
+            publishing.retry(conn, production.publication_id, actor=OWNER, reason="test")
+        assert refusal.value.code == "publication.disabled"
     with engine.begin() as conn:
         publishing.retry(conn, production.publication_id, actor=OWNER, reason="checked the channel")
     assert attempt(engine).state == "RETRY_WAIT"

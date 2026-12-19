@@ -2,7 +2,7 @@ import React from "react";
 import {ThreeShot} from "./three/ThreeShot";
 import {Caption} from "../../local/remotion/src/Caption";
 import {AbsoluteFill, Audio, Composition, Freeze, Img, OffthreadVideo, Sequence, interpolate, registerRoot, staticFile, useCurrentFrame, useVideoConfig} from "remotion";
-import {captionAt} from "../../hyperframes/scene-state.js";
+import {captionAt, chunkAt} from "../../hyperframes/scene-state.js";
 
 type Cue = {text: string; start: number; frames: number};
 // Versi 2: shot terikat ke kata narasi. `start` dan `frames` dihitung dari awal adegan; `fade` dalam frame.
@@ -13,16 +13,10 @@ type Props = {title: string; width: number; height: number; fps: number; scenes:
 
 const font = "DejaVu Sans, Noto Sans, sans-serif";
 
-// Subtitle: potongan paling banyak 7 kata, lamanya sebanding dengan panjang potongan.
-// Bila suara memberi waktu tiap kalimat (`cues`), potongan mengikuti kalimatnya; bila tidak,
-// potongan tersebar di seluruh adegan menurut panjang teks.
-const chunks = (text: string) => {
-  const words = text.split(/\s+/);
-  const out: string[] = [];
-  for (let i = 0; i < words.length; i += 7) out.push(words.slice(i, i + 7).join(" "));
-  return out;
-};
-
+// Subtitle: pieces of at most 7 words, each lasting in proportion to its length.
+// The cut and the progress are `chunkAt` in ../../hyperframes/scene-state.js, shared with the
+// HyperFrames renderer so both draw the same caption at the same frame. With `cues` the pieces
+// follow the sentence; without, they spread over the whole scene by text length.
 // Klip dimulai bersama shot-nya, tanpa suara. Bila shot lebih panjang dari klip, frame terakhir ditahan.
 const ClipPlayer: React.FC<{src: string; frames: number}> = ({src, frames}) => {
   const into = useCurrentFrame();
@@ -103,17 +97,11 @@ const SceneView: React.FC<{scene: Scene}> = ({scene}) => {
   const screenText = shot?.screenText ?? scene.screenText;
   const cue = scene.cues?.find((c) => frame < c.start + c.frames) ?? scene.cues?.[scene.cues.length - 1];
   const text = cue?.text ?? scene.narration;
-  const parts = chunks(text);
   const span = cue?.frames ?? scene.frames;
   const into = Math.max(0, Math.min(frame - (cue?.start ?? 0), span - 1));
-  const at = (into / span) * text.length;
-  let chunkStart = 0;
-  let caption = parts[parts.length - 1];
-  for (const part of parts) {
-    if (chunkStart + part.length + 1 > at) { caption = part; break; }
-    chunkStart += part.length + 1;
-  }
-  const captionWords = captionAt(caption, (at - chunkStart) / Math.max(1, caption.length));
+  // Cut and progress come from the shared rule the HyperFrames page also draws with.
+  const {caption, progress} = chunkAt(text, span, into);
+  const captionWords = captionAt(caption, progress);
   return (
     <AbsoluteFill style={{backgroundColor: "#0b1020", color: "#e8ecf6", fontFamily: font}}>
       <div style={{position: "absolute", top: wide ? height * 0.025 : 150, left: 60, right: 60, fontSize: wide ? height * 0.04 : 40, textAlign: "center"}}>{screenText}</div>

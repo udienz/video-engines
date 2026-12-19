@@ -1,16 +1,18 @@
 import { useCallback, useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { NativeSelect } from "@/components/ui/native-select";
 import { api, unwrap } from "../../api/client";
 import { useHashQuery } from "../hooks";
+import { translate } from "../i18n";
 import { Code, Failure, Loaded, Panel, ReasonAction } from "../parts";
 import { useAct } from "../useAct";
 import { when } from "../format";
 import {
-  DEMAND_STATE_LABEL,
-  RESOLUTION_LABEL,
+  demandStateLabel,
   demandTone,
   incompatibilityText,
+  resolutionLabel,
   resolutionTone,
   useOnce,
   versionContentUrl,
@@ -31,16 +33,22 @@ function Row({ demand }: { demand: Demand }) {
           <strong>{demand.concept}</strong>
         </a>
         <p className="muted m-0">
-          {demand.category} · proyeksi {demand.projection}
-          {demand.style ? ` · gaya ${demand.style}` : ""}
+          {translate("{category} · proyeksi {projection}", {
+            category: demand.category,
+            projection: demand.projection,
+          })}
+          {demand.style ? translate(" · gaya {style}", { style: demand.style }) : ""}
         </p>
       </td>
       <td>
-        <VaBadge label={DEMAND_STATE_LABEL[demand.state] ?? demand.state} tone={demandTone(demand.state)} />
+        <VaBadge label={demandStateLabel(demand.state)} tone={demandTone(demand.state)} />
       </td>
       <td>{demand.priority}</td>
       <td>
-        {demand.videos} Video ({demand.required_videos} wajib)
+        {translate("{videos} Video ({required} wajib)", {
+          videos: demand.videos,
+          required: demand.required_videos,
+        })}
       </td>
       <td>{demand.candidates}</td>
       <td>{demand.waiting_reason ?? "—"}</td>
@@ -78,29 +86,29 @@ export function Demands() {
       <Panel
         icon="info"
         title="Demand Inbox"
-        note="Aset yang diminta oleh alur editorial. Memenuhinya melanjutkan Video yang menunggu."
+        note={translate("Aset yang diminta oleh alur editorial. Memenuhinya melanjutkan Video yang menunggu.")}
       >
         <div className="va-row">
-          <label htmlFor={searchId}>Cari</label>
+          <label htmlFor={searchId}>{translate("Cari")}</label>
           <Input
             id={searchId}
             value={q}
-            placeholder="konsep, kategori, atau gaya"
+            placeholder={translate("konsep, kategori, atau gaya")}
             onChange={(event) => set({ q: event.target.value })}
           />
-          <label htmlFor={`${searchId}-state`}>Keadaan</label>
-          <select
+          <label htmlFor={`${searchId}-state`}>{translate("Keadaan")}</label>
+          <NativeSelect
             id={`${searchId}-state`}
             value={state}
             onChange={(event) => set({ state: event.target.value })}
           >
-            <option value="">Semua</option>
-            <option value="open">Terbuka</option>
-            <option value="paused">Dijeda</option>
-            <option value="satisfied">Terpenuhi</option>
-            <option value="cancelled">Dibatalkan</option>
-          </select>
-          <label htmlFor={`${searchId}-category`}>Kategori</label>
+            <option value="">{translate("Semua")}</option>
+            <option value="open">{translate("Terbuka")}</option>
+            <option value="paused">{translate("Dijeda")}</option>
+            <option value="satisfied">{translate("Terpenuhi")}</option>
+            <option value="cancelled">{translate("Dibatalkan")}</option>
+          </NativeSelect>
+          <label htmlFor={`${searchId}-category`}>{translate("Kategori")}</label>
           <Input
             id={`${searchId}-category`}
             value={category}
@@ -108,28 +116,34 @@ export function Demands() {
             onChange={(event) => set({ category: event.target.value })}
           />
         </div>
-        <Loaded resource={demands} what="permintaan aset">
+        <Loaded resource={demands} what={translate("permintaan aset")}>
           {(page: DemandPage) =>
             page.items.length === 0 ? (
               <p className="empty">
-                Tidak ada permintaan yang cocok. Kalau semua Video sudah punya aset yang disetujui,
-                daftar ini memang kosong.
+                {translate(
+                  "Tidak ada permintaan yang cocok. Kalau semua Video sudah punya aset yang disetujui, daftar ini memang kosong.",
+                )}
               </p>
             ) : (
-              <div className="scroll" role="region" aria-label="Daftar permintaan aset" tabIndex={0}>
+              <div
+                className="scroll"
+                role="region"
+                aria-label={translate("Daftar permintaan aset")}
+                tabIndex={0}
+              >
                 <table className="w-full text-sm">
                   <caption className="visually-hidden">
-                    {page.total} permintaan aset, yang terbuka lebih dulu
+                    {translate("{total} permintaan aset, yang terbuka lebih dulu", { total: page.total })}
                   </caption>
                   <thead>
                     <tr>
-                      <th scope="col">Kebutuhan</th>
-                      <th scope="col">Keadaan</th>
-                      <th scope="col">Prioritas</th>
-                      <th scope="col">Video terkait</th>
-                      <th scope="col">Kandidat</th>
-                      <th scope="col">Menunggu</th>
-                      <th scope="col">Diperbarui</th>
+                      <th scope="col">{translate("Kebutuhan")}</th>
+                      <th scope="col">{translate("Keadaan")}</th>
+                      <th scope="col">{translate("Prioritas")}</th>
+                      <th scope="col">{translate("Video terkait")}</th>
+                      <th scope="col">{translate("Kandidat")}</th>
+                      <th scope="col">{translate("Menunggu")}</th>
+                      <th scope="col">{translate("Diperbarui")}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -173,23 +187,24 @@ function CompatibleList({
   if (!open) {
     return (
       <Button variant="outline" type="button" onClick={() => setOpen(true)}>
-        Lampirkan aset yang sudah ada
+        {translate("Lampirkan aset yang sudah ada")}
       </Button>
     );
   }
   return (
     <div className="grid gap-3">
       {error && <Failure error={error} />}
-      <Loaded resource={versions} what="aset yang cocok">
+      <Loaded resource={versions} what={translate("aset yang cocok")}>
         {(rows: CompatibleVersion[]) =>
           rows.length === 0 ? (
             <p className="empty">
-              Belum ada versi disetujui di kategori ini. Impor atau daftarkan asetnya dulu, lalu
-              kembali ke sini.
+              {translate(
+                "Belum ada versi disetujui di kategori ini. Impor atau daftarkan asetnya dulu, lalu kembali ke sini.",
+              )}
             </p>
           ) : (
             <fieldset className="grid gap-2">
-              <legend>Pilih satu versi</legend>
+              <legend>{translate("Pilih satu versi")}</legend>
               {rows.map((row) => (
                 <div key={row.version_id} className="va-row">
                   <input
@@ -202,14 +217,15 @@ function CompatibleList({
                     onChange={() => setPicked(row.version_id)}
                   />
                   <label htmlFor={`${groupId}-${row.version_id}`}>
-                    {row.asset_name} · versi {row.version} · <Code>{row.format.toUpperCase()}</Code>
+                    {translate("{asset} · versi {version} ·", { asset: row.asset_name, version: row.version })}{" "}
+                    <Code>{row.format.toUpperCase()}</Code>
                   </label>
                   <VaBadge
-                    label={row.compatible ? "Cocok" : incompatibilityText(row.reason)}
+                    label={row.compatible ? translate("Cocok") : incompatibilityText(row.reason)}
                     tone={row.compatible ? "good" : "warn"}
                   />
                   <a href={versionContentUrl(row.version_id)} target="_blank" rel="noreferrer">
-                    Lihat berkas
+                    {translate("Lihat berkas")}
                   </a>
                 </div>
               ))}
@@ -232,10 +248,10 @@ function CompatibleList({
             )
           }
         >
-          Pakai versi ini
+          {translate("Pakai versi ini")}
         </Button>
         <Button variant="outline" type="button" onClick={() => setOpen(false)}>
-          Tutup
+          {translate("Tutup")}
         </Button>
       </div>
     </div>
@@ -262,32 +278,35 @@ function Candidate({
       <div className="va-row">
         <strong>{candidate.asset_slug ?? candidate.asset_id}</strong>
         <span className="muted">
-          versi {candidate.version ?? "?"} · diusulkan {when(candidate.created_at)}
+          {translate("versi {version} · diusulkan {when}", {
+            version: candidate.version ?? "?",
+            when: when(candidate.created_at),
+          })}
         </span>
         <VaBadge label={candidate.status} tone={versionTone(candidate.status)} />
         <a href={versionContentUrl(candidate.version_id)} target="_blank" rel="noreferrer">
-          Lihat berkas
+          {translate("Lihat berkas")}
         </a>
       </div>
       {candidate.note && <p className="muted m-0">{candidate.note}</p>}
       {candidate.status === "proposed" && (
         <div className="actions">
           <ReasonAction
-            label="Setujui"
+            label={translate("Setujui")}
             subject={candidate.asset_slug ?? candidate.version_id}
             required
             run={decision("approved")}
             done={changed}
           />
           <ReasonAction
-            label="Tolak"
+            label={translate("Tolak")}
             subject={candidate.asset_slug ?? candidate.version_id}
             required
             run={decision("rejected")}
             done={changed}
           />
           <ReasonAction
-            label="Karantina"
+            label={translate("Karantina")}
             subject={candidate.asset_slug ?? candidate.version_id}
             required
             run={decision("quarantined")}
@@ -297,7 +316,8 @@ function Candidate({
       )}
       {candidate.status !== "proposed" && candidate.decided_by && (
         <p className="muted m-0">
-          Diputuskan {when(candidate.decided_at ?? undefined)} oleh <Code>{candidate.decided_by}</Code>
+          {translate("Diputuskan {when} oleh", { when: when(candidate.decided_at ?? undefined) })}{" "}
+          <Code>{candidate.decided_by}</Code>
         </p>
       )}
     </div>
@@ -319,38 +339,51 @@ export function DemandPage({ demandId }: { demandId: string }) {
   const { busy, error, run, reload } = useAct(demand.reload);
   const [priority, setPriority] = useState("");
   return (
-    <Loaded resource={demand} what="permintaan aset">
+    <Loaded resource={demand} what={translate("permintaan aset")}>
       {(detail: DemandDetail) => (
         <div className="grid gap-3">
           <Panel
             icon="info"
             title={detail.concept}
-            note={`${detail.category} · ${DEMAND_STATE_LABEL[detail.state] ?? detail.state} · ${detail.next_action}`}
-            link={{ href: "#/visual-assets/demands", label: "Kembali ke Demand Inbox" }}
+            note={translate("{category} · {state} · {next}", {
+              category: detail.category,
+              state: demandStateLabel(detail.state),
+              next: detail.next_action,
+            })}
+            link={{ href: "#/visual-assets/demands", label: translate("Kembali ke Demand Inbox") }}
           >
             <div className="va-row">
-              <VaBadge
-                label={DEMAND_STATE_LABEL[detail.state] ?? detail.state}
-                tone={demandTone(detail.state)}
-              />
-              <span className="muted">prioritas {detail.priority}</span>
-              {detail.waiting_reason && <span className="muted">menunggu: {detail.waiting_reason}</span>}
+              <VaBadge label={demandStateLabel(detail.state)} tone={demandTone(detail.state)} />
+              <span className="muted">
+                {translate("prioritas {priority}", { priority: detail.priority })}
+              </span>
+              {detail.waiting_reason && (
+                <span className="muted">
+                  {translate("menunggu: {reason}", { reason: detail.waiting_reason })}
+                </span>
+              )}
             </div>
             <Facts
               rows={[
-                ["Proyeksi", detail.projection],
-                ["Gaya", detail.style ?? "apa saja"],
-                ["Fitur", detail.features.length ? detail.features.join(", ") : "tidak diminta"],
-                ["Aksi", detail.actions.length ? detail.actions.join(", ") : "tidak diminta"],
-                ["Fakta", detail.factuality],
+                [translate("Proyeksi"), detail.projection],
+                [translate("Gaya"), detail.style ?? translate("apa saja")],
                 [
-                  "Format",
+                  translate("Fitur"),
+                  detail.features.length ? detail.features.join(", ") : translate("tidak diminta"),
+                ],
+                [
+                  translate("Aksi"),
+                  detail.actions.length ? detail.actions.join(", ") : translate("tidak diminta"),
+                ],
+                [translate("Fakta"), detail.factuality],
+                [
+                  translate("Format"),
                   detail.preferred_formats.length
                     ? detail.preferred_formats.map((value) => value.toUpperCase()).join(", ")
-                    : "apa saja",
+                    : translate("apa saja"),
                 ],
-                ["Dibuat", when(detail.created_at)],
-                ["Diperbarui", when(detail.updated_at)],
+                [translate("Dibuat"), when(detail.created_at)],
+                [translate("Diperbarui"), when(detail.updated_at)],
               ]}
             />
             {error && <Failure error={error} />}
@@ -362,15 +395,15 @@ export function DemandPage({ demandId }: { demandId: string }) {
                   window.open(`/api/v1/owner/visual-assets/demands/${detail.id}/manifest`, "_blank")
                 }
               >
-                Ekspor manifes
+                {translate("Ekspor manifes")}
               </Button>
               {detail.state === "open" || detail.state === "paused" ? (
                 <CompatibleList demandId={detail.id} onAttached={reload} />
               ) : null}
-              <a href="#/visual-assets/import">Impor aset baru</a>
+              <a href="#/visual-assets/import">{translate("Impor aset baru")}</a>
               {detail.state === "open" && (
                 <ReasonAction
-                  label="Jeda"
+                  label={translate("Jeda")}
                   subject={detail.concept}
                   required
                   run={(reason) =>
@@ -386,7 +419,7 @@ export function DemandPage({ demandId }: { demandId: string }) {
               )}
               {(detail.state === "paused" || detail.state === "cancelled") && (
                 <ReasonAction
-                  label="Buka lagi"
+                  label={translate("Buka lagi")}
                   subject={detail.concept}
                   required
                   run={(reason) =>
@@ -402,7 +435,7 @@ export function DemandPage({ demandId }: { demandId: string }) {
               )}
               {(detail.state === "open" || detail.state === "paused") && (
                 <ReasonAction
-                  label="Batalkan"
+                  label={translate("Batalkan")}
                   subject={detail.concept}
                   required
                   run={(reason) =>
@@ -418,7 +451,7 @@ export function DemandPage({ demandId }: { demandId: string }) {
               )}
             </div>
             <div className="va-row">
-              <label htmlFor={`${demandId}-priority`}>Prioritas</label>
+              <label htmlFor={`${demandId}-priority`}>{translate("Prioritas")}</label>
               <Input
                 id={`${demandId}-priority`}
                 value={priority}
@@ -443,27 +476,38 @@ export function DemandPage({ demandId }: { demandId: string }) {
                   )
                 }
               >
-                Simpan prioritas
+                {translate("Simpan prioritas")}
               </Button>
             </div>
           </Panel>
 
-          <Panel icon="git" title="Video yang menunggu" note="Setiap baris satu kebutuhan di satu revisi.">
+          <Panel
+            icon="git"
+            title={translate("Video yang menunggu")}
+            note={translate("Setiap baris satu kebutuhan di satu revisi.")}
+          >
             {detail.links.length === 0 ? (
-              <p className="empty">Tidak ada Video yang menunggu aset ini.</p>
+              <p className="empty">{translate("Tidak ada Video yang menunggu aset ini.")}</p>
             ) : (
-              <div className="scroll" role="region" aria-label="Video yang menunggu" tabIndex={0}>
+              <div
+                className="scroll"
+                role="region"
+                aria-label={translate("Video yang menunggu")}
+                tabIndex={0}
+              >
                 <table className="w-full text-sm">
-                  <caption className="visually-hidden">Video, revisi, dan scene yang menunggu</caption>
+                  <caption className="visually-hidden">
+                    {translate("Video, revisi, dan scene yang menunggu")}
+                  </caption>
                   <thead>
                     <tr>
-                      <th scope="col">Video</th>
-                      <th scope="col">Revisi</th>
-                      <th scope="col">Kebutuhan</th>
-                      <th scope="col">Scene</th>
-                      <th scope="col">Wajib</th>
-                      <th scope="col">Keadaan</th>
-                      <th scope="col">Alasan</th>
+                      <th scope="col">{translate("Video")}</th>
+                      <th scope="col">{translate("Revisi")}</th>
+                      <th scope="col">{translate("Kebutuhan")}</th>
+                      <th scope="col">{translate("Scene")}</th>
+                      <th scope="col">{translate("Wajib")}</th>
+                      <th scope="col">{translate("Keadaan")}</th>
+                      <th scope="col">{translate("Alasan")}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -475,10 +519,10 @@ export function DemandPage({ demandId }: { demandId: string }) {
                           <Code>{link.requirement_key}</Code>
                         </td>
                         <td>{link.scene_ids.join(", ") || "—"}</td>
-                        <td>{link.required ? "ya" : "opsional"}</td>
+                        <td>{link.required ? translate("ya") : translate("opsional")}</td>
                         <td>
                           <VaBadge
-                            label={RESOLUTION_LABEL[link.resolution] ?? link.resolution}
+                            label={resolutionLabel(link.resolution)}
                             tone={resolutionTone(link.resolution)}
                           />
                         </td>
@@ -493,13 +537,16 @@ export function DemandPage({ demandId }: { demandId: string }) {
 
           <Panel
             icon="shield"
-            title="Kandidat"
-            note="Aset yang diusulkan untuk memenuhi permintaan ini. Menyetujui salah satunya melanjutkan Video."
+            title={translate("Kandidat")}
+            note={translate(
+              "Aset yang diusulkan untuk memenuhi permintaan ini. Menyetujui salah satunya melanjutkan Video.",
+            )}
           >
             {detail.candidate_rows.length === 0 ? (
               <p className="empty">
-                Belum ada kandidat. Lampirkan versi yang sudah disetujui, atau impor aset baru lebih
-                dulu.
+                {translate(
+                  "Belum ada kandidat. Lampirkan versi yang sudah disetujui, atau impor aset baru lebih dulu.",
+                )}
               </p>
             ) : (
               <ul className="va-grid">

@@ -28,6 +28,8 @@
 #   VE_DEV_SECRETS_DIR                         - a directory generated for the lab alone
 #   VE_PRODUCTION_NODE_NAME                    - the lab node, its own tokens and dispatch queue
 #   VE_SCHEDULER_ENABLED                       - false until the fixture tests pass (decision X11)
+#   VE_PUBLISHING_ENABLED                      - false: the publication boundary refuses every
+#                                                handoff, automatic ones included (K-B3)
 #
 # Nothing publishes from here and nothing notifies a person: the lab database starts without a
 # destination credential and the stack never mounts a bot token or a webhook.
@@ -88,12 +90,22 @@ services:
       # A package whose story is drawn from frozen visual bindings (compose@2) is refused while
       # this is off. The lab exists to package and render exactly that, so it is on here.
       VE_STUDIO_ANIMATION_2D_ENABLED: ${VE_STUDIO_ANIMATION_2D_ENABLED:-1}
+      # Publishing stays off whatever the destination table says: the boundary refuses a handoff
+      # with publication.disabled, and the refusal is a lab decision, not a QC or handoff rule.
+      VE_PUBLISHING_ENABLED: ${VE_PUBLISHING_ENABLED:-false}
     volumes: !override
       # The shared staging and object stores (compose.dev.yaml), plus the directory the host
       # writes its resource status into. Read-only: the API never says production is free.
       - dev-artifacts-staging:/var/lib/video-engines/artifacts/staging
       - dev-artifacts-objects:/var/lib/video-engines/artifacts/objects
       - ${VE_VISUAL_LAB_DATA_DIR:?Set VE_VISUAL_LAB_DATA_DIR in .env.visual-lab}/visual-resource:/var/lib/video-engines/visual-resource:ro
+    networks:
+      control: {}
+      workers: {}
+      # The image router on this host (decision K-F1, F01): the API reaches 9router by service
+      # name on a dedicated network instead of the public hostname or the host loopback. Joined
+      # by both containers only, so nothing else in either stack sees the other.
+      visual-lab-9router: {}
     ports: !reset []
 
   orchestrator:
@@ -103,6 +115,8 @@ services:
       VE_ENVIRONMENT: preprod
       # Off until the Visual Lab fixtures pass; the scheduler is a later, deliberate switch.
       VE_SCHEDULER_ENABLED: ${VE_SCHEDULER_ENABLED:-false}
+      # The automatic upload pass reads the same switch as the API.
+      VE_PUBLISHING_ENABLED: ${VE_PUBLISHING_ENABLED:-false}
 
   footage:
     <<: *visual-lab-small
@@ -251,6 +265,11 @@ networks:
   visual-lab-edge:
     external: true
     name: visual-lab-edge
+  # Shared with the host's image router (docker network create visual-lab-9router). The API and
+  # 9router are its only members; the router keeps its own loopback listener for the host.
+  visual-lab-9router:
+    external: true
+    name: visual-lab-9router
 
 volumes:
   # The database and the artifact store live on the host, not in Docker's volume store, so no

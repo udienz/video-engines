@@ -1,0 +1,159 @@
+// The HyperFrames page's 3D layer: takes the graph `scene-3d-build.js` builds and draws it on a
+// canvas with WebGL, loading the bundle's verified images as textures.
+//
+// It is a thin adapter on purpose. Nothing about a scene lives here — the semantics come from
+// `scene-3d.js` (the same module the Remotion compositions import) and the graph from
+// `scene-3d-build.js`. This file only knows how to turn a group into pixels and how to wait for a
+// texture, which is all the page needs and all it should decide.
+import {
+    ACESFilmicToneMapping, AmbientLight, CanvasTexture, Color, DirectionalLight, DoubleSide, Group,
+    LoadingManager, Mesh, MeshStandardMaterial, PlaneGeometry, Scene as ThreeScene, WebGLRenderer,
+} from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { composeFrame, modelHashes } from "./scene-3d-build.js";
+import { isCatalogueShot, paintCatalogue } from "./scene-3d-catalogue-page.js";
+
+const digests = new Map();
+const models = new Map();
+
+const digestOf = async (bytes) => {
+    const digest = await crypto.subtle.digest("SHA-256", bytes);
+    return Array.from(new Uint8Array(digest), (x) => x.toString(16).padStart(2, "0")).join("");
+};
+
+/**
+ * The texture of one content addressed image, or null while it loads. A file whose bytes do not
+ * hash to the digest its scene names is refused (`asset.integrity`): a frame can only show
+ * registered bytes, exactly as the Remotion renderer refuses it.
+ */
+const textureOf = (file) => {
+    const digest = file.split("/").pop().split(".")[0];
+    const known = digests.get(digest);
+    if (known) return known.texture;
+    const entry = {texture: null};
+    digests.set(digest, entry);
+    entry.ready = (async () => {
+        const response = await fetch(file);
+        if (!response.ok) throw new Error("asset.missing: rebuild the asset bundle");
+        const bytes = await response.arrayBuffer();
+        if ((await digestOf(bytes)) !== digest) {
+            throw new Error("asset.integrity: restore the registered bytes");
+        }
+        const texture = new CanvasTexture(await createImageBitmap(new Blob([bytes])));
+        texture.needsUpdate = true;
+        entry.texture = texture;
+        return texture;
+    })();
+    return null;
+};
+
+/**
+ * The group of one content addressed GLB, or null while it loads. A model is only ever read from the
+ * bundle's own bytes and only ever hashed against the digest its scene names, which is what
+ * `templates/model_showcase/index.tsx` does before it renders: a model may not fetch from anywhere.
+ */
+const modelOf = (hash) => {
+    const known = models.get(hash);
+    if (known) return known.group;
+    const entry = {group: null};
+    models.set(hash, entry);
+    entry.ready = (async () => {
+        if (!/^[a-f0-9]{64}$/.test(hash)) throw new Error("model.missing: select a verified asset");
+        const response = await fetch("models/" + hash + ".glb");
+        if (!response.ok) throw new Error("model.missing: rebuild the asset bundle");
+        const bytes = await response.arrayBuffer();
+        if ((await digestOf(bytes)) !== hash) throw new Error("model.integrity: restore the registered bytes");
+        const manager = new LoadingManager();
+        // Every resource a GLB names has to be inside it: a model may not reach the network.
+        manager.setURLModifier((url) => {
+            if (url.startsWith("blob:") || url.startsWith("data:")) return url;
+            throw new Error("model.external: embed all resources");
+        });
+        const {scene} = await new GLTFLoader(manager).parseAsync(bytes, "");
+        const group = new Group();
+        group.add(scene);
+        entry.group = group;
+        return group;
+    })();
+    return null;
+};
+
+/**
+ * Resolves once every image and model the frames so far asked for has arrived, or rejects as the
+ * Remotion render rejects: a frame is never screenshotted with a hole where an asset belongs.
+ */
+export const ready = () => Promise.all(
+    [...digests.values(), ...models.values()].map((entry) => entry.ready),
+);
+
+/** The digest-checked group of one GLB, or null while it loads: the 3D catalogue measures it. */
+export const verifiedModel = (hash) => modelOf(hash);
+
+/** Resolves once every model asked for so far has been verified and parsed. */
+export const modelsReady = ready;
+
+export class Scene3D {
+    constructor(canvas, width, height) {
+        this.renderer = new WebGLRenderer({canvas, antialias: true, alpha: false});
+        this.renderer.setPixelRatio(1);
+        this.renderer.setSize(width, height, false);
+        // The same tone mapping the Remotion compositions get: @react-three/fiber sets
+        // ACESFilmicToneMapping on the renderer it creates, so a frame drawn here matches the
+        // frame the other renderer draws from the same light and material values.
+        this.renderer.toneMapping = ACESFilmicToneMapping;
+        this.scene = new ThreeScene();
+        this.ambient = new AmbientLight(0xffffff, 1.0);
+        this.directional = new DirectionalLight(0xffffff, 2.0);
+        this.directional.position.set(4, 10, 8);
+    }
+
+    /** The canvas is sized by the layout box, so a resize is a new render size. */
+    resize(width, height) {
+        this.renderer.setSize(width, height, false);
+    }
+
+    async paint({shot, ms, duration, cues, assets, progress = 0, picture, width, height}) {
+        // A template from the 3D catalogue is its own picture, drawn in the shot's own box (the
+        // composition's picture area), from the tree the catalogue module builds.
+        if (isCatalogueShot(shot.template)) {
+            return paintCatalogue(this, {
+                shot, progress, box: picture ?? {top: 0, left: 0, width, height},
+            });
+        }
+        // A compose shot takes the whole frame, so the canvas goes back to it.
+        this.renderer.domElement.style.cssText =
+            "inset: 0; display: block; width: 100%; height: 100%;";
+        // A model is geometry, not a texture: the graph cannot be built before it has arrived, or
+        // the frame would be drawn without it. Every other asset is awaited after the render.
+        const hashes = modelHashes(shot.params);
+        for (const hash of hashes) modelOf(hash);
+        await Promise.all(hashes.map((hash) => models.get(hash)?.ready));
+        const frame = composeFrame({
+            scene: shot.params,
+            ms,
+            duration,
+            cues,
+            assets,
+            width,
+            height,
+            pick: textureOf,
+            models: (hash) => models.get(hash)?.group ?? null,
+            createCanvas: () => document.createElement("canvas"),
+        });
+        this.scene.background = new Color(frame.background);
+        for (const child of [...this.scene.children]) this.scene.remove(child);
+        if (!frame.flat) this.scene.add(this.ambient, this.directional);
+        if (frame.ground) {
+            const ground = new Mesh(
+                new PlaneGeometry(120, 120),
+                new MeshStandardMaterial({color: frame.ground.color, side: DoubleSide}),
+            );
+            ground.rotation.x = -Math.PI / 2;
+            this.scene.add(ground);
+        }
+        this.scene.add(frame.root);
+        this.scene.updateMatrixWorld(true);
+        this.renderer.render(this.scene, frame.camera);
+        return ready();
+    }
+}

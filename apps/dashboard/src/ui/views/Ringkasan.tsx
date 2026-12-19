@@ -1,13 +1,33 @@
 import { useCallback } from "react";
 import { api, unwrap, type Schemas } from "../../api/client";
+import { translate } from "../i18n";
 import { useResource, type Resource } from "../hooks";
 import { Icon } from "../icons";
 import { JobsTable } from "../JobsTable";
 import { Loaded, Panel } from "../parts";
+import { waiting } from "../labels";
 import { AttentionPanel } from "../panels/AttentionPanel";
 import { AuditFeed } from "../panels/AuditFeed";
 import { Pipeline } from "../panels/Pipeline";
 import { WorkerList } from "../panels/WorkerList";
+
+type Tone = "quiet" | "teal" | "blue" | "amber" | "green";
+
+/** How many standing items each count is. */
+type Kind = "active" | "waiting" | "hold" | "workers";
+
+/**
+ * The colour follows the number, not the card: quiet at zero, a warning when something waits for
+ * the owner. Colour here means "needs action", so it cannot be decoration.
+ */
+function toneOf(kind: Kind, count: number | undefined, healthy?: boolean): Tone {
+  if (count === undefined) return "quiet";
+  if (kind === "workers") return count > 0 && healthy ? "green" : "amber";
+  if (count === 0) return "quiet";
+  if (kind === "hold") return "amber";
+  if (kind === "waiting") return "blue";
+  return "teal";
+}
 
 function Kpi({
   href,
@@ -20,7 +40,7 @@ function Kpi({
   icon: string;
   label: string;
   value: string;
-  tone: "teal" | "blue" | "amber" | "green";
+  tone: Tone;
 }) {
   return (
     <li>
@@ -65,66 +85,16 @@ export function Ringkasan({ summary }: { summary: Resource<Schemas["Summary"]> }
   const show = (value: number | undefined) => (value === undefined ? "–" : String(value));
   // Follow the production the owner is most likely to act on.
   const followed = jobs.data?.items.find((job) => job.awaiting_review) ?? jobs.data?.items[0];
+  // The decision the owner came for sits first, and an empty panel is not shown (A1).
+  const standing =
+    (reviews.data?.items.some(waiting) ?? false) || (held.data?.items.length ?? 0) > 0;
 
   return (
     <>
-      <ul className="kpis" aria-label="Ringkasan angka">
-        <Kpi
-          href="#/jobs"
-          icon="layers"
-          tone="teal"
-          label="Job aktif"
-          value={show(counts?.active_productions)}
-        />
-        <Kpi
-          href="#/qc"
-          icon="shield"
-          tone="blue"
-          label="Menunggu QC"
-          value={show(counts?.awaiting_review)}
-        />
-        <Kpi
-          href="#/jobs"
-          icon="pause"
-          tone="amber"
-          label="HOLD"
-          value={show(counts?.held_tasks)}
-        />
-        <Kpi
-          href="#/workers"
-          icon="server"
-          tone="green"
-          label="Worker online"
-          value={counts ? `${counts.workers_online}/${counts.workers_total}` : "–"}
-        />
-      </ul>
-      <div className="overview">
-        <div className="overview-main">
-          <Panel
-            icon="clapper"
-            title="Produksi berjalan"
-            note="Daftar job aktif beserta fase produksi saat ini."
-            link={{ href: "#/jobs", label: "Lihat semua Jobs" }}
-          >
-            <Loaded resource={jobs} what="job">
-              {(page) => (
-                <JobsTable
-                  jobs={page.items}
-                  empty="Belum ada job aktif. Paket editorial yang diterima akan memulai job."
-                />
-              )}
-            </Loaded>
-          </Panel>
-          {followed && <Pipeline job={followed} reviews={reviews.data?.items ?? []} />}
-        </div>
-        <Panel icon="server" title="Workers" note="Status worker, heartbeat, dan sumber daya.">
-          <Loaded resource={workers} what="worker">
-            {(list) => <WorkerList workers={list.items} now={list.server_time} />}
-          </Loaded>
-        </Panel>
-        <Loaded resource={held} what="task HOLD">
+      {standing && (
+        <Loaded resource={held} what={translate("task HOLD")}>
           {(page) => (
-            <Loaded resource={reviews} what="antrean review">
+            <Loaded resource={reviews} what={translate("antrean review")}>
               {(queue) => (
                 <AttentionPanel
                   reviews={queue.items}
@@ -139,6 +109,65 @@ export function Ringkasan({ summary }: { summary: Resource<Schemas["Summary"]> }
             </Loaded>
           )}
         </Loaded>
+      )}
+      <ul className="kpis" aria-label={translate("Ringkasan angka")}>
+        <Kpi
+          href="#/jobs"
+          icon="layers"
+          tone={toneOf("active", counts?.active_productions)}
+          label={translate("Job aktif")}
+          value={show(counts?.active_productions)}
+        />
+        <Kpi
+          href="#/qc"
+          icon="shield"
+          tone={toneOf("waiting", counts?.awaiting_review)}
+          label={translate("Menunggu QC")}
+          value={show(counts?.awaiting_review)}
+        />
+        <Kpi
+          href="#/jobs"
+          icon="pause"
+          tone={toneOf("hold", counts?.held_tasks)}
+          label="HOLD"
+          value={show(counts?.held_tasks)}
+        />
+        <Kpi
+          href="#/workers"
+          icon="server"
+          tone={toneOf(
+            "workers",
+            counts?.workers_online,
+            counts !== undefined && counts.workers_online === counts.workers_total,
+          )}
+          label={translate("Worker online")}
+          value={counts ? `${counts.workers_online}/${counts.workers_total}` : "–"}
+        />
+      </ul>
+      <div className="overview">
+        <div className="overview-main">
+          <Panel
+            icon="clapper"
+            title={translate("Produksi berjalan")}
+            note={translate("Daftar job aktif beserta fase produksi saat ini.")}
+            link={{ href: "#/jobs", label: translate("Lihat semua Jobs") }}
+          >
+            <Loaded resource={jobs} what={translate("job")}>
+              {(page) => (
+                <JobsTable
+                  jobs={page.items}
+                  empty={translate("Belum ada job aktif. Paket editorial yang diterima akan memulai job.")}
+                />
+              )}
+            </Loaded>
+          </Panel>
+          {followed && <Pipeline job={followed} reviews={reviews.data?.items ?? []} />}
+        </div>
+        <Panel icon="server" title="Workers" note={translate("Status worker, heartbeat, dan sumber daya.")}>
+          <Loaded resource={workers} what={translate("worker")}>
+            {(list) => <WorkerList workers={list.items} now={list.server_time} />}
+          </Loaded>
+        </Panel>
         <AuditFeed />
       </div>
     </>

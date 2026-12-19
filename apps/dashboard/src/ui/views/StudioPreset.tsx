@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
 import { api, unwrap } from "../../api/client";
 import { useResource } from "../hooks";
+import { translate } from "../i18n";
 import { Loaded } from "../parts";
 import { useAct } from "../useAct";
 
@@ -25,11 +26,11 @@ export function PresetChoice({
   if (locked) return <span translate="no">{current}</span>;
   const value = chosen ?? current;
   return (
-    <Loaded resource={presets} what="preset">
+    <Loaded resource={presets} what={translate("preset")}>
       {(items) => (
         <span className="actions">
           <label className="sr-only" htmlFor={id}>
-            Preset
+            {translate("Preset")}
           </label>
           <NativeSelect id={id} value={value} onChange={(event) => setChosen(event.target.value)}>
             {items.map((item) => (
@@ -53,7 +54,7 @@ export function PresetChoice({
               )
             }
           >
-            Simpan preset
+            {translate("Simpan preset")}
           </Button>
         </span>
       )}

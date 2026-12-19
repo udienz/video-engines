@@ -19,6 +19,7 @@ from sqlalchemy import text
 from ve_api import videos
 from ve_api.owner_auth import CurrentOwner
 from ve_api.studio import production as studio_production
+from ve_api.studio import renderers as studio_renderers
 from ve_api.studio import requests as studio_requests
 from ve_api.studio import visuals
 from ve_api.studio import workflow as studio_workflow
@@ -31,6 +32,7 @@ from ve_api.studio.preflight import (
     studio_availability,
     visual_styles,
 )
+from ve_api.studio.queue import SUPERSEDED_SQL
 from ve_artifacts import StorageError
 from ve_orchestrator import app_settings
 from ve_orchestrator.errors import NotFoundError, UnprocessableError
@@ -40,7 +42,6 @@ owner_router = APIRouter(prefix="/v1/owner/studio", tags=["owner-studio"])
 agent_router = APIRouter(prefix="/v1/studio", tags=["studio"])
 
 KEY = re.compile(r"^[A-Za-z0-9._:-]{1,128}$")
-RENDERERS = ("remotion", "hyperframes")  # what a render bundle may ask for (render worker)
 
 
 class RequestView(BaseModel):
@@ -73,7 +74,9 @@ def _key(value: str | None) -> str:
 def _availability(conn: Any, request: Request) -> dict[str, bool]:
     return studio_availability(
         conn,
-        animation_2d_enabled=request.app.state.settings.studio_animation_2d_enabled,
+        animation_2d_enabled=app_settings.animation_2d_enabled(
+            conn, request.app.state.settings.studio_animation_2d_enabled
+        ),
         lease_seconds=request.app.state.execution.lease_seconds,
     )
 
@@ -208,6 +211,8 @@ class GateRow(BaseModel):
     decided_by: str | None
     reason: str | None
     problems: list[str] | None = None
+    # Editorial documents the gate found missing or unusable, so the page can name them.
+    document_gaps: list[str] | None = None
 
 
 class TaskRow(BaseModel):
@@ -217,6 +222,10 @@ class TaskRow(BaseModel):
     attempts: int
     max_attempts: int
     hold_reason: str | None
+    # A later task of the same kind succeeded, so this one no longer decides the next step.
+    superseded: bool = False
+    # What the server lets the owner do with this task now; the page renders only these.
+    allowed_actions: list[str] = []
     created_at: datetime
     updated_at: datetime
 
@@ -285,6 +294,18 @@ class StudioVideoDetail(BaseModel):
     voice: dict[str, Any] | None
 
 
+def _task_actions(status: str, superseded: bool = False) -> list[str]:
+    """What the owner may do with a task in this state. ``cancel`` and ``retry`` match the API."""
+    if superseded:
+        # A later task of the same kind already succeeded: this one is history, not a next step.
+        return []
+    if status == "hold":
+        return ["retry", "cancel"]
+    if status == "queued":
+        return ["cancel"]
+    return []
+
+
 @owner_router.get("/videos/{video_id}")
 def owner_read_video(request: Request, video_id: str, who: CurrentOwner) -> StudioVideoDetail:
     """The Video's Studio state with its gates, tasks, latest documents, and production status."""
@@ -308,7 +329,9 @@ def owner_read_video(request: Request, video_id: str, who: CurrentOwner) -> Stud
         gates = conn.execute(
             text(
                 "SELECT gate, video_revision, status, decided_by, reason, "
-                "COALESCE(report #> '{send,errors}', report #> '{server,problems}') AS problems "
+                "COALESCE(report #> '{send,errors}', report #> '{server,problems}') AS problems, "
+                "(SELECT array_agg(d ->> 'path') FROM jsonb_array_elements("
+                "COALESCE(report -> 'documents', '[]'::jsonb)) d) AS document_gaps "
                 "FROM studio_gate "
                 "WHERE video_id = :v ORDER BY created_at"
             ),
@@ -316,11 +339,12 @@ def owner_read_video(request: Request, video_id: str, who: CurrentOwner) -> Stud
         ).all()
         tasks = conn.execute(
             text(
-                "SELECT task_id, kind, status, attempts, max_attempts, "
+                "SELECT task_id, kind, status, attempts, max_attempts, "  # noqa: S608 - static SQL only
                 "CASE WHEN status IN ('hold', 'failed') THEN COALESCE(NULLIF(hold_reason, ''), "
                 "(SELECT reason_code FROM studio_task_attempt a WHERE a.task_id = t.task_id "
-                "ORDER BY generation DESC LIMIT 1)) END AS hold_reason, created_at, "
-                "updated_at FROM studio_task t WHERE video_id = :v ORDER BY created_at"
+                "ORDER BY generation DESC LIMIT 1)) END AS hold_reason, "
+                f"{SUPERSEDED_SQL} AS superseded, "
+                "created_at, updated_at FROM studio_task t WHERE video_id = :v ORDER BY created_at"
             ),
             {"v": video_id},
         ).all()
@@ -379,7 +403,13 @@ def owner_read_video(request: Request, video_id: str, who: CurrentOwner) -> Stud
         input=InputRow(**first._mapping) if first else None,
         visual_wait=[BlockedVisual(**item) for item in visual_wait],
         gates=[GateRow(**g._mapping) for g in gates],
-        tasks=[TaskRow(**t._mapping) for t in tasks],
+        tasks=[
+            TaskRow(
+                **t._mapping,
+                allowed_actions=_task_actions(t.status, t._mapping["superseded"]),
+            )
+            for t in tasks
+        ],
         documents=[DocumentRow(**d._mapping) for d in documents],
         assets=[AssetRow(**a._mapping) for a in assets],
         production=production,
@@ -402,9 +432,28 @@ class RendererUsed(BaseModel):
     name: str
     # ``render``: the renderer that made the video; ``bundle``: the one the package asks for.
     source: Literal["render", "bundle"]
-    # Why Remotion drew it although HyperFrames was asked for: ``clips``, ``size``, ``scale``, or
-    # ``unavailable`` (the worker does not offer HyperFrames).
+    # The renderer the package asked for when it was not the one that ran: ``auto`` (the worker
+    # picked it from what it carries) or a backend that was not available.
+    requested: str | None = None
+    # Why this backend: ``auto``, a capability gap named by the worker, or a producer note.
     reason: str | None = None
+
+
+class RendererOption(BaseModel):
+    """One backend as the deployed workers advertise it."""
+
+    name: str
+    available: bool
+    # What this backend draws here (its own list, from the worker advertisement).
+    features: list[str] = []
+    templates: list[str] = []
+
+
+class RendererOptions(BaseModel):
+    """The backends Studio may ask for, plus ``auto`` resolved from these capabilities."""
+
+    renderers: list[RendererOption]
+    auto: bool = True
 
 
 class ProductionInfo(BaseModel):
@@ -420,6 +469,8 @@ class ProductionInfo(BaseModel):
     voice_setting: Literal["none", "set", "incomplete", "invalid"] = "none"
     # The voice the owner chose for this Video; null means the global setting applies.
     tts_override: VoiceUsed | None = None
+    # Other backends a render worker offers right now, for a recovery the owner can choose.
+    renderer_alternatives: list[str] = []
 
 
 MAX_BUNDLE_DOCUMENT = 2 * 1024 * 1024  # bundle.json is a few kilobytes
@@ -451,13 +502,25 @@ def _bundle_renderer(conn: Any, request: Request, video_id: str) -> tuple[str, s
         return None
     renderer = document.get("renderer", "remotion")
     reason = document.get("renderer_reason")
-    if renderer not in RENDERERS:
+    if renderer not in app_settings.RENDERERS:
         return None
     return renderer, reason if isinstance(reason, str) and len(reason) <= 40 else None
 
 
 def _text(value: Any) -> str | None:
     return value if isinstance(value, str) else None
+
+
+@owner_router.get("/renderers")
+def owner_renderers(request: Request, who: CurrentOwner) -> RendererOptions:
+    """The render backends this deployment can draw with, as the workers advertise them.
+
+    Settings shows the same list, so the owner sees what each backend draws here (its features and
+    3D templates) before asking for one; ``auto`` is resolved at render time from the same data.
+    """
+    with request.app.state.engine.connect() as conn:
+        options = studio_renderers.options(conn, request.app.state.execution.lease_seconds)
+    return RendererOptions(renderers=[RendererOption(**option) for option in options])
 
 
 @owner_router.get("/videos/{video_id}/production-info")
@@ -521,6 +584,11 @@ def owner_production_info(request: Request, video_id: str, who: CurrentOwner) ->
         ).scalar_one_or_none()
         bundle = None if rendered.get("renderer") else _bundle_renderer(conn, request, video_id)
         models = studio_production.image_models(conn, video_id)
+        alternatives = [
+            option["name"]
+            for option in studio_renderers.options(conn, request.app.state.execution.lease_seconds)
+            if option["available"]
+        ]
     return describe(
         key,
         rendered,
@@ -532,6 +600,7 @@ def owner_production_info(request: Request, video_id: str, who: CurrentOwner) ->
         image_models=models,
         voice_setting=studio_production.voice_state(stored),
         override=override,
+        alternatives=alternatives,
     )
 
 
@@ -546,6 +615,7 @@ def describe(
     image_models: list[str] | None = None,
     voice_setting: Literal["none", "set", "incomplete", "invalid"] = "none",
     override: dict[str, Any] | None = None,
+    alternatives: list[str] | None = None,
 ) -> ProductionInfo:
     """What the render spoke and drew wins over the owner's voice profile (before the first
     send), and that over what the workflow and the bundle ask for."""
@@ -566,18 +636,25 @@ def describe(
             )
             break
     renderer: RendererUsed | None = None
+    requested = _text(rendered.get("renderer_requested"))
     if _text(rendered.get("renderer")):
         renderer = RendererUsed(
             name=rendered["renderer"],
             source="render",
-            reason=_text(rendered.get("renderer_fallback")) or bundle_reason,
+            requested=requested,
+            reason=(
+                _text(rendered.get("renderer_fallback"))
+                or ("auto" if requested == "auto" else None)
+                or bundle_reason
+            ),
         )
     elif bundle:
-        renderer = RendererUsed(name=bundle, source="bundle", reason=bundle_reason)
+        renderer = RendererUsed(name=bundle, source="bundle", requested=None, reason=bundle_reason)
     return ProductionInfo(
         workflow_key=key,
         tts=tts,
         renderer=renderer,
+        renderer_alternatives=alternatives or [],
         image_models=image_models or [],
         voice_setting=voice_setting,
         tts_override=(

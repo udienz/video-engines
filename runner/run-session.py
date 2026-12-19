@@ -147,6 +147,16 @@ def main():
     order = budget_order(engines(), budget_from(root))
     work = root / "work"
     prompt = Path(sys.argv[2]).read_text()
+    instructions = prompt + (
+        "\nRead named skills from .claude/skills/<name>/SKILL.md. Use Studio mode only. "
+        "Never push, commit, publish or call Studio directly. Write .studio/result.json."
+    )
+    if Path(sys.argv[2]).name in ("studio-develop.md", "studio-revise.md"):
+        instructions += (
+            "\nBefore reporting done, check the Video's deliverable.md, scenes.json, handoff.md "
+            "and the QA note for the revision named in handoff.md. Supply missing material from "
+            "the editorial brief and checks you actually performed. Never invent QA evidence."
+        )
     start = time.monotonic()
     deadline = start + int(sys.argv[3])
     prefix = shlex.split(os.getenv("RUN_AS", ""))
@@ -206,7 +216,7 @@ def main():
             cmd = [
                 binary,
                 "-p",
-                prompt,
+                instructions,
                 "--output-format",
                 "json",
                 "--permission-mode",
@@ -245,10 +255,6 @@ def main():
             "sh",
             *cmd,
         ]
-        instructions = prompt + (
-            "\nRead named skills from .claude/skills/<name>/SKILL.md. Use Studio mode only. "
-            "Never push, commit, publish or call Studio directly. Write .studio/result.json."
-        )
         if engine == "opencode":
             launch.append(instructions)
         with (root / f"{engine}.err").open("w") as err:

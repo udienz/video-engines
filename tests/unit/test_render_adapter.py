@@ -408,6 +408,7 @@ def test_without_the_tools_the_capability_fails(tmp_path: Path) -> None:
         "../three/compose/figure.ts",
         "../three/compose/state.ts",
         "../three/templates/compose/template.json",
+        "../shared/scene-3d.js",
     )
     for name in paths:
         component = prototype / name

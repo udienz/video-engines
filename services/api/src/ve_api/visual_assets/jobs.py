@@ -21,6 +21,7 @@ import time
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 from uuid import UUID
 
@@ -38,7 +39,14 @@ log = logging.getLogger("ve_api.visual_assets.jobs")
 LOCK_KEY = "visual-asset-studio-coordinator"
 SYSTEM_ACTOR = audit.Actor("system", "visual-asset-studio")
 POLL_SECONDS = 5.0
-RETRYABLE = frozenset({"visual.url_unreachable", "visual.preview_pending"})
+RETRYABLE = frozenset(
+    {
+        "visual.url_unreachable",
+        "visual.preview_pending",
+        "acquire.router_timeout",
+        "acquire.router_unreachable",
+    }
+)
 VALIDATOR_VERSION = "visual.assets.workers@1"
 
 
@@ -310,7 +318,11 @@ def _claimed(
                      WHERE (status IN ('queued', 'retry_wait')
                             AND next_attempt_at <= :now
                             AND (lease_expires_at IS NULL OR lease_expires_at < :now))
-                        OR (status = 'running' AND next_attempt_at <= :now)
+                        -- A running row is only claimable again when its lease has expired:
+                        -- a live lease means another runner is still executing this attempt.
+                        OR (status = 'running'
+                            AND lease_expires_at IS NOT NULL
+                            AND lease_expires_at < :now)
                      ORDER BY next_attempt_at, created_at
                      FOR UPDATE SKIP LOCKED
                      LIMIT :limit
@@ -380,7 +392,10 @@ def _finish(
     settings: VisualAssetSettings,
 ) -> None:
     """Settle one attempt: success, a wait before another try, or a final failure."""
-    if not _fence(conn, claim, now):
+    # The lease is checked against the real clock at the moment of the write, not the instant the
+    # tick began: a dispatch can outlive its lease while it is still doing work.
+    checked_at = max(now, datetime.now(UTC))
+    if not _fence(conn, claim, checked_at):
         log.info("attempt of job %s is stale; leaving the row to its owner", claim.id)
         return
     if ok:
@@ -392,6 +407,15 @@ def _finish(
             ),
             {"id": claim.id, "now": now, "result": json.dumps(detail or {})},
         )
+        # The job row keeps the full schedule history. Only a scheduled check that
+        # observed no change is quiet. Manual runs, new results and failures stay audited.
+        if (
+            claim.kind == "validate"
+            and claim.created_by.startswith("schedule:")
+            and detail is not None
+            and detail.get("changed") == 0
+        ):
+            return
         audit.record(
             conn,
             actor=SYSTEM_ACTOR,
@@ -483,6 +507,28 @@ def _validate_version(deps: Deps, version_id: UUID, actor: audit.Actor, now: dat
         )
     with deps.engine.begin() as conn:
         registry.version(conn, version_id)
+        # A version's bytes never change and this constant versions the validator, so the same
+        # answer is not worth a second row or audit event: a schedule running this check again
+        # and again would otherwise bury every other event in the log.
+        previous = conn.execute(
+            text(
+                "SELECT id, result, detail FROM visual_asset_validation "
+                "WHERE version_id = :v AND validator_version = :vv AND kind = 'technical' "
+                "ORDER BY created_at DESC LIMIT 1"
+            ),
+            {"v": version_id, "vv": VALIDATOR_VERSION},
+        ).one_or_none()
+        if (
+            previous is not None
+            and previous.result == check.result
+            and dict(previous.detail) == check.detail
+        ):
+            return Outcome(
+                ok=check.result != "fail",
+                version_id=version_id,
+                code=None if check.result != "fail" else "visual.validation_failed",
+                detail={"validation_id": str(previous.id), "result": check.result, "reused": True},
+            )
         validation_id = registry.record_validation(
             conn,
             version_id=version_id,
@@ -527,7 +573,11 @@ def _run_validate(deps: Deps, claim: Claim, actor: audit.Actor, now: datetime) -
     return Outcome(
         ok=not failed,
         code=failed[0].code if failed else None,
-        detail={"checked": len(outcomes), "failed": len(failed)},
+        detail={
+            "checked": len(outcomes),
+            "failed": len(failed),
+            "changed": sum(out.detail.get("reused") is not True for out in outcomes),
+        },
     )
 
 
@@ -536,9 +586,100 @@ def _actor_of(created_by: str) -> audit.Actor:
     return audit.Actor("user" if kind == "user" else "system", ident or created_by)
 
 
+def _dispatch_acquire(deps: Deps, claim: Claim, actor: audit.Actor) -> None:
+    """Run the acquisition steps remaining in the persisted checkpoint of this attempt."""
+    from ve_api.visual_assets import acquisition, router_client
+
+    attempt_now = datetime.now(UTC)
+    with deps.engine.connect() as conn:
+        enabled = acquisition.acquire_enabled(conn, deps.settings)
+    if not enabled:
+        with deps.engine.begin() as conn:
+            acquisition.mark_outcome(
+                conn,
+                claim.id,
+                claim.generation,
+                acquisition.StepOutcome(
+                    "needs_action",
+                    "acquire.disabled",
+                    {"next_action": "enable acquisition in the visual lab configuration"},
+                ),
+                attempt_now,
+            )
+        return
+    if deps.acquire_router is None:
+        code = "acquire.router_unconfigured"
+        detail: dict[str, Any] = {}
+        target = None
+        with deps.engine.connect() as conn:
+            try:
+                target = acquisition.default_router(conn, deps.vault, deps.settings)
+                target.validated()
+            except Exception as exc:  # vault unavailable is an explicit refusal, not a crash
+                code = getattr(exc, "code", "acquire.router_unconfigured")
+                target = None
+                detail = {"reason": type(exc).__name__}
+        if target is None:
+            with deps.engine.begin() as conn:
+                acquisition.mark_outcome(
+                    conn,
+                    claim.id,
+                    claim.generation,
+                    acquisition.StepOutcome(
+                        "needs_action",
+                        str(code),
+                        {"next_action": "configure the router URL, model and key", **detail},
+                    ),
+                    attempt_now,
+                )
+            return
+
+        def caller(step: str, payload: dict[str, Any], limits: Any, budget: Any) -> Any:
+            return router_client.complete_json(
+                target,
+                step=step,
+                system=acquisition.SYSTEM_PROMPTS[step],
+                payload=payload,
+                schema=acquisition.STEP_SCHEMAS[step],
+                timeout_seconds=min(60.0, float(limits.max_active_seconds)),
+                max_attempts=int(budget.get("max_attempts", 2)),
+            )
+
+    else:
+        caller = deps.acquire_router
+    outcome = acquisition.advance(
+        # A plain namespace keeps the router callable an object, not a bound method.
+        SimpleNamespace(engine=deps.engine, acquire_router=caller, settings=deps.settings),
+        claim,
+        actor,
+        attempt_now,
+    )
+    if outcome.status == "succeeded":
+        return
+    if outcome.status == "needs_action":
+        with deps.engine.begin() as conn:
+            acquisition.mark_outcome(conn, claim.id, claim.generation, outcome, datetime.now(UTC))
+        return
+    if outcome.code in ("acquire.cancelled", "acquire.lease_lost"):
+        return
+    with deps.engine.begin() as conn:
+        _finish(
+            conn,
+            claim,
+            ok=False,
+            code=outcome.code,
+            detail=outcome.detail or {},
+            now=datetime.now(UTC),
+            settings=deps.settings,
+        )
+
+
 def _dispatch(deps: Deps, claim: Claim, now: datetime) -> None:
     """Run one claimed unit, outside the claim transaction."""
     actor = _actor_of(claim.created_by)
+    if claim.kind == "acquire":
+        _dispatch_acquire(deps, claim, actor)
+        return
     if claim.kind == "import":
         if claim.batch_item_id is None:
             with deps.engine.begin() as conn:
@@ -761,10 +902,12 @@ def resume(conn: Connection, *, job_id: UUID, actor: audit.Actor, now: datetime)
     )
 
 
-def cancel(conn: Connection, *, job_id: UUID, actor: audit.Actor, now: datetime) -> None:
+def cancel(
+    conn: Connection, *, job_id: UUID, actor: audit.Actor, now: datetime, reason: str | None = None
+) -> None:
     row = _job(conn, job_id)
-    if row.status in ("succeeded", "failed", "cancelled"):
-        return
+    if "cancel" not in allowed_actions(row.status):
+        raise ConflictError("The job is already finished", code="visual.job_not_cancellable")
     conn.execute(
         text(
             "UPDATE visual_asset_job SET status = 'cancelled', finished_at = :now, "
@@ -779,6 +922,7 @@ def cancel(conn: Connection, *, job_id: UUID, actor: audit.Actor, now: datetime)
         entity_type="visual_asset_job",
         entity_id=job_id,
         after={"from": row.status},
+        reason=reason,
     )
 
 
@@ -819,7 +963,7 @@ def job_events(conn: Connection, job_id: UUID) -> list[dict[str, Any]]:
     rows = conn.execute(
         text(
             "SELECT action, reason, after, occurred_at, actor_type, actor_id FROM audit_event "
-            "WHERE entity_type = 'visual_asset_job' AND entity_id = :id "
+            "WHERE entity_type = 'visual_asset_job' AND entity_id = CAST(:id AS text) "
             "ORDER BY occurred_at LIMIT 200"
         ),
         {"id": job_id},
@@ -834,6 +978,20 @@ def job_events(conn: Connection, job_id: UUID) -> list[dict[str, Any]]:
         }
         for row in rows
     ]
+
+
+def allowed_actions(status: str) -> list[str]:
+    """What the owner may do with a job in this state. The page offers only these."""
+    actions: list[str] = []
+    if status in ("queued", "retry_wait"):
+        actions.append("pause")
+    if status == "paused":
+        actions.append("resume")
+    if status not in ("succeeded", "failed", "cancelled"):
+        actions.append("cancel")
+    if status in ("failed", "cancelled", "needs_action"):
+        actions.append("retry")
+    return actions
 
 
 def job_view(conn: Connection, row: Any) -> dict[str, Any]:
@@ -855,4 +1013,5 @@ def job_view(conn: Connection, row: Any) -> dict[str, Any]:
         "created_at": row.created_at,
         "started_at": row.started_at,
         "finished_at": row.finished_at,
+        "allowed_actions": allowed_actions(row.status),
     }
