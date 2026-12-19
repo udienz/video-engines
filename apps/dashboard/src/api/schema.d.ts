@@ -247,6 +247,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/owner/audit/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export Audit
+         * @description The audit rows the owner filtered, as CSV: readable without the dashboard or a session.
+         */
+        get: operations["export_audit_v1_owner_audit_export_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/owner/auth": {
         parameters: {
             query?: never;
@@ -3274,6 +3294,8 @@ export interface components {
             action: string;
             /** Actor Id */
             actor_id: string;
+            /** Actor Name */
+            actor_name?: string | null;
             /** Actor Type */
             actor_type: string;
             /** After */
@@ -3303,6 +3325,10 @@ export interface components {
             reason: string | null;
             /** Reason Code */
             reason_code: string | null;
+            /** Subject Href */
+            subject_href?: string | null;
+            /** Subject Label */
+            subject_label?: string | null;
             /** Title */
             title: string | null;
             /** Workflow Instance Id */
@@ -7199,6 +7225,43 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AuditPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_audit_v1_owner_audit_export_get: {
+        parameters: {
+            query?: {
+                entity_type?: string | null;
+                entity_id?: string | null;
+                limit?: number;
+            };
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */
