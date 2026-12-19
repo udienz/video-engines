@@ -80,16 +80,26 @@ export function Avatar({ name }: { name: string }) {
   );
 }
 
+const ROLE_LABEL: Record<string, string> = {
+  owner: "Pemilik",
+  operator: "Operator",
+  viewer: "Pembaca",
+  test: "Uji sementara",
+};
+
 export function AccountMenu({
   owner,
+  role,
   signOut,
   compact,
 }: {
   owner: string;
+  role?: string;
   signOut: () => void;
   compact: boolean;
 }) {
   const t = useT();
+  const roleLabel = t(ROLE_LABEL[role ?? "owner"] ?? (role ?? "Pemilik"));
   return (
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
@@ -103,7 +113,7 @@ export function AccountMenu({
           <Avatar name={owner} />
           <span className={compact ? "sr-only" : "min-w-0 flex-1"}>
             <strong className="block truncate">{owner}</strong>
-            <span className="block text-sm text-sidebar-muted">{t("Pemilik")}</span>
+            <span className="block text-sm text-sidebar-muted">{roleLabel}</span>
           </span>
           {!compact && <Icon name="chevron" size={16} />}
         </button>
@@ -158,6 +168,7 @@ export function SidebarBody({
   selected,
   folded,
   owner,
+  role,
   signOut,
   corner,
   bottom,
@@ -169,6 +180,7 @@ export function SidebarBody({
   hidden?: ReadonlySet<string>;
   folded: boolean;
   owner: string;
+  role?: string;
   signOut: () => void;
   corner?: ReactNode;
   bottom?: ReactNode;
@@ -207,7 +219,7 @@ export function SidebarBody({
       <div className="mt-auto pt-3">
         {bottom ?? (
           <div className="border-t border-sidebar-border pt-3">
-            <AccountMenu owner={owner} signOut={signOut} compact={false} />
+            <AccountMenu owner={owner} role={role} signOut={signOut} compact={false} />
           </div>
         )}
       </div>

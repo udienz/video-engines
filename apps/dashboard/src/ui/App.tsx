@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Sheet, SheetClose, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
@@ -158,10 +159,12 @@ function Health({ summary }: { summary: Resource<Schemas["Summary"]> }) {
 
 function Shell({
   owner,
+  role,
   signOut,
   environment,
 }: {
   owner: string;
+  role: string;
   signOut: () => void;
   environment?: Schemas["OwnerEnvironment"];
 }) {
@@ -246,6 +249,7 @@ function Shell({
                   folded={false}
                   environment={environment}
                   owner={owner}
+                  role={role}
                   signOut={signOut}
                   corner={
                     <SheetClose asChild>
@@ -269,6 +273,7 @@ function Shell({
               folded={folded}
               environment={environment}
               owner={owner}
+              role={role}
               signOut={signOut}
               corner={
                 folded ? undefined : (
@@ -293,7 +298,7 @@ function Shell({
               <EnvironmentBadge environment={environment} />
               <Health summary={summary} />
               <ThemeToggle />
-              {rail && <AccountMenu owner={owner} signOut={signOut} compact />}
+              {rail && <AccountMenu owner={owner} role={role} signOut={signOut} compact />}
             </div>
           </header>
           <main ref={main} tabIndex={-1} className="min-w-0">
@@ -318,12 +323,16 @@ function EnvironmentBadge({ environment }: { environment?: Schemas["OwnerEnviron
 
 /** Why the last sign-in did not open a session, in words that say what to do next. */
 const SIGN_IN_FAILURES: Record<string, string> = {
-  "auth.owner_mismatch": "Akun itu bukan akun pemilik, jadi sesi tidak dibuka. Coba akun lain.",
+  "auth.user_not_member": "Akun itu belum terdaftar di server ini. Minta pemilik mengundangnya.",
+  "auth.user_not_active": "Akun itu dinonaktifkan atau masa berlakunya habis.",
   "auth.unauthorized":
     "Percobaan masuk tidak cocok dengan browser ini, atau sudah kedaluwarsa. Mulai lagi dari tombol Masuk.",
+  "auth.invalid_credentials": "Nama pengguna atau passphrase salah. Periksa lagi.",
+  "auth.password_disabled": "Masuk dengan password sedang dimatikan di server ini.",
   "auth.not_configured": "Penyedia login belum dikonfigurasi di server ini. Laporkan kode ini ke administrator.",
   "auth.provider_unavailable": "Penyedia login tidak menjawab. Tunggu sebentar, lalu coba lagi.",
   "auth.rate_limited": "Terlalu banyak percobaan masuk. Tunggu satu menit, lalu coba lagi.",
+  "http.rate_limited": "Terlalu banyak percobaan masuk. Tunggu satu menit, lalu coba lagi.",
 };
 
 function localReturnTarget(): string | undefined {
@@ -340,6 +349,10 @@ function SignIn({ error }: { error?: Error }) {
     useCallback(() => unwrap(api.GET("/v1/owner/environment")), []),
     false,
   );
+  const [login, setLogin] = useState("");
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [attempt, setAttempt] = useState<string | undefined>();
   const remembered = (() => {
     try {
       return localReturnTarget();
@@ -347,9 +360,28 @@ function SignIn({ error }: { error?: Error }) {
       return null;
     }
   })();
-  const failed = query.get("error");
+  const failed = attempt ?? query.get("error") ?? undefined;
   const unauthenticated = !error || (error instanceof ApiError && error.status === 401);
   const hours = environment.data ? Math.round(environment.data.session_seconds / 360) / 10 : undefined;
+  const methods = environment.data?.auth_methods ?? [];
+  const passwordOn = methods.includes("password");
+  const oidcOn = methods.includes("oidc");
+
+  async function passwordSignIn(event: React.FormEvent) {
+    event.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    setAttempt(undefined);
+    try {
+      await unwrap(api.POST("/v1/owner/login/password", { body: { login, password } }));
+      // The session cookie is set; reload so every screen starts from the new session.
+      window.location.reload();
+    } catch (caught) {
+      setAttempt(caught instanceof ApiError ? caught.code : "http.error");
+      setBusy(false);
+    }
+  }
+
   return (
     <main className="signin">
       <div className="signin-card">
@@ -363,9 +395,11 @@ function SignIn({ error }: { error?: Error }) {
         </p>
         <EnvironmentBadge environment={environment.data} />
         <h1 className="m-0">{t("Masuk ke dashboard")}</h1>
-        <p className="m-0 muted">
-          {t("Hanya akun pemilik yang bisa masuk. Tombol di bawah membawa Anda ke auth.udienz.web.id, lalu kembali ke sini.")}
-        </p>
+        {environment.data && methods.length === 0 && (
+          <p className="failure m-0" role="alert">
+            {t("Belum ada cara masuk yang aktif di server ini. Jalankan bootstrap pemilik di host, lalu muat ulang halaman ini.")}
+          </p>
+        )}
         {failed && (
           <p className="failure m-0" role="alert">
             {t(SIGN_IN_FAILURES[failed] ?? "Masuk gagal.")} <Code>{failed}</Code>
@@ -380,13 +414,45 @@ function SignIn({ error }: { error?: Error }) {
           <p className="m-0 muted">{t("Sesi berlaku sekitar {hours} jam; setelah itu Anda masuk lagi.", { hours })}</p>
         )}
         {unauthenticated ? null : <Failure error={error} />}
-        <p className="m-0">
-          <Button asChild className="min-h-12 no-underline">
-            <a href="/api/v1/owner/login" onClick={rememberWhereToReturn}>
-              {t("Masuk lewat auth.udienz.web.id")}
-            </a>
-          </Button>
-        </p>
+        {passwordOn && (
+          <form className="stack" onSubmit={passwordSignIn}>
+            <div className="field">
+              <label htmlFor="signin-login">{t("Nama pengguna")}</label>
+              <Input
+                id="signin-login"
+                name="username"
+                autoComplete="username"
+                value={login}
+                onChange={(event) => setLogin(event.target.value)}
+                required
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="signin-password">{t("Passphrase")}</label>
+              <Input
+                id="signin-password"
+                name="password"
+                type="password"
+                autoComplete="current-password"
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                required
+              />
+            </div>
+            <Button type="submit" className="min-h-12" disabled={busy || !login || !password}>
+              {busy ? t("Memeriksa…") : t("Masuk dengan passphrase")}
+            </Button>
+          </form>
+        )}
+        {oidcOn && (
+          <p className="m-0">
+            <Button asChild className="min-h-12 no-underline">
+              <a href="/api/v1/owner/login" onClick={rememberWhereToReturn}>
+                {t("Masuk lewat auth.udienz.web.id")}
+              </a>
+            </Button>
+          </p>
+        )}
       </div>
     </main>
   );
@@ -468,6 +534,7 @@ export function App() {
   return (
     <Shell
       owner={session.data.display_name}
+      role={session.data.role}
       signOut={() => void signOut()}
       environment={environment.data}
     />
