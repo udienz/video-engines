@@ -6,7 +6,7 @@ import { useSyncExternalStore } from "react";
  * value only changes date and number formatting today; the English and Indonesian catalogs of
  * E3-02 read the same store when they land.
  */
-export const DEFAULT_LOCALE = "id";
+export const DEFAULT_LOCALE = "en";
 
 let locale = DEFAULT_LOCALE;
 const listeners = new Set<() => void>();

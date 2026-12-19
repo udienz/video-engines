@@ -8,7 +8,7 @@ import { parseHash, useHashQuery, useResource, useRoute, type Resource } from ".
 import { HEADINGS, pageTitle } from "./headings";
 import { Icon } from "./icons";
 import { BELOW_DESKTOP, PHONE, useMedia } from "./media";
-import { setLocale } from "./preferences";
+import { setLocale, useLocale } from "./preferences";
 import { Code, ErrorBoundary, Failure } from "./parts";
 import { AccountMenu, Brand, SidebarBody, SidebarButton } from "./Sidebar";
 import { ThemeToggle } from "./ThemeToggle";
@@ -412,6 +412,9 @@ function takeWhereToReturn(): string | undefined {
 export function App() {
   // Keeps the page's theme right while the device changes between light and dark.
   useTheme();
+  // Subscribes this tree to the account's language, so switching it redraws every screen, not
+  // only the selector that made the change (decision K-E3).
+  useLocale();
   const session = useResource(useCallback(() => openSession(), []), false);
   const environment = useResource(
     useCallback(() => unwrap(api.GET("/v1/owner/environment")), []),

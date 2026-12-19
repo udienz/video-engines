@@ -26,9 +26,9 @@ from ve_persistence.schema import OWNER_LOCALES, owner_preference
 
 router = APIRouter(prefix="/v1/owner", tags=["owner-preferences"])
 
-# The deployment default. It is ``id`` while the dashboard's copy is Indonesian; E3-02 flips it
-# to ``en`` when the English catalogs land, without touching any stored choice.
-DEFAULT_LOCALE = "id"
+# The deployment default (decision K-E3): English. An account that never chose gets ``en``; a
+# stored Indonesian choice stays as it is.
+DEFAULT_LOCALE = "en"
 
 Locale = Literal[OWNER_LOCALES]  # type: ignore[valid-type]
 

@@ -10,6 +10,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { cn } from "@/lib/utils";
 import type { Schemas } from "../api/client";
 import { initials } from "./format";
+import { useT } from "./i18n";
 import { Icon, TelegramMark, YouTubeMark } from "./icons";
 
 const SECTIONS = [
@@ -88,6 +89,7 @@ export function AccountMenu({
   signOut: () => void;
   compact: boolean;
 }) {
+  const t = useT();
   return (
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
@@ -101,14 +103,14 @@ export function AccountMenu({
           <Avatar name={owner} />
           <span className={compact ? "sr-only" : "min-w-0 flex-1"}>
             <strong className="block truncate">{owner}</strong>
-            <span className="block text-sm text-sidebar-muted">Pemilik</span>
+            <span className="block text-sm text-sidebar-muted">{t("Pemilik")}</span>
           </span>
           {!compact && <Icon name="chevron" size={16} />}
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="min-w-44">
         <DropdownMenuItem className="min-h-11 cursor-pointer text-sm" onSelect={signOut}>
-          <Icon name="logout" size={18} /> Keluar
+          <Icon name="logout" size={18} /> {t("Keluar")}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
@@ -122,14 +124,16 @@ export function Brand({
   folded: boolean;
   environment?: Schemas["OwnerEnvironment"];
 }) {
+  const t = useT();
   // A host that is not production says so under the name, not only in the tab title.
-  const subtitle = environment && !environment.production
-    ? `${environment.environment.toUpperCase()}, bukan produksi`
-    : "Production Pipeline";
+  const subtitle =
+    environment && !environment.production
+      ? t("{environment}, bukan produksi", { environment: environment.environment.toUpperCase() })
+      : t("Production Pipeline");
   return (
     <a
       href="#/ringkasan"
-      aria-label="Video Engines, ke Ringkasan"
+      aria-label={t("Video Engines, ke Ringkasan")}
       className="flex min-h-11 min-w-0 items-center gap-2.5 rounded-lg text-sidebar-foreground no-underline"
     >
       <span className="grid size-11 flex-none place-items-center rounded-full bg-primary text-primary-foreground">
@@ -170,18 +174,19 @@ export function SidebarBody({
   bottom?: ReactNode;
   environment?: Schemas["OwnerEnvironment"];
 }) {
+  const t = useT();
   return (
     <div className={cn("flex min-h-full flex-col gap-1", folded && "items-center")}>
       <div className="mb-3 flex items-center justify-between gap-1">
         <Brand folded={folded} environment={environment} />
         {corner}
       </div>
-      <nav aria-label="Menu utama" className="flex flex-col gap-0.5">
+      <nav aria-label={t("Menu utama")} className="flex flex-col gap-0.5">
         {SECTIONS.filter(([id]) => !hidden?.has(id)).map(([id, label, icon]) => (
           <NavLink
             key={id}
             href={`#/${id}`}
-            label={label}
+            label={t(label)}
             icon={<Icon name={icon} size={20} />}
             folded={folded}
             current={selected === id}
@@ -189,8 +194,12 @@ export function SidebarBody({
         ))}
       </nav>
       <hr className={cn("my-3 border-sidebar-border", folded ? "w-10" : "mx-3")} />
-      {!folded && <p className="mx-4 mb-1 text-sm font-semibold text-sidebar-muted">Integrasi</p>}
-      <nav aria-label="Pintasan integrasi" className="flex flex-col gap-0.5">
+      {!folded && (
+        <p className="mx-4 mb-1 text-sm font-semibold text-sidebar-muted">
+          {t("Integrasi")}
+        </p>
+      )}
+      <nav aria-label={t("Pintasan integrasi")} className="flex flex-col gap-0.5">
         {INTEGRATIONS.map(([href, label, mark]) => (
           <NavLink key={label} href={href} label={label} icon={mark} folded={folded} />
         ))}

@@ -7,6 +7,7 @@ import { parseHash, useResource, useRoute } from "../hooks";
 import { Icon } from "../icons";
 import { choiceLabel } from "../labels";
 import { Failure, Loaded } from "../parts";
+import { useT } from "../i18n";
 import { setLocale, useLocale } from "../preferences";
 import { applyTheme, THEMES, useTheme, type Theme } from "../theme";
 import { CredentialCard, Destinations, SETTINGS_FORM, SettingField, type FixedChoices } from "./Configuration";
@@ -61,11 +62,19 @@ const COMMON = new Set([
   "exec.lease_seconds",
 ]);
 
-const THEME_LABELS: Record<Theme, string> = { auto: "Otomatis", light: "Siang", dark: "Malam" };
-/** How each locale the API offers is named here; an unknown code shows as it is. */
-const LOCALE_LABELS: Record<string, string> = { en: "English", id: "Bahasa Indonesia" };
+/** Theme names and locale names come from the catalogs, so both languages cover them. */
+const THEME_LABEL: Record<Theme, string> = {
+  auto: "Otomatis",
+  light: "Siang",
+  dark: "Malam",
+};
+const LOCALE_LABEL: Record<string, string> = {
+  en: "English",
+  id: "Bahasa Indonesia",
+};
 
 function Language() {
+  const t = useT();
   const locale = useLocale();
   const [error, setError] = useState<string | undefined>();
   const preferences = useResource(
@@ -80,12 +89,12 @@ function Language() {
       setLocale(saved.locale);
       setError(undefined);
     } catch (cause) {
-      setError(cause instanceof ApiError ? cause.message : "Bahasa tidak tersimpan. Coba lagi.");
+      setError(cause instanceof ApiError ? cause.message : t("Bahasa tidak tersimpan. Coba lagi."));
     }
   }
   return (
     <div className="stack">
-      <div role="group" aria-label="Bahasa" className="segmented">
+      <div role="group" aria-label={t("Bahasa")} className="segmented">
         {options.map((value) => (
           <Button
             key={value}
@@ -93,24 +102,23 @@ function Language() {
             aria-pressed={locale === value}
             onClick={() => choose(value)}
           >
-            {LOCALE_LABELS[value] ?? value}
+            {LOCALE_LABEL[value] ? t(LOCALE_LABEL[value]) : value}
           </Button>
         ))}
       </div>
-      <p className="muted m-0">
-        Tersimpan di akun Anda, jadi berlaku juga di browser dan perangkat lain.
-      </p>
+      <p className="muted m-0">{t("Tersimpan di akun Anda, jadi berlaku juga di browser dan perangkat lain.")}</p>
       {error ? <p className="error m-0">{error}</p> : null}
     </div>
   );
 }
 
 function Appearance() {
+  const t = useT();
   const { theme } = useTheme();
   return (
     <>
-    <SectionCard icon="sun" title="Tampilan" note="Tema hanya berlaku di browser ini.">
-      <div role="group" aria-label="Tema" className="segmented">
+    <SectionCard icon="sun" title={t("Tampilan")} note={t("Tema hanya berlaku di browser ini.")}>
+      <div role="group" aria-label={t("Tema")} className="segmented">
         {THEMES.map((value) => (
           <Button
             key={value}
@@ -118,13 +126,13 @@ function Appearance() {
             aria-pressed={theme === value}
             onClick={() => applyTheme(value)}
           >
-            {THEME_LABELS[value]}
+            {t(THEME_LABEL[value])}
           </Button>
         ))}
       </div>
-      <p className="muted m-0">Otomatis mengikuti pengaturan siang atau malam di perangkat.</p>
+      <p className="muted m-0">{t("Otomatis mengikuti pengaturan siang atau malam di perangkat.")}</p>
     </SectionCard>
-    <SectionCard icon="language" title="Bahasa" note="Tanggal dan angka mengikuti pilihan ini.">
+    <SectionCard icon="language" title={t("Bahasa")} note={t("Tanggal dan angka mengikuti pilihan ini.")}>
       <Language />
     </SectionCard>
     </>
