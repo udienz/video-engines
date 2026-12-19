@@ -293,7 +293,10 @@ def test_a_credential_that_does_not_open_is_skipped_not_fatal(engine: Engine) ->
 # --- the approval gate -----------------------------------------------------------------------
 
 
-def test_an_approval_needs_an_enabled_destination_with_a_credential(engine: Engine) -> None:
+def test_approval_records_before_the_destination_is_ready_and_handoff_refuses(
+    engine: Engine,
+) -> None:
+    """A QC override is the owner's decision about the artifact; readiness gates the handoff."""
     production = running_check(engine)
     production.complete(report(production.video))
 
@@ -307,20 +310,57 @@ def test_an_approval_needs_an_enabled_destination_with_a_credential(engine: Engi
                 actor=OWNER,
             )
 
-    def refused(code: str) -> None:
+    def handoff() -> Any:
+        with engine.begin() as conn:
+            return publication.hand_off(
+                conn, artifact_id=production.video, destination="youtube-science", actor=OWNER
+            )
+
+    def refused(call: Any, code: str) -> None:
         with pytest.raises(ConflictError) as caught:
-            approve()
+            call()
         assert caught.value.code == code
 
-    refused("destination.unknown")
+    refused(approve, "destination.unknown")
     add(engine, "youtube-science")
-    refused("destination.disabled")
+    # Recording the decision does not need a ready destination.
+    approval = approve()
+    refused(handoff, "destination.disabled")
     with engine.begin() as conn:
         destinations.change(conn, "youtube-science", actor=OWNER, enabled=True)
-    refused("destination.credential_missing")
+    refused(handoff, "destination.credential_missing")
     with engine.begin() as conn:
         credentials.store(conn, Vault(KEY), "destination:youtube-science", SECRET, actor=OWNER)
-    assert approve()
+    handed = handoff()
+    assert handed.approval_id == approval
+
+
+def test_a_qc_override_is_recorded_while_every_destination_is_disabled(engine: Engine) -> None:
+    """RCV-01 R2: the owner's override is an artifact decision, not a publication."""
+    production = running_check(engine)
+    production.complete(report(production.video, "FAIL", severity="critical"))
+    add(engine, "youtube-lab")
+    with engine.begin() as conn:
+        approval = publication.decide(
+            conn,
+            artifact_id=production.video,
+            destination="youtube-lab",
+            decision="APPROVED",
+            actor=OWNER,
+            reason="QC findings reviewed by the owner",
+            qc_override=True,
+        )
+        row = conn.execute(
+            text("SELECT qc_override, reason FROM approval WHERE id = :a"), {"a": approval}
+        ).one()
+        publications = conn.execute(text("SELECT count(*) FROM publication")).scalar_one()
+    assert (row.qc_override, row.reason) == (True, "QC findings reviewed by the owner")
+    assert publications == 0
+    with pytest.raises(ConflictError) as caught, engine.begin() as conn:
+        publication.hand_off(
+            conn, artifact_id=production.video, destination="youtube-lab", actor=OWNER
+        )
+    assert caught.value.code == "destination.disabled"
 
 
 def _intake(
