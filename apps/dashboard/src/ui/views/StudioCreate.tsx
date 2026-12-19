@@ -21,8 +21,8 @@ const LANGUAGES: [string, string][] = [
 const ADVANCED = [
   ["target_duration_seconds", "Durasi target (detik)", "number"],
   ["audience", "Target audiens", "text"],
-  ["editorial_direction", "Arahan editorial", "text"],
-  ["references", "Referensi", "text"],
+  ["editorial_direction", "Arahan editorial", "textarea"],
+  ["references", "Referensi", "textarea"],
   ["voice", "Preferensi suara", "text"],
   ["subtitles", "Subtitle (ya atau tidak)", "text"],
 ] as const;
@@ -190,13 +190,18 @@ function Form({ presets }: { presets: Preset[] }) {
           />
         </div>
         <VisualStyles key={presetKey} styles={styles} />
-        <details className="advanced">
-          <summary>{translate("Pengaturan lanjutan: ukuran, durasi, dan seed")}</summary>
+        <details className="advanced rounded-lg border border-input px-4">
+          <summary>{translate("Pengaturan lanjutan")}</summary>
+          <p className="muted">{translate("Kosongkan kolom yang tidak ingin diubah.")}</p>
           <div className="fields">
             {ADVANCED.map(([name, text, kind]) => (
-              <div className="field" key={name}>
+              <div className={kind === "textarea" ? "field wide" : "field"} key={name}>
                 <label htmlFor={`${ids[0]}-${name}`}>{translate(text)}</label>
-                <input id={`${ids[0]}-${name}`} name={name} type={kind} min={kind === "number" ? 5 : undefined} />
+                {kind === "textarea" ? (
+                  <Textarea id={`${ids[0]}-${name}`} name={name} rows={3} />
+                ) : (
+                  <Input id={`${ids[0]}-${name}`} name={name} type={kind} min={kind === "number" ? 5 : undefined} />
+                )}
               </div>
             ))}
           </div>
