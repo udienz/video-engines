@@ -731,6 +731,7 @@ def test_a_story_bundle_naming_hyperframes_is_read_rather_than_refused(tmp_path:
     assert props["animation"] is True
     assert props["scenes"][0]["shots"][0]["template"] == "story-run@1"
 
+
 def test_chase_template_is_local_only_and_bound_to_narration(tmp_path: Path) -> None:
     public = tmp_path / "public"
     public.mkdir()
