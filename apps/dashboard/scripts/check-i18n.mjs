@@ -31,7 +31,7 @@ const used = new Set();
 for (const file of walk(src)) {
   if (file === catalogFile) continue;
   const text = readFileSync(file, "utf8");
-  for (const m of text.matchAll(/\bt\(\s*"((?:[^"\\]|\\.)*)"/g)) {
+  for (const m of text.matchAll(/\b(?:t|translate)\(\s*"((?:[^"\\]|\\.)*)"/g)) {
     const key = JSON.parse(`"${m[1]}"`);
     used.add(key);
     if (!keys.has(key)) errors.push(`${relative(src, file)}: t("${key}") is not in en.ts`);

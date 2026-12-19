@@ -3,6 +3,7 @@ import { Input } from "@/components/ui/input";
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Component, useId, useState, type ErrorInfo, type FormEvent, type ReactNode } from "react";
 import { ApiError } from "../api/client";
+import { translate } from "./i18n";
 import { useReturnFocus, type Resource } from "./hooks";
 import { Icon } from "./icons";
 import { stateLabel, stateTone } from "./labels";
@@ -46,10 +47,10 @@ export class ErrorBoundary extends Component<
     return (
       <div className="failure" role="alert">
         <p>
-          Bagian ini gagal ditampilkan: {error.message} <Code>ui.render_error</Code>
+          {translate("Bagian ini gagal ditampilkan:")} {error.message} <Code>ui.render_error</Code>
         </p>
         <Button variant="outline" type="button" onClick={() => this.setState({ error: null })}>
-          Coba lagi
+          {translate("Coba lagi")}
         </Button>
       </div>
     );
@@ -66,7 +67,7 @@ export function Failure({ error, onRetry }: { error: Error; onRetry?: () => void
       </p>
       {onRetry && (
         <Button variant="outline" type="button" onClick={onRetry}>
-          Coba lagi
+          {translate("Coba lagi")}
         </Button>
       )}
     </>
@@ -89,14 +90,14 @@ export function Loaded<T>({
         <>
           <Failure error={resource.error} />
           <Button variant="outline" type="button" onClick={resource.reload}>
-            Coba lagi
+            {translate("Coba lagi")}
           </Button>
         </>
       )}
       {resource.data !== undefined && children(resource.data)}
       {resource.data === undefined && !resource.error && (
         <p className="loading" role="status">
-          Memuat {what}…
+          {translate("Memuat {what}…", { what })}
         </p>
       )}
     </>
@@ -194,10 +195,10 @@ export function Pager<Cursor>({
   return (
     <div className="actions">
       <Button variant="outline" type="button" disabled={cursor === undefined} onClick={() => onChange(undefined)}>
-        Terbaru
+        {translate("Terbaru")}
       </Button>
       <Button variant="outline" type="button" disabled={!next} onClick={() => onChange(next ?? undefined)}>
-        Lebih lama
+        {translate("Lebih lama")}
       </Button>
     </div>
   );
@@ -286,8 +287,8 @@ export function ReasonAction({
         </>
       )}
       <label htmlFor={field}>
-        Alasan untuk {label.toLowerCase()} {subject}
-        {required ? "" : " (opsional)"}
+        {translate("Alasan untuk {action} {subject}", { action: translate(label).toLowerCase(), subject })}
+        {required ? "" : translate(" (opsional)")}
       </label>
       <Input
         id={field}
@@ -300,10 +301,12 @@ export function ReasonAction({
         onChange={(e) => setReason(e.target.value)}
       />
       <Button type="submit" disabled={busy}>
-        {busy ? "Mengirim…" : `Konfirmasi ${label.toLowerCase()}`}
+        {busy
+          ? translate("Mengirim…")
+          : translate("Konfirmasi {action}", { action: translate(label).toLowerCase() })}
       </Button>
       <Button variant="outline" type="button" onClick={() => setOpen(false)}>
-        Tidak jadi
+        {translate("Tidak jadi")}
       </Button>
       {error && <Failure error={error} onRetry={() => void submit()} />}
     </form>
