@@ -234,9 +234,19 @@ def decide(
         )
     if decision == "APPROVED":
         video_finality.require_open(conn, target.instance_id, prefix="approval")
-        # Before the owner approves, the destination must exist, be enabled, and hold a credential.
-        ready = destinations.require_ready(conn, destination)
-        _require_brand(conn, target.instance_id, ready)
+        # The destination must exist and serve the package's brand to record the decision. Whether
+        # it is enabled and holds a credential is checked when the artifact is handed off
+        # (hand_off), because a QC override is the owner's decision about the artifact and must not
+        # depend on a destination being ready to publish (RCV-01 R2, K-B3).
+        try:
+            known = destinations.get(conn, destination)
+        except NotFoundError:
+            raise ConflictError(
+                "This destination is not configured",
+                code="destination.unknown",
+                details={"destination": destination},
+            ) from None
+        _require_brand(conn, target.instance_id, known)
     evidence: list[int] = []
     if decision == "APPROVED":
         if qc_override:
@@ -303,6 +313,9 @@ def hand_off(
         raise ConflictError(
             "The artifact is not approved for this destination", code="publication.not_approved"
         )
+    # An approval may be recorded while the destination is still disabled or has no credential;
+    # the handoff is where readiness is required.
+    destinations.require_ready(conn, destination)
     target = reviewable(conn, artifact_id, override=bool(governing.qc_override))
     video_finality.require_open(
         conn, target.instance_id, prefix="publication", destination=destination
