@@ -1,10 +1,10 @@
 import { useCallback, useId } from "react";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { NativeSelect } from "@/components/ui/native-select";
 import { api, unwrap } from "../../api/client";
 import { useHashQuery } from "../hooks";
 import { translate } from "../i18n";
-import { Code, Failure, Pager, Panel } from "../parts";
+import { Failure, Pager, Panel } from "../parts";
 import { when } from "../format";
 import {
   artifactUrl,
@@ -129,9 +129,9 @@ export function Library({ status }: { status: Status | undefined }) {
           defaultValue={category}
           onBlur={(event) => setQuery({ category: event.target.value, cursor: undefined })}
         />
-        <label>
-          <span className="sr-only">{translate("Status versi terbaru")}</span>
-          <select
+        <div className="min-w-0">
+          <NativeSelect
+            aria-label={translate("Status versi terbaru")}
             value={state}
             onChange={(event) => setQuery({ status: event.target.value, cursor: undefined })}
           >
@@ -140,11 +140,8 @@ export function Library({ status }: { status: Status | undefined }) {
             <option value="approved">{translate("Disetujui")}</option>
             <option value="quarantined">{translate("Karantina")}</option>
             <option value="deprecated">{translate("Usang")}</option>
-          </select>
-        </label>
-        <Button type="submit" variant="outline">
-          {translate("Terapkan")}
-        </Button>
+          </NativeSelect>
+        </div>
         <Refresh onRefresh={assets.reload} />
       </form>
 
@@ -175,8 +172,7 @@ export function Library({ status }: { status: Status | undefined }) {
         </p>
       )}
       <p className="muted">
-        <Code>/v1/owner/visual-assets</Code>{" "}
-        {translate("menyaring nama, kategori, format, tag, dan status versi terbaru.")}
+        {translate("Daftar ini menyaring nama, kategori, format, tag, dan status versi terbaru.")}
       </p>
     </Panel>
   );

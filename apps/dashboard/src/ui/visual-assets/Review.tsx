@@ -1,4 +1,5 @@
 import { useCallback, useState } from "react";
+import { NativeSelect } from "@/components/ui/native-select";
 import { api, unwrap } from "../../api/client";
 import { translate } from "../i18n";
 import { Failure, Loaded, Panel } from "../parts";
@@ -99,13 +100,13 @@ export function Review() {
         <div className="filter">
           <label>
             <span className="sr-only">{translate("Status versi terbaru")}</span>
-            <select
+            <NativeSelect
               value={state}
               onChange={(event) => setState(event.target.value as "draft" | "quarantined")}
             >
               <option value="draft">{translate("Menunggu tinjauan (draf)")}</option>
               <option value="quarantined">{translate("Karantina")}</option>
-            </select>
+            </NativeSelect>
           </label>
           <Refresh onRefresh={assets.reload} />
         </div>

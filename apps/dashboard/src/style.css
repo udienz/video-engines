@@ -520,3 +520,19 @@ video { max-width: 100%; }
 .scene-model-preview input[type="range"] {
   width: min(100%, 480px);
 }
+
+/* E-UX3: readable technical text, touch targets, phone layout */
+.panel-head p, .muted, small, .phase-detail, dt, label { word-spacing: 0.04em; }
+.inline-action { display: inline-flex; align-items: center; min-height: 2.75rem; }
+.style-symbol-text { font-size: 1rem; font-weight: 700; }
+.panel, .scene, .style-card, .style-library, .overview-main, .va-form label { min-width: 0; }
+.va-form input, .va-form select, .va-form textarea { min-width: 0; max-width: 100%; }
+.va-form input[type="file"] { width: 100%; }
+.scroll { scrollbar-width: thin; padding-bottom: 0.15rem; }
+.scroll:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (max-width: 560px) {
+  .panel-head { gap: 0.6rem; margin-bottom: 0.5rem; }
+  .panel-head p { display: none; }
+  .panel-icon { width: 34px; height: 34px; }
+  .phase-detail { overflow-wrap: anywhere; }
+}

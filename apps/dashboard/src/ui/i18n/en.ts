@@ -1655,4 +1655,29 @@ export const en: Record<string, string> = {
 
   // Studio tab group label (F06)
   "Penerbitan": "Publishing",
+
+  // E-UX3 labels
+  "Alur kerja / Rasio": "Workflow / Aspect ratio",
+  "berulang {count} kali sejak {since}": "repeated {count} times since {since}",
+  "Semua {count} catatan": "All {count} records",
+  "Belum ada pengaturan di kelompok ini.": "No settings in this group yet.",
+  "Buka Lanjutan": "Open Advanced",
+  "Daftar Video": "Video list",
+  "Judul, status, dan langkah yang berjalan.": "Title, status, and the step that is running.",
+  "Auto": "Auto",
+  "belum tersedia": "not available yet",
+  "Rincian teknis": "Technical detail",
+  "Kunci item": "Item key",
+  "Daftar ini menyaring nama, kategori, format, tag, dan status versi terbaru.": "This list filters by name, category, format, tag, and newest version status.",
+  "Produksi sedang berjalan": "Production is running",
+  "Produksi lengang": "Production is idle",
+  "CPU {percent}%": "CPU {percent}%",
+  "memori bebas {gb} GB": "{gb} GB memory free",
+  "disk bebas {gb} GB": "{gb} GB disk free",
+  "diperbarui {seconds} detik lalu": "updated {seconds} seconds ago",
+  "Data mentah status resource": "Raw resource status",
+  "Lihat sha256": "Show sha256",
+
+  // E-UX3 dynamic column
+  "Langkah berjalan": "Running step",
 };

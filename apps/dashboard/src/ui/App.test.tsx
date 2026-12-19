@@ -1998,3 +1998,39 @@ describe("the audit feed", () => {
     );
   });
 });
+
+describe("repeated audit events (A7 item 4)", () => {
+  const base = {
+    actor_type: "system",
+    actor_id: "schedule-1",
+    actor_name: "lab validate every minute",
+    entity_type: "visual_asset_version",
+    entity_id: "11111111-1111-1111-1111-111111111111",
+    subject_label: "Lampion Kertas v2",
+    subject_href: "#/visual-assets/assets/22222222-2222-2222-2222-222222222222",
+    reason_code: null,
+    reason: null,
+    before: null,
+    after: null,
+    workflow_instance_id: null,
+    package_id: null,
+    title: null,
+    node_id: null,
+  };
+  it("folds identical automatic events but keeps failed ones apart and the raw records reachable", async () => {
+    replies["GET /api/v1/owner/audit"] = {
+      items: [
+        { ...base, id: 3, occurred_at: NOW, action: "visual_asset.version.validated" },
+        { ...base, id: 2, occurred_at: NOW, action: "visual_asset.version.validated" },
+        { ...base, id: 1, occurred_at: NOW, action: "visual_asset.version.validated", reason_code: "failed" },
+      ],
+      next: null,
+    };
+    window.location.hash = "#/audit";
+    render(<App />);
+    expect(await screen.findByText(/berulang 2 kali sejak/)).toBeTruthy();
+    const rows = document.querySelectorAll("tbody tr");
+    expect(rows).toHaveLength(2);
+    expect(screen.getByText("Semua 2 catatan")).toBeTruthy();
+  });
+});

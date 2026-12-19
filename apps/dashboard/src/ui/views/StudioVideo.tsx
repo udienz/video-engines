@@ -649,7 +649,7 @@ function Production({ video, reload }: { video: Detail; reload: () => void }) {
 }
 
 /** QC result, the publication decision, the upload and its link, and the published metadata. */
-function Publish({ videoId }: { videoId: string }) {
+function Publish({ videoId, title }: { videoId: string; title: string }) {
   const inventory = useResource(
     useCallback(() => unwrap(api.GET("/v1/owner/videos/{video_id}", { params: { path: { video_id: videoId } } })), [videoId]),
     false,
@@ -657,7 +657,7 @@ function Publish({ videoId }: { videoId: string }) {
   const published = inventory.data?.video.final_publication_id;
   return (
     <>
-      <Review videoId={videoId} />
+      <Review videoId={videoId} studioTitle={title} />
       {published && <PublicationMetadata publicationId={published} />}
     </>
   );
@@ -900,7 +900,7 @@ function Body({ video, reload }: { video: Detail; reload: () => void }) {
           suara: <Audio video={video} reloadVideo={reload} />,
           task: <Tasks video={video} act={act} />,
           produksi: <Production video={video} reload={reload} />,
-          terbit: <Publish videoId={video.video_id} />,
+          terbit: <Publish videoId={video.video_id} title={video.title} />,
         }}
       />
       {abandonable && (

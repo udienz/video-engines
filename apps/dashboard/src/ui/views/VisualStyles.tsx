@@ -1,5 +1,5 @@
 import { useId } from "react";
-import { Box, Play, WandSparkles } from "lucide-react";
+import { Box, Play } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { translate } from "../i18n";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
@@ -26,20 +26,33 @@ export function VisualStyles({ styles }: { styles: Record<string, string> }) {
       <legend>{translate("Gaya visual")}</legend>
       <p className="muted">{translate("Pilih gaya lalu periksa produksi. Cuplikan berasal dari uji pengembangan.")}</p>
       <div className="style-grid">
-        {Object.entries(styles).map(([value, title]) => {
+        {Object.entries(styles).map(([value, rawTitle]) => {
+          const unavailable = /belum tersedia/i.test(rawTitle);
+          const title = rawTitle.replace(/\s*\((?:belum )?tersedia\)\s*/i, "").trim();
           const sample = samples[value];
-          const Icon = value === "auto" ? WandSparkles : Box;
           const hint = value === "auto" ? translate("Ikuti brief dan preset.") :
             value === "full-3d" ? translate("Visual sains dibuat dari template 3D prosedural.") : sample?.title;
           return (
             <div key={value} className="style-card">
               <label className="visual-option">
-                {sample ? <img src={`/styles/${sample.file}.jpg`} alt="" width="360" height="245" /> :
-                  <span className="style-symbol"><Icon aria-hidden="true" size={36} /></span>}
+                {sample ? (
+                  <img src={`/styles/${sample.file}.jpg`} alt="" width="360" height="245" />
+                ) : value === "auto" ? (
+                  <span className="style-symbol style-symbol-text" aria-hidden="true">
+                    {translate("Auto")}
+                  </span>
+                ) : (
+                  <span className="style-symbol"><Box aria-hidden="true" size={36} /></span>
+                )}
                 <span className="style-choice">
                   <input type="radio" name="style" value={value} defaultChecked={value === "auto"}
                     aria-describedby={hint ? `${id}-${value}` : undefined} />
-                  <span>{title}</span>
+                  <span>
+                    {title}
+                    {unavailable && (
+                      <small className="block muted">{translate("belum tersedia")}</small>
+                    )}
+                  </span>
                 </span>
               </label>
               {hint && <span id={`${id}-${value}`} className="muted">{hint}</span>}

@@ -1,6 +1,7 @@
 import { useCallback, useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { api, unwrap } from "../../api/client";
 import { useHashQuery } from "../hooks";
@@ -59,7 +60,10 @@ function ItemRow({ item }: { item: BatchItem }) {
         <p className="failure" role="alert">
           {item.error_code}
           {item.error_detail && Object.keys(item.error_detail).length > 0 && (
-            <Code>{JSON.stringify(item.error_detail)}</Code>
+            <details>
+              <summary>{translate("Rincian teknis")}</summary>
+              <Code>{JSON.stringify(item.error_detail)}</Code>
+            </details>
           )}
         </p>
       )}
@@ -306,10 +310,10 @@ function SingleUpload({ onStarted }: { onStarted: (batch: Batch) => void }) {
       >
         <label>
           <span>{translate("Sumber")}</span>
-          <select value={kind} onChange={(event) => setKind(event.target.value as "upload" | "url")}>
+          <NativeSelect value={kind} onChange={(event) => setKind(event.target.value as "upload" | "url")}>
             <option value="upload">{translate("Berkas dari komputer")}</option>
             <option value="url">{translate("URL (HTTPS)")}</option>
-          </select>
+          </NativeSelect>
         </label>
         {kind === "upload" ? (
           <label className="wide">
@@ -338,7 +342,7 @@ function SingleUpload({ onStarted }: { onStarted: (batch: Batch) => void }) {
           </label>
         )}
         <label>
-          <span>item_key</span>
+          <span>{translate("Kunci item")}</span>
           <Input id={ids.key} value={itemKey} maxLength={64} onChange={(event) => setItemKey(event.target.value)} />
         </label>
         <label>
@@ -355,14 +359,14 @@ function SingleUpload({ onStarted }: { onStarted: (batch: Batch) => void }) {
         </label>
         <label>
           <span>{translate("Lisensi")}</span>
-          <select id={ids.license} value={license} onChange={(event) => setLicense(event.target.value)}>
+          <NativeSelect id={ids.license} value={license} onChange={(event) => setLicense(event.target.value)}>
             {LICENSES.map((option) => (
               <option key={option} value={option}>
                 {option}
               </option>
             ))}
             <option value="">{translate("Belum diketahui")}</option>
-          </select>
+          </NativeSelect>
         </label>
         <label className="wide">
           <span>{translate("Atribusi (teks yang wajib ditampilkan)")}</span>
