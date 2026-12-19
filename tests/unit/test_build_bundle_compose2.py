@@ -165,6 +165,7 @@ def test_a_model_alias_becomes_the_digest_of_its_frozen_glb(tmp_path: Path) -> N
     assert shot["params"]["objects"][0]["model"] == MODEL_DIGEST
     assert files == {f"models/{MODEL_DIGEST}.glb": GLB}
 
+
 def test_a_repeated_template_key_is_accepted_and_a_different_one_refused(tmp_path: Path) -> None:
     """Older storyboards wrote the template they are inside; it changes no shot when it agrees."""
     package(tmp_path)
