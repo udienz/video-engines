@@ -5,6 +5,7 @@ You are running inside a Video Studio task. Nobody can answer questions.
 1. Read `.studio/task.json`. Its `input` holds `scene_id`, `asset_id`, `visual_brief`, `strategy`, and
    optional owner `notes`. Read the scene in `videos/<video_id>/scenes.json` and the matching row in
    `videos/<video_id>/assets/ASSET-MANIFEST.md`.
+   Apply the same default to every visual strategy: Use characters only when explicitly requested or necessary to the scene's narrative or educational purpose. Never add generic figures, mascots, or human presenters as decoration, filler, or default scale references. For science scenes, depict the actual subject, its mechanism, particles, diagrams, or other relevant objects; keep a deliberately requested character or one that helps explain the subject. For a necessary character, prefer an appropriate approved asset only when the selected scene contract and renderer support it; otherwise use a suitable procedural `figure` for a character outside the fixed cast. Remove an unrelated character from the requested scene, including any dependent motion references; preserve characters required by the narrative and leave other scenes alone.
 2. Read the matching entry in `videos/<video_id>/storyboard.json`. If it has a `compose` field, revise only that value using
    `templates/compose/README.md`. Keep its projection, narration, and all other scenes unchanged.
    If it has a `scene_deck` field,

@@ -44,6 +44,8 @@ def test_bundle_matches_provenance_and_is_reproducible(tmp_path: Path) -> None:
             "content/.claude/skills/video-package/SKILL.md",
             "content/.claude/agents/video-footage-judge.md",
             "templates/compose/README.md",
+            "prompts/studio-develop.md",
+            "prompts/studio-scene_visual.md",
             "scripts/send_handoff.py",
             "schemas/scenes.v1.schema.json",
         } <= names
@@ -53,6 +55,10 @@ def test_bundle_matches_provenance_and_is_reproducible(tmp_path: Path) -> None:
 
     provenance = json.loads((BUNDLE / "provenance.json").read_text(encoding="utf-8"))
     assert manifest["content_source"]["commit"] == provenance["source_commit"]
+    # A later editorial sync must not restore generic characters as a Studio default.
+    assert {"prompts/studio-develop.md", "prompts/studio-scene_visual.md"} <= set(
+        provenance["engine_owned_paths"]
+    )
     # Every vendored file in the archive is the one the provenance recorded.
     for name, expected in provenance["files"].items():
         assert manifest["files"][name] == expected, name

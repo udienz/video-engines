@@ -19,7 +19,7 @@ runner/
 ```
 
 The release records the SHA-256 of each bundled file in `provenance.json`. The engine owns
-`scripts/studio_client.py`, which completes runner attempts. Refresh the remaining vendored files
+`scripts/studio_client.py`, which completes runner attempts, and the Studio develop and scene_visual prompts, which define the scene character policy for both scheduled and manual tasks. Refresh the remaining vendored files
 from the recorded `udienz/video-editorial` commit with
 `python3 scripts/sync_runner_content.py --editorial <checkout>`. The sync preserves the engine client.
 
