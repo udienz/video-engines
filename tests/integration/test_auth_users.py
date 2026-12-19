@@ -6,6 +6,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
+from pydantic import SecretStr
 from sqlalchemy import Engine
 
 from ve_api import auth_state
@@ -236,3 +237,23 @@ def test_disabling_password_needs_oidc_and_revokes_password_sessions(
         )
         assert refused.status_code == 409
         assert refused.json()["error"]["code"] == "auth.last_method"
+
+
+def test_test_role_exists_only_on_preprod() -> None:
+    from ve_api.users import _validate_role
+    from ve_orchestrator.errors import UnprocessableError
+
+    expires = datetime.now(UTC) + timedelta(days=1)
+    database_url = SecretStr("postgresql://user:pw@127.0.0.1/db")
+    preprod = ApiSettings(database_url=database_url, environment="preprod")
+    _validate_role("test", preprod, expires)
+    with pytest.raises(UnprocessableError) as missing_expiry:
+        _validate_role("test", preprod, None)
+    assert missing_expiry.value.code == "user.test_needs_expiry"
+    for settings in (
+        ApiSettings(database_url=database_url, environment="prod"),
+        ApiSettings(database_url=database_url, environment="dev"),
+    ):
+        with pytest.raises(UnprocessableError) as refused:
+            _validate_role("test", settings, expires)
+        assert refused.value.code == "user.test_not_allowed"
