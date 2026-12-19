@@ -519,6 +519,14 @@ async def callback(request: Request, code: str, state: str) -> RedirectResponse:
             .where(app_user.c.subject == member["subject"])
             .values(last_login_at=datetime.now(UTC))
         )
+        audit.record(
+            conn,
+            actor=audit.Actor("user", member["subject"]),
+            action="auth.login_succeeded",
+            entity_type="user",
+            entity_id=member["subject"],
+            reason_code="auth.oidc",
+        )
     session_token, csrf = start_session(
         request.app.state.engine,
         settings,
