@@ -70,10 +70,13 @@ indeks nonaktif; nilai tidak valid dicatat di `result.skill`, tidak menghentikan
 
 `visual_assets/discovery.py` mengubah satu URL pemilik menjadi daftar kandidat terbatas, tanpa
 menjalankan apa pun. Satu dokumen saja yang dibaca: halaman HTML (tautan `href`/`src`), berkas
-langsung, arsip `zip`/`tar.gz`, atau repositori GitHub (metadata API + tarball `codeload`, ref dipin
-ke commit). Arsip ditelusuri entri demi entri dengan batas ukuran total, jumlah entri, traversal,
-symlink dan entri khusus; entri yang melanggar dicatat di `refusals`, bukan diimpor. Tidak ada
-crawler, tidak ada eksekusi JS, tidak ada `npm install`.
+langsung, arsip `zip`/`tar.gz`, atau repositori GitHub (metadata API + pohon `git/trees` rekursif,
+ref dipin ke commit; setiap blob yang lolos filter tipe/ukuran menjadi kandidat ber-URL
+`raw.githubusercontent.com`, jadi satu berkas bisa diambil tanpa mengunduh seluruh arsip). Arsip
+ditelusuri entri demi entri dengan batas ukuran total, jumlah entri, traversal, symlink dan entri
+khusus; entri yang melanggar dicatat di `refusals`, bukan diimpor. Pohon yang terpotong
+(`truncated`) dicatat `visual.repo_tree_truncated`. Tidak ada crawler, tidak ada eksekusi JS, tidak
+ada `npm install`.
 
 Bukti yang disimpan di `result.discovery` dan `result.provenance`: URL final tanpa query, jenis
 sumber, `retrieved_at`, `sha256` badan, ukuran, `Content-Type`, `ETag`, ref/commit, daftar lisensi
