@@ -130,10 +130,17 @@ def test_a_tar_gz_refuses_symlink_and_reads_pack_json() -> None:
     assert any(r["code"] == "visual.archive_symlink" for r in record.refusals)
 
 
-def test_repository_discovery_pins_the_commit_and_the_licence() -> None:
-    archive = _targz(
-        {"repo-main/styles/a/pack.json": b'{"name": "a"}', "repo-main/LICENSE": b"MIT License"}
-    )
+def test_repository_discovery_lists_blobs_without_the_archive() -> None:
+    tree = {
+        "sha": "tree1",
+        "truncated": False,
+        "tree": [
+            {"type": "blob", "path": "styles/paper.png", "size": 120},
+            {"type": "blob", "path": "package.json", "size": 40},
+            {"type": "blob", "path": "README.md", "size": 10},
+            {"type": "tree", "path": "styles"},
+        ],
+    }
     mapping = {
         "https://api.github.com/repos/acme/kit": _doc(
             json.dumps(
@@ -146,10 +153,14 @@ def test_repository_discovery_pins_the_commit_and_the_licence() -> None:
             json.dumps({"sha": "abc1234"}).encode(),
             url="https://api.github.com/repos/acme/kit/commits/main",
         ),
-        "https://codeload.github.com/acme/kit/tar.gz/main": _doc(
-            archive,
-            url="https://codeload.github.com/acme/kit/tar.gz/main",
-            content_type="application/gzip",
+        "https://api.github.com/repos/acme/kit/git/trees/abc1234?recursive=1": _doc(
+            json.dumps(tree).encode(),
+            url="https://api.github.com/repos/acme/kit/git/trees/abc1234?recursive=1",
+            content_type="application/json",
+        ),
+        "https://raw.githubusercontent.com/acme/kit/abc1234/package.json": _doc(
+            b'{"dependencies": {"left-pad": "^1.0.0"}}',
+            url="https://raw.githubusercontent.com/acme/kit/abc1234/package.json",
         ),
     }
     record = discovery.discover(
@@ -158,12 +169,49 @@ def test_repository_discovery_pins_the_commit_and_the_licence() -> None:
     assert record.source["kind"] == "repository"
     assert record.source["ref"] == "abc1234"
     assert record.source["url"] == "https://github.com/acme/kit"
+    kinds = {candidate.kind for candidate in record.candidates}
+    assert kinds == {"repo-file"}
+    urls = {candidate.url for candidate in record.candidates}
+    assert "https://raw.githubusercontent.com/acme/kit/abc1234/styles/paper.png" in urls
+    assert not any("codeload" in url for url in urls)
     assert record.licenses and record.licenses[0]["id"] == "MIT"
     assert all(c.license_id == "MIT" for c in record.candidates)
+    assert any(dep["name"] == "left-pad" for dep in record.dependencies)
+
+
+def test_repository_tree_refuses_oversized_and_traversing_blobs() -> None:
+    tree = {
+        "truncated": True,
+        "tree": [
+            {"type": "blob", "path": "styles/huge.png", "size": 99_999_999},
+            {"type": "blob", "path": "styles/ok.png", "size": 10},
+        ],
+    }
+    mapping = {
+        "https://api.github.com/repos/acme/kit": _doc(
+            json.dumps({"default_branch": "main", "license": None}).encode(),
+            url="https://api.github.com/repos/acme/kit",
+        ),
+        "https://api.github.com/repos/acme/kit/commits/main": _doc(
+            json.dumps({"sha": "abc1234"}).encode(),
+            url="https://api.github.com/repos/acme/kit/commits/main",
+        ),
+        "https://api.github.com/repos/acme/kit/git/trees/abc1234?recursive=1": _doc(
+            json.dumps(tree).encode(),
+            url="https://api.github.com/repos/acme/kit/git/trees/abc1234?recursive=1",
+        ),
+    }
+    record = discovery.discover(
+        "https://github.com/acme/kit", limits=LIMITS, fetch_document=_fetcher(mapping)
+    )
+    codes = {refusal["code"] for refusal in record.refusals}
+    assert "visual.repository_blob_too_large" in codes
+    assert "visual.repo_tree_truncated" in codes
+    assert [candidate.url.rsplit("/", 1)[-1] for candidate in record.candidates] == ["ok.png"]
 
 
 def test_a_repository_without_a_licence_is_refused_for_reuse() -> None:
-    archive = _targz({"repo-main/styles/a/pack.json": b'{"name": "a"}'})
+    tree = {"tree": [{"type": "blob", "path": "styles/pack.json", "size": 8}]}
     mapping = {
         "https://api.github.com/repos/acme/nolicense": _doc(
             json.dumps({"default_branch": "main", "license": None}).encode(),
@@ -173,8 +221,9 @@ def test_a_repository_without_a_licence_is_refused_for_reuse() -> None:
             json.dumps({"sha": "def5678"}).encode(),
             url="https://api.github.com/repos/acme/nolicense/commits/main",
         ),
-        "https://codeload.github.com/acme/nolicense/tar.gz/main": _doc(
-            archive, url="https://codeload.github.com/acme/nolicense/tar.gz/main"
+        "https://api.github.com/repos/acme/nolicense/git/trees/def5678?recursive=1": _doc(
+            json.dumps(tree).encode(),
+            url="https://api.github.com/repos/acme/nolicense/git/trees/def5678?recursive=1",
         ),
     }
     record = discovery.discover(

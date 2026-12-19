@@ -585,6 +585,56 @@ def _discover_page(
     return discovery
 
 
+def _raw_url(owner: str, name: str, commit: str, path: str) -> str:
+    return f"https://raw.githubusercontent.com/{owner}/{name}/{commit}/{path}"
+
+
+def _repo_candidates(
+    entries: list[Any],
+    owner: str,
+    name: str,
+    commit: str,
+    url: str,
+    limits: Limits,
+) -> tuple[list[Candidate], list[dict[str, Any]]]:
+    """Blobs from the repository tree: an owner can select one file without the whole archive."""
+    candidates: list[Candidate] = []
+    refusals: list[dict[str, Any]] = []
+    for entry in entries:
+        if not isinstance(entry, dict) or entry.get("type") != "blob":
+            continue
+        path = entry.get("path")
+        size = entry.get("size")
+        if not isinstance(path, str) or not path:
+            continue
+        base = path.rsplit("/", 1)[-1]
+        kind = MANIFEST_NAMES.get(base)
+        license_file = bool(LICENSE_NAMES.match(base))
+        fmt = _format_of(path)
+        if fmt is None and kind is None and not license_file:
+            continue
+        if ".." in path.split("/") or path.startswith("/"):
+            refusals.append({"path": path, "code": "visual.archive_traversal"})
+            continue
+        if not isinstance(size, int) or size > limits.max_download_bytes:
+            refusals.append({"path": path, "code": "visual.repository_blob_too_large"})
+            continue
+        if len(candidates) >= limits.max_documents:
+            refusals.append({"path": path, "code": "visual.repository_entry_limit"})
+            break
+        candidates.append(
+            Candidate(
+                source_id=_stable_id(url, path),
+                url=_raw_url(owner, name, commit, path),
+                path=None,
+                kind="repo-file",
+                format=fmt,
+                bytes=size,
+            )
+        )
+    return candidates, refusals
+
+
 def _discover_repository(
     url: str,
     repo: tuple[str, str, str],
@@ -609,9 +659,18 @@ def _discover_repository(
         commit = str(revision_meta.get("sha") or "")
     except json.JSONDecodeError as exc:
         raise DiscoveryError("visual.repo_unreadable", "The revision metadata is not JSON") from exc
-    archive_url = f"https://codeload.github.com/{owner}/{name}/tar.gz/{branch}"
-    archive = get(archive_url)
-    candidates, refusals = _tar_candidates(archive.body, archive_url, limits)
+    pinned = commit or branch
+    tree = get(f"https://api.github.com/repos/{owner}/{name}/git/trees/{pinned}?recursive=1")
+    try:
+        tree_doc = json.loads(tree.body.decode("utf-8", "replace"))
+    except json.JSONDecodeError as exc:
+        raise DiscoveryError("visual.repo_unreadable", "The repository tree is not JSON") from exc
+    entries = tree_doc.get("tree") if isinstance(tree_doc, dict) else None
+    if not isinstance(entries, list):
+        raise DiscoveryError("visual.repo_unreadable", "The repository tree is not a listing")
+    candidates, refusals = _repo_candidates(entries, owner, name, pinned, url, limits)
+    if isinstance(tree_doc, dict) and tree_doc.get("truncated"):
+        refusals.append({"path": None, "code": "visual.repo_tree_truncated"})
     license_spec = meta.get("license") if isinstance(meta.get("license"), dict) else {}
     license_id = str((license_spec or {}).get("spdx_id") or "") or None
     if license_id in ("NOASSERTION", "NONE"):
@@ -620,18 +679,16 @@ def _discover_repository(
         "url": f"https://github.com/{owner}/{name}",
         "kind": "repository",
         "retrieved_at": datetime.now(UTC).isoformat(),
-        "content_type": archive.content_type,
-        "etag": archive.etag,
-        "sha256": hashlib.sha256(archive.body).hexdigest(),
-        "bytes": len(archive.body),
-        "ref": commit or branch,
+        "content_type": tree.content_type,
+        "etag": tree.etag,
+        "sha256": hashlib.sha256(tree.body).hexdigest(),
+        "bytes": len(tree.body),
+        "ref": pinned,
     }
     discovery = Discovery(source=source, candidates=candidates, refusals=refusals)
-    discovery.licenses = _licenses_from_archive(archive.body, name, candidates)
     if license_id and license_id in LICENSES:
         stated = LICENSES[license_id]
-        discovery.licenses.insert(
-            0,
+        discovery.licenses.append(
             {
                 "id": license_id,
                 "url": str((license_spec or {}).get("url") or stated["url"] or ""),
@@ -640,13 +697,44 @@ def _discover_repository(
                 "redistribution": stated["redistribution"],
                 "evidence": f"https://api.github.com/repos/{owner}/{name}",
                 "path": None,
-            },
+            }
         )
+    elif not discovery.licenses:
+        for entry in entries:
+            if not isinstance(entry, dict) or entry.get("type") != "blob":
+                continue
+            path = entry.get("path")
+            if not isinstance(path, str) or not LICENSE_NAMES.match(path.rsplit("/", 1)[-1]):
+                continue
+            try:
+                text = get(_raw_url(owner, name, pinned, path)).body[:TEXT_MAX_PARSE_BYTES]
+            except fetch.DownloadError:
+                break
+            stated = license_of(text.decode("utf-8", "replace"))
+            if stated:
+                discovery.licenses.append(
+                    {**stated, "evidence": _raw_url(owner, name, pinned, path), "path": path}
+                )
+                break
     for candidate in discovery.candidates:
         if discovery.licenses:
             candidate.license_id = str(discovery.licenses[0]["id"])
             candidate.license_url = discovery.licenses[0].get("url")
-    discovery.dependencies = _dependencies_from_archive(archive.body, name, candidates)
+    manifests = [
+        candidate
+        for candidate in discovery.candidates
+        if MANIFEST_NAMES.get((candidate.path or candidate.url).rsplit("/", 1)[-1]) is not None
+    ][:2]
+    for candidate in manifests:
+        base = candidate.url.rsplit("/", 1)[-1]
+        kind = MANIFEST_NAMES.get(base)
+        if kind is None:
+            continue
+        try:
+            text = get(candidate.url).body[:TEXT_MAX_PARSE_BYTES]
+        except fetch.DownloadError:
+            continue
+        discovery.dependencies.extend(_dependency_entries(text, base, kind, candidate.url))
     return discovery
 
 
@@ -688,40 +776,45 @@ def _dependencies_from_archive(
             text = read_entry(body, candidate.path, Limits(20, 512 * 1024, 30, 3))
         except DiscoveryError:
             continue
-        if kind == "npm":
-            try:
-                document = json.loads(text.decode("utf-8", "replace"))
-            except json.JSONDecodeError:
-                continue
-            declared = document.get("dependencies") if isinstance(document, dict) else None
-            if isinstance(declared, dict):
-                for dep, version in list(declared.items())[:MAX_REFERENCES]:
-                    found.append(
-                        {
-                            "name": str(dep)[:120],
-                            "version": str(version)[:60],
-                            "license_id": None,
-                            "path": candidate.path,
-                        }
-                    )
-        elif kind == "pack":
-            try:
-                document = json.loads(text.decode("utf-8", "replace"))
-            except json.JSONDecodeError:
-                continue
-            stated = document.get("license") if isinstance(document, dict) else None
-            found.append(
-                {
-                    "name": base,
-                    "version": None,
-                    "license_id": str(stated)[:128] if stated else None,
-                    "path": candidate.path,
-                }
-            )
-        else:
-            found.append(
-                {"name": base, "version": None, "license_id": None, "path": candidate.path}
-            )
+        found.extend(_dependency_entries(text, base, kind, candidate.path))
+    return found
+
+
+def _dependency_entries(text: bytes, base: str, kind: str, path: str) -> list[dict[str, Any]]:
+    """The declarations one manifest carries, bounded by MAX_REFERENCES."""
+    found: list[dict[str, Any]] = []
+    if kind == "npm":
+        try:
+            document = json.loads(text.decode("utf-8", "replace"))
+        except json.JSONDecodeError:
+            return found
+        declared = document.get("dependencies") if isinstance(document, dict) else None
+        if isinstance(declared, dict):
+            for dep, version in list(declared.items())[:MAX_REFERENCES]:
+                found.append(
+                    {
+                        "name": str(dep)[:120],
+                        "version": str(version)[:60],
+                        "license_id": None,
+                        "path": path,
+                    }
+                )
+    elif kind == "pack":
+        try:
+            document = json.loads(text.decode("utf-8", "replace"))
+        except json.JSONDecodeError:
+            return found
+        stated = document.get("license") if isinstance(document, dict) else None
+        found.append(
+            {
+                "name": base,
+                "version": None,
+                "license_id": str(stated)[:128] if stated else None,
+                "path": path,
+            }
+        )
+    else:
+        found.append({"name": base, "version": None, "license_id": None, "path": path})
     return found
 
 
