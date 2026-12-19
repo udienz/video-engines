@@ -142,6 +142,7 @@ RENDERER_DEFAULT = "hyperframes"
 ANIMATION_2D_KEY = "studio.animation.2d_enabled"
 BOOLEAN_VALUES = ("true", "false")
 PRODUCTION_GROUP = "Studio: Produksi"
+ACQUIRE_GROUP = "Visual: Akuisisi"
 # A voice value that does not fit the selected production engine.
 TTS_COMBINATION_CODE = "studio.tts_combination_invalid"
 VOICE_KEYS = ("studio.tts.model", "studio.tts.voice")
@@ -297,6 +298,31 @@ def _definitions() -> dict[str, Definition]:
             _one_of(*LIBRA_VOICES),
             "a Libra voice: " + ", ".join(LIBRA_VOICES),
             PRODUCTION_GROUP,
+        ),
+        Definition(
+            "visual.acquire.enabled",
+            "Let acquisition jobs call the router; off keeps the factory path only",
+            lambda value: type(value) is bool,
+            "true or false; reset restores the server default",
+            ACQUIRE_GROUP,
+            "boolean",
+            allowed_values=BOOLEAN_VALUES,
+        ),
+        Definition(
+            "visual.acquire.router_base_url",
+            "Address of the OpenAI-compatible acquisition router (9Router), ending in /v1; its "
+            "key is the credential visual.acquire_router_api_key",
+            _web_url,
+            "an http or https address ending in /v1, such as http://9router:20128/v1",
+            ACQUIRE_GROUP,
+        ),
+        Definition(
+            "visual.acquire.router_model",
+            "Model the acquisition router is asked for, one model id the router lists; the router "
+            "alone picks its provider fallback",
+            _model,
+            "a model name the router lists, such as kgw/kilo-auto/free",
+            ACQUIRE_GROUP,
         ),
         Definition(
             "publish.youtube.privacy",

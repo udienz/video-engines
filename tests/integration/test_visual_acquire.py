@@ -33,7 +33,7 @@ from ve_persistence import audit
 
 pytestmark = pytest.mark.integration
 
-NOW = datetime(2026, 12, 19, 8, 0, tzinfo=UTC)
+NOW = datetime.now(UTC)
 ACTOR = audit.Actor("user", "owner-1")
 BODY = acquisition.AcquireCreate(
     url="https://example.test/style?token=secret",
@@ -384,3 +384,122 @@ def test_the_skill_index_is_selected_as_data_and_recorded_in_the_result(
     assert skill["selected"]["digest"] is not None
     map_payload = next(p for p in payloads if "parameter_schema" in p)
     assert map_payload["skill"][0]["name"] == "paper-print"
+
+
+def test_the_coordinator_passes_settings_to_the_skill_index_and_selection(
+    lab: Lab, tmp_path: Path
+) -> None:
+    import hashlib
+
+    content = tmp_path / "skills"
+    directory = content / "paper-print"
+    directory.mkdir(parents=True)
+    raw = (
+        "---\nname: paper-print\ndescription: torn paper and print\n"
+        "tags: [paper, editorial]\nallowed-tools: [read_selected_resource]\n---\n# Paper\n"
+    )
+    (directory / "SKILL.md").write_text(raw)
+    provenance = tmp_path / "provenance.json"
+    provenance.write_text(
+        json.dumps(
+            {
+                "files": {
+                    "content/.claude/skills/paper-print/SKILL.md": hashlib.sha256(
+                        raw.encode()
+                    ).hexdigest()
+                }
+            }
+        )
+    )
+    settings = lab.settings.model_copy(
+        update={
+            "acquire_enabled": True,
+            "acquire_skills_dir": str(content),
+            "acquire_provenance_path": str(provenance),
+        }
+    )
+    job_id, _ = _create(lab)
+    deps = Deps(
+        engine=lab.engine,
+        store=None,  # type: ignore[arg-type]
+        storage=None,  # type: ignore[arg-type]
+        settings=settings,
+        acquire_router=FakeCaller(),
+    )
+    with lab.engine.begin() as conn:
+        conn.execute(
+            text("UPDATE visual_asset_job SET next_attempt_at = now() WHERE id = :id"),
+            {"id": job_id},
+        )
+    assert jobs.tick(deps) == 1
+    row = _row(lab, job_id)
+    assert row.status == "succeeded"
+    skill = row.result["skill"]
+    assert skill["status"] == "ready"
+    assert skill["selected"]["name"] == "paper-print"
+    assert skill["selected"]["digest"] is not None
+
+
+def test_a_schema_refusal_retries_once_per_step_and_does_not_loop(lab: Lab) -> None:
+    job_id, _ = _create(lab)
+
+    class Refuse(FakeCaller):
+        def __call__(self, step, payload, limits, budget):
+            self.calls.append(step)
+            raise RouterError(
+                "acquire.output_schema", "bad answer", attempts=int(budget.get("max_attempts", 2))
+            )
+
+    caller = Refuse()
+    outcome = _run(lab, caller, _claim(lab))
+    assert outcome.status == "needs_action"
+    assert outcome.code == "acquire.output_schema"
+    assert caller.calls == ["pick_resource"]
+    result = _row(lab, job_id).result
+    assert result["budget"]["corrections"] == 1
+
+
+def test_a_lease_lost_at_the_write_is_fenced_on_the_real_clock(lab: Lab) -> None:
+    job_id, _ = _create(lab)
+    claim = _claim(lab)
+    with lab.engine.begin() as conn:
+        conn.execute(
+            text("UPDATE visual_asset_job SET lease_expires_at = :past WHERE id = :id"),
+            {"past": datetime.now(UTC) - timedelta(seconds=1), "id": job_id},
+        )
+    caller = FakeCaller()
+    outcome = _run(lab, caller, claim)
+    assert outcome.code == "acquire.lease_lost"
+    assert caller.calls == []
+
+
+def test_acquire_settings_and_credential_are_owner_managed(lab: Lab) -> None:
+    path = "/v1/owner/managed-settings"
+    listed = lab.client.get(path, headers=HEADERS)
+    assert listed.status_code == 200
+    keys = {item["key"] for item in listed.json()}
+    assert {
+        "visual.acquire.enabled",
+        "visual.acquire.router_base_url",
+        "visual.acquire.router_model",
+    } <= keys
+    bad = lab.client.put(
+        f"{path}/visual.acquire.router_model", json={"value": "bad model!"}, headers=HEADERS
+    )
+    assert bad.status_code == 422
+    good = lab.client.put(
+        f"{path}/visual.acquire.router_model",
+        json={"value": "kgw/kilo-auto/free"},
+        headers=HEADERS,
+    )
+    assert good.status_code == 204, good.text
+    reloaded = lab.client.get(path, headers=HEADERS).json()
+    stored = {item["key"]: item["stored"] for item in reloaded}
+    assert stored["visual.acquire.router_model"] == "kgw/kilo-auto/free"
+    credentials = lab.client.get("/v1/owner/credentials", headers=HEADERS)
+    assert credentials.status_code == 200
+    names = {item["name"]: item for item in credentials.json()}
+    assert "visual.acquire_router_api_key" in names
+    with lab.engine.connect() as conn:
+        target = acquisition.default_router(conn, None, lab.settings)
+    assert target.model == "kgw/kilo-auto/free"

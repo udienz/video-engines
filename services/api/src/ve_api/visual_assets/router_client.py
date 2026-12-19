@@ -26,10 +26,18 @@ SAFE_MODEL = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,99}$")
 class RouterError(RuntimeError):
     """A model call refusal; ``code`` is stable and ``detail`` is safe to store."""
 
-    def __init__(self, code: str, message: str, detail: dict[str, Any] | None = None) -> None:
+    def __init__(
+        self,
+        code: str,
+        message: str,
+        detail: dict[str, Any] | None = None,
+        *,
+        attempts: int = 1,
+    ) -> None:
         super().__init__(message)
         self.code = code
         self.detail = detail or {}
+        self.attempts = attempts
 
 
 @dataclass(frozen=True)
@@ -85,6 +93,7 @@ def complete_json(
     timeout_seconds: float = 30.0,
     max_output_tokens: int = 768,
     transport: httpx.BaseTransport | None = None,
+    max_attempts: int = 2,
 ) -> ModelReply:
     """One strict structured call, retried at most once on a transient or malformed answer."""
     target = target.validated()
@@ -108,18 +117,24 @@ def complete_json(
     }
     headers = {"Authorization": f"Bearer {target.api_key}", "Content-Type": "application/json"}
     last: RouterError | None = None
-    for attempt in (1, 2):
+    attempts = max(1, max_attempts)
+    for attempt in range(1, attempts + 1):
         try:
             with httpx.Client(timeout=timeout_seconds, transport=transport) as client:
                 response = client.post(_endpoint(target.base_url), json=body, headers=headers)
         except httpx.TimeoutException:
-            last = RouterError("acquire.router_timeout", "The router did not answer in time")
+            last = RouterError(
+                "acquire.router_timeout",
+                "The router did not answer in time",
+                attempts=attempt,
+            )
             continue
         except httpx.HTTPError as exc:
             last = RouterError(
                 "acquire.router_unreachable",
                 "The router could not be reached",
                 {"error": type(exc).__name__},
+                attempts=attempt,
             )
             continue
         if response.status_code == 429 or response.status_code >= 500:
@@ -127,6 +142,7 @@ def complete_json(
                 "acquire.router_http",
                 "The router refused the call transiently",
                 {"status": response.status_code},
+                attempts=attempt,
             )
             continue
         if response.status_code != 200:
@@ -134,9 +150,14 @@ def complete_json(
                 "acquire.router_http",
                 "The router refused the call",
                 {"status": response.status_code},
+                attempts=attempt,
             )
         if len(response.content) > MAX_RESPONSE_BYTES:
-            raise RouterError("acquire.output_too_large", "The router response is too large")
+            raise RouterError(
+                "acquire.output_too_large",
+                "The router response is too large",
+                attempts=attempt,
+            )
         try:
             envelope = response.json()
             content = envelope["choices"][0]["message"]["content"]
@@ -146,7 +167,9 @@ def complete_json(
             parsed = schema.model_validate(data).model_dump(mode="json")
         except (KeyError, IndexError, TypeError, ValueError, ValidationError):
             last = RouterError(
-                "acquire.output_schema", "The model answer does not match the step schema"
+                "acquire.output_schema",
+                "The model answer does not match the step schema",
+                attempts=attempt,
             )
             continue
         return ModelReply(
