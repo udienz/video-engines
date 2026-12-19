@@ -587,7 +587,7 @@ class RenderAdapter:
             raise TaskFailureError(
                 "render.bundle_invalid", failure_class="fatal", detail={"issue": str(exc)[:300]}
             ) from None
-        if seconds > (params.max_seconds or bundle.duration_limit(props)):
+        if seconds > (params.max_seconds or bundle.duration_limit()):
             raise TaskFailureError(
                 "render.too_long", failure_class="fatal", detail={"seconds": round(seconds, 1)}
             )

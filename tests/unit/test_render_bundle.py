@@ -555,7 +555,7 @@ def test_the_limits_of_contract_version_1_are_accepted(
     public.mkdir()
     props = render.unpack(bundle(tmp_path, **({"scenes": [scene()]} | changes)), public)
     assert props["scenes"]
-    assert render.duration_limit(props) == (600 if "width" in changes else 180)
+    assert render.duration_limit() == 600
 
 
 @pytest.mark.parametrize(

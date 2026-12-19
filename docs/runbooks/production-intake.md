@@ -11,7 +11,7 @@ Intake starts `intake.workflow_key` for a package, and `intake.render_workflow_k
 | Definition | Package asset | Steps |
 |---|---|---|
 | [`production-master`](../../config/workflows/production-master.json) | a finished video with role `master` | transcode portrait to 1080x1920 or preserve supported landscape dimensions, quality check |
-| [`production-render`](../../config/workflows/production-render.json) | a render bundle with role `render-bundle` | narrate, render at bundle size (180 seconds portrait or 600 landscape by default), quality check |
+| [`production-render`](../../config/workflows/production-render.json) | a render bundle with role `render-bundle` | narrate, render at bundle size (600 seconds by default), quality check |
 
 Deploy compatible render and media workers before publishing both updated definitions under their respective keys. Existing instances retain their original definitions. Both workflows enable `allow_landscape` for QC. The master workflow also enables it for transcoding. For landscape deliveries the workers accept even 16:9 dimensions up to 2560x1440 and reject other wide frames. Portrait QC still expects 1080x1920. For example, a 1920x1080 master remains 1920x1080. The render worker checks its output against the requested bundle size before upload.
 
