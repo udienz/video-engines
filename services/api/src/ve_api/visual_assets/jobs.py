@@ -21,6 +21,7 @@ import time
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 from uuid import UUID
 
@@ -647,11 +648,8 @@ def _dispatch_acquire(deps: Deps, claim: Claim, actor: audit.Actor) -> None:
     else:
         caller = deps.acquire_router
     outcome = acquisition.advance(
-        type(
-            "_Deps",
-            (),
-            {"engine": deps.engine, "acquire_router": caller, "settings": deps.settings},
-        )(),
+        # A plain namespace keeps the router callable an object, not a bound method.
+        SimpleNamespace(engine=deps.engine, acquire_router=caller, settings=deps.settings),
         claim,
         actor,
         attempt_now,
