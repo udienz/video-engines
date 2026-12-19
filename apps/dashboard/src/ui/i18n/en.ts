@@ -37,6 +37,9 @@ export const en: Record<string, string> = {
   // Common controls
   "Memuat…": "Loading…",
   "Coba lagi": "Try again",
+  "Saran AI": "AI suggestion",
+  "Mencari saran…": "Finding a suggestion…",
+  "AI tidak tersedia; ini saran bawaan.": "The AI is unavailable; this is the default suggestion.",
   Batal: "Cancel",
   Simpan: "Save",
   Tutup: "Close",

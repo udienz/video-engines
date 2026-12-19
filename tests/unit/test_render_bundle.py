@@ -1469,7 +1469,10 @@ def test_model_asset_is_bound_to_content_and_offline(tmp_path: Path) -> None:
     "document, code",
     [
         ({"schema_version": 1, "scenes": [{"id": "S1", "images": []}]}, "bundle.scene_images"),
-        ({"schema_version": 1, "scenes": [{"id": "S1", "images": ["a.svg"] * 13}]}, "bundle.scene_images"),
+        (
+            {"schema_version": 1, "scenes": [{"id": "S1", "images": ["a.svg"] * 13}]},
+            "bundle.scene_images",
+        ),
         ({"schema_version": 2, "scenes": [{"id": "S1", "shots": []}]}, "bundle.scene_shots"),
         ({"schema_version": 1, "scenes": []}, "bundle.scene_count"),
     ],

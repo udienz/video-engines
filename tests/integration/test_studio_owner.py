@@ -451,7 +451,9 @@ def test_a_bundle_the_renderer_would_refuse_is_held_with_the_scene_named(flow: F
                     "width": 1080,
                     "height": 1920,
                     "fps": 30,
-                    "scenes": [{"id": "S1", "narration": NARRATION, "screen_text": "x", "images": []}],
+                    "scenes": [
+                        {"id": "S1", "narration": NARRATION, "screen_text": "x", "images": []}
+                    ],
                 }
             ),
         )
@@ -512,12 +514,18 @@ def test_retry_and_cancel_only_apply_to_the_right_tasks(flow: Flow) -> None:
     assert (
         owner_post(flow, f"/tasks/{task}/retry", {"reason": " Fixed "}).status_code == 409
     )  # queued, not on hold
+    assert owner_post(flow, f"/tasks/{task}/suggest", {}).status_code == 409
     with flow.engine.begin() as conn:
         conn.execute(
             text("UPDATE studio_task SET status = 'hold', hold_reason = 'x', attempts = 3")
         )
     for body in ({}, {"reason": " "}):
         assert owner_post(flow, f"/tasks/{task}/retry", body).status_code == 422
+    # A hold always gets a suggestion; with no router configured it is the default for the kind.
+    suggestion = owner_post(flow, f"/tasks/{task}/suggest", {}).json()
+    assert suggestion["source"] == "default"
+    assert suggestion["note"] and suggestion["fallback_code"]
+    assert flow.one("SELECT count(*) FROM audit_event WHERE action = 'studio.task.suggested'") == 1
     assert (
         owner_post(flow, f"/tasks/{task}/retry", {"reason": " Fixed "}).json()["status"] == "queued"
     )

@@ -22,7 +22,9 @@ You are running inside a Video Studio task. Nobody can answer questions.
    filenames (letters, digits, `.`, `_`, `-`). Do not touch the picture in use, the manifest, or
    `scenes.json`: the owner chooses an image option in the dashboard.
 4. Write `.studio/result.json`: `{"outcome": "done", "reason": "..."}`, or
-   `{"outcome": "needs_human", "reason": "<why no honest option exists>"}`.
+   `{"outcome": "needs_human", "reason": "<why no honest option exists>"}`, but only after a
+   subject drawn from code (a compose scene or a procedural diagram) was tried and cannot show the
+   subject honestly; the reason names the one-click fix the owner can accept.
 
 When using the image-option path, if `.studio/task.json` `input.generator` is `"ai"`, generate
 the image with the AI image router (`generate_image.py`, `VE_IMAGE_*` settings) instead of searching

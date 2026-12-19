@@ -402,6 +402,7 @@ function Tasks({ video, act }: { video: Detail; act: ReturnType<typeof useAct> }
             label={translate("Coba lagi")}
             subject={kindLabel(task.kind)}
             required
+            suggest={() => unwrap(api.POST("/v1/owner/studio/tasks/{task_id}/suggest", { params: { path: { task_id: task.task_id } } }))}
             run={(reason) => unwrap(api.POST("/v1/owner/studio/tasks/{task_id}/retry", {
               params: { path: { task_id: task.task_id } },
               body: { reason },

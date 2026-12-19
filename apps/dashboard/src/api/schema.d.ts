@@ -1212,6 +1212,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/owner/studio/tasks/{task_id}/suggest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Suggest For Task
+         * @description A suggested way forward for a held task: from the AI router, else a fixed default.
+         *
+         *     Nothing changes until the owner retries the task with the suggested note, so this only reads.
+         */
+        post: operations["suggest_for_task_v1_owner_studio_tasks__task_id__suggest_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/owner/studio/videos": {
         parameters: {
             query?: never;
@@ -6324,6 +6346,22 @@ export interface components {
             /** Value */
             value: string;
         };
+        /** Suggestion */
+        Suggestion: {
+            /** Fallback Code */
+            fallback_code?: string | null;
+            /** Model */
+            model?: string | null;
+            /** Note */
+            note: string;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "ai" | "default";
+            /** Summary */
+            summary: string;
+        };
         /** Summary */
         Summary: {
             /** Active Productions */
@@ -9636,6 +9674,41 @@ export interface operations {
                     "application/json": {
                         [key: string]: string;
                     };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    suggest_for_task_v1_owner_studio_tasks__task_id__suggest_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Suggestion"];
                 };
             };
             /** @description Validation Error */
