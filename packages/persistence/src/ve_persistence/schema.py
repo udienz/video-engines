@@ -83,6 +83,10 @@ CAPABILITY_STATUSES = ("advertised", "validated", "revoked")
 ARTIFACT_STATES = ("PENDING", "VALIDATED", "PROMOTED", "INVALID", "QUARANTINED")
 ARTIFACT_ROLES = ("input", "output", "checkpoint")
 ACTOR_TYPES = ("user", "system", "worker")
+AUTH_USER_KINDS = ("oidc", "local")
+AUTH_USER_STATUSES = ("active", "disabled", "archived")
+AUTH_ROLES = ("owner", "operator", "viewer", "test")
+AUTH_SESSION_METHODS = ("oidc", "password")
 
 
 FOOTAGE_REQUEST_STATES = (
@@ -1333,10 +1337,25 @@ owner_session = Table(
     Column("csrf_sha256", Text, nullable=False),
     Column("subject", Text, nullable=False),
     Column("display_name", Text, comment="The name authentik gave at sign-in, if any"),
+    Column(
+        "method",
+        Text,
+        nullable=False,
+        server_default=text("'oidc'"),
+        comment="How this session authenticated",
+    ),
+    Column(
+        "auth_at",
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=text("now()"),
+        comment="When the user last proved their identity",
+    ),
     Column("expires_at", DateTime(timezone=True), nullable=False),
     Column("created_at", DateTime(timezone=True), nullable=False, server_default=text("now()")),
     CheckConstraint("token_sha256 ~ '^[0-9a-f]{64}$'", name="token_sha256_format"),
     CheckConstraint("csrf_sha256 ~ '^[0-9a-f]{64}$'", name="csrf_sha256_format"),
+    CheckConstraint(_in("method", AUTH_SESSION_METHODS), name="method_valid"),
     CheckConstraint(
         "display_name IS NULL OR length(display_name) BETWEEN 1 AND 64",
         name="display_name_length",
@@ -1377,6 +1396,83 @@ owner_auth_rate = Table(
     Column("window_start", DateTime(timezone=True), primary_key=True),
     Column("attempts", Integer, nullable=False),
     CheckConstraint("attempts > 0", name="attempts_positive"),
+)
+
+# --- Named users and per-deployment membership (E-AUTH) ----------------------
+# The owner registry of this deployment. ``subject`` is the canonical identity key the session
+# and preference rows already use: an OIDC subject, or ``local:<login>`` for a local account.
+app_user = Table(
+    "app_user",
+    metadata,
+    Column(
+        "subject",
+        Text,
+        primary_key=True,
+        comment="Canonical identity: OIDC subject, or local:<login> for a password account",
+    ),
+    Column("kind", Text, nullable=False, comment="oidc or local"),
+    Column("issuer", Text, comment="Pinned OIDC issuer for an oidc identity; null for local"),
+    Column("login", Text, comment="Local password login name; null for an OIDC identity"),
+    Column("display_name", Text, nullable=False),
+    Column("role", Text, nullable=False, server_default=text("'viewer'")),
+    Column("status", Text, nullable=False, server_default=text("'active'")),
+    Column(
+        "password_hash",
+        Text,
+        comment="Argon2id hash of a local credential; null when no local password is set",
+    ),
+    Column("password_updated_at", DateTime(timezone=True)),
+    Column("last_login_at", DateTime(timezone=True)),
+    Column(
+        "expires_at",
+        DateTime(timezone=True),
+        comment="Expiry of a temporary test membership; null means no expiry",
+    ),
+    _created_at(),
+    _updated_at(),
+    Column("created_by", Text),
+    CheckConstraint(_in("kind", AUTH_USER_KINDS), name="kind_valid"),
+    CheckConstraint(_in("status", AUTH_USER_STATUSES), name="status_valid"),
+    CheckConstraint(_in("role", AUTH_ROLES), name="role_valid"),
+    CheckConstraint(
+        "(kind = 'oidc' AND issuer IS NOT NULL AND login IS NULL) "
+        "OR (kind = 'local' AND issuer IS NULL AND login IS NOT NULL)",
+        name="kind_fields",
+    ),
+    CheckConstraint("role <> 'test' OR expires_at IS NOT NULL", name="test_has_expiry"),
+    UniqueConstraint("login"),
+    comment="Named users with a role and status, per deployment (E-AUTH)",
+)
+
+# An invitation binds an intended OIDC account by trusted issuer and verified email. Redeeming it
+# happens inside a real OIDC login; the row is single-use and cannot be moved to another identity.
+app_invitation = Table(
+    "app_invitation",
+    metadata,
+    _uuid_pk(),
+    Column("issuer", Text, nullable=False, comment="The trusted OIDC issuer of the intended user"),
+    Column(
+        "email",
+        Text,
+        nullable=False,
+        comment="Lowercased verified email claim the invitation is bound to",
+    ),
+    Column("role", Text, nullable=False, server_default=text("'viewer'")),
+    Column("display_name", Text),
+    Column("created_by", Text, nullable=False),
+    Column("expires_at", DateTime(timezone=True), nullable=False),
+    Column("redeemed_subject", Text),
+    Column("redeemed_at", DateTime(timezone=True)),
+    _created_at(),
+    CheckConstraint(_in("role", AUTH_ROLES), name="role_valid"),
+    Index(
+        "uq_app_invitation_pending",
+        "issuer",
+        "email",
+        unique=True,
+        postgresql_where=text("redeemed_at IS NULL"),
+    ),
+    comment="One-time invitations for OIDC users; redeemed through a real login (E-AUTH)",
 )
 
 

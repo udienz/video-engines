@@ -34,6 +34,9 @@ def _request(
         state=SimpleNamespace(
             settings=SimpleNamespace(
                 owner_subject=owner_subject,
+                oidc_configured=owner_subject is not None,
+                production=False,
+                environment="preprod",
                 owner_public_origin="https://video.example",
                 oidc_lan_redirect_uri="https://lan.internal:8443/api/v1/owner/callback",
                 cloudflare_access_issuer="https://team.cloudflareaccess.com",
@@ -68,6 +71,7 @@ class _SessionConnection:
     def __init__(self, subject: str = "owner-subject", csrf: str = "csrf-token") -> None:
         self.subject = subject
         self.csrf = csrf
+        self.calls = 0
 
     def __enter__(self):
         return self
@@ -76,14 +80,29 @@ class _SessionConnection:
         return None
 
     def execute(self, *_):
-        return SimpleNamespace(
-            one_or_none=lambda: SimpleNamespace(
+        self.calls += 1
+        if self.calls % 2 == 1:
+            row = SimpleNamespace(
                 subject=self.subject,
                 display_name=None,
                 csrf_sha256=hashlib.sha256(self.csrf.encode()).hexdigest(),
                 expires_at=datetime.now(UTC),
+                method="oidc",
+                auth_at=datetime.now(UTC),
             )
-        )
+            return SimpleNamespace(one_or_none=lambda: row)
+        user = {
+            "subject": self.subject,
+            "kind": "oidc",
+            "issuer": "https://auth.example/application/o/video-engines/",
+            "login": None,
+            "display_name": None,
+            "role": "owner",
+            "status": "active",
+            "password_hash": None,
+            "expires_at": None,
+        }
+        return SimpleNamespace(mappings=lambda: SimpleNamespace(first=lambda: user))
 
 
 class _SessionEngine:
@@ -108,6 +127,7 @@ def test_every_owner_data_route_uses_owner_auth_dependency():
         and route.path
         not in {
             "/v1/owner/login",
+            "/v1/owner/login/password",
             "/v1/owner/callback",
             # Public on purpose: the sign-in screen marks a rehearsal before anyone signs in.
             "/v1/owner/environment",

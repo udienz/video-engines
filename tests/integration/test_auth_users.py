@@ -1,0 +1,238 @@
+"""E-AUTH: password login, named users, invitations, roles and method guards."""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime, timedelta
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import Engine
+
+from ve_api import auth_state
+from ve_api.app import create_app
+from ve_api.bootstrap import BootstrapError, bootstrap_owner, recover_owner
+from ve_api.config import ApiSettings
+from ve_api.owner_auth import OwnerAuthError, resolve_oidc_membership
+from ve_orchestrator.artifacts import StorageSettings
+from ve_persistence.schema import app_invitation, app_user, owner_session
+
+pytestmark = pytest.mark.integration
+
+BASE = "https://lan.internal:8443"
+GOOD_PASSWORD = "bronze-willow-cobalt-91"
+
+
+def _password_settings(database_url: str) -> ApiSettings:
+    return ApiSettings(database_url=database_url, environment="preprod")
+
+
+def _login(client: TestClient, login: str, password: str = GOOD_PASSWORD):
+    return client.post("/v1/owner/login/password", json={"login": login, "password": password})
+
+
+def _csrf(client: TestClient) -> dict[str, str]:
+    return {"Origin": BASE, "X-CSRF-Token": client.cookies.get("ve_owner_csrf") or ""}
+
+
+def test_bootstrap_is_single_use_and_password_login_opens_a_session(
+    fresh_database_url: str, engine: Engine, tmp_path
+) -> None:
+    subject = bootstrap_owner(engine, login="owner", display_name="Owner", password=GOOD_PASSWORD)
+    assert subject == "local:owner"
+    with pytest.raises(BootstrapError):
+        bootstrap_owner(engine, login="owner", display_name="Owner", password=GOOD_PASSWORD)
+
+    app = create_app(_password_settings(fresh_database_url), StorageSettings(dir=tmp_path))
+    with TestClient(app, base_url=BASE) as client:
+        environment = client.get("/v1/owner/environment").json()
+        assert environment["auth_mode"] == "password"
+        assert environment["auth_methods"] == ["password"]
+        assert environment["oidc_enabled"] is False
+
+        assert _login(client, "owner", "wrong-password-value-123").status_code == 401
+        signed_in = _login(client, "owner")
+        assert signed_in.status_code == 204, signed_in.text
+        session = client.get("/v1/owner/session")
+        assert session.status_code == 200, session.text
+        assert session.json()["role"] == "owner"
+        assert session.json()["method"] == "password"
+
+        # Rotation by host recovery revokes the existing password session.
+        recover_owner(
+            engine, login="owner", display_name="Owner", password="silver-harbor-lantern-42"
+        )
+        assert client.get("/v1/owner/session").status_code == 401
+        assert _login(client, "owner", GOOD_PASSWORD).status_code == 401
+        assert _login(client, "owner", "silver-harbor-lantern-42").status_code == 204
+
+
+def test_password_login_is_refused_when_the_method_is_disabled(
+    fresh_database_url: str, engine: Engine, tmp_path
+) -> None:
+    bootstrap_owner(engine, login="owner", display_name="Owner", password=GOOD_PASSWORD)
+    with engine.begin() as conn:
+        auth_state.write_setting(conn, auth_state.PASSWORD_SETTING_KEY, False, updated_by="test")
+    app = create_app(_password_settings(fresh_database_url), StorageSettings(dir=tmp_path))
+    with TestClient(app, base_url=BASE) as client:
+        assert client.get("/v1/owner/environment").json()["auth_mode"] == "unconfigured"
+        reply = _login(client, "owner")
+        assert reply.status_code == 403
+        assert reply.json()["error"]["code"] == "auth.password_disabled"
+
+
+def test_role_enforcement_and_last_owner_guard(
+    fresh_database_url: str, engine: Engine, tmp_path
+) -> None:
+    bootstrap_owner(engine, login="owner", display_name="Owner", password=GOOD_PASSWORD)
+    with engine.begin() as conn:
+        conn.execute(
+            app_user.insert().values(
+                subject="local:viewer",
+                kind="local",
+                issuer=None,
+                login="viewer",
+                display_name="Viewer",
+                role="viewer",
+                status="active",
+                password_hash=__import__(
+                    "ve_api.passwords", fromlist=["hash_password"]
+                ).hash_password(GOOD_PASSWORD),
+                created_by="test",
+            )
+        )
+    app = create_app(_password_settings(fresh_database_url), StorageSettings(dir=tmp_path))
+    with TestClient(app, base_url=BASE) as viewer:
+        assert _login(viewer, "viewer").status_code == 204
+        assert viewer.get("/v1/owner/session").status_code == 200
+        # Viewer is read-only and never reaches user management.
+        write = viewer.post(
+            "/v1/owner/workflows",
+            json={"key": "viewer-demo", "display_name": "Viewer demo"},
+            headers=_csrf(viewer),
+        )
+        assert write.status_code == 403
+        users = viewer.get("/v1/owner/users")
+        assert users.status_code == 403
+
+    with TestClient(app, base_url=BASE) as owner:
+        assert _login(owner, "owner").status_code == 204
+        demote = owner.patch(
+            "/v1/owner/users/local:owner",
+            json={"role": "operator"},
+            headers=_csrf(owner),
+        )
+        assert demote.status_code == 409
+        assert demote.json()["error"]["code"] == "user.last_owner"
+        # Transferring ownership requires a recently proven target account.
+        with engine.begin() as conn:
+            conn.execute(
+                app_user.insert().values(
+                    subject="local:newbie",
+                    kind="local",
+                    issuer=None,
+                    login="newbie",
+                    display_name="Newbie",
+                    role="operator",
+                    status="active",
+                    password_hash=__import__(
+                        "ve_api.passwords", fromlist=["hash_password"]
+                    ).hash_password(GOOD_PASSWORD),
+                    created_by="test",
+                )
+            )
+        unproven = owner.post(
+            "/v1/owner/users/transfer-owner",
+            json={"subject": "local:newbie"},
+            headers=_csrf(owner),
+        )
+        assert unproven.status_code == 409
+        assert unproven.json()["error"]["code"] == "user.transfer_target_unproven"
+        # A stale session cannot transfer at all.
+        with engine.begin() as conn:
+            conn.execute(
+                owner_session.update().values(auth_at=datetime.now(UTC) - timedelta(hours=1))
+            )
+        stale = owner.post(
+            "/v1/owner/users/transfer-owner",
+            json={"subject": "local:viewer"},
+            headers=_csrf(owner),
+        )
+        assert stale.status_code == 403
+        assert stale.json()["error"]["code"] == "auth.recent_auth_required"
+
+
+def test_invitation_is_single_use_and_binds_issuer_and_email(
+    fresh_database_url: str, engine: Engine, tmp_path
+) -> None:
+    settings = ApiSettings(
+        database_url=fresh_database_url,
+        environment="preprod",
+        owner_subject="owner-sub",
+        oidc_issuer="https://auth.example/application/o/video-engines/",
+        oidc_client_id="video-engines",
+        oidc_client_secret="test-secret",
+        oidc_redirect_uri="https://video.example/api/v1/owner/callback",
+        oidc_lan_redirect_uri="https://lan.internal:8443/api/v1/owner/callback",
+        owner_public_origin="https://video.example",
+    )
+    now = datetime.now(UTC)
+    with engine.begin() as conn:
+        conn.execute(
+            app_invitation.insert().values(
+                issuer=settings.oidc_issuer,
+                email="invitee@example.test",
+                role="operator",
+                display_name="Invitee",
+                created_by="local:owner",
+                expires_at=now + timedelta(days=7),
+            )
+        )
+        claims = {"sub": "new-sub", "email": "invitee@example.test", "name": "Invitee"}
+        member = resolve_oidc_membership(conn, settings, claims)
+        assert member["role"] == "operator"
+    with engine.begin() as conn:
+        # Single-use: a second login with the same identity is now a member, but a different
+        # subject claiming the same email is rejected because the invitation is gone.
+        again = resolve_oidc_membership(conn, settings, claims)
+        assert again["subject"] == "new-sub"
+        with pytest.raises(OwnerAuthError) as exc:
+            resolve_oidc_membership(
+                conn,
+                settings,
+                {"sub": "other-sub", "email": "invitee@example.test"},
+            )
+        assert exc.value.code == "auth.user_not_member"
+        # Wrong issuer cannot bind.
+        with engine.begin() as conn2:
+            conn2.execute(
+                app_invitation.insert().values(
+                    issuer=settings.oidc_issuer,
+                    email="second@example.test",
+                    role="viewer",
+                    created_by="local:owner",
+                    expires_at=now + timedelta(days=7),
+                )
+            )
+        with pytest.raises(OwnerAuthError):
+            resolve_oidc_membership(
+                conn,
+                settings,
+                {"sub": "x", "email": "second@example.test", "email_verified": False},
+            )
+
+
+def test_disabling_password_needs_oidc_and_revokes_password_sessions(
+    fresh_database_url: str, engine: Engine, tmp_path
+) -> None:
+    bootstrap_owner(engine, login="owner", display_name="Owner", password=GOOD_PASSWORD)
+    with engine.begin() as conn:
+        auth_state.write_setting(conn, auth_state.PASSWORD_SETTING_KEY, True, updated_by="test")
+    app = create_app(_password_settings(fresh_database_url), StorageSettings(dir=tmp_path))
+    with TestClient(app, base_url=BASE) as owner:
+        assert _login(owner, "owner").status_code == 204
+        # Without OIDC configured, disabling is the last-method change and is refused.
+        refused = owner.post(
+            "/v1/owner/auth/password", json={"enabled": False}, headers=_csrf(owner)
+        )
+        assert refused.status_code == 409
+        assert refused.json()["error"]["code"] == "auth.last_method"

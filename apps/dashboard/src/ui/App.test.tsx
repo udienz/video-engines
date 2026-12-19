@@ -144,8 +144,23 @@ beforeEach(() => {
   sent = [];
   urls = [];
   replies = {
-    "GET /api/v1/owner/environment": { environment: "dev", production: false, session_seconds: 28800 },
-    "GET /api/v1/owner/session": { subject: "sub", display_name: "Operator", csrf_token: "t-1" },
+    "GET /api/v1/owner/environment": {
+      environment: "dev",
+      production: false,
+      session_seconds: 28800,
+      auth_mode: "oidc",
+      auth_methods: ["oidc"],
+      password_enabled: false,
+      oidc_enabled: true,
+    },
+    "GET /api/v1/owner/session": {
+      subject: "sub",
+      display_name: "Operator",
+      csrf_token: "t-1",
+      role: "owner",
+      method: "oidc",
+      login: null,
+    },
     "GET /api/v1/owner/summary": summary,
     "GET /api/v1/owner/instances": { items: [job], next: null },
     "GET /api/v1/owner/tasks": { items: [task], next: null, server_time: NOW },
@@ -214,7 +229,17 @@ function detail(tasks: Schemas["Task"][]) {
 describe("dashboard", () => {
   it("asks for a sign-in when there is no session", async () => {
     sessionStorage.setItem("ve.returnTo", "https://example.org/untrusted");
-    replies = {};
+    replies = {
+      "GET /api/v1/owner/environment": {
+        environment: "dev",
+        production: false,
+        session_seconds: 28800,
+        auth_mode: "oidc",
+        auth_methods: ["oidc"],
+        password_enabled: false,
+        oidc_enabled: true,
+      },
+    };
     render(<App />);
 
     // A signed-out browser has no account choice yet, so it gets the deployment default (English).

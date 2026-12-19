@@ -127,7 +127,7 @@ def test_every_operational_route_needs_the_owner(owner: Owner) -> None:
     for path, methods in paths.items():
         # Public on purpose: the sign-in screen reads it before anyone signs in.
         if not path.startswith("/v1/owner/") or path.endswith(
-            ("/login", "/callback", "/environment")
+            ("/login", "/login/password", "/callback", "/environment", "/password-policy")
         ):
             continue
         url = path

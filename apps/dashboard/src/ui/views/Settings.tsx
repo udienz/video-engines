@@ -13,6 +13,8 @@ import { applyTheme, THEMES, useTheme, type Theme } from "../theme";
 import { CredentialCard, Destinations, SETTINGS_FORM, SettingField, type FixedChoices } from "./Configuration";
 import { ImageRouterTest } from "./ImageRouterTest";
 import { NotificationTest } from "./NotificationTest";
+import { Security } from "./Security";
+import { Users } from "./Users";
 import { RendererCapabilities } from "./RendererCapabilities";
 import { SectionCard } from "./SectionCard";
 import { StudioSchedules } from "./StudioSchedules";
@@ -23,6 +25,8 @@ const TABS = [
   ["publikasi", "Publikasi", "publish"],
   ["produksi", "Produksi", "clapper"],
   ["cadangan", "Cadangan", "archive"],
+  ["keamanan", "Keamanan", "lock"],
+  ["pengguna", "Pengguna", "user"],
   ["lanjutan", "Lanjutan", "sliders"],
 ] as const;
 type Tab = (typeof TABS)[number][0];
@@ -472,6 +476,8 @@ export function Settings() {
       )}
       {tab === "notifikasi" && cards}
       {tab === "notifikasi" && <NotificationTest />}
+      {tab === "keamanan" && <Security />}
+      {tab === "pengguna" && <Users />}
       {tab === "lanjutan" && <Appearance />}
       {groups.map(group)}
       {groups.length === 0 &&
