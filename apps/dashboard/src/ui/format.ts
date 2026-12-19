@@ -43,8 +43,8 @@ export function when(value: string | null | undefined): string {
 export function age(value: string | null | undefined, now: string): string {
   if (!value) return translate("Belum ada");
   const seconds = Math.max(0, Math.round((Date.parse(now) - Date.parse(value)) / 1000));
-  if (seconds < 120) return translate("{seconds}\u00a0detik lalu", { seconds });
-  if (seconds < 7200) return translate("{minutes}\u00a0menit lalu", { minutes: Math.round(seconds / 60) });
+  if (seconds < 120) return translate("{seconds}\u00a0dtk lalu", { seconds });
+  if (seconds < 7200) return translate("{minutes}\u00a0mnt lalu", { minutes: Math.round(seconds / 60) });
   return translate("{hours}\u00a0jam lalu", { hours: Math.round(seconds / 3600) });
 }
 
