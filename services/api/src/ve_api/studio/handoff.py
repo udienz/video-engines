@@ -272,6 +272,20 @@ def send(
     if credential is None:
         return _hold(engine, plan, revision_number, "studio.credential_missing", {})
     parsed = intake.parse(body)
+    if not isinstance(parsed, tuple):
+        # The package never reached intake: report what the contract refused, not a downstream
+        # symptom (an animation style would otherwise be blamed for a malformed family_id).
+        return _hold(
+            engine,
+            plan,
+            revision_number,
+            "studio.package_invalid",
+            {
+                "errors": [
+                    f"{issue.code} ({issue.path}): {issue.message}" for issue in parsed[:5]
+                ]
+            },
+        )
     accepted = None
     if isinstance(parsed, tuple):
         # A previously accepted revision must still reach intake for replay after a crash.

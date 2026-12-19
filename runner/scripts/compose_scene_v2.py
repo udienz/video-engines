@@ -396,6 +396,7 @@ def validate(
     projections: set[str],
     sentence_count: int | None = None,
     assets: list[str] | None = None,
+    models: list[str] | None = None,
     values: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Return the normalized scene, with parameters resolved and asset hashes checked."""
@@ -445,9 +446,17 @@ def validate(
             figures += 1
             if figures > 8:
                 fail(path, "a scene allows at most eight figures")
-    models: set[str] = {obj["model"] for obj in objects.values() if obj["kind"] == "model"}
-    if models and projection != "perspective":
+    used_models: set[str] = {obj["model"] for obj in objects.values() if obj["kind"] == "model"}
+    if used_models and projection != "perspective":
         fail("models", "models require perspective projection")
+    if models is not None:
+        supplied_models = [
+            match(value, "models", DIGEST) for value in array(models, "models", 1, 12)
+        ]
+        if len(supplied_models) != len(set(supplied_models)) or set(supplied_models) != used_models:
+            fail("models", "expected exactly the unique model hashes used by objects")
+    elif used_models:
+        fail("models", "missing hashes used by model objects")
     if assets is not None:
         supplied = [match(value, "assets", DIGEST) for value in array(assets, "assets", 0, 24)]
         if len(supplied) != len(set(supplied)) or set(supplied) != used:

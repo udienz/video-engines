@@ -225,6 +225,19 @@ def test_a_narration_that_differs_from_the_deliverable_is_refused(flow: Flow) ->
     assert flow.one("SELECT count(*) FROM studio_video") == 0
 
 
+def test_a_family_id_that_is_not_a_ulid_is_refused_at_develop(flow: Flow) -> None:
+    flow.request()
+    files = develop_files()
+    bad = FAMILY_ID[:-2]
+    for index in (0, 1):
+        files[index] = _doc(
+            files[index]["path"], files[index]["body"].replace(FAMILY_ID, bad)
+        )
+    r = flow.complete(flow.claim("develop"), files)
+    assert r.status_code == 422 and r.json()["error"]["code"] == "studio.identity_invalid"
+    assert flow.one("SELECT count(*) FROM studio_video") == 0
+    assert flow.one("SELECT count(*) FROM studio_family") == 0
+
 def test_a_passing_package_is_sent_to_intake_and_a_hold_is_not(flow: Flow) -> None:
     finish_develop(flow)
     claim = flow.claim("package")

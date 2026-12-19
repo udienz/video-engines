@@ -405,6 +405,35 @@ def test_manual_mode_waits_for_the_owner_before_sending(flow: Flow, reject: bool
     assert flow.one("SELECT count(*) FROM intake_record") == 1
 
 
+def test_a_package_the_contract_refuses_is_reported_as_that_and_not_as_a_style(
+    flow: Flow, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A malformed package is named by the contract issue, whatever style the Video has."""
+    from ve_api import intake
+    from ve_api.studio import handoff
+
+    monkeypatch.setattr(
+        handoff.intake,
+        "parse",
+        lambda _body: [
+            intake.IntakeIssue(
+                code="intake.contract_invalid",
+                path="package.family_id",
+                message="String should match pattern",
+            )
+        ],
+    )
+    create(flow, "manual")
+    owner_post(flow, f"/videos/{VIDEO}/gates/script_review", {"decision": "approve"})
+    assert "video_status" not in send_package(flow).json()
+    sent = owner_post(flow, f"/videos/{VIDEO}/gates/pre_handoff", {"decision": "approve"})
+    assert sent.json()["editorial_status"] == "on_hold", sent.text
+    assert flow.one("SELECT reason FROM studio_gate WHERE gate = 'pre_handoff'") == (
+        "studio.package_invalid"
+    )
+    assert flow.one("SELECT count(*) FROM intake_record") == 0
+
+
 def test_owner_lists_held_tasks_without_a_video(flow: Flow) -> None:
     flow.request()
     claim = flow.claim("develop")

@@ -297,20 +297,49 @@ def bound_image(root: Path, requirement_key: str, binding: dict) -> tuple[str, s
     return digest, f"assets/{digest}{suffix}", data
 
 
+def bound_model(root: Path, requirement_key: str, binding: dict) -> tuple[str, str, bytes]:
+    """The one GLB file of a binding: its hash, its bundle name, and its verified bytes."""
+    files = [
+        entry
+        for entry in binding.get("files") or []
+        if isinstance(entry, dict)
+        and isinstance(entry.get("path"), str)
+        and entry["path"].lower().endswith(".glb")
+    ]
+    if len(files) != 1:
+        raise BundleError(
+            f"{requirement_key}: a compose@2 scene needs exactly one .glb model file, this "
+            f"version has {len(files)}"
+        )
+    entry = files[0]
+    digest = entry.get("sha256")
+    if not isinstance(digest, str) or not DIGEST.fullmatch(digest):
+        raise BundleError(f"{requirement_key}: {entry['path']} has no sha256")
+    source = root / ASSET_DIR / requirement_key / entry["path"]
+    if not source.is_file():
+        raise BundleError(f"{requirement_key}: {entry['path']} is missing from this package")
+    data = source.read_bytes()
+    if hashlib.sha256(data).hexdigest() != digest:
+        raise BundleError(f"{requirement_key}: {entry['path']} no longer matches its hash")
+    return digest, f"models/{digest}.glb", data
+
+
 def resolve_scene_images(
     root: Path, scene: dict, bindings: dict[str, str], files: dict[str, bytes]
-) -> tuple[dict, list[str]]:
-    """Replace every image alias with the digest of its frozen file, and collect the bytes.
+) -> tuple[dict, list[str], list[str]]:
+    """Replace every image or model alias with the digest of its frozen file.
 
     The scene never carries a URL or a filesystem path: an alias is resolved here, once, into a
-    content address, and the renderer only ever sees hashes.
+    content address, and the renderer only ever sees hashes. Images land under ``assets/`` and
+    models under ``models/``, the two folders the render worker reads.
     """
     frozen = bound_images(root)
     digests: set[str] = set()
+    models: set[str] = set()
 
     def substitute(item):
         if isinstance(item, dict):
-            for key in ("asset", "image"):
+            for key in ("asset", "image", "model"):
                 value = item.get(key)
                 if isinstance(value, str) and not DIGEST.fullmatch(value):
                     if value not in bindings:
@@ -322,9 +351,13 @@ def resolve_scene_images(
                         raise BundleError(
                             f"compose@2 asset {value!r}: requirement {key_name!r} has no binding"
                         )
-                    digest, name, data = bound_image(root, key_name, frozen[key_name])
+                    if key == "model":
+                        digest, name, data = bound_model(root, key_name, frozen[key_name])
+                        models.add(digest)
+                    else:
+                        digest, name, data = bound_image(root, key_name, frozen[key_name])
+                        digests.add(digest)
                     files[name] = data
-                    digests.add(digest)
                     item[key] = digest
             for value in item.values():
                 substitute(value)
@@ -333,7 +366,7 @@ def resolve_scene_images(
                 substitute(value)
 
     substitute(scene)
-    return scene, sorted(digests)
+    return scene, sorted(digests), sorted(models)
 
 
 def _compose2_shot(
@@ -358,7 +391,9 @@ def _compose2_shot(
         raise BundleError(f"{scene['id']}: compose2 needs a scene object")
     if files is None:
         raise BundleError(f"{scene['id']}: compose2 needs the bundle files")
-    params, hashes = resolve_scene_images(root, json.loads(json.dumps(raw)), aliases, files)
+    params, hashes, model_hashes = resolve_scene_images(
+        root, json.loads(json.dumps(raw)), aliases, files
+    )
     projection = {"cartoon-2d": "flat", "cartoon-2.5d": "layered", "full-3d": "perspective"}[style]
     sentence_count = len(re.split(r"(?<=[.!?])\s+", scene["narration"].strip()))
     values = spec.get("values")
@@ -368,11 +403,12 @@ def _compose2_shot(
             projections={projection},
             sentence_count=sentence_count,
             assets=hashes,
+            models=model_hashes or None,
             values=values,
         )
     except ValueError as exc:
         raise BundleError(f"{scene['id']}: {exc}") from None
-    return {
+    shot = {
         "id": f"{scene['id']}-A",
         "template": "compose@2",
         "words": [0, len(scene["narration"].split())],
@@ -380,6 +416,9 @@ def _compose2_shot(
         "assets": hashes,
         "params": params,
     }
+    if model_hashes:
+        shot["models"] = model_hashes
+    return shot
 
 
 def studio_story_document(
