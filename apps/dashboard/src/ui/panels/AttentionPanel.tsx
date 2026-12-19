@@ -1,6 +1,7 @@
 import { Button } from "@/components/ui/button";
 import { contentUrl, type Schemas } from "../../api/client";
 import { duration, short } from "../format";
+import { translate } from "../i18n";
 import { Icon } from "../icons";
 import { HOLD_ACTION, nodeLabel, reasonLabel, waiting } from "../labels";
 import { Code, Panel } from "../parts";
@@ -29,7 +30,7 @@ function ReviewCard({ review }: { review: Review }) {
             preload="metadata"
             muted
             tabIndex={-1}
-            aria-label={`Cuplikan ${review.title}`}
+            aria-label={translate("Cuplikan {title}", { title: review.title })}
             src={`${contentUrl(artifact.id)}#t=0.5`}
           />
         ) : (
@@ -39,28 +40,28 @@ function ReviewCard({ review }: { review: Review }) {
       </div>
       <div className="attention-body">
         <span className={`badge ${review.qc_passed ? "busy" : "bad"}`}>
-          <Icon name="shield" size={14} /> {review.qc_passed ? "QC lolos" : "QC gagal"}
+          <Icon name="shield" size={14} /> {review.qc_passed ? translate("QC lolos") : translate("QC gagal")}
         </span>
         <h3>{review.title}</h3>
         <p className="muted">{review.package_id ?? `JOB-${short(review.workflow_instance_id)}`}</p>
         <p className="meta">
           <Icon name="frame" size={16} /> {facts.join(" · ")}
-          <Icon name="shield" size={16} /> SHA-256 terverifikasi
+          <Icon name="shield" size={16} /> {translate("SHA-256 terverifikasi")}
         </p>
         <p className="muted">
           {review.qc_passed
-            ? "Lolos pemeriksaan teknis. Tonton dan putuskan sebelum publikasi."
-            : "Pemeriksaan teknis gagal. Perbaiki penyebabnya, lalu produksi ulang."}
+            ? translate("Lolos pemeriksaan teknis. Tonton dan putuskan sebelum publikasi.")
+            : translate("Pemeriksaan teknis gagal. Perbaiki penyebabnya, lalu produksi ulang.")}
         </p>
         <div className="actions">
           <Button asChild className="no-underline">
             <a href={reviewHref}>
-              <Icon name="shield" size={16} /> Tinjau QC
+              <Icon name="shield" size={16} /> {translate("Tinjau QC")}
             </a>
           </Button>
           <Button asChild variant="outline" className="no-underline">
             <a href={`#/jobs/${review.workflow_instance_id}`}>
-              <Icon name="doc" size={16} /> Lihat detail
+              <Icon name="doc" size={16} /> {translate("Lihat detail")}
             </a>
           </Button>
         </div>
@@ -68,12 +69,16 @@ function ReviewCard({ review }: { review: Review }) {
       <div className="lock">
         <Icon name="lock" size={30} />
         <strong>
-          {approved ? "Disetujui, belum diserahkan" : "Publikasi terkunci sampai disetujui"}
+          {approved ? translate("Disetujui, belum diserahkan") : translate("Publikasi terkunci sampai disetujui")}
         </strong>
         <p>
           {approved
-            ? `Serahkan ke publikasi dari ${review.studio_video_id ? "tab Terbit di Studio" : "halaman QC & Approval"}.`
-            : "Video ini belum dapat dipublikasikan karena masih dalam tahap QC dan approval."}
+            ? translate("Serahkan ke publikasi dari {place}.", {
+                place: review.studio_video_id
+                  ? translate("tab Terbit di Studio")
+                  : translate("halaman QC & Approval"),
+              })
+            : translate("Video ini belum dapat dipublikasikan karena masih dalam tahap QC dan approval.")}
         </p>
       </div>
     </div>
@@ -95,13 +100,13 @@ export function AttentionPanel({
   return (
     <Panel
       icon="warning"
-      title="Perlu perhatian"
-      note="Job yang memerlukan tindakan: QC, approval, atau HOLD."
+      title={translate("Perlu perhatian")}
+      note={translate("Job yang memerlukan tindakan: QC, approval, atau HOLD.")}
       link={
         first && held.length > 0
-          ? { href: `#/tasks/${held[0].id}`, label: `Tangani ${held.length} task HOLD` }
+          ? { href: `#/tasks/${held[0].id}`, label: translate("Tangani {count} task HOLD", { count: held.length }) }
           : queue.length > 1
-            ? { href: "#/qc", label: `${queue.length - 1} lainnya` }
+            ? { href: "#/qc", label: translate("{count} lainnya", { count: queue.length - 1 }) }
             : undefined
       }
       className="alerting"
@@ -134,7 +139,7 @@ export function AttentionPanel({
         </ul>
       )}
       {!first && held.length === 0 && (
-        <p className="empty">Tidak ada yang perlu ditindak sekarang.</p>
+        <p className="empty">{translate("Tidak ada yang perlu ditindak sekarang.")}</p>
       )}
     </Panel>
   );
