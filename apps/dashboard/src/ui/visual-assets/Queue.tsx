@@ -149,8 +149,9 @@ function GateDetail({ detail }: { detail: Record<string, unknown> }) {
   const production = (published.production ?? {}) as Record<string, unknown>;
   const busy = production.busy ?? published.production_busy;
   const cpu = num(production.cpu_percent);
-  const mem = num(detail.mem_available_bytes);
-  const disk = num(detail.disk_free_bytes);
+  const host = (published.host ?? {}) as Record<string, unknown>;
+  const mem = num(detail.mem_available_bytes) ?? num(host.mem_available_bytes);
+  const disk = num(detail.disk_free_bytes) ?? num(host.disk_free_bytes);
   const age = num(detail.status_age_seconds);
   const parts: string[] = [];
   if (busy === true) parts.push(translate("Produksi sedang berjalan"));

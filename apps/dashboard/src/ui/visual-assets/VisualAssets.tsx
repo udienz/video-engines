@@ -13,15 +13,15 @@ import { translate } from "../i18n";
 import "./visual-assets.css";
 
 const TABS = [
-  ["", "Overview"],
-  ["library", "Asset Library"],
+  ["", "Ringkasan"],
+  ["library", "Pustaka Aset"],
   ["import", "Impor Aset"],
   ["playground", "Playground"],
-  ["demands", "Asset Demands"],
-  ["queue", "Render Queue"],
-  ["review", "Quality Review"],
-  ["schedules", "Schedules"],
-  ["settings", "Settings"],
+  ["demands", "Permintaan Aset"],
+  ["queue", "Antrean Render"],
+  ["review", "Tinjauan Mutu"],
+  ["schedules", "Jadwal"],
+  ["settings", "Pengaturan"],
 ] as const;
 
 function Nav({ section }: { section: string }) {

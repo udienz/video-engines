@@ -115,7 +115,7 @@ export function JobsTable({ jobs, empty }: { jobs: Job[]; empty: string }) {
                     {job.current_task?.state === "HOLD" && (
                       <MenuLink href={`#/tasks/${job.current_task.id}`}>{translate("Tangani HOLD")}</MenuLink>
                     )}
-                    <MenuLink href={`#/graph/${job.id}`}>Task Graph</MenuLink>
+                    <MenuLink href={`#/graph/${job.id}`}>{translate("Grafik Task")}</MenuLink>
                     <MenuLink href={`#/audit/workflow_instance/${job.id}`}>Audit job</MenuLink>
                   </DropdownMenuContent>
                 </DropdownMenu>

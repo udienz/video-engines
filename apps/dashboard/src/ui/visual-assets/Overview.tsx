@@ -18,13 +18,13 @@ import {
 import { Facts, Refresh, VaBadge } from "./parts";
 
 const PAGES = [
-  ["#/visual-assets/library", "Asset Library", "Semua aset terdaftar beserta status versi terbarunya."],
+  ["#/visual-assets/library", "Pustaka Aset", "Semua aset terdaftar beserta status versi terbarunya."],
   ["#/visual-assets/import", "Impor Aset", "Unggah berkas, tarik dari URL, atau jalankan manifest batch."],
   ["#/visual-assets/playground", "Playground", "Render pratinjau satu versi lewat worker produksi."],
-  ["#/visual-assets/queue", "Render Queue", "Antrean job: jeda, lanjut, ulangi, batalkan, dan log."],
-  ["#/visual-assets/review", "Quality Review", "Putuskan draf dan versi karantina dengan alasan."],
-  ["#/visual-assets/schedules", "Schedules", "Pekerjaan berkala dengan cron Asia/Jakarta."],
-  ["#/visual-assets/settings", "Settings", "Batas teknis, gerbang resource, dan keadaan koordinator."],
+  ["#/visual-assets/queue", "Antrean Render", "Antrean job: jeda, lanjut, ulangi, batalkan, dan log."],
+  ["#/visual-assets/review", "Tinjauan Mutu", "Putuskan draf dan versi karantina dengan alasan."],
+  ["#/visual-assets/schedules", "Jadwal", "Pekerjaan berkala dengan cron Asia/Jakarta."],
+  ["#/visual-assets/settings", "Pengaturan", "Batas teknis, gerbang resource, dan keadaan koordinator."],
 ];
 
 function Count({ label, value, tone }: { label: string; value: number; tone: string }) {
@@ -54,7 +54,7 @@ export function Overview({ status }: { status: Resource<Status> }) {
         icon="publish"
         title="Visual Asset Studio"
         note={translate("Impor, periksa, render, dan setujui aset visual tanpa meninggalkan dashboard.")}
-        link={{ href: "#/visual-assets/library", label: translate("Asset Library") }}
+        link={{ href: "#/visual-assets/library", label: translate("Pustaka Aset") }}
       >
         {status.error && <Failure error={status.error} onRetry={status.reload} />}
         {!data && !status.error && (

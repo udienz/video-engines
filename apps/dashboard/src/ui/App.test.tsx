@@ -336,14 +336,14 @@ describe("dashboard", () => {
   it("hides the QC menu while no Git Video has an output, and asks only for Git ones", async () => {
     render(<App />);
     const menu = await screen.findByRole("navigation", { name: "Menu utama" });
-    await waitFor(() => expect(within(menu).queryByRole("link", { name: "QC & Approval" })).toBeNull());
+    await waitFor(() => expect(within(menu).queryByRole("link", { name: "QC & Persetujuan" })).toBeNull());
     expect(urls.some((u) => u.includes("/owner/reviews?") && u.includes("studio=false"))).toBe(true);
     cleanup();
 
     replies["GET /api/v1/owner/reviews"] = { items: [review], next: null };
     render(<App />);
     const again = await screen.findByRole("navigation", { name: "Menu utama" });
-    expect(await within(again).findByRole("link", { name: "QC & Approval" })).toBeTruthy();
+    expect(await within(again).findByRole("link", { name: "QC & Persetujuan" })).toBeTruthy();
   });
 
   it("moves an old QC link of a Studio Video to that Video's Terbit tab", async () => {
@@ -930,7 +930,7 @@ describe("navigation and the owner", () => {
     expect(screen.getByRole("button", { name: "Tampilkan menu" })).toBeTruthy();
     // A folded link keeps its name for screen readers.
     const menu = screen.getByRole("navigation", { name: "Menu utama" });
-    expect(within(menu).getByRole("link", { name: "Task Graph" })).toBeTruthy();
+    expect(within(menu).getByRole("link", { name: "Grafik Task" })).toBeTruthy();
     first.unmount();
 
     const again = render(<App />);
@@ -1460,8 +1460,8 @@ describe("formatting for reading", () => {
   });
 
   it("titles the tab with the page and the product", () => {
-    expect(pageTitle("jobs")).toBe("Jobs · Video Engines");
-    expect(pageTitle("qc")).toBe("QC & Approval · Video Engines");
+    expect(pageTitle("jobs")).toBe("Job · Video Engines");
+    expect(pageTitle("qc")).toBe("QC & Persetujuan · Video Engines");
     expect(pageTitle("nowhere")).toBe("Video Engines");
   });
 });
@@ -1513,7 +1513,7 @@ describe("navigation behaviour", () => {
     render(<App />);
     await screen.findByText("Semua job");
     // The mock session answers environment "dev", so the tab says which host this is (F03).
-    expect(document.title).toBe("[DEV] Jobs · Video Engines");
+    expect(document.title).toBe("[DEV] Job · Video Engines");
   });
 
   it("replaces #/tasks, which has no page, with the job list", async () => {
