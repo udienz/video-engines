@@ -30,7 +30,8 @@ conservative default and note it in the QA note.
    to fact-check and improve, not to copy.
 3. Make the files under `videos/<video_id>/` and `families/<slug>/` as `video-write` says, with
    the effective format, size, fps, and length from step 1. Create exactly one new Video
-   and one new Family.
+   and one new Family. `deliverable.md` carries `deliverable_id` (the same value as `handoff.md`,
+   e.g. `DEL-...`) and `topic_id` in its front matter.
    Beside `scenes.json`, write `visual-requirements.json` (contract `visual-requirements@1`):
    one entry per subject, prop, place or texture the Video must actually show, with
    `requirement_key`, `concept`, `category`, the `scene_ids` that need it, and the `features` and
