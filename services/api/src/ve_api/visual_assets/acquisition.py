@@ -23,7 +23,7 @@ from uuid import UUID, uuid4
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import Connection, text
 
-from ve_api.visual_assets import router_client, skills
+from ve_api.visual_assets import router_client, skills, tools
 from ve_api.visual_assets.router_client import ModelReply, RouterError
 from ve_orchestrator.errors import ConflictError, NotFoundError
 from ve_persistence import audit
@@ -272,7 +272,9 @@ def _fenced_write(
     ).one_or_none()
     if row is None or row.generation != generation:
         return False
-    if row.lease_expires_at is not None and row.lease_expires_at < now:
+    # Fence on the real clock: a dispatch can outlive the instant the tick began.
+    checked_at = max(now, datetime.now(UTC))
+    if row.lease_expires_at is not None and row.lease_expires_at < checked_at:
         return False
     if status is None and row.status not in ("running",):
         return False
@@ -359,6 +361,7 @@ def advance(
             continue
         result["step"] = step
         # Pause/cancel/lease changes are checked before spending a model call.
+        checked_at = max(now, datetime.now(UTC))
         with deps.engine.begin() as conn:
             row = conn.execute(
                 text(
@@ -369,12 +372,12 @@ def advance(
             ).one_or_none()
             if row is None or row.generation != claim.generation:
                 return StepOutcome("failed", "acquire.lease_lost", {"step": step})
-            if row.lease_expires_at is not None and row.lease_expires_at < now:
+            if row.lease_expires_at is not None and row.lease_expires_at < checked_at:
                 return StepOutcome("failed", "acquire.lease_lost", {"step": step})
             if row.status != "running":
                 return StepOutcome("failed", "acquire.cancelled", {"step": step})
             deadlines = datetime.fromisoformat(str(budget["deadline"]))
-            if now >= deadlines:
+            if checked_at >= deadlines:
                 return StepOutcome(
                     "needs_action",
                     "acquire.deadline_exceeded",
@@ -410,9 +413,11 @@ def advance(
             budget["reserved_remaining"] = max(
                 0, limits.max_tokens - int(budget["tokens_used"]) - reserved
             )
+            # One attempt per step plus at most one retry, bounded by the remaining corrections.
+            budget["max_attempts"] = 2 if budget["corrections"] < limits.max_corrections else 1
             arg_hash = _argument_hash(step, payload)
             attempt_key = f"{claim.id}:{claim.generation}:{step}:{arg_hash[:16]}"
-            if not _fenced_write(conn, claim.id, claim.generation, now, result=result):
+            if not _fenced_write(conn, claim.id, claim.generation, checked_at, result=result):
                 return StepOutcome("failed", "acquire.lease_lost", {"step": step})
             audit.record(
                 conn,
@@ -439,11 +444,15 @@ def advance(
                     "acquire.router_unconfigured", "No acquisition router is configured"
                 )
         except RouterError as exc:
+            # The client already spent its bounded retry inside the call; no second retry loop.
+            budget["corrections"] += max(0, int(getattr(exc, "attempts", 1)) - 1)
             with deps.engine.begin() as conn:
                 budget["turns"] = max(0, budget["turns"] - 1)
                 budget["token_reservation"] = 0
                 result["error"] = {"code": exc.code, "detail": exc.detail, "step": step}
-                if not _fenced_write(conn, claim.id, claim.generation, now, result=result):
+                if not _fenced_write(
+                    conn, claim.id, claim.generation, datetime.now(UTC), result=result
+                ):
                     return StepOutcome("failed", "acquire.lease_lost", {"step": step})
                 audit.record(
                     conn,
@@ -463,12 +472,16 @@ def advance(
             if exc.code in ("acquire.router_timeout", "acquire.router_unreachable"):
                 return StepOutcome("failed", exc.code, {"step": step, **exc.detail})
             if exc.code in ("acquire.output_schema", "acquire.output_too_large"):
-                if budget["corrections"] < limits.max_corrections:
-                    budget["corrections"] += 1
-                    with deps.engine.begin() as conn:
-                        _fenced_write(conn, claim.id, claim.generation, now, result=result)
-                    continue
-                return StepOutcome("needs_action", exc.code, {"step": step, **exc.detail})
+                return StepOutcome(
+                    "needs_action",
+                    exc.code,
+                    {
+                        "step": step,
+                        "attempts": getattr(exc, "attempts", 1),
+                        "next_action": "inspect the step log, then retry the acquisition",
+                        **exc.detail,
+                    },
+                )
             return StepOutcome("failed", exc.code, {"step": step, **exc.detail})
         _spend(budget, reply, reserved)
         budget["token_reservation"] = 0
@@ -557,7 +570,10 @@ def _select_skill(deps: Any, brief: str) -> dict[str, Any]:
     if picked:
         try:
             document = skills.load_skill(
-                Path(content), Path(provenance) if provenance else None, picked[0].name
+                Path(content),
+                Path(provenance) if provenance else None,
+                picked[0].name,
+                allowed_tools=frozenset(tools.TOOLS),
             )
             selected = {
                 "name": document.name,
@@ -638,11 +654,30 @@ def mark_outcome(
     )
 
 
-def default_router(conn: Connection, vault: Any, settings: Any) -> router_client.RouterTarget:
-    """Build the router target from engine settings and the encrypted credential store."""
-    from ve_orchestrator import credentials
+def acquire_enabled(conn: Connection, settings: Any) -> bool:
+    """The effective acquisition switch: the owner setting wins, else the environment default."""
+    from ve_orchestrator import app_settings
 
+    value = app_settings.stored(conn).get("visual.acquire.enabled")
+    if isinstance(value, bool):
+        return value
+    return bool(getattr(settings, "acquire_enabled", False))
+
+
+def default_router(conn: Connection, vault: Any, settings: Any) -> router_client.RouterTarget:
+    """Build the router target from the managed settings and the encrypted credential store."""
+    from ve_orchestrator import app_settings, credentials
+
+    stored = app_settings.stored(conn)
     key = credentials.read(conn, vault, "visual.acquire_router_api_key")
-    base_url = getattr(settings, "acquire_router_base_url", None) or ""
-    model = getattr(settings, "acquire_router_model", None) or ""
+    base_url = (
+        stored.get("visual.acquire.router_base_url")
+        or getattr(settings, "acquire_router_base_url", None)
+        or ""
+    )
+    model = (
+        stored.get("visual.acquire.router_model")
+        or getattr(settings, "acquire_router_model", None)
+        or ""
+    )
     return router_client.RouterTarget(base_url=str(base_url), model=str(model), api_key=key or "")

@@ -46,8 +46,9 @@ ditandai `tokens_estimated = true`, bukan nol. Budget atau tenggat yang habis me
 
 Default `VE_VISUAL_ACQUIRE_ENABLED=false`: job yang diklaim saat fitur mati berakhir `needs_action`
 dengan `acquire.disabled`. URL router, model, dan API key (kredensial terenkripsi
-`visual.acquire_router_api_key`) diatur lewat setting terkelola; key tidak pernah ditulis ke log, audit,
-atau pesan galat.
+`visual.acquire_router_api_key`) diatur lewat setting terkelola (`visual.acquire.enabled`,
+`visual.acquire.router_base_url`, `visual.acquire.router_model`); nilai lingkungan hanya menjadi
+nilai awal sampai owner menyimpan nilainya. Key tidak pernah ditulis ke log, audit, atau pesan galat.
 
 ## Registry tool dan skill (F02)
 

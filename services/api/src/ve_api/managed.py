@@ -47,6 +47,7 @@ SERVICE_CREDENTIALS = {
     "youtube.client_secret": "Google OAuth client secret (YouTube)",
     "footage.pexels_api_key": "Pexels API key (stock footage)",
     "footage.pixabay_api_key": "Pixabay API key (stock footage)",
+    "visual.acquire_router_api_key": "Acquisition router API key (Visual: Akuisisi)",
     production.IMAGE_KEY: "Image router API key (Studio AI pictures)",
 }
 # Credentials that also live as a file on the host and as a copy outside the server, because
@@ -317,6 +318,9 @@ def environment_values(request: Request) -> dict[str, str | None]:
         "intake.render_workflow_key": settings.intake_render_workflow_key,
         "notify.telegram_chat_id": request.app.state.notify_environment.telegram_chat_id,
         "notify.dashboard_base_url": request.app.state.notify_environment.dashboard_base_url,
+        "visual.acquire.enabled": app_settings.text_of(request.app.state.visual.acquire_enabled),
+        "visual.acquire.router_base_url": request.app.state.visual.acquire_router_base_url or None,
+        "visual.acquire.router_model": request.app.state.visual.acquire_router_model or None,
     }
     execution = request.app.state.execution
     for key in DEFINITIONS:

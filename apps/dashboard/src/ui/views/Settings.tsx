@@ -37,6 +37,7 @@ const GROUP_TAB: Record<string, Tab> = {
   Notifikasi: "notifikasi",
   Publikasi: "publikasi",
   "Studio: Produksi": "produksi",
+  "Visual: Akuisisi": "produksi",
 };
 const CREDENTIAL_TAB: Record<string, Tab> = {
   "notify.telegram_bot_token": "notifikasi",
@@ -45,6 +46,7 @@ const CREDENTIAL_TAB: Record<string, Tab> = {
   "youtube.client_secret": "publikasi",
   "backup.restic_password": "cadangan",
   "studio.image_api_key": "produksi",
+  "visual.acquire_router_api_key": "produksi",
 };
 const GROUP_CARD: Record<string, [string, string, string]> = {
   Intake: ["inbox", "Workflow Intake", "Workflow yang dijalankan paket editorial yang diterima."],
@@ -54,6 +56,11 @@ const GROUP_CARD: Record<string, [string, string, string]> = {
     "clapper",
     "Produksi video Studio",
     "Router dan model gambar AI, renderer, dan suara. Berlaku untuk task Studio berikutnya.",
+  ],
+  "Visual: Akuisisi": [
+    "image",
+    "Akuisisi aset Visual",
+    "Sakelar, router, dan model yang dipakai job akuisisi aset. Berlaku untuk job berikutnya.",
   ],
   Eksekusi: ["sliders", "Eksekusi", "Cara task dijalankan. Nilai awal cukup untuk pemakaian biasa."],
   "Batas waktu": ["clock", "Batas waktu per kelas task", "Task yang melewatinya dihentikan."],

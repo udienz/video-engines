@@ -590,7 +590,9 @@ def _dispatch_acquire(deps: Deps, claim: Claim, actor: audit.Actor) -> None:
     from ve_api.visual_assets import acquisition, router_client
 
     attempt_now = datetime.now(UTC)
-    if not deps.settings.acquire_enabled:
+    with deps.engine.connect() as conn:
+        enabled = acquisition.acquire_enabled(conn, deps.settings)
+    if not enabled:
         with deps.engine.begin() as conn:
             acquisition.mark_outcome(
                 conn,
@@ -639,12 +641,17 @@ def _dispatch_acquire(deps: Deps, claim: Claim, actor: audit.Actor) -> None:
                 payload=payload,
                 schema=acquisition.STEP_SCHEMAS[step],
                 timeout_seconds=min(60.0, float(limits.max_active_seconds)),
+                max_attempts=int(budget.get("max_attempts", 2)),
             )
 
     else:
         caller = deps.acquire_router
     outcome = acquisition.advance(
-        type("_Deps", (), {"engine": deps.engine, "acquire_router": caller})(),
+        type(
+            "_Deps",
+            (),
+            {"engine": deps.engine, "acquire_router": caller, "settings": deps.settings},
+        )(),
         claim,
         actor,
         attempt_now,

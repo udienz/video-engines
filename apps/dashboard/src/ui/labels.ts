@@ -316,6 +316,18 @@ const SETTING_TEXT: Record<string, [string, string]> = {
     "Workflow untuk paket yang membawa render bundle (kosong: sama dengan di atas)",
     "huruf kecil, angka, - dan _",
   ],
+  "visual.acquire.enabled": [
+    "Jalankan job akuisisi ke router AI",
+    "Aktif atau nonaktif; nonaktif memakai alur pabrik saja",
+  ],
+  "visual.acquire.router_base_url": [
+    "Alamat router akuisisi (9Router), diakhiri /v1",
+    "kuncinya adalah kredensial visual.acquire_router_api_key",
+  ],
+  "visual.acquire.router_model": [
+    "Model yang diminta job akuisisi",
+    "satu nama model yang terdaftar di router",
+  ],
   "notify.telegram_chat_id": ["Chat Telegram penerima notifikasi", "angka, atau @nama"],
   "notify.dashboard_base_url": [
     "Alamat dashboard yang ditautkan di notifikasi",
