@@ -442,6 +442,31 @@ def story_kind(entry: Any) -> str | None:
         return "actors"
     return None
 
+COMPOSE_PROJECTION_STYLES = {"flat": "cartoon-2d", "layered": "cartoon-2.5d", "perspective": "full-3d"}
+
+
+def _inferred_compose_style(video_dir: Path | None, scenes: dict) -> str | None:
+    """The style of a Video whose scenes all have a compose storyboard entry and no pictures."""
+    if video_dir is None or any(scene.get("assets") for scene in scenes["scenes"]):
+        return None
+    try:
+        storyboard = json.loads((video_dir / "storyboard.json").read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+    if not isinstance(storyboard, list) or len(storyboard) != len(scenes["scenes"]):
+        return None
+    projections = {
+        entry["compose"].get("projection") if story_kind(entry) == "compose" else None
+        for entry in storyboard
+        if isinstance(entry, dict) and isinstance(entry.get("compose"), dict)
+    }
+    if len(projections) != 1 or len(storyboard) != sum(
+        isinstance(entry, dict) and isinstance(entry.get("compose"), dict) for entry in storyboard
+    ):
+        return None
+    return COMPOSE_PROJECTION_STYLES.get(next(iter(projections)))
+
+
 def studio_story_document(
     root: Path,
     video_dir: Path | None,
@@ -471,7 +496,13 @@ def studio_story_document(
         style = overrides.get("visual_style", "auto")
     if style not in ("auto", "cartoon-2d", "cartoon-2.5d", "full-3d"):
         raise BundleError(f"unsupported Studio visual style: {style!r}")
-    if style == "auto" or (style == "full-3d" and video_dir is None):
+    if style == "auto":
+        # A storyboard of compose scenes with no picture assets can only be drawn from the code:
+        # without this, "auto" built a picture bundle with no pictures, which the renderer refuses.
+        style = _inferred_compose_style(video_dir, scenes)
+        if style is None:
+            return None
+    if style == "full-3d" and video_dir is None:
         return None
     if video_dir is None:
         raise BundleError(f"Studio {style} needs a Video storyboard")
@@ -990,6 +1021,13 @@ def build(
             for s in scenes["scenes"]
         ],
     }
+    if plan is None:
+        empty = [s["id"] for s in document["scenes"] if not s.get("images")]
+        if empty:
+            raise BundleError(
+                f"{', '.join(empty)}: no pictures. Add an asset for every scene, or write the "
+                "storyboard as compose scenes so the video is drawn from code."
+            )
     # Version 1 requires a caption. A single still needs no timing guesses in version 2.
     if plan is None and any(not s["screen_text"].strip() for s in document["scenes"]):
         document["schema_version"] = 2

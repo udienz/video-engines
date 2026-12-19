@@ -1463,3 +1463,21 @@ def test_model_asset_is_bound_to_content_and_offline(tmp_path: Path) -> None:
     ):
         with pytest.raises(ValueError, match="invalid"):
             validate(json.dumps({**doc, **change}).encode())
+
+
+@pytest.mark.parametrize(
+    "document, code",
+    [
+        ({"schema_version": 1, "scenes": [{"id": "S1", "images": []}]}, "bundle.scene_images"),
+        ({"schema_version": 1, "scenes": [{"id": "S1", "images": ["a.svg"] * 13}]}, "bundle.scene_images"),
+        ({"schema_version": 2, "scenes": [{"id": "S1", "shots": []}]}, "bundle.scene_shots"),
+        ({"schema_version": 1, "scenes": []}, "bundle.scene_count"),
+    ],
+)
+def test_the_shared_scene_contract_names_what_the_renderer_refuses(
+    document: dict, code: str
+) -> None:
+    from ve_contracts.render_bundle import scene_issues
+
+    assert [issue["code"] for issue in scene_issues(document)] == [code]
+    assert scene_issues({"schema_version": 1, "scenes": [{"id": "S1", "images": ["a.svg"]}]}) == []

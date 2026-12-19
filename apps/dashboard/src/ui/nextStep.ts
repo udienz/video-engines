@@ -137,6 +137,8 @@ const HOLD_HELP: Record<string, string> = {
   "studio.brand_mismatch": "Merek paket berbeda dari preset. Pilih preset yang sesuai di Ringkasan.",
   "studio.package_assets_invalid": "Berkas paket tidak sesuai. Periksa aset dan naskah narasi.",
   "studio.animation_template_unavailable": "Worker animasi online belum mengiklankan template ini. Tunggu worker yang mendukung template tersebut, lalu susun ulang paket.",
+  "studio.render_bundle_invalid": "Render bundle ditolak sebelum dikirim karena ada adegan yang tidak bisa digambar (lihat adegan yang disebut di rincian). Susun ulang paket; adegan tanpa gambar digambar dari storyboard compose.",
+  "render.bundle_invalid": "Renderer menolak bundel. Rincian penolakan ada di percobaan task render; susun ulang paket setelah penyebabnya diperbaiki.",
   "studio.credential_missing": "Kredensial pengiriman tidak tersedia. Minta administrator memulihkannya.",
   "studio.animation_workflow_unavailable": "Alur produksi gaya ini belum terpasang. Minta administrator menerbitkan workflow-nya, lalu susun ulang paket.",
   "studio.narration_mismatch": "Naskah narasi tidak lagi cocok dengan naskah Video. Perbaiki naskahnya, lalu susun ulang paket; naskah yang sudah ada dipakai lagi.",
