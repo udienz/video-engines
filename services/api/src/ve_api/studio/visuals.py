@@ -41,6 +41,9 @@ SIDECAR_PATH = "visual-requirements.json"
 BINDINGS_PATH = "visual-bindings.json"
 BINDINGS_MATERIAL_PATH = ".studio/visual-bindings.json"
 ASSET_MATERIAL_DIR = ".studio/visual-assets"
+# A compose@2 scene draws images, so a requirement bound as one of its aliases must resolve to a
+# raster: the bundle builder substitutes an alias only for a sprite (`.png`, `.jpg`, `.webp`).
+COMPOSE2_IMAGE_FORMATS = ("png", "jpg", "webp")
 
 _RESOLVED = ("reusable", "satisfied")
 _NORMAL = re.compile(r"[^a-z0-9]+")
@@ -281,7 +284,9 @@ def _validated_required(
     way only when a shot of this revision binds it, so the gate never holds a package for an asset
     the renderer would not read. Bindings live in the storyboard (``compose2.bindings``), which is
     what the bundle builder reads; a revision with no storyboard is not a document this engine
-    understands, and there the session's proposal stands as written.
+    understands, and there the session's proposal stands as written. A need a shot binds is drawn
+    as a sprite, so its formats narrow to the images the builder accepts: a model would pass this
+    gate and fail the package only after a render was claimed.
     """
     storyboards = _storyboards(conn, video_id)
     if not storyboards or not facts:
@@ -289,6 +294,14 @@ def _validated_required(
     bound = _bound_keys(storyboards)
     decided: list[dict[str, Any]] = []
     for fact in facts:
+        if fact["requirement_key"] in bound:
+            # The alias is drawn as a sprite, so a model can never satisfy it: asking for one is a
+            # packaging failure discovered after the render was claimed. The image formats are the
+            # ones the builder accepts, which is also what the demand then names as its gap.
+            formats = [f for f in fact["preferred_formats"] if f in COMPOSE2_IMAGE_FORMATS]
+            if not formats or formats != list(fact["preferred_formats"]):
+                fact = dict(fact)
+                fact["preferred_formats"] = formats or list(COMPOSE2_IMAGE_FORMATS)
         if fact["required"] and fact["requirement_key"] not in bound:
             fact = dict(fact)
             fact["required"] = False
@@ -489,7 +502,7 @@ def _incompatible(spec: Spec, asset: Any, version: Any) -> str | None:
     if spec.factuality == "documentary" and _stylised(version):
         return "factuality"
     if spec.preferred_formats and version.format not in spec.preferred_formats:
-        return f"format:{version.format}"
+        return f"format:{','.join(spec.preferred_formats)}"
     declared_style = _style_of(version)
     if (
         spec.style

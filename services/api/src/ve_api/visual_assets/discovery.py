@@ -626,7 +626,9 @@ def _repo_candidates(
             Candidate(
                 source_id=_stable_id(url, path),
                 url=_raw_url(owner, name, commit, path),
-                path=None,
+                # The model picks by reading the candidate list; a repo blob without its path is
+                # indistinguishable from a licence file when every other field is the same.
+                path=path,
                 kind="repo-file",
                 format=fmt,
                 bytes=size,
@@ -710,10 +712,10 @@ def _discover_repository(
                 text = get(_raw_url(owner, name, pinned, path)).body[:TEXT_MAX_PARSE_BYTES]
             except fetch.DownloadError:
                 break
-            stated = license_of(text.decode("utf-8", "replace"))
-            if stated:
+            detected = license_of(text.decode("utf-8", "replace"))
+            if detected:
                 discovery.licenses.append(
-                    {**stated, "evidence": _raw_url(owner, name, pinned, path), "path": path}
+                    {**detected, "evidence": _raw_url(owner, name, pinned, path), "path": path}
                 )
                 break
     for candidate in discovery.candidates:
