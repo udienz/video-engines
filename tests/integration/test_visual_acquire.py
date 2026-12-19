@@ -78,7 +78,11 @@ def lab(monkeypatch: pytest.MonkeyPatch, fresh_database_url: str, engine: Engine
 
 
 def _create(
-    lab: Lab, *, key: str | None = "k1", body: acquisition.AcquireCreate | None = None
+    lab: Lab,
+    *,
+    key: str | None = "k1",
+    body: acquisition.AcquireCreate | None = None,
+    settings: VisualAssetSettings | None = None,
 ) -> tuple[UUID, bool]:
     with lab.engine.begin() as conn:
         return acquisition.create_acquisition(
@@ -87,7 +91,7 @@ def _create(
             client_key=key,
             actor=ACTOR,
             now=NOW,
-            settings=lab.settings,
+            settings=settings or lab.settings,
         )
 
 
@@ -384,6 +388,51 @@ def test_the_skill_index_is_selected_as_data_and_recorded_in_the_result(
     assert skill["selected"]["digest"] is not None
     map_payload = next(p for p in payloads if "parameter_schema" in p)
     assert map_payload["skill"][0]["name"] == "paper-print"
+
+
+def test_the_real_router_caller_runs_through_the_coordinator(
+    lab: Lab, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from ve_api.visual_assets import router_client
+    from ve_api.visual_assets.router_client import RouterTarget
+
+    seen: list[str] = []
+
+    def fake_complete(target: Any, *, step: str, **kwargs: Any) -> ModelReply:
+        seen.append(step)
+        return ModelReply(
+            data=OUTPUTS[step],
+            usage={"reported": True, "total_tokens": 10},
+            model=target.model,
+            attempts=1,
+            wall_seconds=0.01,
+        )
+
+    monkeypatch.setattr(router_client, "complete_json", fake_complete)
+    monkeypatch.setattr(
+        acquisition,
+        "default_router",
+        lambda conn, vault, settings: RouterTarget(
+            base_url="http://9router/v1", model="free/model:free", api_key="k"
+        ),
+    )
+    settings = lab.settings.model_copy(update={"acquire_enabled": True})
+    job_id, _ = _create(lab, settings=settings)
+    deps = Deps(
+        engine=lab.engine,
+        store=None,  # type: ignore[arg-type]
+        storage=None,  # type: ignore[arg-type]
+        settings=settings,
+    )
+    with lab.engine.begin() as conn:
+        conn.execute(
+            text("UPDATE visual_asset_job SET next_attempt_at = now() WHERE id = :id"),
+            {"id": job_id},
+        )
+    assert jobs.tick(deps) == 1
+    row = _row(lab, job_id)
+    assert row.status == "succeeded", row.reason
+    assert seen == list(acquisition.STEPS)
 
 
 def test_the_coordinator_passes_settings_to_the_skill_index_and_selection(
