@@ -38,4 +38,4 @@ The planner can discover procedural templates by scene keywords. Model showcase
 and scale comparison require explicit model selection. Check corresponding
 manifest hashes in both Engines adapters before merging a catalog change.
 
-For Studio Full 3D, use `compose@1` with `perspective` when reviewed templates cannot fit every scene. Keep requested motion and represent characters outside a fixed cast as `figure` objects. See the [compose contract](../compose/README.md).
+For Studio Full 3D, use `compose@1` with `perspective` when reviewed templates cannot fit every scene. Keep requested motion. Add a character only when the brief or narrative requires it; depict the subject itself for science scenes, never a filler mascot. Use an appropriate approved character asset where supported, or a `figure` for a necessary character outside a fixed cast. See the [compose contract](../compose/README.md).
