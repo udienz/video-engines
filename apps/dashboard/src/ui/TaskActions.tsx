@@ -1,4 +1,5 @@
 import { api, unwrap, type Schemas } from "../api/client";
+import { translate } from "./i18n";
 import { nodeLabel, reasonLabel } from "./labels";
 import { ReasonAction } from "./parts";
 
@@ -12,15 +13,14 @@ export function TaskActions({ task, done }: { task: Schemas["Task"]; done: () =>
       {blocker && (
         <p>
           {blocker.code !== task.state_reason_code && `${reasonLabel(blocker.code)}. `}
-          {typeof blocker.detail.platform === "string" && `Platform ${blocker.detail.platform}. `}
-          {typeof blocker.detail.brand_id === "string" && `Brand ${blocker.detail.brand_id}. `}
-          Minta administrator menyiapkan semua tujuan publikasi, lalu muat ulang halaman.
-          Jika target keliru, kirim revisi paket dengan tujuan yang benar.
+          {typeof blocker.detail.platform === "string" && translate("Platform {value}. ", { value: blocker.detail.platform })}
+          {typeof blocker.detail.brand_id === "string" && translate("Brand {value}. ", { value: blocker.detail.brand_id })}
+          {translate("Minta administrator menyiapkan semua tujuan publikasi, lalu muat ulang halaman. Jika target keliru, kirim revisi paket dengan tujuan yang benar.")}
         </p>
       )}
       {task.actions.includes("retry") && (
         <ReasonAction
-          label="Ulangi"
+          label={translate("Ulangi")}
           subject={subject}
           required
           done={done}
@@ -33,7 +33,7 @@ export function TaskActions({ task, done }: { task: Schemas["Task"]; done: () =>
       )}
       {task.actions.includes("cancel") && (
         <ReasonAction
-          label="Batalkan"
+          label={translate("Batalkan")}
           subject={subject}
           required={false}
           done={done}

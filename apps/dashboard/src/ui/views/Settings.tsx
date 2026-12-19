@@ -7,6 +7,7 @@ import { parseHash, useResource, useRoute } from "../hooks";
 import { Icon } from "../icons";
 import { choiceLabel } from "../labels";
 import { Failure, Loaded } from "../parts";
+import { useT } from "../i18n";
 import { setLocale, useLocale } from "../preferences";
 import { applyTheme, THEMES, useTheme, type Theme } from "../theme";
 import { CredentialCard, Destinations, SETTINGS_FORM, SettingField, type FixedChoices } from "./Configuration";
@@ -61,11 +62,19 @@ const COMMON = new Set([
   "exec.lease_seconds",
 ]);
 
-const THEME_LABELS: Record<Theme, string> = { auto: "Otomatis", light: "Siang", dark: "Malam" };
-/** How each locale the API offers is named here; an unknown code shows as it is. */
-const LOCALE_LABELS: Record<string, string> = { en: "English", id: "Bahasa Indonesia" };
+/** Theme names and locale names come from the catalogs, so both languages cover them. */
+const THEME_LABEL: Record<Theme, string> = {
+  auto: "Otomatis",
+  light: "Siang",
+  dark: "Malam",
+};
+const LOCALE_LABEL: Record<string, string> = {
+  en: "English",
+  id: "Bahasa Indonesia",
+};
 
 function Language() {
+  const t = useT();
   const locale = useLocale();
   const [error, setError] = useState<string | undefined>();
   const preferences = useResource(
@@ -80,12 +89,12 @@ function Language() {
       setLocale(saved.locale);
       setError(undefined);
     } catch (cause) {
-      setError(cause instanceof ApiError ? cause.message : "Bahasa tidak tersimpan. Coba lagi.");
+      setError(cause instanceof ApiError ? cause.message : t("Bahasa tidak tersimpan. Coba lagi."));
     }
   }
   return (
     <div className="stack">
-      <div role="group" aria-label="Bahasa" className="segmented">
+      <div role="group" aria-label={t("Bahasa")} className="segmented">
         {options.map((value) => (
           <Button
             key={value}
@@ -93,24 +102,23 @@ function Language() {
             aria-pressed={locale === value}
             onClick={() => choose(value)}
           >
-            {LOCALE_LABELS[value] ?? value}
+            {LOCALE_LABEL[value] ? t(LOCALE_LABEL[value]) : value}
           </Button>
         ))}
       </div>
-      <p className="muted m-0">
-        Tersimpan di akun Anda, jadi berlaku juga di browser dan perangkat lain.
-      </p>
+      <p className="muted m-0">{t("Tersimpan di akun Anda, jadi berlaku juga di browser dan perangkat lain.")}</p>
       {error ? <p className="error m-0">{error}</p> : null}
     </div>
   );
 }
 
 function Appearance() {
+  const t = useT();
   const { theme } = useTheme();
   return (
     <>
-    <SectionCard icon="sun" title="Tampilan" note="Tema hanya berlaku di browser ini.">
-      <div role="group" aria-label="Tema" className="segmented">
+    <SectionCard icon="sun" title={t("Tampilan")} note={t("Tema hanya berlaku di browser ini.")}>
+      <div role="group" aria-label={t("Tema")} className="segmented">
         {THEMES.map((value) => (
           <Button
             key={value}
@@ -118,13 +126,13 @@ function Appearance() {
             aria-pressed={theme === value}
             onClick={() => applyTheme(value)}
           >
-            {THEME_LABELS[value]}
+            {t(THEME_LABEL[value])}
           </Button>
         ))}
       </div>
-      <p className="muted m-0">Otomatis mengikuti pengaturan siang atau malam di perangkat.</p>
+      <p className="muted m-0">{t("Otomatis mengikuti pengaturan siang atau malam di perangkat.")}</p>
     </SectionCard>
-    <SectionCard icon="language" title="Bahasa" note="Tanggal dan angka mengikuti pilihan ini.">
+    <SectionCard icon="language" title={t("Bahasa")} note={t("Tanggal dan angka mengikuti pilihan ini.")}>
       <Language />
     </SectionCard>
     </>
@@ -191,6 +199,7 @@ function voiceProblem(get: (key: string) => string, options: Options | undefined
 }
 
 export function Settings() {
+  const t = useT();
   const part = useRoute()[1] ?? "";
   const tab: Tab = part.startsWith("oauth-")
     ? "publikasi"
@@ -240,7 +249,7 @@ export function Settings() {
     if (!unsaved) return;
     const guard = (event: HashChangeEvent) => {
       if (!event.oldURL || parseHash(window.location.hash).path[0] === "pengaturan") return;
-      if (!window.confirm("Ada perubahan yang belum disimpan. Tinggalkan Pengaturan tanpa menyimpan?")) {
+      if (!window.confirm(t("Ada perubahan yang belum disimpan. Tinggalkan Pengaturan tanpa menyimpan?"))) {
         window.location.replace(event.oldURL);
       }
     };
@@ -364,11 +373,12 @@ export function Settings() {
   function group(name: string) {
     const own = items.filter((item) => item.group === name);
     const [icon, title, note] = GROUP_CARD[name] ?? ["sliders", name, ""];
+    const [titleText, noteText] = [t(title), note ? t(note) : ""];
     const folded = name === "Eksekusi" ? own.filter((item) => !COMMON.has(item.key)) : [];
     const shown = own.filter((item) => !folded.includes(item) && applies(item));
     const problem = name === "Studio: Produksi" ? voiceProblem(current, options.data) : undefined;
     return (
-      <SectionCard key={name} icon={icon} title={title} note={note}>
+      <SectionCard key={name} icon={icon} title={titleText} note={noteText}>
         <div className={cn(own.length > 2 && "grid gap-x-5 md:grid-cols-2")}>{shown.map(field)}</div>
         {problem && (
           <p className="text-warn m-0 mt-3 font-bold" role="status">
@@ -411,10 +421,10 @@ export function Settings() {
             )}
           >
             <Icon name={icon} size={19} />
-            {label}
+            {t(label)}
             {dirty.some((item) => tabOf(item) === id) && (
               <span className="dot text-warn">
-                <span className="sr-only">, belum disimpan</span>
+                <span className="sr-only">{t(", belum disimpan")}</span>
               </span>
             )}
           </a>
@@ -493,12 +503,12 @@ export function Settings() {
             role="status"
           >
             {busy
-              ? "Menyimpan…"
+              ? t("Menyimpan…")
               : here.length
-                ? `${here.length} perubahan belum disimpan`
+                ? t("{count} perubahan belum disimpan", { count: here.length })
                 : saved
-                  ? "Tersimpan."
-                  : "Belum ada perubahan"}
+                  ? t("Tersimpan.")
+                  : t("Belum ada perubahan")}
           </p>
           <Button
             variant="outline"

@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
 import { api, unwrap } from "../../api/client";
 import { useResource } from "../hooks";
+import { translate } from "../i18n";
 import { Failure, Loaded } from "../parts";
 import { useAct } from "../useAct";
 
@@ -37,7 +38,7 @@ export function Corrections({ videoId, onChanged }: { videoId: string; onChanged
   const [targets, setTargets] = useState<string[]>();
   const params = { path: { video_id: videoId } };
   return (
-    <Loaded resource={data} what="koreksi gaya dan tujuan">
+    <Loaded resource={data} what={translate("koreksi gaya dan tujuan")}>
       {(info) => {
         const chosenStyle = style ?? info.visual_style;
         const chosenTargets = targets ?? info.target_platforms;
@@ -52,10 +53,10 @@ export function Corrections({ videoId, onChanged }: { videoId: string; onChanged
           );
         return (
           <div className="scene-actions">
-            <h3>Gaya dan tujuan Video ini</h3>
+            <h3>{translate("Gaya dan tujuan Video ini")}</h3>
             {act.error && <Failure error={act.error} />}
             {!info.editable && <p className="muted">{info.locked_because}</p>}
-            <label htmlFor={styleId}>Gaya visual</label>
+            <label htmlFor={styleId}>{translate("Gaya visual")}</label>
             <NativeSelect
               id={styleId}
               value={chosenStyle}
@@ -70,14 +71,14 @@ export function Corrections({ videoId, onChanged }: { videoId: string; onChanged
             </NativeSelect>
             <p className="muted">
               {info.visual_style_corrected
-                ? "Gaya ini sudah dikoreksi untuk Video ini. Paket berikutnya memakai gaya ini."
-                : "Gaya dari permintaan pertama Video ini. Koreksi di sini agar paket berikutnya memakai gaya lain."}
+                ? translate("Gaya ini sudah dikoreksi untuk Video ini. Paket berikutnya memakai gaya ini.")
+                : translate("Gaya dari permintaan pertama Video ini. Koreksi di sini agar paket berikutnya memakai gaya lain.")}
             </p>
             <fieldset disabled={!info.editable}>
-              <legend>Tujuan publikasi</legend>
+              <legend>{translate("Tujuan publikasi")}</legend>
               {info.target_platforms_options.length === 0 ? (
                 <p className="muted">
-                  Brand Video ini belum punya tujuan. Lengkapi di Pengaturan, Publikasi lebih dulu.
+                  {translate("Brand Video ini belum punya tujuan. Lengkapi di Pengaturan, Publikasi lebih dulu.")}
                 </p>
               ) : (
                 info.target_platforms_options.map((option) => (
@@ -89,19 +90,21 @@ export function Corrections({ videoId, onChanged }: { videoId: string; onChanged
                     />{" "}
                     {option.platform} · {option.label}{" "}
                     <small className={option.readiness === "ready" ? "muted" : "text-warn"}>
-                      ({READINESS[option.readiness] ?? option.readiness})
+                      ({translate(READINESS[option.readiness] ?? option.readiness)})
                     </small>
                   </label>
                 ))
               )}
               <Button type="button" variant="outline" onClick={() => setTargets([])}>
-                Pilih tanpa tujuan
+                {translate("Pilih tanpa tujuan")}
               </Button>
             </fieldset>
             <p className="muted">
               {info.target_platforms_corrected
-                ? info.target_platforms.length ? "Pilihan ini menggantikan tujuan di paket." : "Video ini diproses tanpa tujuan publikasi."
-                : "Tujuan berasal dari paket. Pilih di sini untuk menggantinya."}
+                ? info.target_platforms.length
+                  ? translate("Pilihan ini menggantikan tujuan di paket.")
+                  : translate("Video ini diproses tanpa tujuan publikasi.")
+                : translate("Tujuan berasal dari paket. Pilih di sini untuk menggantinya.")}
             </p>
             <div className="actions">
               <Button
@@ -110,7 +113,7 @@ export function Corrections({ videoId, onChanged }: { videoId: string; onChanged
                 disabled={act.busy || !info.editable || !styleChanged}
                 onClick={() => void act.run(() => unwrap(api.PUT("/v1/owner/studio/videos/{video_id}/visual-style", { params, body: { visual_style: chosenStyle } })))}
               >
-                Simpan gaya
+                {translate("Simpan gaya")}
               </Button>
               {info.visual_style_corrected && (
                 <Button
@@ -122,7 +125,7 @@ export function Corrections({ videoId, onChanged }: { videoId: string; onChanged
                     void act.run(() => unwrap(api.PUT("/v1/owner/studio/videos/{video_id}/visual-style", { params, body: { visual_style: null } })));
                   }}
                 >
-                  Kembalikan gaya ke pilihan awal
+                  {translate("Kembalikan gaya ke pilihan awal")}
                 </Button>
               )}
               <Button
@@ -131,7 +134,7 @@ export function Corrections({ videoId, onChanged }: { videoId: string; onChanged
                 disabled={act.busy || !info.editable || !targetsChanged}
                 onClick={() => void act.run(() => unwrap(api.PUT("/v1/owner/studio/videos/{video_id}/target-platforms", { params, body: { target_platforms: chosenTargets } })))}
               >
-                Simpan tujuan
+                {translate("Simpan tujuan")}
               </Button>
               {info.target_platforms_corrected && (
                 <Button
@@ -143,7 +146,7 @@ export function Corrections({ videoId, onChanged }: { videoId: string; onChanged
                     void act.run(() => unwrap(api.PUT("/v1/owner/studio/videos/{video_id}/target-platforms", { params, body: { target_platforms: null } })));
                   }}
                 >
-                  Kembalikan tujuan ke paket
+                  {translate("Kembalikan tujuan ke paket")}
                 </Button>
               )}
             </div>

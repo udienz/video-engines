@@ -1,5 +1,7 @@
 /** Words for Studio's own states. Editorial statuses reuse `editorialLabel` from labels.ts. */
 
+import { translate } from "./i18n";
+
 export const MODES: Record<string, [string, string]> = {
   automatic: [
     "Otomatis",
@@ -9,7 +11,7 @@ export const MODES: Record<string, [string, string]> = {
   manual: ["Manual", "Anda menyetujui naskah dan pengiriman."],
 };
 export const MODE_KEYS = Object.keys(MODES);
-export const modeLabel = (mode: string) => MODES[mode]?.[0] ?? mode;
+export const modeLabel = (mode: string) => translate(MODES[mode]?.[0] ?? mode);
 
 const KINDS: Record<string, string> = {
   discover: "Riset topik",
@@ -19,13 +21,13 @@ const KINDS: Record<string, string> = {
   package: "Menyusun paket",
   scene_visual: "Visual scene",
 };
-export const kindLabel = (kind: string) => KINDS[kind] ?? kind;
+export const kindLabel = (kind: string) => translate(KINDS[kind] ?? kind);
 
 const GATES: Record<string, string> = {
   script_review: "Persetujuan naskah",
   pre_handoff: "Persetujuan pengiriman",
 };
-export const gateLabel = (gate: string) => GATES[gate] ?? gate;
+export const gateLabel = (gate: string) => translate(GATES[gate] ?? gate);
 
 const GATE_STATUS: Record<string, [string, "good" | "warn" | "bad" | "plain"]> = {
   pending: ["Menunggu Anda", "warn"],
@@ -33,7 +35,7 @@ const GATE_STATUS: Record<string, [string, "good" | "warn" | "bad" | "plain"]> =
   auto: ["Lolos otomatis", "good"],
   rejected: ["Ditolak", "bad"],
 };
-export const gateStatusLabel = (status: string) => GATE_STATUS[status]?.[0] ?? status;
+export const gateStatusLabel = (status: string) => translate(GATE_STATUS[status]?.[0] ?? status);
 export const gateStatusTone = (status: string) => GATE_STATUS[status]?.[1] ?? "plain";
 
 const TASK_STATUS: Record<string, [string, "good" | "busy" | "warn" | "bad" | "plain"]> = {
@@ -44,7 +46,7 @@ const TASK_STATUS: Record<string, [string, "good" | "busy" | "warn" | "bad" | "p
   hold: ["Ditahan", "warn"],
   cancelled: ["Dibatalkan", "plain"],
 };
-export const taskStatusLabel = (status: string) => TASK_STATUS[status]?.[0] ?? status;
+export const taskStatusLabel = (status: string) => translate(TASK_STATUS[status]?.[0] ?? status);
 export const taskStatusTone = (status: string) => TASK_STATUS[status]?.[1] ?? "plain";
 
 export const INPUT_TYPES: Record<string, [string, string, string]> = {

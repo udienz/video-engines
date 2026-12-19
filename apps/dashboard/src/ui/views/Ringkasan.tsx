@@ -1,5 +1,6 @@
 import { useCallback } from "react";
 import { api, unwrap, type Schemas } from "../../api/client";
+import { translate } from "../i18n";
 import { useResource, type Resource } from "../hooks";
 import { Icon } from "../icons";
 import { JobsTable } from "../JobsTable";
@@ -86,19 +87,19 @@ export function Ringkasan({ summary }: { summary: Resource<Schemas["Summary"]> }
 
   return (
     <>
-      <ul className="kpis" aria-label="Ringkasan angka">
+      <ul className="kpis" aria-label={translate("Ringkasan angka")}>
         <Kpi
           href="#/jobs"
           icon="layers"
           tone={toneOf("active", counts?.active_productions)}
-          label="Job aktif"
+          label={translate("Job aktif")}
           value={show(counts?.active_productions)}
         />
         <Kpi
           href="#/qc"
           icon="shield"
           tone={toneOf("waiting", counts?.awaiting_review)}
-          label="Menunggu QC"
+          label={translate("Menunggu QC")}
           value={show(counts?.awaiting_review)}
         />
         <Kpi
@@ -116,7 +117,7 @@ export function Ringkasan({ summary }: { summary: Resource<Schemas["Summary"]> }
             counts?.workers_online,
             counts !== undefined && counts.workers_online === counts.workers_total,
           )}
-          label="Worker online"
+          label={translate("Worker online")}
           value={counts ? `${counts.workers_online}/${counts.workers_total}` : "–"}
         />
       </ul>
@@ -124,29 +125,29 @@ export function Ringkasan({ summary }: { summary: Resource<Schemas["Summary"]> }
         <div className="overview-main">
           <Panel
             icon="clapper"
-            title="Produksi berjalan"
-            note="Daftar job aktif beserta fase produksi saat ini."
-            link={{ href: "#/jobs", label: "Lihat semua Jobs" }}
+            title={translate("Produksi berjalan")}
+            note={translate("Daftar job aktif beserta fase produksi saat ini.")}
+            link={{ href: "#/jobs", label: translate("Lihat semua Jobs") }}
           >
-            <Loaded resource={jobs} what="job">
+            <Loaded resource={jobs} what={translate("job")}>
               {(page) => (
                 <JobsTable
                   jobs={page.items}
-                  empty="Belum ada job aktif. Paket editorial yang diterima akan memulai job."
+                  empty={translate("Belum ada job aktif. Paket editorial yang diterima akan memulai job.")}
                 />
               )}
             </Loaded>
           </Panel>
           {followed && <Pipeline job={followed} reviews={reviews.data?.items ?? []} />}
         </div>
-        <Panel icon="server" title="Workers" note="Status worker, heartbeat, dan sumber daya.">
-          <Loaded resource={workers} what="worker">
+        <Panel icon="server" title="Workers" note={translate("Status worker, heartbeat, dan sumber daya.")}>
+          <Loaded resource={workers} what={translate("worker")}>
             {(list) => <WorkerList workers={list.items} now={list.server_time} />}
           </Loaded>
         </Panel>
-        <Loaded resource={held} what="task HOLD">
+        <Loaded resource={held} what={translate("task HOLD")}>
           {(page) => (
-            <Loaded resource={reviews} what="antrean review">
+            <Loaded resource={reviews} what={translate("antrean review")}>
               {(queue) => (
                 <AttentionPanel
                   reviews={queue.items}

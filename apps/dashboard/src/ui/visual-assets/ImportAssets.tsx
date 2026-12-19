@@ -4,11 +4,12 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { api, unwrap } from "../../api/client";
 import { useHashQuery } from "../hooks";
+import { translate } from "../i18n";
 import { Code, Failure, Panel } from "../parts";
 import { when } from "../format";
 import { useAct } from "../useAct";
 import {
-  BATCH_STATE_LABEL,
+  batchStateLabel,
   contentTypeOf,
   sha256Of,
   uploadObject,
@@ -46,9 +47,11 @@ function ItemRow({ item }: { item: BatchItem }) {
       <div className="va-row">
         <strong>{item.name}</strong>
         <Code>{item.item_key}</Code>
-        <VaBadge label={BATCH_STATE_LABEL[item.state] ?? item.state} tone={itemTone(item.state)} />
-        {item.quarantined && <VaBadge label="Karantina" tone="bad" />}
-        {item.attempts > 0 && <span className="muted">{item.attempts} percobaan ulang</span>}
+        <VaBadge label={batchStateLabel(item.state)} tone={itemTone(item.state)} />
+        {item.quarantined && <VaBadge label={translate("Karantina")} tone="bad" />}
+        {item.attempts > 0 && (
+          <span className="muted">{translate("{count} percobaan ulang", { count: item.attempts })}</span>
+        )}
         <span className="spacer" />
         <span className="muted">{when(item.updated_at)}</span>
       </div>
@@ -62,9 +65,11 @@ function ItemRow({ item }: { item: BatchItem }) {
       )}
       <div className="va-row">
         {item.asset_id && (
-          <a href={`#/visual-assets/assets/${item.asset_id}`}>Buka aset{item.version_id ? " & versi" : ""}</a>
+          <a href={`#/visual-assets/assets/${item.asset_id}`}>
+            {item.version_id ? translate("Buka aset & versi") : translate("Buka aset")}
+          </a>
         )}
-        {!item.asset_id && <span className="muted">Belum menjadi aset.</span>}
+        {!item.asset_id && <span className="muted">{translate("Belum menjadi aset.")}</span>}
       </div>
     </li>
   );
@@ -76,9 +81,14 @@ function BatchView({ batch, changed }: { batch: Batch; changed: () => void }) {
     <div className="grid gap-2">
       <div className="va-row">
         <strong>Batch {batch.id.slice(0, 8)}</strong>
-        <VaBadge label={BATCH_STATE_LABEL[batch.status] ?? batch.status} tone={batchTone(batch.status)} />
+        <VaBadge label={batchStateLabel(batch.status)} tone={batchTone(batch.status)} />
         <span className="muted">
-          {batch.succeeded}/{batch.total} berhasil · {batch.failed} gagal · diperbarui {when(batch.updated_at)}
+          {translate("{succeeded}/{total} berhasil · {failed} gagal · diperbarui {when}", {
+            succeeded: batch.succeeded,
+            total: batch.total,
+            failed: batch.failed,
+            when: when(batch.updated_at),
+          })}
         </span>
       </div>
       <ul className="va-list">
@@ -100,7 +110,7 @@ function BatchView({ batch, changed }: { batch: Batch; changed: () => void }) {
             )
           }
         >
-          Ulangi item yang gagal
+          {translate("Ulangi item yang gagal")}
         </Button>
         <Button
           variant="outline"
@@ -115,10 +125,10 @@ function BatchView({ batch, changed }: { batch: Batch; changed: () => void }) {
             )
           }
         >
-          Batalkan sisa batch
+          {translate("Batalkan sisa batch")}
         </Button>
         <Button variant="outline" disabled={busy} onClick={changed}>
-          Segarkan
+          {translate("Segarkan")}
         </Button>
       </div>
       {error && <Failure error={error} onRetry={changed} />}
@@ -131,14 +141,16 @@ export function PreflightReport({ result }: { result: Preflight }) {
   return (
     <div className="grid gap-1">
       <p className={result.ok ? "" : "failure"} role={result.ok ? undefined : "alert"}>
-        {result.ok ? "Preflight bersih: semua item bisa diimpor." : "Preflight menemukan masalah."}
+        {result.ok
+          ? translate("Preflight bersih: semua item bisa diimpor.")
+          : translate("Preflight menemukan masalah.")}
       </p>
       {(result.issues ?? []).length > 0 && (
         <ul className="va-checks">
           {(result.issues ?? []).map((issue, index) => (
             <li key={`${issue.code}-${index}`} className="bad">
               <strong>{issue.code}</strong> {issue.message}
-              {issue.item_key ? ` (item ${issue.item_key})` : ""}
+              {issue.item_key ? translate(" (item {key})", { key: issue.item_key }) : ""}
               {issue.field ? ` · ${issue.field}` : ""}
             </li>
           ))}
@@ -148,8 +160,8 @@ export function PreflightReport({ result }: { result: Preflight }) {
         <ul className="va-checks">
           {result.items.map((item) => (
             <li key={item.item_key} className={item.ok ? "good" : "warn"}>
-              <strong>{item.item_key}</strong> {item.ok ? "siap" : "perlu diperbaiki"}
-              {item.existing_version_id ? " · sudah ada sebagai versi terdaftar" : ""}
+              <strong>{item.item_key}</strong> {item.ok ? translate("siap") : translate("perlu diperbaiki")}
+              {item.existing_version_id ? translate(" · sudah ada sebagai versi terdaftar") : ""}
             </li>
           ))}
         </ul>
@@ -229,11 +241,11 @@ function SingleUpload({ onStarted }: { onStarted: (batch: Batch) => void }) {
 
   async function build(): Promise<ImportManifest | undefined> {
     if (kind === "upload" && !file) {
-      setError(new Error("Pilih berkas yang akan diimpor."));
+      setError(new Error(translate("Pilih berkas yang akan diimpor.")));
       return undefined;
     }
     if (kind === "url" && !url.trim()) {
-      setError(new Error("Isi alamat sumber."));
+      setError(new Error(translate("Isi alamat sumber.")));
       return undefined;
     }
     setError(undefined);
@@ -243,9 +255,9 @@ function SingleUpload({ onStarted }: { onStarted: (batch: Batch) => void }) {
       let format: string | undefined;
       if (kind === "upload" && file) {
         format = file.name.split(".").pop()?.toLowerCase();
-        setProgress("Menghitung sha256…");
+        setProgress(translate("Menghitung sha256…"));
         const sha256 = await sha256Of(file);
-        setProgress("Mengunggah berkas…");
+        setProgress(translate("Mengunggah berkas…"));
         const uploaded = await uploadObject(file, sha256, contentTypeOf(file.name, format ?? "bin"));
         source = { kind: "upload", artifact_id: uploaded.artifact_id, sha256: uploaded.sha256, expected_sha256: uploaded.sha256, expected_bytes: uploaded.bytes };
       } else {
@@ -254,7 +266,7 @@ function SingleUpload({ onStarted }: { onStarted: (batch: Batch) => void }) {
       }
       const item: ImportItem = {
         item_key: itemKey || partKey(name || (file?.name ?? "item")),
-        name: name || itemKey || "Tanpa nama",
+        name: name || itemKey || translate("Tanpa nama"),
         category,
         tags: tags
           .split(",")
@@ -269,7 +281,7 @@ function SingleUpload({ onStarted }: { onStarted: (batch: Batch) => void }) {
       };
       const next: ImportManifest = { schema_version: 1, preview: false, items: [item] };
       setManifest(next);
-      setProgress("Preflight…");
+      setProgress(translate("Preflight…"));
       const report = await unwrap(api.POST("/v1/owner/visual-assets/work/imports/preflight", { body: next }));
       setPreflight(report);
       return next;
@@ -293,15 +305,15 @@ function SingleUpload({ onStarted }: { onStarted: (batch: Batch) => void }) {
         }}
       >
         <label>
-          <span>Sumber</span>
+          <span>{translate("Sumber")}</span>
           <select value={kind} onChange={(event) => setKind(event.target.value as "upload" | "url")}>
-            <option value="upload">Berkas dari komputer</option>
-            <option value="url">URL (HTTPS)</option>
+            <option value="upload">{translate("Berkas dari komputer")}</option>
+            <option value="url">{translate("URL (HTTPS)")}</option>
           </select>
         </label>
         {kind === "upload" ? (
           <label className="wide">
-            <span>Berkas</span>
+            <span>{translate("Berkas")}</span>
             <input
               id={ids.file}
               type="file"
@@ -311,7 +323,7 @@ function SingleUpload({ onStarted }: { onStarted: (batch: Batch) => void }) {
           </label>
         ) : (
           <label className="wide">
-            <span>Alamat sumber</span>
+            <span>{translate("Alamat sumber")}</span>
             <Input
               id={ids.url}
               type="url"
@@ -330,30 +342,30 @@ function SingleUpload({ onStarted }: { onStarted: (batch: Batch) => void }) {
           <Input id={ids.key} value={itemKey} maxLength={64} onChange={(event) => setItemKey(event.target.value)} />
         </label>
         <label>
-          <span>Nama</span>
+          <span>{translate("Nama")}</span>
           <Input id={ids.name} value={name} maxLength={200} onChange={(event) => setName(event.target.value)} />
         </label>
         <label>
-          <span>Kategori</span>
+          <span>{translate("Kategori")}</span>
           <Input id={ids.category} value={category} maxLength={64} onChange={(event) => setCategory(event.target.value)} />
         </label>
         <label>
-          <span>Pencipta</span>
+          <span>{translate("Pencipta")}</span>
           <Input id={ids.creator} value={creator} maxLength={512} onChange={(event) => setCreator(event.target.value)} />
         </label>
         <label>
-          <span>Lisensi</span>
+          <span>{translate("Lisensi")}</span>
           <select id={ids.license} value={license} onChange={(event) => setLicense(event.target.value)}>
             {LICENSES.map((option) => (
               <option key={option} value={option}>
                 {option}
               </option>
             ))}
-            <option value="">Belum diketahui</option>
+            <option value="">{translate("Belum diketahui")}</option>
           </select>
         </label>
         <label className="wide">
-          <span>Atribusi (teks yang wajib ditampilkan)</span>
+          <span>{translate("Atribusi (teks yang wajib ditampilkan)")}</span>
           <Input
             id={ids.attribution}
             value={attribution}
@@ -362,12 +374,12 @@ function SingleUpload({ onStarted }: { onStarted: (batch: Batch) => void }) {
           />
         </label>
         <label className="wide">
-          <span>Tag (pisahkan dengan koma)</span>
+          <span>{translate("Tag (pisahkan dengan koma)")}</span>
           <Input id={ids.tags} value={tags} onChange={(event) => setTags(event.target.value)} />
         </label>
         <div className="wide actions">
           <Button type="submit" disabled={busy || starting}>
-            {busy ? "Menyiapkan…" : "Preflight"}
+            {busy ? translate("Menyiapkan…") : translate("Preflight")}
           </Button>
           {progress && <span role="status">{progress}</span>}
           {manifest && preflight && (
@@ -378,7 +390,7 @@ function SingleUpload({ onStarted }: { onStarted: (batch: Batch) => void }) {
                 if (manifest) void start(manifest);
               }}
             >
-              {starting ? "Mengantrekan…" : "Mulai impor"}
+              {starting ? translate("Mengantrekan…") : translate("Mulai impor")}
             </Button>
           )}
         </div>
@@ -422,7 +434,7 @@ function ManifestImport({ onStarted }: { onStarted: (batch: Batch) => void }) {
         }}
       >
         <label className="wide">
-          <span>Manifest JSON (schema_version 1)</span>
+          <span>{translate("Manifest JSON (schema_version 1)")}</span>
           <Textarea
             id={field}
             rows={10}
@@ -447,7 +459,7 @@ function ManifestImport({ onStarted }: { onStarted: (batch: Batch) => void }) {
         </label>
         <div className="wide actions">
           <Button type="submit" disabled={starting || !text.trim()}>
-            Preflight manifest
+            {translate("Preflight manifest")}
           </Button>
           {parsed && preflight && (
             <Button
@@ -455,7 +467,7 @@ function ManifestImport({ onStarted }: { onStarted: (batch: Batch) => void }) {
               disabled={starting || !preflight.ok}
               onClick={() => void start(parsed)}
             >
-              {starting ? "Mengantrekan…" : "Mulai impor batch"}
+              {starting ? translate("Mengantrekan…") : translate("Mulai impor batch")}
             </Button>
           )}
         </div>
@@ -497,8 +509,10 @@ export function ImportAssets() {
     <div className="grid gap-3">
       <Panel
         icon="plus"
-        title="Impor berkas"
-        note="Satu aset dari komputer atau URL. Berkas diunggah lebih dulu, lalu preflight memeriksanya sebelum diantrekan."
+        title={translate("Impor berkas")}
+        note={translate(
+          "Satu aset dari komputer atau URL. Berkas diunggah lebih dulu, lalu preflight memeriksanya sebelum diantrekan.",
+        )}
       >
         <SingleUpload
           onStarted={(next) => {
@@ -511,8 +525,10 @@ export function ImportAssets() {
 
       <Panel
         icon="doc"
-        title="Batch lewat manifest"
-        note="Banyak item sekaligus. Preflight memeriksa kunci, sumber, dan duplikat sebelum satu pun dibaca."
+        title={translate("Batch lewat manifest")}
+        note={translate(
+          "Banyak item sekaligus. Preflight memeriksa kunci, sumber, dan duplikat sebelum satu pun dibaca.",
+        )}
       >
         <ManifestImport
           onStarted={(next) => {
@@ -524,26 +540,41 @@ export function ImportAssets() {
       </Panel>
 
       {shown && (
-        <Panel icon="list" title="Progres batch" note="Setiap item punya keadaan sendiri; yang gagal bisa diulang sendiri.">
+        <Panel
+          icon="list"
+          title={translate("Progres batch")}
+          note={translate("Setiap item punya keadaan sendiri; yang gagal bisa diulang sendiri.")}
+        >
           <BatchView batch={shown} changed={reload} />
         </Panel>
       )}
 
-      <Panel icon="clock" title="Riwayat batch" note="Batch terakhir beserta hasil per itemnya.">
+      <Panel
+        icon="clock"
+        title={translate("Riwayat batch")}
+        note={translate("Batch terakhir beserta hasil per itemnya.")}
+      >
         {history.error && <Failure error={history.error} onRetry={history.reload} />}
-        {history.data && history.data.items.length === 0 && <p className="empty">Belum ada batch impor.</p>}
+        {history.data && history.data.items.length === 0 && (
+          <p className="empty">{translate("Belum ada batch impor.")}</p>
+        )}
         {history.data && history.data.items.length > 0 && (
           <ul className="va-list">
             {history.data.items.map((item) => (
               <li key={item.id} className="va-row">
                 <strong>Batch {item.id.slice(0, 8)}</strong>
-                <VaBadge label={BATCH_STATE_LABEL[item.status] ?? item.status} tone={batchTone(item.status)} />
+                <VaBadge label={batchStateLabel(item.status)} tone={batchTone(item.status)} />
                 <span className="muted">
-                  {item.succeeded}/{item.total} berhasil · {item.failed} gagal · {when(item.created_at)}
+                  {translate("{succeeded}/{total} berhasil · {failed} gagal · {when}", {
+                    succeeded: item.succeeded,
+                    total: item.total,
+                    failed: item.failed,
+                    when: when(item.created_at),
+                  })}
                 </span>
                 <span className="spacer" />
                 <Button variant="outline" type="button" onClick={() => setQuery({ batch: item.id })}>
-                  Lihat
+                  {translate("Lihat")}
                 </Button>
               </li>
             ))}

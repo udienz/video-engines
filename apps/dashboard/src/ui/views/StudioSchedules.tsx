@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { api, unwrap, type Schemas } from "../../api/client";
 import { when } from "../format";
 import { useResource } from "../hooks";
+import { translate } from "../i18n";
 import { Failure, Loaded } from "../parts";
 import { Confirm } from "../studioActions";
 import { modeLabel } from "../studioLabels";
@@ -14,14 +15,19 @@ type Schedule = Schemas["StudioScheduleView"];
 /** What the schedule does with its next Video, in one sentence. */
 function scheduleEffect(item: Schedule): string {
   if (item.shadow) {
-    return "Shadow: video dari jadwal ini hanya untuk perbandingan, berhenti di persetujuan naskah, dan tidak pernah dikirim.";
+    return translate("Shadow: video dari jadwal ini hanya untuk perbandingan, berhenti di persetujuan naskah, dan tidak pernah dikirim.");
   }
-  return `Sungguhan, mode ${modeLabel(item.mode)}: video berikutnya berjalan sampai siap terbit dan menunggu persetujuan Anda.`;
+  return translate("Sungguhan, mode {mode}: video berikutnya berjalan sampai siap terbit dan menunggu persetujuan Anda.", {
+    mode: modeLabel(item.mode),
+  });
 }
 
 /** The activation question names exactly what changes for the next Video. */
 function activateQuestion(item: Schedule): string {
-  return `Nyalakan jadwal sungguhan: video berikutnya dari jadwal ini dibuat dalam mode ${modeLabel(item.mode)}, berjalan sampai siap terbit, dan menunggu persetujuan Anda. Lanjutkan?`;
+  return translate(
+    "Nyalakan jadwal sungguhan: video berikutnya dari jadwal ini dibuat dalam mode {mode}, berjalan sampai siap terbit, dan menunggu persetujuan Anda. Lanjutkan?",
+    { mode: modeLabel(item.mode) },
+  );
 }
 
 function Row({ item, reload }: { item: Schedule; reload: () => void }) {
@@ -33,20 +39,20 @@ function Row({ item, reload }: { item: Schedule; reload: () => void }) {
         <strong>{item.schedule_key}</strong>
         <code>{item.cron}</code>
         <span className="muted">
-          {item.preset_key}, mode {modeLabel(item.mode)}
-          {item.active ? "" : ", tidak aktif"}
+          {item.preset_key}, {translate("mode")} {modeLabel(item.mode)}
+          {item.active ? "" : translate(", tidak aktif")}
         </span>
       </div>
       <p className="m-0">{scheduleEffect(item)}</p>
       <p className="muted m-0 text-sm">
-        Berikutnya: {item.next_fire_at ? when(item.next_fire_at) : "belum dihitung"}
+        {translate("Berikutnya:")} {item.next_fire_at ? when(item.next_fire_at) : translate("belum dihitung")}
       </p>
       <div className="actions">
         {item.shadow ? (
           <Confirm
-            label="Nyalakan jadwal sungguhan"
+            label={translate("Nyalakan jadwal sungguhan")}
             question={activateQuestion(item)}
-            confirmLabel="Nyalakan"
+            confirmLabel={translate("Nyalakan")}
             disabled={busy}
             onConfirm={() =>
               void run(() => unwrap(api.POST("/v1/owner/studio/schedules/{key}/activate", key)))
@@ -58,13 +64,14 @@ function Row({ item, reload }: { item: Schedule; reload: () => void }) {
             disabled={busy}
             onClick={() => void run(() => unwrap(api.POST("/v1/owner/studio/schedules/{key}/shadow", key)))}
           >
-            Kembalikan ke shadow
+            {translate("Kembalikan ke shadow")}
           </Button>
         )}
         {!item.shadow && (
           <span className="muted">
-            Membatalkan pencarian topik yang belum berjalan. Video yang sudah dibuat jadwal ini tetap berjalan sampai
-            siap terbit; satu-satunya unggahan menunggu persetujuan Anda. Hentikan sendiri dari halaman Video bila perlu.
+            {translate(
+              "Membatalkan pencarian topik yang belum berjalan. Video yang sudah dibuat jadwal ini tetap berjalan sampai siap terbit; satu-satunya unggahan menunggu persetujuan Anda. Hentikan sendiri dari halaman Video bila perlu.",
+            )}
           </span>
         )}
       </div>
@@ -82,13 +89,15 @@ export function StudioSchedules() {
   return (
     <SectionCard
       icon="clock"
-      title="Jadwal Studio"
-      note="Jadwal shadow tidak pernah mengirim video. Jadwal sungguhan berjalan sampai video siap terbit; tidak ada unggahan, publik atau privat, tanpa persetujuan Anda."
+      title={translate("Jadwal Studio")}
+      note={translate(
+        "Jadwal shadow tidak pernah mengirim video. Jadwal sungguhan berjalan sampai video siap terbit; tidak ada unggahan, publik atau privat, tanpa persetujuan Anda.",
+      )}
     >
-      <Loaded resource={schedules} what="jadwal">
+      <Loaded resource={schedules} what={translate("jadwal")}>
         {(items) =>
           items.length === 0 ? (
-            <p className="empty">Belum ada jadwal. Jadwal dibuat dengan perintah schedule set.</p>
+            <p className="empty">{translate("Belum ada jadwal. Jadwal dibuat dengan perintah schedule set.")}</p>
           ) : (
             <ul className="m-0 list-none p-0">
               {items.map((item) => (

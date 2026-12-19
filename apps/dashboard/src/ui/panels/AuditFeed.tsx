@@ -2,6 +2,7 @@ import { useCallback } from "react";
 import { api, unwrap } from "../../api/client";
 import { short, timeOfDay } from "../format";
 import { useResource } from "../hooks";
+import { translate } from "../i18n";
 import { Icon } from "../icons";
 import { describeEvent } from "../labels";
 import { Loaded, Panel } from "../parts";
@@ -16,11 +17,11 @@ export function AuditFeed() {
   return (
     <Panel
       icon="doc"
-      title="Aktivitas Audit Terbaru"
-      note="Jejak aktivitas penting pada sistem."
-      link={{ href: "#/audit", label: "Lihat semua log" }}
+      title={translate("Aktivitas Audit Terbaru")}
+      note={translate("Jejak aktivitas penting pada sistem.")}
+      link={{ href: "#/audit", label: translate("Lihat semua log") }}
     >
-      <Loaded resource={events} what="log audit">
+      <Loaded resource={events} what={translate("log audit")}>
         {(page) => {
           const shown = page.items
             .flatMap((event) => {
@@ -33,8 +34,8 @@ export function AuditFeed() {
             // tell apart from a broken page.
             return (
               <p className="empty">
-                Tidak ada kejadian produksi dalam {page.items.length} kejadian terakhir.{" "}
-                <a href="#/audit">Buka Audit Log</a>.
+                {translate("Tidak ada kejadian produksi dalam {count} kejadian terakhir.", { count: page.items.length })}{" "}
+                <a href="#/audit">{translate("Buka Audit Log")}</a>.
               </p>
             );
           }

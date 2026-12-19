@@ -4,6 +4,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { api, unwrap, type Schemas } from "../../api/client";
 import { editorialLabel } from "../labels";
 import { useResource } from "../hooks";
+import { translate } from "../i18n";
 import { Failure, Loaded, Table } from "../parts";
 import { useAct } from "../useAct";
 
@@ -39,20 +40,20 @@ export function Languages({ video, reloadVideo }: { video: Detail; reloadVideo: 
   const ready = video.owner === "studio" && ["approved", "approved_for_handoff"].includes(video.editorial_status);
   return (
     <>
-      <h3>Bahasa</h3>
+      <h3>{translate("Bahasa")}</h3>
       {act.error && <Failure error={act.error} />}
-      <Loaded resource={list} what="bahasa">
+      <Loaded resource={list} what={translate("bahasa")}>
         {(data) => (
           <Table
-            caption="Bahasa dalam Family ini"
-            columns={["Video", "Bahasa", "Status"]}
-            empty="Belum ada."
+            caption={translate("Bahasa dalam Family ini")}
+            columns={[translate("Video"), translate("Bahasa"), translate("Status")]}
+            empty={translate("Belum ada.")}
             rows={data.videos.map((v) => ({
               key: `${v.video_id}-${v.language}`,
               cells: [
-                v.translating ? "Sedang diterjemahkan" : <a key="a" href={`#/studio/${encodeURIComponent(v.video_id)}`}>{v.video_id}</a>,
+                v.translating ? translate("Sedang diterjemahkan") : <a key="a" href={`#/studio/${encodeURIComponent(v.video_id)}`}>{v.video_id}</a>,
                 v.language,
-                v.translating ? "Menunggu runner" : editorialLabel(v.editorial_status),
+                v.translating ? translate("Menunggu runner") : editorialLabel(v.editorial_status),
               ],
             }))}
           />
@@ -74,22 +75,26 @@ export function Languages({ video, reloadVideo }: { video: Detail; reloadVideo: 
             );
           }}
         >
-          <label htmlFor={id}>Tambah bahasa</label>
+          <label htmlFor={id}>{translate("Tambah bahasa")}</label>
           <NativeSelect id={id} value={language} onChange={(event) => setLanguage(event.target.value)}>
-            <option value="">Pilih bahasa</option>
+            <option value="">{translate("Pilih bahasa")}</option>
             {options.map(([code, label]) => (
               <option key={code} value={code}>
-                {label}
+                {translate(label)}
               </option>
             ))}
           </NativeSelect>
           <Button type="submit" disabled={act.busy || !language}>
-            Terjemahkan
+            {translate("Terjemahkan")}
           </Button>
-          <small className="block muted">Gambar dipakai ulang; hanya naskah dan teks layar yang diterjemahkan.</small>
+          <small className="block muted">{translate("Gambar dipakai ulang; hanya naskah dan teks layar yang diterjemahkan.")}</small>
         </form>
       ) : (
-        <p className="muted">{video.owner === "git" ? "Kelola bahasa di Video Editorial." : "Bahasa baru bisa ditambah setelah Video disetujui."}</p>
+        <p className="muted">
+          {video.owner === "git"
+            ? translate("Kelola bahasa di Video Editorial.")
+            : translate("Bahasa baru bisa ditambah setelah Video disetujui.")}
+        </p>
       )}
     </>
   );

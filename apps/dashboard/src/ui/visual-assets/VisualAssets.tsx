@@ -9,6 +9,7 @@ import { Queue } from "./Queue";
 import { Review } from "./Review";
 import { Schedules } from "./Schedules";
 import { Settings } from "./Settings";
+import { translate } from "../i18n";
 import "./visual-assets.css";
 
 const TABS = [
@@ -31,7 +32,7 @@ function Nav({ section }: { section: string }) {
         const current = section === segment;
         return (
           <a key={label} href={href} aria-current={current ? "page" : undefined}>
-            {label}
+            {translate(label)}
           </a>
         );
       })}
@@ -50,7 +51,9 @@ export function VisualAssets({ route }: { route: string[] }) {
       {section === "" && <Overview status={status} />}
       {section === "library" && <Library status={status.data} />}
       {section === "assets" && rest[0] && <AssetPage assetId={rest[0]} />}
-      {section === "assets" && !rest[0] && <p className="empty">Aset tidak disebutkan di alamat halaman.</p>}
+      {section === "assets" && !rest[0] && (
+        <p className="empty">{translate("Aset tidak disebutkan di alamat halaman.")}</p>
+      )}
       {section === "import" && <ImportAssets />}
       {section === "playground" && <Playground />}
       {section === "queue" && <Queue status={status} />}
@@ -63,7 +66,7 @@ export function VisualAssets({ route }: { route: string[] }) {
         section,
       ) && (
         <p>
-          Halaman tidak ditemukan. <a href="#/visual-assets">Ke Overview</a>
+          {translate("Halaman tidak ditemukan.")} <a href="#/visual-assets">{translate("Ke Overview")}</a>
         </p>
       )}
     </div>

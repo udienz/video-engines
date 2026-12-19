@@ -217,7 +217,8 @@ describe("dashboard", () => {
     replies = {};
     render(<App />);
 
-    const link = await screen.findByRole("link", { name: "Masuk lewat auth.udienz.web.id" });
+    // A signed-out browser has no account choice yet, so it gets the deployment default (English).
+    const link = await screen.findByRole("link", { name: "Sign in through auth.udienz.web.id" });
     expect(link.getAttribute("href")).toBe("/api/v1/owner/login");
     expect(screen.queryByText("https://example.org/untrusted")).toBeNull();
     sessionStorage.removeItem("ve.returnTo");
@@ -1009,6 +1010,38 @@ describe("settings tabs", () => {
     await waitFor(() => expect(writes()).toHaveLength(1));
     expect(writes()[0]).toMatchObject({ method: "PUT", body: { locale: "en" }, csrf: "t-1" });
     await waitFor(() => expect(english.getAttribute("aria-pressed")).toBe("true"));
+  });
+
+  it("draws the whole dashboard in the account's English, and switches back without losing the page", async () => {
+    replies["GET /api/v1/owner/preferences"] = {
+      locale: "en",
+      default: "en",
+      options: ["en", "id"],
+      updated_at: null,
+    };
+    replies["GET /api/v1/owner/settings"] = {
+      storage_provider: "filesystem",
+      max_artifact_bytes: 1_000_000,
+      session_seconds: 28_800,
+    };
+    replies["PUT /api/v1/owner/preferences"] = {
+      locale: "id",
+      default: "en",
+      options: ["en", "id"],
+      updated_at: NOW,
+    };
+    window.location.hash = "#/pengaturan/lanjutan";
+    render(<App />);
+
+    expect(await screen.findByRole("link", { name: "Inventory" })).toBeTruthy();
+    expect(screen.getByRole("navigation", { name: "Main menu" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Bahasa Indonesia" })).toBeTruthy();
+    expect(screen.getByText("Dates and numbers follow this choice.")).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Inventaris" })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Bahasa Indonesia" }));
+    await waitFor(() => expect(screen.getByRole("link", { name: "Inventaris" })).toBeTruthy());
+    expect(window.location.hash).toBe("#/pengaturan/lanjutan");
   });
 
   it("sends a test message and says what came of it", async () => {

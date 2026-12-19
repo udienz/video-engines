@@ -53,7 +53,7 @@ def test_an_account_without_a_choice_reads_the_default(
         reply = client.get("/v1/owner/preferences")
     assert reply.status_code == 200
     body = reply.json()
-    assert (body["locale"], body["default"], body["updated_at"]) == ("id", "id", None)
+    assert (body["locale"], body["default"], body["updated_at"]) == ("en", "en", None)
     # The options travel with the reply, so the selector offers exactly what the server accepts.
     assert body["options"] == ["en", "id"]
 
@@ -93,7 +93,7 @@ def test_a_locale_the_catalogs_lack_is_refused_with_the_allowed_values(
         error = reply.json()["error"]
         assert error["code"] == "preference.locale_invalid"
         assert error["details"] == {"field": "locale", "value": "fr", "allowed": ["en", "id"]}
-        assert client.get("/v1/owner/preferences").json()["locale"] == "id"
+        assert client.get("/v1/owner/preferences").json()["locale"] == "en"
 
 
 def test_a_write_without_a_csrf_token_is_refused(

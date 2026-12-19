@@ -2,14 +2,17 @@ import { useCallback, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { api, unwrap } from "../../api/client";
 import { useHashQuery, type Resource } from "../hooks";
+import { translate } from "../i18n";
 import { Code, Failure, Pager, Panel, ReasonAction } from "../parts";
 import { when } from "../format";
 import {
   JOB_STATUS_LABEL,
-  KIND_EFFECT,
   KIND_LABEL,
   gateText,
+  jobStatusLabel,
   jobTone,
+  kindEffect,
+  kindLabel,
   useOnce,
   type Job,
   type JobEvent,
@@ -33,7 +36,9 @@ function JobEvents({ jobId }: { jobId: string }) {
   return (
     <>
       {events.error && <Failure error={events.error} onRetry={events.reload} />}
-      {events.data && events.data.length === 0 && <p className="muted m-0">Belum ada catatan untuk job ini.</p>}
+      {events.data && events.data.length === 0 && (
+        <p className="muted m-0">{translate("Belum ada catatan untuk job ini.")}</p>
+      )}
       {events.data && events.data.length > 0 && (
         <ul className="va-events">
           {events.data.map((event: JobEvent, index) => (
@@ -66,45 +71,47 @@ function JobRow({ job, changed }: { job: Job; changed: () => void }) {
   return (
     <li className="grid gap-1">
       <div className="va-row">
-        <strong>{KIND_LABEL[job.kind] ?? job.kind}</strong>
-        <VaBadge label={JOB_STATUS_LABEL[job.status] ?? job.status} tone={jobTone(job.status)} />
+        <strong>{kindLabel(job.kind)}</strong>
+        <VaBadge label={jobStatusLabel(job.status)} tone={jobTone(job.status)} />
         <Code>{job.id.slice(0, 8)}</Code>
         {job.version_id && (
           <span className="muted">
-            versi <Code>{job.version_id.slice(0, 8)}</Code>
+            {translate("versi")} <Code>{job.version_id.slice(0, 8)}</Code>
           </span>
         )}
         <span className="spacer" />
-        <span className="muted">dibuat {when(job.created_at)}</span>
+        <span className="muted">{translate("dibuat {when}", { when: when(job.created_at) })}</span>
       </div>
-      {job.reason && <p className="muted m-0">Alasan: {job.reason}</p>}
+      {job.reason && <p className="muted m-0">{translate("Alasan: {reason}", { reason: job.reason })}</p>}
       <div className="va-row">
         <span className="muted">
-          percobaan {job.attempts}
-          {job.finished_at ? ` · selesai ${when(job.finished_at)}` : ` · berikutnya ${when(job.next_attempt_at)}`}
-          {job.lease_expires_at ? ` · sewa sampai ${when(job.lease_expires_at)}` : ""}
+          {translate("percobaan {count}", { count: job.attempts })}
+          {job.finished_at
+            ? translate(" · selesai {when}", { when: when(job.finished_at) })
+            : translate(" · berikutnya {when}", { when: when(job.next_attempt_at) })}
+          {job.lease_expires_at ? translate(" · sewa sampai {when}", { when: when(job.lease_expires_at) }) : ""}
         </span>
       </div>
       <div className="actions">
         {may("pause") && (
           <Button variant="outline" disabled={busy} onClick={() => act("pause")}>
-            Jeda
+            {translate("Jeda")}
           </Button>
         )}
         {may("resume") && (
           <Button variant="outline" disabled={busy} onClick={() => act("resume")}>
-            Lanjutkan
+            {translate("Lanjutkan")}
           </Button>
         )}
         {may("retry") && (
           <Button variant="outline" disabled={busy} onClick={() => act("retry")}>
-            Ulangi
+            {translate("Ulangi")}
           </Button>
         )}
         {may("cancel") && (
           <ReasonAction
-            label="Batalkan"
-            subject={`job ${job.id.slice(0, 8)}`}
+            label={translate("Batalkan")}
+            subject={translate("job {id}", { id: job.id.slice(0, 8) })}
             required
             run={(reason) =>
               unwrap(
@@ -118,7 +125,7 @@ function JobRow({ job, changed }: { job: Job; changed: () => void }) {
           />
         )}
         <Button variant="outline" onClick={() => setLog((value) => !value)} aria-expanded={log}>
-          {log ? "Sembunyikan log" : "Log job"}
+          {log ? translate("Sembunyikan log") : translate("Log job")}
         </Button>
       </div>
       {error && <Failure error={error} onRetry={changed} />}
@@ -151,21 +158,29 @@ export function Queue({ status }: { status: Resource<Status> }) {
     ),
   );
   const data = status.data;
-  const [gateTextValue, gateTone] = data ? gateText(data.gate) : ["Memeriksa…", "plain"];
+  const [gateTextValue, gateTone] = data
+    ? gateText(data.gate)
+    : [translate("Memeriksa…"), "plain"];
 
   return (
     <div className="grid gap-3">
       <Panel
         icon="server"
-        title="Resource gate"
-        note="Pekerjaan visual hanya berjalan bila produksi sedang lengang dan status resource diketahui."
-        link={{ href: "#/visual-assets/settings", label: "Detail batas" }}
+        title={translate("Resource gate")}
+        note={translate(
+          "Pekerjaan visual hanya berjalan bila produksi sedang lengang dan status resource diketahui.",
+        )}
+        link={{ href: "#/visual-assets/settings", label: translate("Detail batas") }}
       >
         <div className="va-row">
           <VaBadge label={gateTextValue} tone={gateTone} />
           <span className="muted">
-            Koordinator {data ? (data.enabled ? "aktif" : "nonaktif") : "…"} · {data?.queue.waiting ?? 0} menunggu ·{" "}
-            {data?.queue.running ?? 0} berjalan · {data?.queue.failed ?? 0} gagal
+            {translate("Koordinator {state} · {waiting} menunggu · {running} berjalan · {failed} gagal", {
+              state: data ? (data.enabled ? translate("aktif") : translate("nonaktif")) : "…",
+              waiting: data?.queue.waiting ?? 0,
+              running: data?.queue.running ?? 0,
+              failed: data?.queue.failed ?? 0,
+            })}
           </span>
         </div>
         {data && Object.keys(data.gate.detail ?? {}).length > 0 && (
@@ -181,37 +196,41 @@ export function Queue({ status }: { status: Resource<Status> }) {
       <Panel
         icon="layers"
         title="Render Queue"
-        note="Setiap job punya keadaan sendiri, bisa dijeda, dilanjutkan, diulang, atau dibatalkan."
+        note={translate(
+          "Setiap job punya keadaan sendiri, bisa dijeda, dilanjutkan, diulang, atau dibatalkan.",
+        )}
       >
         <div className="filter">
           <label>
-            <span className="sr-only">Jenis</span>
+            <span className="sr-only">{translate("Jenis")}</span>
             <select value={kind} onChange={(event) => setQuery({ kind: event.target.value, cursor: undefined })}>
-              <option value="">Semua jenis</option>
+              <option value="">{translate("Semua jenis")}</option>
               {Object.entries(KIND_LABEL).map(([value, label]) => (
                 <option key={value} value={value}>
-                  {label}
+                  {translate(label)}
                 </option>
               ))}
             </select>
           </label>
           <label>
-            <span className="sr-only">Status</span>
+            <span className="sr-only">{translate("Status")}</span>
             <select value={state} onChange={(event) => setQuery({ status: event.target.value, cursor: undefined })}>
-              <option value="">Semua status</option>
+              <option value="">{translate("Semua status")}</option>
               {Object.entries(JOB_STATUS_LABEL).map(([value, label]) => (
                 <option key={value} value={value}>
-                  {label}
+                  {translate(label)}
                 </option>
               ))}
             </select>
           </label>
           <Refresh onRefresh={jobs.reload} />
         </div>
-        {kind && KIND_EFFECT[kind] && <p className="muted">{KIND_EFFECT[kind]}</p>}
+        {kind && KIND_LABEL[kind] && <p className="muted">{kindEffect(kind)}</p>}
         {jobs.error && <Failure error={jobs.error} onRetry={jobs.reload} />}
         {jobs.data && jobs.data.items.length === 0 && (
-          <p className="empty">Tidak ada job yang cocok. Pratinjau dan validasi membuat job saat dijalankan.</p>
+          <p className="empty">
+            {translate("Tidak ada job yang cocok. Pratinjau dan validasi membuat job saat dijalankan.")}
+          </p>
         )}
         {jobs.data && jobs.data.items.length > 0 && (
           <ul className="va-list">
@@ -229,7 +248,7 @@ export function Queue({ status }: { status: Resource<Status> }) {
         )}
         {!jobs.data && !jobs.error && (
           <p className="loading" role="status">
-            Memuat antrean…
+            {translate("Memuat antrean…")}
           </p>
         )}
       </Panel>

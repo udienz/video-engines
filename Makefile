@@ -94,7 +94,10 @@ dashboard-test: ## Run dashboard unit tests
 dashboard-build: ## Build the dashboard
 	$(PNPM) --filter @video-engines/dashboard build
 
-dashboard-check: dashboard-lint dashboard-typecheck dashboard-test dashboard-build ## Run all dashboard checks
+dashboard-i18n: ## Fail when a translated string is missing from the English catalog
+	cd apps/dashboard && node scripts/check-i18n.mjs
+
+dashboard-check: dashboard-lint dashboard-typecheck dashboard-i18n dashboard-test dashboard-build ## Run all dashboard checks
 
 db-upgrade: ## Apply all database migrations (needs VE_DATABASE_URL)
 	$(UV) run --locked python -m ve_persistence.migrate upgrade

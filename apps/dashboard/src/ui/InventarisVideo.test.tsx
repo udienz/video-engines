@@ -91,6 +91,12 @@ beforeEach(() => {
     "GET /api/v1/owner/environment": { environment: "dev", production: false, session_seconds: 28800 },
     "GET /api/v1/owner/session": { subject: "sub", display_name: "Operator", csrf_token: "t" },
     "GET /api/v1/owner/summary": { orchestrator_active: true, storage_ready: true },
+    "GET /api/v1/owner/preferences": {
+      locale: "id",
+      default: "en",
+      options: ["en", "id"],
+      updated_at: null,
+    },
     "GET /api/v1/owner/videos": { items: [english, indonesian], total: 2, page: 1, page_size: 100 },
     [`GET ${metadataPath}`]: {
       publication_id: PUBLICATION,

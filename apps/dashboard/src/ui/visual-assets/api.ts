@@ -1,6 +1,7 @@
 import { useCallback } from "react";
 import { api, ApiError, csrf, unwrap, type Schemas } from "../../api/client";
 import { useResource, type Resource } from "../hooks";
+import { translate } from "../i18n";
 
 export type Asset = Schemas["AssetSummary"];
 export type AssetDetail = Schemas["AssetDetail"];
@@ -58,12 +59,17 @@ export const KIND_EFFECT: Record<string, string> = {
   validate: "Memeriksa ulang berkas teknis: sha256, ukuran, dan batas format.",
 };
 
+export const kindLabel = (kind: string): string => translate(KIND_LABEL[kind] ?? kind);
+export const kindEffect = (kind: string): string => (KIND_EFFECT[kind] ? translate(KIND_EFFECT[kind]) : "");
+
 export const VERSION_STATUS_LABEL: Record<string, string> = {
   draft: "Draf",
   approved: "Disetujui",
   quarantined: "Karantina",
   deprecated: "Usang",
 };
+
+export const versionStatusLabel = (status: string): string => translate(VERSION_STATUS_LABEL[status] ?? status);
 
 export const BATCH_STATE_LABEL: Record<string, string> = {
   queued: "Menunggu",
@@ -73,6 +79,8 @@ export const BATCH_STATE_LABEL: Record<string, string> = {
   partial: "Sebagian",
   cancelled: "Dibatalkan",
 };
+
+export const batchStateLabel = (state: string): string => translate(BATCH_STATE_LABEL[state] ?? state);
 
 export const JOB_STATUS_LABEL: Record<string, string> = {
   queued: "Menunggu",
@@ -84,6 +92,8 @@ export const JOB_STATUS_LABEL: Record<string, string> = {
   failed: "Gagal",
   cancelled: "Dibatalkan",
 };
+
+export const jobStatusLabel = (status: string): string => translate(JOB_STATUS_LABEL[status] ?? status);
 
 export function jobTone(status: string): string {
   if (status === "succeeded") return "good";
@@ -107,6 +117,8 @@ export const DEMAND_STATE_LABEL: Record<string, string> = {
   cancelled: "Dibatalkan",
 };
 
+export const demandStateLabel = (state: string): string => translate(DEMAND_STATE_LABEL[state] ?? state);
+
 export function demandTone(state: string): string {
   if (state === "satisfied") return "good";
   if (state === "open") return "warn";
@@ -122,6 +134,9 @@ export const RESOLUTION_LABEL: Record<string, string> = {
   cancelled: "Dibatalkan",
 };
 
+export const resolutionLabel = (resolution: string): string =>
+  translate(RESOLUTION_LABEL[resolution] ?? resolution);
+
 export function resolutionTone(resolution: string): string {
   if (resolution === "reusable" || resolution === "satisfied") return "good";
   if (resolution === "demand") return "warn";
@@ -130,17 +145,17 @@ export function resolutionTone(resolution: string): string {
 
 /** Why a version cannot serve a demand, said as a sentence rather than a code. */
 export function incompatibilityText(reason: string | null): string {
-  if (!reason) return "Cocok";
-  if (reason === "category") return "Kategori berbeda";
-  if (reason === "factuality") return "Gaya tidak dokumenter";
-  if (reason === "licence") return "Lisensi tidak mengizinkan pemakaian ini";
-  if (reason === "validation_failed") return "Validasi teknis gagal";
+  if (!reason) return translate("Cocok");
+  if (reason === "category") return translate("Kategori berbeda");
+  if (reason === "factuality") return translate("Gaya tidak dokumenter");
+  if (reason === "licence") return translate("Lisensi tidak mengizinkan pemakaian ini");
+  if (reason === "validation_failed") return translate("Validasi teknis gagal");
   const [kind, value] = reason.split(":", 2);
-  if (kind === "features") return `Fitur belum ada: ${value}`;
-  if (kind === "actions") return `Aksi belum didukung: ${value}`;
-  if (kind === "projection") return `Proyeksi ${value}, bukan yang diminta`;
-  if (kind === "format") return `Format ${value.toUpperCase()} tidak dipakai`;
-  if (kind === "style") return `Gaya ${value}, bukan yang diminta`;
+  if (kind === "features") return translate("Fitur belum ada: {value}", { value });
+  if (kind === "actions") return translate("Aksi belum didukung: {value}", { value });
+  if (kind === "projection") return translate("Proyeksi {value}, bukan yang diminta", { value });
+  if (kind === "format") return translate("Format {value} tidak dipakai", { value: value.toUpperCase() });
+  if (kind === "style") return translate("Gaya {value}, bukan yang diminta", { value });
   return reason;
 }
 
@@ -221,8 +236,10 @@ export function previewKind(format: string | null | undefined): "2d" | "3d" | "n
 export function gateText(gate: Status["gate"]): [string, string] {
   const ok = Boolean(gate.ok);
   const code = typeof gate.code === "string" ? gate.code : undefined;
-  if (ok) return ["Pekerjaan berat boleh berjalan", "good"];
-  if (code === "resource.unknown") return ["Status resource belum diketahui; pekerjaan ditunda", "warn"];
-  if (code === "resource.production_busy") return ["Produksi sedang berjalan; pekerjaan ditunda", "warn"];
-  return [code ? `Ditahan: ${code}` : "Ditahan", "bad"];
+  if (ok) return [translate("Pekerjaan berat boleh berjalan"), "good"];
+  if (code === "resource.unknown")
+    return [translate("Status resource belum diketahui; pekerjaan ditunda"), "warn"];
+  if (code === "resource.production_busy")
+    return [translate("Produksi sedang berjalan; pekerjaan ditunda"), "warn"];
+  return [code ? translate("Ditahan: {code}", { code }) : translate("Ditahan"), "bad"];
 }

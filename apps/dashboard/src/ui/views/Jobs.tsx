@@ -2,6 +2,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { useCallback, useId } from "react";
 import { api, unwrap } from "../../api/client";
 import { useHashQuery, useResource } from "../hooks";
+import { translate } from "../i18n";
 import { JobsTable } from "../JobsTable";
 import { stateLabel } from "../labels";
 import { Loaded, Pager, Panel } from "../parts";
@@ -35,9 +36,9 @@ export function Jobs() {
   );
 
   return (
-    <Panel icon="layers" title="Semua job" note="Terbaru di atas.">
+    <Panel icon="layers" title={translate("Semua job")} note={translate("Terbaru di atas.")}>
       <div className="filter">
-        <label htmlFor={filter}>Status job</label>
+        <label htmlFor={filter}>{translate("Status job")}</label>
         <NativeSelect
           id={filter}
           value={state}
@@ -45,7 +46,7 @@ export function Jobs() {
             setQuery({ state: e.target.value, before: undefined });
           }}
         >
-          <option value="">Semua status</option>
+          <option value="">{translate("Semua status")}</option>
           {STATES.map((value) => (
             <option key={value} value={value}>
               {stateLabel(value)}
@@ -53,15 +54,15 @@ export function Jobs() {
           ))}
         </NativeSelect>
       </div>
-      <Loaded resource={list} what="job">
+      <Loaded resource={list} what={translate("job")}>
         {(page) => (
           <>
             <JobsTable
               jobs={page.items}
               empty={
                 state
-                  ? "Tidak ada job dengan status ini."
-                  : "Belum ada job. Paket editorial yang diterima akan memulai job."
+                  ? translate("Tidak ada job dengan status ini.")
+                  : translate("Belum ada job. Paket editorial yang diterima akan memulai job.")
               }
             />
             <Pager cursor={before} next={page.next} onChange={(cursor) => setQuery({ before: cursor })} />

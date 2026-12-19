@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Schemas } from "../../api/client";
+import { setLocale } from "../preferences";
 import { VisualAssets } from "./VisualAssets";
 
 const NOW = "2026-12-17T10:00:00Z";
@@ -49,6 +50,8 @@ function json(body: unknown, status = 200) {
 
 beforeEach(() => {
   sent = [];
+  // These assertions read the Indonesian copy; English has its own App-level coverage.
+  setLocale("id");
   replies = {
     "GET /api/v1/owner/visual-assets/work/status": status,
     "GET /api/v1/owner/visual-assets": { items: [], next_cursor: null },

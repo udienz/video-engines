@@ -1,4 +1,5 @@
 import type { Schemas } from "../api/client";
+import { translate } from "./i18n";
 
 /** Colors only repeat what a word already says. */
 export type Tone = "good" | "busy" | "warn" | "bad" | "plain";
@@ -41,7 +42,7 @@ const STATES: Record<string, [string, Tone]> = {
   QUARANTINED: ["Karantina", "bad"],
 };
 
-export const stateLabel = (state: string) => STATES[state]?.[0] ?? state;
+export const stateLabel = (state: string) => translate(STATES[state]?.[0] ?? state);
 export const stateTone = (state: string): Tone => STATES[state]?.[1] ?? "plain";
 
 const REASONS: Record<string, string> = {
@@ -93,7 +94,7 @@ const REASONS: Record<string, string> = {
 
 /** The words for a reason code, or the code itself when there are none. */
 export const reasonLabel = (code: string | null | undefined) =>
-  code ? (REASONS[code] ?? code) : "Alasan tidak tercatat";
+  translate(code ? (REASONS[code] ?? code) : "Alasan tidak tercatat");
 
 export const HOLD_ACTION = "Perbaiki penyebabnya, lalu ulangi atau batalkan task.";
 
@@ -133,7 +134,7 @@ export function capabilitySummary(
   max = 3,
 ): string {
   const validated = capabilities.filter((c) => c.status === "validated");
-  if (validated.length === 0) return "Belum ada kapabilitas tervalidasi";
+  if (validated.length === 0) return translate("Belum ada kapabilitas tervalidasi");
   const groups = new Map<string, number>();
   for (const c of validated) {
     const group = capabilityGroup(c.capability);
@@ -160,25 +161,25 @@ export function describeEvent(event: Event): { text: string; icon: string; tone:
   const task = event.node_id ? nodeLabel(event.node_id) : "";
   switch (event.action) {
     case "workflow_instance.create":
-      return { text: `Job baru dibuat: ${event.title ?? ""}`, icon: "layers", tone: "plain" };
+      return { text: translate("Job baru dibuat: {title}", { title: event.title ?? "" }), icon: "layers", tone: "plain" };
     case "intake.accepted":
-      return { text: "Paket editorial diterima", icon: "doc", tone: "good" };
+      return { text: translate("Paket editorial diterima"), icon: "doc", tone: "good" };
     case "intake.rejected":
       return {
-        text: `Paket editorial ditolak: ${event.reason_code ?? ""}`,
+        text: translate("Paket editorial ditolak: {reason}", { reason: event.reason_code ?? "" }),
         icon: "warning",
         tone: "bad",
       };
     case "task.transition":
       if (after.state === "RUNNING") {
-        return { text: `Task ${task} dimulai`, icon: "gear", tone: "plain" };
+        return { text: translate("Task {task} dimulai", { task }), icon: "gear", tone: "plain" };
       }
       if (after.state === "SUCCEEDED") {
-        return { text: `Task ${task} selesai`, icon: "check", tone: "good" };
+        return { text: translate("Task {task} selesai", { task }), icon: "check", tone: "good" };
       }
       if (after.state === "HOLD") {
         return {
-          text: `Task ${task} di-HOLD: ${reasonLabel(event.reason_code)}`,
+          text: translate("Task {task} di-HOLD: {reason}", { task, reason: reasonLabel(event.reason_code) }),
           icon: "pause",
           tone: "warn",
         };
@@ -186,24 +187,29 @@ export function describeEvent(event: Event): { text: string; icon: string; tone:
       return null;
     case "qc.recorded":
       return after.verdict === "PASS"
-        ? { text: "QC lolos, artifact siap ditinjau", icon: "shield", tone: "good" }
-        : { text: "QC gagal", icon: "shield", tone: "bad" };
+        ? { text: translate("QC lolos, artifact siap ditinjau"), icon: "shield", tone: "good" }
+        : { text: translate("QC gagal"), icon: "shield", tone: "bad" };
     case "approval.decided":
       return {
-        text: `Approval ${stateLabel(String(after.decision)).toLowerCase()} untuk ${String(after.destination)}`,
+        text: translate("Approval {decision} untuk {destination}", {
+          decision: stateLabel(String(after.decision)).toLowerCase(),
+          destination: String(after.destination),
+        }),
         icon: "user",
         tone: after.decision === "APPROVED" ? "good" : "bad",
       };
     case "publication.handoff":
       return {
-        text: `Diserahkan ke publikasi: ${String(after.destination)}`,
+        text: translate("Diserahkan ke publikasi: {destination}", {
+          destination: String(after.destination),
+        }),
         icon: "check",
         tone: "good",
       };
     case "worker.enrolled":
-      return { text: "Worker didaftarkan", icon: "server", tone: "plain" };
+      return { text: translate("Worker didaftarkan"), icon: "server", tone: "plain" };
     case "workflow.publish":
-      return { text: "Versi workflow diterbitkan", icon: "graph", tone: "plain" };
+      return { text: translate("Versi workflow diterbitkan"), icon: "graph", tone: "plain" };
     default:
       // An action the feed has no sentence for yet still happened: show its code and reason
       // instead of dropping the event, which once left the panel claiming it was empty while the
@@ -340,7 +346,7 @@ export const credentialText = (name: string, fallback: string) => CREDENTIAL_TEX
 
 // --- Inventaris ---------------------------------------------------------------------------
 
-const EDITORIAL: Record<string, [string, Tone]> = {
+export const EDITORIAL: Record<string, [string, Tone]> = {
   draft: ["Draf", "plain"],
   in_research: ["Riset", "busy"],
   in_review: ["Direview", "warn"],
@@ -363,7 +369,7 @@ const ARTIFACTS: Record<string, string> = {
 };
 
 export const ARTIFACT_TYPES = Object.keys(ARTIFACTS);
-export const artifactLabel = (type: string) => ARTIFACTS[type] ?? type;
+export const artifactLabel = (type: string) => translate(ARTIFACTS[type] ?? type);
 
 // Where an item stands, from the engine's facts first and then the editorial status.
 const POSISI: Record<string, [string, Tone]> = {
@@ -379,11 +385,11 @@ const POSISI: Record<string, [string, Tone]> = {
 };
 
 export const POSISI_KEYS = Object.keys(POSISI);
-export const posisiLabel = (value: string) => POSISI[value]?.[0] ?? value;
+export const posisiLabel = (value: string) => translate(POSISI[value]?.[0] ?? value);
 export const posisiTone = (value: string): Tone => POSISI[value]?.[1] ?? "plain";
 
 export const EDITORIAL_STATUSES = Object.keys(EDITORIAL);
-export const editorialLabel = (status: string) => EDITORIAL[status]?.[0] ?? status;
+export const editorialLabel = (status: string) => translate(EDITORIAL[status]?.[0] ?? status);
 export const editorialTone = (status: string): Tone => EDITORIAL[status]?.[1] ?? "plain";
 
 const ENGINE: Record<string, [string, Tone]> = {

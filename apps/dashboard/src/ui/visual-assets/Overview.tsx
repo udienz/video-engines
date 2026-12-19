@@ -1,14 +1,15 @@
 import { useCallback } from "react";
 import { api, unwrap } from "../../api/client";
 import { type Resource } from "../hooks";
+import { translate } from "../i18n";
 import { Code, Failure, Panel } from "../parts";
 import { when } from "../format";
 import {
-  BATCH_STATE_LABEL,
-  JOB_STATUS_LABEL,
-  KIND_LABEL,
+  batchStateLabel,
   gateText,
+  jobStatusLabel,
   jobTone,
+  kindLabel,
   useOnce,
   type Batch,
   type Job,
@@ -43,43 +44,50 @@ export function Overview({ status }: { status: Resource<Status> }) {
     useCallback(() => unwrap(api.GET("/v1/owner/visual-assets/work/imports")), []),
   );
   const data = status.data;
-  const [gateMessage, gateTone] = data ? gateText(data.gate) : ["Memeriksa gerbang resource…", "plain"];
+  const [gateMessage, gateTone] = data
+    ? gateText(data.gate)
+    : [translate("Memeriksa gerbang resource…"), "plain"];
 
   return (
     <div className="grid gap-3">
       <Panel
         icon="publish"
         title="Visual Asset Studio"
-        note="Impor, periksa, render, dan setujui aset visual tanpa meninggalkan dashboard."
-        link={{ href: "#/visual-assets/library", label: "Asset Library" }}
+        note={translate("Impor, periksa, render, dan setujui aset visual tanpa meninggalkan dashboard.")}
+        link={{ href: "#/visual-assets/library", label: translate("Asset Library") }}
       >
         {status.error && <Failure error={status.error} onRetry={status.reload} />}
         {!data && !status.error && (
           <p className="loading" role="status">
-            Memuat status…
+            {translate("Memuat status…")}
           </p>
         )}
         {data && (
           <>
             <ul className="kpis">
-              <Count label="Aset" value={data.counts.assets} tone="blue" />
-              <Count label="Menunggu tinjauan" value={data.counts.draft} tone="amber" />
-              <Count label="Disetujui" value={data.counts.approved} tone="green" />
-              <Count label="Karantina" value={data.counts.quarantined} tone="teal" />
+              <Count label={translate("Aset")} value={data.counts.assets} tone="blue" />
+              <Count label={translate("Menunggu tinjauan")} value={data.counts.draft} tone="amber" />
+              <Count label={translate("Disetujui")} value={data.counts.approved} tone="green" />
+              <Count label={translate("Karantina")} value={data.counts.quarantined} tone="teal" />
             </ul>
             <div className="va-row">
               <VaBadge label={gateMessage} tone={gateTone} />
               <span className="muted">
-                Koordinator {data.enabled ? "aktif" : "nonaktif"} · {data.queue.waiting} menunggu ·{" "}
-                {data.queue.running} berjalan · {data.queue.failed} gagal · {data.counts.previews} pratinjau
-                selesai · {data.schedules} jadwal
+                {translate("Koordinator {state} · {waiting} menunggu · {running} berjalan · {failed} gagal · {previews} pratinjau selesai · {schedules} jadwal", {
+                  state: data.enabled ? translate("aktif") : translate("nonaktif"),
+                  waiting: data.queue.waiting,
+                  running: data.queue.running,
+                  failed: data.queue.failed,
+                  previews: data.counts.previews,
+                  schedules: data.schedules,
+                })}
               </span>
             </div>
             <Facts
               rows={[
-                ["Detik pratinjau", <Code key="s">{String(data.limits.preview_seconds)}</Code>],
-                ["Pratinjau bersamaan", <Code key="c">{String(data.limits.preview_concurrency)}</Code>],
-                ["Batas item batch", <Code key="b">{String(data.limits.max_batch_items)}</Code>],
+                [translate("Detik pratinjau"), <Code key="s">{String(data.limits.preview_seconds)}</Code>],
+                [translate("Pratinjau bersamaan"), <Code key="c">{String(data.limits.preview_concurrency)}</Code>],
+                [translate("Batas item batch"), <Code key="b">{String(data.limits.max_batch_items)}</Code>],
               ]}
             />
             <div className="actions">
@@ -95,31 +103,39 @@ export function Overview({ status }: { status: Resource<Status> }) {
         )}
       </Panel>
 
-      <Panel icon="list" title="Halaman" note="Setiap halaman bekerja langsung ke API; tidak ada data contoh.">
+      <Panel
+        icon="list"
+        title={translate("Halaman")}
+        note={translate("Setiap halaman bekerja langsung ke API; tidak ada data contoh.")}
+      >
         <ul className="va-list">
           {PAGES.map(([href, title, note]) => (
             <li key={href} className="va-row">
               <strong>
-                <a href={href}>{title}</a>
+                <a href={href}>{translate(title)}</a>
               </strong>
-              <span className="muted">{note}</span>
+              <span className="muted">{translate(note)}</span>
             </li>
           ))}
         </ul>
       </Panel>
 
       <div className="overview">
-        <Panel icon="layers" title="Job terakhir" link={{ href: "#/visual-assets/queue", label: "Render Queue" }}>
+        <Panel
+          icon="layers"
+          title={translate("Job terakhir")}
+          link={{ href: "#/visual-assets/queue", label: translate("Render Queue") }}
+        >
           {jobs.error && <Failure error={jobs.error} onRetry={jobs.reload} />}
           {jobs.data && jobs.data.items.length === 0 && (
-            <p className="empty">Belum ada job. Render satu pratinjau dari Playground.</p>
+            <p className="empty">{translate("Belum ada job. Render satu pratinjau dari Playground.")}</p>
           )}
           {jobs.data && jobs.data.items.length > 0 && (
             <ul className="va-list">
               {jobs.data.items.map((job: Job) => (
                 <li key={job.id} className="va-row">
-                  <strong>{KIND_LABEL[job.kind] ?? job.kind}</strong>
-                  <VaBadge label={JOB_STATUS_LABEL[job.status] ?? job.status} tone={jobTone(job.status)} />
+                  <strong>{kindLabel(job.kind)}</strong>
+                  <VaBadge label={jobStatusLabel(job.status)} tone={jobTone(job.status)} />
                   <span className="muted">{when(job.created_at)}</span>
                   {job.reason && <span className="muted">· {job.reason}</span>}
                 </li>
@@ -128,16 +144,26 @@ export function Overview({ status }: { status: Resource<Status> }) {
           )}
         </Panel>
 
-        <Panel icon="plus" title="Batch terakhir" link={{ href: "#/visual-assets/import", label: "Impor Aset" }}>
+        <Panel
+          icon="plus"
+          title={translate("Batch terakhir")}
+          link={{ href: "#/visual-assets/import", label: translate("Impor Aset") }}
+        >
           {batches.error && <Failure error={batches.error} onRetry={batches.reload} />}
-          {batches.data && batches.data.items.length === 0 && <p className="empty">Belum ada batch impor.</p>}
+          {batches.data && batches.data.items.length === 0 && (
+            <p className="empty">{translate("Belum ada batch impor.")}</p>
+          )}
           {batches.data && batches.data.items.length > 0 && (
             <ul className="va-list">
               {batches.data.items.slice(0, 4).map((batch: Batch) => (
                 <li key={batch.id} className="va-row">
-                  <strong>{BATCH_STATE_LABEL[batch.status] ?? batch.status}</strong>
+                  <strong>{batchStateLabel(batch.status)}</strong>
                   <span className="muted">
-                    {batch.succeeded}/{batch.total} berhasil · {batch.failed} gagal
+                    {translate("{succeeded}/{total} berhasil · {failed} gagal", {
+                      succeeded: batch.succeeded,
+                      total: batch.total,
+                      failed: batch.failed,
+                    })}
                   </span>
                   <span className="muted">{when(batch.created_at)}</span>
                 </li>
@@ -147,10 +173,9 @@ export function Overview({ status }: { status: Resource<Status> }) {
         </Panel>
       </div>
 
-      <Panel icon="info" title="Asset Demands" note="Halaman ini belum tersedia.">
+      <Panel icon="info" title="Asset Demands" note={translate("Halaman ini belum tersedia.")}>
         <p className="muted m-0">
-          Permintaan aset dari alur editorial belum punya halaman sendiri. Pekerjaan itu masuk ke wave
-          berikutnya; daftar aset yang ada tetap bisa diperiksa di Asset Library.
+          {translate("Permintaan aset dari alur editorial belum punya halaman sendiri. Pekerjaan itu masuk ke wave berikutnya; daftar aset yang ada tetap bisa diperiksa di Asset Library.")}
         </p>
       </Panel>
 

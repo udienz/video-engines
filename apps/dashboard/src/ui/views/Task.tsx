@@ -3,6 +3,7 @@ import { api, contentUrl, unwrap, type Schemas } from "../../api/client";
 import { age, size, when } from "../format";
 import { useResource } from "../hooks";
 import { HOLD_ACTION, nodeLabel, reasonLabel } from "../labels";
+import { translate } from "../i18n";
 import { Badge, Code, Loaded, Panel, Table } from "../parts";
 import { TaskActions } from "../TaskActions";
 import { Progress } from "../TaskGraph";
@@ -12,8 +13,8 @@ function Linked({ title, items }: { title: string; items: Schemas["NamedArtifact
     <Panel icon="folder" title={title}>
       <Table
         caption={title}
-        columns={["Slot", "Tipe", "Ukuran", "Berkas"]}
-        empty={`Belum ada ${title.toLowerCase()} tercatat.`}
+        columns={[translate("Slot"), translate("Tipe"), translate("Ukuran"), translate("Berkas")]}
+        empty={translate("Belum ada {what} tercatat.", { what: title.toLowerCase() })}
         rows={items.map(({ name, artifact }) => ({
           key: name,
           cells: [
@@ -21,7 +22,7 @@ function Linked({ title, items }: { title: string; items: Schemas["NamedArtifact
             artifact.artifact_type,
             size(artifact.size_bytes),
             <a href={contentUrl(artifact.id)}>
-              Buka <span className="visually-hidden">{name}</span>
+              {translate("Buka")} <span className="visually-hidden">{name}</span>
             </a>,
           ],
         }))}
@@ -39,49 +40,49 @@ export function Task({ id }: { id: string }) {
   );
 
   return (
-    <Loaded resource={detail} what="task">
+    <Loaded resource={detail} what={translate("task")}>
       {({ task, attempts, inputs, outputs, server_time }) => (
         <>
           <Panel icon="gear" title={`Task ${nodeLabel(task.node_id)}`} note={task.workflow_key}>
             <dl className="facts">
-              <dt>Status</dt>
+              <dt>{translate("Status")}</dt>
               <dd>
                 <Badge value={task.state} />
               </dd>
-              <dt>Tipe</dt>
+              <dt>{translate("Tipe")}</dt>
               <dd>
                 <Code>{task.task_type}</Code>
               </dd>
-              <dt>Alasan</dt>
+              <dt>{translate("Alasan")}</dt>
               <dd>
                 {task.state_reason_code ? (
                   <>
                     {reasonLabel(task.state_reason_code)} <Code>{task.state_reason_code}</Code>
                   </>
                 ) : (
-                  "Tidak ada"
+                  translate("Tidak ada")
                 )}
               </dd>
-              <dt>Sejak</dt>
+              <dt>{translate("Sejak")}</dt>
               <dd>{when(task.state_changed_at)}</dd>
-              <dt>Job</dt>
+              <dt>{translate("Job")}</dt>
               <dd>
-                <a href={`#/jobs/${task.workflow_instance_id}`}>Kembali ke job</a>
+                <a href={`#/jobs/${task.workflow_instance_id}`}>{translate("Kembali ke job")}</a>
               </dd>
-              <dt>Audit</dt>
+              <dt>{translate("Audit")}</dt>
               <dd>
-                <a href={`#/audit/task_instance/${task.id}`}>Riwayat task ini</a>
+                <a href={`#/audit/task_instance/${task.id}`}>{translate("Riwayat task ini")}</a>
               </dd>
             </dl>
             {task.state === "HOLD" && <p>{HOLD_ACTION}</p>}
             <Progress task={task} now={server_time} />
             <TaskActions task={task} done={detail.reload} />
           </Panel>
-          <Panel icon="list" title="Percobaan" note="Terbaru di atas.">
+          <Panel icon="list" title={translate("Percobaan")} note={translate("Terbaru di atas.")}>
             <Table
               caption="Percobaan"
-              columns={["Ke", "Status", "Worker", "Mulai", "Heartbeat", "Selesai", "Kegagalan"]}
-              empty="Belum pernah dikirim ke worker."
+              columns={[translate("Ke"), translate("Status"), translate("Worker"), translate("Mulai"), translate("Heartbeat"), translate("Selesai"), translate("Kegagalan")]}
+              empty={translate("Belum pernah dikirim ke worker.")}
               rows={attempts.map((attempt) => ({
                 key: attempt.attempt_number,
                 cells: [
@@ -89,23 +90,23 @@ export function Task({ id }: { id: string }) {
                   <Badge value={attempt.state} />,
                   attempt.worker_name ? (
                     <>
-                      <Code>{attempt.worker_name}</Code> di <Code>{attempt.node_name}</Code>
+                      <Code>{attempt.worker_name}</Code> {translate("di")} <Code>{attempt.node_name}</Code>
                     </>
                   ) : (
-                    "Belum ditugaskan"
+                    translate("Belum ditugaskan")
                   ),
                   when(attempt.started_at),
                   age(attempt.last_heartbeat_at, server_time),
                   when(attempt.finished_at),
                   attempt.failure_reason_code
                     ? `${attempt.failure_class}: ${attempt.failure_reason_code}`
-                    : "Tidak ada",
+                    : translate("Tidak ada"),
                 ],
               }))}
             />
           </Panel>
-          <Linked title="Input" items={inputs} />
-          <Linked title="Output" items={outputs} />
+          <Linked title={translate("Input")} items={inputs} />
+          <Linked title={translate("Output")} items={outputs} />
         </>
       )}
     </Loaded>

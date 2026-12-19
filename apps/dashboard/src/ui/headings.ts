@@ -1,3 +1,5 @@
+import { translate } from "./i18n";
+
 export const HEADINGS: Record<string, [string, string]> = {
   ringkasan: [
     "Ringkasan Operasional",
@@ -27,6 +29,6 @@ const NAME = "Video Engines";
  */
 export function pageTitle(section: string, environment?: { environment: string; production: boolean }): string {
   const title = HEADINGS[section]?.[0];
-  const page = title ? `${title} · ${NAME}` : NAME;
+  const page = title ? `${translate(title)} · ${NAME}` : NAME;
   return environment && !environment.production ? `[${environment.environment.toUpperCase()}] ${page}` : page;
 }
