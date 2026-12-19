@@ -272,9 +272,14 @@ def send(
     if credential is None:
         return _hold(engine, plan, revision_number, "studio.credential_missing", {})
     parsed = intake.parse(body)
-    if not isinstance(parsed, tuple):
+    if not isinstance(parsed, tuple) and not any(
+        issue.path == "package.target_platforms"
+        or issue.path.startswith("package.target_platforms.")
+        for issue in parsed
+    ):
         # The package never reached intake: report what the contract refused, not a downstream
         # symptom (an animation style would otherwise be blamed for a malformed family_id).
+        # A bad target platform keeps its own path below, where the owner gets the recovery hint.
         return _hold(
             engine,
             plan,
