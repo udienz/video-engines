@@ -761,7 +761,7 @@ def _dispatch(deps: Deps, claim: Claim, now: datetime) -> None:
             conn.execute(
                 text(
                     "UPDATE visual_asset_job SET next_attempt_at = :next, lease_owner = NULL, "
-                    "lease_expires_at = NULL, updated_at = :now WHERE id = :id"
+                    "lease_expires_at = :next, updated_at = :now WHERE id = :id"
                 ),
                 {"id": claim.id, "next": now + timedelta(seconds=POLL_SECONDS), "now": now},
             )
@@ -773,7 +773,7 @@ def _dispatch(deps: Deps, claim: Claim, now: datetime) -> None:
             conn.execute(
                 text(
                     "UPDATE visual_asset_job SET next_attempt_at = :next, lease_owner = NULL, "
-                    "lease_expires_at = NULL, updated_at = :now WHERE id = :id"
+                    "lease_expires_at = :next, updated_at = :now WHERE id = :id"
                 ),
                 {"id": claim.id, "next": now + timedelta(seconds=POLL_SECONDS), "now": now},
             )
