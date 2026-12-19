@@ -8,7 +8,7 @@ import json
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, get_args
 
 import pytest
 from execsupport import FakeWorker, at, chain_definition, publish, start_instance, task_ids
@@ -20,10 +20,10 @@ from test_publication_gate import CFG, report, running_check
 
 from ve_api import submitters
 from ve_api.app import create_app
+from ve_contracts.models import TargetPlatform
 from ve_orchestrator import app_settings, credential_tool, credentials, destinations, publication
 from ve_orchestrator.artifacts import StorageSettings
 from ve_orchestrator.errors import ConflictError, NotFoundError, UnprocessableError
-from ve_orchestrator.execution import control
 from ve_orchestrator.execution.dispatch import dispatch_ready
 from ve_orchestrator.execution.settings import ExecutionSettings
 from ve_orchestrator.notifications import NotificationSettings, resolved_settings
@@ -293,7 +293,10 @@ def test_a_credential_that_does_not_open_is_skipped_not_fatal(engine: Engine) ->
 # --- the approval gate -----------------------------------------------------------------------
 
 
-def test_an_approval_needs_an_enabled_destination_with_a_credential(engine: Engine) -> None:
+def test_approval_records_before_the_destination_is_ready_and_handoff_refuses(
+    engine: Engine,
+) -> None:
+    """A QC override is the owner's decision about the artifact; readiness gates the handoff."""
     production = running_check(engine)
     production.complete(report(production.video))
 
@@ -307,20 +310,57 @@ def test_an_approval_needs_an_enabled_destination_with_a_credential(engine: Engi
                 actor=OWNER,
             )
 
-    def refused(code: str) -> None:
+    def handoff() -> Any:
+        with engine.begin() as conn:
+            return publication.hand_off(
+                conn, artifact_id=production.video, destination="youtube-science", actor=OWNER
+            )
+
+    def refused(call: Any, code: str) -> None:
         with pytest.raises(ConflictError) as caught:
-            approve()
+            call()
         assert caught.value.code == code
 
-    refused("destination.unknown")
+    refused(approve, "destination.unknown")
     add(engine, "youtube-science")
-    refused("destination.disabled")
+    # Recording the decision does not need a ready destination.
+    approval = approve()
+    refused(handoff, "destination.disabled")
     with engine.begin() as conn:
         destinations.change(conn, "youtube-science", actor=OWNER, enabled=True)
-    refused("destination.credential_missing")
+    refused(handoff, "destination.credential_missing")
     with engine.begin() as conn:
         credentials.store(conn, Vault(KEY), "destination:youtube-science", SECRET, actor=OWNER)
-    assert approve()
+    handed = handoff()
+    assert handed.approval_id == approval
+
+
+def test_a_qc_override_is_recorded_while_every_destination_is_disabled(engine: Engine) -> None:
+    """RCV-01 R2: the owner's override is an artifact decision, not a publication."""
+    production = running_check(engine)
+    production.complete(report(production.video, "FAIL", severity="critical"))
+    add(engine, "youtube-lab")
+    with engine.begin() as conn:
+        approval = publication.decide(
+            conn,
+            artifact_id=production.video,
+            destination="youtube-lab",
+            decision="APPROVED",
+            actor=OWNER,
+            reason="QC findings reviewed by the owner",
+            qc_override=True,
+        )
+        row = conn.execute(
+            text("SELECT qc_override, reason FROM approval WHERE id = :a"), {"a": approval}
+        ).one()
+        publications = conn.execute(text("SELECT count(*) FROM publication")).scalar_one()
+    assert (row.qc_override, row.reason) == (True, "QC findings reviewed by the owner")
+    assert publications == 0
+    with pytest.raises(ConflictError) as caught, engine.begin() as conn:
+        publication.hand_off(
+            conn, artifact_id=production.video, destination="youtube-lab", actor=OWNER
+        )
+    assert caught.value.code == "destination.disabled"
 
 
 def _intake(
@@ -522,6 +562,33 @@ def test_settings_show_the_stored_the_environment_and_the_effective_value(
     assert rows["intake.workflow_key"]["effective"] is None
 
 
+def test_animation_setting_api_default_update_validate_and_reset(
+    client: TestClient, engine: Engine
+) -> None:
+    key = app_settings.ANIMATION_2D_KEY
+    path = f"/v1/owner/managed-settings/{key}"
+
+    def row() -> Any:
+        return next(r for r in client.get("/v1/owner/managed-settings").json() if r["key"] == key)
+
+    assert row()["effective"] == "false"
+    assert row()["stored"] is None
+    assert row()["allowed_values"] == ["true", "false"]
+    assert client.put(path, json={"value": "true"}, headers=WRITE).status_code == 204
+    assert row()["effective"] == "true"
+    with engine.connect() as conn:
+        assert app_settings.animation_2d_enabled(conn, False) is True
+        assert app_settings.stored(conn)[key] is True
+    assert client.put(path, json={"value": "1"}, headers=WRITE).status_code == 422
+    assert row()["effective"] == "true"
+    assert client.put(path, json={"value": "false"}, headers=WRITE).status_code == 204
+    assert row()["stored"] == "false"
+    assert client.put(path, json={"value": None}, headers=WRITE).status_code == 204
+    assert row()["stored"] is None and row()["effective"] == "false"
+    with engine.connect() as conn:
+        assert app_settings.animation_2d_enabled(conn, True) is True
+
+
 def test_without_a_key_the_vault_is_reported_unavailable_and_credentials_are_refused(
     fresh_database_url: str, engine: Engine, tmp_path: Path
 ) -> None:
@@ -579,44 +646,43 @@ def _ready_production(engine: Engine, package: dict[str, Any] | None) -> Any:
     return instance
 
 
-@pytest.mark.parametrize("cancel", [False, True])
-def test_a_package_with_a_missing_destination_is_held_before_any_work(
-    engine: Engine, client: TestClient, cancel: bool
+def test_a_missing_destination_is_recorded_and_the_work_still_runs(
+    engine: Engine, client: TestClient
 ) -> None:
+    """A publishing configuration problem is not a reason to stop drawing the video."""
     platforms = ["instagram", "tiktok"]  # none has a destination yet
     instance = _ready_production(engine, {"brand_id": "science", "target_platforms": platforms})
-    assert _dispatch(engine) == 0
-    first = _first_task(engine, instance)
-    with engine.connect() as conn:
-        row = conn.execute(
-            text("SELECT state, state_reason_code FROM task_instance WHERE id = :t"), {"t": first}
-        ).one()
-        assert (row.state, row.state_reason_code) == ("HOLD", "destination.unresolved")
-        assert conn.execute(text("SELECT count(*) FROM notification")).scalar_one() == 1
-
-    path = f"/v1/owner/tasks/{first}"
-    if cancel:
-        assert client.post(f"{path}/cancel", headers=WRITE, json={}).status_code == 200
-    for platform in platforms[:1]:
-        task = client.get(f"/v1/owner/instances/{instance}").json()["tasks"][0]
-        assert "retry" not in task["actions"]
-        assert task["destination_blocker"]["detail"] == {
-            "platform": platform,
-            "brand_id": "science",
-        }
-        denied = client.post(f"{path}/retry", headers=WRITE, json={"reason": "try again"})
-        assert (
-            denied.status_code == 409 and denied.json()["error"]["code"] == "destination.unresolved"
-        )
-        assert client.get(path).json()["task"]["state"] == ("CANCELLED" if cancel else "HOLD")
-        add(engine, platform, platform)
-        with engine.begin() as conn:
-            destinations.change(conn, platform, actor=OWNER, enabled=True)
-            credentials.store(conn, Vault(KEY), f"destination:{platform}", SECRET, actor=OWNER)
-    assert "retry" in client.get(path).json()["task"]["actions"]
-    assert client.post(f"{path}/retry", headers=WRITE, json={"reason": "fixed"}).status_code == 200
     assert _dispatch(engine) == 1
-    assert len(client.get(path).json()["attempts"]) == 1
+    first = _first_task(engine, instance)
+    path = f"/v1/owner/tasks/{first}"
+    task = client.get(path).json()["task"]
+    assert task["state"] == "DISPATCHED" and "retry" not in task["actions"]
+    with engine.connect() as conn:
+        codes = [
+            r.state_reason_code
+            for r in conn.execute(text("SELECT state_reason_code FROM task_instance"))
+        ]
+        assert "destination.unresolved" not in codes
+        payload = conn.execute(text("SELECT payload FROM notification")).scalar_one()
+        assert payload["platform"] == "instagram" and payload["brand_id"] == "science"
+        assert payload["video_id"] == "PH-X-001"
+        (event,) = conn.execute(
+            text(
+                "SELECT reason_code, after FROM audit_event "
+                "WHERE action = 'publication.destination_pending'"
+            )
+        ).all()
+        assert (
+            event.reason_code == "destination.unresolved" and event.after["platform"] == "instagram"
+        )
+    # One record per package and reason: a second pass writes nothing more.
+    with engine.begin() as conn:
+        dispatch_ready(conn, CFG, now=at(2))
+    with engine.connect() as conn:
+        assert conn.execute(text("SELECT count(*) FROM notification")).scalar_one() == 1
+    # Publication still needs a ready destination, so nothing can go out because of this.
+    with engine.connect() as conn:
+        raises_code("destination.unresolved", destinations.resolve, conn, "instagram", "science")
 
 
 def test_platforms_without_a_destination_are_skipped_when_one_is_ready(engine: Engine) -> None:
@@ -635,16 +701,17 @@ def test_platforms_without_a_destination_are_skipped_when_one_is_ready(engine: E
     assert state != "HOLD"
 
 
-def test_fixing_the_destination_and_retrying_lets_the_production_run(engine: Engine) -> None:
+def test_a_disabled_destination_is_recorded_and_the_work_still_runs(engine: Engine) -> None:
     instance = _ready_production(engine, {"brand_id": "science", "target_platforms": ["youtube"]})
     add(engine, "youtube-science")
-    assert _dispatch(engine) == 0  # disabled
-    first = _first_task(engine, instance)
-    with engine.begin() as conn:
-        destinations.change(conn, "youtube-science", actor=OWNER, enabled=True)
-        credentials.store(conn, Vault(KEY), "destination:youtube-science", SECRET, actor=OWNER)
-        control.retry_held_task(conn, first, actor=OWNER, reason="destination is ready")
-    assert _dispatch(engine) == 1
+    assert _dispatch(engine) == 1  # disabled, but the work runs
+    with engine.connect() as conn:
+        assert conn.execute(text("SELECT count(*) FROM notification")).scalar_one() == 1
+        state = conn.execute(
+            text("SELECT state FROM task_instance WHERE id = :t"),
+            {"t": _first_task(engine, instance)},
+        ).scalar_one()
+        assert state == "DISPATCHED"
 
 
 @pytest.mark.parametrize(
@@ -662,11 +729,18 @@ def test_a_production_that_names_no_platform_is_never_held_for_a_destination(
     assert _dispatch(engine) == 1
 
 
-def test_platforms_without_a_brand_hold_the_production(engine: Engine) -> None:
+def test_a_package_without_a_brand_records_the_destination_gap(engine: Engine) -> None:
     instance = _ready_production(engine, {"target_platforms": ["youtube"]})
-    assert _dispatch(engine) == 0
-    held = [r.state_reason_code for r in _held_reason(engine, instance) if r.state == "HOLD"]
-    assert held == ["destination.brand_unknown"]
+    assert _dispatch(engine) == 1
+    assert "HOLD" not in {r.state for r in _held_reason(engine, instance)}
+    with engine.connect() as conn:
+        (event,) = conn.execute(
+            text(
+                "SELECT reason_code FROM audit_event "
+                "WHERE action = 'publication.destination_pending'"
+            )
+        ).all()
+        assert event.reason_code == "destination.brand_unknown"
 
 
 # --- execution settings from the dashboard --------------------------------------------------
@@ -843,8 +917,9 @@ def test_the_production_options_are_the_values_the_settings_accept(client: TestC
     assert list(engines) == ["libra"]
     assert engines["libra"]["model"] == "Libra-TTS" and "nina" in engines["libra"]["voices"]
     assert engines["libra"]["uses_nfe"] is False
-    assert options["renderers"] == ["hyperframes", "remotion"]
+    assert options["renderers"] == ["hyperframes", "remotion", "auto"]
     assert options["image_strategies"] == ["ai_first", "stock_first"]
+    assert options["publishing_platforms"] == list(get_args(TargetPlatform))
     assert (options["nfe_min"], options["nfe_max"]) == (8, 64)  # legacy schema fields
     refused = client.put(
         "/v1/owner/managed-settings/studio.tts.engine", json={"value": "espeak"}, headers=WRITE

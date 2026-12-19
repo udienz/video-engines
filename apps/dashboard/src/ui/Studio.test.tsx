@@ -51,6 +51,13 @@ beforeEach(() => {
   posts = [];
   urls = [];
   replies = {
+    "GET /api/v1/owner/environment": { environment: "dev", production: false, session_seconds: 28800 },
+    "GET /api/v1/owner/preferences": {
+      locale: "id",
+      default: "en",
+      options: ["en", "id"],
+      updated_at: null,
+    },
     "GET /api/v1/owner/session": { subject: "sub", display_name: "Operator", csrf_token: "t" },
     "GET /api/v1/owner/summary": { orchestrator_active: true, storage_ready: true },
     "GET /api/v1/owner/studio/held-tasks": { items: [], total: 0, page: 1 },
@@ -101,6 +108,43 @@ afterEach(() => {
   window.location.hash = "";
 });
 
+describe("Koreksi gaya dan tujuan", () => {
+  it("offers only what the server allows and saves the owner's choice", async () => {
+    const base = `/api/v1/owner/studio/videos/${VIDEO}`;
+    const path = `${base}/corrections`;
+    replies[`GET ${path}`] = {
+      editable: true,
+      locked_because: null,
+      visual_style: "cartoon-2d",
+      visual_style_corrected: false,
+      visual_styles: [
+        { value: "cartoon-2d", label: "Kartun 2D", available: false },
+        { value: "cartoon-2.5d", label: "Kartun 2.5D", available: true },
+      ],
+      target_platforms: [],
+      target_platforms_corrected: false,
+      target_platforms_options: [
+        { destination: "youtube-sains", platform: "youtube", label: "Sains", readiness: "ready" },
+        { destination: "tiktok-sains", platform: "tiktok", label: "Sains", readiness: "disabled" },
+      ],
+    };
+    replies[`PUT ${base}/visual-style`] = { video_id: VIDEO };
+    window.location.hash = `#/studio/${VIDEO}?tab=produksi`;
+    render(<App />);
+    const select = (await screen.findByLabelText("Gaya visual")) as HTMLSelectElement;
+    expect(select.value).toBe("cartoon-2d");
+    expect((screen.getByRole("option", { name: "Kartun 2D" }) as HTMLOptionElement).disabled).toBe(true);
+    expect(screen.getByText("(siap)")).toBeTruthy();
+    expect(screen.getByText("(dimatikan)")).toBeTruthy();
+    fireEvent.change(select, { target: { value: "cartoon-2.5d" } });
+    fireEvent.click(screen.getByRole("button", { name: "Simpan gaya" }));
+    await waitFor(() => expect(posts.map((post) => post.path)).toContain(`${base}/visual-style`));
+    expect(posts.find((post) => post.path === `${base}/visual-style`)?.body).toEqual({
+      visual_style: "cartoon-2.5d",
+    });
+  });
+});
+
 describe("Buat Video", () => {
   it("plays the promoted chase artifact without submitting a brief", async () => {
     const path = "/api/v1/owner/studio/chase-preview";
@@ -140,8 +184,10 @@ describe("Buat Video", () => {
       style: "cartoon-2.5d",
       blockers: ["Worker animasi 2.5D belum online. Coba lagi setelah worker 2.5D tersedia, atau ubah gaya dan brief jika animasi tidak wajib."],
     };
-    expect(screen.getByLabelText("Kartun 2D (tersedia)")).toBeTruthy();
-    expect(screen.getByLabelText("Kartun 2.5D (belum tersedia)")).toBeTruthy();
+    expect(screen.getByLabelText("Kartun 2D")).toBeTruthy();
+    expect(screen.getByLabelText(/Kartun 2\.5D/)).toBeTruthy();
+    // Only a style that cannot be used carries a marker (A6).
+    expect(screen.getAllByText("belum tersedia")).toHaveLength(1);
     fireEvent.click(screen.getByRole("button", { name: "Putar cuplikan Legenda Danau Toba" }));
     expect(await screen.findByRole("dialog")).toBeTruthy();
     expect(document.querySelector(".style-sample")?.getAttribute("src")).toBe("/styles/toba.mp4");
@@ -160,7 +206,7 @@ describe("Buat Video", () => {
     const blocker = await screen.findByRole("alert");
     expect(blocker.textContent).toContain("Worker animasi 2.5D belum online");
     expect(posts[0].body).toMatchObject({ overrides: {visual_style: "cartoon-2.5d"} });
-    fireEvent.click(screen.getByLabelText("Otomatis", {selector:"input"}));
+    fireEvent.click(screen.getByLabelText(/Otomatis/, {selector:"input"}));
     expect(screen.queryByRole("alert")).toBeNull();
     replies[path] = ok;
     fireEvent.submit(form);
@@ -350,6 +396,22 @@ describe("Langkah berikutnya", () => {
     expect(screen.getByText("Runner Studio")).toBeTruthy();
   });
 
+  it("tells a finished package check apart from an accepted package", async () => {
+    replies[`GET /api/v1/owner/studio/videos/${VIDEO}`] = detail({
+      editorial_status: "on_hold",
+      gates: [],
+      tasks: [
+        {
+          task_id: "t9", kind: "package", status: "succeeded", attempts: 1, max_attempts: 3, hold_reason: null, allowed_actions: [],
+          created_at: "2026-12-11T01:00:00Z", updated_at: "2026-12-11T01:00:00Z",
+        },
+      ],
+    });
+    window.location.hash = `#/studio/${VIDEO}?tab=task`;
+    render(<App />);
+    expect(await screen.findByText(/Pemeriksaan paket selesai, tetapi paket belum diterima/)).toBeTruthy();
+  });
+
   it("opens the Terbit tab from the address and shows this Video's outputs only", async () => {
     replies[`GET /api/v1/owner/studio/videos/${VIDEO}`] = detail({ editorial_status: "approved_for_handoff", gates: [] });
     replies["GET /api/v1/owner/reviews"] = { items: [], next: null };
@@ -365,6 +427,7 @@ describe("Langkah berikutnya", () => {
       workflow_key: "production-render",
       tts: { engine: "libra", model: "Libra-TTS", voice: "nina", nfe: null, source: "workflow" },
       renderer: { name: "remotion", source: "bundle", reason: "clips" },
+      renderer_alternatives: ["remotion", "hyperframes"],
       image_models: ["gpt-image-1"],
       voice_setting: "incomplete",
     };
@@ -375,6 +438,7 @@ describe("Langkah berikutnya", () => {
     expect(screen.getByText("remotion")).toBeTruthy();
     expect(screen.getByText(/diminta paket; belum dirender/)).toBeTruthy();
     expect(screen.getByText(/Remotion karena klip/)).toBeTruthy();
+    expect(screen.getByText(/Alternatif tersedia/)).toBeTruthy();
     expect(screen.getByText("gpt-image-1")).toBeTruthy();
     expect(screen.getByText(/belum lengkap/)).toBeTruthy();
   });
@@ -484,13 +548,19 @@ describe("Task hold tanpa Video", () => {
     const cancelTask = await screen.findByRole("button", { name: cancelLabel });
     replies[`GET ${path}`] = { items: [task], total: 1, page: 1 };
     fireEvent.click(cancelTask);
+    // Cancelling asks for a reason first, and the audit keeps it with the change (F02).
+    fireEvent.change(screen.getByLabelText(/Alasan untuk batalkan/), { target: { value: "Duplikat" } });
+    fireEvent.click(screen.getByRole("button", { name: "Konfirmasi batalkan" }));
     await waitFor(() => expect(screen.queryByRole("button", { name: cancelLabel })).toBeNull());
-    expect(posts.find((post) => post.path === cancelPath)?.body).toBeNull();
+    expect(posts.find((post) => post.path === cancelPath)?.body).toEqual({ reason: "Duplikat" });
     fireEvent.click(await screen.findByRole("button", { name: `Coba lagi Riset topik (${taskId})` }));
     fireEvent.change(screen.getByLabelText(/Alasan untuk coba lagi/), { target: { value: "Provider recovered" } });
     replies[`GET ${path}`] = { items: [], total: 0, page: 1 };
     fireEvent.click(screen.getByRole("button", { name: "Konfirmasi coba lagi" }));
-    expect(await screen.findByText("Tidak ada task hold tanpa Video.")).toBeTruthy();
+    // An empty queue disappears instead of leaving a panel that says it is empty (F10).
+    await waitFor(() =>
+      expect(screen.queryByRole("heading", { name: "Task hold tanpa Video" })).toBeNull(),
+    );
     expect(posts.find((post) => post.path === retryPath)?.body).toEqual({ reason: "Provider recovered" });
   });
 });

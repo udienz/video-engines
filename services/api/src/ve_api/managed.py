@@ -119,6 +119,7 @@ class ManagedSetting(BaseModel):
     stored: str | None
     environment: str | None
     effective: str | None
+    allowed_values: list[str] | None = None
 
 
 class ManagedSettingIn(BaseModel):
@@ -150,6 +151,7 @@ class ProductionOptions(BaseModel):
     nfe_default: int
     renderers: list[str]
     image_strategies: list[str]
+    publishing_platforms: list[str]
 
 
 class VaultState(BaseModel):
@@ -215,6 +217,7 @@ def change_destination(
 def set_destination_credential(
     request: Request, destination_id: Identifier, body: CredentialIn, who: CurrentOwner
 ) -> DestinationOut:
+    who.require_owner()
     with request.app.state.engine.begin() as conn:
         destinations.get(conn, destination_id)
         credentials.store(
@@ -231,6 +234,7 @@ def set_destination_credential(
 def clear_destination_credential(
     request: Request, destination_id: Identifier, who: CurrentOwner
 ) -> DestinationOut:
+    who.require_owner()
     with request.app.state.engine.begin() as conn:
         destinations.get(conn, destination_id)
         credentials.clear(
@@ -241,6 +245,7 @@ def clear_destination_credential(
 
 @router.get("/credentials")
 def list_credentials(request: Request, who: CurrentOwner) -> list[CredentialState]:
+    who.require_owner()
     with request.app.state.engine.connect() as conn:
         stored = credentials.present(conn)
         kept = credentials.copies(conn)
@@ -265,6 +270,7 @@ def _known(name: str) -> str:
 
 @router.put("/credentials/{name}", status_code=204)
 def set_credential(request: Request, name: str, body: CredentialIn, who: CurrentOwner) -> None:
+    who.require_owner()
     with request.app.state.engine.begin() as conn:
         credentials.store(
             conn,
@@ -277,6 +283,7 @@ def set_credential(request: Request, name: str, body: CredentialIn, who: Current
 
 @router.delete("/credentials/{name}", status_code=204)
 def clear_credential(request: Request, name: str, who: CurrentOwner) -> None:
+    who.require_owner()
     with request.app.state.engine.begin() as conn:
         credentials.clear(conn, _known(name), actor=who.actor)
 
@@ -284,6 +291,7 @@ def clear_credential(request: Request, name: str, who: CurrentOwner) -> None:
 @router.post("/credentials/{name}/confirm", status_code=204)
 def confirm_credential(request: Request, name: str, who: CurrentOwner) -> None:
     """The owner says a copy exists outside the server (a password manager)."""
+    who.require_owner()
     if _known(name) not in NEEDS_COPIES:
         raise NotFoundError("This credential has no outside copy", code="credential.not_found")
     with request.app.state.engine.begin() as conn:
@@ -292,6 +300,7 @@ def confirm_credential(request: Request, name: str, who: CurrentOwner) -> None:
 
 @router.get("/vault")
 def vault_state(request: Request, who: CurrentOwner) -> VaultState:
+    who.require_owner()
     return VaultState(available=request.app.state.vault is not None)
 
 
@@ -302,6 +311,7 @@ def environment_values(request: Request) -> dict[str, str | None]:
         "studio.publish.privacy": app_settings.STUDIO_PUBLISH_PRIVACY,
         "studio.image.strategy": app_settings.IMAGE_STRATEGY_DEFAULT,
         "studio.render.renderer": app_settings.RENDERER_DEFAULT,
+        app_settings.ANIMATION_2D_KEY: app_settings.text_of(settings.studio_animation_2d_enabled),
         "publish.youtube.category_id": app_settings.CATEGORY_DEFAULT,
         "intake.workflow_key": settings.intake_workflow_key,
         "intake.render_workflow_key": settings.intake_render_workflow_key,
@@ -332,6 +342,7 @@ def list_managed_settings(request: Request, who: CurrentOwner) -> list[ManagedSe
             stored=app_settings.text_of(stored.get(key)),
             environment=env.get(key),
             effective=app_settings.text_of(stored.get(key, env.get(key))),
+            allowed_values=list(d.allowed_values) if d.allowed_values is not None else None,
         )
         for key, d in DEFINITIONS.items()
     ]
@@ -354,6 +365,7 @@ def production_options(who: CurrentOwner) -> ProductionOptions:
         nfe_default=F5_NFE_DEFAULT,
         renderers=list(app_settings.RENDERERS),
         image_strategies=list(app_settings.IMAGE_STRATEGIES),
+        publishing_platforms=list(PUBLISHING_PLATFORMS),
     )
 
 

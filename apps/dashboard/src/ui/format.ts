@@ -1,45 +1,55 @@
-const LOCALE = "id-ID";
+import { translate } from "./i18n";
+import { intlLocale } from "./preferences";
+
 // A colon, as on a clock face; the locale's own separator is a dot.
 const clock = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" });
-const zone = new Intl.DateTimeFormat(LOCALE, { timeZoneName: "short" });
+// Built per locale and kept, so a language change costs one formatter, not one per cell.
+const zones = new Map<string, Intl.DateTimeFormat>();
 
-const timeZone = (date: Date) =>
-  zone.formatToParts(date).find((part) => part.type === "timeZoneName")?.value ?? "";
+const timeZone = (date: Date) => {
+  const tag = intlLocale();
+  let zone = zones.get(tag);
+  if (!zone) {
+    zone = new Intl.DateTimeFormat(tag, { timeZoneName: "short" });
+    zones.set(tag, zone);
+  }
+  return zone.formatToParts(date).find((part) => part.type === "timeZoneName")?.value ?? "";
+};
 
 /** "Hari ini, 09.42 WIB", "Kemarin, …", or the date. `now` is injectable for tests. */
 export function recent(value: string | null | undefined, now: Date = new Date()): string {
-  if (!value) return "Belum ada";
+  if (!value) return translate("Belum ada");
   const date = new Date(value);
   const days = Math.round(
     (new Date(now).setHours(0, 0, 0, 0) - new Date(date).setHours(0, 0, 0, 0)) / 86_400_000,
   );
   const day =
     days === 0
-      ? "Hari ini"
+      ? translate("Hari ini")
       : days === 1
-        ? "Kemarin"
-        : date.toLocaleDateString(LOCALE, { day: "numeric", month: "short", year: "numeric" });
+        ? translate("Kemarin")
+        : date.toLocaleDateString(intlLocale(), { day: "numeric", month: "short", year: "numeric" });
   return `${day}, ${clock.format(date)} ${timeZone(date)}`;
 }
 
 export const timeOfDay = (value: string) => clock.format(new Date(value));
 
 export function when(value: string | null | undefined): string {
-  if (!value) return "Belum ada";
-  return new Date(value).toLocaleString(LOCALE, { dateStyle: "medium", timeStyle: "medium" });
+  if (!value) return translate("Belum ada");
+  return new Date(value).toLocaleString(intlLocale(), { dateStyle: "medium", timeStyle: "medium" });
 }
 
 /** How long before `now` (the server's clock) something happened. */
 export function age(value: string | null | undefined, now: string): string {
-  if (!value) return "Belum ada";
+  if (!value) return translate("Belum ada");
   const seconds = Math.max(0, Math.round((Date.parse(now) - Date.parse(value)) / 1000));
-  if (seconds < 120) return `${seconds}\u00a0dtk lalu`;
-  if (seconds < 7200) return `${Math.round(seconds / 60)}\u00a0mnt lalu`;
-  return `${Math.round(seconds / 3600)}\u00a0jam lalu`;
+  if (seconds < 120) return translate("{seconds}\u00a0dtk lalu", { seconds });
+  if (seconds < 7200) return translate("{minutes}\u00a0mnt lalu", { minutes: Math.round(seconds / 60) });
+  return translate("{hours}\u00a0jam lalu", { hours: Math.round(seconds / 3600) });
 }
 
 export function size(bytes: number | null | undefined): string {
-  if (bytes === null || bytes === undefined) return "Tidak diketahui";
+  if (bytes === null || bytes === undefined) return translate("Tidak diketahui");
   const units = ["B", "KB", "MB", "GB", "TB"];
   let value = bytes;
   let unit = 0;
@@ -47,13 +57,13 @@ export function size(bytes: number | null | undefined): string {
     value /= 1000;
     unit += 1;
   }
-  const text = value.toLocaleString(LOCALE, { maximumFractionDigits: unit === 0 ? 0 : 1 });
+  const text = value.toLocaleString(intlLocale(), { maximumFractionDigits: unit === 0 ? 0 : 1 });
   // A non-breaking space keeps the number and its unit on one line.
   return `${text}\u00a0${units[unit]}`;
 }
 
 export function aspect(width: number | null, height: number | null): string {
-  if (!width || !height) return "Mengikuti sumber";
+  if (!width || !height) return translate("Mengikuti sumber");
   const gcd = (a: number, b: number): number => (b === 0 ? a : gcd(b, a % b));
   const divisor = gcd(width, height);
   const [x, y] = [width / divisor, height / divisor];
@@ -68,7 +78,7 @@ export function duration(seconds: number | null | undefined): string | null {
 
 export const short = (id: string) => id.slice(0, 8);
 
-const letter = (word: string) => Array.from(word)[0]?.toLocaleUpperCase(LOCALE) ?? "";
+const letter = (word: string) => Array.from(word)[0]?.toLocaleUpperCase(intlLocale()) ?? "";
 
 /** The first letters of the first and last word of a name, for the avatar. */
 export function initials(name: string): string {

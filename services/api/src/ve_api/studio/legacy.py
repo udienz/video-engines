@@ -26,7 +26,8 @@ from sqlalchemy import Connection, Engine, text
 
 from ve_api import SERVICE_NAME
 from ve_api.studio import ingest, scenes
-from ve_api.studio.workflow import front_matter, latest_video_documents
+from ve_api.studio.editorial import front_matter
+from ve_api.studio.workflow import latest_video_documents
 from ve_orchestrator import artifacts
 from ve_orchestrator.artifacts import StorageSettings
 from ve_persistence import audit

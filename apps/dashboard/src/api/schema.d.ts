@@ -247,6 +247,80 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/owner/audit/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export Audit
+         * @description The audit rows the owner filtered, as CSV: readable without the dashboard or a session.
+         */
+        get: operations["export_audit_v1_owner_audit_export_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/auth": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Auth */
+        get: operations["read_auth_v1_owner_auth_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/auth/password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Change Password Method */
+        post: operations["change_password_method_v1_owner_auth_password_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/auth/password-policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Password Policy
+         * @description The visible policy, so the dashboard validates before the server has to.
+         */
+        get: operations["password_policy_v1_owner_auth_password_policy_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/owner/callback": {
         parameters: {
             query?: never;
@@ -392,6 +466,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/owner/environment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Owner Environment
+         * @description What this host runs. Public: the sign-in page marks a rehearsal before anyone signs in.
+         */
+        get: operations["owner_environment_v1_owner_environment_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/owner/image-router/test": {
         parameters: {
             query?: never;
@@ -523,6 +617,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/owner/login/password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Owner Password Login */
+        post: operations["owner_password_login_v1_owner_login_password_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/owner/logout": {
         parameters: {
             query?: never;
@@ -588,6 +699,24 @@ export interface paths {
          * @description Send one test message through the same senders as every other notification.
          */
         post: operations["send_test_notification_v1_owner_notifications_test_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/preferences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Preferences */
+        get: operations["read_preferences_v1_owner_preferences_get"];
+        /** Write Preferences */
+        put: operations["write_preferences_v1_owner_preferences_put"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -892,6 +1021,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/owner/studio/renderers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Owner Renderers
+         * @description The render backends this deployment can draw with, as the workers advertise them.
+         *
+         *     Settings shows the same list, so the owner sees what each backend draws here (its features and
+         *     3D templates) before asking for one; ``auto`` is resolved at render time from the same data.
+         */
+        get: operations["owner_renderers_v1_owner_studio_renderers_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/owner/studio/requests": {
         parameters: {
             query?: never;
@@ -1071,6 +1223,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/owner/studio/videos/{video_id}/corrections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Corrections
+         * @description The style and target choices of this Video, with the availability of each one right now.
+         */
+        get: operations["read_corrections_v1_owner_studio_videos__video_id__corrections_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/owner/studio/videos/{video_id}/document": {
         parameters: {
             query?: never;
@@ -1083,6 +1255,33 @@ export interface paths {
          * @description One document of the Video, a given version or the latest, with its version list.
          */
         get: operations["read_document_v1_owner_studio_videos__video_id__document_get"];
+        /**
+         * Write Document
+         * @description Write one editorial document of the Video, then recover the hold it was blocking.
+         *
+         *     An incomplete storyboard follows from the scenes, so Studio writes that one itself; every
+         *     other lifecycle document carries a decision and is the owner's. Nothing is published here.
+         */
+        put: operations["write_document_v1_owner_studio_videos__video_id__document_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/studio/videos/{video_id}/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Documents
+         * @description The editorial documents this Video needs before its package can pass the gate.
+         */
+        get: operations["read_documents_v1_owner_studio_videos__video_id__documents_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1359,6 +1558,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/owner/studio/videos/{video_id}/target-platforms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Target Platforms
+         * @description Correct the platforms a Video asks for, so a package with an unusable target can go out.
+         *
+         *     Only platforms that have a destination for the Video's brand are accepted: the same registry
+         *     the publication check reads, so the owner cannot pick a channel nothing can reach.
+         */
+        put: operations["set_target_platforms_v1_owner_studio_videos__video_id__target_platforms_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/owner/studio/videos/{video_id}/tasks": {
         parameters: {
             query?: never;
@@ -1393,6 +1615,28 @@ export interface paths {
          * @description Choose the voice engine, model and voice of this Video; used by its next package.
          */
         put: operations["set_tts_override_v1_owner_studio_videos__video_id__tts_override_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/studio/videos/{video_id}/visual-style": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Visual Style
+         * @description Correct the style of a Video that is held for a style it cannot draw.
+         *
+         *     The next package uses it and reuses the script, narration and assets the Video already has.
+         */
+        put: operations["set_visual_style_v1_owner_studio_videos__video_id__visual_style_put"];
         post?: never;
         delete?: never;
         options?: never;
@@ -1542,6 +1786,127 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/owner/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Users */
+        get: operations["list_users_v1_owner_users_get"];
+        put?: never;
+        /** Create User */
+        post: operations["create_user_v1_owner_users_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/users/invitations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Invitations */
+        get: operations["list_invitations_v1_owner_users_invitations_get"];
+        put?: never;
+        /** Create Invitation */
+        post: operations["create_invitation_v1_owner_users_invitations_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/users/invitations/{invitation_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Invitation */
+        delete: operations["delete_invitation_v1_owner_users_invitations__invitation_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/users/transfer-owner": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Transfer Owner */
+        post: operations["transfer_owner_v1_owner_users_transfer_owner_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/users/{subject}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Change User */
+        patch: operations["change_user_v1_owner_users__subject__patch"];
+        trace?: never;
+    };
+    "/v1/owner/users/{subject}/reset-password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reset Password */
+        post: operations["reset_password_v1_owner_users__subject__reset_password_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/users/{subject}/sessions/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Revoke User Sessions */
+        post: operations["revoke_user_sessions_v1_owner_users__subject__sessions_revoke_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/owner/vault": {
         parameters: {
             query?: never;
@@ -1614,6 +1979,129 @@ export interface paths {
          * @description Register an asset, with its first version when the bytes are already uploaded.
          */
         post: operations["register_asset_v1_owner_visual_assets_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/visual-assets/acquisitions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Acquisitions */
+        get: operations["list_acquisitions_v1_owner_visual_assets_acquisitions_get"];
+        put?: never;
+        /**
+         * Create Acquisition
+         * @description Queue one acquisition; the same key and request returns the same job.
+         */
+        post: operations["create_acquisition_v1_owner_visual_assets_acquisitions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/visual-assets/acquisitions/{job_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Acquisition */
+        get: operations["read_acquisition_v1_owner_visual_assets_acquisitions__job_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/visual-assets/acquisitions/{job_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel Acquisition */
+        post: operations["cancel_acquisition_v1_owner_visual_assets_acquisitions__job_id__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/visual-assets/acquisitions/{job_id}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Acquisition Events */
+        get: operations["acquisition_events_v1_owner_visual_assets_acquisitions__job_id__events_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/visual-assets/acquisitions/{job_id}/pause": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Pause Acquisition */
+        post: operations["pause_acquisition_v1_owner_visual_assets_acquisitions__job_id__pause_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/visual-assets/acquisitions/{job_id}/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Resume Acquisition */
+        post: operations["resume_acquisition_v1_owner_visual_assets_acquisitions__job_id__resume_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/visual-assets/acquisitions/{job_id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Retry Acquisition */
+        post: operations["retry_acquisition_v1_owner_visual_assets_acquisitions__job_id__retry_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2642,6 +3130,125 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AcquireCreate */
+        AcquireCreate: {
+            /** Brief */
+            brief: string;
+            /** Demand Id */
+            demand_id?: string | null;
+            limits?: components["schemas"]["AcquireLimits"] | null;
+            /** Url */
+            url: string;
+        };
+        /** AcquireEvent */
+        AcquireEvent: {
+            /** Action */
+            action: string;
+            /** Actor */
+            actor: string;
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Detail */
+            detail?: {
+                [key: string]: unknown;
+            };
+            /** Reason */
+            reason?: string | null;
+        };
+        /**
+         * AcquireLimits
+         * @description Finite F-A7 bounds: mirrored into the job so a restart reads the same numbers.
+         */
+        AcquireLimits: {
+            /**
+             * Max Active Seconds
+             * @default 900
+             */
+            max_active_seconds: number;
+            /**
+             * Max Corrections
+             * @default 2
+             */
+            max_corrections: number;
+            /**
+             * Max Documents
+             * @default 20
+             */
+            max_documents: number;
+            /**
+             * Max Download Bytes
+             * @default 52428800
+             */
+            max_download_bytes: number;
+            /**
+             * Max Tokens
+             * @default 60000
+             */
+            max_tokens: number;
+            /**
+             * Max Tool Calls
+             * @default 30
+             */
+            max_tool_calls: number;
+            /**
+             * Max Turns
+             * @default 12
+             */
+            max_turns: number;
+        };
+        /** AcquirePage */
+        AcquirePage: {
+            /** Items */
+            items: components["schemas"]["AcquireView"][];
+        };
+        /** AcquireView */
+        AcquireView: {
+            /** Allowed Actions */
+            allowed_actions?: string[];
+            /** Attempts */
+            attempts: number;
+            /** Brief */
+            brief: string;
+            /** Budget */
+            budget?: {
+                [key: string]: unknown;
+            };
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Finished At */
+            finished_at?: string | null;
+            /** Generation */
+            generation: number;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Reason */
+            reason?: string | null;
+            /** Started At */
+            started_at?: string | null;
+            /** Status */
+            status: string;
+            /** Step */
+            step?: string | null;
+            /** Steps */
+            steps?: {
+                [key: string]: unknown;
+            };
+            /** Url */
+            url: string;
+            /** Usage */
+            usage?: {
+                [key: string]: unknown;
+            }[];
+        };
         /** ApprovalReply */
         ApprovalReply: {
             /** Approval Id */
@@ -2929,6 +3536,8 @@ export interface components {
             action: string;
             /** Actor Id */
             actor_id: string;
+            /** Actor Name */
+            actor_name?: string | null;
             /** Actor Type */
             actor_type: string;
             /** After */
@@ -2958,6 +3567,10 @@ export interface components {
             reason: string | null;
             /** Reason Code */
             reason_code: string | null;
+            /** Subject Href */
+            subject_href?: string | null;
+            /** Subject Label */
+            subject_label?: string | null;
             /** Title */
             title: string | null;
             /** Workflow Instance Id */
@@ -2969,6 +3582,33 @@ export interface components {
             items: components["schemas"]["AuditEvent"][];
             /** Next */
             next: number | null;
+        };
+        /** AuthState */
+        AuthState: {
+            /** Bootstrap Completed */
+            bootstrap_completed: boolean;
+            /** Defaults */
+            defaults: {
+                [key: string]: boolean;
+            };
+            /** Mode */
+            mode: string;
+            /** Oidc Enabled */
+            oidc_enabled: boolean;
+            /** Oidc Issuer */
+            oidc_issuer: string | null;
+            /** Options */
+            options: string[];
+            /** Password Enabled */
+            password_enabled: boolean;
+            /** Password Max Length */
+            password_max_length: number;
+            /** Password Min Length */
+            password_min_length: number;
+            /** Password User Count */
+            password_user_count: number;
+            /** Recent Auth Seconds */
+            recent_auth_seconds: number;
         };
         /** BatchItemView */
         BatchItemView: {
@@ -3165,6 +3805,28 @@ export interface components {
         ConnectReply: {
             /** Authorization Url */
             authorization_url: string;
+        };
+        /**
+         * Corrections
+         * @description What the owner may correct on this Video, from the server's own values, and why not.
+         */
+        Corrections: {
+            /** Editable */
+            editable: boolean;
+            /** Locked Because */
+            locked_because?: string | null;
+            /** Target Platforms */
+            target_platforms: string[];
+            /** Target Platforms Corrected */
+            target_platforms_corrected: boolean;
+            /** Target Platforms Options */
+            target_platforms_options: components["schemas"]["TargetOption"][];
+            /** Visual Style */
+            visual_style: string;
+            /** Visual Style Corrected */
+            visual_style_corrected: boolean;
+            /** Visual Styles */
+            visual_styles: components["schemas"]["StyleOption"][];
         };
         /** CostDay */
         CostDay: {
@@ -3498,6 +4160,20 @@ export interface components {
              */
             readiness: "ready" | "disabled" | "credential_missing" | "credential_rejected";
         };
+        /**
+         * DocumentInventory
+         * @description What the lifecycle of this Video still needs, and who can supply it.
+         */
+        DocumentInventory: {
+            /** Complete */
+            complete: boolean;
+            /** Derived */
+            derived: string[];
+            /** Items */
+            items: components["schemas"]["DocumentStatus"][];
+            /** Video Id */
+            video_id: string;
+        };
         /** DocumentRow */
         DocumentRow: {
             /** Kind */
@@ -3506,6 +4182,28 @@ export interface components {
             path: string;
             /** Version */
             version: number;
+        };
+        /** DocumentStatus */
+        DocumentStatus: {
+            /** Hint */
+            hint: string;
+            /** Kind */
+            kind: string;
+            /** Label */
+            label: string;
+            /** Path */
+            path: string;
+            /** Present */
+            present: boolean;
+            /** Problem */
+            problem: string | null;
+            /**
+             * Recovery
+             * @enum {string}
+             */
+            recovery: "auto" | "owner";
+            /** Version */
+            version: number | null;
         };
         /** DocumentVersion */
         DocumentVersion: {
@@ -3531,6 +4229,33 @@ export interface components {
             version: number;
             /** Versions */
             versions: components["schemas"]["DocumentVersion"][];
+        };
+        /**
+         * DocumentWrite
+         * @description One document as the owner writes it: the text, and why it changed.
+         */
+        DocumentWrite: {
+            /** Body */
+            body: string;
+            /** Expected Version */
+            expected_version: number | null;
+            /** Path */
+            path: string;
+            /**
+             * Reason
+             * @default
+             */
+            reason: string;
+        };
+        /** DocumentWriteResult */
+        DocumentWriteResult: {
+            documents: components["schemas"]["DocumentInventory"];
+            /** Path */
+            path: string;
+            /** Requeued */
+            requeued: boolean;
+            /** Version */
+            version: number | null;
         };
         /** Draft */
         Draft: {
@@ -3646,6 +4371,8 @@ export interface components {
         GateRow: {
             /** Decided By */
             decided_by: string | null;
+            /** Document Gaps */
+            document_gaps?: string[] | null;
             /** Gate */
             gate: string;
             /** Problems */
@@ -3945,6 +4672,47 @@ export interface components {
             /** To Status */
             to_status?: ("draft" | "in_research" | "in_review" | "revision_required" | "approved" | "approved_for_handoff" | "on_hold" | "rejected" | "superseded") | null;
         };
+        /** InvitationCreate */
+        InvitationCreate: {
+            /** Display Name */
+            display_name?: string | null;
+            /** Email */
+            email: string;
+            /**
+             * Role
+             * @default viewer
+             * @enum {string}
+             */
+            role: "owner" | "operator" | "viewer" | "test";
+        };
+        /** InvitationOut */
+        InvitationOut: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Created By */
+            created_by: string;
+            /** Display Name */
+            display_name: string | null;
+            /** Email */
+            email: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Issuer */
+            issuer: string;
+            /** Role */
+            role: string;
+        };
         /** ItemDetail */
         ItemDetail: {
             /**
@@ -4046,6 +4814,8 @@ export interface components {
         };
         /** JobView */
         JobView: {
+            /** Allowed Actions */
+            allowed_actions?: string[];
             /** Attempts */
             attempts: number;
             /** Batch Id */
@@ -4152,6 +4922,8 @@ export interface components {
         };
         /** ManagedSetting */
         ManagedSetting: {
+            /** Allowed Values */
+            allowed_values?: string[] | null;
             /** Description */
             description: string;
             /** Effective */
@@ -4325,12 +5097,38 @@ export interface components {
              */
             outcome: "sent" | "failed" | "no_channel";
         };
+        /**
+         * OwnerEnvironment
+         * @description What this host runs, so the dashboard marks a rehearsal before and after signing in.
+         */
+        OwnerEnvironment: {
+            /** Auth Methods */
+            auth_methods: string[];
+            /** Auth Mode */
+            auth_mode: string;
+            /** Environment */
+            environment: string;
+            /** Oidc Enabled */
+            oidc_enabled: boolean;
+            /** Password Enabled */
+            password_enabled: boolean;
+            /** Production */
+            production: boolean;
+            /** Session Seconds */
+            session_seconds: number;
+        };
         /** OwnerSession */
         OwnerSession: {
             /** Csrf Token */
             csrf_token: string;
             /** Display Name */
             display_name: string;
+            /** Login */
+            login?: string | null;
+            /** Method */
+            method: string;
+            /** Role */
+            role: string;
             /** Subject */
             subject: string;
         };
@@ -4357,6 +5155,45 @@ export interface components {
             timeouts_seconds: {
                 [key: string]: number;
             };
+        };
+        /** PasswordLogin */
+        PasswordLogin: {
+            /** Login */
+            login: string;
+            /** Password */
+            password: string;
+        };
+        /** PasswordMethodChange */
+        PasswordMethodChange: {
+            /** Enabled */
+            enabled: boolean;
+        };
+        /** PasswordReset */
+        PasswordReset: {
+            /** Password */
+            password: string;
+        };
+        /** PreferenceIn */
+        PreferenceIn: {
+            /**
+             * Locale
+             * @description One of the options the reply lists
+             */
+            locale: string;
+        };
+        /** Preferences */
+        Preferences: {
+            /** Default */
+            default: string;
+            /** Locale */
+            locale: string;
+            /** Options */
+            options: string[];
+            /**
+             * Updated At
+             * @description When this account last chose; null while it never did
+             */
+            updated_at?: string | null;
         };
         /** PreflightIssue */
         PreflightIssue: {
@@ -4505,6 +5342,11 @@ export interface components {
              */
             image_models: string[];
             renderer: components["schemas"]["RendererUsed"] | null;
+            /**
+             * Renderer Alternatives
+             * @default []
+             */
+            renderer_alternatives: string[];
             tts: components["schemas"]["VoiceUsed"] | null;
             tts_override?: components["schemas"]["VoiceUsed"] | null;
             /**
@@ -4532,6 +5374,8 @@ export interface components {
             nfe_max: number;
             /** Nfe Min */
             nfe_min: number;
+            /** Publishing Platforms */
+            publishing_platforms: string[];
             /** Renderers */
             renderers: string[];
             /** Voice Engines */
@@ -4712,12 +5556,47 @@ export interface components {
              */
             result: "created" | "updated" | "unchanged" | "duplicate_event";
         };
+        /**
+         * RendererOption
+         * @description One backend as the deployed workers advertise it.
+         */
+        RendererOption: {
+            /** Available */
+            available: boolean;
+            /**
+             * Features
+             * @default []
+             */
+            features: string[];
+            /** Name */
+            name: string;
+            /**
+             * Templates
+             * @default []
+             */
+            templates: string[];
+        };
+        /**
+         * RendererOptions
+         * @description The backends Studio may ask for, plus ``auto`` resolved from these capabilities.
+         */
+        RendererOptions: {
+            /**
+             * Auto
+             * @default true
+             */
+            auto: boolean;
+            /** Renderers */
+            renderers: components["schemas"]["RendererOption"][];
+        };
         /** RendererUsed */
         RendererUsed: {
             /** Name */
             name: string;
             /** Reason */
             reason?: string | null;
+            /** Requested */
+            requested?: string | null;
             /**
              * Source
              * @enum {string}
@@ -5281,6 +6160,23 @@ export interface components {
             /** Video Id */
             video_id: string;
         };
+        /**
+         * StyleChoice
+         * @description The visual style this Video should use; ``null`` goes back to the style its request chose.
+         */
+        StyleChoice: {
+            /** Visual Style */
+            visual_style?: string | null;
+        };
+        /** StyleOption */
+        StyleOption: {
+            /** Available */
+            available: boolean;
+            /** Label */
+            label: string;
+            /** Value */
+            value: string;
+        };
         /** Summary */
         Summary: {
             /** Active Productions */
@@ -5304,6 +6200,27 @@ export interface components {
             workers_online: number;
             /** Workers Total */
             workers_total: number;
+        };
+        /**
+         * TargetChoice
+         * @description Video targets. [] clears targets and null restores inheritance.
+         */
+        TargetChoice: {
+            /** Target Platforms */
+            target_platforms: string[] | null;
+        };
+        /** TargetOption */
+        TargetOption: {
+            /** Available */
+            available: boolean;
+            /** Destination */
+            destination: string;
+            /** Label */
+            label: string;
+            /** Platform */
+            platform: string;
+            /** Readiness */
+            readiness: string;
         };
         /** Task */
         Task: {
@@ -5377,6 +6294,11 @@ export interface components {
         };
         /** TaskRow */
         TaskRow: {
+            /**
+             * Allowed Actions
+             * @default []
+             */
+            allowed_actions: string[];
             /** Attempts */
             attempts: number;
             /**
@@ -5392,6 +6314,11 @@ export interface components {
             max_attempts: number;
             /** Status */
             status: string;
+            /**
+             * Superseded
+             * @default false
+             */
+            superseded: boolean;
             /**
              * Task Id
              * Format: uuid
@@ -5455,6 +6382,11 @@ export interface components {
             /** Url */
             url: string | null;
         };
+        /** TransferOwner */
+        TransferOwner: {
+            /** Subject */
+            subject: string;
+        };
         /**
          * TtsOverride
          * @description The voice for one Video; send ``null`` for ``engine`` to go back to the global setting.
@@ -5501,6 +6433,69 @@ export interface components {
             created: boolean;
             /** Sha256 */
             sha256: string;
+        };
+        /** UserChange */
+        UserChange: {
+            /** Display Name */
+            display_name?: string | null;
+            /** Expires At */
+            expires_at?: string | null;
+            /** Role */
+            role?: ("owner" | "operator" | "viewer" | "test") | null;
+            /** Status */
+            status?: ("active" | "disabled" | "archived") | null;
+        };
+        /** UserCreate */
+        UserCreate: {
+            /** Display Name */
+            display_name?: string | null;
+            /** Expires At */
+            expires_at?: string | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "oidc" | "local";
+            /** Login */
+            login?: string | null;
+            /** Password */
+            password?: string | null;
+            /**
+             * Role
+             * @default viewer
+             * @enum {string}
+             */
+            role: "owner" | "operator" | "viewer" | "test";
+            /** Subject */
+            subject?: string | null;
+        };
+        /** UserOut */
+        UserOut: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Display Name */
+            display_name: string;
+            /** Expires At */
+            expires_at: string | null;
+            /** Has Password */
+            has_password: boolean;
+            /** Issuer */
+            issuer: string | null;
+            /** Kind */
+            kind: string;
+            /** Last Login At */
+            last_login_at: string | null;
+            /** Login */
+            login: string | null;
+            /** Role */
+            role: string;
+            /** Status */
+            status: string;
+            /** Subject */
+            subject: string;
         };
         /** ValidationError */
         ValidationError: {
@@ -6038,6 +7033,22 @@ export interface components {
              */
             workflow_id: string;
         };
+        /**
+         * CancelBody
+         * @description Why a task is cancelled. The UI asks for it; the audit keeps it with the change.
+         */
+        ve_api__studio__owner__CancelBody: {
+            /** Reason */
+            reason: string;
+        };
+        /**
+         * CancelBody
+         * @description Why a job is cancelled. The UI asks for it; the audit keeps it with the change.
+         */
+        ve_api__visual_assets__work_routes__CancelBody: {
+            /** Reason */
+            reason: string;
+        };
     };
     responses: never;
     parameters: never;
@@ -6469,6 +7480,135 @@ export interface operations {
             };
         };
     };
+    export_audit_v1_owner_audit_export_get: {
+        parameters: {
+            query?: {
+                entity_type?: string | null;
+                entity_id?: string | null;
+                limit?: number;
+            };
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_auth_v1_owner_auth_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthState"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    change_password_method_v1_owner_auth_password_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasswordMethodChange"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthState"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    password_policy_v1_owner_auth_password_policy_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: number;
+                    };
+                };
+            };
+        };
+    };
     login_callback_v1_owner_callback_get: {
         parameters: {
             query: {
@@ -6853,6 +7993,26 @@ export interface operations {
             };
         };
     };
+    owner_environment_v1_owner_environment_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnerEnvironment"];
+                };
+            };
+        };
+    };
     test_image_router_v1_owner_image_router_test_post: {
         parameters: {
             query?: never;
@@ -7096,6 +8256,44 @@ export interface operations {
             };
         };
     };
+    owner_password_login_v1_owner_login_password_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasswordLogin"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The login or passphrase is incorrect */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     owner_logout_v1_owner_logout_post: {
         parameters: {
             query?: never;
@@ -7217,6 +8415,76 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["NotificationTestResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_preferences_v1_owner_preferences_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Preferences"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    write_preferences_v1_owner_preferences_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PreferenceIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Preferences"];
                 };
             };
             /** @description Validation Error */
@@ -7869,6 +9137,39 @@ export interface operations {
             };
         };
     };
+    owner_renderers_v1_owner_studio_renderers_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RendererOptions"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     owner_create_request_v1_owner_studio_requests_post: {
         parameters: {
             query?: never;
@@ -8058,7 +9359,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ve_api__studio__owner__CancelBody"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
@@ -8231,6 +9536,41 @@ export interface operations {
             };
         };
     };
+    read_corrections_v1_owner_studio_videos__video_id__corrections_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                video_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Corrections"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     read_document_v1_owner_studio_videos__video_id__document_get: {
         parameters: {
             query: {
@@ -8256,6 +9596,80 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DocumentView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    write_document_v1_owner_studio_videos__video_id__document_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                video_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DocumentWrite"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentWriteResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_documents_v1_owner_studio_videos__video_id__documents_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                video_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentInventory"];
                 };
             };
             /** @description Validation Error */
@@ -8946,6 +10360,45 @@ export interface operations {
             };
         };
     };
+    set_target_platforms_v1_owner_studio_videos__video_id__target_platforms_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                video_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TargetChoice"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Result"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     trigger_task_v1_owner_studio_videos__video_id__tasks_post: {
         parameters: {
             query?: never;
@@ -9001,6 +10454,45 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["TtsOverride"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Result"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_visual_style_v1_owner_studio_videos__video_id__visual_style_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                video_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StyleChoice"];
             };
         };
         responses: {
@@ -9316,6 +10808,323 @@ export interface operations {
             };
         };
     };
+    list_users_v1_owner_users_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_user_v1_owner_users_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UserCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_invitations_v1_owner_users_invitations_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvitationOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_invitation_v1_owner_users_invitations_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InvitationCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvitationOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_invitation_v1_owner_users_invitations__invitation_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                invitation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    transfer_owner_v1_owner_users_transfer_owner_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TransferOwner"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    change_user_v1_owner_users__subject__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                subject: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UserChange"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reset_password_v1_owner_users__subject__reset_password_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                subject: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasswordReset"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    revoke_user_sessions_v1_owner_users__subject__sessions_revoke_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                subject: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     vault_state_v1_owner_vault_get: {
         parameters: {
             query?: never;
@@ -9491,6 +11300,295 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AssetDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_acquisitions_v1_owner_visual_assets_acquisitions_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AcquirePage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_acquisition_v1_owner_visual_assets_acquisitions_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string | null;
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AcquireCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AcquireView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_acquisition_v1_owner_visual_assets_acquisitions__job_id__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AcquireView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_acquisition_v1_owner_visual_assets_acquisitions__job_id__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    [key: string]: unknown;
+                } | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AcquireView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    acquisition_events_v1_owner_visual_assets_acquisitions__job_id__events_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AcquireEvent"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    pause_acquisition_v1_owner_visual_assets_acquisitions__job_id__pause_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AcquireView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    resume_acquisition_v1_owner_visual_assets_acquisitions__job_id__resume_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AcquireView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    retry_acquisition_v1_owner_visual_assets_acquisitions__job_id__retry_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AcquireView"];
                 };
             };
             /** @description Validation Error */
@@ -10515,7 +12613,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ve_api__visual_assets__work_routes__CancelBody"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

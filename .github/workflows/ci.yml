@@ -155,8 +155,15 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 22
-          cache: pnpm
-          cache-dependency-path: pnpm-lock.yaml
+          # No `cache: pnpm`: that cache keys on the global pnpm store, while `make dashboard-setup`
+          # installs with `--store-dir .pnpm-store`, so the path the action resolves never exists
+          # and its post step fails the job after every check has passed. Cache the directory the
+          # Makefile actually writes instead.
+      - uses: actions/cache@v5
+        with:
+          path: .pnpm-store
+          key: pnpm-store-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: pnpm-store-${{ runner.os }}-
       - uses: astral-sh/setup-uv@v7
         with:
           version: ${{ env.UV_VERSION }}

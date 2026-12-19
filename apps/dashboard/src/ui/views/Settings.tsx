@@ -1,25 +1,32 @@
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { api, unwrap, type Schemas } from "../../api/client";
+import { api, ApiError, unwrap, type Schemas } from "../../api/client";
 import { size } from "../format";
 import { parseHash, useResource, useRoute } from "../hooks";
 import { Icon } from "../icons";
 import { choiceLabel } from "../labels";
 import { Failure, Loaded } from "../parts";
+import { translate, useT } from "../i18n";
+import { setLocale, useLocale } from "../preferences";
 import { applyTheme, THEMES, useTheme, type Theme } from "../theme";
 import { CredentialCard, Destinations, SETTINGS_FORM, SettingField, type FixedChoices } from "./Configuration";
 import { ImageRouterTest } from "./ImageRouterTest";
 import { NotificationTest } from "./NotificationTest";
+import { Security } from "./Security";
+import { Users } from "./Users";
+import { RendererCapabilities } from "./RendererCapabilities";
 import { SectionCard } from "./SectionCard";
 import { StudioSchedules } from "./StudioSchedules";
 
-const TABS = [
+export const TABS = [
   ["intake", "Intake", "inbox"],
   ["notifikasi", "Notifikasi", "bell"],
   ["publikasi", "Publikasi", "publish"],
   ["produksi", "Produksi", "clapper"],
   ["cadangan", "Cadangan", "archive"],
+  ["keamanan", "Keamanan", "lock"],
+  ["pengguna", "Pengguna", "user"],
   ["lanjutan", "Lanjutan", "sliders"],
 ] as const;
 type Tab = (typeof TABS)[number][0];
@@ -59,13 +66,63 @@ const COMMON = new Set([
   "exec.lease_seconds",
 ]);
 
-const THEME_LABELS: Record<Theme, string> = { auto: "Otomatis", light: "Siang", dark: "Malam" };
+/** Theme names and locale names come from the catalogs, so both languages cover them. */
+const THEME_LABEL: Record<Theme, string> = {
+  auto: "Otomatis",
+  light: "Siang",
+  dark: "Malam",
+};
+const LOCALE_LABEL: Record<string, string> = {
+  en: "English",
+  id: "Bahasa Indonesia",
+};
+
+function Language() {
+  const t = useT();
+  const locale = useLocale();
+  const [error, setError] = useState<string | undefined>();
+  const preferences = useResource(
+    useCallback(() => unwrap(api.GET("/v1/owner/preferences")), []),
+    false,
+  );
+  // The options come from the server, so the selector cannot offer a value it would refuse.
+  const options = preferences.data?.options ?? [];
+  async function choose(value: string) {
+    try {
+      const saved = await unwrap(api.PUT("/v1/owner/preferences", { body: { locale: value } }));
+      setLocale(saved.locale);
+      setError(undefined);
+    } catch (cause) {
+      setError(cause instanceof ApiError ? cause.message : t("Bahasa tidak tersimpan. Coba lagi."));
+    }
+  }
+  return (
+    <div className="stack">
+      <div role="group" aria-label={t("Bahasa")} className="segmented">
+        {options.map((value) => (
+          <Button
+            key={value}
+            variant={locale === value ? "default" : "outline"}
+            aria-pressed={locale === value}
+            onClick={() => choose(value)}
+          >
+            {LOCALE_LABEL[value] ? t(LOCALE_LABEL[value]) : value}
+          </Button>
+        ))}
+      </div>
+      <p className="muted m-0">{t("Tersimpan di akun Anda, jadi berlaku juga di browser dan perangkat lain.")}</p>
+      {error ? <p className="error m-0">{error}</p> : null}
+    </div>
+  );
+}
 
 function Appearance() {
+  const t = useT();
   const { theme } = useTheme();
   return (
-    <SectionCard icon="sun" title="Tampilan" note="Pilihan ini hanya berlaku di browser ini.">
-      <div role="group" aria-label="Tema" className="segmented">
+    <>
+    <SectionCard icon="sun" title={t("Tampilan")} note={t("Tema hanya berlaku di browser ini.")}>
+      <div role="group" aria-label={t("Tema")} className="segmented">
         {THEMES.map((value) => (
           <Button
             key={value}
@@ -73,28 +130,33 @@ function Appearance() {
             aria-pressed={theme === value}
             onClick={() => applyTheme(value)}
           >
-            {THEME_LABELS[value]}
+            {t(THEME_LABEL[value])}
           </Button>
         ))}
       </div>
-      <p className="muted m-0">Otomatis mengikuti pengaturan siang atau malam di perangkat.</p>
+      <p className="muted m-0">{t("Otomatis mengikuti pengaturan siang atau malam di perangkat.")}</p>
     </SectionCard>
+    <SectionCard icon="language" title={t("Bahasa")} note={t("Tanggal dan angka mengikuti pilihan ini.")}>
+      <Language />
+    </SectionCard>
+    </>
   );
 }
 
 function ServerValues() {
+  const t = useT();
   const settings = useResource(useCallback(() => unwrap(api.GET("/v1/owner/settings")), []), false);
   return (
-    <SectionCard icon="server" title="Nilai server" note="Hanya dibaca, dari konfigurasi server.">
-      <Loaded resource={settings} what="nilai server">
+    <SectionCard icon="server" title={t("Nilai server")} note={t("Hanya dibaca, dari konfigurasi server.")}>
+      <Loaded resource={settings} what={t("nilai server")}>
         {(value) => (
           <dl className="facts">
-            <dt>Penyedia penyimpanan</dt>
+            <dt>{t("Penyedia penyimpanan")}</dt>
             <dd>{value.storage_provider}</dd>
-            <dt>Ukuran artifact maksimum</dt>
+            <dt>{t("Ukuran artifact maksimum")}</dt>
             <dd>{size(value.max_artifact_bytes)}</dd>
-            <dt>Masa sesi login</dt>
-            <dd>{Math.round(value.session_seconds / 3600)} jam</dd>
+            <dt>{t("Masa sesi login")}</dt>
+            <dd>{t("{count} jam", { count: Math.round(value.session_seconds / 3600) })}</dd>
           </dl>
         )}
       </Loaded>
@@ -129,19 +191,30 @@ function voiceProblem(get: (key: string) => string, options: Options | undefined
   const engine = get(ENGINE);
   if (!engine || !options) return undefined;
   const option = options.voice_engines.find((e) => e.engine === engine);
-  if (!option) return `Mesin suara ${engine} tidak valid dan tidak dipakai. Pilih ulang mesin suara.`;
+  if (!option) {
+    return translate("Mesin suara {engine} tidak valid dan tidak dipakai. Pilih ulang mesin suara.", {
+      engine,
+    });
+  }
   const name = choiceLabel(ENGINE, engine);
   const model = get(MODEL);
   if (model && model !== option.model) {
-    return `Model suara ${model} bukan model ${name}, jadi profil suara belum dipakai. Pilih ulang model.`;
+    return translate("Model suara {model} bukan model {name}, jadi profil suara belum dipakai. Pilih ulang model.", {
+      model,
+      name,
+    });
   }
   if (option.voices.length && !option.voices.includes(get(VOICE))) {
-    return `Profil suara ${name} belum lengkap: pilih suaranya. Selama belum, profil ini tidak dipakai dan paket memakai suara alur produksi.`;
+    return translate(
+      "Profil suara {name} belum lengkap: pilih suaranya. Selama belum, profil ini tidak dipakai dan paket memakai suara alur produksi.",
+      { name },
+    );
   }
   return undefined;
 }
 
 export function Settings() {
+  const t = useT();
   const part = useRoute()[1] ?? "";
   const tab: Tab = part.startsWith("oauth-")
     ? "publikasi"
@@ -191,13 +264,13 @@ export function Settings() {
     if (!unsaved) return;
     const guard = (event: HashChangeEvent) => {
       if (!event.oldURL || parseHash(window.location.hash).path[0] === "pengaturan") return;
-      if (!window.confirm("Ada perubahan yang belum disimpan. Tinggalkan Pengaturan tanpa menyimpan?")) {
+      if (!window.confirm(t("Ada perubahan yang belum disimpan. Tinggalkan Pengaturan tanpa menyimpan?"))) {
         window.location.replace(event.oldURL);
       }
     };
     window.addEventListener("hashchange", guard);
     return () => window.removeEventListener("hashchange", guard);
-  }, [unsaved]);
+  }, [t, unsaved]);
 
   const without = <T,>(record: Record<string, T>, keys: string[]) =>
     Object.fromEntries(Object.entries(record).filter(([key]) => !keys.includes(key)));
@@ -244,6 +317,7 @@ export function Settings() {
 
   /** The values a fixed-list setting offers; while the list loads, only what is already there. */
   function fixedChoices(item: Item): FixedChoices | undefined {
+    if (item.allowed_values) return { values: item.allowed_values };
     const list = options.data;
     const known = (values: string[] | undefined): FixedChoices => ({
       values: list ? (values ?? []) : current(item.key) ? [current(item.key)] : [],
@@ -256,7 +330,7 @@ export function Settings() {
       case ENGINE:
         return {
           ...known(list?.voice_engines.map((e) => e.engine)),
-          emptyLabel: "Suara alur produksi (bawaan)",
+          emptyLabel: t("Suara alur produksi (bawaan)"),
         };
       case MODEL:
         return known(engineOption ? [engineOption.model] : undefined);
@@ -265,7 +339,7 @@ export function Settings() {
       case "studio.image.model":
         return {
           values: imageModels ?? (item.stored ? [item.stored] : []),
-          emptyLabel: imageModels ? "Pilih model" : "Pilih setelah Uji koneksi",
+          emptyLabel: imageModels ? t("Pilih model") : t("Pilih setelah Uji koneksi"),
         };
       default:
         return undefined;
@@ -314,11 +388,12 @@ export function Settings() {
   function group(name: string) {
     const own = items.filter((item) => item.group === name);
     const [icon, title, note] = GROUP_CARD[name] ?? ["sliders", name, ""];
+    const [titleText, noteText] = [t(title), note ? t(note) : ""];
     const folded = name === "Eksekusi" ? own.filter((item) => !COMMON.has(item.key)) : [];
     const shown = own.filter((item) => !folded.includes(item) && applies(item));
     const problem = name === "Studio: Produksi" ? voiceProblem(current, options.data) : undefined;
     return (
-      <SectionCard key={name} icon={icon} title={title} note={note}>
+      <SectionCard key={name} icon={icon} title={titleText} note={noteText}>
         <div className={cn(own.length > 2 && "grid gap-x-5 md:grid-cols-2")}>{shown.map(field)}</div>
         {problem && (
           <p className="text-warn m-0 mt-3 font-bold" role="status">
@@ -361,10 +436,10 @@ export function Settings() {
             )}
           >
             <Icon name={icon} size={19} />
-            {label}
+            {t(label)}
             {dirty.some((item) => tabOf(item) === id) && (
               <span className="dot text-warn">
-                <span className="sr-only">, belum disimpan</span>
+                <span className="sr-only">{t(", belum disimpan")}</span>
               </span>
             )}
           </a>
@@ -396,12 +471,25 @@ export function Settings() {
         <>
           {cards}
           <ImageRouterTest onModels={setImageModels} />
+          <RendererCapabilities />
         </>
       )}
       {tab === "notifikasi" && cards}
       {tab === "notifikasi" && <NotificationTest />}
+      {tab === "keamanan" && <Security />}
+      {tab === "pengguna" && <Users />}
       {tab === "lanjutan" && <Appearance />}
       {groups.map(group)}
+      {groups.length === 0 &&
+        secrets.length === 0 &&
+        !["publikasi", "produksi", "notifikasi", "lanjutan", "cadangan"].includes(tab) && (
+          <div className="panel">
+            <p className="m-0">
+              {t("Belum ada pengaturan di kelompok ini.")}{" "}
+              <a href="#/pengaturan/lanjutan">{t("Buka Lanjutan")}</a>
+            </p>
+          </div>
+        )}
       {tab === "cadangan" && (
         <>
           {cards}
@@ -409,12 +497,15 @@ export function Settings() {
             <Icon name="warning" size={22} />
             <div>
               <p>
-                <strong>Uji password baru ke repository sebelum mengganti.</strong>{" "}
-                <code>make restic-password</code> menimpa berkas lama tanpa memeriksanya.
+                <strong>{t("Uji password baru ke repository sebelum mengganti.")}</strong>{" "}
+                {t("{command} menimpa berkas lama tanpa memeriksanya.", {
+                  command: "make restic-password",
+                })}
               </p>
               <p className="m-0">
-                Simpan juga salinan di password manager. Kalau database hilang, salinan itu
-                satu-satunya cara memulihkan backup.
+                {t(
+                  "Simpan juga salinan di password manager. Kalau database hilang, salinan itu satu-satunya cara memulihkan backup.",
+                )}
               </p>
             </div>
           </div>
@@ -442,12 +533,12 @@ export function Settings() {
             role="status"
           >
             {busy
-              ? "Menyimpan…"
+              ? t("Menyimpan…")
               : here.length
-                ? `${here.length} perubahan belum disimpan`
+                ? t("{count} perubahan belum disimpan", { count: here.length })
                 : saved
-                  ? "Tersimpan."
-                  : "Belum ada perubahan"}
+                  ? t("Tersimpan.")
+                  : t("Belum ada perubahan")}
           </p>
           <Button
             variant="outline"
@@ -455,10 +546,10 @@ export function Settings() {
             disabled={busy || !here.length}
             onClick={discard}
           >
-            <Icon name="undo" size={16} /> Buang perubahan
+            <Icon name="undo" size={16} /> {t("Buang perubahan")}
           </Button>
           <Button type="submit" className="max-sm:flex-1" disabled={busy || !here.length}>
-            <Icon name="save" size={16} /> Simpan perubahan
+            <Icon name="save" size={16} /> {t("Simpan perubahan")}
           </Button>
         </form>
       )}

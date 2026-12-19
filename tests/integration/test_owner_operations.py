@@ -125,7 +125,10 @@ def test_every_operational_route_needs_the_owner(owner: Owner) -> None:
     owner.client.cookies.clear()
     checked = 0
     for path, methods in paths.items():
-        if not path.startswith("/v1/owner/") or path.endswith(("/login", "/callback")):
+        # Public on purpose: the sign-in screen reads it before anyone signs in.
+        if not path.startswith("/v1/owner/") or path.endswith(
+            ("/login", "/login/password", "/callback", "/environment", "/password-policy")
+        ):
             continue
         url = path
         for name in ("workflow_id", "instance_id", "task_id", "artifact_id"):
@@ -194,6 +197,53 @@ def test_review_approval_and_handoff(owner: Owner) -> None:
         "approval.decided",
         "qc.recorded",
     ]
+    assert {e["subject_href"] for e in events["items"]} == {"#/artifacts"}
+    exported = owner.client.get(
+        "/v1/owner/audit/export",
+        params={"entity_type": "artifact", "entity_id": str(production.video)},
+    )
+    assert exported.status_code == 200
+    assert exported.headers["content-type"].startswith("text/csv")
+    assert exported.headers["content-disposition"] == 'attachment; filename="audit.csv"'
+    lines = exported.text.splitlines()
+    assert lines[0] == (
+        "occurred_at,action,subject_label,subject_href,actor_name,actor_type,actor_id,"
+        "reason_code,reason,before,after"
+    )
+    assert [line.split(",")[1] for line in lines[1:]] == [
+        "publication.handoff",
+        "approval.decided",
+        "qc.recorded",
+    ]
+
+
+def test_a_failed_check_is_reviewed_and_overridden_through_the_api(owner: Owner) -> None:
+    """QC never hides a Video: the held output stays visible, watchable, and overridable."""
+    production = running_check(owner.engine)
+    production.complete(report(production.video, "FAIL", severity="critical"))
+    (review,) = owner.get("/reviews")["items"]
+    assert review["artifact"]["id"] == str(production.video)
+    assert review["qc_passed"] is False
+    target = {"artifact_id": str(production.video), "destination": "youtube"}
+    plain = owner.post("/approvals", {**target, "decision": "APPROVED"})
+    assert (plain.status_code, plain.json()["error"]["code"]) == (
+        409,
+        "approval.not_reviewable",
+    )
+    overridden = owner.post(
+        "/approvals",
+        {
+            **target,
+            "decision": "APPROVED",
+            "reason": "watched it, defect acceptable",
+            "qc_override": True,
+        },
+    )
+    assert overridden.status_code == 201, overridden.text
+    (review,) = owner.get("/reviews")["items"]
+    assert review["decisions"][0]["qc_override"] is True
+    assert review["decisions"][0]["reason"] == "watched it, defect acceptable"
+    assert owner.post("/publications", target).status_code == 201
 
 
 def test_another_owners_work_is_not_visible_or_actionable(owner: Owner) -> None:
@@ -282,8 +332,9 @@ def test_instances_tasks_workers_and_the_actions_on_them(owner: Owner) -> None:
     ("media_type", "served", "disposition"),
     [("video/mp4", "video/mp4", "inline"), ("text/html", "application/octet-stream", "attachment")],
 )
+@pytest.mark.parametrize("state", ["PROMOTED", "QUARANTINED"])
 def test_artifact_content_never_runs_a_stored_document(
-    owner: Owner, media_type: str, served: str, disposition: str
+    owner: Owner, media_type: str, served: str, disposition: str, state: str
 ) -> None:
     artifact_id = uuid4()
     upload = owner.store.upload(100)
@@ -295,9 +346,10 @@ def test_artifact_content_never_runs_a_stored_document(
             text(
                 "INSERT INTO artifact (id, artifact_type, media_type, state, storage_provider, "
                 "object_key, size_bytes, sha256, promoted_at) VALUES (:i, 'media.video', :m, "
-                "'PROMOTED', 'test', :k, :s, :h, now())"
+                ":st, 'test', :k, :s, :h, now())"
             ),
             {
+                "st": state,
                 "i": artifact_id,
                 "m": media_type,
                 "k": object_key(artifact_id),

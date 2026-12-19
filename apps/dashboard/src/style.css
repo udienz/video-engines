@@ -247,6 +247,8 @@ progress::-moz-progress-bar { background: var(--accent); }
 .kpi-icon { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; }
 .kpi-label { display: block; font-size: 1.02rem; }
 .kpi strong { display: block; font-weight: 800; font-size: 2.1rem; line-height: 1.15; }
+.kpi.quiet { background: var(--raised); border-color: var(--line); }
+.kpi.quiet .kpi-icon { background: var(--raised); color: var(--muted); }
 .kpi.teal { background: var(--teal-bg); border-color: var(--teal-line); }
 .kpi.teal .kpi-icon { background: var(--teal-icon-bg); color: var(--teal-icon); }
 .kpi.blue { background: var(--busy-bg); border-color: var(--busy-line); }
@@ -342,7 +344,16 @@ meter::-webkit-meter-suboptimum-value, meter::-webkit-meter-even-less-good-value
 video { max-width: 100%; }
 .panel > video { display: block; width: 40rem; max-height: 52vh; margin-bottom: 0.5rem; background: #000; }
 .decision { display: grid; gap: 0.35rem; max-width: 34rem; margin-top: 0.8rem; }
+.decision-bar { position: sticky; bottom: 0; z-index: 5; background: var(--panel); border-top: 1px solid var(--line); padding: 0.4rem 0 0.6rem; margin-top: 0.8rem; }
 .signin { max-width: 30rem; padding: 4rem 1.5rem; margin: 0 auto; }
+.signin-card {
+  display: grid; gap: 0.9rem; padding: 1.75rem; border: 1px solid var(--line);
+  border-radius: 16px; background: var(--raised);
+}
+.audit-changes, .audit-detail { display: grid; gap: 0.3rem; margin: 0.4rem 0; font-size: 0.85rem; }
+.audit-changes > div, .audit-detail > div { display: grid; grid-template-columns: minmax(7rem, 1fr) 3fr; gap: 0.5rem; }
+.audit-changes dt, .audit-detail dt { color: var(--muted); }
+.audit-changes dd, .audit-detail dd { margin: 0; overflow-wrap: anywhere; }
 .visually-hidden {
   position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
 }
@@ -402,12 +413,21 @@ video { max-width: 100%; }
 .pages { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem; }
 .pages button { min-width: 2.75rem; min-height: 2.75rem; }
 .crumbs { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin: 0 0 0.7rem; font-size: 0.92rem; }
+.crumbs a { display: inline-flex; align-items: center; min-height: 44px; }
 .item-head h2 { margin: 0; }
 .item-head > p { margin: 0.2rem 0 0; }
 .strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: 0.8rem 1.4rem; margin: 1rem 0 0; }
 .strip dt { color: var(--muted); font-size: 0.86rem; }
 .strip dd { margin: 0.15rem 0 0; overflow-wrap: anywhere; }
-.tabs [role="tablist"] { display: flex; flex-wrap: wrap; gap: 0.2rem; border-bottom: 1px solid var(--line); margin: 1rem 0 0.9rem; }
+.tabs [role="tablist"] { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.2rem 0.9rem; border-bottom: 1px solid var(--line); margin: 1rem 0 0.9rem; }
+.tab-group { display: flex; align-items: flex-end; gap: 0.1rem; }
+.tab-group-label { color: var(--muted); font-size: 0.7rem; letter-spacing: 0.06em; padding: 0 0.3rem 0.85rem; text-transform: uppercase; }
+.tab-mark { display: inline-flex; align-items: center; gap: 0.25rem; margin-left: 0.4rem; font-size: 0.75rem; color: var(--muted); }
+.tab-mark.alert { color: var(--warn); }
+@media (max-width: 768px) {
+  .tabs .tab-strip { flex-wrap: nowrap; overflow-x: auto; }
+  .tab-group { flex: 0 0 auto; }
+}
 .tabs [role="tab"] {
   min-height: 2.75rem; padding: 0.5rem 1rem; background: none; border: 0; border-bottom: 3px solid transparent;
   color: var(--muted); font: inherit; font-weight: 600; cursor: pointer;
@@ -460,7 +480,8 @@ video { max-width: 100%; }
 .visual-option input { flex: none; width: 1.15rem; height: 1.15rem; margin-top: .15rem; accent-color: var(--accent); }
 .style-sample { width: 100%; max-height: 65dvh; flex: none; }
 .advanced { margin: 0.6rem 0; }
-.advanced summary { cursor: pointer; font-weight: 700; min-height: 2.75rem; display: flex; align-items: center; }
+/* A list item keeps the marker that says this line opens, which a flex summary hides (F11). */
+.advanced summary { cursor: pointer; font-weight: 700; min-height: 2.75rem; display: list-item; padding-block: 0.65rem; }
 .script {
   white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; line-height: 1.6;
   background: var(--raised); border: 1px solid var(--line); border-radius: 8px; padding: 0.75rem 1rem; margin: 0.4rem 0 1rem;
@@ -498,4 +519,20 @@ video { max-width: 100%; }
 
 .scene-model-preview input[type="range"] {
   width: min(100%, 480px);
+}
+
+/* E-UX3: readable technical text, touch targets, phone layout */
+.panel-head p, .muted, small, .phase-detail, dt, label { word-spacing: 0.04em; }
+.inline-action { display: inline-flex; align-items: center; min-height: 2.75rem; }
+.style-symbol-text { font-size: 1rem; font-weight: 700; }
+.panel, .scene, .style-card, .style-library, .overview-main, .va-form label { min-width: 0; }
+.va-form input, .va-form select, .va-form textarea { min-width: 0; max-width: 100%; }
+.va-form input[type="file"] { width: 100%; }
+.scroll { scrollbar-width: thin; padding-bottom: 0.15rem; }
+.scroll:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (max-width: 560px) {
+  .panel-head { gap: 0.6rem; margin-bottom: 0.5rem; }
+  .panel-head p { display: none; }
+  .panel-icon { width: 34px; height: 34px; }
+  .phase-detail { overflow-wrap: anywhere; }
 }

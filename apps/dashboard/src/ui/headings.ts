@@ -1,17 +1,19 @@
+import { translate } from "./i18n";
+
 export const HEADINGS: Record<string, [string, string]> = {
   ringkasan: [
     "Ringkasan Operasional",
     "Status produksi, workers, QC, dan approval dalam satu tampilan.",
   ],
-  jobs: ["Jobs", "Semua job produksi dan fasenya."],
+  jobs: ["Job", "Semua job produksi dan fasenya."],
   studio: ["Studio Video", "Buat Video, tinjau naskah, dan pantau tugasnya sampai terkirim."],
   inventaris: ["Inventaris Video", "Daftar semua paket video yang pernah melalui Video Engines."],
   tasks: ["Task", "Percobaan, input, output, dan tindakan satu task."],
-  graph: ["Task Graph", "Urutan dan ketergantungan task per job."],
-  workers: ["Workers", "Status worker, heartbeat, dan kapabilitas."],
-  artifacts: ["Artifacts", "Aset unggahan dan hasil task."],
-  qc: ["QC & Approval", "Tinjau hasil, putuskan, lalu serahkan ke publikasi."],
-  audit: ["Audit Log", "Siapa mengubah apa, kapan, dan mengapa."],
+  graph: ["Grafik Task", "Urutan dan ketergantungan task per job."],
+  workers: ["Worker", "Status worker, heartbeat, dan kapabilitas."],
+  artifacts: ["Artifak", "Aset unggahan dan hasil task."],
+  qc: ["QC & Persetujuan", "Tinjau hasil, putuskan, lalu serahkan ke publikasi."],
+  audit: ["Log Audit", "Siapa mengubah apa, kapan, dan mengapa."],
   "visual-assets": [
     "Visual Asset Studio",
     "Impor, periksa, render, dan setujui aset visual di satu tempat.",
@@ -21,8 +23,12 @@ export const HEADINGS: Record<string, [string, string]> = {
 
 const NAME = "Video Engines";
 
-/** The text of the browser tab: the page, then the product. Unknown pages have only the product. */
-export function pageTitle(section: string): string {
+/**
+ * The text of the browser tab: the page, then the product. A non-production host keeps its name in
+ * front of everything, because a rehearsal must never be mistaken for production.
+ */
+export function pageTitle(section: string, environment?: { environment: string; production: boolean }): string {
   const title = HEADINGS[section]?.[0];
-  return title ? `${title} · ${NAME}` : NAME;
+  const page = title ? `${translate(title)} · ${NAME}` : NAME;
+  return environment && !environment.production ? `[${environment.environment.toUpperCase()}] ${page}` : page;
 }

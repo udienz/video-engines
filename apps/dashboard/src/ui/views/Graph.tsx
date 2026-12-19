@@ -3,6 +3,7 @@ import { useCallback, useId } from "react";
 import { api, unwrap } from "../../api/client";
 import { useResource } from "../hooks";
 import { jobRef } from "../labels";
+import { translate } from "../i18n";
 import { Loaded } from "../parts";
 import { Job } from "./Job";
 
@@ -17,14 +18,14 @@ export function Graph({ id }: { id?: string }) {
     false,
   );
   return (
-    <Loaded resource={list} what="daftar job">
+    <Loaded resource={list} what={translate("daftar job")}>
       {({ items }) => {
         const chosen = id ?? items[0]?.id;
-        if (!chosen) return <p className="empty">Belum ada job untuk ditampilkan.</p>;
+        if (!chosen) return <p className="empty">{translate("Belum ada job untuk ditampilkan.")}</p>;
         return (
           <>
             <p className="filter">
-              <label htmlFor={field}>Job</label>
+              <label htmlFor={field}>{translate("Job")}</label>
               <NativeSelect
                 id={field}
                 value={chosen}

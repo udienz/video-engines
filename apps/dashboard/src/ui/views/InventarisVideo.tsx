@@ -3,6 +3,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { api, unwrap, type Schemas } from "../../api/client";
 import { recent, when } from "../format";
 import { useHashQuery, useResource } from "../hooks";
+import { translate } from "../i18n";
 import { Loaded } from "../parts";
 import { EditorialBadge, EngineBadge, PosisiBadge } from "./Inventaris";
 import { Entry } from "./InventarisItem";
@@ -21,20 +22,24 @@ const pick = <T extends string>(allowed: readonly T[], value: string | null) =>
 /** The two ways into the inventory: by package, or by Video. */
 export function InventoryModes({ current }: { current: "paket" | "video" }) {
   return (
-    <nav className="crumbs" aria-label="Tampilan inventaris">
+    <nav className="crumbs" aria-label={translate("Tampilan inventaris")}>
       <a href="#/inventaris" aria-current={current === "paket" ? "page" : undefined}>
-        Per paket
+        {translate("Per paket")}
       </a>
       <span aria-hidden="true">/</span>
       <a href="#/inventaris/video" aria-current={current === "video" ? "page" : undefined}>
-        Per Video
+        {translate("Per Video")}
       </a>
     </nav>
   );
 }
 
 const FinalBadge = ({ at }: { at: string | null }) =>
-  at ? <span className="badge good">Final</span> : <span className="badge plain">Belum final</span>;
+  at ? (
+    <span className="badge good">{translate("Final")}</span>
+  ) : (
+    <span className="badge plain">{translate("Belum final")}</span>
+  );
 
 interface Episode {
   key: string;
@@ -59,20 +64,31 @@ function group(videos: Video[]): Topic[] {
     const topicKey = v.topic_id ?? "";
     let topic = topics.find((t) => t.key === topicKey);
     if (!topic) {
-      topic = { key: topicKey, title: v.topic_title ?? v.topic_id ?? "Tanpa Topic", series: [] };
+      topic = {
+        key: topicKey,
+        title: v.topic_title ?? v.topic_id ?? translate("Tanpa Topic"),
+        series: [],
+      };
       topics.push(topic);
     }
     const seriesKey = v.series_id ?? "";
     let series = topic.series.find((s) => s.key === seriesKey);
     if (!series) {
-      series = { key: seriesKey, title: v.series_title ?? v.series_id ?? "Tanpa Series", episodes: [] };
+      series = {
+        key: seriesKey,
+        title: v.series_title ?? v.series_id ?? translate("Tanpa Series"),
+        episodes: [],
+      };
       topic.series.push(series);
     }
     const episodeKey = v.family_id ?? v.video_id;
     let episode = series.episodes.find((e) => e.key === episodeKey);
     if (!episode) {
-      const number = v.episode_number === null ? "" : `Episode ${v.episode_number}`;
-      const name = v.family_title ?? (v.family_id ? "" : "Video tanpa Family");
+      const number =
+        v.episode_number === null
+          ? ""
+          : translate("Episode {number}", { number: v.episode_number });
+      const name = v.family_title ?? (v.family_id ? "" : translate("Video tanpa Family"));
       episode = { key: episodeKey, title: [number, name].filter(Boolean).join(": ") || episodeKey, videos: [] };
       series.episodes.push(episode);
     }
@@ -111,40 +127,45 @@ export function InventarisVideos() {
       <InventoryModes current="video" />
       <div className="inventory-tools">
         <div className="filter">
-          <label htmlFor={ids[0]}>Bahasa</label>
+          <label htmlFor={ids[0]}>{translate("Bahasa")}</label>
           <NativeSelect id={ids[0]} value={lang} onChange={(e) => setQuery({ lang: e.target.value })}>
-            <option value="">Semua</option>
+            <option value="">{translate("Semua")}</option>
             {["id", "en", "ar"].map((code) => (
               <option key={code} value={code}>
                 {code}
               </option>
             ))}
           </NativeSelect>
-          <label htmlFor={ids[1]}>Format</label>
+          <label htmlFor={ids[1]}>{translate("Format")}</label>
           <NativeSelect id={ids[1]} value={format} onChange={(e) => setQuery({ format: e.target.value })}>
-            <option value="">Semua</option>
-            <option value="short">Short</option>
-            <option value="long">Long</option>
+            <option value="">{translate("Semua")}</option>
+            <option value="short">{translate("Short")}</option>
+            <option value="long">{translate("Long")}</option>
           </NativeSelect>
-          <label htmlFor={ids[2]}>Final</label>
+          <label htmlFor={ids[2]}>{translate("Final")}</label>
           <NativeSelect id={ids[2]} value={final} onChange={(e) => setQuery({ final: e.target.value })}>
-            <option value="">Semua</option>
-            <option value="true">Final</option>
-            <option value="false">Belum final</option>
+            <option value="">{translate("Semua")}</option>
+            <option value="true">{translate("Final")}</option>
+            <option value="false">{translate("Belum final")}</option>
           </NativeSelect>
         </div>
       </div>
-      <Loaded resource={list} what="Video">
+      <Loaded resource={list} what={translate("Video")}>
         {(result) =>
           result.items.length === 0 ? (
             <p className="empty">
-              Belum ada Video{lang || format || final || topic ? " yang cocok dengan filter ini" : ""}. Video muncul setelah engine
-              menerima paket versi 2 atau Video Editorial mendaftarkan <code>video_id</code>.
+              {lang || format || final || topic
+                ? translate("Belum ada Video yang cocok dengan filter ini.")
+                : translate("Belum ada Video.")}{" "}
+              {translate(
+                "Video muncul setelah engine menerima paket versi 2 atau Video Editorial mendaftarkan",
+              )}{" "}
+              <code>video_id</code>.
             </p>
           ) : (
             <>
               {group(result.items).map((t) => (
-                <section key={t.key} className="video-group" aria-label={`Topic ${t.title}`}>
+                <section key={t.key} className="video-group" aria-label={translate("Topic {name}", { name: t.title })}>
                   <h3>{t.title}</h3>
                   {t.series.map((s) => (
                     <div key={s.key}>
@@ -162,7 +183,10 @@ export function InventarisVideos() {
                                 <FinalBadge at={v.finalized_at} />
                                 {v.latest && <PosisiBadge posisi={v.latest.posisi} />}
                                 <small className="block">
-                                  {v.title ?? "Belum ada judul"} · {v.package_count} paket
+                                  {translate("{title} · {count} paket", {
+                                    title: v.title ?? translate("Belum ada judul"),
+                                    count: v.package_count,
+                                  })}
                                   {v.latest ? ` · ${recent(v.latest.updated_at)}` : ""}
                                 </small>
                               </li>
@@ -175,8 +199,9 @@ export function InventarisVideos() {
                 </section>
               ))}
               <p>
-                {result.total} Video
-                {result.total > result.items.length && `, ${result.items.length} pertama ditampilkan`}
+                {translate("{total} Video", { total: result.total })}
+                {result.total > result.items.length &&
+                  translate(", {shown} pertama ditampilkan", { shown: result.items.length })}
               </p>
             </>
           )
@@ -217,7 +242,7 @@ function Tabs({ panels }: { panels: Record<TabKey, ReactNode> }) {
   };
   return (
     <div className="tabs">
-      <div role="tablist" aria-label="Isi Video">
+      <div role="tablist" aria-label={translate("Isi Video")}>
         {TABS.map(([key, label], index) => (
           <button
             key={key}
@@ -233,7 +258,7 @@ function Tabs({ panels }: { panels: Record<TabKey, ReactNode> }) {
             onClick={() => setOpen(key)}
             onKeyDown={(event) => move(event, index)}
           >
-            {label}
+            {translate(label)}
           </button>
         ))}
       </div>
@@ -270,24 +295,24 @@ export function InventarisVideo({ videoId }: { videoId: string }) {
     ),
   );
   return (
-    <Loaded resource={detail} what="Video">
+    <Loaded resource={detail} what={translate("Video")}>
       {({ video, revisions, timeline }) => {
         const only = (tab: keyof typeof KINDS) => timeline.filter((e) => KINDS[tab](e.kind));
         const revisi =
           revisions.length === 0 ? (
-            <p className="empty">Belum ada artefak untuk Video ini.</p>
+            <p className="empty">{translate("Belum ada artefak untuk Video ini.")}</p>
           ) : (
-            <div className="scroll" role="region" aria-label="Revisi" tabIndex={0}>
+            <div className="scroll" role="region" aria-label={translate("Revisi")} tabIndex={0}>
               <table className="w-full text-sm">
-                <caption className="visually-hidden">Revisi Video</caption>
+                <caption className="visually-hidden">{translate("Revisi Video")}</caption>
                 <thead>
                   <tr>
-                    <th scope="col">Revisi Video</th>
-                    <th scope="col">Paket</th>
-                    <th scope="col">Status editorial</th>
-                    <th scope="col">Status engine</th>
-                    <th scope="col">Input render</th>
-                    <th scope="col">Diperbarui</th>
+                    <th scope="col">{translate("Revisi Video")}</th>
+                    <th scope="col">{translate("Paket")}</th>
+                    <th scope="col">{translate("Status editorial")}</th>
+                    <th scope="col">{translate("Status engine")}</th>
+                    <th scope="col">{translate("Input render")}</th>
+                    <th scope="col">{translate("Diperbarui")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -311,10 +336,14 @@ export function InventarisVideo({ videoId }: { videoId: string }) {
                         {render_fingerprint ? (
                           <>
                             <code title={render_fingerprint}>{render_fingerprint.slice(0, 8)}</code>
-                            {same_render_input_as && <small className="block">sama dengan r{same_render_input_as}</small>}
+                            {same_render_input_as && (
+                              <small className="block">
+                                {translate("sama dengan r{revision}", { revision: same_render_input_as })}
+                              </small>
+                            )}
                           </>
                         ) : (
-                          <span className="muted">Belum tercatat</span>
+                          <span className="muted">{translate("Belum tercatat")}</span>
                         )}
                       </td>
                       <td>{recent(item.updated_at)}</td>
@@ -326,17 +355,17 @@ export function InventarisVideo({ videoId }: { videoId: string }) {
           );
         return (
           <>
-            <nav className="crumbs" aria-label="Lokasi">
-              <a href="#/inventaris/video">Per Video</a>
+            <nav className="crumbs" aria-label={translate("Lokasi")}>
+              <a href="#/inventaris/video">{translate("Per Video")}</a>
               <span aria-hidden="true">/</span>
               <span aria-current="page">{video.video_id}</span>
             </nav>
             <section className="panel item-head" aria-labelledby="video-title">
               <h2 id="video-title">{video.video_id}</h2>
-              <p className="muted">{video.title ?? "Belum ada judul"}</p>
+              <p className="muted">{video.title ?? translate("Belum ada judul")}</p>
               <dl className="strip">
                 <div>
-                  <dt>Topic</dt>
+                  <dt>{translate("Topic")}</dt>
                   <dd>
                     {video.topic_id ? (
                       <a href={`#/inventaris/video?topic_id=${encodeURIComponent(video.topic_id)}`}>
@@ -348,26 +377,26 @@ export function InventarisVideo({ videoId }: { videoId: string }) {
                   </dd>
                 </div>
                 <div>
-                  <dt>Series</dt>
+                  <dt>{translate("Series")}</dt>
                   <dd>{video.series_title ?? video.series_id ?? "-"}</dd>
                 </div>
                 <div>
-                  <dt>Episode</dt>
+                  <dt>{translate("Episode")}</dt>
                   <dd>{video.episode_number ?? "-"}</dd>
                 </div>
                 <div>
-                  <dt>Bahasa</dt>
+                  <dt>{translate("Bahasa")}</dt>
                   <dd>{video.language ?? video.lang ?? "-"}</dd>
                 </div>
                 <div>
-                  <dt>Format</dt>
+                  <dt>{translate("Format")}</dt>
                   <dd>
                     {video.format ?? "-"} · {video.edition ?? "-"}
                   </dd>
                 </div>
                 <div>
-                  <dt>Final</dt>
-                  <dd>{video.finalized_at ? when(video.finalized_at) : "Belum final"}</dd>
+                  <dt>{translate("Final")}</dt>
+                  <dd>{video.finalized_at ? when(video.finalized_at) : translate("Belum final")}</dd>
                 </div>
               </dl>
             </section>
@@ -385,16 +414,21 @@ export function InventarisVideo({ videoId }: { videoId: string }) {
             <Tabs
               panels={{
                 revisi,
-                jobs: <Events events={only("jobs")} empty="Belum ada job untuk Video ini." />,
-                qc: <Events events={only("qc")} empty="Belum ada hasil QC." />,
-                approval: <Events events={only("approval")} empty="Belum ada keputusan approval." />,
+                jobs: <Events events={only("jobs")} empty={translate("Belum ada job untuk Video ini.")} />,
+                qc: <Events events={only("qc")} empty={translate("Belum ada hasil QC.")} />,
+                approval: (
+                  <Events
+                    events={only("approval")}
+                    empty={translate("Belum ada keputusan approval.")}
+                  />
+                ),
                 publikasi: (
                   <>
-                    <Events events={only("publikasi")} empty="Belum ada publikasi." />
+                    <Events events={only("publikasi")} empty={translate("Belum ada publikasi.")} />
                     {video.final_publication_id && <PublicationMetadata publicationId={video.final_publication_id} />}
                   </>
                 ),
-                linimasa: <Events events={timeline} empty="Belum ada peristiwa." />,
+                linimasa: <Events events={timeline} empty={translate("Belum ada peristiwa.")} />,
               }}
             />
           </>

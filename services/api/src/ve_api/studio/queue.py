@@ -19,7 +19,19 @@ from sqlalchemy import Connection, text
 from ve_api.studio import costs, schedule
 from ve_orchestrator import notifications
 from ve_orchestrator.errors import ConflictError, NotFoundError
+from ve_orchestrator.execution.transitions import utcnow
 from ve_persistence import audit
+
+# Shared by the task list and the locked owner mutations. Inputs include the revision
+# and the intent (for example scene, language, bindings or selected visual style).
+SUPERSEDED_SQL = """(
+    EXISTS (SELECT 1 FROM studio_video v WHERE v.video_id = t.video_id
+            AND t.input ->> 'video_revision' <> v.video_revision::text)
+    OR EXISTS (SELECT 1 FROM studio_task n WHERE n.video_id = t.video_id
+               AND n.request_id IS NOT DISTINCT FROM t.request_id
+               AND n.kind = t.kind AND n.input = t.input
+               AND n.created_at > t.created_at AND n.status = 'succeeded')
+)"""
 
 LEASE_SECONDS = 120
 TIMEOUT_SECONDS = {
@@ -208,7 +220,8 @@ def current_attempt(conn: Connection, attempt_id: UUID, generation: int) -> Atte
     """The open attempt, or 409 ``attempt.stale``. Locks the attempt row."""
     row = conn.execute(
         text(
-            "SELECT a.attempt_id, a.task_id, a.generation, a.outcome, t.video_id, t.kind, "
+            "SELECT a.attempt_id, a.task_id, a.generation, a.outcome, a.lease_expires_at, "
+            "t.video_id, t.kind, "
             "t.status AS task_status FROM studio_task_attempt a "
             "JOIN studio_task t USING (task_id) WHERE a.attempt_id = :a FOR UPDATE OF a, t"
         ),
@@ -216,7 +229,7 @@ def current_attempt(conn: Connection, attempt_id: UUID, generation: int) -> Atte
     ).one_or_none()
     if row is None:
         raise NotFoundError("No such attempt", code="attempt.not_found")
-    if row.outcome is not None or row.generation != generation:
+    if row.outcome is not None or row.generation != generation or row.lease_expires_at <= utcnow():
         raise stale()
     return Attempt(
         row.attempt_id, row.task_id, row.generation, row.video_id, row.kind, row.task_status

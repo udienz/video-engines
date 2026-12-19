@@ -4,29 +4,31 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { api, csrf, unwrap, ApiError, type Schemas } from "../../api/client";
 import { useResource } from "../hooks";
+import { translate } from "../i18n";
 import { Code, Failure, Loaded } from "../parts";
 import { useAct } from "../useAct";
 import { parseLines, toLines } from "../studioLexicon";
 
 type Detail = Schemas["StudioVideoDetail"];
 function VoiceProfile({ voice }: { voice: Detail["voice"] }) {
-  if (!voice) return <p className="muted">Preset ini belum menetapkan profil suara; suara mengikuti workflow render.</p>;
+  if (!voice)
+    return <p className="muted">{translate("Preset ini belum menetapkan profil suara; suara mengikuti workflow render.")}</p>;
   const v = voice as { engine: string; model: string; voice?: string; nfe?: number };
   return (
     <dl className="facts">
-      <dt>Mesin</dt>
+      <dt>{translate("Mesin")}</dt>
       <dd translate="no">{v.engine}</dd>
-      <dt>Model</dt>
+      <dt>{translate("Model")}</dt>
       <dd translate="no">{v.model}</dd>
       {v.voice && (
         <>
-          <dt>Suara</dt>
+          <dt>{translate("Suara")}</dt>
           <dd translate="no">{v.voice}</dd>
         </>
       )}
       {v.nfe !== undefined && (
         <>
-          <dt>Langkah difusi</dt>
+          <dt>{translate("Langkah difusi")}</dt>
           <dd>{v.nfe}</dd>
         </>
       )}
@@ -36,7 +38,7 @@ function VoiceProfile({ voice }: { voice: Detail["voice"] }) {
 
 /** Speaks a short text in the preset's voice, with the lexicon applied, and plays the result. */
 function Preview({ video }: { video: Detail }) {
-  const [text, setText] = useState("Halo, ini contoh suara untuk Video ini.");
+  const [text, setText] = useState(() => translate("Halo, ini contoh suara untuk Video ini."));
   const [instance, setInstance] = useState<string>();
   const [status, setStatus] = useState<{ state: string; task_state: string; ready: boolean }>();
   const [error, setError] = useState<Error>();
@@ -54,7 +56,7 @@ function Preview({ video }: { video: Detail }) {
   const working = Boolean(instance) && !status?.ready && !["FAILED", "CANCELLED"].includes(status?.state ?? "");
   return (
     <>
-      <h3>Dengarkan suara</h3>
+      <h3>{translate("Dengarkan suara")}</h3>
       <form
         onSubmit={(event) => {
           event.preventDefault();
@@ -70,19 +72,27 @@ function Preview({ video }: { video: Detail }) {
             .catch(setError);
         }}
       >
-        <label htmlFor={id}>Teks contoh (paling banyak 300 huruf)</label>
+        <label htmlFor={id}>{translate("Teks contoh (paling banyak 300 huruf)")}</label>
         <Textarea id={id} rows={2} maxLength={300} value={text} onChange={(e) => setText(e.target.value)} />
         <Button type="submit" disabled={working || !text.trim()}>
-          Dengarkan
+          {translate("Dengarkan")}
         </Button>
       </form>
       {error && <Failure error={error} />}
       <div role="status" aria-live="polite">
-        {working && <p>Menunggu mesin suara… ({status?.task_state ?? "mengantre"}). Perlu worker TTS yang aktif.</p>}
-        {status && ["FAILED", "CANCELLED"].includes(status.state) && <p>Pratinjau gagal. Cek worker TTS di Operasi.</p>}
+        {working && (
+          <p>
+            {translate("Menunggu mesin suara… ({state}). Perlu worker TTS yang aktif.", {
+              state: status?.task_state ?? translate("mengantre"),
+            })}
+          </p>
+        )}
+        {status && ["FAILED", "CANCELLED"].includes(status.state) && (
+          <p>{translate("Pratinjau gagal. Cek worker TTS di Operasi.")}</p>
+        )}
       </div>
       {instance && status?.ready && (
-        <audio controls aria-label="Contoh suara" src={`/api/v1/owner/studio/voice-previews/${instance}/audio`} />
+        <audio controls aria-label={translate("Contoh suara")} src={`/api/v1/owner/studio/voice-previews/${instance}/audio`} />
       )}
     </>
   );
@@ -125,28 +135,31 @@ function Music({ video, reload }: { video: Detail; reload: () => void }) {
   const ready = Boolean(file) && licenseId.trim() !== "";
   return (
     <>
-      <h3>Musik latar</h3>
+      <h3>{translate("Musik latar")}</h3>
       <p>
-        Satu trek per Video, dicampur di bawah suara saat render. Platform tidak menyediakan musik: unggah trek yang boleh Anda pakai
-        dan tulis lisensinya. Berkas paling besar 20 MiB (<Code>.mp3</Code>, <Code>.wav</Code>, <Code>.ogg</Code>, <Code>.m4a</Code>).
+        {translate(
+          "Satu trek per Video, dicampur di bawah suara saat render. Platform tidak menyediakan musik: unggah trek yang boleh Anda pakai dan tulis lisensinya. Berkas paling besar 20 MiB",
+        )}{" "}
+        (<Code>.mp3</Code>, <Code>.wav</Code>, <Code>.ogg</Code>, <Code>.m4a</Code>).
       </p>
       {act.error && <Failure error={act.error} />}
-      <Loaded resource={current} what="musik">
+      <Loaded resource={current} what={translate("musik")}>
         {(data) => {
           const track = data.music as Track | null;
           return track ? (
             <dl className="facts">
-              <dt>Berkas</dt>
+              <dt>{translate("Berkas")}</dt>
               <dd translate="no">{track.file}</dd>
-              <dt>Lisensi</dt>
+              <dt>{translate("Lisensi")}</dt>
               <dd translate="no">{track.license.id}</dd>
-              <dt>Level</dt>
+              <dt>{translate("Level")}</dt>
               <dd>
-                {track.gain_db} dB, {track.duck ? "turun saat suara bicara" : "tetap"}
+                {track.gain_db} dB,{" "}
+                {track.duck ? translate("turun saat suara bicara") : translate("tetap")}
               </dd>
             </dl>
           ) : (
-            <p className="muted">Belum ada musik untuk Video ini.</p>
+            <p className="muted">{translate("Belum ada musik untuk Video ini.")}</p>
           );
         }}
       </Loaded>
@@ -160,26 +173,27 @@ function Music({ video, reload }: { video: Detail; reload: () => void }) {
           void act.run(() => sendTrack(video.video_id, file, query));
         }}
       >
-        <label htmlFor={`${id}-file`}>Berkas musik</label>
+        <label htmlFor={`${id}-file`}>{translate("Berkas musik")}</label>
         <Input id={`${id}-file`} type="file" accept=".mp3,.wav,.ogg,.m4a,audio/*" onChange={(e) => setFile(e.target.files?.[0])} />
-        <label htmlFor={`${id}-license`}>Lisensi (wajib), misalnya CC0-1.0</label>
+        <label htmlFor={`${id}-license`}>{translate("Lisensi (wajib), misalnya CC0-1.0")}</label>
         <Input id={`${id}-license`} value={licenseId} maxLength={300} onChange={(e) => setLicenseId(e.target.value)} />
-        <label htmlFor={`${id}-holder`}>Pemegang hak (boleh kosong)</label>
+        <label htmlFor={`${id}-holder`}>{translate("Pemegang hak (boleh kosong)")}</label>
         <Input id={`${id}-holder`} value={holder} maxLength={300} onChange={(e) => setHolder(e.target.value)} />
-        <label htmlFor={`${id}-url`}>Alamat sumber, https (boleh kosong)</label>
+        <label htmlFor={`${id}-url`}>{translate("Alamat sumber, https (boleh kosong)")}</label>
         <Input id={`${id}-url`} type="url" value={sourceUrl} maxLength={300} onChange={(e) => setSourceUrl(e.target.value)} />
-        <label htmlFor={`${id}-gain`}>Level musik: {gain} dB (-40 sampai -6)</label>
+        <label htmlFor={`${id}-gain`}>{translate("Level musik: {gain} dB (-40 sampai -6)", { gain })}</label>
         <Input id={`${id}-gain`} type="range" min={-40} max={-6} step={1} value={gain} onChange={(e) => setGain(Number(e.target.value))} />
         <label>
-          <input type="checkbox" checked={duck} onChange={(e) => setDuck(e.target.checked)} /> Turunkan musik saat suara bicara
+          <input type="checkbox" checked={duck} onChange={(e) => setDuck(e.target.checked)} />{" "}
+          {translate("Turunkan musik saat suara bicara")}
         </label>
         <div className="actions">
           <Button type="submit" disabled={act.busy || !ready}>
-            Simpan musik
+            {translate("Simpan musik")}
           </Button>
           {Boolean(current.data?.music) && (
             <Button type="button" variant="outline" disabled={act.busy} onClick={() => void act.run(() => unwrap(api.DELETE("/v1/owner/studio/videos/{video_id}/music", { params: { path: { video_id: video.video_id } } })))}>
-              Hapus musik
+              {translate("Hapus musik")}
             </Button>
           )}
         </div>
@@ -205,17 +219,18 @@ export function Audio({ video, reloadVideo }: { video: Detail; reloadVideo: () =
   const id = useId();
   return (
     <>
-      <h3>Profil suara</h3>
+      <h3>{translate("Profil suara")}</h3>
       <VoiceProfile voice={video.voice} />
       <Preview video={video} />
       <Music video={video} reload={reloadVideo} />
-      <h3>Kamus pengucapan</h3>
+      <h3>{translate("Kamus pengucapan")}</h3>
       <p>
-        Mengubah cara suara membaca sebuah kata. Naskah, teks layar, dan judul tetap memakai ejaan aslinya. Mengubah kamus membuat
-        suara dibuat ulang, gambar tidak. Video yang sudah disetujui disusun ulang otomatis.
+        {translate(
+          "Mengubah cara suara membaca sebuah kata. Naskah, teks layar, dan judul tetap memakai ejaan aslinya. Mengubah kamus membuat suara dibuat ulang, gambar tidak. Video yang sudah disetujui disusun ulang otomatis.",
+        )}
       </p>
       {act.error && <Failure error={act.error} />}
-      <Loaded resource={lexicon} what="kamus">
+      <Loaded resource={lexicon} what={translate("kamus")}>
         {(data) => {
           const text = draft ?? toLines(data.entries);
           return (
@@ -236,7 +251,9 @@ export function Audio({ video, reloadVideo }: { video: Detail; reloadVideo: () =
               }}
             >
               <label htmlFor={id}>
-                Satu kata per baris: <Code>kata = ucapan</Code>. Pakai <Code>==</Code> bila huruf besar-kecil harus sama.
+                {translate("Satu kata per baris:")} <Code>kata = ucapan</Code>.{" "}
+                {translate("Pakai")} <Code>==</Code>{" "}
+                {translate("bila huruf besar-kecil harus sama.")}
               </label>
               <Textarea id={id} rows={8} value={text} aria-describedby={problem ? `${id}-e` : undefined} onChange={(e) => setDraft(e.target.value)} />
               {problem && (
@@ -246,9 +263,9 @@ export function Audio({ video, reloadVideo }: { video: Detail; reloadVideo: () =
               )}
               <div className="actions">
                 <Button type="submit" disabled={act.busy || draft === undefined}>
-                  Simpan kamus
+                  {translate("Simpan kamus")}
                 </Button>
-                <small className="muted">Versi {data.version}</small>
+                <small className="muted">{translate("Versi {version}", { version: data.version })}</small>
               </div>
             </form>
           );

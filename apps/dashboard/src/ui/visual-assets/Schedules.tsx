@@ -3,15 +3,12 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { api, unwrap } from "../../api/client";
 
+import { translate } from "../i18n";
 import { Failure, Panel } from "../parts";
 import { when } from "../format";
 import { useAct } from "../useAct";
 import { Confirm } from "../studioActions";
-import {
-  KIND_LABEL,
-  useOnce,
-  type Schedule,
-} from "./api";
+import { KIND_LABEL, kindLabel, useOnce, type Schedule } from "./api";
 import { VaBadge } from "./parts";
 
 function ScheduleRow({ item, changed }: { item: Schedule; changed: () => void }) {
@@ -21,12 +18,17 @@ function ScheduleRow({ item, changed }: { item: Schedule; changed: () => void })
     <li className="grid gap-1">
       <div className="va-row">
         <strong>{item.name}</strong>
-        <VaBadge label={item.enabled ? "Aktif" : "Nonaktif"} tone={item.enabled ? "good" : "plain"} />
-        <span className="muted">{KIND_LABEL[item.kind] ?? item.kind}</span>
+        <VaBadge label={item.enabled ? translate("Aktif") : translate("Nonaktif")} tone={item.enabled ? "good" : "plain"} />
+        <span className="muted">{kindLabel(item.kind)}</span>
         <span className="spacer" />
         <span className="muted">
-          {item.last_fired_at ? `terakhir ${when(item.last_fired_at)}` : "belum pernah jalan"} ·{" "}
-          {item.next_fire_at ? `berikutnya ${when(item.next_fire_at)}` : "belum dijadwalkan"}
+          {item.last_fired_at
+            ? translate("terakhir {when}", { when: when(item.last_fired_at) })
+            : translate("belum pernah jalan")}{" "}
+          ·{" "}
+          {item.next_fire_at
+            ? translate("berikutnya {when}", { when: when(item.next_fire_at) })
+            : translate("belum dijadwalkan")}
         </span>
       </div>
       <div className="va-row">
@@ -36,7 +38,7 @@ function ScheduleRow({ item, changed }: { item: Schedule; changed: () => void })
             value={cron}
             maxLength={120}
             onChange={(event) => setCron(event.target.value)}
-            aria-label={`cron untuk ${item.name}`}
+            aria-label={translate("cron untuk {name}", { name: item.name })}
             className="w-auto"
           />
         </label>
@@ -54,7 +56,7 @@ function ScheduleRow({ item, changed }: { item: Schedule; changed: () => void })
             )
           }
         >
-          Simpan jadwal
+          {translate("Simpan jadwal")}
         </Button>
         <Button
           variant="outline"
@@ -70,12 +72,14 @@ function ScheduleRow({ item, changed }: { item: Schedule; changed: () => void })
             )
           }
         >
-          {item.enabled ? "Nonaktifkan" : "Aktifkan"}
+          {item.enabled ? translate("Nonaktifkan") : translate("Aktifkan")}
         </Button>
         <Confirm
-          label="Hapus jadwal"
-          question={`Hapus jadwal "${item.name}"? Job yang sudah dibuat tidak ikut dihapus.`}
-          confirmLabel="Hapus"
+          label={translate("Hapus jadwal")}
+          question={translate("Hapus jadwal \"{name}\"? Job yang sudah dibuat tidak ikut dihapus.", {
+            name: item.name,
+          })}
+          confirmLabel={translate("Hapus")}
           disabled={busy}
           onConfirm={() =>
             void run(() =>
@@ -112,7 +116,9 @@ export function Schedules() {
       <Panel
         icon="clock"
         title="Schedules"
-        note="Jadwal memakai parser cron yang sama dengan Studio, di zona Asia/Jakarta. Satu jadwal tidak pernah fire dua kali untuk menit yang sama."
+        note={translate(
+          "Jadwal memakai parser cron yang sama dengan Studio, di zona Asia/Jakarta. Satu jadwal tidak pernah fire dua kali untuk menit yang sama.",
+        )}
       >
         <form
           className="va-form"
@@ -129,7 +135,7 @@ export function Schedules() {
           }}
         >
           <label>
-            <span>Nama</span>
+            <span>{translate("Nama")}</span>
             <Input id={ids.name} value={name} maxLength={80} required onChange={(event) => setName(event.target.value)} />
           </label>
           <label>
@@ -137,19 +143,19 @@ export function Schedules() {
             <Input id={ids.cron} value={cron} maxLength={120} required onChange={(event) => setCron(event.target.value)} />
           </label>
           <label>
-            <span>Jenis pekerjaan</span>
+            <span>{translate("Jenis pekerjaan")}</span>
             <select
               id={ids.kind}
               value={kind}
               onChange={(event) => setKind(event.target.value as "validate" | "preview" | "import")}
             >
-              <option value="validate">Validasi versi terbaru</option>
-              <option value="preview">Pratinjau versi terbaru</option>
-              <option value="import">{KIND_LABEL.import}</option>
+              <option value="validate">{translate("Validasi versi terbaru")}</option>
+              <option value="preview">{translate("Pratinjau versi terbaru")}</option>
+              <option value="import">{translate(KIND_LABEL.import)}</option>
             </select>
           </label>
           <label>
-            <span>Aktif saat dibuat</span>
+            <span>{translate("Aktif saat dibuat")}</span>
             <span className="flex items-center gap-2">
               <input
                 id={ids.enabled}
@@ -157,12 +163,12 @@ export function Schedules() {
                 checked={enabled}
                 onChange={(event) => setEnabled(event.target.checked)}
               />
-              <span>{enabled ? "Ya" : "Tidak"}</span>
+              <span>{enabled ? translate("Ya") : translate("Tidak")}</span>
             </span>
           </label>
           <div className="wide actions">
             <Button type="submit" disabled={busy || !valid}>
-              {busy ? "Menyimpan…" : "Tambah jadwal"}
+              {busy ? translate("Menyimpan…") : translate("Tambah jadwal")}
             </Button>
           </div>
         </form>
@@ -170,10 +176,14 @@ export function Schedules() {
         {actError && <Failure error={actError} />}
       </Panel>
 
-      <Panel icon="list" title="Jadwal terdaftar" note="Aktifkan hanya setelah jadwal diuji dengan cron yang masuk akal.">
+      <Panel
+        icon="list"
+        title={translate("Jadwal terdaftar")}
+        note={translate("Aktifkan hanya setelah jadwal diuji dengan cron yang masuk akal.")}
+      >
         {schedules.error && <Failure error={schedules.error} onRetry={schedules.reload} />}
         {schedules.data && schedules.data.length === 0 && (
-          <p className="empty">Belum ada jadwal. Tambahkan satu di atas.</p>
+          <p className="empty">{translate("Belum ada jadwal. Tambahkan satu di atas.")}</p>
         )}
         {schedules.data && schedules.data.length > 0 && (
           <ul className="va-list">
@@ -184,7 +194,7 @@ export function Schedules() {
         )}
         {!schedules.data && !schedules.error && (
           <p className="loading" role="status">
-            Memuat jadwal…
+            {translate("Memuat jadwal…")}
           </p>
         )}
       </Panel>

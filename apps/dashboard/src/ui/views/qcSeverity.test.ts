@@ -1,7 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
+import { setLocale } from "../preferences";
 import { blocks, verdict } from "./qcSeverity";
 
 describe("QC finding severity", () => {
+  beforeEach(() => setLocale("id"));
   it("never blocks a finding that passed", () => {
     for (const severity of ["info", "warning", "failure", "critical", undefined]) {
       expect(blocks({ passed: true, severity })).toBe(false);

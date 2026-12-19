@@ -86,9 +86,12 @@ test("versioned animation components match their prototype checksums", () => {
   const prototypeDir = path.resolve(here, "../prototype");
   const lines = readFileSync(path.join(prototypeDir, "SHA256SUMS"), "utf8").trim().split("\n");
   assert.deepEqual(lines.map((line) => line.split(/\s+/)[1]), [
-    "ChaseBundle.tsx", "ChaseScene.tsx", "SceneDeck.tsx", "../three/templates/compose/template.json",
+    "ChaseBundle.tsx", "ChaseScene.tsx", "SceneDeck.tsx", "Toba.tsx",
+    "../three/templates/compose/template.json",
     "../three/compose/ComposeScene.tsx", "../three/compose/figure.ts", "../three/compose/state.ts",
-    "../three/compose2/parts.ts", "../three/compose2/texture.ts",
+    "../three/compose2/parts.ts", "../three/compose2/texture.ts", "../shared/scene-3d.js",
+    "../shared/scene-deck.js", "../shared/scene-story.js",
+    "../shared/scene-3d-catalogue.js",
   ]);
   for (const line of lines) {
     const [hash, file] = line.split(/\s+/);
@@ -339,9 +342,19 @@ test("compose: bends, followers, damping and figure poses are driven by scene da
   assert.ok(legs[0].to[0] > legs[1].to[0] || legs[0].to[0] < legs[1].to[0]);
   assert.ok((legs[0].to[0] - legs[1].to[0]) * (legs[2].to[0] - legs[3].to[0]) < 0);
 
-  for (const file of readdirSync(path.join(here, "compose"))) {
-    assert.deepEqual(readFileSync(path.join(here, "compose", file)),
-      readFileSync(path.resolve(here, "../../../../remotion/src/three/compose", file)));
+  // One scene semantics for every project: the two copies of the compose modules and the shared
+  // evaluator they re-export must be byte-identical, or a template drifts from the page.
+  for (const [local, shared] of [
+    ["compose", "../../../../remotion/src/three/compose"],
+    ["compose2", "../../../../remotion/src/three/compose2"],
+    ["common", "../../../../remotion/src/three/common"],
+    ["../shared", "../../../../remotion/src/shared"],
+  ]) {
+    for (const file of readdirSync(path.join(here, local))) {
+      if (!file.endsWith(".ts") && !file.endsWith(".js")) continue;
+      assert.deepEqual(readFileSync(path.join(here, local, file)),
+        readFileSync(path.resolve(here, shared, file)), file);
+    }
   }
 });
 

@@ -56,7 +56,7 @@ def _doc(path: str, body: str) -> dict[str, str]:
 
 
 def develop_files(narration: str = NARRATION) -> list[dict[str, str]]:
-    deliverable = f"# Script\n\n“{narration}”\n"
+    deliverable = f"---\ndeliverable_id: DEL-API-001\n---\n# Script\n\n“{narration}”\n"
     return [
         _doc(
             f"videos/{VIDEO}/VIDEO.md",
@@ -70,6 +70,15 @@ def develop_files(narration: str = NARRATION) -> list[dict[str, str]]:
         _doc(f"videos/{VIDEO}/storyboard.md", "| S1 | api | - |\n"),
         _doc(f"videos/{VIDEO}/scenes.json", json.dumps(SCENES)),
         _doc("topics/TOP-API-001-api-lilin.md", "---\ntopic_id: TOP-API-001\n---\n"),
+        _doc(
+            f"videos/{VIDEO}/handoff.md",
+            f"---\nhandoff_id: {VIDEO}\ndeliverable_id: DEL-API-001\nbrand_id: science\n"
+            'target_platforms: [youtube]\nrevision: "1.0"\n---\n',
+        ),
+        _doc(
+            f"videos/{VIDEO}/handoffs/reviews/{VIDEO}-r1.0.md",
+            "- **Decision ID:** qa-1\n- **Tanggal:** 2026-12-18\n- **QA:** PASS\n",
+        ),
     ]
 
 
@@ -180,7 +189,18 @@ def finish_develop(flow: Flow) -> None:
 
 
 def test_a_developed_video_gets_its_identity_and_an_automatic_script_gate(flow: Flow) -> None:
-    finish_develop(flow)
+    flow.request()
+    claim = flow.claim("develop")
+    files = [f for f in develop_files() if not f["path"].endswith("/storyboard.md")]
+    incomplete = flow.complete(claim, [f for f in files if "/reviews/" not in f["path"]])
+    assert incomplete.status_code == 422, incomplete.text
+    error = incomplete.json()["error"]
+    assert error["code"] == "studio.documents_incomplete"
+    assert [d["kind"] for d in error["details"]["documents"]] == ["qa_note"]
+    assert flow.one("SELECT count(*) FROM studio_video") == 0
+    assert flow.one("SELECT count(*) FROM studio_document WHERE scope_type = 'video'") == 0
+    assert flow.complete(claim, files).status_code == 200
+    assert flow.one("SELECT count(*) FROM studio_document WHERE kind = 'storyboard'") == 1
     assert flow.one("SELECT editorial_status FROM studio_video") == "approved"
     assert flow.one("SELECT status FROM studio_gate WHERE gate = 'script_review'") == "auto"
     # A request token's automatic Video runs to the automatic private upload.

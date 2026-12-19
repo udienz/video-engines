@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { api, ApiError, unwrap } from "../../api/client";
 import { Failure } from "../parts";
 import { useResource } from "../hooks";
+import { translate } from "../i18n";
 import { fromStudio, nextStep, WAITING_LABEL, type NextStep, type VideoState } from "../nextStep";
 
 /** What is happening to the Video now, who it waits for, and what the owner can do. */
@@ -10,26 +11,26 @@ export function NextStepPanel({ step, videoId, children }: { step: NextStep; vid
   const id = useId();
   return (
     <section className="panel" aria-labelledby={`${id}-title`}>
-      <h2 id={`${id}-title`}>Langkah berikutnya</h2>
+      <h2 id={`${id}-title`}>{translate("Langkah berikutnya")}</h2>
       <p>{step.now}</p>
       <p>
-        Menunggu:{" "}
+        {translate("Menunggu:")}{" "}
         <span className={`badge ${step.waiting === "owner" ? "warn" : step.waiting === "none" ? "plain" : "busy"}`}>
-          {WAITING_LABEL[step.waiting]}
+          {translate(WAITING_LABEL[step.waiting])}
         </span>
       </p>
       {step.actions.includes("open_editorial") && (
         <div className="actions">
           <a href={`https://github.com/udienz/video-editorial/tree/main/videos/${encodeURIComponent(videoId)}`}>
-            Buka sumber di Video Editorial
+            {translate("Buka sumber di Video Editorial")}
           </a>
-          <a href={`https://github.com/udienz/video-editorial/issues/new?title=${encodeURIComponent("Permintaan adopsi Studio untuk " + videoId)}`}>
-            Minta adopsi lewat GitHub
+          <a href={`https://github.com/udienz/video-editorial/issues/new?title=${encodeURIComponent(translate("Permintaan adopsi Studio untuk {video}", { video: videoId }))}`}>
+            {translate("Minta adopsi lewat GitHub")}
           </a>
         </div>
       )}
       {step.actions.includes("open_audit") && (
-        <a href={`#/audit/studio_video/${encodeURIComponent(videoId)}`}>Riwayat audit video</a>
+        <a href={`#/audit/studio_video/${encodeURIComponent(videoId)}`}>{translate("Riwayat audit video")}</a>
       )}
       {children}
     </section>
@@ -61,7 +62,7 @@ export function VideoNextStep({ videoId, fallback }: { videoId: string; fallback
     <NextStepPanel videoId={videoId} step={step}>
       <p>
         <Button asChild className="no-underline">
-          <a href={`#/studio/${encodeURIComponent(videoId)}${tab}`}>Buka di Studio</a>
+          <a href={`#/studio/${encodeURIComponent(videoId)}${tab}`}>{translate("Buka di Studio")}</a>
         </Button>
       </p>
     </NextStepPanel>

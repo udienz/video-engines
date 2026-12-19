@@ -11,6 +11,9 @@ without losing its catalog. The lab now publishes no host port at all, so it and
 PREPROD copy no longer compete for one; the guard still refuses a second stack that would publish
 the same port.
 
+The host units that decide whether the lab may start heavy work are described in
+[Host units](../../infrastructure/systemd/README.md).
+
 ```bash
 make visual-lab-network  # create the visual-lab-edge network the edge nginx joins
 make visual-lab-config   # validate Compose and generate the lab's secrets
@@ -140,15 +143,27 @@ the repository:
 VE_SCHEDULER_ENABLED=true make visual-lab-up
 ```
 
-Nothing in this stack can publish: a publication needs a stored destination credential, and the
-lab database has none. No bot token or webhook is mounted, and `compose.telegram.yaml` is never
-added to this project, so a failing task cannot reach a person.
+Keep `VE_PUBLISHING_ENABLED=false` on both the API and Orchestrator. The overlay sets it
+by default. Manual and automatic handoffs, upload retries, thumbnail retries and remote
+metadata changes return `publication.disabled`. Metadata history remains readable locally.
+The publisher leaves existing work untouched, including overdue retries and thumbnails.
+Inspect that backlog before enabling publishing in any environment. QC decisions remain available.
+
+Use isolated test destinations with inert credentials. Never mount production secrets.
+The lab does not include the Telegram overlay, but the dashboard can store a bot and chat
+in the lab database. Check the recipient and all enabled senders before a notification test.
+Studio failures, destination warnings and ready notices include the notification row ID.
+Use it to correlate retries and the delivery timestamp. A sender's retry_after overrides
+the local backoff cap when the sender requires a longer wait.
 
 ## Visual asset work
 
 The API hosts the coordinator that runs import, preview and validation jobs
 (`VE_VISUAL_JOBS_ENABLED`, on by default in this overlay). It claims a job with a lease, bumps a
-generation, and finishes the row, so an API restart mid-job resumes instead of losing the work. It
+generation, and finishes the row, so an API restart mid-job resumes instead of losing the work.
+The schedule editor controls cron and enablement. The job history includes every scheduled
+validation, including empty runs and unchanged results. Only these successful no-op runs omit
+the extra job success audit event. Manual validation, changes and failures remain audited. It
 reads `visual-resource/status.json` under the data directory and `/proc/meminfo` before it claims
 anything: with `VE_VISUAL_RESOURCE_GATE=enforced`, a busy or unknown host defers the job with a
 reason code and the job waits in the rows. Preview concurrency is one, deliberately.
@@ -228,12 +243,24 @@ routes and the dashboard is served from the same listener. The lab's Caddyfile i
 `infrastructure/caddy/Caddyfile.visual-lab`, not the shared one, because in this stack the 8080
 listener is the only way in rather than a loopback debugging path.
 
-One-time host setup, both persisted:
+One-time host setup, all persisted:
 
 ```bash
 docker network create --driver bridge --label com.udienz.stack=visual-lab visual-lab-edge
 docker network connect visual-lab-edge edge-nginx    # /srv/edge/compose.yaml keeps it
+
+# The image router on this host (decision K-F1). The API joins the same network, so it reaches
+# 9router as http://9router:20128/v1 by service name — not through the public hostname (401
+# without a key on the LAN boundary) and not through the host loopback, which a container cannot
+# see. Only the API and the router are members.
+docker network create --driver bridge --label com.udienz.stack=visual-lab visual-lab-9router
+docker network connect visual-lab-9router 9router
 ```
+
+The image router is then configured from the dashboard, not from Compose: *studio.image.base_url*
+`http://9router:20128/v1` and the credential `studio.image_api_key` (an active 9router client key).
+`POST /v1/owner/image-router/test` lists the router's models with the saved key and never returns
+the key itself; on the lab that answer is 195 models.
 
 The vhost resolves the ingress name through Docker's DNS (`resolver 127.0.0.11 valid=10s`), so a
 recreated ingress container is picked up without a reload. It allows `127.0.0.1`,
@@ -284,7 +311,9 @@ there is no off-site timer for the lab.
   in place without the state match.
 - Resource limits are conservative (512 MB and 1 CPU for the control plane, 1 GB for PostgreSQL,
   3 GB and 2 CPUs for each render worker). The host swap is full, so the lab must not be used for
-  heavy rendering while production is busy.
+  heavy rendering while production is busy. The host publishes that signal from outside the
+  containers (the units above), and the API refuses to start visual asset work when the
+  `visual-resource/status.json` document is missing, stale or says production is busy.
 - Production health is checked before and after any shared change: `/readyz` on
   `10.77.0.2:18000` (from a machine that is not denied, e.g. the host over loopback
   `127.0.0.1:18000`), `docker compose -p video-engines-prod ps`, and its artifact store.

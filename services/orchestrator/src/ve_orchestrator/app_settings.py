@@ -29,7 +29,7 @@ from ve_persistence.schema import app_setting
 
 log = logging.getLogger(__name__)
 
-Kind = Literal["text", "number", "integer"]
+Kind = Literal["text", "number", "integer", "boolean"]
 
 _IDENTIFIER = re.compile(r"^[a-z][a-z0-9_-]{0,62}$")
 _CHAT_ID = re.compile(r"^(-?[0-9]{1,20}|@[A-Za-z0-9_]{5,32})$")
@@ -99,6 +99,7 @@ class Definition:
     # The 422 code of a refused value; a setting may name its own when a plain "invalid" would
     # hide why (``studio.publish.privacy`` refuses anything but private on purpose).
     invalid_code: str = "setting.invalid"
+    allowed_values: tuple[str, ...] | None = None
 
 
 # The scalar execution values the owner may change. The bounds come from ExecutionSettings
@@ -136,8 +137,10 @@ CATEGORY_DEFAULT = "27"  # Education on YouTube
 # first, stock footage as the fallback, and HyperFrames for bundles it can draw.
 IMAGE_STRATEGIES = ("ai_first", "stock_first")
 IMAGE_STRATEGY_DEFAULT = "ai_first"
-RENDERERS = ("hyperframes", "remotion")
+RENDERERS = ("hyperframes", "remotion", "auto")
 RENDERER_DEFAULT = "hyperframes"
+ANIMATION_2D_KEY = "studio.animation.2d_enabled"
+BOOLEAN_VALUES = ("true", "false")
 PRODUCTION_GROUP = "Studio: Produksi"
 # A voice value that does not fit the selected production engine.
 TTS_COMBINATION_CODE = "studio.tts_combination_invalid"
@@ -257,11 +260,21 @@ def _definitions() -> dict[str, Definition]:
         ),
         Definition(
             "studio.render.renderer",
-            "Renderer a Studio package asks for; a bundle with clips or another size than "
-            "1080x1920 uses remotion",
+            "Renderer a Studio package asks for: hyperframes, remotion, or auto for the first "
+            "enabled backend that draws every feature the bundle needs",
             _one_of(*RENDERERS),
-            "hyperframes or remotion",
+            "hyperframes, remotion, or auto",
             PRODUCTION_GROUP,
+        ),
+        Definition(
+            ANIMATION_2D_KEY,
+            "Allow Studio 2D animation after acceptance; a compatible online worker is still "
+            "required",
+            lambda value: type(value) is bool,
+            "true or false; reset restores the server default",
+            PRODUCTION_GROUP,
+            "boolean",
+            allowed_values=BOOLEAN_VALUES,
         ),
         Definition(
             "studio.tts.engine",
@@ -326,18 +339,28 @@ def stored(conn: Connection) -> dict[str, Any]:
     return {
         r.key: r.value
         for r in rows
-        if r.key in DEFINITIONS and isinstance(r.value, str | int | float)
+        if r.key in DEFINITIONS
+        and isinstance(r.value, str | int | float)
+        and (DEFINITIONS[r.key].kind != "boolean" or isinstance(r.value, bool))
     }
 
 
 def text_of(value: Any) -> str | None:
     """A stored or environment value as the text a form shows."""
+    if isinstance(value, bool):
+        return "true" if value else "false"
     return None if value is None else str(value)
 
 
 def effective(conn: Connection, key: str, environment_value: str | None) -> str | None:
     """The stored value if there is one, otherwise the environment value."""
     return text_of(stored(conn).get(key, environment_value))
+
+
+def animation_2d_enabled(conn: Connection, environment_default: bool) -> bool:
+    """One effective value for all Studio admission paths, with the existing host default."""
+    value = stored(conn).get(ANIMATION_2D_KEY)
+    return value if isinstance(value, bool) else environment_default
 
 
 def parse(definition: Definition, raw: str) -> Any:
@@ -351,6 +374,10 @@ def parse(definition: Definition, raw: str) -> Any:
                 raise ValueError(raw)
             if value == int(value) and "." not in raw and "e" not in raw.lower():
                 value = int(value)
+        elif definition.kind == "boolean":
+            if raw not in BOOLEAN_VALUES:
+                raise ValueError(raw)
+            value = raw == "true"
         else:
             value = raw
     except (ValueError, OverflowError):

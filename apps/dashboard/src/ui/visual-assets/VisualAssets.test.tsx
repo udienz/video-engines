@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Schemas } from "../../api/client";
+import { setLocale } from "../preferences";
 import { VisualAssets } from "./VisualAssets";
 
 const NOW = "2026-12-17T10:00:00Z";
@@ -34,6 +35,7 @@ const job: Schemas["JobView"] = {
   created_at: NOW,
   started_at: null,
   finished_at: null,
+  allowed_actions: ["pause", "cancel"],
 };
 
 let replies: Record<string, unknown> = {};
@@ -48,6 +50,8 @@ function json(body: unknown, status = 200) {
 
 beforeEach(() => {
   sent = [];
+  // These assertions read the Indonesian copy; English has its own App-level coverage.
+  setLocale("id");
   replies = {
     "GET /api/v1/owner/visual-assets/work/status": status,
     "GET /api/v1/owner/visual-assets": { items: [], next_cursor: null },
@@ -146,7 +150,7 @@ describe("Visual Asset Studio", () => {
     const link = await screen.findByRole("link", { name: "Timun Mas berlari" });
     expect(link.getAttribute("href")).toBe(`#/visual-assets/demands/${DEMAND}`);
     expect(screen.getByText("no_compatible_asset")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Asset Demands" }).getAttribute("href")).toBe(
+    expect(screen.getByRole("link", { name: "Permintaan Aset" }).getAttribute("href")).toBe(
       "#/visual-assets/demands",
     );
   });

@@ -706,6 +706,32 @@ def v2(tmp_path: Path, *scenes: dict[str, Any]) -> dict[str, Any]:
     )
 
 
+def test_a_story_bundle_naming_hyperframes_is_read_rather_than_refused(tmp_path: Path) -> None:
+    """The page draws the story shots it advertises: the bundle keeps the request, and the
+    adapter names what the page cannot draw instead of the bundle refusing a backend outright."""
+    public = tmp_path / "public"
+    public.mkdir()
+    shot = {
+        "id": "field",
+        "template": "story-run@1",
+        "words": [0, 4],
+        "transition_in": {"type": "cut", "duration_ms": 0},
+        "environment": "rice-fields",
+        "actors": {"timun-mas": ["walk", "run"]},
+    }
+    source = bundle(
+        tmp_path,
+        schema_version=5,
+        renderer="hyperframes",
+        fps=30,
+        scenes=[scene_v2([shot], narration="Satu dua. Tiga empat.")],
+    )
+    props = render.unpack(source, public, universal=True)
+    assert props["renderer"] == "hyperframes"
+    assert props["animation"] is True
+    assert props["scenes"][0]["shots"][0]["template"] == "story-run@1"
+
+
 def test_chase_template_is_local_only_and_bound_to_narration(tmp_path: Path) -> None:
     public = tmp_path / "public"
     public.mkdir()

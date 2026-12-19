@@ -1,3 +1,5 @@
+import { translate } from "../i18n";
+
 /**
  * How a QC finding decides the verdict (D30). A finding with `passed: false` stops the artifact
  * only when its severity is `failure` or `critical`; `info` and `warning` are reported and never
@@ -10,7 +12,7 @@ export function blocks(finding: { passed?: unknown; severity?: unknown }): boole
 }
 
 /** The result column: passed, blocked, or the advisory level the finding carries. */
-export function verdict(finding: { passed?: unknown; severity?: unknown }): "Lolos" | "Gagal" | "Peringatan" {
-  if (finding.passed) return "Lolos";
-  return blocks(finding) ? "Gagal" : "Peringatan";
+export function verdict(finding: { passed?: unknown; severity?: unknown }): string {
+  if (finding.passed) return translate("Lolos");
+  return blocks(finding) ? translate("Gagal") : translate("Peringatan");
 }

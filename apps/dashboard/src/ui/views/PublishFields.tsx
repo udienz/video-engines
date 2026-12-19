@@ -2,6 +2,7 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { useId, useState, type ReactNode } from "react";
+import { translate } from "../i18n";
 import type { Edits } from "./publishPlan";
 
 type Metadata = Record<string, unknown>;
@@ -15,8 +16,8 @@ const flagText = (value: boolean | undefined) =>
 const sourceText = (value: unknown) =>
   value === undefined || value === null ? undefined : Array.isArray(value) ? value.join(", ") : String(value);
 const said = (value: unknown) => {
-  if (value === undefined || value === null) return "tidak disebut";
-  if (typeof value === "boolean") return value ? "ya" : "tidak";
+  if (value === undefined || value === null) return translate("tidak disebut");
+  if (typeof value === "boolean") return value ? translate("ya") : translate("tidak");
   const text = Array.isArray(value) ? value.join(", ") : String(value);
   return text.length > 140 ? `${text.slice(0, 140)}…` : text;
 };
@@ -39,7 +40,7 @@ function Field({
       <label htmlFor={id}>{label}</label>
       {children}
       <span id={hintId(id)} className="muted">
-        Dari editorial: {said(from)}
+        {translate("Dari editorial: {value}", { value: said(from) })}
       </span>
     </div>
   );
@@ -67,9 +68,9 @@ function Flag({
         value={flagText(edits[field])}
         onChange={(e) => setEdits({ ...edits, [field]: YES_NO[e.target.value] })}
       >
-        <option value="">Ikuti editorial atau default tujuan</option>
-        <option value="ya">Ya</option>
-        <option value="tidak">Tidak</option>
+        <option value="">{translate("Ikuti editorial atau default tujuan")}</option>
+        <option value="ya">{translate("Ya")}</option>
+        <option value="tidak">{translate("Tidak")}</option>
       </NativeSelect>
     </Field>
   );
@@ -100,19 +101,17 @@ export function PublishFields({
   const [tagText, setTagText] = useState("");
   return (
     <details className="publish-fields">
-      <summary>Metadata untuk platform dan jadwal tayang</summary>
+      <summary>{translate("Metadata untuk platform dan jadwal tayang")}</summary>
       <p className="muted">
-        Terisi sendiri dari editorial dan default tujuan. Ubah hanya yang ingin Anda ganti; yang
-        tidak diubah tetap seperti sumbernya. Thumbnail:{" "}
-        {hasThumbnail ? "ada di handoff." : "tidak ada di handoff, jadi tidak dikirim."}
+        {translate("Terisi sendiri dari editorial dan default tujuan. Ubah hanya yang ingin Anda ganti; yang tidak diubah tetap seperti sumbernya. Thumbnail:")}{" "}
+        {hasThumbnail ? translate("ada di handoff.") : translate("tidak ada di handoff, jadi tidak dikirim.")}
       </p>
       <p>
-        Bahasa: <span translate="no">{said(metadata.language)}</span>, bahasa audio:{" "}
-        <span translate="no">{said(metadata.audio_language)}</span>. Bahasa ikut identitas video
-        dari editorial dan tidak diubah di sini.
+        <label>{translate("Bahasa:")}</label> <span translate="no">{said(metadata.language)}</span>, {translate("bahasa audio:")}{" "}
+        <span translate="no">{said(metadata.audio_language)}</span>. {translate("Bahasa ikut identitas video dari editorial dan tidak diubah di sini.")}
       </p>
       <div className="fields">
-        <Field id={ids.description} label="Deskripsi" from={metadata.description} wide>
+        <Field id={ids.description} label={translate("Deskripsi")} from={metadata.description} wide>
           <Textarea
             id={ids.description}
             name="description"
@@ -126,7 +125,7 @@ export function PublishFields({
             }
           />
         </Field>
-        <Field id={ids.tags} label="Tag (pisahkan dengan koma)" from={metadata.tags} wide>
+        <Field id={ids.tags} label={translate("Tag (pisahkan dengan koma)")} from={metadata.tags} wide>
           <Input
             id={ids.tags}
             name="tags"
@@ -145,7 +144,7 @@ export function PublishFields({
             }}
           />
         </Field>
-        <Field id={license} label="Lisensi" from={metadata.license}>
+        <Field id={license} label={translate("Lisensi")} from={metadata.license}>
           <NativeSelect
             id={license}
             aria-describedby={hintId(license)}
@@ -154,24 +153,24 @@ export function PublishFields({
               setEdits({ ...edits, license: (e.target.value || undefined) as Edits["license"] })
             }
           >
-            <option value="">Ikuti editorial atau default tujuan</option>
-            <option value="standard">Standar platform</option>
+            <option value="">{translate("Ikuti editorial atau default tujuan")}</option>
+            <option value="standard">{translate("Standar platform")}</option>
             <option value="creative_commons">Creative Commons</option>
           </NativeSelect>
         </Field>
-        <Flag label="Boleh di-embed" field="embeddable" {...{ edits, setEdits, metadata }} />
+        <Flag label={translate("Boleh di-embed")} field="embeddable" {...{ edits, setEdits, metadata }} />
         <Flag
-          label="Statistik publik terlihat"
+          label={translate("Statistik publik terlihat")}
           field="public_stats_viewable"
           {...{ edits, setEdits, metadata }}
         />
         <Flag
-          label="Memuat media sintetis (AI)"
+          label={translate("Memuat media sintetis (AI)")}
           field="contains_synthetic_media"
           {...{ edits, setEdits, metadata }}
         />
         <div className="field">
-          <label htmlFor={schedule}>Jadwal tayang (zona waktu browser ini)</label>
+          <label htmlFor={schedule}>{translate("Jadwal tayang (zona waktu browser ini)")}</label>
           <Input
             id={schedule}
             name="publish_at"
@@ -181,8 +180,7 @@ export function PublishFields({
             onChange={(e) => setPublishAt(e.target.value)}
           />
           <span className="muted">
-            Kosong: tayang segera setelah diunggah. Diisi: diunggah sebagai privat, lalu YouTube
-            menayangkannya pada waktu itu, paling cepat 15 menit dari sekarang.
+            {translate("Kosong: tayang segera setelah diunggah. Diisi: diunggah sebagai privat, lalu YouTube menayangkannya pada waktu itu, paling cepat 15 menit dari sekarang.")}
           </span>
         </div>
       </div>

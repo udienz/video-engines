@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { api, unwrap, type Schemas } from "../../api/client";
 import { Icon } from "../icons";
+import { translate } from "../i18n";
 import { Failure } from "../parts";
 import { SectionCard } from "./SectionCard";
 
@@ -43,19 +44,19 @@ export function ImageRouterTest({ onModels }: { onModels: (models: string[]) => 
   return (
     <SectionCard
       icon="link"
-      title="Uji koneksi router gambar"
-      note="Meminta daftar model ke router dengan alamat dan kunci yang tersimpan. Simpan perubahan dulu bila baru mengisinya."
+      title={translate("Uji koneksi router gambar")}
+      note={translate("Meminta daftar model ke router dengan alamat dan kunci yang tersimpan. Simpan perubahan dulu bila baru mengisinya.")}
     >
       <div>
         <Button variant="outline" disabled={busy} onClick={() => void run()}>
-          <Icon name="link" size={16} /> {busy ? "Menguji…" : "Uji koneksi"}
+          <Icon name="link" size={16} /> {busy ? translate("Menguji…") : translate("Uji koneksi")}
         </Button>
       </div>
       <p className={ok ? "text-good font-bold" : "m-0"} role="status">
         {result &&
           (ok
-            ? `Tersambung. ${result.models.length} model tersedia; pilih di kolom model gambar.`
-            : (ERRORS[result.error_code ?? ""] ?? `Gagal (${result.error_code}).`))}
+            ? translate("Tersambung. {count} model tersedia; pilih di kolom model gambar.", { count: result.models.length })
+            : translate(ERRORS[result.error_code ?? ""] ?? translate("Gagal ({code}).", { code: result.error_code ?? "" })))}
       </p>
       {error && <Failure error={error} />}
     </SectionCard>

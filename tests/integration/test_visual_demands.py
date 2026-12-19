@@ -155,9 +155,7 @@ def test_a_manual_video_resumes_when_the_owner_already_approved_the_script(
     """
     sidecar(db, VIDEO, [timun()])
     db.execute(
-        text(
-            "UPDATE studio_video SET mode = 'manual' WHERE video_id = :v"
-        ),
+        text("UPDATE studio_video SET mode = 'manual' WHERE video_id = :v"),
         {"v": VIDEO},
     )
     db.execute(
@@ -182,7 +180,8 @@ def test_a_manual_video_resumes_when_the_owner_already_approved_the_script(
     assert queued == 1
 
 
-def test_pausing_a_demand_keeps_the_video_waiting_and_reopening_it_asks_again(    client: TestClient, db: Connection
+def test_pausing_a_demand_keeps_the_video_waiting_and_reopening_it_asks_again(
+    client: TestClient, db: Connection
 ) -> None:
     sidecar(db, VIDEO, [timun()])
     visuals.sync_requirements(db, VIDEO, utcnow())

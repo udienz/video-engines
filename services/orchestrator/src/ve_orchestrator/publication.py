@@ -11,6 +11,7 @@ opted in (docs/architecture/automatic-private-handoff.md). It is the only writer
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass
 from typing import Any, Literal
 from uuid import UUID
@@ -42,6 +43,25 @@ class Handoff:
     created: bool
 
 
+def publishing_enabled() -> bool:
+    """Whether this deployment may hand an artifact to a destination.
+
+    Publishing is on unless ``VE_PUBLISHING_ENABLED`` turns it off, which is how the Visual Lab
+    keeps a working configuration without any path to a real upload. The refusal happens here, at
+    the publication boundary, so a queued automatic upload is refused as well.
+    """
+    raw = os.environ.get("VE_PUBLISHING_ENABLED", "true").strip().lower()
+    return raw in {"1", "true", "yes", "on"}
+
+
+def require_publishing() -> None:
+    if not publishing_enabled():
+        raise ConflictError(
+            "Publishing is disabled here. Keep the draft and use an authorized environment.",
+            code="publication.disabled",
+        )
+
+
 def _require_person(actor: audit.Actor) -> None:
     if actor.type != "user":
         raise ConflictError("Only a person can approve or publish", code="approval.requires_owner")
@@ -54,8 +74,20 @@ def _lock(conn: Connection, artifact_id: UUID, destination: str) -> None:
     )
 
 
-def reviewable(conn: Connection, artifact_id: UUID) -> Any:
-    """The promoted output of a workflow that succeeded, with the instance that made it."""
+# An artifact whose quality check failed is quarantined and its production is held (D15, D30).
+# The owner may still accept it: the remedy for a failed check is a recorded override, not a
+# Video that can never be published (owner rule, 2026-12-16).
+ACCEPTED_WITH_OVERRIDE = ("PROMOTED", "QUARANTINED")
+INSTANCES_WITH_OVERRIDE = ("SUCCEEDED", "FAILED")
+
+
+def reviewable(conn: Connection, artifact_id: UUID, *, override: bool = False) -> Any:
+    """The promoted output of a workflow that succeeded, with the instance that made it.
+
+    With ``override`` the owner's explicit acceptance stands in for a passing check, so a
+    quarantined artifact of a held production is reviewable too; the caller still has to prove
+    the check failed and carry a reason.
+    """
     row = conn.execute(
         select(
             artifact.c.state,
@@ -71,7 +103,9 @@ def reviewable(conn: Connection, artifact_id: UUID) -> Any:
     ).one_or_none()
     if row is None:
         raise NotFoundError("No task output with this ID", code="artifact.not_found")
-    if row.state != "PROMOTED" or row.instance_state != "SUCCEEDED":
+    states = ACCEPTED_WITH_OVERRIDE if override else ("PROMOTED",)
+    instances = INSTANCES_WITH_OVERRIDE if override else ("SUCCEEDED",)
+    if row.state not in states or row.instance_state not in instances:
         raise ConflictError(
             "Only an output of a workflow that succeeded can be reviewed",
             code="approval.not_reviewable",
@@ -188,7 +222,7 @@ def decide(
     """Record the owner's decision; failed QC needs an explicit, reasoned override."""
     _require_person(actor)
     _lock(conn, artifact_id, destination)
-    target = reviewable(conn, artifact_id)
+    target = reviewable(conn, artifact_id, override=qc_override)
     if _published(conn, artifact_id, destination) is not None:
         raise ConflictError(
             "The artifact was already handed off to this destination",
@@ -200,9 +234,19 @@ def decide(
         )
     if decision == "APPROVED":
         video_finality.require_open(conn, target.instance_id, prefix="approval")
-        # Before the owner approves, the destination must exist, be enabled, and hold a credential.
-        ready = destinations.require_ready(conn, destination)
-        _require_brand(conn, target.instance_id, ready)
+        # The destination must exist and serve the package's brand to record the decision. Whether
+        # it is enabled and holds a credential is checked when the artifact is handed off
+        # (hand_off), because a QC override is the owner's decision about the artifact and must not
+        # depend on a destination being ready to publish (RCV-01 R2, K-B3).
+        try:
+            known = destinations.get(conn, destination)
+        except NotFoundError:
+            raise ConflictError(
+                "This destination is not configured",
+                code="destination.unknown",
+                details={"destination": destination},
+            ) from None
+        _require_brand(conn, target.instance_id, known)
     evidence: list[int] = []
     if decision == "APPROVED":
         if qc_override:
@@ -258,6 +302,7 @@ def hand_off(
     conn: Connection, *, artifact_id: UUID, destination: str, actor: audit.Actor
 ) -> Handoff:
     """Hand an approved artifact to a destination. Repeating it returns the first handoff."""
+    require_publishing()
     _require_person(actor)
     _lock(conn, artifact_id, destination)
     done = _published(conn, artifact_id, destination)
@@ -268,7 +313,10 @@ def hand_off(
         raise ConflictError(
             "The artifact is not approved for this destination", code="publication.not_approved"
         )
-    target = reviewable(conn, artifact_id)
+    # An approval may be recorded while the destination is still disabled or has no credential;
+    # the handoff is where readiness is required.
+    destinations.require_ready(conn, destination)
+    target = reviewable(conn, artifact_id, override=bool(governing.qc_override))
     video_finality.require_open(
         conn, target.instance_id, prefix="publication", destination=destination
     )
@@ -361,6 +409,7 @@ def auto_hand_off(conn: Connection, *, artifact_id: UUID, destination: str) -> H
     Raises ``ConflictError`` with the code of the first condition that fails, and writes nothing.
     Any earlier decision, even a rejection, means the owner already acted: nothing is written.
     """
+    require_publishing()
     _lock(conn, artifact_id, destination)
     target = reviewable(conn, artifact_id)
     if _published(conn, artifact_id, destination) is not None or (

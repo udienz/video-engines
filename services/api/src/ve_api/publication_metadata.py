@@ -20,6 +20,7 @@ from sqlalchemy import Connection, text
 
 from ve_api.oauth import http_client
 from ve_api.owner_auth import CurrentOwner
+from ve_orchestrator import publication
 from ve_orchestrator.errors import ConflictError, NotFoundError, UnprocessableError
 from ve_orchestrator.execution.transitions import utcnow
 from ve_orchestrator.publishing import UploadError, YouTubeAdapter, _secrets
@@ -159,6 +160,7 @@ def change_metadata(
     who: CurrentOwner,
 ) -> MetadataUpdate:
     """Change the agreed fields of a published video, once per idempotency key."""
+    publication.require_publishing()
     changes = body.changes.model_dump(exclude_none=True)
     engine = request.app.state.engine
     with engine.begin() as conn:
@@ -267,6 +269,14 @@ def metadata_state(
                 {"p": publication_id},
             )
         ]
+        if not publication.publishing_enabled():
+            return MetadataState(
+                publication_id=publication_id,
+                remote_url=found.remote_url,
+                current=None,
+                current_error="publication.disabled",
+                history=history,
+            )
         secrets = _secrets_for(request, conn, found.platform, found.destination)
     current: dict[str, Any] | None = None
     error: str | None = None

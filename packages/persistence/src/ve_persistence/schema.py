@@ -83,6 +83,10 @@ CAPABILITY_STATUSES = ("advertised", "validated", "revoked")
 ARTIFACT_STATES = ("PENDING", "VALIDATED", "PROMOTED", "INVALID", "QUARANTINED")
 ARTIFACT_ROLES = ("input", "output", "checkpoint")
 ACTOR_TYPES = ("user", "system", "worker")
+AUTH_USER_KINDS = ("oidc", "local")
+AUTH_USER_STATUSES = ("active", "disabled", "archived")
+AUTH_ROLES = ("owner", "operator", "viewer", "test")
+AUTH_SESSION_METHODS = ("oidc", "password")
 
 
 FOOTAGE_REQUEST_STATES = (
@@ -1333,15 +1337,56 @@ owner_session = Table(
     Column("csrf_sha256", Text, nullable=False),
     Column("subject", Text, nullable=False),
     Column("display_name", Text, comment="The name authentik gave at sign-in, if any"),
+    Column(
+        "method",
+        Text,
+        nullable=False,
+        server_default=text("'oidc'"),
+        comment="How this session authenticated",
+    ),
+    Column(
+        "auth_at",
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=text("now()"),
+        comment="When the user last proved their identity",
+    ),
     Column("expires_at", DateTime(timezone=True), nullable=False),
     Column("created_at", DateTime(timezone=True), nullable=False, server_default=text("now()")),
     CheckConstraint("token_sha256 ~ '^[0-9a-f]{64}$'", name="token_sha256_format"),
     CheckConstraint("csrf_sha256 ~ '^[0-9a-f]{64}$'", name="csrf_sha256_format"),
+    CheckConstraint(_in("method", AUTH_SESSION_METHODS), name="method_valid"),
     CheckConstraint(
         "display_name IS NULL OR length(display_name) BETWEEN 1 AND 64",
         name="display_name_length",
     ),
     Index(None, "expires_at"),
+)
+
+OWNER_LOCALES = ("en", "id")
+
+owner_preference = Table(
+    "owner_preference",
+    metadata,
+    # One row per authenticated subject, not per session: the choice follows the account to any
+    # browser and any device/decision K-E3.
+    Column(
+        "subject",
+        Text,
+        primary_key=True,
+        comment="The OIDC subject of the account, as owner_session.subject holds it",
+    ),
+    Column(
+        "locale",
+        Text,
+        nullable=False,
+        server_default=text("'id'"),
+        comment="The dashboard language this account chose; the catalogs live in the dashboard",
+    ),
+    _created_at(),
+    _updated_at(),
+    CheckConstraint(_in("locale", OWNER_LOCALES), name="locale_valid"),
+    comment="Per-account dashboard preferences; a missing row means the deployment default",
 )
 
 owner_auth_rate = Table(
@@ -1351,6 +1396,83 @@ owner_auth_rate = Table(
     Column("window_start", DateTime(timezone=True), primary_key=True),
     Column("attempts", Integer, nullable=False),
     CheckConstraint("attempts > 0", name="attempts_positive"),
+)
+
+# --- Named users and per-deployment membership (E-AUTH) ----------------------
+# The owner registry of this deployment. ``subject`` is the canonical identity key the session
+# and preference rows already use: an OIDC subject, or ``local:<login>`` for a local account.
+app_user = Table(
+    "app_user",
+    metadata,
+    Column(
+        "subject",
+        Text,
+        primary_key=True,
+        comment="Canonical identity: OIDC subject, or local:<login> for a password account",
+    ),
+    Column("kind", Text, nullable=False, comment="oidc or local"),
+    Column("issuer", Text, comment="Pinned OIDC issuer for an oidc identity; null for local"),
+    Column("login", Text, comment="Local password login name; null for an OIDC identity"),
+    Column("display_name", Text, nullable=False),
+    Column("role", Text, nullable=False, server_default=text("'viewer'")),
+    Column("status", Text, nullable=False, server_default=text("'active'")),
+    Column(
+        "password_hash",
+        Text,
+        comment="Argon2id hash of a local credential; null when no local password is set",
+    ),
+    Column("password_updated_at", DateTime(timezone=True)),
+    Column("last_login_at", DateTime(timezone=True)),
+    Column(
+        "expires_at",
+        DateTime(timezone=True),
+        comment="Expiry of a temporary test membership; null means no expiry",
+    ),
+    _created_at(),
+    _updated_at(),
+    Column("created_by", Text),
+    CheckConstraint(_in("kind", AUTH_USER_KINDS), name="kind_valid"),
+    CheckConstraint(_in("status", AUTH_USER_STATUSES), name="status_valid"),
+    CheckConstraint(_in("role", AUTH_ROLES), name="role_valid"),
+    CheckConstraint(
+        "(kind = 'oidc' AND issuer IS NOT NULL AND login IS NULL) "
+        "OR (kind = 'local' AND issuer IS NULL AND login IS NOT NULL)",
+        name="kind_fields",
+    ),
+    CheckConstraint("role <> 'test' OR expires_at IS NOT NULL", name="test_has_expiry"),
+    UniqueConstraint("login"),
+    comment="Named users with a role and status, per deployment (E-AUTH)",
+)
+
+# An invitation binds an intended OIDC account by trusted issuer and verified email. Redeeming it
+# happens inside a real OIDC login; the row is single-use and cannot be moved to another identity.
+app_invitation = Table(
+    "app_invitation",
+    metadata,
+    _uuid_pk(),
+    Column("issuer", Text, nullable=False, comment="The trusted OIDC issuer of the intended user"),
+    Column(
+        "email",
+        Text,
+        nullable=False,
+        comment="Lowercased verified email claim the invitation is bound to",
+    ),
+    Column("role", Text, nullable=False, server_default=text("'viewer'")),
+    Column("display_name", Text),
+    Column("created_by", Text, nullable=False),
+    Column("expires_at", DateTime(timezone=True), nullable=False),
+    Column("redeemed_subject", Text),
+    Column("redeemed_at", DateTime(timezone=True)),
+    _created_at(),
+    CheckConstraint(_in("role", AUTH_ROLES), name="role_valid"),
+    Index(
+        "uq_app_invitation_pending",
+        "issuer",
+        "email",
+        unique=True,
+        postgresql_where=text("redeemed_at IS NULL"),
+    ),
+    comment="One-time invitations for OIDC users; redeemed through a real login (E-AUTH)",
 )
 
 
@@ -1441,6 +1563,18 @@ studio_video = Table(
         JSONB,
         comment="The voice profile (engine, model, voice or nfe) the owner chose for this Video; "
         "null means the global studio.tts.* settings",
+    ),
+    Column(
+        "visual_style",
+        Text,
+        comment="The visual style the owner corrected for this Video; null means the style its "
+        "first request asked for. Values are validated by the API (studio.preflight.STYLES)",
+    ),
+    Column(
+        "target_platforms",
+        JSONB,
+        comment="The publishing platforms the owner corrected for this Video; null means the "
+        "targets the package report carries",
     ),
     _created_at(),
     _updated_at(),
@@ -1903,7 +2037,7 @@ visual_asset_validation = Table(
 # a cron a job is created from. All three are plain rows: the API may restart at any moment and the
 # coordinator resumes from what the rows say, with a lease and a generation to fence stale results.
 
-VISUAL_ASSET_JOB_KINDS = ("import", "preview", "validate")
+VISUAL_ASSET_JOB_KINDS = ("import", "preview", "validate", "acquire")
 VISUAL_ASSET_JOB_STATES = (
     "queued",
     "running",
@@ -2088,8 +2222,8 @@ visual_requirement = Table(
     CheckConstraint(_in("factuality", VISUAL_FACTUALITY), name="factuality_valid"),
     CheckConstraint(_in("source", ("sidecar", "scenes")), name="source_valid"),
     CheckConstraint(_in("resolution", VISUAL_REQUIREMENT_RESOLUTIONS), name="resolution_valid"),
-    Index(None, "video_id", "video_revision"),
-    Index(None, "demand_id"),
+    Index("ix_visual_requirement_video", "video_id", "video_revision"),
+    Index("ix_visual_requirement_demand", "demand_id"),
 )
 
 visual_demand = Table(
@@ -2122,7 +2256,12 @@ visual_demand = Table(
     CheckConstraint(_in("state", VISUAL_DEMAND_STATES), name="state_valid"),
     CheckConstraint("priority >= 0 AND priority <= 100", name="priority_range"),
     Index(None, "state", "priority"),
-    Index(None, "fingerprint"),
+    Index(
+        "ix_visual_demand_pending_fingerprint",
+        "fingerprint",
+        unique=True,
+        postgresql_where=text("state IN ('open', 'paused')"),
+    ),
 )
 
 visual_demand_candidate = Table(
@@ -2141,7 +2280,7 @@ visual_demand_candidate = Table(
     _updated_at(),
     UniqueConstraint("demand_id", "version_id"),
     CheckConstraint(_in("status", VISUAL_CANDIDATE_STATES), name="status_valid"),
-    Index(None, "demand_id", "status"),
+    Index("ix_visual_demand_candidate_demand", "demand_id", "status"),
 )
 
 visual_binding = Table(
@@ -2168,9 +2307,10 @@ visual_binding = Table(
     Column("scene_ids", ARRAY(Text), nullable=False, server_default=text("'{}'::text[]")),
     Column("continuity_key", Text),
     _created_at(),
+    _updated_at(),
     UniqueConstraint("video_id", "video_revision", "requirement_key"),
     CheckConstraint("sha256 " + SHA256_CHECK, name="sha256_format"),
     CheckConstraint("size_bytes >= 0", name="size_not_negative"),
-    Index(None, "video_id", "video_revision"),
-    Index(None, "version_id"),
+    Index("ix_visual_binding_video", "video_id", "video_revision"),
+    Index("ix_visual_binding_version", "version_id"),
 )

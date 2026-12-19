@@ -1,5 +1,6 @@
 import type { Schemas } from "../../api/client";
 import { age } from "../format";
+import { translate } from "../i18n";
 import { capabilitySummary, stateLabel } from "../labels";
 
 type Worker = Schemas["Worker"];
@@ -16,7 +17,11 @@ function used(total: number | null, free: number | null): number | null {
 /** Status, heartbeat, and load per worker. Old or missing telemetry shows as a dash. */
 export function WorkerList({ workers, now }: { workers: Worker[]; now: string }) {
   if (workers.length === 0) {
-    return <p className="empty">Belum ada worker. Daftarkan worker di host Worker Gateway.</p>;
+    return (
+      <p className="empty">
+        {translate("Belum ada worker. Daftarkan worker di host Worker Gateway.")}
+      </p>
+    );
   }
   return (
     <ul className="workers">
@@ -45,7 +50,7 @@ export function WorkerList({ workers, now }: { workers: Worker[]; now: string })
               </div>
             </div>
             <div>
-              <small>Heartbeat</small>
+              <small>{translate("Heartbeat")}</small>
               <span>{age(worker.last_heartbeat_at, now)}</span>
             </div>
             <div>
@@ -60,7 +65,7 @@ export function WorkerList({ workers, now }: { workers: Worker[]; now: string })
               )}
             </div>
             <div>
-              <small>Memori</small>
+              <small>{translate("Memori")}</small>
               <span>
                 {memory === null
                   ? "–"
