@@ -7,6 +7,7 @@ import { api, ApiError, unwrap, type Schemas } from "../../api/client";
 import { when } from "../format";
 import { useResource } from "../hooks";
 import { reasonLabel } from "../labels";
+import { translate } from "../i18n";
 import { Loaded } from "../parts";
 
 type View = Record<string, unknown>;
@@ -51,14 +52,14 @@ function diff(form: FormData, current: View): Record<string, unknown> {
 }
 
 function History({ history }: { history: Update[] }) {
-  if (history.length === 0) return <p className="muted">Belum ada perubahan metadata dari sini.</p>;
+  if (history.length === 0) return <p className="muted">{translate("Belum ada perubahan metadata dari sini.")}</p>;
   return (
     <ul className="metadata-history">
       {history.map((update) => (
         <li key={update.id}>
-          <strong>{Object.keys(update.changes).map((k) => FIELD_NAMES[k] ?? k).join(", ")}</strong>{" "}
+          <strong>{Object.keys(update.changes).map((k) => translate(FIELD_NAMES[k] ?? k)).join(", ")}</strong>{" "}
           <span className={`badge ${update.state === "APPLIED" ? "good" : update.state === "FAILED" ? "bad" : "plain"}`}>
-            {update.state === "APPLIED" ? "Berhasil" : update.state === "FAILED" ? "Gagal" : "Menunggu"}
+            {update.state === "APPLIED" ? translate("Berhasil") : update.state === "FAILED" ? translate("Gagal") : translate("Menunggu")}
           </span>
           <small className="block">
             {when(update.requested_at)}
@@ -91,7 +92,7 @@ export function PublicationMetadata({ publicationId }: { publicationId: string }
     const form = new FormData(event.currentTarget);
     const changes = diff(form, current);
     if (Object.keys(changes).length === 0) {
-      setMessage({ ok: false, text: "Tidak ada yang berubah." });
+      setMessage({ ok: false, text: translate("Tidak ada yang berubah.") });
       return;
     }
     const signature = JSON.stringify(changes);
@@ -111,13 +112,13 @@ export function PublicationMetadata({ publicationId }: { publicationId: string }
       );
       setMessage(
         done.state === "APPLIED"
-          ? { ok: true, text: "Metadata di YouTube sudah diubah." }
-          : { ok: false, text: `YouTube menolak: ${reasonLabel(done.error_code)}` },
+          ? { ok: true, text: translate("Metadata di YouTube sudah diubah.") }
+          : { ok: false, text: translate("YouTube menolak: {reason}", { reason: reasonLabel(done.error_code) }) },
       );
       if (done.state === "FAILED") key.current = { signature: "", value: "" };
       state.reload();
     } catch (error) {
-      setMessage({ ok: false, text: error instanceof ApiError ? reasonLabel(error.code) : "Permintaan gagal" });
+      setMessage({ ok: false, text: error instanceof ApiError ? reasonLabel(error.code) : translate("Permintaan gagal") });
     } finally {
       setBusy(false);
     }
@@ -125,58 +126,55 @@ export function PublicationMetadata({ publicationId }: { publicationId: string }
 
   return (
     <section className="panel" aria-labelledby="metadata-title">
-      <h3 id="metadata-title">Metadata video yang sudah terbit</h3>
+      <h3 id="metadata-title">{translate("Metadata video yang sudah terbit")}</h3>
       <p className="muted">
-        Hanya judul, deskripsi, tag, kategori, lisensi, dan tiga pengaturan status yang bisa diubah. Video, jadwal, privasi, bahasa,
-        dan thumbnail tidak berubah.
+        {translate("Hanya judul, deskripsi, tag, kategori, lisensi, dan tiga pengaturan status yang bisa diubah. Video, jadwal, privasi, bahasa, dan thumbnail tidak berubah.")}
       </p>
-      <Loaded resource={state} what="metadata">
+      <Loaded resource={state} what={translate("metadata")}>
         {({ current, current_error, history, remote_url }) => (
           <>
             {current_error && (
               <p className="failure" role="alert">
-                YouTube tidak bisa dibaca: {reasonLabel(current_error)}
+                {translate("YouTube tidak bisa dibaca: {reason}", { reason: reasonLabel(current_error) })}
               </p>
             )}
             {current && (
               <form onSubmit={submit(current)} key={JSON.stringify(current)}>
-                <label htmlFor={ids[0]}>Judul</label>
+                <label htmlFor={ids[0]}>{translate("Judul")}</label>
                 <Input id={ids[0]} name="title" defaultValue={text(current.title)} maxLength={100} required />
-                <label htmlFor={ids[1]}>Deskripsi</label>
+                <label htmlFor={ids[1]}>{translate("Deskripsi")}</label>
                 <Textarea id={ids[1]} name="description" defaultValue={text(current.description)} maxLength={5000} rows={6} />
-                <label htmlFor={ids[2]}>Tag (pisahkan dengan koma)</label>
+                <label htmlFor={ids[2]}>{translate("Tag (pisahkan dengan koma)")}</label>
                 <Input id={ids[2]} name="tags" defaultValue={((current.tags as string[] | undefined) ?? []).join(", ")} />
-                <label htmlFor={ids[3]}>Kategori (nomor)</label>
+                <label htmlFor={ids[3]}>{translate("Kategori (nomor)")}</label>
                 <Input id={ids[3]} name="category_id" defaultValue={text(current.category_id)} inputMode="numeric" maxLength={3} />
-                <label htmlFor={ids[4]}>Lisensi</label>
+                <label htmlFor={ids[4]}>{translate("Lisensi")}</label>
                 <NativeSelect id={ids[4]} name="license" defaultValue={text(current.license) || "standard"}>
-                  <option value="standard">Standar YouTube</option>
+                  <option value="standard">{translate("Standar YouTube")}</option>
                   <option value="creative_commons">Creative Commons</option>
                 </NativeSelect>
                 <p>
                   <label>
-                    <input type="checkbox" name="embeddable" defaultChecked={flag(current.embeddable)} /> Boleh disematkan
+                    <input type="checkbox" name="embeddable" defaultChecked={flag(current.embeddable)} /> {translate("Boleh disematkan")}
                   </label>
                   <br />
                   <label>
-                    <input type="checkbox" name="public_stats_viewable" defaultChecked={flag(current.public_stats_viewable)} /> Statistik
-                    terlihat publik
+                    <input type="checkbox" name="public_stats_viewable" defaultChecked={flag(current.public_stats_viewable)} /> {translate("Statistik terlihat publik")}
                   </label>
                   <br />
                   <label>
-                    <input type="checkbox" name="contains_synthetic_media" defaultChecked={flag(current.contains_synthetic_media)} /> Berisi
-                    media sintetis
+                    <input type="checkbox" name="contains_synthetic_media" defaultChecked={flag(current.contains_synthetic_media)} /> {translate("Berisi media sintetis")}
                   </label>
                 </p>
-                <label htmlFor={ids[5]}>Alasan perubahan</label>
+                <label htmlFor={ids[5]}>{translate("Alasan perubahan")}</label>
                 <Input id={ids[5]} name="reason" maxLength={500} required />
                 <p>
                   <Button type="submit" disabled={busy}>
-                    {busy ? "Mengirim..." : "Ubah di YouTube"}
+                    {busy ? translate("Mengirim...") : translate("Ubah di YouTube")}
                   </Button>{" "}
                   {remote_url && (
                     <a href={remote_url} target="_blank" rel="noopener noreferrer">
-                      Buka video
+                      {translate("Buka video")}
                     </a>
                   )}
                 </p>
@@ -187,7 +185,7 @@ export function PublicationMetadata({ publicationId }: { publicationId: string }
                 {message.text}
               </p>
             )}
-            <h4>Riwayat perubahan</h4>
+            <h4>{translate("Riwayat perubahan")}</h4>
             <History history={history} />
           </>
         )}

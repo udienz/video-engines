@@ -15,6 +15,7 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { api, unwrap, type Schemas } from "../../api/client";
 import { useResource, useReturnFocus, useRoute, type Resource } from "../hooks";
+import { translate } from "../i18n";
 import { Icon, TelegramMark, YouTubeMark } from "../icons";
 import { choiceLabel, credentialText, settingHelp, settingText } from "../labels";
 import { focusesByItself } from "../media";
@@ -82,29 +83,32 @@ function SecretForm({
         <Button
           ref={trigger}
           variant="outline"
-          aria-label={`${present ? "Ganti" : "Isi"} ${label}`}
+          aria-label={translate("{action} {label}", {
+            action: present ? translate("Ganti") : translate("Isi"),
+            label,
+          })}
           onClick={() => setOpen(true)}
         >
-          <Icon name="pencil" size={16} /> {present ? "Ganti" : "Isi"}
+          <Icon name="pencil" size={16} /> {present ? translate("Ganti") : translate("Isi")}
         </Button>
         {present && (
           <AlertDialog>
             <AlertDialogTrigger asChild>
-              <Button variant="danger" aria-label={`Hapus ${label}`} disabled={busy}>
-                <Icon name="trash" size={16} /> Hapus…
+              <Button variant="danger" aria-label={translate("Hapus {label}", { label })} disabled={busy}>
+                <Icon name="trash" size={16} /> {translate("Hapus…")}
               </Button>
             </AlertDialogTrigger>
             <AlertDialogContent>
               <AlertDialogHeader>
-                <AlertDialogTitle>Hapus {label}?</AlertDialogTitle>
+                <AlertDialogTitle>{translate("Hapus {label}?", { label })}</AlertDialogTitle>
                 <AlertDialogDescription>
-                  {consequence} Nilai yang dihapus tidak bisa dikembalikan.
+                  {consequence} {translate("Nilai yang dihapus tidak bisa dikembalikan.")}
                 </AlertDialogDescription>
               </AlertDialogHeader>
               <AlertDialogFooter>
-                <AlertDialogCancel className="min-h-11">Batal</AlertDialogCancel>
+                <AlertDialogCancel className="min-h-11">{translate("Batal")}</AlertDialogCancel>
                 <AlertDialogAction variant="destructive" onClick={() => void run(clear)}>
-                  <Icon name="trash" size={16} /> Hapus
+                  <Icon name="trash" size={16} /> {translate("Hapus")}
                 </AlertDialogAction>
               </AlertDialogFooter>
             </AlertDialogContent>
@@ -113,7 +117,9 @@ function SecretForm({
         {error && (
           <>
             <Failure error={error} />
-            <p className="muted basis-full">Nilai belum terhapus. Coba lagi dengan tombol Hapus.</p>
+            <p className="muted basis-full">
+              {translate("Nilai belum terhapus. Coba lagi dengan tombol Hapus.")}
+            </p>
           </>
         )}
       </>
@@ -134,12 +140,14 @@ function SecretForm({
         onChange={(e) => setValue(e.target.value)}
       />
       <Button type="submit" disabled={busy}>
-        {busy ? "Menyimpan…" : "Simpan"}
+        {busy ? translate("Menyimpan…") : translate("Simpan")}
       </Button>
       <Button variant="outline" type="button" onClick={close}>
-        Batal
+        {translate("Batal")}
       </Button>
-      <p className="muted basis-full">Nilai ini tidak akan ditampilkan lagi setelah disimpan.</p>
+      <p className="muted basis-full">
+        {translate("Nilai ini tidak akan ditampilkan lagi setelah disimpan.")}
+      </p>
       {error && <Failure error={error} onRetry={() => void submit()} />}
     </form>
   );
@@ -202,9 +210,9 @@ function NewDestination({ done }: { done: () => void }) {
   return (
     <details className="mt-3">
       <summary className="font-bold">
-        <Icon name="plus" size={18} /> Tambah tujuan
+        <Icon name="plus" size={18} /> {translate("Tambah tujuan")}
       </summary>
-      <form onSubmit={submit} aria-label="Tambah tujuan">
+      <form onSubmit={submit} aria-label={translate("Tambah tujuan")}>
         <div className="fields">
           <div className="field">
             <label htmlFor={ids.id}>ID</label>
@@ -215,21 +223,23 @@ function NewDestination({ done }: { done: () => void }) {
               spellCheck={false}
               required
               pattern="[a-z][a-z0-9_\-]{0,62}"
-              title="Huruf kecil, angka, - dan _"
+              title={translate("Huruf kecil, angka, - dan _")}
               value={form.id}
               onChange={(e) => setForm({ ...form, id: e.target.value })}
             />
-            <span className="muted">Huruf kecil, angka, - dan _, misalnya youtube-science.</span>
+            <span className="muted">
+              {translate("Huruf kecil, angka, - dan _, misalnya youtube-science.")}
+            </span>
           </div>
           <div className="field">
-            <label htmlFor={ids.platform}>Platform</label>
+            <label htmlFor={ids.platform}>{translate("Platform")}</label>
             <NativeSelect
               id={ids.platform}
               value={platform}
               disabled={!platforms.length}
               onChange={(e) => setForm({ ...form, platform: e.target.value })}
             >
-              {!platforms.length && <option value="">Platform belum tersedia</option>}
+              {!platforms.length && <option value="">{translate("Platform belum tersedia")}</option>}
               {platforms.map((value) => (
                 <option key={value} value={value}>
                   {PLATFORMS[value] ?? value}
@@ -238,7 +248,7 @@ function NewDestination({ done }: { done: () => void }) {
             </NativeSelect>
           </div>
           <div className="field">
-            <label htmlFor={ids.brand}>Brand</label>
+            <label htmlFor={ids.brand}>{translate("Brand")}</label>
             <Input
               id={ids.brand}
               name="brand_id"
@@ -246,14 +256,14 @@ function NewDestination({ done }: { done: () => void }) {
               spellCheck={false}
               required
               pattern="[a-z][a-z0-9_\-]{0,62}"
-              title="Sama dengan brand_id di editorial, misalnya science"
+              title={translate("Sama dengan brand_id di editorial, misalnya science")}
               value={form.brand_id}
               onChange={(e) => setForm({ ...form, brand_id: e.target.value })}
             />
-            <span className="muted">Sama dengan brand_id di editorial.</span>
+            <span className="muted">{translate("Sama dengan brand_id di editorial.")}</span>
           </div>
           <div className="field">
-            <label htmlFor={ids.label}>Nama tampilan</label>
+            <label htmlFor={ids.label}>{translate("Nama tampilan")}</label>
             <Input
               id={ids.label}
               name="label"
@@ -267,10 +277,10 @@ function NewDestination({ done }: { done: () => void }) {
         </div>
         {options.error && <Failure error={options.error} onRetry={options.reload} />}
         <Button type="submit" disabled={busy || !platforms.includes(platform)}>
-          {busy ? "Menambahkan…" : "Tambah"}
+          {busy ? translate("Menambahkan…") : translate("Tambah")}
         </Button>
         <p className="muted m-0 mt-2" role="status">
-          {added ? "Tujuan ditambahkan." : ""}
+          {added ? translate("Tujuan ditambahkan.") : ""}
         </p>
         {error && <Failure error={error} onRetry={() => void submit()} />}
       </form>
@@ -322,7 +332,7 @@ function DefaultsForm({ item, reload }: { item: Destination; reload: () => void 
   );
   return (
     <div className="border-t pt-3">
-      <h3 className="mt-0">Default upload</h3>
+      <h3 className="mt-0">{translate("Default upload")}</h3>
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -330,42 +340,43 @@ function DefaultsForm({ item, reload }: { item: Destination; reload: () => void 
         }}
       >
         <p className="muted">
-          Dipakai bila handoff editorial tidak mengisi field itu. Kosong berarti tidak dikirim, jadi
-          platform memakai defaultnya sendiri.
+          {translate(
+            "Dipakai bila handoff editorial tidak mengisi field itu. Kosong berarti tidak dikirim, jadi platform memakai defaultnya sendiri.",
+          )}
         </p>
         <div className="fields">
           <div className="field">
-            <label htmlFor={`${prefix}-license`}>Lisensi</label>
+            <label htmlFor={`${prefix}-license`}>{translate("Lisensi")}</label>
             <NativeSelect
               id={`${prefix}-license`}
               value={values.license}
               onChange={(e) => edit("license", e.target.value)}
             >
-              <option value="">Tidak dikirim</option>
-              <option value="standard">Standar platform</option>
+              <option value="">{translate("Tidak dikirim")}</option>
+              <option value="standard">{translate("Standar platform")}</option>
               <option value="creative_commons">Creative Commons</option>
             </NativeSelect>
           </div>
           {DEFAULT_FLAGS.map(([key, label]) => (
             <div className="field" key={key}>
-              <label htmlFor={`${prefix}-${key}`}>{label}</label>
+              <label htmlFor={`${prefix}-${key}`}>{translate(label)}</label>
               <NativeSelect
                 id={`${prefix}-${key}`}
                 value={values[key]}
                 onChange={(e) => edit(key, e.target.value)}
               >
-                <option value="">Tidak dikirim</option>
-                <option value="ya">Ya</option>
-                <option value="tidak">Tidak</option>
+                <option value="">{translate("Tidak dikirim")}</option>
+                <option value="ya">{translate("Ya")}</option>
+                <option value="tidak">{translate("Tidak")}</option>
               </NativeSelect>
             </div>
           ))}
         </div>
         <Button type="submit" variant="outline" disabled={busy}>
-          {busy ? "Menyimpan…" : `Simpan default ${item.id}`}
+          {busy ? translate("Menyimpan…") : translate("Simpan default {id}", { id: item.id })}
         </Button>
         <p className="muted m-0 mt-2" role="status">
-          {saved ? "Tersimpan." : ""}
+          {saved ? translate("Tersimpan.") : ""}
         </p>
         {error && <Failure error={error} onRetry={() => void submit()} />}
       </form>
@@ -388,11 +399,11 @@ function ConnectButton({ item }: { item: Destination }) {
     <>
       <Button
         variant="outline"
-        aria-label={`Sambungkan ${item.id} ke Google`}
+        aria-label={translate("Sambungkan {destination} ke Google", { destination: item.id })}
         disabled={busy}
         onClick={() => void run(connect)}
       >
-        <Icon name="link" size={16} /> Sambungkan
+        <Icon name="link" size={16} /> {translate("Sambungkan")}
       </Button>
       {error && <Failure error={error} onRetry={() => void run(connect)} />}
     </>
@@ -404,27 +415,30 @@ function DestinationCard({ item, reload }: { item: Destination; reload: () => vo
   const [open, setOpen] = useState(false);
   const panel = useId();
   return (
-    <article className="rounded-xl bg-muted p-3.5" aria-label={`Tujuan ${item.id}`}>
+    <article className="rounded-xl bg-muted p-3.5" aria-label={translate("Tujuan {id}", { id: item.id })}>
       <ItemRow
         mark={item.platform === "youtube" ? <YouTubeMark /> : <Icon name="publish" />}
         title={item.label}
         badge={<Badge value={item.readiness} />}
         note={
           <>
-            {PLATFORMS[item.platform] ?? item.platform}, brand <Code>{item.brand_id}</Code>, ID{" "}
-            <Code>{item.id}</Code>
+            {PLATFORMS[item.platform] ?? item.platform}, {translate("brand")} <Code>{item.brand_id}</Code>,{" "}
+            {translate("ID")} <Code>{item.id}</Code>
           </>
         }
         actions={
           <Button
             variant="outline"
             className="max-sm:flex-1"
-            aria-label={`${open ? "Tutup" : "Kelola"} ${item.id}`}
+            aria-label={translate("{action} {id}", {
+              action: open ? translate("Tutup") : translate("Kelola"),
+              id: item.id,
+            })}
             aria-expanded={open}
             aria-controls={panel}
             onClick={() => setOpen(!open)}
           >
-            {open ? "Tutup" : "Kelola"}
+            {open ? translate("Tutup") : translate("Kelola")}
           </Button>
         }
       />
@@ -434,7 +448,10 @@ function DestinationCard({ item, reload }: { item: Destination; reload: () => vo
             <ConnectButton item={item} />
             <Button
               variant="outline"
-              aria-label={`${item.enabled ? "Nonaktifkan" : "Aktifkan"} ${item.id}`}
+              aria-label={translate("{action} {id}", {
+                action: item.enabled ? translate("Nonaktifkan") : translate("Aktifkan"),
+                id: item.id,
+              })}
               disabled={busy}
               onClick={() =>
                 void run(() =>
@@ -447,13 +464,16 @@ function DestinationCard({ item, reload }: { item: Destination; reload: () => vo
                 )
               }
             >
-              {item.enabled ? "Nonaktifkan" : "Aktifkan"}
+              {item.enabled ? translate("Nonaktifkan") : translate("Aktifkan")}
             </Button>
             {item.platform === "youtube" && (
               <Button
                 variant="outline"
                 aria-pressed={item.auto_private}
-                aria-label={`${item.auto_private ? "Matikan" : "Nyalakan"} unggah otomatis private ${item.id}`}
+                aria-label={translate("{action} unggah otomatis private {destination}", {
+                  action: item.auto_private ? translate("Matikan") : translate("Nyalakan"),
+                  destination: item.id,
+                })}
                 disabled={busy}
                 onClick={() =>
                   void run(() =>
@@ -466,19 +486,23 @@ function DestinationCard({ item, reload }: { item: Destination; reload: () => vo
                   )
                 }
               >
-                {item.auto_private ? "Matikan unggah otomatis" : "Nyalakan unggah otomatis"}
+                {item.auto_private ? translate("Matikan unggah otomatis") : translate("Nyalakan unggah otomatis")}
               </Button>
             )}
             {item.auto_private && (
               <p className="basis-full text-sm" role="note">
-                Video yang lolos pemeriksaan diunggah otomatis sebagai private, tanpa persetujuan
-                per video. Publik, tidak terdaftar, dan terjadwal tetap lewat persetujuan Anda.
+                {translate(
+                  "Video yang lolos pemeriksaan diunggah otomatis sebagai private, tanpa persetujuan per video. Publik, tidak terdaftar, dan terjadwal tetap lewat persetujuan Anda.",
+                )}
               </p>
             )}
             <SecretForm
-              label={`kredensial ${item.id}`}
+              label={translate("kredensial {destination}", { destination: item.id })}
               present={item.credential_updated_at != null}
-              consequence={`Upload ke ${item.label} akan gagal sampai tujuan ini disambungkan lagi.`}
+              consequence={translate(
+                "Upload ke {destination} akan gagal sampai tujuan ini disambungkan lagi.",
+                { destination: item.label },
+              )}
               save={(value) =>
                 unwrap(
                   api.PUT("/v1/owner/destinations/{destination_id}/credential", {
@@ -517,25 +541,28 @@ export function Destinations() {
   return (
     <SectionCard
       icon="link"
-      title="Tujuan publikasi"
-      note="Satu tujuan per platform dan brand. Persetujuan butuh tujuan yang aktif dan punya kredensial."
+      title={translate("Tujuan publikasi")}
+      note={translate(
+        "Satu tujuan per platform dan brand. Persetujuan butuh tujuan yang aktif dan punya kredensial.",
+      )}
     >
       {outcome && (
         <p className={outcome[1] === "good" ? "text-good font-bold" : "failure"} role="status">
-          {outcome[0]}
+          {translate(outcome[0])}
         </p>
       )}
       {vault.data && !vault.data.available && (
         <p className="failure" role="alert">
-          Kunci enkripsi belum dipasang di server (<code>ve_credential_key</code>), jadi kredensial
-          belum bisa disimpan. Jalankan <code>make secrets</code> lalu mulai ulang layanan.
+          {translate("Kunci enkripsi belum dipasang di server")} (<code>ve_credential_key</code>),{" "}
+          {translate("jadi kredensial belum bisa disimpan. Jalankan")} <code>make secrets</code>{" "}
+          {translate("lalu mulai ulang layanan.")}
         </p>
       )}
-      <Loaded resource={list} what="tujuan">
+      <Loaded resource={list} what={translate("tujuan")}>
         {(items) => (
           <>
             {items.length === 0 ? (
-              <p className="empty">Belum ada tujuan. Tambahkan satu di bawah.</p>
+              <p className="empty">{translate("Belum ada tujuan. Tambahkan satu di bawah.")}</p>
             ) : (
               <div className="grid gap-2.5">
                 {items.map((item) => (
@@ -565,11 +592,12 @@ function Copies({ item, reload }: { item: Schemas["CredentialState"]; reload: ()
   return (
     <div className="mt-4 border-t pt-3">
       <p>
-        Salinan file di server: <span className={`badge ${fileTone}`}>{fileText}</span>. Tulis dengan{" "}
-        <code>make restic-password</code>.
+        {translate("Salinan file di server:")} <span className={`badge ${fileTone}`}>{translate(fileText)}</span>.{" "}
+        {translate("Tulis dengan")} <code>make restic-password</code>.
       </p>
       <p>
-        Salinan di luar server: <span className={`badge ${outsideTone}`}>{outsideText}</span>
+        {translate("Salinan di luar server:")}{" "}
+        <span className={`badge ${outsideTone}`}>{translate(outsideText)}</span>
       </p>
       <Button
         variant="outline"
@@ -585,7 +613,7 @@ function Copies({ item, reload }: { item: Schemas["CredentialState"]; reload: ()
           )
         }
       >
-        Saya sudah menyimpan salinan di luar server
+        {translate("Saya sudah menyimpan salinan di luar server")}
       </Button>
       {error && <Failure error={error} />}
     </div>
@@ -646,12 +674,12 @@ export function CredentialCard({
         mark={mark}
         title={label}
         badge={<Badge value={item.present ? "ready" : "credential_missing"} />}
-        note={note}
+        note={translate(note)}
         actions={
           <SecretForm
             label={label}
             present={item.present}
-            consequence={consequence}
+            consequence={translate(consequence)}
             save={(value) =>
               unwrap(api.PUT("/v1/owner/credentials/{name}", { ...path, body: { value } })).then(
                 reload,
@@ -712,12 +740,12 @@ export function SettingField({
   const invalid = fixed !== undefined && value !== "" && !fixed.values.includes(value);
   const look = changed ? "border-warn-border bg-warn-surface border-2" : undefined;
   const shown = (text: string | null | undefined) =>
-    text == null ? "(kosong)" : fixed ? choiceLabel(item.key, text) : text;
+    text == null ? translate("(kosong)") : fixed ? choiceLabel(item.key, text) : text;
   return (
     <div className="mb-4 min-w-0 last:mb-0">
       <label htmlFor={field} className="mb-1.5 flex flex-wrap items-center gap-2 font-bold">
         {label}
-        {changed && <span className="badge warn">Diubah</span>}
+        {changed && <span className="badge warn">{translate("Diubah")}</span>}
       </label>
       {fixed ? (
         <NativeSelect
@@ -728,11 +756,11 @@ export function SettingField({
           onChange={(e) => onChange(e.target.value)}
         >
           <option value="">
-            {fixed.emptyLabel ?? `Nilai server: ${shown(item.environment)}`}
+            {fixed.emptyLabel ?? translate("Nilai server: {value}", { value: shown(item.environment) })}
           </option>
           {invalid && (
             <option value={value} disabled>
-              Tidak valid: {value}, pilih ulang
+              {translate("Tidak valid: {value}, pilih ulang", { value })}
             </option>
           )}
           {fixed.values.map((option) => (
@@ -748,7 +776,9 @@ export function SettingField({
           value={value}
           onChange={(e) => onChange(e.target.value)}
         >
-          <option value="">Nilai server: {item.environment ?? "(kosong)"}</option>
+          <option value="">
+            {translate("Nilai server: {value}", { value: item.environment ?? translate("(kosong)") })}
+          </option>
           {options.map((option) => (
             <option key={option} value={option}>
               {PRIVACY[option] ?? option}
@@ -777,25 +807,29 @@ export function SettingField({
       <p className="muted mt-1.5 mb-0 flex gap-2 text-sm">
         <Icon name="info" size={16} />
         <span className="min-w-0">
-          Berlaku: <code>{shown(item.effective)}</code>
-          {item.stored == null ? " (dari konfigurasi server)" : " (dari dashboard)"}
-          {help ? "." : `. Isi: ${hint}.`}
+          {translate("Berlaku:")} <code>{shown(item.effective)}</code>
+          {item.stored == null
+            ? translate(" (dari konfigurasi server)")
+            : translate(" (dari dashboard)")}
+          {help ? "." : translate(". Isi: {hint}.", { hint: hint ?? "" })}
         </span>
       </p>
       {invalid && item.stored === value && (
         <p className="text-warn m-0 mt-1.5 text-sm font-bold" role="status">
-          Nilai tersimpan {value} tidak valid dan tidak dipakai. Pilih ulang, lalu simpan.
+          {translate("Nilai tersimpan {value} tidak valid dan tidak dipakai. Pilih ulang, lalu simpan.", {
+            value,
+          })}
         </p>
       )}
       {item.stored != null && (
         <Button
           variant="link"
           className="px-0 text-link"
-          aria-label={`Pakai nilai server untuk ${label}`}
+          aria-label={translate("Pakai nilai server untuk {label}", { label })}
           disabled={busy}
           onClick={useServerValue}
         >
-          Pakai nilai server
+          {translate("Pakai nilai server")}
         </Button>
       )}
       {error && <Failure error={error} />}

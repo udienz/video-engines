@@ -1,3 +1,4 @@
+import { translate } from "../i18n";
 import { Code, Failure, Panel } from "../parts";
 import { when } from "../format";
 import { gateText, type Status } from "./api";
@@ -26,24 +27,33 @@ export function Settings({ status }: { status: Resource<Status> }) {
       <Panel
         icon="gear"
         title="Settings"
-        note="Nilai di bawah datang dari konfigurasi deployment; halaman ini menampilkannya, tidak menebaknya."
+        note={translate(
+          "Nilai di bawah datang dari konfigurasi deployment; halaman ini menampilkannya, tidak menebaknya.",
+        )}
       >
         {status.error && <Failure error={status.error} onRetry={status.reload} />}
         {!status.data && !status.error && (
           <p className="loading" role="status">
-            Memuat batas…
+            {translate("Memuat batas…")}
           </p>
         )}
         {status.data && (
           <>
             <Facts
               rows={[
-                ["Koordinator", status.data.enabled ? "aktif" : "nonaktif"],
-                ["Gerbang resource", <VaBadge key="gate" label={gateText(status.data.gate)[0]} tone={gateText(status.data.gate)[1]} />],
-                ["Jadwal terdaftar", String(status.data.schedules)],
+                [translate("Koordinator"), status.data.enabled ? translate("aktif") : translate("nonaktif")],
+                [
+                  translate("Gerbang resource"),
+                  <VaBadge
+                    key="gate"
+                    label={gateText(status.data.gate)[0]}
+                    tone={gateText(status.data.gate)[1]}
+                  />,
+                ],
+                [translate("Jadwal terdaftar"), String(status.data.schedules)],
               ]}
             />
-            <h4>Batas</h4>
+            <h4>{translate("Batas")}</h4>
             <ul className="va-checks">
               {Object.entries(status.data.limits).map(([key, value]) => (
                 <li key={key} className="warn">
@@ -51,7 +61,9 @@ export function Settings({ status }: { status: Resource<Status> }) {
                     <Code>{key}</Code> = {String(value)}
                   </strong>
                   <br />
-                  <span className="muted">{LIMIT_NOTES[key] ?? "Batas teknis dari konfigurasi API."}</span>
+                  <span className="muted">
+                    {translate(LIMIT_NOTES[key] ?? "Batas teknis dari konfigurasi API.")}
+                  </span>
                 </li>
               ))}
             </ul>
@@ -61,41 +73,54 @@ export function Settings({ status }: { status: Resource<Status> }) {
 
       <Panel
         icon="server"
-        title="Gerbang resource"
-        note="Gerbang membaca status yang dipublikasikan host, lalu memori dan ruang disk yang tersisa."
+        title={translate("Gerbang resource")}
+        note={translate(
+          "Gerbang membaca status yang dipublikasikan host, lalu memori dan ruang disk yang tersisa.",
+        )}
       >
         {status.data ? (
           <Facts
             rows={[
-              ["Status", status.data.gate.ok ? "boleh berjalan" : String(status.data.gate.code ?? "ditahan")],
               [
-                "Detail",
+                translate("Status"),
+                status.data.gate.ok
+                  ? translate("boleh berjalan")
+                  : String(status.data.gate.code ?? translate("ditahan")),
+              ],
+              [
+                translate("Detail"),
                 <Code key="detail">{JSON.stringify(status.data.gate.detail ?? {}, null, 1)}</Code>,
               ],
               [
-                "Diperiksa",
-                status.data.gate.checked_at ? when(String(status.data.gate.checked_at)) : "tidak dicatat",
+                translate("Diperiksa"),
+                status.data.gate.checked_at
+                  ? when(String(status.data.gate.checked_at))
+                  : translate("tidak dicatat"),
               ],
             ]}
           />
         ) : (
-          <p className="muted">Belum ada jawaban dari API.</p>
+          <p className="muted">{translate("Belum ada jawaban dari API.")}</p>
         )}
       </Panel>
 
-      <Panel icon="list" title="Antrean saat ini" note="Angka ini ikut berubah saat koordinator bekerja.">
+      <Panel
+        icon="list"
+        title={translate("Antrean saat ini")}
+        note={translate("Angka ini ikut berubah saat koordinator bekerja.")}
+      >
         {status.data ? (
           <Facts
             rows={[
-              ["Menunggu", String(status.data.queue.waiting)],
-              ["Berjalan", String(status.data.queue.running)],
-              ["Gagal", String(status.data.queue.failed)],
-              ["Total job", String(status.data.queue.jobs)],
-              ["Item batch gagal", String(status.data.counts.batch_items_failed)],
+              [translate("Menunggu"), String(status.data.queue.waiting)],
+              [translate("Berjalan"), String(status.data.queue.running)],
+              [translate("Gagal"), String(status.data.queue.failed)],
+              [translate("Total job"), String(status.data.queue.jobs)],
+              [translate("Item batch gagal"), String(status.data.counts.batch_items_failed)],
             ]}
           />
         ) : (
-          <p className="muted">Belum ada jawaban dari API.</p>
+          <p className="muted">{translate("Belum ada jawaban dari API.")}</p>
         )}
       </Panel>
     </div>

@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { api, csrf, unwrap, ApiError, type Schemas } from "../../api/client";
 import { useResource } from "../hooks";
+import { translate } from "../i18n";
 import { Code, Failure, Loaded } from "../parts";
 import { Confirm } from "../studioActions";
 import { useAct } from "../useAct";
@@ -44,7 +45,11 @@ function Thumb({ picture, scene, what }: { picture: Picture; scene: Scene; what:
     <img
       className="scene-thumb"
       src={picturePath(picture.id)}
-      alt={`${what} untuk scene ${scene.scene_id}: ${fileName(picture.path)}`}
+      alt={translate("{what} untuk scene {scene}: {file}", {
+        what: translate(what),
+        scene: scene.scene_id,
+        file: fileName(picture.path),
+      })}
       loading="lazy"
       width={96}
       height={96}
@@ -73,13 +78,13 @@ function SceneVisual({videoId, scene, current, templates, models, act}: {
   const path = {video_id: videoId, scene_id: scene.scene_id};
   return (
     <details>
-      <summary>Visual 3D konseptual</summary>
+      <summary>{translate("Visual 3D konseptual")}</summary>
       <fieldset disabled={act.busy || current.locked}>
-        <label>Template
+        <label>{translate("Template")}
           <select value={template} onChange={event => {
             setTemplate(event.target.value); setParams({}); setDigests([]); setPreviewIndex(undefined);
           }}>
-            <option value="">Pakai gambar adegan</option>
+            <option value="">{translate("Pakai gambar adegan")}</option>
             {Object.entries(templates).map(([id, entry]) => <option key={id} value={id}>{entry.title}</option>)}
           </select>
         </label>
@@ -99,7 +104,7 @@ function SceneVisual({videoId, scene, current, templates, models, act}: {
           </label>
         ))}
         {count > 0 && (
-          <label>Daftarkan model GLB atau glTF mandiri
+          <label>{translate("Daftarkan model GLB atau glTF mandiri")}
             <input type="file" accept=".glb,.gltf" onChange={event => {
               const file = event.target.files?.[0];
               event.target.value = "";
@@ -110,22 +115,22 @@ function SceneVisual({videoId, scene, current, templates, models, act}: {
         )}
         {Array.from({length: count}, (_, index) => (
           <div key={index}>
-            <label>Model {index + 1}
+            <label>{translate("Model {number}", { number: index + 1 })}
             <select value={digests[index] ?? ""} onChange={event => {
               const next = [...digests]; next[index] = event.target.value; setDigests(next);
             }}>
-              <option value="">Pilih model</option>
+              <option value="">{translate("Pilih model")}</option>
               {Object.entries(models).map(([sha, model]) => <option key={sha} value={sha}>{model.label}</option>)}
             </select>
             </label>
             {models[digests[index]] && (
               <Button type="button" variant="outline" aria-expanded={previewIndex === index}
                 onClick={() => setPreviewIndex(previewIndex === index ? undefined : index)}>
-                {previewIndex === index ? "Tutup pratinjau" : "Pratinjau model"}
+                {previewIndex === index ? translate("Tutup pratinjau") : translate("Pratinjau model")}
               </Button>
             )}
             {previewIndex === index && models[digests[index]] && (
-              <Suspense fallback={<p role="status">Memuat pratinjau…</p>}>
+              <Suspense fallback={<p role="status">{translate("Memuat pratinjau…")}</p>}>
                 <ModelPreview key={digests[index]} digest={digests[index]}
                   label={models[digests[index]].label}
                   url={`/api/v1/owner/studio/videos/${encodeURIComponent(videoId)}/models/${digests[index]}`} />
@@ -136,17 +141,17 @@ function SceneVisual({videoId, scene, current, templates, models, act}: {
         {needsCredit && (
           <label>
             <input type="checkbox" checked={factual} onChange={event => setFactual(event.target.checked)} />
-            Saya memakai Blue Marble untuk informasi faktual tanpa promosi. Kredit NASA tampil pada adegan.
+            {translate("Saya memakai Blue Marble untuk informasi faktual tanpa promosi. Kredit NASA tampil pada adegan.")}
           </label>
         )}
         <Button type="button" variant="outline" disabled={(needsCredit && !factual) || Array.from({length: count}, (_, i) => digests[i]).some(sha => !sha || !(sha in models))}
           onClick={() => void act.run(() => unwrap(api.POST("/v1/owner/studio/videos/{video_id}/scenes/{scene_id}/visual", {
             params: {path}, body: {asset_id: current.id, template: template || null, params, models: digests.slice(0, count), factual_use_confirmed: factual},
           })))}>
-          Simpan visual
+          {translate("Simpan visual")}
         </Button>
       </fieldset>
-      {current.locked && <p>Buka kunci gambar adegan untuk mengubah visual.</p>}
+      {current.locked && <p>{translate("Buka kunci gambar adegan untuk mengubah visual.")}</p>}
     </details>
   );
 }
@@ -177,22 +182,22 @@ function SceneCard({
   return (
     <li className="scene" aria-labelledby={`${fileId}-h`}>
       <h3 id={`${fileId}-h`}>
-        Scene <Code>{scene.scene_id}</Code>
-        {scene.strategy && <span className="badge"> {STRATEGY[scene.strategy] ?? scene.strategy}</span>}
-        {scene.task_open && <span className="badge"> Sedang dibuat ulang</span>}
+        {translate("Scene")} <Code>{scene.scene_id}</Code>
+        {scene.strategy && <span className="badge"> {translate(STRATEGY[scene.strategy] ?? scene.strategy)}</span>}
+        {scene.task_open && <span className="badge"> {translate("Sedang dibuat ulang")}</span>}
       </h3>
-      <p>{scene.visual_brief ?? "Belum ada brief visual."}</p>
-      <h4>Dipakai</h4>
+      <p>{scene.visual_brief ?? translate("Belum ada brief visual.")}</p>
+      <h4>{translate("Dipakai")}</h4>
       <ul className="pictures">
-        {scene.current.length === 0 && <li>Belum ada gambar.</li>}
+        {scene.current.length === 0 && <li>{translate("Belum ada gambar.")}</li>}
         {scene.current.map((picture) => (
           <li key={picture.id}>
             <button type="button" className="thumb-button" aria-pressed={selected?.id === picture.id} onClick={() => select(scene, picture)}>
               <Thumb picture={picture} scene={scene} what="Gambar yang dipakai" />
               <span>{fileName(picture.path)}</span>
             </button>
-            {picture.locked && <span className="badge">Terkunci</span>}
-            {picture.stale_upstream && <span className="badge warn">Brief berubah sejak dikunci</span>}
+            {picture.locked && <span className="badge">{translate("Terkunci")}</span>}
+            {picture.stale_upstream && <span className="badge warn">{translate("Brief berubah sejak dikunci")}</span>}
             {editable && (
               <Button
                 variant="outline"
@@ -209,15 +214,15 @@ function SceneCard({
                   )
                 }
               >
-                {picture.locked ? "Buka kunci" : "Kunci"}
+                {picture.locked ? translate("Buka kunci") : translate("Kunci")}
               </Button>
             )}
           </li>
         ))}
       </ul>
-      <h4>Pilihan lain</h4>
+      <h4>{translate("Pilihan lain")}</h4>
       <ul className="pictures">
-        {scene.candidates.length === 0 && <li>Belum ada pilihan lain.</li>}
+        {scene.candidates.length === 0 && <li>{translate("Belum ada pilihan lain.")}</li>}
         {scene.candidates.map((picture) => (
           <li key={picture.id}>
             <button type="button" className="thumb-button" aria-pressed={selected?.id === picture.id} onClick={() => select(scene, picture)}>
@@ -226,9 +231,9 @@ function SceneCard({
             </button>
             {editable && (
               <Confirm
-                label="Pilih"
-                question="Ganti gambar scene ini dengan pilihan ini? Paket disusun ulang bila Video sudah disetujui."
-                confirmLabel="Ya, ganti"
+                label={translate("Pilih")}
+                question={translate("Ganti gambar scene ini dengan pilihan ini? Paket disusun ulang bila Video sudah disetujui.")}
+                confirmLabel={translate("Ya, ganti")}
                 disabled={act.busy}
                 onConfirm={() =>
                   void act.run(() => unwrap(api.POST("/v1/owner/studio/videos/{video_id}/scenes/{scene_id}/choose", { params, body: { asset_id: picture.id } })))
@@ -240,7 +245,7 @@ function SceneCard({
       </ul>
       {editable && (
         <div className="scene-actions">
-          <label htmlFor={noteId}>Catatan untuk pembuatan ulang (boleh kosong)</label>
+          <label htmlFor={noteId}>{translate("Catatan untuk pembuatan ulang (boleh kosong)")}</label>
           <Textarea id={noteId} rows={2} maxLength={2000} value={notes} onChange={(event) => setNotes(event.target.value)} />
           <Button
             type="button"
@@ -252,7 +257,7 @@ function SceneCard({
               )
             }
           >
-            Buat ulang pilihan
+            {translate("Buat ulang pilihan")}
           </Button>
           <Button
             type="button"
@@ -264,9 +269,9 @@ function SceneCard({
               )
             }
           >
-            Buat ulang gambar dengan AI
+            {translate("Buat ulang gambar dengan AI")}
           </Button>
-          <label htmlFor={fileId}>Unggah gambar (PNG, JPEG, atau WebP, paling besar 15 MB)</label>
+          <label htmlFor={fileId}>{translate("Unggah gambar (PNG, JPEG, atau WebP, paling besar 15 MB)")}</label>
           <input
             id={fileId}
             type="file"
@@ -280,22 +285,22 @@ function SceneCard({
           />
           {single && (
             <details>
-              <summary>Ilustrasi konseptual dari Sculta</summary>
-              <label htmlFor={`${fileId}-model`}>Sumber Sculta-Pipe (.sculta)</label>
+              <summary>{translate("Ilustrasi konseptual dari Sculta")}</summary>
+              <label htmlFor={`${fileId}-model`}>{translate("Sumber Sculta-Pipe (.sculta)")}</label>
               <input id={`${fileId}-model`} type="file" accept=".sculta" disabled={act.busy}
                 onChange={(event) => setModel(event.target.files?.[0])} />
               {model && (
                 <Button type="button" variant="outline" disabled={act.busy}
                   onClick={() => void act.run(() => sendImage(videoId, scene.scene_id,
                     new File([model], model.name, {type: "text/x-sculta"}), single.id))}>
-                  {act.error ? "Coba lagi dengan Sculta" : "Buat pilihan dengan Sculta"}
+                  {act.error ? translate("Coba lagi dengan Sculta") : translate("Buat pilihan dengan Sculta")}
                 </Button>
               )}
-              <p>Gambar saat ini tetap dipakai sampai Anda memilih penggantinya.</p>
+              <p>{translate("Gambar saat ini tetap dipakai sampai Anda memilih penggantinya.")}</p>
             </details>
           )}
           {single && Object.keys(templates).length > 0 && <SceneVisual videoId={videoId} scene={scene} current={single} templates={templates} models={models} act={act} />}
-          {scene.current.length > 1 && <p>Scene ini punya beberapa gambar; pembuatan ulang dan unggahan perlu satu gambar saja.</p>}
+          {scene.current.length > 1 && <p>{translate("Scene ini punya beberapa gambar; pembuatan ulang dan unggahan perlu satu gambar saja.")}</p>}
         </div>
       )}
     </li>
@@ -315,16 +320,18 @@ export function Scenes({ videoId, reloadVideo }: { videoId: string; reloadVideo:
   });
   const [chosen, setChosen] = useState<{ scene: Scene; picture: Picture }>();
   return (
-    <Loaded resource={scenes} what="scene">
+    <Loaded resource={scenes} what={translate("scene")}>
       {(list) => (
         <div className="scene-layout">
           <div>
             {act.error && <Failure error={act.error} />}
             {list.owner !== "studio" && (
-              <p role="status">Video ini diedit di Git. Adopsi dulu di Studio sebelum mengganti gambarnya.</p>
+              <p role="status">
+                {translate("Video ini diedit di Git. Adopsi dulu di Studio sebelum mengganti gambarnya.")}
+              </p>
             )}
             {list.scenes.length === 0 ? (
-              <p>Belum ada scene.</p>
+              <p>{translate("Belum ada scene.")}</p>
             ) : (
               <ol className="scenes">
                 {list.scenes.map((scene) => (
@@ -343,10 +350,10 @@ export function Scenes({ videoId, reloadVideo }: { videoId: string; reloadVideo:
               </ol>
             )}
           </div>
-          <aside aria-label="Rincian gambar" aria-live="polite" className="scene-panel">
+          <aside aria-label={translate("Rincian gambar")} aria-live="polite" className="scene-panel">
             {chosen ? (
               <>
-                <h3>Scene {chosen.scene.scene_id}</h3>
+                <h3>{translate("Scene {id}", { id: chosen.scene.scene_id })}</h3>
                 <p>{chosen.scene.narration}</p>
                 <p>
                   <Code>{fileName(chosen.picture.path)}</Code> ({Math.round(chosen.picture.size_bytes / 1024)} KB)
@@ -357,7 +364,7 @@ export function Scenes({ videoId, reloadVideo }: { videoId: string; reloadVideo:
                 <pre>{JSON.stringify(chosen.picture.provenance, null, 2)}</pre>
               </>
             ) : (
-              <p>Pilih sebuah gambar untuk melihat asal-usulnya.</p>
+              <p>{translate("Pilih sebuah gambar untuk melihat asal-usulnya.")}</p>
             )}
           </aside>
         </div>

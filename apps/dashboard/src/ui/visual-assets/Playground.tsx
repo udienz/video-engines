@@ -3,12 +3,13 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { api, unwrap } from "../../api/client";
 import { useHashQuery } from "../hooks";
+import { translate } from "../i18n";
 import { Code, Failure, Loaded, Panel } from "../parts";
 import { when } from "../format";
 import {
-  VERSION_STATUS_LABEL,
   formatLabel,
   useOnce,
+  versionStatusLabel,
   versionTone,
   type VersionDetail,
 } from "./api";
@@ -30,13 +31,13 @@ function ChosenVersion({ versionId, onCompare }: { versionId: string; onCompare:
     ),
   );
   return (
-    <Loaded resource={version} what="versi">
+    <Loaded resource={version} what={translate("versi")}>
       {(detail: VersionDetail) => (
         <div className="grid gap-3">
           <PreviewPanel version={detail} />
           <div className="actions">
             <Button variant="outline" type="button" onClick={onCompare}>
-              Bandingkan dengan versi lain
+              {translate("Bandingkan dengan versi lain")}
             </Button>
           </div>
           <VersionPanel version={detail} changed={version.reload} />
@@ -55,16 +56,13 @@ function VersionPicker({ assetId, chosen, onChoose }: { assetId: string; chosen?
     ),
   );
   return (
-    <Loaded resource={asset} what="versi aset">
+    <Loaded resource={asset} what={translate("versi aset")}>
       {(detail) => (
         <ul className="va-list">
           {(detail.version_list ?? []).map((version) => (
             <li key={version.id} className="va-row">
-              <strong>Versi {version.version}</strong>
-              <VaBadge
-                label={VERSION_STATUS_LABEL[version.status] ?? version.status}
-                tone={versionTone(version.status)}
-              />
+              <strong>{translate("Versi {version}", { version: version.version })}</strong>
+              <VaBadge label={versionStatusLabel(version.status)} tone={versionTone(version.status)} />
               <Code>{formatLabel(version.format)}</Code>
               <span className="muted">{when(version.created_at)}</span>
               <span className="spacer" />
@@ -73,7 +71,7 @@ function VersionPicker({ assetId, chosen, onChoose }: { assetId: string; chosen?
                 variant={chosen === version.id ? "default" : "outline"}
                 onClick={() => onChoose(version.id)}
               >
-                {chosen === version.id ? "Di playground" : "Buka"}
+                {chosen === version.id ? translate("Di playground") : translate("Buka")}
               </Button>
             </li>
           ))}
@@ -106,7 +104,7 @@ export function Playground() {
       <Panel
         icon="play"
         title="Playground"
-        note="Pilih aset dan versi, lalu render pratinjau lewat worker yang sama dengan produksi."
+        note={translate("Pilih aset dan versi, lalu render pratinjau lewat worker yang sama dengan produksi.")}
       >
         <form
           className="filter"
@@ -117,22 +115,33 @@ export function Playground() {
           }}
         >
           <label htmlFor={searchId} className="sr-only">
-            Cari aset
+            {translate("Cari aset")}
           </label>
-          <Input id={searchId} name="q" type="search" defaultValue={q} placeholder="Cari aset untuk dibuka" />
+          <Input
+            id={searchId}
+            name="q"
+            type="search"
+            defaultValue={q}
+            placeholder={translate("Cari aset untuk dibuka")}
+          />
           <Button type="submit" variant="outline">
-            Cari
+            {translate("Cari")}
           </Button>
         </form>
         {assets.error && <Failure error={assets.error} onRetry={assets.reload} />}
-        {assets.data && assets.data.items.length === 0 && <p className="empty">Tidak ada aset yang cocok.</p>}
+        {assets.data && assets.data.items.length === 0 && (
+          <p className="empty">{translate("Tidak ada aset yang cocok.")}</p>
+        )}
         {assets.data && assets.data.items.length > 0 && (
           <ul className="va-list">
             {assets.data.items.map((asset) => (
               <li key={asset.id} className="va-row">
                 <strong>{asset.name}</strong>
                 <span className="muted">
-                  {asset.category} · {asset.versions} versi
+                  {translate("{category} · {count} versi", {
+                    category: asset.category,
+                    count: asset.versions,
+                  })}
                 </span>
                 <span className="spacer" />
                 <Button
@@ -140,7 +149,7 @@ export function Playground() {
                   variant={asset.id === assetId ? "default" : "outline"}
                   onClick={() => setQuery({ asset: asset.id, v: undefined })}
                 >
-                  {asset.id === assetId ? "Dipilih" : "Pilih"}
+                  {asset.id === assetId ? translate("Dipilih") : translate("Pilih")}
                 </Button>
               </li>
             ))}
@@ -151,16 +160,24 @@ export function Playground() {
       {assetId && (
         <Panel
           icon="layers"
-          title="Versi"
-          note="Hanya versi yang Anda pilih yang dirender."
-          link={versionId ? { href: `#/visual-assets/assets/${assetId}`, label: "Buka aset" } : undefined}
+          title={translate("Versi")}
+          note={translate("Hanya versi yang Anda pilih yang dirender.")}
+          link={
+            versionId
+              ? { href: `#/visual-assets/assets/${assetId}`, label: translate("Buka aset") }
+              : undefined
+          }
         >
           <VersionPicker assetId={assetId} chosen={versionId} onChoose={(id) => setQuery({ v: id })} />
         </Panel>
       )}
 
       {versionId && (
-        <Panel icon="frame" title="Pratinjau render" note="Hasil renderer sebenarnya, disimpan sebagai job.">
+        <Panel
+          icon="frame"
+          title={translate("Pratinjau render")}
+          note={translate("Hasil renderer sebenarnya, disimpan sebagai job.")}
+        >
           <ChosenVersion
             versionId={versionId}
             onCompare={() => setQuery({ compare: versionId })}
@@ -170,8 +187,8 @@ export function Playground() {
 
       {!versionId && (
         <p className="muted">
-          Pilih aset, lalu satu versi. Pratinjau 2D memakai komposisi gambar; model 3D dirender lewat
-          jalur <Code>{WORK}</Code> yang sama dengan produksi.
+          {translate("Pilih aset, lalu satu versi. Pratinjau 2D memakai komposisi gambar; model 3D dirender lewat jalur")}{" "}
+          <Code>{WORK}</Code> {translate("yang sama dengan produksi.")}
         </p>
       )}
     </div>

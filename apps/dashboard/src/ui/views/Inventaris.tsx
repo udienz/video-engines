@@ -23,6 +23,7 @@ import {
   sourceLabel,
 } from "../labels";
 import { Icon } from "../icons";
+import { translate } from "../i18n";
 import { Loaded } from "../parts";
 import { InventoryModes } from "./InventarisVideo";
 
@@ -31,13 +32,22 @@ type Item = Schemas["ItemRow"];
 /** `short` is for the list, where a long label would wrap inside its pill. */
 export function EditorialBadge({ status, short = false }: { status: string | null; short?: boolean }) {
   if (status === null) {
-    return <span className="badge plain">{short ? "Belum dilaporkan" : "Belum dilaporkan Video Editorial"}</span>;
+    return (
+      <span className="badge plain">
+        {short ? translate("Belum dilaporkan") : translate("Belum dilaporkan Video Editorial")}
+      </span>
+    );
   }
   return <span className={`badge ${editorialTone(status)}`}>{editorialLabel(status)}</span>;
 }
 
 export function EngineBadge({ engine, short = false }: { engine: Item["engine"]; short?: boolean }) {
-  if (engine === null) return <span className="badge plain">{short ? "Belum diterima" : "Belum diterima engine"}</span>;
+  if (engine === null)
+    return (
+      <span className="badge plain">
+        {short ? translate("Belum diterima") : translate("Belum diterima engine")}
+      </span>
+    );
   return (
     <>
       <span className={`badge ${engineTone(engine.status)}`}>{engineLabel(engine.status)}</span>
@@ -71,10 +81,10 @@ const PAGE_SIZE = 25;
 function PageNav({ page, pages, onChange }: { page: number; pages: number; onChange: (page: number) => void }) {
   if (pages <= 1) return null;
   return (
-    <nav className="pages" aria-label="Halaman">
+    <nav className="pages" aria-label={translate("Halaman")}>
       <Button variant="outline" type="button" disabled={page <= 1} onClick={() => onChange(page - 1)}>
         <Icon name="collapse" size={16} />
-        <span className="visually-hidden">Halaman sebelumnya</span>
+        <span className="visually-hidden">{translate("Halaman sebelumnya")}</span>
       </Button>
       {pageNumbers(page, pages).map((n, i) =>
         n === "gap" ? (
@@ -87,7 +97,7 @@ function PageNav({ page, pages, onChange }: { page: number; pages: number; onCha
             variant={n === page ? "default" : "outline"}
             type="button"
             aria-current={n === page ? "page" : undefined}
-            aria-label={`Halaman ${n}`}
+            aria-label={translate("Halaman {number}", { number: n })}
             onClick={() => onChange(n)}
           >
             {n}
@@ -96,7 +106,7 @@ function PageNav({ page, pages, onChange }: { page: number; pages: number; onCha
       )}
       <Button variant="outline" type="button" disabled={page >= pages} onClick={() => onChange(page + 1)}>
         <Icon name="expand" size={16} />
-        <span className="visually-hidden">Halaman berikutnya</span>
+        <span className="visually-hidden">{translate("Halaman berikutnya")}</span>
       </Button>
     </nav>
   );
@@ -164,67 +174,67 @@ export function Inventaris() {
       <InventoryModes current="paket" />
       <div className="inventory-tools">
         <div className="filter">
-          <label htmlFor={ids[4]}>Posisi</label>
+          <label htmlFor={ids[4]}>{translate("Posisi")}</label>
           <NativeSelect
             id={ids[4]}
             value={posisi}
             onChange={(e) => setQuery({ posisi: e.target.value, page: undefined })}
           >
-            <option value="">Semua</option>
+            <option value="">{translate("Semua")}</option>
             {POSISI_KEYS.map((value) => (
               <option key={value} value={value}>
                 {posisiLabel(value)}
               </option>
             ))}
           </NativeSelect>
-          <label htmlFor={ids[5]}>Tahap</label>
+          <label htmlFor={ids[5]}>{translate("Tahap")}</label>
           <NativeSelect
             id={ids[5]}
             value={artifact}
             onChange={(e) => setQuery({ artifact_type: e.target.value, page: undefined })}
           >
-            <option value="">Semua</option>
+            <option value="">{translate("Semua")}</option>
             {ARTIFACT_TYPES.map((value) => (
               <option key={value} value={value}>
                 {artifactLabel(value)}
               </option>
             ))}
           </NativeSelect>
-          <label htmlFor={ids[0]}>Status editorial</label>
+          <label htmlFor={ids[0]}>{translate("Status editorial")}</label>
           <NativeSelect
             id={ids[0]}
             value={editorial}
             onChange={(e) => setQuery({ editorial_status: e.target.value, page: undefined })}
           >
-            <option value="">Semua</option>
-            <option value="none">Belum dilaporkan</option>
+            <option value="">{translate("Semua")}</option>
+            <option value="none">{translate("Belum dilaporkan")}</option>
             {EDITORIAL_STATUSES.map((value) => (
               <option key={value} value={value}>
                 {editorialLabel(value)}
               </option>
             ))}
           </NativeSelect>
-          <label htmlFor={ids[1]}>Status engine</label>
+          <label htmlFor={ids[1]}>{translate("Status engine")}</label>
           <NativeSelect
             id={ids[1]}
             value={engine}
             onChange={(e) => setQuery({ engine_status: e.target.value, page: undefined })}
           >
-            <option value="">Semua</option>
-            <option value="none">Belum diterima</option>
+            <option value="">{translate("Semua")}</option>
+            <option value="none">{translate("Belum diterima")}</option>
             {ENGINE_STATUSES.map((value) => (
               <option key={value} value={value}>
                 {engineLabel(value)}
               </option>
             ))}
           </NativeSelect>
-          <label htmlFor={ids[2]}>Sumber</label>
+          <label htmlFor={ids[2]}>{translate("Sumber")}</label>
           <NativeSelect
             id={ids[2]}
             value={producer}
             onChange={(e) => setQuery({ producer: e.target.value, page: undefined })}
           >
-            <option value="">Semua</option>
+            <option value="">{translate("Semua")}</option>
             {SOURCE_KEYS.map((value) => (
               <option key={value} value={value}>
                 {sourceLabel(value)}
@@ -234,7 +244,7 @@ export function Inventaris() {
         </div>
         <form className="filter" role="search" onSubmit={search}>
           <label className="visually-hidden" htmlFor={ids[3]}>
-            Cari ID atau judul
+            {translate("Cari ID atau judul")}
           </label>
           {/* Keyed by the address, so a back navigation shows the text that is being searched. */}
           <Input
@@ -244,22 +254,22 @@ export function Inventaris() {
             type="search"
             defaultValue={q}
             maxLength={200}
-            placeholder="Cari ID atau judul..."
+            placeholder={translate("Cari ID atau judul...")}
           />
           <Button type="submit" variant="outline">
-            Cari
+            {translate("Cari")}
           </Button>
         </form>
       </div>
       {topic && (
         <p className="topic-filter">
-          Topic: <strong>{topic}</strong>{" "}
+          {translate("Topic:")} <strong>{topic}</strong>{" "}
           <Button type="button" variant="outline" onClick={() => setQuery({ topic_id: "", page: undefined })}>
-            Hapus filter Topic
+            {translate("Hapus filter Topic")}
           </Button>
         </p>
       )}
-      <Loaded resource={list} what="inventaris">
+      <Loaded resource={list} what={translate("inventaris")}>
         {(result) => {
           const pages = Math.max(1, Math.ceil(result.total / result.page_size));
           const from = result.items.length === 0 ? 0 : (result.page - 1) * result.page_size + 1;
@@ -269,10 +279,12 @@ export function Inventaris() {
               <>
                 <p className="empty">
                   {result.total > 0
-                    ? "Halaman ini kosong. Daftarnya lebih pendek dari itu."
+                    ? translate("Halaman ini kosong. Daftarnya lebih pendek dari itu.")
                     : filtered
-                      ? "Tidak ada paket yang cocok dengan filter ini."
-                      : "Belum ada paket. Paket muncul di sini setelah Video Editorial atau repositori mendaftarkannya, atau setelah engine menerima handoff."}
+                      ? translate("Tidak ada paket yang cocok dengan filter ini.")
+                      : translate(
+                          "Belum ada paket. Paket muncul di sini setelah Video Editorial atau repositori mendaftarkannya, atau setelah engine menerima handoff.",
+                        )}
                 </p>
                 {result.total > 0 && <PageNav page={result.page} pages={pages} onChange={(n) => setQuery({ page: String(n) })} />}
               </>
@@ -280,18 +292,18 @@ export function Inventaris() {
           }
           return (
             <>
-              <div className="scroll" role="region" aria-label="Daftar inventaris" tabIndex={0}>
+              <div className="scroll" role="region" aria-label={translate("Daftar inventaris")} tabIndex={0}>
                 <table className="w-full text-sm inventory-table">
-                  <caption className="visually-hidden">Daftar inventaris</caption>
+                  <caption className="visually-hidden">{translate("Daftar inventaris")}</caption>
                   <TableHeader>
                     <TableRow>
                       {COLUMNS.map((column) => (
                         <TableHead key={column} scope="col">
-                          {column}
+                          {translate(column)}
                         </TableHead>
                       ))}
                       <TableHead scope="col">
-                        <span className="visually-hidden">Buka detail</span>
+                        <span className="visually-hidden">{translate("Buka detail")}</span>
                       </TableHead>
                     </TableRow>
                   </TableHeader>
@@ -310,7 +322,7 @@ export function Inventaris() {
                         </TableCell>
                         <TableCell>{item.package_revision}</TableCell>
                         <TableCell>
-                          {item.title ?? <span className="muted">Belum ada judul</span>}
+                          {item.title ?? <span className="muted">{translate("Belum ada judul")}</span>}
                           <small className="block">{artifactLabel(item.artifact_type)}</small>
                         </TableCell>
                         <TableCell>
@@ -325,7 +337,7 @@ export function Inventaris() {
                         <TableCell>
                           <EngineBadge engine={item.engine} short />
                         </TableCell>
-                        <TableCell>{item.published_at ? recent(item.published_at) : "Belum terbit"}</TableCell>
+                        <TableCell>{item.published_at ? recent(item.published_at) : translate("Belum terbit")}</TableCell>
                         <TableCell>{recent(item.updated_at)}</TableCell>
                         <TableCell className="row-open">
                           <Icon name="expand" size={18} />
@@ -337,8 +349,19 @@ export function Inventaris() {
               </div>
               <div className="pager-bar">
                 <p>
-                  Menampilkan {from}–{to} dari {result.total} item
-                  {result.total_capped && ". Filter status engine hanya memeriksa paket terbaru, jadi jumlahnya bisa lebih besar"}
+                  {translate("Menampilkan {from}–{to} dari {total} item", {
+                    from,
+                    to,
+                    total: result.total,
+                  })}
+                  {result.total_capped && (
+                    <>
+                      {" "}
+                      {translate(
+                        "Filter status engine hanya memeriksa paket terbaru, jadi jumlahnya bisa lebih besar.",
+                      )}
+                    </>
+                  )}
                 </p>
                 <PageNav page={result.page} pages={pages} onChange={(n) => setQuery({ page: String(n) })} />
               </div>

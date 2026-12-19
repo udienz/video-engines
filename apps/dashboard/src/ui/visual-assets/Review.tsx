@@ -1,5 +1,6 @@
 import { useCallback, useState } from "react";
 import { api, unwrap } from "../../api/client";
+import { translate } from "../i18n";
 import { Failure, Loaded, Panel } from "../parts";
 import { when } from "../format";
 import { useOnce, type AssetDetail, type VersionDetail } from "./api";
@@ -17,19 +18,23 @@ function ReviewCard({ assetId, changed }: { assetId: string; changed: () => void
   );
   const { reload } = asset;
   return (
-    <Loaded resource={asset} what="aset">
+    <Loaded resource={asset} what={translate("aset")}>
       {(detail: AssetDetail) => {
         const versions = detail.version_list ?? [];
         const latest = versions.find((item) => item.version === detail.latest_version) ?? versions[0];
         if (!latest) {
-          return <p className="empty">{detail.name} belum punya versi.</p>;
+          return <p className="empty">{translate("{name} belum punya versi.", { name: detail.name })}</p>;
         }
         return (
           <Panel
             icon="shield"
             title={detail.name}
-            note={`${detail.category} · versi ${latest.version} · diperbarui ${when(latest.created_at)}`}
-            link={{ href: `#/visual-assets/assets/${detail.id}`, label: "Buka aset" }}
+            note={translate("{category} · versi {version} · diperbarui {when}", {
+              category: detail.category,
+              version: latest.version,
+              when: when(latest.created_at),
+            })}
+            link={{ href: `#/visual-assets/assets/${detail.id}`, label: translate("Buka aset") }}
           >
             <LatestVersion
               versionId={latest.id}
@@ -58,7 +63,7 @@ function LatestVersion({ versionId, changed }: { versionId: string; changed: () 
     ),
   );
   return (
-    <Loaded resource={version} what="versi">
+    <Loaded resource={version} what={translate("versi")}>
       {(detail: VersionDetail) => (
         <div className="grid gap-3">
           <PreviewPanel version={detail} />
@@ -87,17 +92,19 @@ export function Review() {
       <Panel
         icon="shield"
         title="Quality Review"
-        note="Versi yang belum diputuskan. Pratinjau dirender dulu, lalu putuskan dengan alasan yang tercatat."
+        note={translate(
+          "Versi yang belum diputuskan. Pratinjau dirender dulu, lalu putuskan dengan alasan yang tercatat.",
+        )}
       >
         <div className="filter">
           <label>
-            <span className="sr-only">Status versi terbaru</span>
+            <span className="sr-only">{translate("Status versi terbaru")}</span>
             <select
               value={state}
               onChange={(event) => setState(event.target.value as "draft" | "quarantined")}
             >
-              <option value="draft">Menunggu tinjauan (draf)</option>
-              <option value="quarantined">Karantina</option>
+              <option value="draft">{translate("Menunggu tinjauan (draf)")}</option>
+              <option value="quarantined">{translate("Karantina")}</option>
             </select>
           </label>
           <Refresh onRefresh={assets.reload} />
@@ -105,8 +112,9 @@ export function Review() {
         {assets.error && <Failure error={assets.error} onRetry={assets.reload} />}
         {assets.data && assets.data.items.length === 0 && (
           <p className="empty">
-            Tidak ada versi berstatus {state === "draft" ? "draf" : "karantina"}. Semua yang ada sudah
-            diputuskan.
+            {translate("Tidak ada versi berstatus {state}. Semua yang ada sudah diputuskan.", {
+              state: state === "draft" ? translate("draf") : translate("karantina"),
+            })}
           </p>
         )}
       </Panel>

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
+import { translate } from "./i18n";
 
 /** A destructive action asks once, in place, and says what it will do. */
 export function Confirm({
@@ -38,7 +39,7 @@ export function Confirm({
         {confirmLabel}
       </Button>
       <Button type="button" variant="outline" onClick={() => setAsking(false)}>
-        Batal
+        {translate("Batal")}
       </Button>
     </span>
   );

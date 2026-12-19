@@ -2,6 +2,7 @@ import { useCallback } from "react";
 import { api, unwrap } from "../../api/client";
 import { useResource } from "../hooks";
 import { Icon } from "../icons";
+import { translate } from "../i18n";
 import { Failure } from "../parts";
 
 /**
@@ -22,16 +23,15 @@ export function RendererCapabilities() {
     <section className="panel mt-4">
       <h3 className="m-0 flex items-center gap-2">
         <Icon name="clapper" size={19} />
-        Renderer yang tersedia
+        {translate("Renderer yang tersedia")}
       </h3>
       <p className="muted">
-        Auto memilih renderer yang bisa menggambar kebutuhan video ini. Kedua renderer setara sebagai
-        pilihan produksi; daftar di bawah berasal dari worker yang sedang hidup.
+        {translate("Auto memilih renderer yang bisa menggambar kebutuhan video ini. Kedua renderer setara sebagai pilihan produksi; daftar di bawah berasal dari worker yang sedang hidup.")}
       </p>
       {options.error && <Failure error={options.error} />}
       {!options.data && !options.error && (
         <p className="loading" role="status">
-          Memuat renderer…
+          {translate("Memuat renderer…")}
         </p>
       )}
       {renderers.map((option) => (
@@ -39,19 +39,19 @@ export function RendererCapabilities() {
           <p className="m-0 flex items-center gap-2">
             <strong translate="no">{option.name}</strong>
             <span className={option.available ? "badge good" : "badge warn"} role="status">
-              {option.available ? "siap" : "tidak tersedia di worker"}
+              {option.available ? translate("siap") : translate("tidak tersedia di worker")}
             </span>
           </p>
           <p className="muted m-0">
             {option.available
               ? option.features.length
-                ? `${option.features.length} fitur, ${option.templates.length} template 3D`
-                : "Fitur belum dilaporkan worker ini."
-              : "Pilih renderer lain atau Auto sampai worker dengan renderer ini hidup."}
+                ? translate("{features} fitur, {templates} template 3D", { features: option.features.length, templates: option.templates.length })
+                : translate("Fitur belum dilaporkan worker ini.")
+              : translate("Pilih renderer lain atau Auto sampai worker dengan renderer ini hidup.")}
           </p>
           {option.features.length > 0 && (
             <details>
-              <summary>Fitur dan template</summary>
+              <summary>{translate("Fitur dan template")}</summary>
               <p translate="no" className="muted m-0">
                 {option.features.join(" · ")}
               </p>

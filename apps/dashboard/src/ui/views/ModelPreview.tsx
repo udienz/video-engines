@@ -4,6 +4,7 @@ import {
   LinearMipmapLinearFilter, LoadingManager, Mesh, PerspectiveCamera, Scene, Texture,
   Vector3, WebGLRenderer,
 } from "three";
+import { translate } from "../i18n";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 
 type Status = "loading" | "ready" | "failed";
@@ -132,19 +133,19 @@ export default function ModelPreview({ url, digest, label }: {
 
   return (
     <div className="scene-model-preview">
-      <canvas ref={canvas} role="img" aria-label={`Pratinjau ${label}`} width={480} height={320}
+      <canvas ref={canvas} role="img" aria-label={translate("Pratinjau {label}", { label })} width={480} height={320}
         hidden={status !== "ready"} />
-      {status === "loading" && <p role="status">Memuat model…</p>}
+      {status === "loading" && <p role="status">{translate("Memuat model…")}</p>}
       {status === "failed" && (
         <div role="alert">
-          <p>Model belum dapat ditampilkan. Periksa WebGL atau pilih model lain.</p>
+          <p>{translate("Model belum dapat ditampilkan. Periksa WebGL atau pilih model lain.")}</p>
           <button type="button" onClick={() => { setStatus("loading"); retry(attempt + 1); }}>
-            Coba muat lagi
+            {translate("Coba muat lagi")}
           </button>
         </div>
       )}
       {status === "ready" && (
-        <label>Sudut pandang
+        <label>{translate("Sudut pandang")}
           <input type="range" min={0} max={359} value={angle} onChange={event => {
             position.current = event.target.valueAsNumber;
             setAngle(position.current);

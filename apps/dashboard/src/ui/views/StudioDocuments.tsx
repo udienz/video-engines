@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { api, unwrap } from "../../api/client";
 import { useResource } from "../hooks";
+import { translate } from "../i18n";
 import { Failure, Loaded } from "../parts";
 import { useAct } from "../useAct";
 
@@ -34,24 +35,27 @@ export function StudioDocuments({ videoId, onChanged }: { videoId: string; onCha
   const [body, setBody] = useState("");
   const editor = useId();
   return (
-    <Loaded resource={data} what="berkas editorial">
+    <Loaded resource={data} what={translate("berkas editorial")}>
       {(inventory) => {
         const gaps = inventory.items.filter((item) => item.problem);
         return (
           <div className="scene-actions">
-            <h3>Berkas editorial</h3>
+            <h3>{translate("Berkas editorial")}</h3>
             {act.error && <Failure error={act.error} />}
             {gaps.length === 0 ? (
-              <p className="muted">Semua berkas editorial yang dibutuhkan paket sudah ada.</p>
+              <p className="muted">{translate("Semua berkas editorial yang dibutuhkan paket sudah ada.")}</p>
             ) : (
               <>
                 <p>
-                  {gaps.length} berkas belum lengkap. Paket tidak dapat lolos gerbang sebelum berkas ini benar.
+                  {translate("{count} berkas belum lengkap. Paket tidak dapat lolos gerbang sebelum berkas ini benar.", {
+                    count: gaps.length,
+                  })}
                 </p>
                 <ul>
                   {gaps.map((item) => (
                     <li key={item.path}>
-                      <code>{item.path}</code> — {item.label}: {item.problem}. <small>{RECOVERY[item.recovery] ?? RECOVERY.owner}</small>{" "}
+                      <code>{item.path}</code> — {item.label}: {item.problem}.{" "}
+                      <small>{translate(RECOVERY[item.recovery] ?? RECOVERY.owner)}</small>{" "}
                       {item.recovery === "owner" && (
                         <Button
                           type="button"
@@ -61,7 +65,7 @@ export function StudioDocuments({ videoId, onChanged }: { videoId: string; onCha
                             setBody("");
                           }}
                         >
-                          Tulis
+                          {translate("Tulis")}
                         </Button>
                       )}
                     </li>
@@ -94,16 +98,17 @@ export function StudioDocuments({ videoId, onChanged }: { videoId: string; onCha
                   <label htmlFor={editor}>{editing.path}</label>
                   <Textarea id={editor} required rows={12} value={body} onChange={(event) => setBody(event.target.value)} />
                   <small className="muted">
-                    Tersimpan sebagai versi baru. Bila paket hanya tertahan karena berkas ini, paket disusun ulang
-                    dengan naskah, suara, dan aset yang sudah ada.
+                    {translate(
+                      "Tersimpan sebagai versi baru. Bila paket hanya tertahan karena berkas ini, paket disusun ulang dengan naskah, suara, dan aset yang sudah ada.",
+                    )}
                   </small>
                 </div>
                 <div className="actions">
                   <Button type="submit" disabled={act.busy || !body.trim()}>
-                    Simpan berkas
+                    {translate("Simpan berkas")}
                   </Button>
                   <Button type="button" variant="outline" onClick={() => setEditing(undefined)}>
-                    Batal
+                    {translate("Batal")}
                   </Button>
                 </div>
               </form>

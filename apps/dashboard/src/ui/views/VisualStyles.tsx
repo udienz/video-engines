@@ -1,6 +1,7 @@
 import { useId } from "react";
 import { Box, Play, WandSparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { translate } from "../i18n";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 
 const samples: Record<string, { file: string; title: string; detail: string; renderer: string }> = {
@@ -22,14 +23,14 @@ export function VisualStyles({ styles }: { styles: Record<string, string> }) {
   const id = useId();
   return (
     <fieldset className="style-library">
-      <legend>Gaya visual</legend>
-      <p className="muted">Pilih gaya lalu periksa produksi. Cuplikan berasal dari uji pengembangan.</p>
+      <legend>{translate("Gaya visual")}</legend>
+      <p className="muted">{translate("Pilih gaya lalu periksa produksi. Cuplikan berasal dari uji pengembangan.")}</p>
       <div className="style-grid">
         {Object.entries(styles).map(([value, title]) => {
           const sample = samples[value];
           const Icon = value === "auto" ? WandSparkles : Box;
-          const hint = value === "auto" ? "Ikuti brief dan preset." :
-            value === "full-3d" ? "Visual sains dibuat dari template 3D prosedural." : sample?.title;
+          const hint = value === "auto" ? translate("Ikuti brief dan preset.") :
+            value === "full-3d" ? translate("Visual sains dibuat dari template 3D prosedural.") : sample?.title;
           return (
             <div key={value} className="style-card">
               <label className="visual-option">
@@ -45,20 +46,20 @@ export function VisualStyles({ styles }: { styles: Record<string, string> }) {
               {sample && (
                 <Sheet>
                   <SheetTrigger asChild>
-                    <Button type="button" variant="outline" aria-label={`Putar cuplikan ${sample.title}`}>
-                      <Play aria-hidden="true" /> Putar cuplikan
+                    <Button type="button" variant="outline" aria-label={translate("Putar cuplikan {title}", { title: translate(sample.title) })}>
+                      <Play aria-hidden="true" /> {translate("Putar cuplikan")}
                     </Button>
                   </SheetTrigger>
                   <SheetContent className="overflow-y-auto">
                     <SheetHeader>
-                      <SheetTitle>{sample.title}</SheetTitle>
-                      <SheetDescription>{sample.detail} Cuplikan tanpa suara.</SheetDescription>
+                      <SheetTitle>{translate(sample.title)}</SheetTitle>
+                      <SheetDescription>{translate(sample.detail)} {translate("Cuplikan tanpa suara.")}</SheetDescription>
                     </SheetHeader>
-                    <video className="style-sample" aria-label={sample.title} src={`/styles/${sample.file}.mp4`}
+                    <video className="style-sample" aria-label={translate(sample.title)} src={`/styles/${sample.file}.mp4`}
                       controls muted playsInline autoPlay={!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches} />
                     <details className="px-4 pb-4">
-                      <summary>Detail teknis</summary>
-                      <p>{sample.renderer} · 360 × 640 · 24 fps</p>
+                      <summary>{translate("Detail teknis")}</summary>
+                      <p>{translate(sample.renderer)} · 360 × 640 · 24 fps</p>
                     </details>
                   </SheetContent>
                 </Sheet>

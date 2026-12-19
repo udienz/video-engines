@@ -1,3 +1,5 @@
+import { translate } from "./i18n";
+
 export type Entry = { from: string; to: string; case: boolean };
 
 /** One line per word: `kata = ucapan`; a leading `=` after the sign marks a case-sensitive match. */
@@ -10,7 +12,7 @@ export function parseLines(text: string): { entries: Entry[]; error?: string } {
     const line = lines[index].trim();
     if (!line) continue;
     const match = /^(.+?)\s*(==|=)\s*(.+)$/.exec(line);
-    if (!match) return { entries, error: `Baris ${index + 1}: tulis "kata = ucapan".` };
+    if (!match) return { entries, error: translate("Baris {line}: tulis \"kata = ucapan\".", { line: index + 1 }) };
     entries.push({ from: match[1].trim(), to: match[3].trim(), case: match[2] === "==" });
   }
   return { entries };

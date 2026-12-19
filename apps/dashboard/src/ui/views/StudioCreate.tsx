@@ -5,6 +5,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { api, contentUrl, unwrap, type Schemas } from "../../api/client";
 import { useResource } from "../hooks";
+import { translate } from "../i18n";
 import { Failure, Loaded } from "../parts";
 import { INPUT_TYPES, MODES, MODE_KEYS } from "../studioLabels";
 import { VisualStyles } from "./VisualStyles";
@@ -95,19 +96,19 @@ function Form({ presets }: { presets: Preset[] }) {
   if (accepted) {
     return (
       <div className="panel" role="status">
-        <h2>Permintaan diterima</h2>
+        <h2>{translate("Permintaan diterima")}</h2>
         <p>
-          Studio menulis naskah pertama. Video muncul di daftar setelah naskahnya selesai
-          {accepted.video_id ? ", dan sudah bisa dibuka." : "."}
+          {translate("Studio menulis naskah pertama. Video muncul di daftar setelah naskahnya selesai")}
+          {accepted.video_id ? translate(", dan sudah bisa dibuka.") : "."}
         </p>
         <div className="actions">
           <Button asChild>
             <a href={accepted.video_id ? `#/studio/${encodeURIComponent(accepted.video_id)}` : "#/studio"}>
-              {accepted.video_id ? "Buka Video" : "Ke daftar Video"}
+              {accepted.video_id ? translate("Buka Video") : translate("Ke daftar Video")}
             </a>
           </Button>
           <Button variant="outline" type="button" onClick={() => setAccepted(undefined)}>
-            Buat Video lain
+            {translate("Buat Video lain")}
           </Button>
         </div>
       </div>
@@ -119,7 +120,7 @@ function Form({ presets }: { presets: Preset[] }) {
       <fieldset disabled={sending} className="studio-inputs">
         <div className="fields">
           <div className="field">
-            <label htmlFor={ids[0]}>Jenis masukan</label>
+            <label htmlFor={ids[0]}>{translate("Jenis masukan")}</label>
             <NativeSelect
               id={ids[0]}
               value={inputType}
@@ -127,15 +128,15 @@ function Form({ presets }: { presets: Preset[] }) {
             >
               {Object.entries(INPUT_TYPES).map(([value, [text]]) => (
                 <option key={value} value={value}>
-                  {text}
+                  {translate(text)}
                 </option>
               ))}
             </NativeSelect>
           </div>
           <div className="field wide">
-            <label htmlFor={ids[1]}>{label}</label>
+            <label htmlFor={ids[1]}>{translate(label)}</label>
             <span className="muted" id={`${ids[1]}-help`}>
-              {help}
+              {translate(help)}
             </span>
             <Textarea
               id={ids[1]}
@@ -143,12 +144,12 @@ function Form({ presets }: { presets: Preset[] }) {
               required
               minLength={3}
               rows={8}
-              placeholder={placeholder}
+              placeholder={translate(placeholder)}
               aria-describedby={`${ids[1]}-help`}
             />
           </div>
           <div className="field">
-            <label htmlFor={ids[2]}>Preset</label>
+            <label htmlFor={ids[2]}>{translate("Preset")}</label>
             <NativeSelect id={ids[2]} value={presetKey} onChange={(e) => setPresetKey(e.target.value)}>
               {presets.map((item) => (
                 <option key={item.preset_key} value={item.preset_key}>
@@ -156,41 +157,45 @@ function Form({ presets }: { presets: Preset[] }) {
                 </option>
               ))}
             </NativeSelect>
-            <span className="muted">Menentukan brand dan format.</span>
+            <span className="muted">{translate("Menentukan brand dan format.")}</span>
           </div>
           <div className="field">
-            <label htmlFor={ids[3]}>Bahasa</label>
+            <label htmlFor={ids[3]}>{translate("Bahasa")}</label>
             <NativeSelect id={ids[3]} name="language" defaultValue="">
               {LANGUAGES.map(([value, text]) => (
                 <option key={value} value={value}>
-                  {text}
+                  {translate(text)}
                 </option>
               ))}
             </NativeSelect>
           </div>
           <div className="field">
-            <label htmlFor={ids[4]}>Mode</label>
+            <label htmlFor={ids[4]}>{translate("Mode")}</label>
             <NativeSelect id={ids[4]} value={chosenMode} onChange={(e) => setMode(e.target.value)}>
               {MODE_KEYS.map((value) => (
                 <option key={value} value={value}>
-                  {MODES[value][0]}
+                  {translate(MODES[value][0])}
                 </option>
               ))}
             </NativeSelect>
-            <span className="muted">{MODES[chosenMode]?.[1]}</span>
+            <span className="muted">{translate(MODES[chosenMode]?.[1] ?? "")}</span>
           </div>
         </div>
         <div className="field">
-          <label htmlFor={ids[0] + "-category"}>Kategori konten (opsional)</label>
-          <Input id={ids[0] + "-category"} name="category" placeholder="Misalnya legenda Indonesia atau sains" />
+          <label htmlFor={ids[0] + "-category"}>{translate("Kategori konten (opsional)")}</label>
+          <Input
+            id={ids[0] + "-category"}
+            name="category"
+            placeholder={translate("Misalnya legenda Indonesia atau sains")}
+          />
         </div>
         <VisualStyles key={presetKey} styles={styles} />
         <details className="advanced">
-          <summary>Pengaturan lanjutan: ukuran, durasi, dan seed</summary>
+          <summary>{translate("Pengaturan lanjutan: ukuran, durasi, dan seed")}</summary>
           <div className="fields">
             {ADVANCED.map(([name, text, kind]) => (
               <div className="field" key={name}>
-                <label htmlFor={`${ids[0]}-${name}`}>{text}</label>
+                <label htmlFor={`${ids[0]}-${name}`}>{translate(text)}</label>
                 <input id={`${ids[0]}-${name}`} name={name} type={kind} min={kind === "number" ? 5 : undefined} />
               </div>
             ))}
@@ -199,12 +204,12 @@ function Form({ presets }: { presets: Preset[] }) {
       </fieldset>
       {plan && (
         <section role="status">
-          <h2>Rencana produksi</h2>
-          <p>{styles[plan.style] ?? plan.style} · {plan.width}×{plan.height} · {plan.seconds} detik · {plan.language}</p>
-          {plan.skill && <p>Skill yang dikenali: <code>{plan.skill}</code></p>}
+          <h2>{translate("Rencana produksi")}</h2>
+          <p>{styles[plan.style] ?? plan.style} · {plan.width}×{plan.height} · {translate("{seconds} detik", { seconds: plan.seconds })} · {plan.language}</p>
+          {plan.skill && <p>{translate("Skill yang dikenali:")} <code>{plan.skill}</code></p>}
           {plan.blockers.length > 0 && (
             <div className="failure" role="alert">
-              <h3>Produksi terhalang</h3>
+              <h3>{translate("Produksi terhalang")}</h3>
               {plan.blockers.map((message, i) => <p key={i}>{message}</p>)}
             </div>
           )}
@@ -213,7 +218,7 @@ function Form({ presets }: { presets: Preset[] }) {
       {error && <Failure error={error} />}
       <div className="actions">
         <Button type="submit" disabled={sending || !presetKey}>
-          {sending ? "Memproses…" : plan && !plan.blockers.length ? "Buat Video" : "Periksa produksi"}
+          {sending ? translate("Memproses…") : plan && !plan.blockers.length ? translate("Buat Video") : translate("Periksa produksi")}
         </Button>
       </div>
     </form>
@@ -248,21 +253,21 @@ function ChasePreview() {
   }
 
   return (
-    <section className="panel" aria-label="Uji animasi Danau Toba">
-      <h2>Legenda Danau Toba</h2>
-      <p>Legenda Indonesia · Pratinjau pengembangan sekitar satu menit.</p>
+    <section className="panel" aria-label={translate("Uji animasi Danau Toba")}>
+      <h2>{translate("Legenda Danau Toba")}</h2>
+      <p>{translate("Legenda Indonesia · Pratinjau pengembangan sekitar satu menit.")}</p>
       {preview.artifact_id && (
         <video controls playsInline width="270" className="max-w-full"
-          aria-label="Pratinjau Legenda Danau Toba" src={contentUrl(preview.artifact_id)} />
+          aria-label={translate("Pratinjau Legenda Danau Toba")} src={contentUrl(preview.artifact_id)} />
       )}
-      <p role="status">{poll ? "Menyiapkan suara dan merender animasi…" :
-        preview.reason ? `Proses berhenti (${preview.reason}).` :
-        !preview.available ? "Periksa kesiapan paket, alur kerja, dan worker." : null}</p>
+      <p role="status">{poll ? translate("Menyiapkan suara dan merender animasi…") :
+        preview.reason ? translate("Proses berhenti ({reason}).", { reason: preview.reason }) :
+        !preview.available ? translate("Periksa kesiapan paket, alur kerja, dan worker.") : null}</p>
       {error && <Failure error={error} />}
       {status.error && <Failure error={status.error} />}
       <div className="actions">
-        <Button disabled={sending || poll || !preview.available} onClick={start}>Buat Video</Button>
-        {!poll && !preview.available && <Button onClick={status.reload}>Periksa lagi</Button>}
+        <Button disabled={sending || poll || !preview.available} onClick={start}>{translate("Buat Video")}</Button>
+        {!poll && !preview.available && <Button onClick={status.reload}>{translate("Periksa lagi")}</Button>}
       </div>
     </section>
   );
@@ -276,10 +281,10 @@ export function StudioCreate() {
   return (
     <>
       <ChasePreview />
-      <Loaded resource={presets} what="preset">
+      <Loaded resource={presets} what={translate("preset")}>
         {(items) =>
           items.length === 0 ? (
-            <p className="empty">Belum ada preset aktif. Sinkronkan preset dari repositori editorial.</p>
+            <p className="empty">{translate("Belum ada preset aktif. Sinkronkan preset dari repositori editorial.")}</p>
           ) : (
             <Form presets={items} />
           )

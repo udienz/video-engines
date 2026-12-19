@@ -3,16 +3,17 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { api, unwrap } from "../../api/client";
 
+import { translate } from "../i18n";
 import { Code, Failure, Loaded, ReasonAction } from "../parts";
 import { useAct } from "../useAct";
 import { size, when } from "../format";
 import {
-  VERSION_STATUS_LABEL,
   contentTypeOf,
   sha256Of,
   uploadObject,
   useOnce,
   versionContentUrl,
+  versionStatusLabel,
   versionTone,
   type AssetDetail,
   type Validation,
@@ -38,36 +39,33 @@ export function VersionPanel({
   return (
     <div className="grid gap-3">
       <div className="va-row">
-        <h3 className="m-0">Versi {version.version}</h3>
-        <VaBadge
-          label={VERSION_STATUS_LABEL[version.status] ?? version.status}
-          tone={versionTone(version.status)}
-        />
+        <h3 className="m-0">{translate("Versi {version}", { version: version.version })}</h3>
+        <VaBadge label={versionStatusLabel(version.status)} tone={versionTone(version.status)} />
         <Code>{formatLabelOf(version.format)}</Code>
         {onPick && (
           <Button variant="outline" type="button" onClick={onPick}>
-            Pakai untuk perbandingan
+            {translate("Pakai untuk perbandingan")}
           </Button>
         )}
       </div>
 
       <Facts
         rows={[
-          ["Dibuat", when(version.created_at)],
-          ["Oleh", <Code key="by">{version.created_by}</Code>],
+          [translate("Dibuat"), when(version.created_at)],
+          [translate("Oleh"), <Code key="by">{version.created_by}</Code>],
           ["sha256", <Code key="sha">{version.sha256}</Code>],
           [
-            "Berkas",
+            translate("Berkas"),
             <a key="file" href={versionContentUrl(version.id)} target="_blank" rel="noreferrer">
-              Unduh {formatLabelOf(version.format)}
+              {translate("Unduh {format}", { format: formatLabelOf(version.format) })}
             </a>,
           ],
-          ...(version.reason ? ([["Alasan", version.reason]] as [string, string][]) : []),
+          ...(version.reason ? ([[translate("Alasan"), version.reason]] as [string, string][]) : []),
           ...(version.approved_by
             ? ([
                 [
-                  "Disetujui",
-                  `${when(version.approved_at)} oleh ${version.approved_by}`,
+                  translate("Disetujui"),
+                  translate("{when} oleh {by}", { when: when(version.approved_at), by: version.approved_by }),
                 ],
               ] as [string, string][])
             : []),
@@ -75,14 +73,14 @@ export function VersionPanel({
       />
 
       {(version.files ?? []).length > 0 && (
-        <div className="scroll" role="region" aria-label="Berkas versi" tabIndex={0}>
+        <div className="scroll" role="region" aria-label={translate("Berkas versi")} tabIndex={0}>
           <table className="w-full text-sm">
-            <caption className="visually-hidden">Berkas versi</caption>
+            <caption className="visually-hidden">{translate("Berkas versi")}</caption>
             <thead>
               <tr>
-                <th scope="col">Peran</th>
-                <th scope="col">Jalur</th>
-                <th scope="col">Ukuran</th>
+                <th scope="col">{translate("Peran")}</th>
+                <th scope="col">{translate("Jalur")}</th>
+                <th scope="col">{translate("Ukuran")}</th>
                 <th scope="col">sha256</th>
               </tr>
             </thead>
@@ -106,8 +104,8 @@ export function VersionPanel({
 
       <div className="actions">
         <ReasonAction
-          label="Setujui"
-          subject={`versi ${version.version}`}
+          label={translate("Setujui")}
+          subject={translate("versi {version}", { version: version.version })}
           required
           run={(reason) =>
             unwrap(
@@ -120,8 +118,8 @@ export function VersionPanel({
           done={changed}
         />
         <ReasonAction
-          label="Karantina"
-          subject={`versi ${version.version}`}
+          label={translate("Karantina")}
+          subject={translate("versi {version}", { version: version.version })}
           required
           run={(reason) =>
             unwrap(
@@ -134,8 +132,8 @@ export function VersionPanel({
           done={changed}
         />
         <ReasonAction
-          label="Usangkan"
-          subject={`versi ${version.version}`}
+          label={translate("Usangkan")}
+          subject={translate("versi {version}", { version: version.version })}
           required
           run={(reason) =>
             unwrap(
@@ -160,7 +158,7 @@ export function VersionPanel({
             )
           }
         >
-          Verifikasi sha256
+          {translate("Verifikasi sha256")}
         </Button>
         <Button
           variant="outline"
@@ -175,14 +173,14 @@ export function VersionPanel({
             )
           }
         >
-          Antrekan validasi ulang
+          {translate("Antrekan validasi ulang")}
         </Button>
       </div>
       {error && <Failure error={error} onRetry={changed} />}
 
-      <h4 className="m-0">Validasi teknis</h4>
+      <h4 className="m-0">{translate("Validasi teknis")}</h4>
       {validations.length === 0 ? (
-        <p className="muted m-0">Belum ada catatan validasi untuk versi ini.</p>
+        <p className="muted m-0">{translate("Belum ada catatan validasi untuk versi ini.")}</p>
       ) : (
         <ValidationList validations={validations} />
       )}
@@ -211,7 +209,7 @@ function ValidationList({ validations }: { validations: Validation[] }) {
         {current.map((item) => (
           <li key={item.id} className={item.result === "pass" ? "good" : item.result === "fail" ? "bad" : "warn"}>
             <strong>
-              {item.kind} · {RESULT_LABEL[item.result] ?? item.result}
+              {item.kind} · {translate(RESULT_LABEL[item.result] ?? item.result)}
             </strong>{" "}
             <span className="muted">
               {when(item.created_at)} · {item.validator_version}
@@ -223,12 +221,12 @@ function ValidationList({ validations }: { validations: Validation[] }) {
       </ul>
       {history.length > 0 && (
         <details className="advanced">
-          <summary>Riwayat validasi sebelumnya ({history.length})</summary>
+          <summary>{translate("Riwayat validasi sebelumnya ({count})", { count: history.length })}</summary>
           <ul className="va-checks">
             {history.map((item) => (
               <li key={item.id}>
                 <span className="muted">
-                  {when(item.created_at)} · {item.kind} · {RESULT_LABEL[item.result] ?? item.result} ·{" "}
+                  {when(item.created_at)} · {item.kind} · {translate(RESULT_LABEL[item.result] ?? item.result)} ·{" "}
                   {item.validator_version}
                 </span>
                 <br />
@@ -252,7 +250,7 @@ function validationSummary(detail: Record<string, unknown>): string {
   if (typeof detail.bytes === "number") parts.push(size(detail.bytes));
   if (typeof detail.format === "string") parts.push(detail.format.toUpperCase());
   if (typeof detail.message === "string") parts.push(detail.message);
-  return parts.length > 0 ? parts.join(", ") : "Tidak ada ukuran yang dicatat.";
+  return parts.length > 0 ? parts.join(", ") : translate("Tidak ada ukuran yang dicatat.");
 }
 
 /** The format an owner reads: the extension in capitals. */
@@ -277,13 +275,13 @@ export function RevisionForm({ asset, done }: { asset: AssetDetail; done: () => 
     setBusy(true);
     setError(undefined);
     try {
-      setProgress("Menghitung sha256…");
+      setProgress(translate("Menghitung sha256…"));
       const sha256 = await sha256Of(file);
       const name = file.name.toLowerCase();
       const format = name.split(".").pop() ?? "bin";
-      setProgress("Mengunggah berkas…");
+      setProgress(translate("Mengunggah berkas…"));
       const uploaded = await uploadObject(file, sha256, contentTypeOf(file.name, format));
-      setProgress("Mendaftarkan versi…");
+      setProgress(translate("Mendaftarkan versi…"));
       await unwrap(
         api.POST("/v1/owner/visual-assets/{asset_id}/versions", {
           params: { path: { asset_id: asset.id } },
@@ -316,7 +314,7 @@ export function RevisionForm({ asset, done }: { asset: AssetDetail; done: () => 
       }}
     >
       <label className="wide">
-        <span>Berkas revisi</span>
+        <span>{translate("Berkas revisi")}</span>
         <input
           id={field}
           type="file"
@@ -325,17 +323,17 @@ export function RevisionForm({ asset, done }: { asset: AssetDetail; done: () => 
         />
       </label>
       <label className="wide">
-        <span>Alasan revisi</span>
+        <span>{translate("Alasan revisi")}</span>
         <Input
           value={reason}
           maxLength={2000}
           onChange={(event) => setReason(event.target.value)}
-          placeholder="mis. perbaikan kontras"
+          placeholder={translate("mis. perbaikan kontras")}
         />
       </label>
       <div className="wide actions">
         <Button type="submit" disabled={busy || !file}>
-          {busy ? "Mengirim…" : "Tambah versi"}
+          {busy ? translate("Mengirim…") : translate("Tambah versi")}
         </Button>
         {progress && <span role="status">{progress}</span>}
       </div>
@@ -361,16 +359,13 @@ export function VersionList({
     ),
   );
   return (
-    <Loaded resource={asset} what="versi aset">
+    <Loaded resource={asset} what={translate("versi aset")}>
       {(detail) => (
         <ul className="va-list">
           {(detail.version_list ?? []).map((version) => (
             <li key={version.id} className="va-row">
-              <strong>Versi {version.version}</strong>
-              <VaBadge
-                label={VERSION_STATUS_LABEL[version.status] ?? version.status}
-                tone={versionTone(version.status)}
-              />
+              <strong>{translate("Versi {version}", { version: version.version })}</strong>
+              <VaBadge label={versionStatusLabel(version.status)} tone={versionTone(version.status)} />
               <Code>{version.format}</Code>
               <span className="muted">{when(version.created_at)}</span>
               <span className="spacer" />
@@ -380,7 +375,7 @@ export function VersionList({
                 onClick={() => onChoose(version.id)}
                 aria-current={chosen === version.id ? "true" : undefined}
               >
-                {chosen === version.id ? "Sedang ditampilkan" : "Tampilkan"}
+                {chosen === version.id ? translate("Sedang ditampilkan") : translate("Tampilkan")}
               </Button>
             </li>
           ))}
