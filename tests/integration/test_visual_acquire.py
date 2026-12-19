@@ -389,6 +389,9 @@ def test_the_owner_api_requires_a_principal_and_replays_an_idempotent_create(lab
     events = lab.client.get(f"{path}/{first.json()['id']}/events", headers=HEADERS)
     assert events.status_code == 200
     assert events.json()[0]["action"] == "visual_asset.acquire.created"
+    listing = lab.client.get(path, headers=HEADERS)
+    assert listing.status_code == 200, listing.text
+    assert listing.json()["items"][0]["id"] == first.json()["id"]
     paused = lab.client.post(f"{path}/{first.json()['id']}/pause", headers=HEADERS)
     assert paused.status_code == 200
     assert paused.json()["status"] == "paused"

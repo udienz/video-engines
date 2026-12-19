@@ -124,11 +124,12 @@ def create_app(settings: ApiSettings, storage: StorageSettings | None = None) ->
     app.include_router(studio_owner_router)
     app.include_router(studio_owner_actions_router)
     app.include_router(studio_scene_router)
-    # The demand routes come before the asset routes: ``/demands`` must not be read as an asset id.
+    # The demand and acquisition routes come before the asset routes:
+    # ``/demands`` and ``/acquisitions`` must not be read as asset ids.
     app.include_router(visual_demands_router)
+    app.include_router(visual_acquire_router)
     app.include_router(visual_assets_router)
     app.include_router(visual_work_router)
-    app.include_router(visual_acquire_router)
     app.include_router(studio_audio_router)
     app.include_router(chase_router)
     app.include_router(studio_music_router)
