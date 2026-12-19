@@ -302,7 +302,10 @@ const SETTING_HELP: Record<string, string> = {
     "Wajib untuk Libra; tanpa suara, profil belum dipakai. Berlaku untuk paket yang dikirim berikutnya; video yang sudah dirender tidak berubah.",
 };
 
-export const settingHelp = (key: string): string | undefined => SETTING_HELP[key];
+export const settingHelp = (key: string): string | undefined => {
+  const help = SETTING_HELP[key];
+  return help === undefined ? undefined : translate(help);
+};
 
 /** The names of the fixed choices of production settings; a value with no entry is shown as it is. */
 const CHOICE_LABELS: Record<string, Record<string, string>> = {
@@ -320,17 +323,25 @@ const CHOICE_LABELS: Record<string, Record<string, string>> = {
   },
 };
 
-export const choiceLabel = (key: string, value: string): string => CHOICE_LABELS[key]?.[value] ?? value;
+export const choiceLabel = (key: string, value: string): string =>
+  translate(CHOICE_LABELS[key]?.[value] ?? value);
 
 /** The words for a setting in the dashboard's language; the API's own text when there are none. */
 export function settingText(key: string, description: string, hint: string): [string, string] {
   const known = SETTING_TEXT[key];
-  if (known) return known;
+  if (known) return [translate(known[0]), translate(known[1])];
   if (key.startsWith("exec.timeout.")) {
-    return [`Batas waktu task kelas ${key.slice("exec.timeout.".length)} (detik)`, "detik bulat, lebih dari 0"];
+    return [
+      translate("Batas waktu task kelas {class} (detik)", {
+        class: key.slice("exec.timeout.".length),
+      }),
+      translate("detik bulat, lebih dari 0"),
+    ];
   }
   const exec = EXEC_TEXT[key.replace(/^exec\./, "")];
-  return exec && key.startsWith("exec.") ? [exec, "angka"] : [description, hint];
+  return exec && key.startsWith("exec.")
+    ? [translate(exec), translate("angka")]
+    : [description, hint];
 }
 
 const CREDENTIAL_TEXT: Record<string, string> = {
@@ -342,7 +353,8 @@ const CREDENTIAL_TEXT: Record<string, string> = {
   "studio.image_api_key": "Kunci API router gambar (gambar AI Studio)",
 };
 
-export const credentialText = (name: string, fallback: string) => CREDENTIAL_TEXT[name] ?? fallback;
+export const credentialText = (name: string, fallback: string) =>
+  translate(CREDENTIAL_TEXT[name] ?? fallback);
 
 // --- Inventaris ---------------------------------------------------------------------------
 
@@ -403,7 +415,7 @@ const ENGINE: Record<string, [string, Tone]> = {
 };
 
 export const ENGINE_STATUSES = Object.keys(ENGINE);
-export const engineLabel = (status: string) => ENGINE[status]?.[0] ?? status;
+export const engineLabel = (status: string) => translate(ENGINE[status]?.[0] ?? status);
 export const engineTone = (status: string): Tone => ENGINE[status]?.[1] ?? "plain";
 
 const SOURCES: Record<string, string> = {
@@ -413,7 +425,7 @@ const SOURCES: Record<string, string> = {
 };
 
 export const SOURCE_KEYS = Object.keys(SOURCES);
-export const sourceLabel = (source: string) => SOURCES[source] ?? source;
+export const sourceLabel = (source: string) => translate(SOURCES[source] ?? source);
 
 const EVENT_KINDS: Record<string, string> = {
   "editorial.status_changed": "Status editorial berubah",

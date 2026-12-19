@@ -740,7 +740,7 @@ export function SettingField({
   const invalid = fixed !== undefined && value !== "" && !fixed.values.includes(value);
   const look = changed ? "border-warn-border bg-warn-surface border-2" : undefined;
   const shown = (text: string | null | undefined) =>
-    text == null ? translate("(kosong)") : fixed ? choiceLabel(item.key, text) : text;
+    text == null ? translate("(kosong)") : fixed ? choiceLabel(item.key, text) : translate(text);
   return (
     <div className="mb-4 min-w-0 last:mb-0">
       <label htmlFor={field} className="mb-1.5 flex flex-wrap items-center gap-2 font-bold">
@@ -777,11 +777,11 @@ export function SettingField({
           onChange={(e) => onChange(e.target.value)}
         >
           <option value="">
-            {translate("Nilai server: {value}", { value: item.environment ?? translate("(kosong)") })}
+            {translate("Nilai server: {value}", { value: shown(item.environment) })}
           </option>
           {options.map((option) => (
             <option key={option} value={option}>
-              {PRIVACY[option] ?? option}
+              {PRIVACY[option] ?? translate(option)}
             </option>
           ))}
         </NativeSelect>

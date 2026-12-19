@@ -1482,4 +1482,20 @@ export const en: Record<string, string> = {
   "{count} perubahan belum disimpan": "{count} changes are not saved yet",
   "Belum ada perubahan": "No changes yet",
   "Gambar yang dipakai": "The picture in use",
+
+  // Settings labels and remaining copy
+  "Batas waktu task kelas {class} (detik)": "Task timeout for the {class} class (seconds)",
+  "detik bulat, lebih dari 0": "whole seconds, greater than 0",
+  "angka": "number",
+  "Nilai server": "Server values",
+  "Hanya dibaca, dari konfigurasi server.": "Read only, from the server configuration.",
+  "nilai server": "server values",
+  "Penyedia penyimpanan": "Storage provider",
+  "Ukuran artifact maksimum": "Maximum artifact size",
+  "Masa sesi login": "Login session lifetime",
+  "{count} jam": "{count} hours",
+  "Sedang berjalan": "In progress",
+  "Mesin suara {engine} tidak valid dan tidak dipakai. Pilih ulang mesin suara.": "The speech engine {engine} is invalid and not used. Pick the speech engine again.",
+  "Model suara {model} bukan model {name}, jadi profil suara belum dipakai. Pilih ulang model.": "The voice model {model} is not a model for {name}, so the voice profile is not used yet. Pick the model again.",
+  "Profil suara {name} belum lengkap: pilih suaranya. Selama belum, profil ini tidak dipakai dan paket memakai suara alur produksi.": "The voice profile {name} is incomplete: pick its voice. Until then this profile is not used and packages use the production pipeline voice.",
 };
