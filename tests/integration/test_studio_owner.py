@@ -803,12 +803,75 @@ def test_production_info_names_the_voice_and_renderer_before_and_after_the_send(
     assert after == {
         "workflow_key": "production",
         "tts": None,
-        "renderer": {"name": "hyperframes", "source": "bundle", "reason": None},
+        "renderer": {
+            "name": "hyperframes",
+            "source": "bundle",
+            "requested": None,
+            "reason": None,
+        },
         "image_models": [],
         "voice_setting": "none",
         "tts_override": None,
+        "renderer_alternatives": [],
     }
     assert flow.api.get(f"{PREFIX}/videos/nope_id_short_std/production-info").status_code == 404
+
+
+def test_renderer_options_come_from_the_live_worker_advertisement(flow: Flow) -> None:
+    """Settings shows what the deployed workers draw, not a hardcoded menu (plan §27)."""
+    details = {
+        "renderers": ["remotion", "hyperframes"],
+        "renderer_features": {
+            "remotion": ["2d", "compose@1", "clips"],
+            "hyperframes": ["2d"],
+        },
+        "renderer_templates": {"remotion": ["compose@1"], "hyperframes": []},
+    }
+    with flow.engine.begin() as conn:
+        node_id = conn.execute(
+            text("INSERT INTO node (name, state) VALUES ('renderers', 'ONLINE') RETURNING id")
+        ).scalar_one()
+        fresh = conn.execute(
+            text(
+                "INSERT INTO worker (node_id, name, state, max_concurrency, last_heartbeat_at) "
+                "VALUES (:node, 'renderer', 'ONLINE', 1, now()) RETURNING id"
+            ),
+            {"node": node_id},
+        ).scalar_one()
+        stale = conn.execute(
+            text(
+                "INSERT INTO worker (node_id, name, state, max_concurrency, last_heartbeat_at) "
+                "VALUES (:node, 'old', 'ONLINE', 1, now() - interval '2 hours') RETURNING id"
+            ),
+            {"node": node_id},
+        ).scalar_one()
+        for worker_id, status in ((fresh, "validated"), (stale, "validated")):
+            conn.execute(
+                text(
+                    "INSERT INTO worker_capability (worker_id, capability, status, validated_at, "
+                    "details) VALUES (:w, 'media.render', :s, now(), CAST(:d AS jsonb))"
+                ),
+                {"w": worker_id, "s": status, "d": json.dumps(details)},
+            )
+
+    body = flow.api.get(f"{PREFIX}/renderers").json()
+    assert body["auto"] is True
+    by_name = {option["name"]: option for option in body["renderers"]}
+    assert list(by_name) == ["hyperframes", "remotion"]
+    assert by_name["hyperframes"] == {
+        "name": "hyperframes",
+        "available": True,
+        "features": ["2d"],
+        "templates": [],
+    }
+    assert by_name["remotion"]["features"] == ["2d", "clips", "compose@1"]
+    assert by_name["remotion"]["templates"] == ["compose@1"]
+
+    # A worker whose heartbeat is older than the lease is gone, so nothing is available.
+    with flow.engine.begin() as conn:
+        conn.execute(text("UPDATE worker SET last_heartbeat_at = now() - interval '2 hours'"))
+    dead = flow.api.get(f"{PREFIX}/renderers").json()
+    assert all(option["available"] is False for option in dead["renderers"])
 
 
 def _story_bundle(template: str = "story-run@1") -> bytes:

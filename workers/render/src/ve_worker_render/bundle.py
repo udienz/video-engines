@@ -57,7 +57,9 @@ TRANSITIONS = ("cut", "crossfade", "dip")
 MOTIONS = ("none", "slow_push")
 MAX_TEXT = 1000
 LEAD_SECONDS, TAIL_SECONDS = 0.25, 0.35
-RENDERERS = ("remotion", "hyperframes")  # the optional ``renderer`` field; remotion without it
+# The optional ``renderer`` field; remotion without it. ``auto`` asks the worker to pick the
+# first enabled backend that draws every feature the bundle needs (plan §27).
+RENDERERS = ("remotion", "hyperframes", "auto")
 IMAGE_SUFFIXES = (".svg", ".png", ".jpg")
 # Textures a compose@2 sprite or character part may name. SVG is drawn from a canvas, not a texture.
 ASSET_SUFFIXES = (".png", ".jpg", ".webp")
@@ -489,7 +491,7 @@ def unpack(
             scenes = document.get("scenes")
             if not isinstance(scenes, list) or not 1 <= len(scenes) <= MAX_SCENES:
                 raise BundleError(f"a bundle holds 1 to {MAX_SCENES} scenes")
-            if version == 5 and (renderer != "remotion" or fps != 30):
+            if version == 5 and fps != 30:
                 raise BundleError("animation requires Remotion at 30 fps")
             # Version 6 is the 3D profile. The bundle stays readable with either renderer: the
             # worker that draws it names what it cannot draw (`render.capability_gap`), so a
@@ -658,6 +660,9 @@ def unpack(
     # it is a Studio story of frozen visuals: compose@2 is drawn from verified bundle images, and
     # only the production composition knows it.
     drawn_by_animation = version == 5 and templates != {COMPOSE_V2_TEMPLATE}
+    # A requested backend is never refused here: the page draws the story, deck and compose shots
+    # it advertises, and what it does not draw is the adapter's named gap for that backend
+    # (plan §27, capability selection).
     return {
         "renderer": renderer,
         "renderer_reason": reason if isinstance(reason, str) and len(reason) <= 40 else None,
@@ -1241,6 +1246,35 @@ def timeline(props: dict[str, Any]) -> list[dict[str, Any]]:
         out.append(entry)
         at += scene["frames"]
     return out
+
+
+def required_features(props: dict[str, Any], scale: float = 1.0) -> list[str]:
+    """The production features this bundle needs, named as the capability advertisement names them.
+
+    A backend that draws all of them may render it; ``auto`` picks the first such backend in the
+    operator's order, and a bundle no backend covers fails by name instead of being swapped for the
+    other renderer (plan §27).
+    """
+    needed: list[str] = []
+    if props["width"] > props["height"]:
+        needed.append("landscape")
+    if scale != 1.0:
+        needed.append("scale")
+    if props.get("animation"):
+        needed.append("animation-templates")
+    for scene in props["scenes"]:
+        for shot in scene.get("shots") or ():
+            if "clip" in shot:
+                needed.append("clips")
+            template = shot.get("template")
+            if template and template not in needed:
+                needed.append(template)
+            params = shot.get("params") or {}
+            if "glb" not in needed and any(
+                obj.get("kind") == "model" for obj in params.get("objects", ())
+            ):
+                needed.append("glb")
+    return needed
 
 
 def duration_limit(props: dict[str, Any]) -> float:

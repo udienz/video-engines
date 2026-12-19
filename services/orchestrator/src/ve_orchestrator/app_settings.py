@@ -137,7 +137,7 @@ CATEGORY_DEFAULT = "27"  # Education on YouTube
 # first, stock footage as the fallback, and HyperFrames for bundles it can draw.
 IMAGE_STRATEGIES = ("ai_first", "stock_first")
 IMAGE_STRATEGY_DEFAULT = "ai_first"
-RENDERERS = ("hyperframes", "remotion")
+RENDERERS = ("hyperframes", "remotion", "auto")
 RENDERER_DEFAULT = "hyperframes"
 ANIMATION_2D_KEY = "studio.animation.2d_enabled"
 BOOLEAN_VALUES = ("true", "false")
@@ -260,10 +260,10 @@ def _definitions() -> dict[str, Definition]:
         ),
         Definition(
             "studio.render.renderer",
-            "Renderer a Studio package asks for; a bundle with clips or another size than "
-            "1080x1920 uses remotion",
+            "Renderer a Studio package asks for: hyperframes, remotion, or auto for the first "
+            "enabled backend that draws every feature the bundle needs",
             _one_of(*RENDERERS),
-            "hyperframes or remotion",
+            "hyperframes, remotion, or auto",
             PRODUCTION_GROUP,
         ),
         Definition(

@@ -101,6 +101,25 @@ def renderer_features(enabled: tuple[str, ...]) -> dict[str, list[str]]:
     return out
 
 
+def renderer_templates(enabled: tuple[str, ...]) -> dict[str, list[str]]:
+    """The 3D catalogue each enabled renderer can draw, for the capability advertisement.
+
+    The coarse features say that a backend draws the catalogue; this says which templates are on
+    the host, so a Studio package can be gated per template instead of finding the gap at render.
+    """
+    out: dict[str, list[str]] = {}
+    for name in enabled:
+        if name == "remotion":
+            # Templates are named `<dir>@1` in a bundle, as THREE_TEMPLATES names them.
+            out[name] = sorted(
+                f"{path.parent.name}@1"
+                for path in bundle.THREE_TEMPLATES_DIR.glob("*/template.json")
+            )
+        elif name == "hyperframes":
+            out[name] = list(hyperframes.drawn_templates())
+    return out
+
+
 INPUT_SLOT = "bundle"
 NARRATION_SLOT = "narration"
 OUTPUT_SLOT = "video"
@@ -223,7 +242,8 @@ class RenderAdapter:
                 missing.append("hyperframes")
             if shutil.which("ffmpeg") is None:
                 missing.append("ffmpeg")
-        if not enabled or set(enabled) - set(bundle.RENDERERS):
+        # The backends this host can actually run; ``auto`` in a bundle is a request, not a backend.
+        if not enabled or set(enabled) - {"remotion", "hyperframes"}:
             missing.append("renderers")
         if self._allow_chase_preview:
             if enabled != ("remotion",):
@@ -270,6 +290,7 @@ class RenderAdapter:
                 "missing": missing,
                 "renderers": list(self._render.enabled),
                 "renderer_features": renderer_features(self._render.enabled),
+                "renderer_templates": renderer_templates(self._render.enabled),
             },
         }  # fmt: skip
         if missing:
@@ -416,6 +437,36 @@ class RenderAdapter:
         except OSError:
             return False
 
+    def _auto_renderer(self, props: dict[str, Any], scale: float) -> tuple[str, dict[str, Any]]:
+        """The first enabled backend that draws everything this bundle needs.
+
+        ``auto`` is resolved from what the host actually carries, in the operator's order, so a
+        Studio package is never swapped for a backend the operator did not choose (plan §27). A
+        bundle no enabled backend draws fails by name with the features each one misses.
+        """
+        needed = bundle.required_features(props, scale)
+        missing: dict[str, list[str]] = {}
+        for name in self._render.enabled:
+            if name == "remotion":
+                gaps = [feature for feature in needed if feature not in REMOTION_FEATURES]
+            elif name == "hyperframes":
+                gaps = list(hyperframes.gaps(props, scale))
+            else:
+                gaps = list(needed)
+            if not gaps:
+                return name, {"needed": needed, "missing": missing}
+            missing[name] = gaps
+        raise TaskFailureError(
+            "render.capability_gap",
+            failure_class="fatal",
+            detail={
+                "renderer": "auto",
+                "needed": needed,
+                "missing": missing,
+                "offered": list(self._render.enabled),
+            },
+        )
+
     def telemetry(self) -> dict[str, Any]:
         return self._profiler.telemetry()
 
@@ -458,7 +509,10 @@ class RenderAdapter:
             fallback = props.pop("renderer_reason")
             track = props.pop("music")
             requested = renderer
-            if renderer not in self._render.enabled:
+            choice: dict[str, Any] | None = None
+            if renderer == "auto":
+                renderer, choice = self._auto_renderer(props, params.scale)
+            elif renderer not in self._render.enabled:
                 raise TaskFailureError(
                     "render.renderer_unavailable",
                     failure_class="fatal",
@@ -589,6 +643,7 @@ class RenderAdapter:
                     "adapter_version": ADAPTER_VERSION,
                     "renderer": renderer,
                     **({"renderer_requested": requested} if requested != renderer else {}),
+                    **({"renderer_choice": choice} if choice else {}),
                     "renderer_fallback": fallback,
                     "narration": {
                         k: spoken.get(k) for k in ("engine", "model", "nfe", "voice", "reuse_key")
