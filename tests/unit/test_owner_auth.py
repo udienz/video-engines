@@ -45,9 +45,15 @@ def test_oidc_accepts_only_signature_issuer_audience_nonce_and_owner_subject(sig
     assert (
         verify_id_token(_token(private), jwks, settings, "one-time-nonce")["sub"] == "owner-subject"
     )
+    # Membership, not a hardcoded subject, is resolved by the caller from the validated token.
+    assert (
+        verify_id_token(_token(private, sub="another-subject"), jwks, settings, "one-time-nonce")[
+            "sub"
+        ]
+        == "another-subject"
+    )
     other_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
     for token, code in (
-        (_token(private, sub="another-subject"), "auth.owner_mismatch"),
         (_token(private, nonce="wrong"), "auth.nonce_mismatch"),
         (_token(private, iss="https://attacker.example/"), "auth.unauthorized"),
         (_token(private, aud="another-client"), "auth.unauthorized"),

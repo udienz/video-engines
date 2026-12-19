@@ -321,7 +321,7 @@ def test_owner_login_flow_binds_state_to_browser_and_redirects_to_api_session(
     authorization = parse_qs(urlsplit(started.headers["location"]).query)
     state = authorization["state"][0]
     assert authorization["redirect_uri"] == [settings.oidc_redirect_uri]
-    assert authorization["scope"] == ["openid profile"]
+    assert authorization["scope"] == ["openid profile email"]
     assert started.cookies["ve_owner_login_state"] == state
     assert "ve_owner_login_state=" in started.headers["set-cookie"]
     assert "httponly" in started.headers["set-cookie"].lower()
