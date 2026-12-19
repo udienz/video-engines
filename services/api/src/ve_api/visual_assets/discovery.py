@@ -626,7 +626,9 @@ def _repo_candidates(
             Candidate(
                 source_id=_stable_id(url, path),
                 url=_raw_url(owner, name, commit, path),
-                path=None,
+                # The model picks by reading the candidate list; a repo blob without its path is
+                # indistinguishable from a licence file when every other field is the same.
+                path=path,
                 kind="repo-file",
                 format=fmt,
                 bytes=size,
