@@ -213,6 +213,20 @@ def _read_bundle(
         return None
 
 
+def _target_recovery(paths: list[str]) -> str | None:
+    if not any(
+        path == "package.target_platforms" or path.startswith("package.target_platforms.")
+        for path in paths
+    ):
+        return None
+    allowed = ", ".join(get_args(TargetPlatform))
+    return (
+        f"Target platform tidak valid. ID adapter yang valid: {allowed}. "
+        "Periksa tujuan di Pengaturan > Publikasi; koreksi metadata paket, lalu susun ulang. "
+        "Jangan memilih kanal lain tanpa persetujuan."
+    )
+
+
 def _verified_animation_bundle(
     engine: Engine, store: ArtifactStore, provider: str, ref: str | None
 ) -> tuple[str, ...] | None:
@@ -272,20 +286,29 @@ def send(
     if credential is None:
         return _hold(engine, plan, revision_number, "studio.credential_missing", {})
     parsed = intake.parse(body)
-    if not isinstance(parsed, tuple) and not any(
-        issue.path == "package.target_platforms"
-        or issue.path.startswith("package.target_platforms.")
-        for issue in parsed
-    ):
-        # The package never reached intake: report what the contract refused, not a downstream
-        # symptom (an animation style would otherwise be blamed for a malformed family_id).
-        # A bad target platform keeps its own path below, where the owner gets the recovery hint.
+    if not isinstance(parsed, tuple):
+        # The contract refused the package itself. Hold with the issues intake reported, so the
+        # owner reads the real cause (for example a family_id that is not a family id) instead of
+        # a later symptom of the assets the invalid package never reached.
+        issues = [issue.model_dump() for issue in parsed]
+        target_recovery = _target_recovery([issue["path"] for issue in issues])
+        errors = [f"{issue['code']} {issue['path']}: {issue['message']}" for issue in issues]
+        if target_recovery:
+            errors.append(target_recovery)
         return _hold(
             engine,
             plan,
             revision_number,
-            "studio.package_invalid",
-            {"errors": [f"{issue.code} ({issue.path}): {issue.message}" for issue in parsed[:5]]},
+            "intake.rejected" if target_recovery else "studio.package_contract_invalid",
+            {
+                "issues": issues,
+                "errors": errors,
+                "owner_recovery": target_recovery
+                or (
+                    "Perbaiki dokumen yang disebut di issues (mis. family_id di FAMILY.md dan "
+                    "VIDEO.md), lalu Susun ulang paket."
+                ),
+            },
         )
     accepted = None
     if isinstance(parsed, tuple):
@@ -487,17 +510,8 @@ def send(
         f"{e.code} ({e.path})" if e.path else e.code
         for e in (getattr(result, "errors", None) or [])[:5]
     ]
-    target_recovery: str | None = None
-    if any(
-        e.path == "package.target_platforms" or e.path.startswith("package.target_platforms.")
-        for e in (getattr(result, "errors", None) or [])
-    ):
-        allowed = ", ".join(get_args(TargetPlatform))
-        target_recovery = (
-            f"Target platform tidak valid. ID adapter yang valid: {allowed}. "
-            "Periksa tujuan di Pengaturan > Publikasi; koreksi metadata paket, lalu susun ulang. "
-            "Jangan memilih kanal lain tanpa persetujuan."
-        )
+    target_recovery = _target_recovery([e.path for e in (getattr(result, "errors", None) or [])])
+    if target_recovery:
         errors.append(target_recovery)
     return _hold(
         engine,

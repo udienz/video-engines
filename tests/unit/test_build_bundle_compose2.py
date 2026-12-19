@@ -165,6 +165,57 @@ def test_a_model_alias_becomes_the_digest_of_its_frozen_glb(tmp_path: Path) -> N
     assert shot["params"]["objects"][0]["model"] == MODEL_DIGEST
     assert files == {f"models/{MODEL_DIGEST}.glb": GLB}
 
+def test_a_repeated_template_key_is_accepted_and_a_different_one_refused(tmp_path: Path) -> None:
+    """Older storyboards wrote the template they are inside; it changes no shot when it agrees."""
+    package(tmp_path)
+    shot = build_bundle._compose2_shot(
+        tmp_path,
+        {"id": "s1", "narration": "Satu."},
+        {
+            "template": "compose@2",
+            "bindings": {"organel": "organel"},
+            "scene": scene(),
+        },
+        "cartoon-2d",
+        {},
+    )
+    assert shot["template"] == "compose@2"
+    with pytest.raises(build_bundle.BundleError, match="compose@2"):
+        build_bundle._compose2_shot(
+            tmp_path,
+            {"id": "s1", "narration": "Satu."},
+            {
+                "template": "compose@1",
+                "bindings": {"organel": "organel"},
+                "scene": scene(),
+            },
+            "cartoon-2d",
+            {},
+        )
+
+
+def test_a_story_entry_may_repeat_its_scene_id_but_not_change_it() -> None:
+    entry = {"id": "s1", "narration": "Satu.", "compose2": {}}
+    assert build_bundle.story_kind(entry) == "compose2"
+    assert build_bundle.story_kind({"narration": "Satu.", "compose2": {}}) == "compose2"
+    assert build_bundle.story_kind({"id": "s1"}) is None
+
+
+def test_a_binding_without_an_image_names_the_sprite_formats(tmp_path: Path) -> None:
+    (tmp_path / ".studio/visual-assets/timun").mkdir(parents=True)
+    (tmp_path / ".studio/visual-assets/timun/timun.glb").write_bytes(b"glTF")
+    manifest = {
+        "bindings": [
+            {
+                "requirement_key": "timun",
+                "files": [{"path": "timun.glb", "sha256": DIGEST, "bytes": 4, "artifact_id": "a"}],
+            }
+        ]
+    }
+    (tmp_path / ".studio/visual-bindings.json").write_text(json.dumps(manifest))
+    with pytest.raises(build_bundle.BundleError, match=r"\.png, \.jpg or \.webp"):
+        build_bundle.bound_image(tmp_path, "timun", manifest["bindings"][0])
+
 
 def test_values_reuse_the_same_template_with_another_input_set(tmp_path: Path) -> None:
     package(tmp_path)

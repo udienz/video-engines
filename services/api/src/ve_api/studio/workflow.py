@@ -24,13 +24,12 @@ from sqlalchemy import Connection, text
 from ve_api.studio import animation, editorial, inventory, requests, scenes, schedule, visuals
 from ve_api.studio.editorial import front_matter
 from ve_api.studio.queue import Attempt
-from ve_contracts.models import StudioRequestV1
+from ve_contracts.models import FAMILY_ID, StudioRequestV1
 from ve_orchestrator import notifications
 from ve_orchestrator.errors import ConflictError, UnprocessableError
 from ve_persistence import audit
 
 VIDEO_ID = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*_[a-z]{2,3}_(short|long)_[a-z0-9]{1,8}$")
-FAMILY_ID = re.compile(r"^fam_[0-9A-HJKMNP-TV-Z]{26}$")
 PACKAGE_TASK_ATTEMPTS = 3
 BUNDLE_PATH = "package/render-bundle.zip"
 SCRIPT_PATH = "package/narration-script.json"
@@ -114,11 +113,13 @@ def after_develop(conn: Connection, attempt: Attempt, now: datetime) -> str:
         raise _invalid(
             "The files are not in the folders of the Video and Family", "studio.identity_invalid"
         )
-    if video.get("family_id") != family.get("family_id") or not FAMILY_ID.fullmatch(
-        family.get("family_id") or ""
-    ):
+    if video.get("family_id") != family.get("family_id"):
+        raise _invalid("VIDEO.md and FAMILY.md name different families", "studio.identity_invalid")
+    family_id = str(family.get("family_id") or "")
+    if not FAMILY_ID.fullmatch(family_id):
         raise _invalid(
-            "VIDEO.md and FAMILY.md name different families, or their family_id is not fam_<ULID>",
+            f"FAMILY.md family_id {family_id!r} is not a family id: write fam_ followed by 26 "
+            "Crockford base32 characters (no I, L, O or U), the same value in VIDEO.md",
             "studio.identity_invalid",
         )
     check_editorial_documents(conn, video_id)

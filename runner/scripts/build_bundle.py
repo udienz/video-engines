@@ -280,8 +280,8 @@ def bound_image(root: Path, requirement_key: str, binding: dict) -> tuple[str, s
     ]
     if len(files) != 1:
         raise BundleError(
-            f"{requirement_key}: a compose@2 scene needs exactly one image file, this version has "
-            f"{len(files)}"
+            f"{requirement_key}: a compose@2 scene needs exactly one image file "
+            f"(.png, .jpg or .webp) and this version has {len(files)}"
         )
     entry = files[0]
     digest = entry.get("sha256")
@@ -377,9 +377,14 @@ def _compose2_shot(
     files: dict[str, bytes] | None,
 ) -> dict:
     """A compose@2 shot: a parameterized scene whose images are frozen bindings of this package."""
-    if not isinstance(spec, dict) or set(spec) - {"bindings", "scene", "values"}:
+    if not isinstance(spec, dict) or set(spec) - {"bindings", "scene", "values", "template"}:
         raise BundleError(
             f"{scene['id']}: compose2 needs a scene, and optionally its bindings and values"
+        )
+    named = spec.get("template")
+    if named is not None and named != "compose@2":
+        raise BundleError(
+            f"{scene['id']}: compose2 names template {named!r}; a compose2 entry is 'compose@2'"
         )
     aliases = spec.get("bindings") or {}
     if not isinstance(aliases, dict) or any(
@@ -420,6 +425,22 @@ def _compose2_shot(
         shot["models"] = model_hashes
     return shot
 
+
+def story_kind(entry: Any) -> str | None:
+    """The shot kind of a storyboard entry, ignoring the scene id a session may repeat.
+
+    Entries carry ``id`` in older storyboards; the position already ties an entry to its scene, so
+    a matching id is redundant and a different one is refused by the builder.
+    """
+    if not isinstance(entry, dict):
+        return None
+    keys = set(entry) - {"id"}
+    for kind in ("compose", "compose2", "scene_deck"):
+        if keys == {"narration", kind}:
+            return kind
+    if keys == {"environment", "narration", "actors"}:
+        return "actors"
+    return None
 
 def studio_story_document(
     root: Path,
@@ -476,14 +497,9 @@ def studio_story_document(
         raise BundleError("Studio storyboard must have one story entry per scene")
 
     size = scenes.get("width"), scenes.get("height")
-    all_compose = all(
-        isinstance(entry, dict) and set(entry) in ({"narration", "compose"}, {"narration", "compose2"})
-        for entry in storyboard
-    )
-    if not all_compose and any(
-        isinstance(entry, dict) and ("compose" in entry or "compose2" in entry)
-        for entry in storyboard
-    ):
+    kinds = [story_kind(entry) for entry in storyboard]
+    all_compose = all(kind in ("compose", "compose2") for kind in kinds)
+    if not all_compose and any(kind in ("compose", "compose2") for kind in kinds):
         raise BundleError(
             "a Studio animation bundle must use one template throughout; write every scene as "
             "compose@1 or compose@2"
@@ -511,7 +527,13 @@ def studio_story_document(
             raise BundleError(
                 f"{scene['id']}: storyboard narration differs from the scene"
             )
-        if set(story) == {"narration", "compose"}:
+        if story.get("id", scene["id"]) != scene["id"]:
+            raise BundleError(
+                f"{scene['id']}: the storyboard entry names {story['id']!r}; the entry sits in "
+                f"the slot of {scene['id']}"
+            )
+        kind = story_kind(story)
+        if kind == "compose":
             projection = {"cartoon-2d": "flat", "cartoon-2.5d": "layered", "full-3d": "perspective"}[style]
             sentence_count = len(re.split(r"(?<=[.!?])\s+", scene["narration"].strip()))
             try:
@@ -528,10 +550,10 @@ def studio_story_document(
                 "params": params,
             }
             templates.add("compose@1")
-        elif set(story) == {"narration", "compose2"}:
+        elif kind == "compose2":
             shot = _compose2_shot(root, scene, story["compose2"], style, files)
             templates.add("compose@2")
-        elif set(story) == {"narration", "scene_deck"}:
+        elif kind == "scene_deck":
             params = validate_scene_deck(story["scene_deck"], scene["narration"])
             if style == "cartoon-2.5d":
                 if params["camera"]["move"] not in {"pan-left", "pan-right"}:
@@ -550,7 +572,7 @@ def studio_story_document(
                 "params": params,
             }
             templates.add("scene-deck@1")
-        elif set(story) == {"environment", "narration", "actors"}:
+        elif kind == "actors":
             shot = None
         else:
             raise BundleError(

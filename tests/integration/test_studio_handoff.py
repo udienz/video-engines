@@ -213,6 +213,61 @@ def test_a_developed_video_gets_its_identity_and_an_automatic_script_gate(flow: 
     assert flow.one("SELECT count(*) FROM studio_document WHERE path LIKE '%.gitkeep'") == 0
 
 
+def test_a_family_id_that_is_not_a_family_id_is_refused_at_develop(flow: Flow) -> None:
+    """A session writes FAMILY.md freely, so the engine checks the family id it will store."""
+    flow.request()
+    files = [
+        _doc(file["path"], file["body"].replace(FAMILY_ID, "fam_short")) for file in develop_files()
+    ]
+    r = flow.complete(flow.claim("develop"), files)
+    assert r.status_code == 422, r.text
+    error = r.json()["error"]
+    assert error["code"] == "studio.identity_invalid"
+    assert "fam_short" in error["message"] and "26" in error["message"]
+    assert flow.one("SELECT count(*) FROM studio_family") == 0
+
+
+def test_a_package_intake_refuses_is_held_with_the_contract_issues(flow: Flow) -> None:
+    """The owner gets the contract issues themselves, not a later symptom of the missing assets."""
+    flow.request()
+    files = [
+        _doc(file["path"], file["body"].replace("TOP-API-001", "topic-1"))
+        if file["path"].endswith("FAMILY.md")
+        else file
+        for file in develop_files()
+    ]
+    assert flow.complete(flow.claim("develop"), files).status_code == 200
+    claim = flow.claim("package")
+    bundle = b"zip-bytes"
+    script = json.dumps({"scenes": [{"id": "S1", "narration": NARRATION}]}).encode()
+    flow.upload(claim, f"videos/{VIDEO}/package/render-bundle.zip", bundle)
+    flow.upload(claim, f"videos/{VIDEO}/package/narration-script.json", script)
+    staged = [
+        {
+            "path": f"videos/{VIDEO}/package/render-bundle.zip",
+            "sha256": _sha(bundle),
+            "media_type": "application/zip",
+        },
+        {
+            "path": f"videos/{VIDEO}/package/narration-script.json",
+            "sha256": _sha(script),
+            "media_type": "application/json",
+        },
+    ]
+    done = flow.complete(claim, staged, reports=package_reports())
+    assert done.status_code == 200, done.text
+    assert flow.one("SELECT editorial_status FROM studio_video") == "on_hold"
+    assert flow.one("SELECT count(*) FROM intake_record") == 0
+    assert flow.one("SELECT reason FROM studio_gate WHERE gate = 'pre_handoff'") == (
+        "studio.package_contract_invalid"
+    )
+    report = flow.one(
+        "SELECT report::text FROM studio_gate WHERE gate = 'pre_handoff' AND status = 'rejected'"
+    )
+    assert "package.topic_id" in report and "intake.contract_invalid" in report
+    assert "owner_recovery" in report
+
+
 def test_a_narration_that_differs_from_the_deliverable_is_refused(flow: Flow) -> None:
     flow.request()
     files = develop_files()

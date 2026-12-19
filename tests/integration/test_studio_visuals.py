@@ -653,6 +653,33 @@ def test_a_reader_storyboard_does_not_erase_the_bindings_of_the_machine_one(
     assert row.resolution == "demand"
 
 
+def test_a_bound_alias_only_accepts_an_image_and_names_the_gap(conn: Connection) -> None:
+    """A compose@2 alias is drawn as a sprite, so the demand asks for the formats it can draw.
+
+    The GLB of the same need never satisfies it: the bundle builder would refuse it after the
+    render was claimed, and the owner would read a packaging failure instead of a missing image.
+    """
+    storyboard_document(
+        conn,
+        [{"narration": "a", "compose2": {"bindings": {"hero": "timun"}, "scene": {"objects": []}}}],
+    )
+    _, model = asset(conn, "timun-3d", tags=["green dress"], manifest={"actions": ["run"]})
+    need = {key: value for key, value in timun().items() if key != "actions"}
+    sidecar(conn, VIDEO, [need])
+    visuals.sync_requirements(conn, VIDEO, utcnow())
+
+    (row,) = requirements(conn)
+    assert list(row.preferred_formats) == list(visuals.COMPOSE2_IMAGE_FORMATS)
+    assert row.resolution == "demand"
+    ready, blocked = visuals.gate(conn, VIDEO, 1)
+    assert ready is False
+    assert blocked[0]["capability_gap"]["channel"] == "format"
+    assert blocked[0]["capability_gap"]["needed"] == ["png", "jpg", "webp"]
+    with pytest.raises(UnprocessableError) as caught:
+        visuals.attach_candidate(conn, row.demand_id, model, visuals.ACTOR, utcnow())
+    assert "format:png,jpg,webp" in str(caught.value)
+
+
 def test_a_requirement_a_shot_binds_stays_required_and_holds_the_package(
     conn: Connection,
 ) -> None:

@@ -171,6 +171,7 @@ def test_repository_discovery_lists_blobs_without_the_archive() -> None:
     assert record.source["url"] == "https://github.com/acme/kit"
     kinds = {candidate.kind for candidate in record.candidates}
     assert kinds == {"repo-file"}
+    assert any(candidate.path == "styles/paper.png" for candidate in record.candidates)
     urls = {candidate.url for candidate in record.candidates}
     assert "https://raw.githubusercontent.com/acme/kit/abc1234/styles/paper.png" in urls
     assert not any("codeload" in url for url in urls)

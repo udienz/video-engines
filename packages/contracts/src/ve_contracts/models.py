@@ -7,6 +7,7 @@ forbid unknown fields, and are immutable.
 
 from __future__ import annotations
 
+import re
 from typing import Annotated, Any, Literal, Self
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -22,6 +23,8 @@ UuidText = Annotated[
     str, Field(pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 ]
 Sha256Hex = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
+# A Family's id: ``fam_`` and a Crockford base32 ULID (no I, L, O or U).
+FAMILY_ID = re.compile(r"^fam_[0-9A-HJKMNP-TV-Z]{26}$")
 
 
 class Contract(BaseModel):
@@ -233,7 +236,7 @@ class EditorialHandoffV2(EditorialDocument):
     title: str
     package_revision: Annotated[str, Field(max_length=64, pattern=r"^[0-9]+\.[0-9]+$")]
     video_revision: Annotated[int, Field(ge=1)]
-    family_id: Annotated[str, Field(pattern=r"^fam_[0-9A-HJKMNP-TV-Z]{26}$")]
+    family_id: Annotated[str, Field(pattern=FAMILY_ID.pattern)]
     family_slug: Annotated[str, Field(max_length=40, pattern=r"^[a-z0-9]+(-[a-z0-9]+)*$")]
     topic_id: Annotated[str, Field(pattern=r"^TOP-")]
     series_id: Annotated[str, Field(pattern=r"^SER-")] | None = None
