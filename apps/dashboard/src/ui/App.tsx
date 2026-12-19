@@ -9,6 +9,7 @@ import { HEADINGS, pageTitle } from "./headings";
 import { Icon } from "./icons";
 import { BELOW_DESKTOP, PHONE, useMedia } from "./media";
 import { setLocale, useLocale } from "./preferences";
+import { translate, useT } from "./i18n";
 import { Code, ErrorBoundary, Failure } from "./parts";
 import { AccountMenu, Brand, SidebarBody, SidebarButton } from "./Sidebar";
 import { ThemeToggle } from "./ThemeToggle";
@@ -77,7 +78,7 @@ function View({ route, summary }: { route: string[]; summary: Resource<Schemas["
     default:
       return (
         <p>
-          Halaman tidak ditemukan. <a href="#/ringkasan">Ke Ringkasan</a>
+          {translate("Halaman tidak ditemukan.")} <a href="#/ringkasan">{translate("Ke Ringkasan")}</a>
         </p>
       );
   }
@@ -85,12 +86,12 @@ function View({ route, summary }: { route: string[]; summary: Resource<Schemas["
 
 /** The control plane is healthy only when everything the API can see says so. */
 function health(summary: Resource<Schemas["Summary"]>): [string, "good" | "warn" | "bad" | "neutral"] {
-  if (summary.error) return ["API tidak terjangkau", "bad"];
-  if (!summary.data) return ["Memeriksa Control Plane", "neutral"];
+  if (summary.error) return [translate("API tidak terjangkau"), "bad"];
+  if (!summary.data) return [translate("Memeriksa Control Plane"), "neutral"];
   const { orchestrator_active, storage_ready } = summary.data;
   return orchestrator_active && storage_ready
-    ? ["Control Plane sehat", "good"]
-    : ["Control Plane bermasalah", "warn"];
+    ? [translate("Control Plane sehat"), "good"]
+    : [translate("Control Plane bermasalah"), "warn"];
 }
 
 const SIDEBAR_KEY = "ve.sidebar";
@@ -170,7 +171,10 @@ function Shell({
   const shown = useRef(route);
   const section = route[0] ?? "ringkasan";
   const selected = section === "tasks" ? "jobs" : section;
-  const [title, subtitle] = HEADINGS[section] ?? ["Video Engines", ""];
+  const t = useT();
+  const locale = useLocale();
+  const rawHeading = HEADINGS[section] ?? ["Video Engines", ""];
+  const [title, subtitle] = [t(rawHeading[0]), t(rawHeading[1])];
   const summary = useResource(useCallback(() => unwrap(api.GET("/v1/owner/summary")), []));
   // The QC menu holds only Git Videos' outputs; it is hidden while there are none.
   const gitReviews = useResource(
@@ -198,7 +202,7 @@ function Shell({
 
   useEffect(() => {
     document.title = pageTitle(section, environment);
-  }, [section, environment]);
+  }, [section, environment, locale]);
 
   // "#/tasks" has no page of its own; replace it so Back does not return to it.
   useEffect(() => {
@@ -235,7 +239,7 @@ function Shell({
                 aria-describedby={undefined}
                 className="sidebar w-[min(19rem,86vw)] gap-0 overflow-y-auto overscroll-contain rounded-r-2xl border-0 bg-sidebar p-3.5 text-sidebar-foreground"
               >
-                <SheetTitle className="sr-only">Menu</SheetTitle>
+                <SheetTitle className="sr-only">{t("Menu")}</SheetTitle>
                 <SidebarBody
                   selected={selected}
                   hidden={hidden}
@@ -245,7 +249,7 @@ function Shell({
                   signOut={signOut}
                   corner={
                     <SheetClose asChild>
-                      <SidebarButton label="Tutup menu" icon="close" />
+                      <SidebarButton label={t("Tutup menu")} icon="close" />
                     </SheetClose>
                   }
                 />
@@ -268,12 +272,12 @@ function Shell({
               signOut={signOut}
               corner={
                 folded ? undefined : (
-                  <SidebarButton label="Ciutkan sidebar" icon="collapse" onClick={toggleSidebar} />
+                  <SidebarButton label={t("Ciutkan sidebar")} icon="collapse" onClick={toggleSidebar} />
                 )
               }
               bottom={
                 folded ? (
-                  <SidebarButton label="Tampilkan menu" icon="expand" onClick={toggleSidebar} />
+                  <SidebarButton label={t("Tampilkan menu")} icon="expand" onClick={toggleSidebar} />
                 ) : undefined
               }
             />
@@ -307,7 +311,7 @@ function EnvironmentBadge({ environment }: { environment?: Schemas["OwnerEnviron
   if (!environment || environment.production) return null;
   return (
     <p className="m-0 flex min-h-11 items-center rounded-full border border-warn-border bg-warn-surface px-4 py-1 text-sm font-bold text-warn">
-      {environment.environment.toUpperCase()}, bukan produksi
+      {translate("{environment}, bukan produksi", { environment: environment.environment.toUpperCase() })}
     </p>
   );
 }
@@ -330,6 +334,7 @@ function localReturnTarget(): string | undefined {
 }
 
 function SignIn({ error }: { error?: Error }) {
+  const t = useT();
   const [query] = useHashQuery();
   const environment = useResource(
     useCallback(() => unwrap(api.GET("/v1/owner/environment")), []),
@@ -357,29 +362,28 @@ function SignIn({ error }: { error?: Error }) {
           </strong>
         </p>
         <EnvironmentBadge environment={environment.data} />
-        <h1 className="m-0">Masuk ke dashboard</h1>
+        <h1 className="m-0">{t("Masuk ke dashboard")}</h1>
         <p className="m-0 muted">
-          Hanya akun pemilik yang bisa masuk. Tombol di bawah membawa Anda ke
-          auth.udienz.web.id, lalu kembali ke sini.
+          {t("Hanya akun pemilik yang bisa masuk. Tombol di bawah membawa Anda ke auth.udienz.web.id, lalu kembali ke sini.")}
         </p>
         {failed && (
           <p className="failure m-0" role="alert">
-            {SIGN_IN_FAILURES[failed] ?? "Masuk gagal."} <Code>{failed}</Code>
+            {t(SIGN_IN_FAILURES[failed] ?? "Masuk gagal.")} <Code>{failed}</Code>
           </p>
         )}
         {remembered && (
           <p className="m-0 muted">
-            Setelah masuk, Anda kembali ke <Code>{remembered}</Code>.
+            {t("Setelah masuk, Anda kembali ke")} <Code>{remembered}</Code>.
           </p>
         )}
         {hours !== undefined && (
-          <p className="m-0 muted">Sesi berlaku sekitar {hours} jam; setelah itu Anda masuk lagi.</p>
+          <p className="m-0 muted">{t("Sesi berlaku sekitar {hours} jam; setelah itu Anda masuk lagi.", { hours })}</p>
         )}
         {unauthenticated ? null : <Failure error={error} />}
         <p className="m-0">
           <Button asChild className="min-h-12 no-underline">
             <a href="/api/v1/owner/login" onClick={rememberWhereToReturn}>
-              Masuk lewat auth.udienz.web.id
+              {t("Masuk lewat auth.udienz.web.id")}
             </a>
           </Button>
         </p>
@@ -457,7 +461,7 @@ export function App() {
   if (!session.data) {
     return (
       <main className="signin">
-        <p role="status">Memeriksa sesi…</p>
+        <p role="status">{translate("Memeriksa sesi…")}</p>
       </main>
     );
   }

@@ -217,7 +217,8 @@ describe("dashboard", () => {
     replies = {};
     render(<App />);
 
-    const link = await screen.findByRole("link", { name: "Masuk lewat auth.udienz.web.id" });
+    // A signed-out browser has no account choice yet, so it gets the deployment default (English).
+    const link = await screen.findByRole("link", { name: "Sign in through auth.udienz.web.id" });
     expect(link.getAttribute("href")).toBe("/api/v1/owner/login");
     expect(screen.queryByText("https://example.org/untrusted")).toBeNull();
     sessionStorage.removeItem("ve.returnTo");
