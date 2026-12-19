@@ -1,5 +1,6 @@
 import { useCallback, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { NativeSelect } from "@/components/ui/native-select";
 import { api, unwrap } from "../../api/client";
 import { useHashQuery, type Resource } from "../hooks";
 import { translate } from "../i18n";
@@ -18,7 +19,7 @@ import {
   type JobEvent,
   type Status,
 } from "./api";
-import { Facts, Refresh, VaBadge } from "./parts";
+import { Refresh, VaBadge } from "./parts";
 import { useAct } from "../useAct";
 
 function JobEvents({ jobId }: { jobId: string }) {
@@ -45,7 +46,12 @@ function JobEvents({ jobId }: { jobId: string }) {
             <li key={`${event.at}-${index}`}>
               {when(event.at)} · {event.actor} · {event.action}
               {event.reason ? ` · ${event.reason}` : ""}
-              {Object.keys(event.detail ?? {}).length > 0 ? ` · ${JSON.stringify(event.detail)}` : ""}
+              {Object.keys(event.detail ?? {}).length > 0 && (
+                <details>
+                  <summary>{translate("Rincian teknis")}</summary>
+                  <Code>{JSON.stringify(event.detail)}</Code>
+                </details>
+              )}
             </li>
           ))}
         </ul>
@@ -134,6 +140,36 @@ function JobRow({ job, changed }: { job: Job; changed: () => void }) {
   );
 }
 
+const GB = 1024 ** 3;
+
+/** The resource gate as one sentence; the raw counters stay one fold away. */
+function GateDetail({ detail }: { detail: Record<string, unknown> }) {
+  const num = (value: unknown) => (typeof value === "number" && Number.isFinite(value) ? value : undefined);
+  const published = (detail.published ?? {}) as Record<string, Record<string, unknown>>;
+  const production = (published.production ?? {}) as Record<string, unknown>;
+  const busy = production.busy ?? published.production_busy;
+  const cpu = num(production.cpu_percent);
+  const mem = num(detail.mem_available_bytes);
+  const disk = num(detail.disk_free_bytes);
+  const age = num(detail.status_age_seconds);
+  const parts: string[] = [];
+  if (busy === true) parts.push(translate("Produksi sedang berjalan"));
+  else if (busy === false) parts.push(translate("Produksi lengang"));
+  if (cpu !== undefined) parts.push(translate("CPU {percent}%", { percent: cpu.toFixed(0) }));
+  if (mem !== undefined) parts.push(translate("memori bebas {gb} GB", { gb: (mem / GB).toFixed(1) }));
+  if (disk !== undefined) parts.push(translate("disk bebas {gb} GB", { gb: (disk / GB).toFixed(1) }));
+  if (age !== undefined) parts.push(translate("diperbarui {seconds} detik lalu", { seconds: age.toFixed(0) }));
+  return (
+    <>
+      {parts.length > 0 && <p className="m-0">{parts.join(", ")}.</p>}
+      <details>
+        <summary>{translate("Data mentah status resource")}</summary>
+        <Code>{JSON.stringify(detail)}</Code>
+      </details>
+    </>
+  );
+}
+
 export function Queue({ status }: { status: Resource<Status> }) {
   const [query, setQuery] = useHashQuery();
   const kind = query.get("kind") ?? "";
@@ -184,12 +220,7 @@ export function Queue({ status }: { status: Resource<Status> }) {
           </span>
         </div>
         {data && Object.keys(data.gate.detail ?? {}).length > 0 && (
-          <Facts
-            rows={Object.entries((data.gate.detail ?? {}) as Record<string, unknown>).map(([key, value]) => [
-              key,
-              <Code key={key}>{JSON.stringify(value)}</Code>,
-            ])}
-          />
+          <GateDetail detail={(data.gate.detail ?? {}) as Record<string, unknown>} />
         )}
       </Panel>
 
@@ -203,25 +234,25 @@ export function Queue({ status }: { status: Resource<Status> }) {
         <div className="filter">
           <label>
             <span className="sr-only">{translate("Jenis")}</span>
-            <select value={kind} onChange={(event) => setQuery({ kind: event.target.value, cursor: undefined })}>
+            <NativeSelect value={kind} onChange={(event) => setQuery({ kind: event.target.value, cursor: undefined })}>
               <option value="">{translate("Semua jenis")}</option>
               {Object.entries(KIND_LABEL).map(([value, label]) => (
                 <option key={value} value={value}>
                   {translate(label)}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </label>
           <label>
             <span className="sr-only">{translate("Status")}</span>
-            <select value={state} onChange={(event) => setQuery({ status: event.target.value, cursor: undefined })}>
+            <NativeSelect value={state} onChange={(event) => setQuery({ status: event.target.value, cursor: undefined })}>
               <option value="">{translate("Semua status")}</option>
               {Object.entries(JOB_STATUS_LABEL).map(([value, label]) => (
                 <option key={value} value={value}>
                   {translate(label)}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </label>
           <Refresh onRefresh={jobs.reload} />
         </div>

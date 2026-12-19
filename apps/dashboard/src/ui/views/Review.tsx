@@ -224,11 +224,13 @@ function Output({
   destinations,
   chosen,
   done,
+  studioTitle,
 }: {
   item: Item;
   destinations: Destination[];
   chosen: boolean;
   done: () => void;
+  studioTitle?: string;
 }) {
   const [destination, setDestination] = useState("");
   const [reason, setReason] = useState("");
@@ -290,8 +292,10 @@ function Output({
     <div ref={card}>
       <Panel
         icon="shield"
-        title={item.title}
-        note={`${jobRef({ package_id: item.package_id, id: item.workflow_instance_id })}${
+        title={studioTitle ?? item.title}
+        note={`${
+          studioTitle && studioTitle !== item.title ? `${item.title} · ` : ""
+        }${jobRef({ package_id: item.package_id, id: item.workflow_instance_id })}${
           item.package_revision ? ` r${item.package_revision}` : ""
         }`}
         link={{ href: `#/jobs/${item.workflow_instance_id}`, label: translate("Lihat job") }}
@@ -724,7 +728,17 @@ function StudioWaiting() {
  * Studio-owned (true) or only other (false) Videos. An output of a Studio Video opened here by its
  * ID moves to that Video's Terbit tab, where the Studio's outputs are decided.
  */
-export function Review({ chosen, videoId, studio }: { chosen?: string; videoId?: string; studio?: boolean }) {
+export function Review({
+  chosen,
+  videoId,
+  studio,
+  studioTitle,
+}: {
+  chosen?: string;
+  videoId?: string;
+  studio?: boolean;
+  studioTitle?: string;
+}) {
   const [query, setQuery] = useHashQuery();
   const before = query.get("before") ?? undefined;
   const picked = query.get("hasil") ?? chosen;
@@ -831,9 +845,18 @@ export function Review({ chosen, videoId, studio }: { chosen?: string; videoId?:
                             setQuery({ hasil: item.artifact.id });
                           }}
                         >
-                          {item.title}
+                          {studioTitle ?? item.title}
                         </a>,
-                        jobRef({ package_id: item.package_id, id: item.workflow_instance_id }),
+                        studioTitle && studioTitle !== item.title ? (
+                          <span>
+                            {item.title}
+                            <small className="block muted">
+                              {jobRef({ package_id: item.package_id, id: item.workflow_instance_id })}
+                            </small>
+                          </span>
+                        ) : (
+                          jobRef({ package_id: item.package_id, id: item.workflow_instance_id })
+                        ),
                         item.qc_passed ? translate("QC lolos") : translate("QC gagal"),
                         item.publications.length > 0
                           ? translate("Sudah diserahkan")
@@ -864,6 +887,7 @@ export function Review({ chosen, videoId, studio }: { chosen?: string; videoId?:
                     destinations={destinations.data ?? []}
                     chosen={open.artifact.id === chosen}
                     done={list.reload}
+                    studioTitle={studioTitle}
                   />
                 </>
               );

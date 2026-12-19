@@ -14,7 +14,7 @@ import { useAct } from "../useAct";
 import { StudioCosts } from "./StudioCosts";
 
 const PAGE_SIZE = 25;
-const COLUMNS = ["Video", "Preset", "Bahasa", "Mode", "Status", "Sedang berjalan", "Diperbarui"];
+const COLUMNS = ["Video", "Mode", "Status", "Langkah berjalan", "Diperbarui"];
 
 const openRow = (href: string) => (event: MouseEvent<HTMLElement>) => {
   if ((event.target as HTMLElement).closest("a, button")) return;
@@ -48,32 +48,39 @@ export function StudioList() {
   };
 
   return (
-    <div className="panel">
+    <div className="grid gap-3">
       <div className="actions">
         <Button asChild>
           <a href="#/studio/baru">{translate("Buat Video")}</a>
         </Button>
       </div>
-      <div className="filter">
-        <label htmlFor={ids[0]}>{translate("Status")}</label>
-        <NativeSelect id={ids[0]} value={status} onChange={(e) => setQuery({ status: e.target.value, page: undefined })}>
-          <option value="">{translate("Semua")}</option>
-          {EDITORIAL_STATUSES.map((value) => (
-            <option key={value} value={value}>
-              {editorialLabel(value)}
-            </option>
-          ))}
-        </NativeSelect>
-        <label htmlFor={ids[1]}>{translate("Mode")}</label>
-        <NativeSelect id={ids[1]} value={mode} onChange={(e) => setQuery({ mode: e.target.value, page: undefined })}>
-          <option value="">{translate("Semua")}</option>
-          {MODE_KEYS.map((value) => (
-            <option key={value} value={value}>
-              {modeLabel(value)}
-            </option>
-          ))}
-        </NativeSelect>
+      <HeldTasks />
+      <section className="panel" aria-labelledby="studio-list-h">
+        <header className="panel-head">
+          <div>
+            <h2 id="studio-list-h">{translate("Daftar Video")}</h2>
+            <p>{translate("Judul, status, dan langkah yang berjalan.")}</p>
+          </div>
+        </header>
         <form onSubmit={search} role="search" className="filter">
+          <label htmlFor={ids[0]}>{translate("Status")}</label>
+          <NativeSelect id={ids[0]} value={status} onChange={(e) => setQuery({ status: e.target.value, page: undefined })}>
+            <option value="">{translate("Semua")}</option>
+            {EDITORIAL_STATUSES.map((value) => (
+              <option key={value} value={value}>
+                {editorialLabel(value)}
+              </option>
+            ))}
+          </NativeSelect>
+          <label htmlFor={ids[1]}>{translate("Mode")}</label>
+          <NativeSelect id={ids[1]} value={mode} onChange={(e) => setQuery({ mode: e.target.value, page: undefined })}>
+            <option value="">{translate("Semua")}</option>
+            {MODE_KEYS.map((value) => (
+              <option key={value} value={value}>
+                {modeLabel(value)}
+              </option>
+            ))}
+          </NativeSelect>
           <label htmlFor={ids[2]}>{translate("Cari")}</label>
           <Input
             id={ids[2]}
@@ -87,96 +94,92 @@ export function StudioList() {
             {translate("Cari")}
           </Button>
         </form>
-      </div>
-      <Loaded resource={list} what={translate("daftar Video")}>
-        {(data) =>
-          data.items.length === 0 ? (
-            <p className="empty">
-              {status || mode || q
-                ? translate("Tidak ada Video yang cocok dengan filter ini.")
-                : translate("Belum ada Video. Buat yang pertama.")}
-            </p>
-          ) : (
-            <>
-              <div className="scroll" role="region" aria-label={translate("Daftar Video Studio")} tabIndex={0}>
-                <table className="w-full text-sm">
-                  <caption className="visually-hidden">{translate("Video Studio")}</caption>
-                  <TableHeader>
-                    <TableRow>
-                      {COLUMNS.map((name) => (
-                        <TableHead key={name} scope="col">
-                          {translate(name)}
-                        </TableHead>
-                      ))}
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {data.items.map((row) => {
-                      const href = `#/studio/${encodeURIComponent(row.video_id)}`;
-                      return (
-                        <TableRow key={row.video_id} onClick={openRow(href)} className="cursor-pointer">
-                          <TableCell>
-                            <a href={href}>{row.title}</a>
-                            <small className="block muted" translate="no">
-                              {row.video_id}
-                            </small>
-                          </TableCell>
-                          <TableCell translate="no">{row.preset_key}</TableCell>
-                          <TableCell translate="no">{row.language}</TableCell>
-                          <TableCell>{modeLabel(row.mode)}</TableCell>
-                          <TableCell>
-                            <span className={`badge ${editorialTone(row.editorial_status)}`}>
-                              {editorialLabel(row.editorial_status)}
-                            </span>
-                            {row.gate_pending && (
-                              <small className="block">
-                                {translate("Menunggu Anda: {gate}", { gate: gateLabel(row.gate_pending) })}
-                              </small>
-                            )}
-                          </TableCell>
-                          <TableCell>{row.active_task ? kindLabel(row.active_task) : "—"}</TableCell>
-                          <TableCell>{recent(row.updated_at)}</TableCell>
-                        </TableRow>
-                      );
-                    })}
-                  </TableBody>
-                </table>
-              </div>
-              <p className="muted">
-                {translate("{total} Video, halaman {page} dari {pages}", {
-                  total: data.total,
-                  page: data.page,
-                  pages: Math.max(1, Math.ceil(data.total / PAGE_SIZE)),
-                })}
+        <Loaded resource={list} what={translate("daftar Video")}>
+          {(data) =>
+            data.items.length === 0 ? (
+              <p className="empty">
+                {status || mode || q
+                  ? translate("Tidak ada Video yang cocok dengan filter ini.")
+                  : translate("Belum ada Video. Buat yang pertama.")}
               </p>
-              <nav className="pages" aria-label={translate("Halaman")}>
-                <Button
-                  variant="outline"
-                  type="button"
-                  disabled={page <= 1}
-                  onClick={() => setQuery({ page: String(page - 1) })}
-                >
-                  {translate("Sebelumnya")}
-                </Button>
-                <Button
-                  variant="outline"
-                  type="button"
-                  disabled={page * PAGE_SIZE >= data.total}
-                  onClick={() => setQuery({ page: String(page + 1) })}
-                >
-                  {translate("Berikutnya")}
-                </Button>
-              </nav>
-            </>
-          )
-        }
-      </Loaded>
-      <HeldTasks />
+            ) : (
+              <>
+                <div className="scroll" role="region" aria-label={translate("Daftar Video Studio")} tabIndex={0}>
+                  <table className="w-full text-sm">
+                    <caption className="visually-hidden">{translate("Video Studio")}</caption>
+                    <TableHeader>
+                      <TableRow>
+                        {COLUMNS.map((name) => (
+                          <TableHead key={name} scope="col">
+                            {translate(name)}
+                          </TableHead>
+                        ))}
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {data.items.map((row) => {
+                        const href = `#/studio/${encodeURIComponent(row.video_id)}`;
+                        return (
+                          <TableRow key={row.video_id} onClick={openRow(href)} className="cursor-pointer">
+                            <TableCell>
+                              <a href={href}>{row.title}</a>
+                              <small className="block muted" translate="no">
+                                {row.video_id}
+                              </small>
+                            </TableCell>
+                            <TableCell>{modeLabel(row.mode)}</TableCell>
+                            <TableCell>
+                              <span className={`badge ${editorialTone(row.editorial_status)}`}>
+                                {editorialLabel(row.editorial_status)}
+                              </span>
+                              {row.gate_pending && (
+                                <small className="block">
+                                  {translate("Menunggu Anda: {gate}", { gate: gateLabel(row.gate_pending) })}
+                                </small>
+                              )}
+                            </TableCell>
+                            <TableCell>{row.active_task ? kindLabel(row.active_task) : "—"}</TableCell>
+                            <TableCell>{recent(row.updated_at)}</TableCell>
+                          </TableRow>
+                        );
+                      })}
+                    </TableBody>
+                  </table>
+                </div>
+                <p className="muted">
+                  {translate("{total} Video, halaman {page} dari {pages}", {
+                    total: data.total,
+                    page: data.page,
+                    pages: Math.max(1, Math.ceil(data.total / PAGE_SIZE)),
+                  })}
+                </p>
+                <nav className="pages" aria-label={translate("Halaman")}>
+                  <Button
+                    variant="outline"
+                    type="button"
+                    disabled={page <= 1}
+                    onClick={() => setQuery({ page: String(page - 1) })}
+                  >
+                    {translate("Sebelumnya")}
+                  </Button>
+                  <Button
+                    variant="outline"
+                    type="button"
+                    disabled={page * PAGE_SIZE >= data.total}
+                    onClick={() => setQuery({ page: String(page + 1) })}
+                  >
+                    {translate("Berikutnya")}
+                  </Button>
+                </nav>
+              </>
+            )
+          }
+        </Loaded>
+      </section>
       <StudioCosts />
     </div>
   );
 }
-
 
 function HeldTasks() {
   const titleId = useId();
@@ -197,8 +200,10 @@ function HeldTasks() {
 
   const act = useAct(reloadTasks);
 
+  const items = tasks.data?.items ?? [];
+  if (tasks.data && items.length === 0) return null;
   return (
-    <section aria-labelledby={titleId}>
+    <section aria-labelledby={titleId} className="panel alerting">
       <h2 id={titleId}>{translate("Task hold tanpa Video")}</h2>
       {act.error && <Failure error={act.error} />}
       <Loaded resource={tasks} what={translate("task hold tanpa Video")}>

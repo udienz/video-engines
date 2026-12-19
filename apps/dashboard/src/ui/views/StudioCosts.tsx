@@ -9,8 +9,8 @@ import { Loaded, Table } from "../parts";
 export function StudioCosts() {
   const costs = useResource(useCallback(() => unwrap(api.GET("/v1/owner/studio/costs")), []));
   return (
-    <section aria-labelledby="studio-costs-h" className="costs">
-      <h3 id="studio-costs-h">{translate("Biaya AI")}</h3>
+    <section aria-labelledby="studio-costs-h" className="panel">
+      <h2 id="studio-costs-h">{translate("Biaya AI")}</h2>
       <Loaded resource={costs} what={translate("biaya")}>
         {(data) => {
           const limit = data.limits.daily_usd;

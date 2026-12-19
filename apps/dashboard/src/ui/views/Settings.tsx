@@ -474,6 +474,16 @@ export function Settings() {
       {tab === "notifikasi" && <NotificationTest />}
       {tab === "lanjutan" && <Appearance />}
       {groups.map(group)}
+      {groups.length === 0 &&
+        secrets.length === 0 &&
+        !["publikasi", "produksi", "notifikasi", "lanjutan", "cadangan"].includes(tab) && (
+          <div className="panel">
+            <p className="m-0">
+              {t("Belum ada pengaturan di kelompok ini.")}{" "}
+              <a href="#/pengaturan/lanjutan">{t("Buka Lanjutan")}</a>
+            </p>
+          </div>
+        )}
       {tab === "cadangan" && (
         <>
           {cards}

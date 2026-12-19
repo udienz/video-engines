@@ -1,6 +1,7 @@
 import { useCallback, useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { NativeSelect } from "@/components/ui/native-select";
 import { api, unwrap } from "../../api/client";
 import { useHashQuery } from "../hooks";
 import { translate } from "../i18n";
@@ -96,7 +97,7 @@ export function Demands() {
             onChange={(event) => set({ q: event.target.value })}
           />
           <label htmlFor={`${searchId}-state`}>{translate("Keadaan")}</label>
-          <select
+          <NativeSelect
             id={`${searchId}-state`}
             value={state}
             onChange={(event) => set({ state: event.target.value })}
@@ -106,7 +107,7 @@ export function Demands() {
             <option value="paused">{translate("Dijeda")}</option>
             <option value="satisfied">{translate("Terpenuhi")}</option>
             <option value="cancelled">{translate("Dibatalkan")}</option>
-          </select>
+          </NativeSelect>
           <label htmlFor={`${searchId}-category`}>{translate("Kategori")}</label>
           <Input
             id={`${searchId}-category`}

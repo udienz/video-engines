@@ -24,6 +24,22 @@ import { Facts, VaBadge } from "./parts";
 const WORK = "/v1/owner/visual-assets/work";
 
 /** The review of one version: what it is, what was checked, and what may be done to it. */
+/** A maker as people read it: the owner, not their hashed account id. */
+function personText(value: string): string {
+  return value.startsWith("user:") ? translate("Pemilik") : value;
+}
+
+function person(value: string) {
+  const text = personText(value);
+  if (!value.startsWith("user:")) return <Code key="by">{text}</Code>;
+  return (
+    <details key="by">
+      <summary>{text}</summary>
+      <Code>{value}</Code>
+    </details>
+  );
+}
+
 export function VersionPanel({
   version,
   changed,
@@ -52,8 +68,14 @@ export function VersionPanel({
       <Facts
         rows={[
           [translate("Dibuat"), when(version.created_at)],
-          [translate("Oleh"), <Code key="by">{version.created_by}</Code>],
-          ["sha256", <Code key="sha">{version.sha256}</Code>],
+          [translate("Oleh"), person(version.created_by)],
+          [
+            "sha256",
+            <details key="sha">
+              <summary>{translate("Lihat sha256")}</summary>
+              <Code>{version.sha256}</Code>
+            </details>,
+          ],
           [
             translate("Berkas"),
             <a key="file" href={versionContentUrl(version.id)} target="_blank" rel="noreferrer">
@@ -65,7 +87,10 @@ export function VersionPanel({
             ? ([
                 [
                   translate("Disetujui"),
-                  translate("{when} oleh {by}", { when: when(version.approved_at), by: version.approved_by }),
+                  translate(
+                    "{when} oleh {by}",
+                    { when: when(version.approved_at), by: personText(version.approved_by) },
+                  ),
                 ],
               ] as [string, string][])
             : []),

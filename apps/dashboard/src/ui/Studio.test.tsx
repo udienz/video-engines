@@ -184,8 +184,10 @@ describe("Buat Video", () => {
       style: "cartoon-2.5d",
       blockers: ["Worker animasi 2.5D belum online. Coba lagi setelah worker 2.5D tersedia, atau ubah gaya dan brief jika animasi tidak wajib."],
     };
-    expect(screen.getByLabelText("Kartun 2D (tersedia)")).toBeTruthy();
-    expect(screen.getByLabelText("Kartun 2.5D (belum tersedia)")).toBeTruthy();
+    expect(screen.getByLabelText("Kartun 2D")).toBeTruthy();
+    expect(screen.getByLabelText(/Kartun 2\.5D/)).toBeTruthy();
+    // Only a style that cannot be used carries a marker (A6).
+    expect(screen.getAllByText("belum tersedia")).toHaveLength(1);
     fireEvent.click(screen.getByRole("button", { name: "Putar cuplikan Legenda Danau Toba" }));
     expect(await screen.findByRole("dialog")).toBeTruthy();
     expect(document.querySelector(".style-sample")?.getAttribute("src")).toBe("/styles/toba.mp4");
@@ -204,7 +206,7 @@ describe("Buat Video", () => {
     const blocker = await screen.findByRole("alert");
     expect(blocker.textContent).toContain("Worker animasi 2.5D belum online");
     expect(posts[0].body).toMatchObject({ overrides: {visual_style: "cartoon-2.5d"} });
-    fireEvent.click(screen.getByLabelText("Otomatis", {selector:"input"}));
+    fireEvent.click(screen.getByLabelText(/Otomatis/, {selector:"input"}));
     expect(screen.queryByRole("alert")).toBeNull();
     replies[path] = ok;
     fireEvent.submit(form);
@@ -555,7 +557,10 @@ describe("Task hold tanpa Video", () => {
     fireEvent.change(screen.getByLabelText(/Alasan untuk coba lagi/), { target: { value: "Provider recovered" } });
     replies[`GET ${path}`] = { items: [], total: 0, page: 1 };
     fireEvent.click(screen.getByRole("button", { name: "Konfirmasi coba lagi" }));
-    expect(await screen.findByText("Tidak ada task hold tanpa Video.")).toBeTruthy();
+    // An empty queue disappears instead of leaving a panel that says it is empty (F10).
+    await waitFor(() =>
+      expect(screen.queryByRole("heading", { name: "Task hold tanpa Video" })).toBeNull(),
+    );
     expect(posts.find((post) => post.path === retryPath)?.body).toEqual({ reason: "Provider recovered" });
   });
 });

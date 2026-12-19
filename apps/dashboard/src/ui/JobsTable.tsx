@@ -71,7 +71,7 @@ export function JobsTable({ jobs, empty }: { jobs: Job[]; empty: string }) {
         <thead>
           <tr>
             <th scope="col">{translate("Judul Job")}</th>
-            <th scope="col">{translate("Format / Rasio")}</th>
+            <th scope="col">{translate("Alur kerja / Rasio")}</th>
             <th scope="col">{translate("Fase Produksi")}</th>
             <th scope="col">{translate("Update Terakhir")}</th>
             <th scope="col">

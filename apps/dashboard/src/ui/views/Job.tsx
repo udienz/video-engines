@@ -52,7 +52,9 @@ export function Job({ id }: { id: string }) {
               <dd>{when(instance.created_at)}</dd>
               <dt>{translate("Audit")}</dt>
               <dd>
-                <a href={`#/audit/workflow_instance/${instance.id}`}>{translate("Riwayat job ini")}</a>
+                <a className="inline-action" href={`#/audit/workflow_instance/${instance.id}`}>
+                  {translate("Riwayat job ini")}
+                </a>
               </dd>
             </dl>
             {can_cancel && (
