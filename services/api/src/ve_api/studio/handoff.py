@@ -280,11 +280,7 @@ def send(
             plan,
             revision_number,
             "studio.package_invalid",
-            {
-                "errors": [
-                    f"{issue.code} ({issue.path}): {issue.message}" for issue in parsed[:5]
-                ]
-            },
+            {"errors": [f"{issue.code} ({issue.path}): {issue.message}" for issue in parsed[:5]]},
         )
     accepted = None
     if isinstance(parsed, tuple):

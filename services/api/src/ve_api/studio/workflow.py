@@ -118,8 +118,7 @@ def after_develop(conn: Connection, attempt: Attempt, now: datetime) -> str:
         family.get("family_id") or ""
     ):
         raise _invalid(
-            "VIDEO.md and FAMILY.md name different families, or their family_id is not "
-            "fam_<ULID>",
+            "VIDEO.md and FAMILY.md name different families, or their family_id is not fam_<ULID>",
             "studio.identity_invalid",
         )
     check_editorial_documents(conn, video_id)
