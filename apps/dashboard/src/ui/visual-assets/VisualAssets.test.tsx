@@ -150,7 +150,7 @@ describe("Visual Asset Studio", () => {
     const link = await screen.findByRole("link", { name: "Timun Mas berlari" });
     expect(link.getAttribute("href")).toBe(`#/visual-assets/demands/${DEMAND}`);
     expect(screen.getByText("no_compatible_asset")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Asset Demands" }).getAttribute("href")).toBe(
+    expect(screen.getByRole("link", { name: "Permintaan Aset" }).getAttribute("href")).toBe(
       "#/visual-assets/demands",
     );
   });

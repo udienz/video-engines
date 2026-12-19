@@ -15,15 +15,15 @@ import { Icon, TelegramMark, YouTubeMark } from "./icons";
 
 const SECTIONS = [
   ["ringkasan", "Ringkasan", "home"],
-  ["jobs", "Jobs", "layers"],
+  ["jobs", "Job", "layers"],
   ["studio", "Studio", "clapper"],
   ["inventaris", "Inventaris", "inbox"],
   ["visual-assets", "Aset Visual", "frame"],
-  ["graph", "Task Graph", "graph"],
-  ["workers", "Workers", "server"],
-  ["artifacts", "Artifacts", "folder"],
-  ["qc", "QC & Approval", "shield"],
-  ["audit", "Audit Log", "list"],
+  ["graph", "Grafik Task", "graph"],
+  ["workers", "Worker", "server"],
+  ["artifacts", "Artifak", "folder"],
+  ["qc", "QC & Persetujuan", "shield"],
+  ["audit", "Log Audit", "list"],
   ["pengaturan", "Pengaturan", "gear"],
 ] as const;
 

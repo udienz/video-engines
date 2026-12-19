@@ -1680,4 +1680,16 @@ export const en: Record<string, string> = {
 
   // E-UX3 dynamic column
   "Langkah berjalan": "Running step",
+
+  // F12 glossary
+  "Grafik Task": "Task Graph",
+  "Artifak": "Artifacts",
+  "QC & Persetujuan": "QC & Approval",
+  "Log Audit": "Audit Log",
+  "Pustaka Aset": "Asset Library",
+  "Permintaan Aset": "Asset Demands",
+  "Antrean Render": "Render Queue",
+  "Tinjauan Mutu": "Quality Review",
+  "Jadwal": "Schedules",
+  "Playground": "Playground",
 };
