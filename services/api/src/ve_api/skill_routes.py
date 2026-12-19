@@ -328,7 +328,14 @@ def _write(
         if create and row is not None and row.removed_at is None:
             raise ConflictError("A skill with this name already exists", code="skill.name_exists")
         if row is not None and row.removed_at is not None:
-            raise ConflictError("A removed skill cannot be edited", code="skill.removed")
+            if not create:
+                raise ConflictError("A removed skill cannot be edited", code="skill.removed")
+            # Creating the same name again revives it: the versions stay (a historical task still
+            # materializes what it pinned) and the numbering continues from the last one.
+            conn.execute(
+                text("UPDATE studio_skill SET removed_at = NULL WHERE name = :n"), {"n": name}
+            )
+            row = _row(conn, name)
         if row is None:
             conn.execute(
                 text(

@@ -169,6 +169,17 @@ def test_custom_skill_lifecycle_versions_and_pinning(
     assert any("paper-print" in blocker for blocker in refused.json()["blockers"])
     assert client.post(f"{PREFIX}/paper-print/enable", headers=HEADERS).status_code == 404
 
+    revived = client.post(
+        PREFIX,
+        json={"name": "paper-print", "skill_md": skill_md("paper-print", body="Second life.")},
+        headers=HEADERS,
+    )
+    assert revived.status_code == 201, revived.text
+    assert revived.json()["removed"] is False and revived.json()["current_version"] == 3
+    with engine.connect() as conn:
+        history = {f.path: f for f in build_manifest(conn, task_id)}
+    assert history[".claude/skills/paper-print/SKILL.md"].sha256 == v1
+
 
 def test_system_skills_are_protected_and_invalid_packages_refused(
     skill_api: tuple[TestClient, Engine],

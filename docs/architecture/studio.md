@@ -65,7 +65,8 @@ as findings, `hooks` is an error, and nothing in a package is executed by the AP
 Enabling requires a validated current version; a new version that fails validation
 disables the skill instead of leaving the old version active. Removal sets
 `removed_at` and disables the skill; the rows and artifacts stay so a task that pinned
-the version still materializes it. Custom names cannot collide with a system skill.
+the version still materializes it. Creating the same name again revives it, keeping its
+versions and continuing the numbering. Custom names cannot collide with a system skill.
 
 | Endpoint (`/v1/owner/skills`) | Does |
 |---|---|
