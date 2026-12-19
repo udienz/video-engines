@@ -1243,6 +1243,7 @@ def _owned_artifact(conn: Connection, artifact_id: UUID, owner: str) -> None:
 
 @router.post("/approvals", status_code=201)
 def create_approval(request: Request, body: ApprovalRequest, who: CurrentOwner) -> ApprovalReply:
+    who.require_owner()
     with request.app.state.engine.begin() as conn:
         _owned_artifact(conn, body.artifact_id, who.subject)
         approval_id = publication.decide(
@@ -1261,6 +1262,7 @@ def create_approval(request: Request, body: ApprovalRequest, who: CurrentOwner) 
 def create_publication(
     request: Request, body: PublicationRequest, who: CurrentOwner
 ) -> PublicationReply:
+    who.require_owner()
     with request.app.state.engine.begin() as conn:
         _owned_artifact(conn, body.artifact_id, who.subject)
         done = publication.hand_off(
@@ -1287,6 +1289,7 @@ def retry_upload(
     request: Request, publication_id: UUID, body: UploadRetry, who: CurrentOwner
 ) -> None:
     """Try a failed upload again. Check the channel first: it may hold a half-done video."""
+    who.require_owner()
     with request.app.state.engine.begin() as conn:
         found = _rows(conn, "SELECT artifact_id FROM publication WHERE id = :id", id=publication_id)
         if not found:

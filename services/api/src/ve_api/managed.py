@@ -217,6 +217,7 @@ def change_destination(
 def set_destination_credential(
     request: Request, destination_id: Identifier, body: CredentialIn, who: CurrentOwner
 ) -> DestinationOut:
+    who.require_owner()
     with request.app.state.engine.begin() as conn:
         destinations.get(conn, destination_id)
         credentials.store(
@@ -233,6 +234,7 @@ def set_destination_credential(
 def clear_destination_credential(
     request: Request, destination_id: Identifier, who: CurrentOwner
 ) -> DestinationOut:
+    who.require_owner()
     with request.app.state.engine.begin() as conn:
         destinations.get(conn, destination_id)
         credentials.clear(
@@ -243,6 +245,7 @@ def clear_destination_credential(
 
 @router.get("/credentials")
 def list_credentials(request: Request, who: CurrentOwner) -> list[CredentialState]:
+    who.require_owner()
     with request.app.state.engine.connect() as conn:
         stored = credentials.present(conn)
         kept = credentials.copies(conn)
@@ -267,6 +270,7 @@ def _known(name: str) -> str:
 
 @router.put("/credentials/{name}", status_code=204)
 def set_credential(request: Request, name: str, body: CredentialIn, who: CurrentOwner) -> None:
+    who.require_owner()
     with request.app.state.engine.begin() as conn:
         credentials.store(
             conn,
@@ -279,6 +283,7 @@ def set_credential(request: Request, name: str, body: CredentialIn, who: Current
 
 @router.delete("/credentials/{name}", status_code=204)
 def clear_credential(request: Request, name: str, who: CurrentOwner) -> None:
+    who.require_owner()
     with request.app.state.engine.begin() as conn:
         credentials.clear(conn, _known(name), actor=who.actor)
 
@@ -286,6 +291,7 @@ def clear_credential(request: Request, name: str, who: CurrentOwner) -> None:
 @router.post("/credentials/{name}/confirm", status_code=204)
 def confirm_credential(request: Request, name: str, who: CurrentOwner) -> None:
     """The owner says a copy exists outside the server (a password manager)."""
+    who.require_owner()
     if _known(name) not in NEEDS_COPIES:
         raise NotFoundError("This credential has no outside copy", code="credential.not_found")
     with request.app.state.engine.begin() as conn:
@@ -294,6 +300,7 @@ def confirm_credential(request: Request, name: str, who: CurrentOwner) -> None:
 
 @router.get("/vault")
 def vault_state(request: Request, who: CurrentOwner) -> VaultState:
+    who.require_owner()
     return VaultState(available=request.app.state.vault is not None)
 
 

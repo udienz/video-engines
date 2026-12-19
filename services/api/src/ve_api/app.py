@@ -10,7 +10,8 @@ from importlib.metadata import version
 import httpx
 from fastapi import FastAPI
 
-from ve_api import SERVICE_NAME
+from ve_api import SERVICE_NAME, auth_state
+from ve_api.auth_routes import router as auth_settings_router
 from ve_api.config import ApiSettings
 from ve_api.footage import router as footage_router
 from ve_api.inventory import router as inventory_router
@@ -30,6 +31,7 @@ from ve_api.studio.routes import agent_router as studio_agent_router
 from ve_api.studio.routes import owner_router as studio_owner_router
 from ve_api.studio.runner import router as studio_runner_router
 from ve_api.studio.scene_owner import router as studio_scene_router
+from ve_api.users import router as users_router
 from ve_api.visual_assets import previews
 from ve_api.visual_assets.demands import router as visual_demands_router
 from ve_api.visual_assets.imports import Deps
@@ -64,6 +66,13 @@ def create_app(settings: ApiSettings, storage: StorageSettings | None = None) ->
             deps = _visual_deps(app, visual)
             task = asyncio.create_task(run_coordinator(deps, stop, storage_dir_of()))
             logging.getLogger(SERVICE_NAME).info("visual asset coordinator started")
+        # Existing OIDC deployments keep their configured owner without a manual data step.
+        try:
+            auth_state.ensure_configured_owner(app.state.engine, settings)
+        except Exception:
+            logging.getLogger(SERVICE_NAME).warning(
+                "owner provisioning deferred; database may not be ready", exc_info=True
+            )
         try:
             yield
         finally:
@@ -88,6 +97,10 @@ def create_app(settings: ApiSettings, storage: StorageSettings | None = None) ->
     app.state.execution = load_settings(ExecutionSettings)
     app.state.execution_view = ExecutionView(app.state.execution)
     app.state.engine = make_engine(settings.database_url.get_secret_value())
+    try:
+        auth_state.ensure_configured_owner(app.state.engine, settings)
+    except Exception:
+        logging.getLogger(SERVICE_NAME).debug("owner provisioning deferred", exc_info=True)
     app.state.store = store
     app.state.storage = storage
     app.state.notify_environment = NotificationSettings()
@@ -96,6 +109,8 @@ def create_app(settings: ApiSettings, storage: StorageSettings | None = None) ->
     app.state.owner_access_jwks_cache = {}
     app.state.owner_access_jwks_lock = threading.Lock()
     app.include_router(router)
+    app.include_router(auth_settings_router)
+    app.include_router(users_router)
     app.include_router(footage_router)
     app.include_router(inventory_router)
     app.include_router(inventory_owner_router)
