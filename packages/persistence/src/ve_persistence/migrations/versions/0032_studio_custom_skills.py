@@ -102,9 +102,6 @@ def upgrade() -> None:
             nullable=False,
             server_default=sa.text("now()"),
         ),
-        sa.UniqueConstraint(
-            "skill_name", "version", name="uq_studio_skill_version_skill_name_version"
-        ),
         sa.CheckConstraint("version >= 1", name="studio_skill_version_positive"),
         sa.CheckConstraint("digest ~ '^[0-9a-f]{64}$'", name="studio_skill_version_digest_format"),
         sa.CheckConstraint(

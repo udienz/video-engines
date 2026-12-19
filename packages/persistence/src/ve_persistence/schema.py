@@ -2384,7 +2384,6 @@ studio_skill_version = Table(
     Column("source", JSONB, nullable=False, server_default=text("'{}'::jsonb")),
     Column("created_by", Text, nullable=False),
     _created_at(),
-    UniqueConstraint("skill_name", "version"),
     CheckConstraint("version >= 1", name="version_positive"),
     CheckConstraint("digest " + SHA256_CHECK, name="digest_format"),
     CheckConstraint("skill_md_sha256 " + SHA256_CHECK, name="skill_md_sha256_format"),
