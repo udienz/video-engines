@@ -23,6 +23,7 @@ from ve_api.operations import router as operations_router
 from ve_api.preferences import router as preferences_router
 from ve_api.publication_metadata import router as publication_metadata_router
 from ve_api.routes import router
+from ve_api.skill_routes import router as skill_router
 from ve_api.studio.audio_owner import router as studio_audio_router
 from ve_api.studio.chase_preview import router as chase_router
 from ve_api.studio.music_owner import router as studio_music_router
@@ -122,6 +123,7 @@ def create_app(settings: ApiSettings, storage: StorageSettings | None = None) ->
     app.include_router(oauth_router)
     app.include_router(publication_metadata_router)
     app.include_router(studio_owner_router)
+    app.include_router(skill_router)
     app.include_router(studio_owner_actions_router)
     app.include_router(studio_scene_router)
     # The demand and acquisition routes come before the asset routes:

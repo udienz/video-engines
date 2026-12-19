@@ -26,6 +26,7 @@ class VisualPlan(BaseModel):
     blockers: list[str]
     skill: str | None
     skill_digest: str | None = None
+    skill_version: int | None = None
 
 
 STYLES = ("auto", "cartoon-2d", "cartoon-2.5d", "full-3d")
@@ -174,6 +175,7 @@ def inspect_request(
     chosen, chosen_digest = _production_skill(options, style, skills or (), blockers)
     skill = chosen.name if chosen is not None else brief_skill
     skill_digest = chosen_digest
+    skill_version = chosen.version if chosen is not None else None
     if style == "cartoon-2d" and not animation_2d_available:
         recovery = (
             "Studio 2D belum dibuka atau worker animasi belum online. Coba lagi setelah tersedia, "
@@ -221,6 +223,7 @@ def inspect_request(
         fps=defaults["fps"],
         skill=skill,
         skill_digest=skill_digest,
+        skill_version=skill_version,
         width=width,
         height=height,
         seconds=seconds,

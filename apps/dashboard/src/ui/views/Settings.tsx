@@ -16,6 +16,7 @@ import { NotificationTest } from "./NotificationTest";
 import { Security } from "./Security";
 import { Users } from "./Users";
 import { RendererCapabilities } from "./RendererCapabilities";
+import { Skills } from "./Skills";
 import { SectionCard } from "./SectionCard";
 import { StudioSchedules } from "./StudioSchedules";
 
@@ -24,6 +25,7 @@ export const TABS = [
   ["notifikasi", "Notifikasi", "bell"],
   ["publikasi", "Publikasi", "publish"],
   ["produksi", "Produksi", "clapper"],
+  ["skill", "Skill", "layers"],
   ["cadangan", "Cadangan", "archive"],
   ["keamanan", "Keamanan", "lock"],
   ["pengguna", "Pengguna", "user"],
@@ -481,6 +483,7 @@ export function Settings() {
           <RendererCapabilities />
         </>
       )}
+      {tab === "skill" && <Skills />}
       {tab === "notifikasi" && cards}
       {tab === "notifikasi" && <NotificationTest />}
       {tab === "keamanan" && <Security />}

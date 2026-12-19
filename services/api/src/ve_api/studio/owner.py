@@ -1435,20 +1435,20 @@ def set_schedule_production_skill(
     so a fired schedule never asks for a skill the runner cannot prove it has.
     """
     name = studio_skills.selected(body.production_skill)
-    if name is not None:
-        catalogue = studio_skills.catalogue(request.app.state.settings)
-        meta = next((item for item in catalogue if item.name == name), None)
-        if meta is None or not meta.user_invocable:
-            raise UnprocessableError(
-                f"{name} is not an installed production skill",
-                code="studio.production_skill_unknown",
-            )
-        if not meta.trusted or meta.digest is None:
-            raise UnprocessableError(
-                f"{name} is not verified in the runner bundle",
-                code="studio.production_skill_unverified",
-            )
     with request.app.state.engine.begin() as conn:
+        if name is not None:
+            catalogue = studio_skills.catalogue(request.app.state.settings, conn)
+            meta = next((item for item in catalogue if item.name == name), None)
+            if meta is None or not meta.user_invocable:
+                raise UnprocessableError(
+                    f"{name} is not an installed production skill",
+                    code="studio.production_skill_unknown",
+                )
+            if not meta.trusted or meta.digest is None:
+                raise UnprocessableError(
+                    f"{name} is not verified in the runner bundle",
+                    code="studio.production_skill_unverified",
+                )
         return _schedule_view(
             schedule.set_production_skill(conn, key, production_skill=name, actor=who.actor)
         )

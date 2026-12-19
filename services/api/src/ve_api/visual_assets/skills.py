@@ -57,6 +57,8 @@ class SkillMeta:
     trusted: bool
     user_invocable: bool = False
     styles: tuple[str, ...] = ()
+    version: int | None = None
+    origin: str = "system"
 
     def as_view(self) -> dict[str, Any]:
         return {
@@ -68,6 +70,8 @@ class SkillMeta:
             "trusted": self.trusted,
             "user_invocable": self.user_invocable,
             "styles": list(self.styles),
+            "version": self.version,
+            "origin": self.origin,
         }
 
 

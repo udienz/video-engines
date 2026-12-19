@@ -180,12 +180,14 @@ def after_develop(conn: Connection, attempt: Attempt, now: datetime) -> str:
         # the workflow skill in the plan, but no skill is pinned to the Video.
         production_skill_digest = plan.get("skill_digest") or None
         production_skill = plan.get("skill") if production_skill_digest else None
+        production_skill_version = plan.get("skill_version") if production_skill_digest else None
         conn.execute(
             text(
                 "INSERT INTO studio_video (video_id, family_id, language, format, edition, "
                 "preset_key, mode, editorial_status, video_revision, gate_policy, "
-                "production_skill, production_skill_digest) VALUES "
-                "(:v, :f, :l, :fmt, :e, :p, :m, 'in_review', :rev, CAST(:g AS jsonb), :sk, :sd)"
+                "production_skill, production_skill_digest, production_skill_version) VALUES "
+                "(:v, :f, :l, :fmt, :e, :p, :m, 'in_review', :rev, CAST(:g AS jsonb), :sk, :sd, "
+                ":sv)"
             ),
             {
                 "v": video_id,
@@ -208,6 +210,7 @@ def after_develop(conn: Connection, attempt: Attempt, now: datetime) -> str:
                 ),
                 "sk": production_skill,
                 "sd": production_skill_digest,
+                "sv": production_skill_version,
             },
         )
     except Exception as exc:  # unique or foreign key violations are the caller's fault
@@ -236,6 +239,7 @@ def after_develop(conn: Connection, attempt: Attempt, now: datetime) -> str:
             "preset_key": request.preset_key,
             "stop_at": stop_at_for(mode=request.mode, shadow=request.shadow),
             "production_skill": production_skill,
+            "production_skill_version": production_skill_version,
         },
     )
     inventory.report_status(conn, video_id, "in_review", now)

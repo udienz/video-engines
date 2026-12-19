@@ -79,9 +79,11 @@ class ProductionSkillView(BaseModel):
     digest: str | None
     styles: list[str]
     compatible_styles: list[str]
+    origin: str = "system"
+    version: int | None = None
 
 
-def _production_skills(request: Request) -> list[ProductionSkillView]:
+def _production_skills(request: Request, conn: Any) -> list[ProductionSkillView]:
     return [
         ProductionSkillView(
             name=meta.name,
@@ -90,8 +92,10 @@ def _production_skills(request: Request) -> list[ProductionSkillView]:
             digest=meta.digest,
             styles=list(meta.styles),
             compatible_styles=list(meta.styles) or [name for name in STYLES if name != "auto"],
+            origin=meta.origin,
+            version=meta.version,
         )
-        for meta in studio_skills.catalogue(request.app.state.settings)
+        for meta in studio_skills.catalogue(request.app.state.settings, conn)
     ]
 
 
@@ -133,7 +137,7 @@ def _create(
             animation_2d_available=availability["animation_2d_available"],
             animation_2_5d_available=availability["animation_2_5d_available"],
             three_d_available=availability["three_d_available"],
-            skills=studio_skills.catalogue(request.app.state.settings),
+            skills=studio_skills.catalogue(request.app.state.settings, conn),
         )
     response.status_code = 200 if outcome.replayed else 201
     return _view(outcome)
@@ -181,14 +185,15 @@ def preflight(request: Request, body: StudioRequestV1, who: CurrentOwner) -> Vis
             animation_2d_available=availability["animation_2d_available"],
             animation_2_5d_available=availability["animation_2_5d_available"],
             three_d_available=availability["three_d_available"],
-            skills=studio_skills.catalogue(request.app.state.settings),
+            skills=studio_skills.catalogue(request.app.state.settings, conn),
         )
 
 
 @owner_router.get("/production-skills")
 def list_production_skills(request: Request, who: CurrentOwner) -> list[ProductionSkillView]:
     """The verified production skills the Studio Create form and the schedules may choose."""
-    return _production_skills(request)
+    with request.app.state.engine.connect() as conn:
+        return _production_skills(request, conn)
 
 
 @owner_router.post("/requests", status_code=201)
@@ -221,7 +226,7 @@ def agent_preflight(
             animation_2d_available=availability["animation_2d_available"],
             animation_2_5d_available=availability["animation_2_5d_available"],
             three_d_available=availability["three_d_available"],
-            skills=studio_skills.catalogue(request.app.state.settings),
+            skills=studio_skills.catalogue(request.app.state.settings, conn),
         )
 
 
