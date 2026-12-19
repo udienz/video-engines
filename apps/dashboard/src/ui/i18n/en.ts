@@ -1595,4 +1595,11 @@ export const en: Record<string, string> = {
   "Task yang melewatinya dihentikan.": "A task that exceeds it is stopped.",
   "Suara alur produksi (bawaan)": "Production workflow voice (default)",
   "Pilih setelah Uji koneksi": "Choose after Test connection",
+
+  // Settings save bar and hints
+  "Uji password baru ke repository sebelum mengganti.": "Test the new password against the repository before replacing it.",
+  "{command} menimpa berkas lama tanpa memeriksanya.": "{command} overwrites the old file without checking it.",
+  "Simpan juga salinan di password manager. Kalau database hilang, salinan itu satu-satunya cara memulihkan backup.": "Keep a copy in a password manager too. If the database is lost, that copy is the only way to restore the backup.",
+  "Buang perubahan": "Discard changes",
+  "Simpan perubahan": "Save changes",
 };

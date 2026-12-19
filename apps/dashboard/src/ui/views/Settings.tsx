@@ -326,7 +326,7 @@ export function Settings() {
       case ENGINE:
         return {
           ...known(list?.voice_engines.map((e) => e.engine)),
-          emptyLabel: "Suara alur produksi (bawaan)",
+          emptyLabel: t("Suara alur produksi (bawaan)"),
         };
       case MODEL:
         return known(engineOption ? [engineOption.model] : undefined);
@@ -335,7 +335,7 @@ export function Settings() {
       case "studio.image.model":
         return {
           values: imageModels ?? (item.stored ? [item.stored] : []),
-          emptyLabel: imageModels ? "Pilih model" : "Pilih setelah Uji koneksi",
+          emptyLabel: imageModels ? t("Pilih model") : t("Pilih setelah Uji koneksi"),
         };
       default:
         return undefined;
@@ -481,12 +481,15 @@ export function Settings() {
             <Icon name="warning" size={22} />
             <div>
               <p>
-                <strong>Uji password baru ke repository sebelum mengganti.</strong>{" "}
-                <code>make restic-password</code> menimpa berkas lama tanpa memeriksanya.
+                <strong>{t("Uji password baru ke repository sebelum mengganti.")}</strong>{" "}
+                {t("{command} menimpa berkas lama tanpa memeriksanya.", {
+                  command: "make restic-password",
+                })}
               </p>
               <p className="m-0">
-                Simpan juga salinan di password manager. Kalau database hilang, salinan itu
-                satu-satunya cara memulihkan backup.
+                {t(
+                  "Simpan juga salinan di password manager. Kalau database hilang, salinan itu satu-satunya cara memulihkan backup.",
+                )}
               </p>
             </div>
           </div>
@@ -527,10 +530,10 @@ export function Settings() {
             disabled={busy || !here.length}
             onClick={discard}
           >
-            <Icon name="undo" size={16} /> Buang perubahan
+            <Icon name="undo" size={16} /> {t("Buang perubahan")}
           </Button>
           <Button type="submit" className="max-sm:flex-1" disabled={busy || !here.length}>
-            <Icon name="save" size={16} /> Simpan perubahan
+            <Icon name="save" size={16} /> {t("Simpan perubahan")}
           </Button>
         </form>
       )}
