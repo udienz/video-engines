@@ -1288,6 +1288,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/owner/studio/videos/{video_id}/autofix": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Autofix Video
+         * @description Apply every repair Studio can make by itself, then queue the held work again.
+         */
+        post: operations["autofix_video_v1_owner_studio_videos__video_id__autofix_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/owner/studio/videos/{video_id}/corrections": {
         parameters: {
             query?: never;
@@ -5236,6 +5256,19 @@ export interface components {
              */
             outcome: "sent" | "failed" | "no_channel";
         };
+        /** Outcome */
+        Outcome: {
+            /** Fixed */
+            fixed: string[];
+            /** Remaining */
+            remaining: components["schemas"]["Remaining"][];
+            /** Repackaged */
+            repackaged: boolean;
+            /** Requeued Tasks */
+            requeued_tasks: number;
+            /** Video Id */
+            video_id: string;
+        };
         /**
          * OwnerEnvironment
          * @description What this host runs, so the dashboard marks a rehearsal before and after signing in.
@@ -5722,6 +5755,17 @@ export interface components {
              * @enum {string}
              */
             result: "created" | "updated" | "unchanged" | "duplicate_event";
+        };
+        /** Remaining */
+        Remaining: {
+            /** Hint */
+            hint: string;
+            /** Label */
+            label: string;
+            /** Path */
+            path: string;
+            /** Problem */
+            problem: string;
         };
         /**
          * RendererOption
@@ -9817,6 +9861,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Result"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    autofix_video_v1_owner_studio_videos__video_id__autofix_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                video_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Outcome"];
                 };
             };
             /** @description Validation Error */

@@ -5749,6 +5749,45 @@
         "title": "NotificationTestResult",
         "type": "object"
       },
+      "Outcome": {
+        "properties": {
+          "fixed": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Fixed",
+            "type": "array"
+          },
+          "remaining": {
+            "items": {
+              "$ref": "#/components/schemas/Remaining"
+            },
+            "title": "Remaining",
+            "type": "array"
+          },
+          "repackaged": {
+            "title": "Repackaged",
+            "type": "boolean"
+          },
+          "requeued_tasks": {
+            "title": "Requeued Tasks",
+            "type": "integer"
+          },
+          "video_id": {
+            "title": "Video Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "video_id",
+          "fixed",
+          "repackaged",
+          "requeued_tasks",
+          "remaining"
+        ],
+        "title": "Outcome",
+        "type": "object"
+      },
       "OwnerEnvironment": {
         "description": "What this host runs, so the dashboard marks a rehearsal before and after signing in.",
         "properties": {
@@ -7172,6 +7211,34 @@
           "events"
         ],
         "title": "RegisterResult",
+        "type": "object"
+      },
+      "Remaining": {
+        "properties": {
+          "hint": {
+            "title": "Hint",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "problem": {
+            "title": "Problem",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "label",
+          "problem",
+          "hint"
+        ],
+        "title": "Remaining",
         "type": "object"
       },
       "RendererOption": {
@@ -18326,6 +18393,97 @@
           }
         },
         "summary": "Abandon",
+        "tags": [
+          "owner-studio"
+        ]
+      }
+    },
+    "/v1/owner/studio/videos/{video_id}/autofix": {
+      "post": {
+        "description": "Apply every repair Studio can make by itself, then queue the held work again.",
+        "operationId": "autofix_video_v1_owner_studio_videos__video_id__autofix_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "video_id",
+            "required": true,
+            "schema": {
+              "title": "Video Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Origin"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Csrf-Token"
+            }
+          },
+          {
+            "in": "header",
+            "name": "cf-access-jwt-assertion",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cf-Access-Jwt-Assertion"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Outcome"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Autofix Video",
         "tags": [
           "owner-studio"
         ]

@@ -19,6 +19,7 @@ from sqlalchemy import Connection, text
 
 from ve_api.owner_auth import CurrentOwner
 from ve_api.studio import (
+    autofix,
     costs,
     editorial,
     handoff,
@@ -1210,6 +1211,17 @@ def retry_task(
             reason=reason,
         )
     return {"task_id": str(task_id), "status": "queued"}
+
+
+@router.post("/videos/{video_id}/autofix")
+def autofix_video(request: Request, video_id: str, who: CurrentOwner) -> autofix.Outcome:
+    """Apply every repair Studio can make by itself, then queue the held work again."""
+    now = utcnow()
+    with request.app.state.engine.begin() as conn:
+        video = _studio_owned(conn, video_id)
+        if video.editorial_status in ("approved_for_handoff", "rejected", "superseded"):
+            raise _refuse("The Video is already sent or closed", "studio.documents_locked")
+        return autofix.apply(conn, video, who.actor, now)
 
 
 @router.post("/tasks/{task_id}/suggest")

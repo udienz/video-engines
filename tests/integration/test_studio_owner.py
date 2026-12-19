@@ -1963,6 +1963,33 @@ def test_writing_the_documents_packages_the_held_video_again(flow: Flow, tmp_pat
     assert flow.one("SELECT package_id FROM intake_record") == VIDEO
 
 
+def test_autofix_repairs_what_it_can_and_names_what_is_left(flow: Flow, tmp_path: Path) -> None:
+    """No dead end: the one-click fix derives what is derivable and lists the owner's gaps."""
+    adopt_incomplete_video(flow, tmp_path)
+    assert (
+        flow.complete(flow.claim("package"), [], reports=package_reports("HOLD")).status_code == 200
+    )
+    assert owner_post(flow, "/videos/not-a-video/autofix", {}).status_code == 404
+    result = owner_post(flow, f"/videos/{VIDEO}/autofix", {})
+    assert result.status_code == 200, result.text
+    left = {item["path"]: item for item in result.json()["remaining"]}
+    assert f"handoffs/reviews/{VIDEO}-r1.0.md" in left and left["handoff.md"]["hint"]
+    # A missing owner document keeps the package from running again: it would fail on the same gap.
+    assert result.json()["repackaged"] is False
+    assert flow.one("SELECT editorial_status FROM studio_video") == "on_hold"
+    assert flow.one("SELECT count(*) FROM audit_event WHERE action = 'studio.autofix.applied'") == 1
+
+
+def test_autofix_adds_the_missing_deliverable_id_to_the_front_matter() -> None:
+    from ve_api.studio import autofix
+    from ve_api.studio.editorial import front_matter
+
+    framed = autofix._with_deliverable_id("---\ntitle: T\n---\n\nbody\n", "DEL-1")
+    assert front_matter(framed) == {"title": "T", "deliverable_id": "DEL-1"}
+    bare = autofix._with_deliverable_id("only text", "DEL-1")
+    assert front_matter(bare) == {"deliverable_id": "DEL-1"} and bare.endswith("only text")
+
+
 def test_a_document_write_is_versioned_and_keeps_the_videos_identity(flow: Flow) -> None:
     create(flow, "manual")
     path = f"/videos/{VIDEO}/document"

@@ -102,6 +102,13 @@ client() { "$PYTHON" "$TRUSTED/scripts/studio_client.py" "$@"; }
 # content commit, and the session's last lines. A retryable failure used to leave nothing behind
 # (no log artifact, a journal that rotates), so two held tasks today could not be explained.
 # Mode 0600 under $RUN_ROOT; the Studio token is never written here.
+# The last lines of a captured stderr file as one safe line, so a failure carries its real cause
+# (the Studio API stores at most 2000 characters of it) instead of a generic message.
+tail_detail() {
+  local file="$1" label="$2"
+  { printf '%s: ' "$label"; tail -n 5 "$file" 2>/dev/null | tr '\n\r\t' '   ' | tr -cd '[:print:]' | sed -E 's/(bearer|token|key|secret|password)[=: ]+[A-Za-z0-9._~+\/-]{8,}/\1=***/Ig' | cut -c1-1500; } 2>/dev/null
+}
+
 keep_failure() {
   local reason="$1" dir="$RUN_ROOT/failures" out
   mkdir -p "$dir" || return 0
@@ -179,9 +186,11 @@ if [ "$KIND" = "package" ]; then
   # umask 022: sudo keeps our 077, and files the other user writes would be unreadable to collect.
   ${RUN_AS:-} env -i PATH="/usr/bin:/bin" LC_ALL=C.UTF-8 sh -c 'umask 022; exec "$@"' sh timeout "$TIMEOUT" \
     "$(command -v "$PYTHON")" "$TRUSTED/scripts/studio_package.py" "$WORKDIR" "$VIDEO_ID" \
-    || { fail fatal package.error "studio_package.py failed"; exit 0; }
+    2> "$RUN_DIR/package.err" \
+    || { fail fatal package.error "$(tail_detail "$RUN_DIR/package.err" "studio_package.py failed")"; exit 0; }
   printf '{"outcome":"done","reason":"package built"}\n' > "$WORKDIR/.studio/result.json"
-  client collect "$WORKDIR" "$CLAIM" || fail retryable collect.error "collect failed; see the runner log"
+  client collect "$WORKDIR" "$CLAIM" 2> "$RUN_DIR/collect.err" \
+    || fail retryable collect.error "$(tail_detail "$RUN_DIR/collect.err" "collect failed")"
   exit 0
 fi
 
@@ -245,6 +254,6 @@ if ! "$PYTHON" "$SESSION" "$RUN_DIR" "$PROMPT_FILE" "$TIMEOUT" "${IMAGE_ENV[@]}"
   exit 0
 fi
 
-client collect "$WORKDIR" "$CLAIM" --usage-file "$RUN_DIR/usage.json" \
-  || fail retryable collect.error "collect failed; see the runner log"
+client collect "$WORKDIR" "$CLAIM" --usage-file "$RUN_DIR/usage.json" 2> "$RUN_DIR/collect.err" \
+  || fail retryable collect.error "$(tail_detail "$RUN_DIR/collect.err" "collect failed")"
 exit 0
