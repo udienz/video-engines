@@ -2037,7 +2037,7 @@ visual_asset_validation = Table(
 # a cron a job is created from. All three are plain rows: the API may restart at any moment and the
 # coordinator resumes from what the rows say, with a lease and a generation to fence stale results.
 
-VISUAL_ASSET_JOB_KINDS = ("import", "preview", "validate")
+VISUAL_ASSET_JOB_KINDS = ("import", "preview", "validate", "acquire")
 VISUAL_ASSET_JOB_STATES = (
     "queued",
     "running",

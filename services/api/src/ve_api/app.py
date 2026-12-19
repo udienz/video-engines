@@ -33,6 +33,7 @@ from ve_api.studio.runner import router as studio_runner_router
 from ve_api.studio.scene_owner import router as studio_scene_router
 from ve_api.users import router as users_router
 from ve_api.visual_assets import previews
+from ve_api.visual_assets.acquire_routes import router as visual_acquire_router
 from ve_api.visual_assets.demands import router as visual_demands_router
 from ve_api.visual_assets.imports import Deps
 from ve_api.visual_assets.jobs import run_coordinator, storage_dir_of
@@ -127,6 +128,7 @@ def create_app(settings: ApiSettings, storage: StorageSettings | None = None) ->
     app.include_router(visual_demands_router)
     app.include_router(visual_assets_router)
     app.include_router(visual_work_router)
+    app.include_router(visual_acquire_router)
     app.include_router(studio_audio_router)
     app.include_router(chase_router)
     app.include_router(studio_music_router)
@@ -143,4 +145,5 @@ def _visual_deps(app: FastAPI, visual: VisualAssetSettings) -> Deps:
         storage=app.state.storage,
         settings=visual,
         owner=previews.owner_of(app.state.settings),
+        vault=getattr(app.state, "vault", None),
     )
