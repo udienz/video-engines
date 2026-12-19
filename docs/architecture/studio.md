@@ -158,6 +158,7 @@ Owner routes under `/v1/owner/studio` (session and CSRF like every owner write; 
 | `POST /videos/{id}/tasks` | Build the package again (status `approved` or `on_hold`, script approved, no open package task) |
 | `POST /tasks/{id}/retry`, `/cancel` | Retry a task on hold with a nonblank `reason`. The audit event keeps the previous hold reason and attempt count. Cancel a queued task or one on hold |
 | `POST /tasks/{id}/suggest` | Read-only. For a task on hold, returns `source` (`ai` or `default`), a `summary`, and a `note` the owner can use as the retry reason. `ai` comes from the acquisition router target (`visual.acquire.router_*` and its credential); a router that is unconfigured, unreachable, or answers outside the schema returns the fixed default for the task kind with `fallback_code`, never an error. The audit event `studio.task.suggested` keeps the source and model |
+| `POST /videos/{id}/autofix` | One-click repair of a held Video. Derives the storyboard, adds a missing `deliverable_id` (from the handoff, the scenes, else the Video id), and, only when no editorial document is still missing, clears a package gate hold and queues the package again and puts the held tasks back with one more attempt. Returns `fixed`, `repackaged`, `requeued_tasks`, and `remaining` (each gap with its hint). Audited as `studio.autofix.applied`. A closed or sent Video gets 409 |
 | `POST /videos/{id}/abandon` | Close an open Video, cancel what is queued, and cancel its engine productions still running |
 | `POST /videos/{id}/promote` | Turn a shadow Video in review into a real one (removes `gate_policy.shadow`, audit event `studio.video.promoted`); 409 `studio.not_shadow` or `studio.not_promotable` otherwise. The script gate stays pending |
 | `GET /videos/{id}/production-info` | The TTS voice and renderer of the latest production (Produksi tab) |
@@ -545,3 +546,7 @@ owner confirms the retry. The Studio session prompts (`studio-revise`, `studio-d
 `studio-translate`, `studio-scene_visual`) tell the session to take the closest reasonable
 reading, state the assumption, and finish; `needs_human` stays for an unsourced core claim,
 unsafe input, or a policy violation, with a one-click fix named in its reason.
+
+The runner reports why `collect` or the package build failed: the last lines of the captured stderr
+(secrets masked, at most 1500 characters) travel as the attempt's `detail`, so `collect.error` and
+`package.error` no longer arrive without a cause.

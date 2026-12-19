@@ -459,7 +459,33 @@ function Tasks({ video, act }: { video: Detail; act: ReturnType<typeof useAct> }
         </details>
       )}
       {canPackage && <Repackage video={video} act={act} />}
+      {(video.editorial_status === "on_hold" || video.tasks.some((task) => task.status === "hold")) && (
+        <AutoFix video={video} act={act} />
+      )}
     </>
+  );
+}
+
+/** One click: Studio repairs what it can by itself and queues the held work again. */
+function AutoFix({ video, act }: { video: Detail; act: ReturnType<typeof useAct> }) {
+  return (
+    <div className="actions">
+      <Button
+        type="button"
+        disabled={act.busy}
+        onClick={() =>
+          void act.run(() =>
+            unwrap(
+              api.POST("/v1/owner/studio/videos/{video_id}/autofix", {
+                params: { path: { video_id: video.video_id } },
+              }),
+            ),
+          )
+        }
+      >
+        {translate("Perbaiki otomatis")}
+      </Button>
+    </div>
   );
 }
 
