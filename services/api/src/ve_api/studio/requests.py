@@ -6,12 +6,14 @@ Idempotent per (actor, key): the same body replays, a different body is a confli
 from __future__ import annotations
 
 import json
+from collections.abc import Sequence
 from uuid import UUID
 
 from sqlalchemy import Connection, text
 
 from ve_api.studio.models import RequestOutcome, StudioRequestV1
 from ve_api.studio.preflight import inspect_request, preset_defaults
+from ve_api.visual_assets.skills import SkillMeta
 from ve_orchestrator.errors import ConflictError, NotFoundError, UnprocessableError
 from ve_persistence import audit
 from ve_shared.tokens import hash_token
@@ -41,6 +43,7 @@ def create_request(
     animation_2d_available: bool = False,
     animation_2_5d_available: bool = False,
     three_d_available: bool = False,
+    skills: Sequence[SkillMeta] | None = None,
 ) -> RequestOutcome:
     """``forced_mode`` is set for agents: they run automatic only."""
     actor_id = f"{actor.type}:{actor.id}"
@@ -63,6 +66,7 @@ def create_request(
         animation_2d_available=animation_2d_available,
         animation_2_5d_available=animation_2_5d_available,
         three_d_available=three_d_available,
+        skills=skills,
     )
     if plan.blockers:
         raise UnprocessableError(" ".join(plan.blockers), code="studio.visual_conflict")
@@ -129,6 +133,7 @@ def create_request(
             "mode": mode,
             "input_type": body.input_type,
             "visual_style": plan.style,
+            "production_skill": plan.skill if plan.skill_digest else None,
         },
     )
     return RequestOutcome(request_id, "accepted", None, replayed=False)

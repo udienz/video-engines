@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import hashlib
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -25,7 +25,7 @@ MAX_SKILL_BYTES = 65536
 MAX_REFERENCES = 8
 MAX_REFERENCE_BYTES = 32768
 ALLOWED_KEYS = frozenset(
-    {"name", "description", "tags", "capabilities", "user-invocable", "argument-hint"}
+    {"name", "description", "tags", "capabilities", "user-invocable", "argument-hint", "styles"}
 )
 DENIED_KEYS = frozenset({"hooks"})
 INJECTION_PATTERNS = (
@@ -55,6 +55,8 @@ class SkillMeta:
     digest: str | None
     contract_version: str
     trusted: bool
+    user_invocable: bool = False
+    styles: tuple[str, ...] = ()
 
     def as_view(self) -> dict[str, Any]:
         return {
@@ -64,6 +66,8 @@ class SkillMeta:
             "digest": self.digest,
             "contract_version": self.contract_version,
             "trusted": self.trusted,
+            "user_invocable": self.user_invocable,
+            "styles": list(self.styles),
         }
 
 
@@ -163,6 +167,7 @@ def skill_index(content_dir: Path, provenance_path: Path | None = None) -> list[
         if name != entry.name:
             continue
         tags = front.get("tags")
+        styles = front.get("styles")
         metas.append(
             SkillMeta(
                 name=name,
@@ -171,9 +176,32 @@ def skill_index(content_dir: Path, provenance_path: Path | None = None) -> list[
                 digest=pinned.get(name),
                 contract_version=SKILL_CONTRACT_VERSION,
                 trusted=pinned.get(name) is not None,
+                user_invocable=bool(front.get("user-invocable", False)),
+                styles=tuple(str(s) for s in styles) if isinstance(styles, list) else (),
             )
         )
     return metas
+
+
+def production_skills(content_dir: Path, provenance_path: Path | None = None) -> list[SkillMeta]:
+    """The user-invocable skills the installed bundle may ask a session to follow.
+
+    A skill whose installed bytes no longer match its pinned digest is returned untrusted without a
+    digest: it stays visible so the owner sees why it cannot be chosen, never runs as a fallback.
+    """
+    out: list[SkillMeta] = []
+    for meta in skill_index(content_dir, provenance_path):
+        if not meta.user_invocable:
+            continue
+        if meta.trusted and meta.digest is not None:
+            try:
+                raw = (content_dir / meta.name / "SKILL.md").read_bytes()
+            except OSError:
+                raw = b""
+            if len(raw) > MAX_SKILL_BYTES or _sha256(raw) != meta.digest:
+                meta = replace(meta, digest=None, trusted=False)
+        out.append(meta)
+    return out
 
 
 def select_skills(metas: list[SkillMeta], query: str, limit: int = 3) -> list[SkillMeta]:

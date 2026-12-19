@@ -6529,6 +6529,75 @@
         "title": "ProductionOptions",
         "type": "object"
       },
+      "ProductionSkillChoice": {
+        "properties": {
+          "production_skill": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Production Skill"
+          }
+        },
+        "title": "ProductionSkillChoice",
+        "type": "object"
+      },
+      "ProductionSkillView": {
+        "description": "One installed, user-invocable skill a Studio request may follow.\n\n``available`` is false when the installed bytes no longer match the digest pinned in\n``runner/provenance.json``; such a skill is listed so the owner sees why it cannot be chosen,\nnever run as a silent fallback. ``compatible_styles`` narrows the selector when the skill\ndeclares ``styles`` in its frontmatter; an empty list means every style.",
+        "properties": {
+          "available": {
+            "title": "Available",
+            "type": "boolean"
+          },
+          "compatible_styles": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Compatible Styles",
+            "type": "array"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "digest": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Digest"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "styles": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Styles",
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "description",
+          "available",
+          "digest",
+          "styles",
+          "compatible_styles"
+        ],
+        "title": "ProductionSkillView",
+        "type": "object"
+      },
       "Publication": {
         "properties": {
           "approval_id": {
@@ -8714,6 +8783,17 @@
             "title": "Preset Key",
             "type": "string"
           },
+          "production_skill": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Production Skill"
+          },
           "schedule_key": {
             "title": "Schedule Key",
             "type": "string"
@@ -10847,6 +10927,17 @@
               }
             ],
             "title": "Skill"
+          },
+          "skill_digest": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Skill Digest"
           },
           "style": {
             "title": "Style",
@@ -16837,6 +16928,92 @@
         ]
       }
     },
+    "/v1/owner/studio/production-skills": {
+      "get": {
+        "description": "The verified production skills the Studio Create form and the schedules may choose.",
+        "operationId": "list_production_skills_v1_owner_studio_production_skills_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Origin"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Csrf-Token"
+            }
+          },
+          {
+            "in": "header",
+            "name": "cf-access-jwt-assertion",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cf-Access-Jwt-Assertion"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ProductionSkillView"
+                  },
+                  "title": "Response List Production Skills V1 Owner Studio Production Skills Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Production Skills",
+        "tags": [
+          "owner-studio"
+        ]
+      }
+    },
     "/v1/owner/studio/renderers": {
       "get": {
         "description": "The render backends this deployment can draw with, as the workers advertise them.\n\nSettings shows the same list, so the owner sees what each backend draws here (its features and\n3D templates) before asking for one; ``auto`` is resolved at render time from the same data.",
@@ -17284,6 +17461,107 @@
           }
         },
         "summary": "Activate Schedule",
+        "tags": [
+          "owner-studio"
+        ]
+      }
+    },
+    "/v1/owner/studio/schedules/{key}/production-skill": {
+      "post": {
+        "description": "Choose the verified production skill the schedule's next Videos request.\n\n``null`` (or \"auto\") goes back to Automatic. An unknown or unverified skill is refused here,\nso a fired schedule never asks for a skill the runner cannot prove it has.",
+        "operationId": "set_schedule_production_skill_v1_owner_studio_schedules__key__production_skill_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "title": "Key",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Origin"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Csrf-Token"
+            }
+          },
+          {
+            "in": "header",
+            "name": "cf-access-jwt-assertion",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cf-Access-Jwt-Assertion"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProductionSkillChoice"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioScheduleView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Schedule Production Skill",
         "tags": [
           "owner-studio"
         ]

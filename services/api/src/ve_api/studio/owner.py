@@ -28,6 +28,7 @@ from ve_api.studio import (
     schedule,
     workflow,
 )
+from ve_api.studio import skills as studio_skills
 from ve_api.studio.animation import visual_style
 from ve_api.studio.preflight import STYLES, studio_availability, visual_styles
 from ve_api.studio.queue import SUPERSEDED_SQL
@@ -1387,6 +1388,8 @@ class StudioScheduleView(BaseModel):
     # Where the schedule's next Videos stop: "publish" (automatic private upload, no approval)
     # or "ready" (the owner approves the publication). A shadow schedule never sends a Video.
     stop_at: Literal["ready", "publish"] | None
+    # The verified production skill the schedule's next Videos request; null means Automatic.
+    production_skill: str | None = None
 
 
 class StudioScheduleList(BaseModel):
@@ -1416,3 +1419,36 @@ def shadow_schedule(request: Request, key: str, who: CurrentOwner) -> StudioSche
     """Back to shadow: the schedule's next Videos stop at the script gate and are never sent."""
     with request.app.state.engine.begin() as conn:
         return _schedule_view(schedule.set_shadow(conn, key, shadow=True, actor=who.actor))
+
+
+class ProductionSkillChoice(BaseModel):
+    production_skill: str | None = None
+
+
+@router.post("/schedules/{key}/production-skill")
+def set_schedule_production_skill(
+    request: Request, key: str, body: ProductionSkillChoice, who: CurrentOwner
+) -> StudioScheduleView:
+    """Choose the verified production skill the schedule's next Videos request.
+
+    ``null`` (or "auto") goes back to Automatic. An unknown or unverified skill is refused here,
+    so a fired schedule never asks for a skill the runner cannot prove it has.
+    """
+    name = studio_skills.selected(body.production_skill)
+    if name is not None:
+        catalogue = studio_skills.catalogue(request.app.state.settings)
+        meta = next((item for item in catalogue if item.name == name), None)
+        if meta is None or not meta.user_invocable:
+            raise UnprocessableError(
+                f"{name} is not an installed production skill",
+                code="studio.production_skill_unknown",
+            )
+        if not meta.trusted or meta.digest is None:
+            raise UnprocessableError(
+                f"{name} is not verified in the runner bundle",
+                code="studio.production_skill_unverified",
+            )
+    with request.app.state.engine.begin() as conn:
+        return _schedule_view(
+            schedule.set_production_skill(conn, key, production_skill=name, actor=who.actor)
+        )

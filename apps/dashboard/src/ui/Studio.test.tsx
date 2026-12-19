@@ -62,6 +62,7 @@ beforeEach(() => {
     "GET /api/v1/owner/summary": { orchestrator_active: true, storage_ready: true },
     "GET /api/v1/owner/studio/held-tasks": { items: [], total: 0, page: 1 },
     "GET /api/v1/owner/studio/presets": [PRESET],
+    "GET /api/v1/owner/studio/production-skills": [],
     "GET /api/v1/owner/studio/chase-preview": { enabled: false },
     "POST /api/v1/owner/studio/preflight": { style: "auto", width: 1080, height: 1920, seconds: 60, language: "id", blockers: [] },
     "POST /api/v1/owner/studio/requests": { request_id: "r1", status: "accepted", video_id: null, replayed: false },

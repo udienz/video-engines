@@ -12,6 +12,10 @@ class ApiSettings(ServiceSettings, DatabaseSettings, CredentialSettings):
     http_port: Port = 8000
     # Enable only after the isolated Studio-to-worker acceptance job passes.
     studio_animation_2d_enabled: bool = False
+    # The verified production skills the Studio may ask a session to follow. They are read from the
+    # runner bundle baked into the image; a deployment can point them at an installed bundle.
+    studio_skills_dir: Path = Path("/opt/video-engines/runner/content/.claude/skills")
+    studio_skills_provenance: Path = Path("/opt/video-engines/runner/provenance.json")
     chase_preview_dir: Path | None = None
     # The published workflow an accepted package starts. Intake answers 503 while unset.
     intake_workflow_key: str | None = None

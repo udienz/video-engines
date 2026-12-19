@@ -11,6 +11,7 @@ import { INPUT_TYPES, MODES, MODE_KEYS } from "../studioLabels";
 import { VisualStyles } from "./VisualStyles";
 
 type Preset = Schemas["PresetView"];
+type ProductionSkill = Schemas["ProductionSkillView"];
 
 const LANGUAGES: [string, string][] = [
   ["", "Ikuti preset"],
@@ -39,10 +40,17 @@ function Form({ presets }: { presets: Preset[] }) {
   const [error, setError] = useState<Error>();
   const [accepted, setAccepted] = useState<Schemas["RequestView"]>();
   const [plan, setPlan] = useState<Schemas["VisualPlan"]>();
+  const [skill, setSkill] = useState("auto");
   const preset = presets.find((item) => item.preset_key === presetKey);
   const styles = preset?.visual_styles ?? {};
   const key = useRef(newKey());
   const [label, help, placeholder] = INPUT_TYPES[inputType];
+  const skills = useResource(
+    useCallback(() => unwrap(api.GET("/v1/owner/studio/production-skills")), []),
+    false,
+  );
+  const skillItems: ProductionSkill[] = skills.data ?? [];
+  const selectedSkill = skillItems.find((item) => item.name === skill);
 
   const chosenMode = mode ?? "automatic";
 
@@ -63,6 +71,7 @@ function Form({ presets }: { presets: Preset[] }) {
     try {
       const style = data.get("style");
       if (style && style !== "auto") overrides.visual_style = style;
+      if (skill !== "auto") overrides.production_skill = skill;
       const body: Schemas["StudioRequestV1"] = {
         input_type: inputType,
         input_text: String(data.get("input_text") ?? "").trim(),
@@ -188,6 +197,28 @@ function Form({ presets }: { presets: Preset[] }) {
             name="category"
             placeholder={translate("Misalnya legenda Indonesia atau sains")}
           />
+        </div>
+        <div className="field wide">
+          <label htmlFor={ids[0] + "-skill"}>{translate("Skill produksi")}</label>
+          <NativeSelect
+            id={ids[0] + "-skill"}
+            value={skill}
+            onChange={(e) => setSkill(e.target.value)}
+          >
+            <option value="auto">{translate("Otomatis")}</option>
+            {skillItems.map((item) => (
+              <option key={item.name} value={item.name} disabled={!item.available}>
+                {item.name}
+                {item.available ? "" : translate(" (tidak tersedia)")}
+              </option>
+            ))}
+          </NativeSelect>
+          <span className="muted">
+            {selectedSkill
+              ? `${selectedSkill.description} ${translate("Gaya yang cocok:")} ${selectedSkill.compatible_styles.join(", ")}`
+              : translate("Ikuti alur bawaan Studio (video-write).")}
+          </span>
+          {skills.error && <Failure error={skills.error} />}
         </div>
         <VisualStyles key={presetKey} styles={styles} />
         <details className="advanced rounded-lg border border-input px-4">

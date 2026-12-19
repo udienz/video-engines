@@ -1576,6 +1576,18 @@ studio_video = Table(
         comment="The publishing platforms the owner corrected for this Video; null means the "
         "targets the package report carries",
     ),
+    Column(
+        "production_skill",
+        Text,
+        comment="The production skill the Video was created with; null means Automatic "
+        "(video-write)",
+    ),
+    Column(
+        "production_skill_digest",
+        Text,
+        comment="SHA-256 of the selected production skill's SKILL.md at creation, pinned by "
+        "runner/provenance.json",
+    ),
     _created_at(),
     _updated_at(),
     CheckConstraint(_in("mode", STUDIO_MODES), name="mode_valid"),
@@ -1836,6 +1848,11 @@ studio_schedule = Table(
         comment="Videos made by a shadow schedule stop at script_review and are never sent",
     ),
     Column("next_fire_at", DateTime(timezone=True), comment="The next cron occurrence"),
+    Column(
+        "production_skill",
+        Text,
+        comment="The production skill a fired schedule requests; null means Automatic",
+    ),
     CheckConstraint(_in("mode", STUDIO_MODES), name="mode_valid"),
 )
 

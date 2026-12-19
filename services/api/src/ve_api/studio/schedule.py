@@ -60,8 +60,9 @@ def fire_due(conn: Connection, now: datetime) -> int:
     """Queue a ``discover`` task for every schedule whose occurrence has come. Returns how many."""
     rows = conn.execute(
         text(
-            "SELECT schedule_key, cron, preset_key, mode, shadow, next_fire_at "
-            "FROM studio_schedule WHERE active AND (next_fire_at IS NULL OR next_fire_at <= :now) "
+            "SELECT schedule_key, cron, preset_key, mode, shadow, production_skill, "
+            "next_fire_at FROM studio_schedule "
+            "WHERE active AND (next_fire_at IS NULL OR next_fire_at <= :now) "
             "FOR UPDATE SKIP LOCKED"
         ),
         {"now": now},
@@ -116,6 +117,7 @@ def fire_due(conn: Connection, now: datetime) -> int:
                 "preset_key": row.preset_key,
                 "mode": row.mode,
                 "shadow": row.shadow,
+                "production_skill": row.production_skill,
                 "existing_titles": existing_titles(conn),
             }
             task_id = conn.execute(
@@ -235,14 +237,15 @@ def set_schedule(
     shadow: bool,
     active: bool,
     now: datetime,
+    production_skill: str | None = None,
 ) -> None:
     following = cron.next_after(cron.parse(expression), now)  # a bad cron fails here
     conn.execute(
         text(
             "INSERT INTO studio_schedule (schedule_key, cron, preset_key, mode, shadow, active, "
-            "next_fire_at) VALUES (:k, :c, :p, :m, :s, :a, :n) "
+            "next_fire_at, production_skill) VALUES (:k, :c, :p, :m, :s, :a, :n, :sk) "
             "ON CONFLICT (schedule_key) DO UPDATE SET cron = :c, preset_key = :p, mode = :m, "
-            "shadow = :s, active = :a, next_fire_at = :n"
+            "shadow = :s, active = :a, next_fire_at = :n, production_skill = :sk"
         ),
         {
             "k": key,
@@ -252,6 +255,7 @@ def set_schedule(
             "s": shadow,
             "a": active,
             "n": following,
+            "sk": production_skill,
         },
     )
     audit.record(
@@ -266,6 +270,7 @@ def set_schedule(
             "mode": mode,
             "shadow": shadow,
             "active": active,
+            "production_skill": production_skill,
         },
     )
 
@@ -274,7 +279,7 @@ def list_schedules(conn: Connection) -> list[dict[str, object]]:
     rows = conn.execute(
         text(
             "SELECT schedule_key, cron, preset_key, mode, shadow, active, next_fire_at, "
-            "last_fired_at FROM studio_schedule ORDER BY schedule_key"
+            "last_fired_at, production_skill FROM studio_schedule ORDER BY schedule_key"
         )
     ).all()
     return [dict(row._mapping) for row in rows]
@@ -328,6 +333,37 @@ def set_shadow(
     return found
 
 
+def set_production_skill(
+    conn: Connection, key: str, *, production_skill: str | None, actor: audit.Actor
+) -> dict[str, object]:
+    """The owner's selector: the production skill the schedule's next Videos request.
+
+    ``None`` clears it back to Automatic. The name is checked against the installed, verified
+    production skills by the API, which owns the catalogue.
+    """
+    row = conn.execute(
+        text("SELECT production_skill FROM studio_schedule WHERE schedule_key = :k FOR UPDATE"),
+        {"k": key},
+    ).one_or_none()
+    if row is None:
+        raise NotFoundError("No such schedule", code="studio.schedule_not_found")
+    conn.execute(
+        text("UPDATE studio_schedule SET production_skill = :s WHERE schedule_key = :k"),
+        {"s": production_skill, "k": key},
+    )
+    audit.record(
+        conn,
+        actor=actor,
+        action="studio.schedule.production_skill",
+        entity_type="studio_schedule",
+        entity_id=key,
+        before={"production_skill": row.production_skill},
+        after={"production_skill": production_skill},
+    )
+    found = next(s for s in list_schedules(conn) if s["schedule_key"] == key)
+    return found
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m ve_api.studio.schedule")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -338,6 +374,11 @@ def main(argv: list[str] | None = None) -> int:
     put.add_argument("--mode", required=True, choices=STUDIO_MODES)
     put.add_argument("--shadow", action="store_true")
     put.add_argument("--inactive", action="store_true")
+    put.add_argument(
+        "--production-skill",
+        default=None,
+        help="installed verified production skill (omit for Automatic)",
+    )
     sub.add_parser("list", help="show the schedules")
     args = parser.parse_args(argv)
     configure_logging(SERVICE_NAME)
@@ -357,11 +398,12 @@ def main(argv: list[str] | None = None) -> int:
                 shadow=args.shadow,
                 active=not args.inactive,
                 now=utcnow(),
+                production_skill=args.production_skill,
             )
         for row in conn.execute(
             text(
                 "SELECT schedule_key, cron, preset_key, mode, shadow, active, next_fire_at, "
-                "last_fired_at FROM studio_schedule ORDER BY schedule_key"
+                "last_fired_at, production_skill FROM studio_schedule ORDER BY schedule_key"
             )
         ):
             print(json.dumps(dict(row._mapping), default=str))

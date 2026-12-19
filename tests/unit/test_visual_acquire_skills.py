@@ -138,3 +138,63 @@ def test_an_injection_marker_in_the_body_is_refused(tmp_path: Path) -> None:
     with pytest.raises(SkillError) as caught:
         skills.load_skill(content, provenance, name)
     assert caught.value.code == "skill.injection_detected"
+
+
+def _custom_skill(
+    root: Path,
+    name: str,
+    *,
+    invocable: bool = True,
+    styles: str = "",
+    body: str = "Steps.",
+) -> str:
+    directory = root / name
+    directory.mkdir(parents=True, exist_ok=True)
+    head = f"---\nname: {name}\ndescription: >\n  {name} skill\nuser-invocable: {str(invocable).lower()}\n"
+    if styles:
+        head += f"styles: [{styles}]\n"
+    raw = head + f"---\n# Body\n\n{body}\n"
+    (directory / "SKILL.md").write_text(raw)
+    return hashlib.sha256(raw.encode()).hexdigest()
+
+
+def test_production_skills_keep_only_user_invocable_and_pinned(tmp_path: Path) -> None:
+    content = tmp_path / "skills"
+    write_digest = _custom_skill(content, "video-write")
+    _custom_skill(content, "video-qa", invocable=False)
+    provenance = _provenance(
+        tmp_path,
+        {"video-write": write_digest, "video-qa": hashlib.sha256(b"x").hexdigest()},
+    )
+    metas = {meta.name: meta for meta in skills.production_skills(content, provenance)}
+    assert set(metas) == {"video-write"}
+    assert metas["video-write"].digest == write_digest
+    assert metas["video-write"].trusted is True
+
+
+def test_a_modified_production_skill_is_listed_unavailable(tmp_path: Path) -> None:
+    content = tmp_path / "skills"
+    digest = _custom_skill(content, "video-write")
+    provenance = _provenance(tmp_path, {"video-write": digest})
+    assert skills.production_skills(content, provenance)[0].trusted is True
+    _custom_skill(content, "video-write", body="Edited steps.")
+    meta = skills.production_skills(content, provenance)[0]
+    assert meta.trusted is False
+    assert meta.digest is None
+
+
+def test_studio_catalogue_reads_configured_paths_and_parses_styles(tmp_path: Path) -> None:
+    from types import SimpleNamespace
+
+    from ve_api.studio import skills as studio_skills
+
+    content = tmp_path / "skills"
+    digest = _custom_skill(content, "cartoon-skill", styles="cartoon-2d, cartoon-2.5d")
+    provenance = _provenance(tmp_path, {"cartoon-skill": digest})
+    settings = SimpleNamespace(studio_skills_dir=content, studio_skills_provenance=provenance)
+    metas = studio_skills.catalogue(settings)
+    assert [meta.name for meta in metas] == ["cartoon-skill"]
+    assert metas[0].styles == ("cartoon-2d", "cartoon-2.5d")
+    assert studio_skills.selected("auto") is None
+    assert studio_skills.selected(None) is None
+    assert studio_skills.selected("cartoon-skill") == "cartoon-skill"
