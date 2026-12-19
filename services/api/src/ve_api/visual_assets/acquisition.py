@@ -801,13 +801,16 @@ def _materialize(
         max_redirects=disc_limits.max_redirects,
     )
     body = fetched.body
-    if source.get("sha256") and _sha256(body) != source["sha256"] and candidate.get("path"):
+    # Only an archive member is read out of the source body; a repository blob carries its path
+    # as a name for the owner and the model, and its bytes are the whole fetched document.
+    archive_entry = candidate.get("kind") == "archive-entry" and candidate.get("path")
+    if archive_entry and source.get("sha256") and _sha256(body) != source["sha256"]:
         raise AcquireError(
             "visual.source_changed",
             "The source changed since discovery, so nothing was imported",
             {"expected": source.get("sha256"), "found": _sha256(body)},
         )
-    if candidate.get("path") is not None:
+    if archive_entry:
         data = discovery.read_entry(body, str(candidate["path"]), disc_limits)
         dependencies = discovery.reference_hashes(body, str(candidate["path"]), disc_limits)
     else:

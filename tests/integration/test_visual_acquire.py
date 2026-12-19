@@ -765,3 +765,29 @@ def test_acquire_options_come_from_the_server_contract(lab: Lab) -> None:
     reusable = {item["id"]: item["reusable"] for item in body["licenses"]}
     assert reusable["CC0-1.0"] is True
     assert reusable["CC-BY-NC-4.0"] is False
+
+
+def test_a_repository_blob_is_fetched_as_its_own_file() -> None:
+    """A repository candidate names its path, but its bytes are the whole raw file, not an archive."""
+    from types import SimpleNamespace
+
+    from ve_api.visual_assets.fetch import Document
+
+    body = b"# A paper style\n"
+
+    def fetch(target: str, **_: Any) -> Document:
+        return Document(body=body, final_url=target, content_type="text/markdown", etag=None)
+
+    candidate = {
+        "kind": "repo-file",
+        "path": "docs/choose-a-style.md",
+        "url": "https://raw.githubusercontent.com/acme/kit/abc/docs/choose-a-style.md",
+        "sha256": None,
+    }
+    record = {"source": {"sha256": "0" * 64}}
+    deps = SimpleNamespace(acquire_fetch=fetch)
+    data, dependencies = acquisition._materialize(
+        deps, candidate, record, acquisition.AcquireLimits()
+    )
+    assert data == body
+    assert dependencies == []
