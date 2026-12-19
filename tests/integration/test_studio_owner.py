@@ -429,8 +429,12 @@ def test_a_package_the_contract_refuses_is_reported_as_that_and_not_as_a_style(
     sent = owner_post(flow, f"/videos/{VIDEO}/gates/pre_handoff", {"decision": "approve"})
     assert sent.json()["editorial_status"] == "on_hold", sent.text
     assert flow.one("SELECT reason FROM studio_gate WHERE gate = 'pre_handoff'") == (
-        "studio.package_invalid"
+        "studio.package_contract_invalid"
     )
+    report = flow.one(
+        "SELECT report::text FROM studio_gate WHERE gate = 'pre_handoff' AND status = 'rejected'"
+    )
+    assert "package.family_id" in report and "intake.contract_invalid" in report
     assert flow.one("SELECT count(*) FROM intake_record") == 0
 
 
