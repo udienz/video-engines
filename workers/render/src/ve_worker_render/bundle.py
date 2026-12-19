@@ -891,6 +891,7 @@ def _compose2_shot(
             projections=projections,
             sentence_count=sentence_count,
             assets=hashes,
+            models=shot.get("models"),
         )
     except ValueError as error:
         raise BundleError(str(error)) from None

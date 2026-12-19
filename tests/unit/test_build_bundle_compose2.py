@@ -26,6 +26,8 @@ import build_bundle  # noqa: E402
 
 PNG = b"\x89PNG\r\n\x1a\nbound image"
 DIGEST = hashlib.sha256(PNG).hexdigest()
+GLB = b"glTF\x02\x00\x00\x00bound model"
+MODEL_DIGEST = hashlib.sha256(GLB).hexdigest()
 
 
 def package(root: Path, files: dict[str, bytes] | None = None) -> Path:
@@ -33,6 +35,8 @@ def package(root: Path, files: dict[str, bytes] | None = None) -> Path:
     (root / ".studio/visual-assets/organel").mkdir(parents=True)
     data = PNG if files is None else files.get("bytes", PNG)
     (root / ".studio/visual-assets/organel/organel.png").write_bytes(data)
+    (root / ".studio/visual-assets/kapal").mkdir(parents=True)
+    (root / ".studio/visual-assets/kapal/kapal.glb").write_bytes(GLB)
     manifest = {
         "video_id": "lab_compose2",
         "bindings": [
@@ -50,7 +54,22 @@ def package(root: Path, files: dict[str, bytes] | None = None) -> Path:
                         "artifact_id": "a",
                     }
                 ],
-            }
+            },
+            {
+                "requirement_key": "kapal",
+                "version_id": "v2",
+                "sha256": MODEL_DIGEST,
+                "format": "glb",
+                "scene_ids": ["s1"],
+                "files": [
+                    {
+                        "path": "kapal.glb",
+                        "sha256": MODEL_DIGEST,
+                        "bytes": len(GLB),
+                        "artifact_id": "b",
+                    }
+                ],
+            },
         ],
     }
     (root / ".studio/visual-bindings.json").write_text(json.dumps(manifest))
@@ -123,6 +142,28 @@ def test_a_scene_that_wants_a_projection_its_style_cannot_give_is_refused(tmp_pa
             "full-3d",
             {},
         )
+
+
+def test_a_model_alias_becomes_the_digest_of_its_frozen_glb(tmp_path: Path) -> None:
+    package(tmp_path)
+    files: dict[str, bytes] = {}
+    raw = {
+        "projection": "perspective",
+        "background": "#ffffff",
+        "objects": [
+            {"id": "kapal", "kind": "model", "model": "kapal", "position": [0, 0, 0], "size": 1}
+        ],
+    }
+    shot = build_bundle._compose2_shot(
+        tmp_path,
+        {"id": "s1", "narration": "Satu."},
+        {"bindings": {"kapal": "kapal"}, "scene": raw},
+        "full-3d",
+        files,
+    )
+    assert shot["models"] == [MODEL_DIGEST]
+    assert shot["params"]["objects"][0]["model"] == MODEL_DIGEST
+    assert files == {f"models/{MODEL_DIGEST}.glb": GLB}
 
 
 def test_a_repeated_template_key_is_accepted_and_a_different_one_refused(tmp_path: Path) -> None:
