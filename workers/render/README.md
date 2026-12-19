@@ -22,7 +22,7 @@ This task never speaks. It refuses audio spoken from other text than the bundle'
 
 | Reason code | Class |
 |---|---|
-| `render.invalid_parameters`, `task.contract_mismatch`, `render.bundle_invalid`, `render.narration_mismatch`, `render.renderer_unavailable` (the bundle names a renderer this worker does not offer and Remotion cannot stand in for it), `render.animation_story_required` (the isolated animation worker received a bundle without a supported animation template), `render.too_long`, `render.failed`, `render.output_invalid`, `render.music_failed` (the mix of a version 4 music track did not finish) | fatal |
+| `render.invalid_parameters`, `task.contract_mismatch`, `render.bundle_invalid`, `render.narration_mismatch`, `render.renderer_unavailable` (the bundle names a renderer this worker does not offer), `render.capability_gap` (the bundle names HyperFrames for a feature the page does not draw; `detail.gaps` names it), `render.animation_story_required` (the isolated animation worker received a bundle without a supported animation template), `render.too_long`, `render.failed`, `render.output_invalid`, `render.music_failed` (the mix of a version 4 music track did not finish) | fatal |
 | `render.killed` (stopped by a signal, for example the memory limit), `storage.scratch_full`, `storage.unavailable` | transient |
 
 The workflow [`production-render`](../../config/workflows/production-render.json) runs `narrate` (`media.tts`), then this task, then `media.qc`. It has no transcode step: the renderer already writes H.264 and AAC at the delivery size.
@@ -39,7 +39,14 @@ advertises each style with its own tools named, so a missing three.js refuses 3D
 else, and it refuses a bundle it cannot draw (`render.bundle_invalid`) instead of drawing it
 badly. Offering HyperFrames for ordinary 2D work does not revoke the animation templates: those
 compositions exist only in the Remotion project, and a version 5 or 6 bundle is refused unless it
-names `remotion` as its renderer. One attempt runs at a time, so a QC job delays a render rather than competing with it.
+names `remotion` as its renderer. A bundle that names HyperFrames for a feature the page does not
+draw (the 21-template 3D catalogue, a `compose@1`/`compose@2` scene whose GLB cannot be loaded)
+is refused as `render.capability_gap` with the feature named; the
+worker never draws it with Remotion instead. What each backend draws is advertised in the
+capability's `details.renderer_features`: for HyperFrames `2d`, `captions`, `transitions`, `clips`,
+`landscape`, `scale`, plus `scene-deck@1`, and — only when the image carries three's build, its GLB
+loader and the shared scene modules — `compose@1`, `compose@2`, `glb`, `story-run@1` and
+`story-run-2.5d@1`. One attempt runs at a time, so a QC job delays a render rather than competing with it.
 
 The worker keeps the generic `media.render.animation` capability for Studio preflight and separately advertises `media.render.animation.template.<name>.v<version>` for each validated template (for example, `story-run@1` becomes `media.render.animation.template.story-run.v1`). Bundle template IDs keep `@`; capability names use a dotted version segment. Template-specific workflow tasks require that capability, so older workers with only the generic capability cannot claim a template-bound render.
 
@@ -151,7 +158,7 @@ Only files that `bundle.json` names are read, images are written under generated
 
 ## Not done yet
 
-Captions timed per word (sentence timing is done), pictures that change at a chosen sentence instead of sharing the scene's time evenly, and measurements on the target host. A separate TTS task is only a proposal: keep Piper inside `media.render` for MVP unless target-host profiling or audio-reuse requirements justify another worker ([#159](https://github.com/udienz/video-engines/issues/159), [decision proposal](../../docs/decisions/mvp-tts-in-render-worker.md)). HyperFrames is implemented but off by default; its optional image build and target-host measurement remain open (#175). Bundle v3 clips are Remotion-only. The bundle format is in [Render Bundle](../../docs/architecture/render-bundle.md).
+Captions timed per word (sentence timing is done), pictures that change at a chosen sentence instead of sharing the scene's time evenly, and measurements on the target host. A separate TTS task is only a proposal: keep Piper inside `media.render` for MVP unless target-host profiling or audio-reuse requirements justify another worker ([#159](https://github.com/udienz/video-engines/issues/159), [decision proposal](../../docs/decisions/mvp-tts-in-render-worker.md)). HyperFrames is implemented but off by default; its optional `WITH_HYPERFRAMES=1` image builds and renders outside CI, and target-host measurement remains open (#175). It draws the declarative `compose@1`/`compose@2` shots from the same scene module Remotion uses (`remotion/src/shared/scene-3d.js`, frozen by `src/shared/scene-3d.golden.json`), a `model` object from the bundle's verified GLB through three's own loader, `scene-deck@1` as SVG moved by `remotion/src/shared/scene-deck.js`, `story-run@1` and `story-run-2.5d@1` from `remotion/src/shared/scene-story.js` (a three landscape under an SVG overlay, and the all-SVG `Toba` scene), and bundle v3 clips by seeking the MP4 the worker prepared (last frame held), and the 21-template 3D catalogue from `remotion/src/shared/scene-3d-catalogue.js` (the manifests, the parameters each shot resolves to, and the tree of meshes, instances and models every template draws), held against the components themselves by `scene-3d-catalogue.golden.json`; its frames are drawn with the tone mapping the Remotion renderer gets from `@react-three/fiber` and have been compared to Remotion stills pixel by pixel for the eighteen templates that need no GLB. The bundle format is in [Render Bundle](../../docs/architecture/render-bundle.md).
 
 ## Timeline metadata
 
