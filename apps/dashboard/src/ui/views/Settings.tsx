@@ -7,7 +7,7 @@ import { parseHash, useResource, useRoute } from "../hooks";
 import { Icon } from "../icons";
 import { choiceLabel } from "../labels";
 import { Failure, Loaded } from "../parts";
-import { useT } from "../i18n";
+import { translate, useT } from "../i18n";
 import { setLocale, useLocale } from "../preferences";
 import { applyTheme, THEMES, useTheme, type Theme } from "../theme";
 import { CredentialCard, Destinations, SETTINGS_FORM, SettingField, type FixedChoices } from "./Configuration";
@@ -140,18 +140,19 @@ function Appearance() {
 }
 
 function ServerValues() {
+  const t = useT();
   const settings = useResource(useCallback(() => unwrap(api.GET("/v1/owner/settings")), []), false);
   return (
-    <SectionCard icon="server" title="Nilai server" note="Hanya dibaca, dari konfigurasi server.">
-      <Loaded resource={settings} what="nilai server">
+    <SectionCard icon="server" title={t("Nilai server")} note={t("Hanya dibaca, dari konfigurasi server.")}>
+      <Loaded resource={settings} what={t("nilai server")}>
         {(value) => (
           <dl className="facts">
-            <dt>Penyedia penyimpanan</dt>
+            <dt>{t("Penyedia penyimpanan")}</dt>
             <dd>{value.storage_provider}</dd>
-            <dt>Ukuran artifact maksimum</dt>
+            <dt>{t("Ukuran artifact maksimum")}</dt>
             <dd>{size(value.max_artifact_bytes)}</dd>
-            <dt>Masa sesi login</dt>
-            <dd>{Math.round(value.session_seconds / 3600)} jam</dd>
+            <dt>{t("Masa sesi login")}</dt>
+            <dd>{t("{count} jam", { count: Math.round(value.session_seconds / 3600) })}</dd>
           </dl>
         )}
       </Loaded>
@@ -186,14 +187,24 @@ function voiceProblem(get: (key: string) => string, options: Options | undefined
   const engine = get(ENGINE);
   if (!engine || !options) return undefined;
   const option = options.voice_engines.find((e) => e.engine === engine);
-  if (!option) return `Mesin suara ${engine} tidak valid dan tidak dipakai. Pilih ulang mesin suara.`;
+  if (!option) {
+    return translate("Mesin suara {engine} tidak valid dan tidak dipakai. Pilih ulang mesin suara.", {
+      engine,
+    });
+  }
   const name = choiceLabel(ENGINE, engine);
   const model = get(MODEL);
   if (model && model !== option.model) {
-    return `Model suara ${model} bukan model ${name}, jadi profil suara belum dipakai. Pilih ulang model.`;
+    return translate("Model suara {model} bukan model {name}, jadi profil suara belum dipakai. Pilih ulang model.", {
+      model,
+      name,
+    });
   }
   if (option.voices.length && !option.voices.includes(get(VOICE))) {
-    return `Profil suara ${name} belum lengkap: pilih suaranya. Selama belum, profil ini tidak dipakai dan paket memakai suara alur produksi.`;
+    return translate(
+      "Profil suara {name} belum lengkap: pilih suaranya. Selama belum, profil ini tidak dipakai dan paket memakai suara alur produksi.",
+      { name },
+    );
   }
   return undefined;
 }
@@ -255,7 +266,7 @@ export function Settings() {
     };
     window.addEventListener("hashchange", guard);
     return () => window.removeEventListener("hashchange", guard);
-  }, [unsaved]);
+  }, [t, unsaved]);
 
   const without = <T,>(record: Record<string, T>, keys: string[]) =>
     Object.fromEntries(Object.entries(record).filter(([key]) => !keys.includes(key)));
@@ -315,7 +326,7 @@ export function Settings() {
       case ENGINE:
         return {
           ...known(list?.voice_engines.map((e) => e.engine)),
-          emptyLabel: "Suara alur produksi (bawaan)",
+          emptyLabel: t("Suara alur produksi (bawaan)"),
         };
       case MODEL:
         return known(engineOption ? [engineOption.model] : undefined);
@@ -324,7 +335,7 @@ export function Settings() {
       case "studio.image.model":
         return {
           values: imageModels ?? (item.stored ? [item.stored] : []),
-          emptyLabel: imageModels ? "Pilih model" : "Pilih setelah Uji koneksi",
+          emptyLabel: imageModels ? t("Pilih model") : t("Pilih setelah Uji koneksi"),
         };
       default:
         return undefined;
@@ -470,12 +481,15 @@ export function Settings() {
             <Icon name="warning" size={22} />
             <div>
               <p>
-                <strong>Uji password baru ke repository sebelum mengganti.</strong>{" "}
-                <code>make restic-password</code> menimpa berkas lama tanpa memeriksanya.
+                <strong>{t("Uji password baru ke repository sebelum mengganti.")}</strong>{" "}
+                {t("{command} menimpa berkas lama tanpa memeriksanya.", {
+                  command: "make restic-password",
+                })}
               </p>
               <p className="m-0">
-                Simpan juga salinan di password manager. Kalau database hilang, salinan itu
-                satu-satunya cara memulihkan backup.
+                {t(
+                  "Simpan juga salinan di password manager. Kalau database hilang, salinan itu satu-satunya cara memulihkan backup.",
+                )}
               </p>
             </div>
           </div>
@@ -516,10 +530,10 @@ export function Settings() {
             disabled={busy || !here.length}
             onClick={discard}
           >
-            <Icon name="undo" size={16} /> Buang perubahan
+            <Icon name="undo" size={16} /> {t("Buang perubahan")}
           </Button>
           <Button type="submit" className="max-sm:flex-1" disabled={busy || !here.length}>
-            <Icon name="save" size={16} /> Simpan perubahan
+            <Icon name="save" size={16} /> {t("Simpan perubahan")}
           </Button>
         </form>
       )}
