@@ -129,7 +129,7 @@ def features() -> tuple[str, ...]:
     """The features this worker's HyperFrames page draws, for the capability advertisement."""
     drawn = BASE_FEATURES + ((DECK_FEATURE,) if deck_available() else ())
     drawn += COMPOSE_FEATURES if three_available() else ()
-    drawn += STORY_FEATURES + (ANIMATION_FEATURE,) if story_available() else ()
+    drawn += (*STORY_FEATURES, ANIMATION_FEATURE) if story_available() else ()
     drawn += (TEMPLATES_FEATURE,) if catalogue_available() else ()
     return drawn + ((GLB_FEATURE,) if models_available() else ())
 
@@ -318,9 +318,9 @@ def narration(props: dict[str, Any], public: Path, target: Path) -> float:
 def mux(video: Path, audio: Path, target: Path) -> list[str]:
     """FFmpeg argv: the picture as it is, the narration as AAC.
 
-    The narration is resampled to the rate Remotion's own encoder writes (48 kHz stereo, 128 kbit/s):
-    a published video must not depend on which backend drew it, and a 24 kHz mono track would be a
-    quieter, narrower copy of the same script.
+    The narration is resampled to the rate Remotion's own encoder writes (48 kHz stereo,
+    128 kbit/s): a published video must not depend on which backend drew it, and a 24 kHz mono
+    track would be a quieter, narrower copy of the same script.
     """
     return [
         "ffmpeg", "-nostdin", "-v", "error", "-i", str(video), "-i", str(audio),

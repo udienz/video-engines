@@ -877,7 +877,7 @@ def test_the_production_options_are_the_values_the_settings_accept(client: TestC
     assert list(engines) == ["libra"]
     assert engines["libra"]["model"] == "Libra-TTS" and "nina" in engines["libra"]["voices"]
     assert engines["libra"]["uses_nfe"] is False
-    assert options["renderers"] == ["hyperframes", "remotion"]
+    assert options["renderers"] == ["hyperframes", "remotion", "auto"]
     assert options["image_strategies"] == ["ai_first", "stock_first"]
     assert options["publishing_platforms"] == list(get_args(TargetPlatform))
     assert (options["nfe_min"], options["nfe_max"]) == (8, 64)  # legacy schema fields
