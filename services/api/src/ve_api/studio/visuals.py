@@ -1,0 +1,1413 @@
+"""Resolve what a Video must show into assets, or into a demand the owner fulfils.
+
+A session writes ``videos/<video_id>/visual-requirements.json`` beside ``scenes.json``. The
+document names needs, never assets: resolving a need is the engine's job. A session that writes no
+sidecar stays valid, and its scene ``assets`` become optional requirements derived from the file,
+so nothing a Video already declares suddenly blocks packaging.
+
+The order is fixed and deterministic: a locked scene asset, then an exact approved version, then a
+verified compatible version, then an existing pending demand, then a new demand. Incompatibility
+is never resolved by substituting a lower-quality primitive: the requirement keeps waiting and the
+reason is recorded.
+
+Everything here runs inside the caller's transaction, so a requirement, its demand and the audit
+event land together. Nothing in this module calls a model.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import logging
+import re
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Any, cast
+from uuid import UUID, uuid4
+
+from sqlalchemy import Connection, text
+
+from ve_api.visual_assets.settings import VisualAssetSettings
+from ve_contracts.visual_requirements import VisualRequirementsV1
+from ve_orchestrator.errors import ConflictError, NotFoundError, UnprocessableError
+from ve_persistence import audit
+from ve_shared.config import load_settings
+
+log = logging.getLogger(__name__)
+
+ACTOR = audit.Actor("system", "studio")
+SIDECAR_KIND = "visual_requirements"
+SIDECAR_PATH = "visual-requirements.json"
+BINDINGS_PATH = "visual-bindings.json"
+BINDINGS_MATERIAL_PATH = ".studio/visual-bindings.json"
+ASSET_MATERIAL_DIR = ".studio/visual-assets"
+# A compose@2 scene draws images, so a requirement bound as one of its aliases must resolve to a
+# raster: the bundle builder substitutes an alias only for a sprite (`.png`, `.jpg`, `.webp`).
+COMPOSE2_IMAGE_FORMATS = ("png", "jpg", "webp")
+
+_RESOLVED = ("reusable", "satisfied")
+_NORMAL = re.compile(r"[^a-z0-9]+")
+# The channel an approved asset lacked, as ``_incompatible`` records it (actions:run).
+_GAP = re.compile(r"(features|actions|projection|format|style|factuality|category):([^;)]+)")
+# What an approved asset needs to have, per channel, so the recovery text names the missing thing.
+_NEEDS = {
+    "actions": "an approved asset that supports the action {needed}",
+    "features": "an approved asset that has {needed}",
+    "projection": "an approved asset built for {needed} projection",
+    "format": "an approved asset in {needed}",
+    "style": "an approved asset in the {needed} style",
+    "factuality": "a documentary-accurate asset; the approved one is stylised",
+    "category": "an approved asset of the {needed} category",
+}
+_ASK = "; attach it, or request one in Visual Assets"
+
+
+def flags() -> tuple[bool, bool]:
+    """Whether the visual gate and its demands are on.
+
+    ``VE_VISUAL_ASSETS_ENABLED`` turns the gate itself on, ``VE_VISUAL_ASSET_DEMANDS_ENABLED`` the
+    persistent demands it raises; both default off, so a deployment keeps the workflows it had.
+    """
+    settings = load_settings(VisualAssetSettings)
+    return settings.assets_enabled, settings.asset_demands_enabled
+
+
+def capability_gap(reason: str | None) -> dict[str, Any] | None:
+    """The capability a requirement lacked, and the action that unblocks it, from a reason."""
+    found = _GAP.search(reason or "")
+    if found is None:
+        return None
+    channel, needed = found.group(1), [part for part in found.group(2).split(",") if part]
+    listing = ", ".join(f"'{item}'" for item in needed) or "the named capability"
+    return {
+        "channel": channel,
+        "needed": needed,
+        "recovery": _NEEDS[channel].format(needed=listing) + _ASK,
+    }
+
+
+def normal(value: str) -> str:
+    """Case and punctuation folded, so 'Wooden texture' and 'wooden-texture' compare equal."""
+    return " ".join(_NORMAL.sub(" ", value.casefold()).split())
+
+
+@dataclass(frozen=True)
+class Spec:
+    """The compatibility part of a requirement: what an asset must be to satisfy it."""
+
+    concept: str
+    category: str
+    projection: str
+    style: str | None
+    features: tuple[str, ...]
+    actions: tuple[str, ...]
+    factuality: str
+    preferred_formats: tuple[str, ...]
+
+    def fingerprint(self) -> str:
+        """Stable across Videos and revisions, so one demand serves every compatible requirement."""
+        material = json.dumps(
+            {
+                "concept": normal(self.concept),
+                "category": normal(self.category),
+                "projection": self.projection,
+                "style": normal(self.style or ""),
+                "features": sorted(normal(f) for f in self.features),
+                "actions": sorted(normal(a) for a in self.actions),
+                "factuality": self.factuality,
+                "preferred_formats": list(self.preferred_formats),
+            },
+            sort_keys=True,
+        )
+        return hashlib.sha256(material.encode()).hexdigest()
+
+
+def spec_of(row: Any) -> Spec:
+    return Spec(
+        concept=row.concept,
+        category=row.category,
+        projection=row.projection,
+        style=row.style,
+        features=tuple(row.features or ()),
+        actions=tuple(row.actions or ()),
+        factuality=row.factuality,
+        preferred_formats=tuple(row.preferred_formats or ()),
+    )
+
+
+# --- what a Video needs --------------------------------------------------------------------------
+
+
+def _facts(conn: Connection, document: Any) -> list[dict[str, Any]]:
+    """The requirements of a sidecar, or of the scene assets an older session declared."""
+    try:
+        parsed = VisualRequirementsV1.model_validate_json(document.body)
+    except ValueError as exc:  # a broken sidecar never fails a session: it is recorded and skipped
+        log.warning("visual requirements of %s are not readable: %s", document.scope_id, exc)
+        audit.record(
+            conn,
+            actor=ACTOR,
+            action="studio.visual_requirements.invalid",
+            entity_type="studio_document",
+            entity_id=f"video:{document.scope_id}:{SIDECAR_PATH}",
+            reason_code="studio.visual_requirements_invalid",
+            after={"error": str(exc)[:500]},
+        )
+        return []
+    return [
+        {
+            "requirement_key": item.requirement_key,
+            "concept": item.concept,
+            "category": item.category,
+            "scene_ids": item.scene_ids,
+            "shot_ids": item.shot_ids,
+            "required": item.required,
+            "projection": item.projection,
+            "style": item.style,
+            "features": item.features,
+            "actions": item.actions,
+            "factuality": item.factuality,
+            "preferred_formats": item.preferred_formats,
+            "continuity_key": item.continuity_key,
+            "source": "sidecar",
+        }
+        for item in parsed.requirements
+    ]
+
+
+def _from_scenes(document: Any) -> list[dict[str, Any]]:
+    """Every scene asset an older session declared, as an optional requirement.
+
+    Optional on purpose: a Video written before the sidecar existed names files that may have
+    nothing to do with the catalog, and a requirement the session never asked for must not hold
+    its package.
+    """
+    try:
+        scenes = json.loads(document.body)["scenes"]
+    except (ValueError, KeyError, TypeError):
+        return []
+    found: dict[str, dict[str, Any]] = {}
+    for scene in scenes:
+        for asset in scene.get("assets", []):
+            key = normal(asset).replace(" ", "-")[:64] or "asset"
+            entry = found.setdefault(
+                key,
+                {
+                    "requirement_key": key,
+                    "concept": asset,
+                    "category": "scene-asset",
+                    "scene_ids": [],
+                    "shot_ids": [],
+                    "required": False,
+                    "projection": "any",
+                    "style": None,
+                    "features": [],
+                    "actions": [],
+                    "factuality": "any",
+                    "preferred_formats": [],
+                    "continuity_key": None,
+                    "source": "scenes",
+                },
+            )
+            entry["scene_ids"].append(scene["id"])
+    return list(found.values())
+
+
+def _latest_document(conn: Connection, video_id: str, kind: str) -> Any:
+    return conn.execute(
+        text(
+            "SELECT scope_id, body FROM studio_document WHERE scope_type = 'video' "
+            "AND scope_id = :v AND kind = :k ORDER BY version DESC LIMIT 1"
+        ),
+        {"v": video_id, "k": kind},
+    ).one_or_none()
+
+
+def _storyboards(conn: Connection, video_id: str) -> list[str]:
+    """The newest body of each storyboard document a revision has.
+
+    A session writes the storyboard twice: ``storyboard.json`` for the bundle builder and
+    ``storyboard.md`` for a reader. Reading only one of them decided by an arbitrary tie is how a
+    bound requirement was demoted to advisory while its shot named it.
+    """
+    rows = conn.execute(
+        text(
+            "SELECT DISTINCT ON (path) body FROM studio_document WHERE scope_type = 'video' "
+            "AND scope_id = :v AND kind = 'storyboard' ORDER BY path, version DESC"
+        ),
+        {"v": video_id},
+    ).all()
+    return [row.body for row in rows]
+
+
+def _bound_keys(bodies: list[str]) -> set[str]:
+    """The requirement keys the revision's shots bind as images (``compose2.bindings`` values).
+
+    A requirement that no shot binds cannot change a frame: the bundle builder only substitutes an
+    alias it finds in a scene, and an alias-less requirement never reaches the renderer. Reading
+    the keys from the scene document is therefore how the engine, not the session, decides whether
+    a need is worth waiting for.
+    """
+    found: set[str] = set()
+    for body in bodies:
+        try:
+            found |= _keys_in(json.loads(body))
+        except ValueError:
+            continue
+    return found
+
+
+def _keys_in(document: Any) -> set[str]:
+    found: set[str] = set()
+
+    def walk(node: Any) -> None:
+        if isinstance(node, dict):
+            bindings = node.get("bindings")
+            if isinstance(bindings, dict):
+                found.update(value for value in bindings.values() if isinstance(value, str))
+            for value in node.values():
+                walk(value)
+        elif isinstance(node, list):
+            for value in node:
+                walk(value)
+
+    walk(document)
+    return found
+
+
+def _validated_required(
+    conn: Connection, video_id: str, revision: int, facts: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """Let the engine decide which needs the package may wait for.
+
+    The session proposes; the server decides (VR2). A need the session marked required stays that
+    way only when a shot of this revision binds it, so the gate never holds a package for an asset
+    the renderer would not read. Bindings live in the storyboard (``compose2.bindings``), which is
+    what the bundle builder reads; a revision with no storyboard is not a document this engine
+    understands, and there the session's proposal stands as written. A need a shot binds is drawn
+    as a sprite, so its formats narrow to the images the builder accepts: a model would pass this
+    gate and fail the package only after a render was claimed.
+    """
+    storyboards = _storyboards(conn, video_id)
+    if not storyboards or not facts:
+        return facts
+    bound = _bound_keys(storyboards)
+    decided: list[dict[str, Any]] = []
+    for fact in facts:
+        if fact["requirement_key"] in bound:
+            # The alias is drawn as a sprite, so a model can never satisfy it: asking for one is a
+            # packaging failure discovered after the render was claimed. The image formats are the
+            # ones the builder accepts, which is also what the demand then names as its gap.
+            formats = [f for f in fact["preferred_formats"] if f in COMPOSE2_IMAGE_FORMATS]
+            if not formats or formats != list(fact["preferred_formats"]):
+                fact = dict(fact)
+                fact["preferred_formats"] = formats or list(COMPOSE2_IMAGE_FORMATS)
+        if fact["required"] and fact["requirement_key"] not in bound:
+            fact = dict(fact)
+            fact["required"] = False
+            fact["advisory"] = "no shot of this revision binds it, so it cannot change a frame"
+            audit.record(
+                conn,
+                actor=ACTOR,
+                action="studio.visual.requirement_advisory",
+                entity_type="studio_requirement",
+                entity_id=f"video:{video_id}:r{revision}:{fact['requirement_key']}",
+                reason_code="studio.visual_requirement_not_bound",
+                after={"requirement_key": fact["requirement_key"], "reason": fact["advisory"]},
+            )
+        decided.append(fact)
+    return decided
+
+
+def _upsert_requirement(
+    conn: Connection, video_id: str, revision: int, fact: dict[str, Any], now: datetime
+) -> UUID:
+    row = conn.execute(
+        text(
+            "INSERT INTO visual_requirement (video_id, video_revision, requirement_key, concept, "
+            "category, scene_ids, shot_ids, required, projection, style, features, actions, "
+            "factuality, preferred_formats, continuity_key, source, created_at, updated_at) "
+            "VALUES (:v, :r, :k, :concept, :category, :scenes, :shots, :required, :projection, "
+            ":style, :features, :actions, :factuality, :formats, :continuity, :source, :n, :n) "
+            "ON CONFLICT (video_id, video_revision, requirement_key) DO UPDATE SET "
+            "concept = EXCLUDED.concept, category = EXCLUDED.category, "
+            "scene_ids = EXCLUDED.scene_ids, shot_ids = EXCLUDED.shot_ids, "
+            "required = EXCLUDED.required, projection = EXCLUDED.projection, "
+            "style = EXCLUDED.style, features = EXCLUDED.features, actions = EXCLUDED.actions, "
+            "factuality = EXCLUDED.factuality, preferred_formats = EXCLUDED.preferred_formats, "
+            "continuity_key = EXCLUDED.continuity_key, source = EXCLUDED.source, "
+            "updated_at = EXCLUDED.updated_at RETURNING id"
+        ),
+        {
+            "v": video_id,
+            "r": revision,
+            "k": fact["requirement_key"],
+            "concept": fact["concept"],
+            "category": fact["category"],
+            "scenes": fact["scene_ids"],
+            "shots": fact["shot_ids"],
+            "required": fact["required"],
+            "projection": fact["projection"],
+            "style": fact["style"],
+            "features": fact["features"],
+            "actions": fact["actions"],
+            "factuality": fact["factuality"],
+            "formats": fact["preferred_formats"],
+            "continuity": fact["continuity_key"],
+            "source": fact["source"],
+            "n": now,
+        },
+    ).scalar_one()
+    return cast(UUID, row)
+
+
+def sync_requirements(conn: Connection, video_id: str, now: datetime) -> dict[str, int]:
+    """Refresh the requirements of the Video's current revision and resolve each one.
+
+    Called after develop, translate and revise. A readable sidecar replaces the revision's
+    requirements; without one, the scene assets are the optional set. A requirement the session
+    dropped is deleted, and its demand is reconciled rather than resumed.
+    """
+    assets, _ = flags()
+    if not assets:
+        # The gate is off: a Video keeps the workflow it had, and no requirement is recorded.
+        return {"requirements": 0, "resolved": 0, "demands": 0}
+    video = conn.execute(
+        text("SELECT video_revision FROM studio_video WHERE video_id = :v"), {"v": video_id}
+    ).one_or_none()
+    if video is None:
+        return {"requirements": 0, "resolved": 0, "demands": 0}
+    revision = video.video_revision
+    sidecar = _latest_document(conn, video_id, SIDECAR_KIND)
+    facts = _facts(conn, sidecar) if sidecar is not None else []
+    if not facts:
+        scenes = _latest_document(conn, video_id, "scenes")
+        facts = _from_scenes(scenes) if scenes is not None else []
+    facts = _validated_required(conn, video_id, revision, facts)
+    keys = [fact["requirement_key"] for fact in facts]
+    if len(set(keys)) != len(keys):
+        facts = list({fact["requirement_key"]: fact for fact in facts}.values())
+        keys = [fact["requirement_key"] for fact in facts]
+    removed = conn.execute(
+        text(
+            "DELETE FROM visual_requirement WHERE video_id = :v AND video_revision = :r "
+            "AND NOT (requirement_key = ANY(:keys)) RETURNING demand_id"
+        ),
+        {"v": video_id, "r": revision, "keys": keys},
+    ).all()
+    for row in removed:
+        if row.demand_id is not None:
+            reconcile_demand(conn, row.demand_id, now)
+    resolved = 0
+    demands = 0
+    for fact in facts:
+        requirement_id = _upsert_requirement(conn, video_id, revision, fact, now)
+        resolution = resolve_requirement(conn, requirement_id, now, advisory=fact.get("advisory"))
+        if resolution == "demand":
+            demands += 1
+        resolved += 1
+    return {"requirements": len(facts), "resolved": resolved, "demands": demands}
+
+
+# --- the resolver ---------------------------------------------------------------------------------
+
+
+def _vocabulary(asset: Any, version: Any) -> set[str]:
+    manifest = version.manifest or {}
+    words: list[str] = [*list(asset.tags or [])]
+    for key in ("tags", "features", "capabilities"):
+        value = manifest.get(key)
+        if isinstance(value, list):
+            words += [str(item) for item in value]
+        elif isinstance(value, dict):
+            for inner in value.values():
+                if isinstance(inner, list):
+                    words += [str(item) for item in inner]
+    words += [str(item) for item in list(manifest.get("formats") or [])]
+    return {normal(word) for word in words if str(word).strip()}
+
+
+def _contains(vocabulary: set[str], needle: str) -> bool:
+    wanted = normal(needle)
+    if not wanted:
+        return True
+    if wanted in vocabulary:
+        return True
+    words = set(wanted.split())
+    return any(words <= set(item.split()) for item in vocabulary)
+
+
+def _actions_of(version: Any) -> set[str]:
+    manifest = version.manifest or {}
+    capabilities = manifest.get("capabilities")
+    raw = capabilities.get("actions") if isinstance(capabilities, dict) else None
+    if not isinstance(raw, list):
+        raw = manifest.get("actions")
+    return {normal(str(item)) for item in raw or []}
+
+
+def _failing_validation(conn: Connection, version_id: UUID) -> bool:
+    return (
+        conn.execute(
+            text(
+                "SELECT 1 FROM visual_asset_validation WHERE version_id = :v AND result = 'fail' "
+                "LIMIT 1"
+            ),
+            {"v": version_id},
+        ).first()
+        is not None
+    )
+
+
+def _projection_of(version: Any) -> str | None:
+    manifest = version.manifest or {}
+    value = manifest.get("projection")
+    if value is None and isinstance(manifest.get("geometry"), dict):
+        value = manifest["geometry"].get("projection")
+    return str(value) if isinstance(value, str) else None
+
+
+def _style_of(version: Any) -> str | None:
+    value = (version.manifest or {}).get("style")
+    return str(value) if isinstance(value, str) else None
+
+
+def _stylised(version: Any) -> bool:
+    manifest = version.manifest or {}
+    return bool(manifest.get("stylised") or manifest.get("stylized"))
+
+
+@dataclass(frozen=True)
+class Candidate:
+    row: Any
+    score: int
+    exact: bool
+
+
+def _incompatible(spec: Spec, asset: Any, version: Any) -> str | None:
+    """Why this version cannot satisfy the spec, or None when it can."""
+    if normal(asset.category) != normal(spec.category):
+        return f"category:{spec.category}"
+    vocabulary = _vocabulary(asset, version)
+    missing = [feature for feature in spec.features if not _contains(vocabulary, feature)]
+    if missing:
+        return f"features:{','.join(missing)}"
+    actions = _actions_of(version)
+    lacking = [action for action in spec.actions if normal(action) not in actions]
+    if lacking:
+        return f"actions:{','.join(lacking)}"
+    declared = _projection_of(version)
+    if declared is not None and spec.projection != "any" and declared != spec.projection:
+        return f"projection:{declared}"
+    if spec.factuality == "documentary" and _stylised(version):
+        return "factuality"
+    if spec.preferred_formats and version.format not in spec.preferred_formats:
+        return f"format:{','.join(spec.preferred_formats)}"
+    declared_style = _style_of(version)
+    if (
+        spec.style
+        and declared_style
+        and normal(declared_style) != normal(spec.style)
+        and not _contains(vocabulary, spec.style)
+    ):
+        return f"style:{declared_style}"
+    return None
+
+
+def _score(spec: Spec, asset: Any, version: Any, position: int) -> Candidate:
+    vocabulary = _vocabulary(asset, version)
+    score = 100 - position
+    if {normal(feature) for feature in spec.features} == {
+        normal(word) for word in vocabulary if normal(word)
+    }:
+        score += 40
+    score += 20 * len(spec.features)
+    score += 10 * len(spec.actions)
+    if spec.preferred_formats and version.format in spec.preferred_formats:
+        score += 10 * (len(spec.preferred_formats) - spec.preferred_formats.index(version.format))
+    exact = all(
+        _contains({normal(tag) for tag in asset.tags or []}, feature) for feature in spec.features
+    )
+    return Candidate(version, score, exact)
+
+
+def _approved_versions(conn: Connection, category: str) -> list[Any]:
+    rows = conn.execute(
+        text(
+            "SELECT v.id AS version_id, v.asset_id, v.sha256, v.format, v.artifact_id, "
+            "v.manifest, v.version, a.slug, a.name, a.category, a.tags, a.created_at, "
+            "s.commercial_use, s.derivative_allowed, s.redistribution "
+            "FROM visual_asset_version v JOIN visual_asset a ON a.id = v.asset_id "
+            "LEFT JOIN visual_asset_source s ON s.id = v.source_id "
+            "WHERE v.status = 'approved' AND lower(a.category) = lower(:category) "
+            "ORDER BY a.created_at, a.slug, v.version DESC"
+        ),
+        {"category": category},
+    ).all()
+    return list(rows)
+
+
+def find_reusable(conn: Connection, spec: Spec) -> Candidate | None:
+    """The best approved version for the spec, exact matches first, or None."""
+    best: Candidate | None = None
+    for position, row in enumerate(_approved_versions(conn, spec.category)):
+        if _incompatible(spec, row, row) is not None:
+            continue
+        if row.commercial_use is False or row.derivative_allowed is False:
+            continue  # a licence that forbids the use is incompatibility, not a lower score
+        if _failing_validation(conn, row.version_id):
+            continue
+        candidate = _score(spec, row, row, position)
+        if best is None or (candidate.exact, candidate.score) > (best.exact, best.score):
+            best = candidate
+    return best
+
+
+def gap_reason(conn: Connection, spec: Spec) -> str | None:
+    """Why the approved assets of this category cannot serve the spec, or None when none exist."""
+    reasons = [reason for _, reason in compatible_versions(conn, spec) if reason]
+    if not reasons:
+        return None
+    return max(sorted(set(reasons)), key=reasons.count)
+
+
+def resolve_requirement(
+    conn: Connection, requirement_id: UUID, now: datetime, advisory: str | None = None
+) -> str:
+    """Set the resolution of one requirement, reusing what is approved before asking for more."""
+    row = conn.execute(
+        text("SELECT * FROM visual_requirement WHERE id = :id FOR UPDATE"), {"id": requirement_id}
+    ).one()
+    spec = spec_of(row)
+    if row.resolution in _RESOLVED and row.resolved_version_id is not None:
+        still = conn.execute(
+            text("SELECT status FROM visual_asset_version WHERE id = :v"),
+            {"v": row.resolved_version_id},
+        ).scalar_one_or_none()
+        if still == "approved":
+            return str(row.resolution)
+    found = find_reusable(conn, spec)
+    if found is not None:
+        conn.execute(
+            text(
+                "UPDATE visual_requirement SET resolution = 'reusable', "
+                "resolved_version_id = :ver, demand_id = NULL, resolution_reason = :why, "
+                "updated_at = :n WHERE id = :id"
+            ),
+            {
+                "ver": found.row.version_id,
+                "why": "exact approved version" if found.exact else "compatible approved version",
+                "n": now,
+                "id": requirement_id,
+            },
+        )
+        return "reusable"
+    if not row.required:
+        why = "optional and nothing compatible"
+        if advisory:
+            why = f"advisory: {advisory}"
+        conn.execute(
+            text(
+                "UPDATE visual_requirement SET resolution = 'optional_missing', "
+                "resolved_version_id = NULL, demand_id = NULL, "
+                "resolution_reason = :why, updated_at = :n "
+                "WHERE id = :id"
+            ),
+            {"n": now, "id": requirement_id, "why": why},
+        )
+        return "optional_missing"
+    gap = gap_reason(conn, spec)
+    _, demands = flags()
+    if not demands:
+        # Demands are off, so the requirement waits with the reason it cannot be met: the owner
+        # can still attach an approved asset, and the gate says what is missing.
+        conn.execute(
+            text(
+                "UPDATE visual_requirement SET resolution = 'capability_gap', "
+                "resolved_version_id = NULL, demand_id = NULL, resolution_reason = :why, "
+                "updated_at = :n WHERE id = :id"
+            ),
+            {"why": gap or "no compatible approved asset", "n": now, "id": requirement_id},
+        )
+        return "capability_gap"
+    demand_id = demand_for(conn, spec, now)
+    conn.execute(
+        text(
+            "UPDATE visual_requirement SET resolution = 'demand', resolved_version_id = NULL, "
+            "demand_id = :d, resolution_reason = :why, "
+            "updated_at = :n WHERE id = :id"
+        ),
+        {
+            "d": demand_id,
+            "why": f"no compatible approved asset ({gap})"
+            if gap
+            else "no compatible approved asset",
+            "n": now,
+            "id": requirement_id,
+        },
+    )
+    audit.record(
+        conn,
+        actor=ACTOR,
+        action="studio.visual.demand_linked",
+        entity_type="studio_requirement",
+        entity_id=str(requirement_id),
+        after={"demand_id": str(demand_id), "video_id": row.video_id},
+    )
+    return "demand"
+
+
+# --- demands --------------------------------------------------------------------------------------
+
+
+def demand_for(conn: Connection, spec: Spec, now: datetime) -> UUID:
+    """The pending demand for this fingerprint, or a new one. Never a near match."""
+    fingerprint = spec.fingerprint()
+    existing = conn.execute(
+        text(
+            "SELECT id FROM visual_demand WHERE fingerprint = :f "
+            "AND state IN ('open', 'paused') FOR UPDATE"
+        ),
+        {"f": fingerprint},
+    ).scalar_one_or_none()
+    if existing is not None:
+        conn.execute(
+            text("UPDATE visual_demand SET updated_at = :n WHERE id = :id"),
+            {"n": now, "id": existing},
+        )
+        return cast(UUID, existing)
+    demand_id = uuid4()
+    inserted = conn.execute(
+        text(
+            "INSERT INTO visual_demand (id, fingerprint, concept, category, projection, style, "
+            "features, actions, factuality, preferred_formats, state, waiting_reason, created_by, "
+            "created_at, updated_at) VALUES (:id, :f, :concept, :category, :projection, :style, "
+            ":features, :actions, :factuality, :formats, 'open', 'no_compatible_asset', "
+            "'studio-policy', :n, :n) ON CONFLICT DO NOTHING RETURNING id"
+        ),
+        {
+            "id": demand_id,
+            "f": fingerprint,
+            "concept": spec.concept,
+            "category": spec.category,
+            "projection": spec.projection,
+            "style": spec.style,
+            "features": list(spec.features),
+            "actions": list(spec.actions),
+            "factuality": spec.factuality,
+            "formats": list(spec.preferred_formats),
+            "n": now,
+        },
+    ).scalar_one_or_none()
+    if inserted is None:  # another transaction created it first
+        return cast(
+            UUID,
+            conn.execute(
+                text(
+                    "SELECT id FROM visual_demand WHERE fingerprint = :f "
+                    "AND state IN ('open', 'paused')"
+                ),
+                {"f": fingerprint},
+            ).scalar_one(),
+        )
+    audit.record(
+        conn,
+        actor=ACTOR,
+        action="studio.visual.demand_created",
+        entity_type="visual_demand",
+        entity_id=str(demand_id),
+        after={"category": spec.category, "concept": spec.concept},
+    )
+    return demand_id
+
+
+def demand(conn: Connection, demand_id: UUID) -> Any:
+    row = conn.execute(
+        text("SELECT * FROM visual_demand WHERE id = :id"), {"id": demand_id}
+    ).one_or_none()
+    if row is None:
+        raise NotFoundError("No such demand", code="visual.demand_not_found")
+    return row
+
+
+def links_of(conn: Connection, demand_id: UUID) -> list[Any]:
+    rows = conn.execute(
+        text(
+            "SELECT r.*, v.editorial_status FROM visual_requirement r "
+            "JOIN studio_video v ON v.video_id = r.video_id "
+            "WHERE r.demand_id = :d ORDER BY r.video_id, r.requirement_key"
+        ),
+        {"d": demand_id},
+    ).all()
+    return list(rows)
+
+
+def satisfy(
+    conn: Connection,
+    demand_id: UUID,
+    version_id: UUID,
+    actor: audit.Actor,
+    now: datetime,
+    note: str | None = None,
+) -> None:
+    """Point the demand at one approved version and let every linked requirement continue."""
+    row = demand(conn, demand_id)
+    if row.state not in ("open", "paused"):
+        raise ConflictError(
+            f"The demand is {row.state}",
+            code="visual.demand_not_open",
+            details={"state": row.state},
+        )
+    version = conn.execute(
+        text(
+            "SELECT v.id, v.asset_id, v.status, v.format FROM visual_asset_version v "
+            "WHERE v.id = :v"
+        ),
+        {"v": version_id},
+    ).one_or_none()
+    if version is None:
+        raise NotFoundError("No such version", code="visual.version_not_found")
+    if version.status != "approved":
+        raise UnprocessableError(
+            f"The version is {version.status}; approve it first",
+            code="visual.version_not_approved",
+            details={"status": version.status},
+        )
+    spec = spec_of(row)
+    needed = conn.execute(
+        text(
+            "SELECT a.category, a.tags, x.manifest, x.format, x.id AS version_id, "
+            "x.asset_id, x.sha256, s.commercial_use, s.derivative_allowed "
+            "FROM visual_asset_version x JOIN visual_asset a ON a.id = x.asset_id "
+            "LEFT JOIN visual_asset_source s ON s.id = x.source_id WHERE x.id = :v"
+        ),
+        {"v": version_id},
+    ).one()
+    reason = _incompatible(spec, needed, needed)
+    if reason is not None:
+        raise UnprocessableError(
+            f"This asset does not satisfy the demand ({reason})",
+            code="visual.asset_incompatible",
+            details={"reason": reason},
+        )
+    conn.execute(
+        text(
+            "UPDATE visual_demand SET state = 'satisfied', satisfied_asset_id = :a, "
+            "satisfied_version_id = :v, waiting_reason = NULL, closed_at = :n, updated_at = :n "
+            "WHERE id = :id"
+        ),
+        {"a": version.asset_id, "v": version_id, "n": now, "id": demand_id},
+    )
+    conn.execute(
+        text(
+            "UPDATE visual_demand_candidate SET status = 'approved', decided_by = :by, "
+            "decided_at = :n, updated_at = :n WHERE demand_id = :d AND version_id = :v"
+        ),
+        {"by": f"{actor.type}:{actor.id}", "n": now, "d": demand_id, "v": version_id},
+    )
+    audit.record(
+        conn,
+        actor=actor,
+        action="studio.visual.demand_satisfied",
+        entity_type="visual_demand",
+        entity_id=str(demand_id),
+        after={"version_id": str(version_id), "note": note},
+    )
+    reconcile_demand(conn, demand_id, now)
+
+
+def reconcile_demand(conn: Connection, demand_id: UUID, now: datetime) -> None:
+    """Bring every requirement linked to the demand in line with the demand's state.
+
+    A demand whose fulfilling version was quarantined or deprecated reopens: the requirements wait
+    again instead of pointing at a version the registry no longer trusts.
+    """
+    row = demand(conn, demand_id)
+    reason: str | None = None
+    status = None
+    if row.satisfied_version_id is not None:
+        status = conn.execute(
+            text("SELECT status FROM visual_asset_version WHERE id = :v"),
+            {"v": row.satisfied_version_id},
+        ).scalar_one_or_none()
+    if row.state == "satisfied" and status != "approved":
+        conn.execute(
+            text(
+                "UPDATE visual_demand SET state = 'open', satisfied_asset_id = NULL, "
+                "satisfied_version_id = NULL, closed_at = NULL, updated_at = :n, "
+                "waiting_reason = :why WHERE id = :id"
+            ),
+            {"n": now, "id": demand_id, "why": f"fulfilled version is {status or 'missing'}"},
+        )
+        row = demand(conn, demand_id)
+        reason = f"fulfilled version is {status or 'missing'}"
+        audit.record(
+            conn,
+            actor=ACTOR,
+            action="studio.visual.demand_reopened",
+            entity_type="visual_demand",
+            entity_id=str(demand_id),
+            reason_code="visual.demand_stale_version",
+            after={"version_status": status},
+        )
+    links = links_of(conn, demand_id)
+    if not links and row.state in ("open", "paused"):
+        conn.execute(
+            text(
+                "UPDATE visual_demand SET state = 'cancelled', closed_at = :n, updated_at = :n, "
+                "waiting_reason = 'no requirement needs it any more' WHERE id = :id"
+            ),
+            {"n": now, "id": demand_id},
+        )
+        audit.record(
+            conn,
+            actor=ACTOR,
+            action="studio.visual.demand_cancelled",
+            entity_type="visual_demand",
+            entity_id=str(demand_id),
+            reason="no requirement needs it any more",
+        )
+        return
+    for link in links:
+        if row.state == "satisfied":
+            resolution, version_id, note = "satisfied", row.satisfied_version_id, None
+        elif row.state == "cancelled":
+            resolution, version_id, note = "cancelled", None, "demand cancelled"
+        else:
+            if not link.required:
+                resolution, version_id, note = "optional_missing", None, "demand waiting"
+            else:
+                resolution, version_id, note = "demand", None, reason or "demand waiting"
+        if (
+            link.resolution == resolution
+            and link.resolved_version_id == version_id
+            and link.resolution_reason == note
+        ):
+            continue
+        conn.execute(
+            text(
+                "UPDATE visual_requirement SET resolution = :res, resolved_version_id = :ver, "
+                "resolution_reason = :why, updated_at = :n WHERE id = :id"
+            ),
+            {
+                "res": resolution,
+                "ver": version_id,
+                "why": note,
+                "n": now,
+                "id": link.id,
+            },
+        )
+        if resolution in _RESOLVED:
+            resume_video(conn, link.video_id, now)
+
+
+def resume_video(conn: Connection, video_id: str, now: datetime) -> bool:
+    """Package a Video that waited for visuals, when it is ready and the gate allows it.
+
+    A Video whose script gate waits for the owner is not resumed: the owner's decision is still
+    missing. A gate that already passed (by itself, or by the owner before the last visual
+    arrived) resumes exactly once, because an unfinished package task of the same Video is not
+    created twice.
+    """
+    from ve_api.studio.workflow import enqueue_package, script_auto  # cycle at import time
+
+    video = conn.execute(
+        text(
+            "SELECT v.video_revision, v.editorial_status, v.mode, v.gate_policy, g.status AS gate "
+            "FROM studio_video v LEFT JOIN studio_gate g ON g.video_id = v.video_id "
+            "AND g.video_revision = v.video_revision AND g.gate = 'script_review' "
+            "WHERE v.video_id = :v"
+        ),
+        {"v": video_id},
+    ).one_or_none()
+    if (
+        video is None
+        or video.editorial_status != "in_review"
+        or video.gate
+        not in (
+            "auto",
+            "approved",
+        )
+    ):
+        return False
+    if video.gate == "auto" and not script_auto(video.mode, video.gate_policy):
+        return False
+    ready, _blocked = gate(conn, video_id, video.video_revision)
+    if not ready:
+        return False
+    if busy_package_task(conn, video_id):
+        return False
+    enqueue_package(conn, video_id, now)
+    audit.record(
+        conn,
+        actor=ACTOR,
+        action="studio.visual.resumed",
+        entity_type="studio_video",
+        entity_id=video_id,
+        after={"revision": video.video_revision},
+    )
+    return True
+
+
+def busy_package_task(conn: Connection, video_id: str) -> bool:
+    return (
+        conn.execute(
+            text(
+                "SELECT 1 FROM studio_task WHERE video_id = :v AND kind = 'package' "
+                "AND status IN ('queued', 'claimed') LIMIT 1"
+            ),
+            {"v": video_id},
+        ).first()
+        is not None
+    )
+
+
+# --- the package gate and the frozen bindings -----------------------------------------------------
+
+
+def gate(conn: Connection, video_id: str, revision: int) -> tuple[bool, list[dict[str, Any]]]:
+    """Whether required visuals are all in place, and what is still waiting.
+
+    Off by default (``VE_VISUAL_ASSETS_ENABLED``): a deployment that has not opted in keeps the
+    workflows it had. On, every waiting requirement carries the capability it lacks and the action
+    that unblocks it, so a block is never a dead end.
+    """
+    assets, _ = flags()
+    if not assets:
+        return True, []
+    rows = conn.execute(
+        text(
+            "SELECT requirement_key, concept, category, resolution, resolution_reason, demand_id "
+            "FROM visual_requirement WHERE video_id = :v AND video_revision = :r "
+            "AND required ORDER BY requirement_key"
+        ),
+        {"v": video_id, "r": revision},
+    ).all()
+    blocked = []
+    for row in rows:
+        if row.resolution in _RESOLVED:
+            continue
+        reason = row.resolution_reason or row.resolution
+        blocked.append(
+            {
+                "requirement_key": row.requirement_key,
+                "concept": row.concept,
+                "category": row.category,
+                "state": row.resolution,
+                "reason": reason,
+                "capability_gap": capability_gap(reason),
+                "demand_id": str(row.demand_id) if row.demand_id else None,
+            }
+        )
+    return (not blocked), blocked
+
+
+def block_reason(blocked: list[dict[str, Any]]) -> str:
+    return "; ".join(
+        f"{item['requirement_key']}: {item['reason']}"
+        + (f" ({item['capability_gap']['recovery']})" if item.get("capability_gap") else "")
+        for item in blocked
+    )[:500]
+
+
+def freeze(conn: Connection, video_id: str, revision: int, now: datetime) -> list[dict[str, Any]]:
+    """Pin the exact version each requirement uses, once per Video revision."""
+    rows = conn.execute(
+        text(
+            "SELECT * FROM visual_requirement WHERE video_id = :v AND video_revision = :r "
+            "AND resolution IN ('reusable', 'satisfied') AND resolved_version_id IS NOT NULL "
+            "ORDER BY requirement_key"
+        ),
+        {"v": video_id, "r": revision},
+    ).all()
+    frozen: list[dict[str, Any]] = []
+    for row in rows:
+        version = conn.execute(
+            text(
+                "SELECT v.id, v.asset_id, v.artifact_id, v.sha256, v.format, v.status, "
+                "v.manifest, a.slug FROM visual_asset_version v "
+                "JOIN visual_asset a ON a.id = v.asset_id WHERE v.id = :v"
+            ),
+            {"v": row.resolved_version_id},
+        ).one_or_none()
+        if version is None or version.status != "approved":
+            raise ConflictError(
+                f"{row.requirement_key} points at a version that is not approved",
+                code="visual.binding_stale",
+                details={"requirement_key": row.requirement_key},
+            )
+        size = conn.execute(
+            text("SELECT coalesce(size_bytes, 0) FROM artifact WHERE id = :a"),
+            {"a": version.artifact_id},
+        ).scalar_one_or_none()
+        files = [
+            {
+                "role": file.role,
+                "path": file.relative_path,
+                "artifact_id": str(file.artifact_id),
+                "sha256": file.sha256,
+                "bytes": file.bytes,
+            }
+            for file in conn.execute(
+                text(
+                    "SELECT role, relative_path, artifact_id, sha256, bytes "
+                    "FROM visual_asset_file WHERE version_id = :v AND role <> 'preview' "
+                    "ORDER BY relative_path"
+                ),
+                {"v": version.id},
+            )
+        ]
+        if not files:
+            # A version whose bytes are one file (a .glb, a .png) has no file list, and a preview is
+            # not a render input: its own artifact is that file, and the package carries it.
+            files = [
+                {
+                    "role": "primary",
+                    "path": f"{version.slug}.{version.format}",
+                    "artifact_id": str(version.artifact_id),
+                    "sha256": version.sha256,
+                    "bytes": int(size or 0),
+                }
+            ]
+        entry = {
+            "requirement_key": row.requirement_key,
+            "concept": row.concept,
+            "asset_id": str(version.asset_id),
+            "asset_slug": version.slug,
+            "version_id": str(version.id),
+            "artifact_id": str(version.artifact_id),
+            "sha256": version.sha256,
+            "format": version.format,
+            "size_bytes": 0,
+            "scene_ids": list(row.scene_ids or []),
+            "continuity_key": row.continuity_key,
+            "files": files,
+        }
+        entry["size_bytes"] = int(size or 0)
+        conn.execute(
+            text(
+                "INSERT INTO visual_binding (video_id, video_revision, requirement_key, demand_id, "
+                "asset_id, version_id, artifact_id, sha256, size_bytes, format, files, scene_ids, "
+                "continuity_key) VALUES (:video, :rev, :key, :demand, :asset, :version, :artifact, "
+                ":sha, :size, :format, CAST(:files AS jsonb), :scenes, :continuity) "
+                "ON CONFLICT (video_id, video_revision, requirement_key) DO UPDATE SET "
+                "files = EXCLUDED.files, sha256 = EXCLUDED.sha256, updated_at = now() "
+                "WHERE visual_binding.version_id = EXCLUDED.version_id"
+            ),
+            {
+                "video": video_id,
+                "rev": revision,
+                "key": row.requirement_key,
+                "demand": row.demand_id,
+                "asset": version.asset_id,
+                "version": version.id,
+                "artifact": version.artifact_id,
+                "sha": version.sha256,
+                "size": entry["size_bytes"],
+                "format": version.format,
+                "files": json.dumps(entry["files"]),
+                "scenes": entry["scene_ids"],
+                "continuity": row.continuity_key,
+            },
+        )
+        frozen.append(entry)
+    if frozen:
+        _store_bindings_document(conn, video_id, revision, frozen, now)
+    return frozen
+
+
+def _store_bindings_document(
+    conn: Connection, video_id: str, revision: int, frozen: list[dict[str, Any]], now: datetime
+) -> None:
+    body = json.dumps(
+        {"video_id": video_id, "video_revision": revision, "bindings": frozen},
+        sort_keys=True,
+        indent=2,
+    )
+    digest = hashlib.sha256(body.encode()).hexdigest()
+    latest = conn.execute(
+        text(
+            "SELECT version, body_sha256 FROM studio_document WHERE scope_type = 'video' "
+            "AND scope_id = :v AND path = :p ORDER BY version DESC LIMIT 1"
+        ),
+        {"v": video_id, "p": BINDINGS_PATH},
+    ).one_or_none()
+    if latest is not None and latest.body_sha256 == digest:
+        return
+    conn.execute(
+        text(
+            "INSERT INTO studio_document (scope_type, scope_id, path, version, kind, media_type, "
+            "body, body_sha256, created_by) VALUES ('video', :v, :p, :version, 'visual_bindings', "
+            "'application/json', :body, :sha, 'system:studio')"
+        ),
+        {
+            "v": video_id,
+            "p": BINDINGS_PATH,
+            "version": (latest.version if latest else 0) + 1,
+            "body": body,
+            "sha": digest,
+        },
+    )
+    audit.record(
+        conn,
+        actor=ACTOR,
+        action="studio.visual.bindings_frozen",
+        entity_type="studio_video",
+        entity_id=video_id,
+        after={"revision": revision, "bindings": len(frozen), "sha256": digest},
+    )
+
+
+def bindings(conn: Connection, video_id: str, revision: int) -> list[Any]:
+    rows = conn.execute(
+        text(
+            "SELECT * FROM visual_binding WHERE video_id = :v AND video_revision = :r "
+            "ORDER BY requirement_key"
+        ),
+        {"v": video_id, "r": revision},
+    ).all()
+    return list(rows)
+
+
+def verify(conn: Connection, video_id: str, revision: int) -> list[str]:
+    """Problems that must stop a handoff: a binding whose bytes or approval no longer hold."""
+    problems: list[str] = []
+    for binding in bindings(conn, video_id, revision):
+        row = conn.execute(
+            text(
+                "SELECT v.status, v.sha256, a.state AS artifact_state, a.sha256 AS artifact_sha "
+                "FROM visual_asset_version v LEFT JOIN artifact a ON a.id = :artifact "
+                "WHERE v.id = :v"
+            ),
+            {"v": binding.version_id, "artifact": binding.artifact_id},
+        ).one_or_none()
+        if row is None:
+            problems.append(f"{binding.requirement_key}: version or artifact is gone")
+        elif row.status != "approved":
+            problems.append(f"{binding.requirement_key}: version is {row.status}")
+        elif row.artifact_sha != binding.sha256:
+            problems.append(f"{binding.requirement_key}: artifact bytes changed")
+        for file in binding.files or []:
+            found = conn.execute(
+                text("SELECT sha256 FROM artifact WHERE id = :a"), {"a": UUID(file["artifact_id"])}
+            ).scalar_one_or_none()
+            if found != file["sha256"]:
+                problems.append(f"{binding.requirement_key}: {file['path']} bytes changed")
+    return problems
+
+
+# --- candidates -----------------------------------------------------------------------------------
+
+
+def attach_candidate(
+    conn: Connection,
+    demand_id: UUID,
+    version_id: UUID,
+    actor: audit.Actor,
+    now: datetime,
+    note: str | None = None,
+) -> UUID:
+    """Attach an uploaded asset version to a demand for review."""
+    row = demand(conn, demand_id)
+    if row.state not in ("open", "paused"):
+        raise ConflictError(f"The demand is {row.state}", code="visual.demand_not_open")
+    version = conn.execute(
+        text(
+            "SELECT x.id, x.asset_id, a.category, a.tags, x.manifest, x.format, "
+            "s.commercial_use, s.derivative_allowed "
+            "FROM visual_asset_version x JOIN visual_asset a ON a.id = x.asset_id "
+            "LEFT JOIN visual_asset_source s ON s.id = x.source_id WHERE x.id = :v"
+        ),
+        {"v": version_id},
+    ).one_or_none()
+    if version is None:
+        raise NotFoundError("No such version", code="visual.version_not_found")
+    # The same check the approval runs, done here so a review never starts on a version the
+    # demand can never accept. A draft is attached: its bytes may be reviewed before approval.
+    incompatible = _incompatible(spec_of(row), version, version)
+    if incompatible is not None:
+        raise UnprocessableError(
+            f"This asset does not satisfy the demand ({incompatible})",
+            code="visual.asset_incompatible",
+            details={"reason": incompatible},
+        )
+    candidate_id = conn.execute(
+        text(
+            "INSERT INTO visual_demand_candidate (demand_id, asset_id, version_id, note, "
+            "created_by) VALUES (:d, :a, :v, :note, :by) "
+            "ON CONFLICT (demand_id, version_id) DO UPDATE SET note = EXCLUDED.note, "
+            "updated_at = now() RETURNING id"
+        ),
+        {
+            "d": demand_id,
+            "a": version.asset_id,
+            "v": version_id,
+            "note": note,
+            "by": f"{actor.type}:{actor.id}",
+        },
+    ).scalar_one()
+    audit.record(
+        conn,
+        actor=actor,
+        action="studio.visual.candidate_attached",
+        entity_type="visual_demand",
+        entity_id=str(demand_id),
+        after={"version_id": str(version_id)},
+    )
+    return cast(UUID, candidate_id)
+
+
+def decide_candidate(
+    conn: Connection,
+    candidate_id: UUID,
+    status: str,
+    actor: audit.Actor,
+    now: datetime,
+    reason: str,
+) -> None:
+    if status not in ("approved", "rejected", "quarantined"):
+        raise UnprocessableError(f"{status} is not a decision", code="visual.bad_decision")
+    row = conn.execute(
+        text("SELECT * FROM visual_demand_candidate WHERE id = :id"), {"id": candidate_id}
+    ).one_or_none()
+    if row is None:
+        raise NotFoundError("No such candidate", code="visual.candidate_not_found")
+    conn.execute(
+        text(
+            "UPDATE visual_demand_candidate SET status = :s, decided_by = :by, decided_at = :n, "
+            "updated_at = :n, note = :reason WHERE id = :id"
+        ),
+        {
+            "s": status,
+            "by": f"{actor.type}:{actor.id}",
+            "n": now,
+            "reason": reason,
+            "id": candidate_id,
+        },
+    )
+    audit.record(
+        conn,
+        actor=actor,
+        action="studio.visual.candidate_decided",
+        entity_type="visual_demand_candidate",
+        entity_id=str(candidate_id),
+        reason=reason,
+        after={"status": status},
+    )
+    if status == "approved":
+        satisfy(conn, row.demand_id, row.version_id, actor, now, note=reason)
+    elif status == "quarantined":
+        conn.execute(
+            text(
+                "UPDATE visual_asset_version SET status = 'quarantined', reason = :why "
+                "WHERE id = :v AND status = 'approved'"
+            ),
+            {"why": reason, "v": row.version_id},
+        )
+        reconcile_demand(conn, row.demand_id, now)
+
+
+def set_state(
+    conn: Connection,
+    demand_id: UUID,
+    state: str,
+    actor: audit.Actor,
+    now: datetime,
+    reason: str | None,
+) -> None:
+    if state not in ("open", "paused", "cancelled"):
+        raise UnprocessableError(f"{state} is not a demand state", code="visual.bad_state")
+    row = demand(conn, demand_id)
+    if state == "open" and row.state not in ("paused", "cancelled"):
+        raise ConflictError(f"The demand is {row.state}", code="visual.demand_not_paused")
+    if state != "open" and row.state in ("satisfied", "cancelled"):
+        raise ConflictError(f"The demand is {row.state}", code="visual.demand_closed")
+    conn.execute(
+        text(
+            "UPDATE visual_demand SET state = :s, waiting_reason = :why, updated_at = :n, "
+            "closed_at = CASE WHEN :s = 'cancelled' THEN :n ELSE NULL END WHERE id = :id"
+        ),
+        {
+            "s": state,
+            "why": reason if state != "open" else "no_compatible_asset",
+            "n": now,
+            "id": demand_id,
+        },
+    )
+    audit.record(
+        conn,
+        actor=actor,
+        action=f"studio.visual.demand_{state if state != 'open' else 'reopened'}",
+        entity_type="visual_demand",
+        entity_id=str(demand_id),
+        reason=reason,
+    )
+    reconcile_demand(conn, demand_id, now)
+
+
+def hold_for_visuals(
+    conn: Connection, video_id: str, revision: int, blocked: list[dict[str, Any]], now: datetime
+) -> None:
+    """Record why a package waits, on the gate the owner already reads, and stay in review."""
+    conn.execute(
+        text(
+            "UPDATE studio_gate SET report = CAST(:rep AS jsonb) "
+            "WHERE video_id = :v AND video_revision = :r AND gate = 'script_review'"
+        ),
+        {
+            "v": video_id,
+            "r": revision,
+            "rep": json.dumps(
+                {
+                    "visual_wait": {
+                        "reason_code": "studio.visuals_pending",
+                        "blocked": blocked[:20],
+                        "blocked_count": len(blocked),
+                    }
+                }
+            ),
+        },
+    )
+    audit.record(
+        conn,
+        actor=ACTOR,
+        action="studio.visual.package_waiting",
+        entity_type="studio_video",
+        entity_id=video_id,
+        reason_code="studio.visuals_pending",
+        reason=block_reason(blocked),
+        after={"revision": revision, "blocked": [item["requirement_key"] for item in blocked]},
+    )
+
+
+def material(bindings: list[Any]) -> list[dict[str, Any]]:
+    """The bindings as a manifest file entry list, for ``.studio/visual-bindings.json``."""
+    return [
+        {
+            "requirement_key": binding.requirement_key,
+            "version_id": str(binding.version_id),
+            "sha256": binding.sha256,
+            "format": binding.format,
+            "scene_ids": list(binding.scene_ids or []),
+            "files": binding.files or [],
+        }
+        for binding in bindings
+    ]
+
+
+def compatible_versions(conn: Connection, spec: Spec) -> list[tuple[Any, str | None]]:
+    """Every approved version in the demand's category, with why it cannot serve, or None.
+
+    The owner chooses with the reason in front of them, instead of discovering incompatibility
+    after a failed attach. Same rules as the resolver: category, features, actions, projection,
+    factuality, format, licence and a failed validation all make a version unusable.
+    """
+    rows: list[tuple[Any, str | None]] = []
+    for row in _approved_versions(conn, spec.category):
+        reason = _incompatible(spec, row, row)
+        if reason is None and (row.commercial_use is False or row.derivative_allowed is False):
+            reason = "licence"
+        if reason is None and _failing_validation(conn, row.version_id):
+            reason = "validation_failed"
+        rows.append((row, reason))
+    return rows

@@ -129,6 +129,12 @@ promotion, with the owner's own session, or on PREPROD if a client for its redir
 registered and `secrets-preprod/oidc_client_secret` exists — then `preprod-up` adds
 `compose.oidc.yaml` automatically.
 
+PREPROD can also run a **password-only** owner, which is what the test accounts use
+([Authentication](authentication.md)). Run `python -m ve_api.bootstrap init` inside the preprod
+api container with a throwaway passphrase; that is PREPROD-local data and is never copied to
+production. Invitations and the `test` role exist only where the deployment is not production,
+so this is the only place to exercise them.
+
 Everything that does not need an owner session is accepted here: migrations, worker execution,
 QC repair and quarantine, narration, publication guards, the scheduler, storage, and the
 isolation in the table above.

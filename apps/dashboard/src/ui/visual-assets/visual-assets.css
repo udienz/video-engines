@@ -1,0 +1,330 @@
+/* Visual Asset Studio. The tokens here are the section's own: they build on the dashboard tokens
+   in src/style.css, so a colour is still written once. Everything is fluid down to a phone, and
+   every state reads as words first and colour second. */
+
+.visual-assets {
+  --va-radius: 14px;
+  --va-gap: 0.9rem;
+  --va-stage: #060912;
+  --va-stage-line: #2b375f;
+  --va-pad: 1.05rem;
+  --va-shadow: 0 1px 0 rgb(255 255 255 / 4%) inset;
+}
+
+:root.light .visual-assets {
+  --va-stage: #0f1840;
+  --va-stage-line: #c9d4f0;
+  --va-shadow: 0 1px 2px rgb(15 24 64 / 6%);
+}
+
+/* --- sub navigation ------------------------------------------------------------------------- */
+
+.va-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin: 0 0 var(--va-gap);
+  padding: 0.35rem;
+  border: 1px solid var(--line);
+  border-radius: var(--va-radius);
+  background: var(--panel);
+  box-shadow: var(--va-shadow);
+}
+
+.va-nav a,
+.va-nav span[aria-disabled="true"] {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 0.85rem;
+  border-radius: 9px;
+  font-weight: 600;
+  text-decoration: none;
+  color: var(--text);
+}
+
+.va-nav a:hover {
+  background: var(--raised);
+}
+
+.va-nav a[aria-current="page"] {
+  background: var(--accent-strong);
+  color: var(--on-accent);
+}
+
+.va-nav span[aria-disabled="true"] {
+  color: var(--muted);
+  cursor: not-allowed;
+}
+
+/* --- grid of cards -------------------------------------------------------------------------- */
+
+.va-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
+  gap: var(--va-gap);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.va-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--va-radius);
+  background: var(--panel);
+  box-shadow: var(--va-shadow);
+  overflow: hidden;
+}
+
+.va-card-body {
+  display: grid;
+  gap: 0.4rem;
+  padding: var(--va-pad);
+}
+
+.va-card-body h3 {
+  margin: 0;
+  font-size: 1.02rem;
+  overflow-wrap: anywhere;
+}
+
+.va-card-body p {
+  margin: 0;
+}
+
+.va-card-body a {
+  font-weight: 700;
+}
+
+/* --- thumbnails ----------------------------------------------------------------------------- */
+
+.va-thumb {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 16 / 9;
+  background: var(--va-stage);
+  border-bottom: 1px solid var(--va-stage-line);
+  color: #c7d4f6;
+  overflow: hidden;
+}
+
+.va-thumb img,
+.va-thumb video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: var(--va-stage);
+}
+
+.va-thumb span {
+  font-size: 0.85rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+/* --- the stage a real preview plays in ------------------------------------------------------ */
+
+.va-stage {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  grid-auto-flow: row dense;
+  gap: 0.6rem;
+  margin: 0;
+  padding: var(--va-pad);
+  border: 1px solid var(--line);
+  border-radius: var(--va-radius);
+  background: var(--panel);
+}
+
+/* The clip and the contact sheet sit side by side on a wide screen, so one card stays short
+   enough that two versions fit on the review page without endless scrolling. */
+.va-stage video,
+.va-stage img {
+  width: 100%;
+  max-height: min(38vh, 20rem);
+  border-radius: 10px;
+  background: var(--va-stage);
+}
+
+.va-stage .va-stage-note,
+.va-stage .actions {
+  grid-column: 1 / -1;
+}
+
+.va-stage-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.va-compare {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  gap: var(--va-gap);
+}
+
+.va-compare figure {
+  margin: 0;
+  display: grid;
+  gap: 0.4rem;
+}
+
+.va-compare figcaption {
+  font-weight: 700;
+}
+
+/* --- forms ---------------------------------------------------------------------------------- */
+
+.va-form {
+  display: grid;
+  gap: 0.7rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  margin: 0;
+}
+
+.va-form .wide {
+  grid-column: 1 / -1;
+}
+
+.va-form label {
+  display: grid;
+  gap: 0.25rem;
+  font-weight: 600;
+}
+
+.va-form label > span {
+  font-size: 0.9rem;
+}
+
+.va-form textarea {
+  min-height: 9rem;
+  font-family: ui-monospace, "SFMono-Regular", "Menlo", monospace;
+  font-size: 0.85rem;
+}
+
+.va-upload {
+  display: grid;
+  gap: 0.4rem;
+  justify-items: start;
+}
+
+.va-upload input[type="file"] {
+  max-width: 100%;
+}
+
+/* --- facts and lists ------------------------------------------------------------------------ */
+
+.va-facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 0.3rem 1.1rem;
+  margin: 0;
+}
+
+.va-facts dt {
+  color: var(--muted);
+}
+
+.va-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.va-list {
+  display: grid;
+  gap: 0.7rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.va-list > li {
+  display: grid;
+  gap: 0.35rem;
+  padding: 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: var(--panel);
+}
+
+.va-list > li.va-pick {
+  cursor: pointer;
+}
+
+.va-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.9rem;
+}
+
+.va-row > .spacer {
+  margin-left: auto;
+}
+
+.va-events {
+  margin: 0;
+  padding: 0.6rem 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--raised);
+  font-family: ui-monospace, "SFMono-Regular", "Menlo", monospace;
+  font-size: 0.8rem;
+  max-height: 18rem;
+  overflow: auto;
+  list-style: none;
+}
+
+.va-events li + li {
+  margin-top: 0.35rem;
+}
+
+.va-checks {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.va-checks li {
+  border-left: 3px solid var(--control);
+  padding-left: 0.7rem;
+}
+
+.va-checks li.good {
+  border-color: var(--good);
+}
+
+.va-checks li.bad {
+  border-color: var(--bad);
+}
+
+.va-checks li.warn {
+  border-color: var(--warn);
+}
+
+/* --- narrow screens ------------------------------------------------------------------------- */
+
+@media (max-width: 640px) {
+  .visual-assets {
+    --va-pad: 0.85rem;
+  }
+
+  .va-nav {
+    overflow-x: auto;
+    flex-wrap: nowrap;
+  }
+
+  .va-nav a,
+  .va-nav span[aria-disabled="true"] {
+    white-space: nowrap;
+    flex: none;
+  }
+}

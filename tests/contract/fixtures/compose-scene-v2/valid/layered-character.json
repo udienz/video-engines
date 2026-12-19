@@ -1,0 +1,172 @@
+{
+  "projection": "layered",
+  "background": "#0f1220",
+  "parameters": {
+    "lean": {
+      "type": "number",
+      "min": -20,
+      "max": 20,
+      "default": 0
+    },
+    "coat": {
+      "type": "string",
+      "enum": [
+        "#2f7d4f",
+        "#7d2f3f"
+      ],
+      "default": "#2f7d4f"
+    }
+  },
+  "objects": [
+    {
+      "id": "hutan",
+      "kind": "rect",
+      "position": [
+        0,
+        -1.4,
+        -2
+      ],
+      "size": [
+        8,
+        4
+      ],
+      "color": "#16281c"
+    },
+    {
+      "id": "petani",
+      "kind": "character",
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        -10,
+        0
+      ],
+      "layer": 2,
+      "parts": [
+        {
+          "id": "badan",
+          "image": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "size": [
+            1.2,
+            2.4
+          ],
+          "anchor": [
+            0.5,
+            0
+          ]
+        },
+        {
+          "id": "lengan",
+          "parent": "badan",
+          "image": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "size": [
+            0.5,
+            1.6
+          ],
+          "anchor": [
+            0.5,
+            0.05
+          ],
+          "position": [
+            0.55,
+            2.0
+          ]
+        },
+        {
+          "id": "topi",
+          "parent": "badan",
+          "image": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "size": [
+            1.4,
+            0.6
+          ],
+          "anchor": [
+            0.5,
+            0
+          ],
+          "position": [
+            0,
+            2.35
+          ]
+        }
+      ],
+      "actions": {
+        "wave": {
+          "lengan": {
+            "property": "rotation",
+            "keys": [
+              {
+                "t": 0,
+                "value": 0
+              },
+              {
+                "t": 1,
+                "value": -85
+              }
+            ],
+            "ease": "smooth"
+          },
+          "topi": {
+            "property": "position",
+            "keys": [
+              {
+                "t": 0,
+                "value": [
+                  0,
+                  2.35
+                ]
+              },
+              {
+                "t": 1,
+                "value": [
+                  0.1,
+                  2.45
+                ]
+              }
+            ]
+          }
+        }
+      }
+    }
+  ],
+  "motions": [
+    {
+      "type": "keyframes",
+      "target": "petani",
+      "property": "rotation",
+      "keys": [
+        {
+          "t": 0,
+          "value": [
+            0,
+            -10,
+            0
+          ]
+        },
+        {
+          "t": 1,
+          "value": [
+            0,
+            {
+              "param": "lean"
+            },
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "type": "action",
+      "target": "petani",
+      "action": "wave",
+      "t": [
+        0.2,
+        0.8
+      ]
+    }
+  ]
+}

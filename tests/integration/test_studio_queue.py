@@ -80,10 +80,22 @@ def test_two_runners_race_for_one_task(engine: Engine) -> None:
     assert sorted(r is None for r in results) == [False, True]
 
 
-def test_expired_lease_requeues_and_old_generation_is_stale(engine: Engine) -> None:
+def test_expired_lease_requeues_and_old_generation_is_stale(
+    engine: Engine, api: TestClient, runner: dict[str, str]
+) -> None:
     _task(engine)
     first = _claim(engine)
     assert first is not None and first.generation == 1
+    with engine.begin() as conn:
+        conn.execute(
+            text("UPDATE studio_task_attempt SET lease_expires_at = now() - interval '1 second'")
+        )
+    late = api.post(
+        f"/v1/studio/runner/attempts/{first.attempt_id}/complete",
+        headers=runner,
+        json={"generation": first.generation, "files": []},
+    )
+    assert late.status_code == 409 and late.json()["error"]["code"] == "attempt.stale"
     later = utcnow() + timedelta(seconds=queue.LEASE_SECONDS + 1)
     with engine.begin() as conn:
         assert queue.expire_leases(conn, later) == 1

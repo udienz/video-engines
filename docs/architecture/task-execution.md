@@ -162,5 +162,6 @@ All values are `VE_EXEC_*` settings with the defaults of [MVP Execution Defaults
 | `VE_NOTIFY_MAX_ATTEMPTS` | 10 | Delivery attempts per notification |
 | `VE_NOTIFY_RETRY_BASE_SECONDS`, `VE_NOTIFY_RETRY_CAP_SECONDS` | 30, 600 | Delivery backoff |
 | `VE_SCHEDULER_ENABLED` | true | Whether the Orchestrator service runs the scheduler |
+| `VE_PUBLISHING_ENABLED` | true | Allow publishing only for 1, true, yes or on (case insensitive). Omission defaults to true. Other values block handoffs, dispatch, retries and remote metadata access with `publication.disabled` |
 
 Dict values (`VE_EXEC_TIMEOUTS_SECONDS`, `VE_EXEC_PRIORITY_LEVELS`) are JSON.

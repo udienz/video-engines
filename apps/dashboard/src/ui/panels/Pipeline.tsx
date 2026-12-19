@@ -2,6 +2,7 @@ import { useCallback } from "react";
 import { api, unwrap, type Schemas } from "../../api/client";
 import { stages } from "../graph";
 import { useResource } from "../hooks";
+import { translate } from "../i18n";
 import { Icon } from "../icons";
 import { jobRef, nodeLabel, stateLabel, stateTone, type Tone } from "../labels";
 import { Loaded, Panel } from "../parts";
@@ -21,12 +22,12 @@ function approvalStep(job: Schemas["InstanceSummary"], reviews: Schemas["Review"
   const mine = reviews.filter((review) => review.workflow_instance_id === job.id);
   const step = { key: "approval", label: "Approval" };
   if (mine.some((r) => r.publications.length > 0)) {
-    return { ...step, status: "Diserahkan", tone: "good" };
+    return { ...step, status: translate("Diserahkan"), tone: "good" };
   }
   const decision = mine.flatMap((r) => r.decisions)[0]?.decision;
-  if (decision === "APPROVED") return { ...step, status: "Disetujui", tone: "good" };
-  if (decision === "REJECTED") return { ...step, status: "Ditolak", tone: "bad" };
-  return { ...step, status: "Menunggu", tone: "plain" };
+  if (decision === "APPROVED") return { ...step, status: translate("Disetujui"), tone: "good" };
+  if (decision === "REJECTED") return { ...step, status: translate("Ditolak"), tone: "bad" };
+  return { ...step, status: translate("Menunggu"), tone: "plain" };
 }
 
 function steps(
@@ -39,11 +40,11 @@ function steps(
     .map((task) => ({
       key: task.id,
       label: nodeLabel(task.node_id),
-      status: task.state === "RUNNING" ? "Berlangsung" : stateLabel(task.state),
+      status: task.state === "RUNNING" ? translate("Berlangsung") : stateLabel(task.state),
       tone: stateTone(task.state),
     }));
   if (job.package_id) {
-    result.unshift({ key: "intake", label: "Intake", status: "Selesai", tone: "good" });
+    result.unshift({ key: "intake", label: "Intake", status: translate("Selesai"), tone: "good" });
   }
   if (tasks.some((task) => task.task_type === "media.qc")) {
     result.push(approvalStep(job, reviews));
@@ -74,12 +75,12 @@ export function Pipeline({
       icon="graph"
       title="Task Pipeline"
       note={`${jobRef(job)}: ${job.title}`}
-      link={{ href: `#/graph/${job.id}`, label: "Lihat Task Graph" }}
+      link={{ href: `#/graph/${job.id}`, label: translate("Lihat Task Graph") }}
     >
-      <Loaded resource={detail} what="pipeline">
+      <Loaded resource={detail} what={translate("pipeline")}>
         {({ tasks }) => (
           // Focusable so a keyboard user can scroll a long pipeline.
-          <ol className="pipeline" tabIndex={0} aria-label="Pipeline task">
+          <ol className="pipeline" tabIndex={0} aria-label={translate("Pipeline task")}>
             {steps(job, tasks, reviews).map((step) => (
               <li key={step.key} className={step.tone}>
                 <span className="step">

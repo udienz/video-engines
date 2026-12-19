@@ -1,15 +1,21 @@
 # Visual Lab: the persistent PREPROD copy
 
 The Visual Lab is the long-running sibling of [PREPROD](preprod.md). It runs the same service
-definitions and the same release images, on the same PREPROD port set, but it is a different
-Compose project (`video-engines-visual-lab`) with its own database, queue, secrets, node identity,
-worker tokens and — unlike PREPROD — data on bind mounts that a teardown cannot delete.
+definitions and the same release images, but it is a different Compose project
+(`video-engines-visual-lab`) with its own database, queue, secrets, node identity, worker tokens
+and — unlike PREPROD — data on bind mounts that a teardown cannot delete.
 
 PREPROD is acceptance on demand: start it, run the fixtures, `make preprod-down` and its volumes
 are gone. The Visual Lab is the place where the Visual Asset Studio can be exercised over days
-without losing its catalog. Only one of the two may run at a time, because they share the ports.
+without losing its catalog. The lab now publishes no host port at all, so it and the ephemeral
+PREPROD copy no longer compete for one; the guard still refuses a second stack that would publish
+the same port.
+
+The host units that decide whether the lab may start heavy work are described in
+[Host units](../../infrastructure/systemd/README.md).
 
 ```bash
+make visual-lab-network  # create the visual-lab-edge network the edge nginx joins
 make visual-lab-config   # validate Compose and generate the lab's secrets
 make visual-lab-up       # start it (idempotent; no image is built)
 make visual-lab-status   # containers plus the /readyz probe
@@ -22,10 +28,11 @@ make visual-lab-isolate        # (visual-lab-up already runs this) deny producti
 make visual-lab-unisolate      # (visual-lab-down already runs this) remove those rules
 ```
 
-The first bring-up (2026-12-17), for the record: 11 containers, `/readyz` ready on
-`127.0.0.1:29000`, the dashboard on `https://video-engine-preprod.udienz.web.id`, workflows
-published under `visual-lab`, and both a `stop`/`up` and a `down --volumes`/`up` cycle kept the
-database, the workflow definitions and an artifact row intact.
+The first bring-up (2026-12-17), for the record: 11 containers, `/readyz` ready (then still on
+`127.0.0.1:29000`; the stack publishes nothing since decision X13), the dashboard on
+`https://video-engine-preprod.udienz.web.id`, workflows published under `visual-lab`, and both a
+`stop`/`up` and a `down --volumes`/`up` cycle kept the database, the workflow definitions and an
+artifact row intact.
 
 ## What is isolated
 
@@ -36,7 +43,7 @@ database, the workflow definitions and an artifact row intact.
 | Queue | Its own Redis, password file and node account (`ve_redis_url_visual-lab-node`) |
 | Object store | Filesystem `ArtifactStore` on `/srv/ve-artifacts/visual-lab/{staging,objects}` (decision X02, no RustFS credentials) |
 | Secrets | `secrets-visual-lab/`, generated for this stack alone; nothing is copied from `secrets/`, `secrets-preprod/` or production |
-| Ports | The PREPROD set: 65432, 65379, 29000, 29100, 29443, 29080 |
+| Ports | None. The stack is reachable only over the `visual-lab-edge` Docker network; `compose.visual-lab-debug.yaml` adds loopback-only ports when `VE_VISUAL_LAB_DEBUG=1` |
 | Node | `visual-lab-node`, its own dispatch queue `ve.dispatch.visual-lab-node`, its own worker tokens |
 | Publication | Nothing: the database starts without a destination credential |
 | Notifications | Nothing: no bot token, no webhook, and the Telegram overlay is never applied |
@@ -76,14 +83,43 @@ A release is a set of image tags, not one. `.env.visual-lab` names the tag each 
 the lab starts from images the host already has and never builds on the host:
 
 ```dotenv
-VE_IMAGE_TAG=s7-86bd06e
-VE_RENDER_IMAGE_TAG=s5-f3d1e80-universal
+VE_IMAGE_TAG=s7-86bd06e                          # the release everything else falls back to
+VE_RENDER_IMAGE_TAG=s14-7654cba-universal
 VE_TTS_IMAGE_TAG=s5-bee9e95
+VE_API_IMAGE_TAG=s14-7654cba
+VE_ORCHESTRATOR_IMAGE_TAG=s13-7387373
+VE_FOOTAGE_IMAGE_TAG=s13-7387373
+VE_GATEWAY_IMAGE_TAG=s13-7387373
+VE_INGRESS_IMAGE_TAG=s13-7387373
 ```
 
-`s7-86bd06e` is the release production runs; the two worker tags are the ones that release kept
-from earlier builds. Bumping the lab to another release means editing these three lines and
-`make visual-lab-up` again: the database is migrated by the `migrate` service on start.
+Wave D moved the API and the universal render worker. The API carries the compose@2 package
+template and the feature-flagged gate; the worker carries the compose@2 runtime, and it advertises
+`media.render.animation.template.compose.v2` only when the runtime matches its recorded checksums.
+No migration shipped with it, so the orchestrator, footage service, gateway and ingress stay on the
+release that already holds head `0025`.
+
+A per-service tag moves one service on its own, which is how a migration and its endpoints reach the
+lab before they reach production. **Every service that reads the schema has to move with the
+database.** The API, the orchestrator, the footage service and the worker gateway each compare the
+database revision with the head their own image carries, so a migration applied by a newer API
+leaves those three `unhealthy` with `failed_checks: ["schema"]` — and Compose then refuses to start
+anything that waits for them. Build them from the same commit as the API:
+
+```bash
+for spec in "ve-api ve_api api" "ve-orchestrator ve_orchestrator orchestrator" \
+            "ve-orchestrator ve_orchestrator.footage_service footage" \
+            "ve-worker-gateway ve_worker_gateway gateway"; do
+  set -- $spec
+  docker build -f infrastructure/docker/python-service.Dockerfile \
+    --build-arg SERVICE_PACKAGE=$1 --build-arg SERVICE_MODULE=$2 \
+    -t video-engines/$3:<tag> .
+done
+```
+
+Bumping the lab means editing these lines and `make visual-lab-up` again: the database is migrated
+by the `migrate` service on start, which reported `0025 (head)` after the visual requirements,
+demands and bindings landed.
 
 ## Start, stop, data
 
@@ -107,55 +143,143 @@ the repository:
 VE_SCHEDULER_ENABLED=true make visual-lab-up
 ```
 
-Nothing in this stack can publish: a publication needs a stored destination credential, and the
-lab database has none. No bot token or webhook is mounted, and `compose.telegram.yaml` is never
-added to this project, so a failing task cannot reach a person.
+Keep `VE_PUBLISHING_ENABLED=false` on both the API and Orchestrator. The overlay sets it
+by default. Manual and automatic handoffs, upload retries, thumbnail retries and remote
+metadata changes return `publication.disabled`. Metadata history remains readable locally.
+The publisher leaves existing work untouched, including overdue retries and thumbnails.
+Inspect that backlog before enabling publishing in any environment. QC decisions remain available.
+
+Use isolated test destinations with inert credentials. Never mount production secrets.
+The lab does not include the Telegram overlay, but the dashboard can store a bot and chat
+in the lab database. Check the recipient and all enabled senders before a notification test.
+Studio failures, destination warnings and ready notices include the notification row ID.
+Use it to correlate retries and the delivery timestamp. A sender's retry_after overrides
+the local backoff cap when the sender requires a longer wait.
+
+## Visual asset work
+
+The API hosts the coordinator that runs import, preview and validation jobs
+(`VE_VISUAL_JOBS_ENABLED`, on by default in this overlay). It claims a job with a lease, bumps a
+generation, and finishes the row, so an API restart mid-job resumes instead of losing the work.
+The schedule editor controls cron and enablement. The job history includes every scheduled
+validation, including empty runs and unchanged results. Only these successful no-op runs omit
+the extra job success audit event. Manual validation, changes and failures remain audited. It
+reads `visual-resource/status.json` under the data directory and `/proc/meminfo` before it claims
+anything: with `VE_VISUAL_RESOURCE_GATE=enforced`, a busy or unknown host defers the job with a
+reason code and the job waits in the rows. Preview concurrency is one, deliberately.
+
+The gate that makes a Video wait for an approved asset is two flags of its own, and the overlay
+defaults both to on for this stack (`VE_VISUAL_ASSETS_ENABLED`, `VE_VISUAL_ASSET_DEMANDS_ENABLED`).
+A production deployment leaves them off, and a stack with them off behaves exactly as it did before
+the Visual Asset Studio existed. In this lab, a requirement the approved asset cannot serve is
+refused rather than approximated: the blocked requirement carries the capability gap and the
+recovery text the owner reads. See [Studio](../architecture/studio.md) for the rule.
+
+The lab has no port of its own; jobs reach the render workers through the same node and queue as
+production, and they never publish. Preview renders also need `ffmpeg` in the API image
+(`EXTRA_APT_PACKAGES=ffmpeg`), because the poster and the contact sheet are cut from the rendered
+MP4; without it the job records `stills_unavailable` and keeps the video.
 
 ## Owner login
 
 The lab is reachable at `https://video-engine-preprod.udienz.web.id` and its owner routes are
-protected by authentik. The application `video-engines-preprod` was created on 2026-12-17 as a
-copy of `video-engines-dev` (provider 8, client id `ve-preprod-fee2c5a4b685a3a2`):
+protected by an OIDC provider of its own. The provider is a confidential authorization-code client
+with PKCE `S256`, scopes `openid profile`, subject mode "hashed user id", a strict redirect to
+`/api/v1/owner/callback` on the lab host, and a binding to the owner account only. Its issuer, client
+id, owner subject and redirect URIs live in the deployment env file, never in this runbook: this file
+is public and the deployment is not. The values in `config/.env.visual-lab.example` are placeholders.
 
-| Setting | Value |
-|---|---|
-| Type | confidential, authorization code, PKCE `S256` |
-| Scopes | `openid profile` (the two default authentik mappings) |
-| Subject mode | hashed user id, the same `sub` the other Video Engines clients receive |
-| Redirect | `https://video-engine-preprod.udienz.web.id/api/v1/owner/callback` (strict) |
-| Binding | the owner only (`mahyuddin`); no group binding |
-| Issuer | `https://auth.udienz.web.id/application/o/video-engines-preprod/` |
-
-`ak shell` in `auth-server-1` created it, because the host has no authentik API token:
-
-```bash
-docker exec -i auth-server-1 ak shell <<'EOF'
-from authentik.providers.oauth2.models import OAuth2Provider
-from authentik.core.models import Application
-print(OAuth2Provider.objects.get(name="Video Engines Preprod").client_id)
-EOF
-```
-
-Creating a provider that way leaves `grant_types` empty, and the authorize endpoint then answers
-`redirect_uri=...error=invalid_request` with `Invalid grant_type for provider` in the authentik log.
-Set it to `["authorization_code"]` afterwards; the Video Engines Dev provider carries the same
-value. Without it, `/api/v1/owner/login` redirects correctly but the login fails.
+Creating the provider through the provider's shell leaves `grant_types` empty, and its authorize
+endpoint then answers `redirect_uri=...error=invalid_request` with `Invalid grant_type for provider`
+in the provider log. Set it to `["authorization_code"]` afterwards. Without it, `/api/v1/owner/login`
+redirects correctly but the login fails.
 
 The client secret is not in Git: it lives in `<deployment>/secrets-visual-lab/oidc_client_secret`,
-mode `0444` so the container user (uid 10001) can read it. To rotate it, generate a new secret in
-authentik, replace the file, and run `make visual-lab-up` again.
+mode `0444` so the container user (uid 10001) can read it. To rotate it, generate a new secret in the
+provider, replace the file, and run `make visual-lab-up` again.
+
+### `VE_OWNER_SUBJECT` is the subject the provider issues, not a name
+
+`VE_OWNER_SUBJECT` must hold the `sub` the provider issues for the account the application is bound
+to. With subject mode "hashed user id" that value is the account's provider-internal uid, not the
+email, the username, the primary key, or an admin login name that happens to look like a uid. One
+provider family issues one `sub` per provider, so a value copied from another application's
+deployment authenticates a different account and every login then fails at the callback. Read the
+value from the provider with the command that provider documents for an account's uid rather than
+deriving it by hand.
+
+Two distinct failures reach the browser, both HTTP 401 at `/api/v1/owner/callback`:
+
+| Code | Meaning | Correction |
+|---|---|---|
+| `auth.owner_mismatch` | the provider issued a different `sub` than `VE_OWNER_SUBJECT` | compare both identities, then fix `VE_OWNER_SUBJECT` and recreate `api` |
+| `auth.nonce_mismatch` | the ID token does not answer this login attempt (`nonce`) | start the login again from the dashboard; if it repeats, check that the provider echoes `nonce` |
+
+The API logs a warning `owner subject mismatch received=<hash> configured=<hash>` with the first 12
+characters of the SHA-256 of each subject, so an operator can compare the issued identity with the
+configured one without a personal identifier appearing in the log. Compare `received` with the value
+read from the provider to decide which side is wrong.
+
+After changing `VE_OWNER_SUBJECT` in the deployment env file, recreate only the API container:
+
+```bash
+sudo bash -lc 'cd /srv/video.udienz.web.id/preprod/repo && make visual-lab-up'
+```
+
+`make visual-lab-up` recreates the services whose configuration changed and waits for health;
+`docker restart` is not enough, because the variable is read from the environment at start.
 
 The owner session cookie carries no `Domain` attribute, so the browser binds it to
 `video-engine-preprod.udienz.web.id` and it cannot be replayed on production. Unauthenticated
-calls to `/api/v1/owner/session` answer 401; `/api/v1/owner/login` answers 302 to authentik.
+calls to `/api/v1/owner/session` answer 401; `/api/v1/owner/login` answers 302 to the provider.
 
 ## Ingress
 
-`/srv/edge/nginx/conf.d/52-video-engine-preprod.conf` serves the lab on 443: `/api/` to
-`10.77.0.2:29000` (the API) and everything else to `10.77.0.2:29080` (the ingress proxy). Both are
-published only on the WireGuard address and loopback; the backend is never bound to `0.0.0.0`.
-Pi-hole answers the name with `100.64.65.10` for the LAN and WireGuard, and the Cloudflare Tunnel
-route is an owner action (see the discovery document).
+Nothing in the lab publishes a host port (decision X13). The edge nginx joins the dedicated Docker
+network `visual-lab-edge`, where the lab ingress answers as `visual-lab-ingress:8080`, and
+`/srv/edge/nginx/conf.d/52-video-engine-preprod.conf` sends every path — `/api/` included — there.
+Caddy removes the `/api` prefix before it reaches `api:8000`, so the API keeps its own `/v1/...`
+routes and the dashboard is served from the same listener. The lab's Caddyfile is
+`infrastructure/caddy/Caddyfile.visual-lab`, not the shared one, because in this stack the 8080
+listener is the only way in rather than a loopback debugging path.
+
+One-time host setup, all persisted:
+
+```bash
+docker network create --driver bridge --label com.udienz.stack=visual-lab visual-lab-edge
+docker network connect visual-lab-edge edge-nginx    # /srv/edge/compose.yaml keeps it
+
+# The image router on this host (decision K-F1). The API joins the same network, so it reaches
+# 9router as http://9router:20128/v1 by service name — not through the public hostname (401
+# without a key on the LAN boundary) and not through the host loopback, which a container cannot
+# see. Only the API and the router are members.
+docker network create --driver bridge --label com.udienz.stack=visual-lab visual-lab-9router
+docker network connect visual-lab-9router 9router
+```
+
+The image router is then configured from the dashboard, not from Compose: *studio.image.base_url*
+`http://9router:20128/v1` and the credential `studio.image_api_key` (an active 9router client key).
+`POST /v1/owner/image-router/test` lists the router's models with the saved key and never returns
+the key itself; on the lab that answer is 195 models.
+
+The vhost resolves the ingress name through Docker's DNS (`resolver 127.0.0.11 valid=10s`), so a
+recreated ingress container is picked up without a reload. It allows `127.0.0.1`,
+`100.64.65.0/24` and `10.77.0.0/24` and denies everything else: the LAN, WireGuard and the host
+reach it, a Docker bridge address does not. Pi-hole answers the name with `100.64.65.10` for the
+LAN and WireGuard, and the Cloudflare Tunnel route is an owner action (see the discovery document).
+
+What the network change removed: the API on `10.77.0.2:29000`, the ingress proxy on
+`10.77.0.2:29080` and the loopback copies of every PREPROD port. `make visual-lab-status` therefore
+probes `/readyz` and the ingress from inside the API container, and reports the published ports it
+finds (none, unless the debug overlay is on).
+
+Debugging without the edge:
+
+```bash
+make visual-lab-up VISUAL_LAB_DEBUG=1   # then 127.0.0.1:29000 is the API again
+```
+
+The debug overlay is opt-in and loopback-only; it never reaches the LAN or WireGuard.
 
 ## Backup and restore
 
@@ -187,15 +311,18 @@ there is no off-site timer for the lab.
   in place without the state match.
 - Resource limits are conservative (512 MB and 1 CPU for the control plane, 1 GB for PostgreSQL,
   3 GB and 2 CPUs for each render worker). The host swap is full, so the lab must not be used for
-  heavy rendering while production is busy.
+  heavy rendering while production is busy. The host publishes that signal from outside the
+  containers (the units above), and the API refuses to start visual asset work when the
+  `visual-resource/status.json` document is missing, stale or says production is busy.
 - Production health is checked before and after any shared change: `/readyz` on
   `10.77.0.2:18000` (from a machine that is not denied, e.g. the host over loopback
   `127.0.0.1:18000`), `docker compose -p video-engines-prod ps`, and its artifact store.
 
 ## Only one stack at a time
 
-PREPROD and the Visual Lab publish the same six host ports. `visual-lab-up` and `preprod-up` both
-start with `scripts/visual_lab.py guard`, which refuses to start while the other project runs or
-while any of those ports is published by something else. A port the stack already publishes itself
-is not a conflict, so `make visual-lab-up` stays idempotent.
+The ephemeral PREPROD copy still publishes the six PREPROD ports; the lab publishes none unless the
+debug overlay is on. `visual-lab-up` and `preprod-up` both start with `scripts/visual_lab.py guard`,
+which checks only the ports the stack about to start would publish: the full PREPROD set for
+`preprod`, the loopback debug ports when `VE_VISUAL_LAB_DEBUG=1`, nothing otherwise. A port the
+stack already publishes itself is not a conflict, so `make visual-lab-up` stays idempotent.
 

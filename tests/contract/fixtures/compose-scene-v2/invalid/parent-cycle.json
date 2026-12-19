@@ -1,0 +1,39 @@
+{
+  "projection": "flat",
+  "background": "#000000",
+  "objects": [
+    {
+      "id": "hero",
+      "kind": "character",
+      "parts": [
+        {
+          "id": "x",
+          "parent": "z",
+          "image": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "size": [
+            1,
+            1
+          ]
+        },
+        {
+          "id": "y",
+          "parent": "x",
+          "image": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "size": [
+            1,
+            1
+          ]
+        },
+        {
+          "id": "z",
+          "parent": "y",
+          "image": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "size": [
+            1,
+            1
+          ]
+        }
+      ]
+    }
+  ]
+}

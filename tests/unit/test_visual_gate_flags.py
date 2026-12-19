@@ -1,0 +1,144 @@
+"""The visual gate switches and the capability gap it reports, without a database.
+
+The gate itself is covered against PostgreSQL in ``test_studio_visuals``. These tests cover the
+two ``VE_VISUAL_*`` switches and the shape of the reason a blocked requirement carries.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import time
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from ve_api.studio import visuals
+from ve_api.visual_assets import jobs
+from ve_api.visual_assets.settings import VisualAssetSettings
+
+
+@pytest.fixture(autouse=True)
+def clean_switches(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("VE_VISUAL_ASSETS_ENABLED", raising=False)
+    monkeypatch.delenv("VE_VISUAL_ASSET_DEMANDS_ENABLED", raising=False)
+
+
+def test_both_switches_are_off_by_default() -> None:
+    assert visuals.flags() == (False, False)
+
+
+def test_the_switches_follow_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("VE_VISUAL_ASSETS_ENABLED", "1")
+    assert visuals.flags() == (True, False)
+    monkeypatch.setenv("VE_VISUAL_ASSET_DEMANDS_ENABLED", "true")
+    assert visuals.flags() == (True, True)
+
+
+def test_an_opted_out_deployment_is_never_blocked() -> None:
+    """The gate answers before it reads the database, so an off deployment keeps its workflows."""
+    assert visuals.gate(object(), "any-video", 1) == (True, [])  # type: ignore[arg-type]
+
+
+def test_a_missing_action_names_the_action_and_the_recovery() -> None:
+    gap = visuals.capability_gap("no compatible approved asset (actions:run)")
+    assert gap is not None
+    assert gap["channel"] == "actions" and gap["needed"] == ["run"]
+    assert "action 'run'" in gap["recovery"]
+
+
+def test_several_missing_features_are_all_named() -> None:
+    gap = visuals.capability_gap("features:green dress,smile")
+    assert gap is not None
+    assert gap["needed"] == ["green dress", "smile"]
+    assert "'green dress'" in gap["recovery"] and "'smile'" in gap["recovery"]
+
+
+def test_an_unknown_reason_carries_no_gap() -> None:
+    assert visuals.capability_gap("no compatible approved asset") is None
+    assert visuals.capability_gap(None) is None
+
+
+def test_the_block_reason_carries_the_recovery() -> None:
+    blocked = [
+        {
+            "requirement_key": "kapal",
+            "reason": "actions:run",
+            "capability_gap": visuals.capability_gap("actions:run"),
+        }
+    ]
+    assert "kapal: actions:run" in visuals.block_reason(blocked)
+    assert "Visual Assets" in visuals.block_reason(blocked)
+
+
+# --- what the engine lets a package wait for (VR2) ------------------------------------------------
+
+
+def test_only_the_keys_a_shot_binds_count_as_consumed() -> None:
+    storyboard = json.dumps(
+        [
+            {"narration": "a", "compose2": {"bindings": {"hero": "lampion"}, "scene": {}}},
+            {"narration": "b", "compose": {"objects": [{"kind": "circle"}]}},
+        ]
+    )
+    assert visuals._bound_keys([storyboard]) == {"lampion"}
+
+
+def test_a_storyboard_without_bindings_binds_nothing() -> None:
+    assert (
+        visuals._bound_keys([json.dumps([{"narration": "a", "compose": {"objects": []}}])]) == set()
+    )
+
+
+def test_an_unreadable_scene_document_binds_nothing() -> None:
+    assert visuals._bound_keys(["{not json"]) == set()
+
+
+def test_bindings_of_every_storyboard_document_of_a_revision_count() -> None:
+    """The session writes storyboard.json for the bundle and storyboard.md for a reader."""
+    machine = json.dumps(
+        [{"narration": "a", "compose2": {"bindings": {"lantai": "keramik-basah"}, "scene": {}}}]
+    )
+    reader = "| Scene | Isi | Template |\n|---|---|---|\n| S1 | lantai basah | compose@2 |\n"
+    assert visuals._bound_keys([machine, reader]) == {"keramik-basah"}
+
+
+# --- the resource gate trusts a fresh status only -------------------------------------------------
+
+
+def _enforced(status_file: Path, **overrides: Any) -> VisualAssetSettings:
+    return VisualAssetSettings(
+        resource_gate="enforced",
+        resource_status_file=status_file,
+        min_available_memory_bytes=1,
+        min_free_disk_bytes=1,
+        **overrides,
+    )
+
+
+def test_a_fresh_status_that_says_production_is_idle_opens_the_gate(tmp_path: Path) -> None:
+    status = tmp_path / "status.json"
+    status.write_text(json.dumps({"production_busy": False}))
+    gate = jobs.check_gate(_enforced(status))
+    assert gate.ok is True and gate.code == "resource.ok"
+    assert gate.detail["status_age_seconds"] < 60
+
+
+def test_a_status_file_that_stopped_updating_is_not_believed(tmp_path: Path) -> None:
+    """A publisher that died is not evidence that production is idle."""
+    status = tmp_path / "status.json"
+    status.write_text(json.dumps({"production_busy": False}))
+    stale = time.time() - 3600
+    os.utime(status, (stale, stale))
+    gate = jobs.check_gate(_enforced(status))
+    assert gate.ok is False and gate.code == "resource.status_stale"
+    assert gate.detail["status_age_seconds"] > 300
+
+
+def test_a_stale_status_can_be_waited_for_with_a_longer_bound(tmp_path: Path) -> None:
+    status = tmp_path / "status.json"
+    status.write_text(json.dumps({"production_busy": False}))
+    stale = time.time() - 600
+    os.utime(status, (stale, stale))
+    assert jobs.check_gate(_enforced(status, resource_status_max_age_seconds=3600)).ok is True

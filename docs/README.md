@@ -21,6 +21,7 @@ Dokumentasi untuk memahami, mengembangkan, dan mengoperasikan platform Video Eng
 ## Referensi arsitektur yang lebih rinci
 
 - [Arsitektur](architecture/): desain sistem dan batas domain.
+  - [Akuisisi aset visual (F01–F02)](architecture/visual-acquire.md)
 - [Keputusan](decisions/): keputusan MVP, proposal, dan keputusan yang digantikan.
   - [Sculta authoring and rollout](decisions/sculta.md)
   - [Studio any-idea W9 survey and proposal](decisions/2026-12-15-studio-any-idea-w9-survey.md)

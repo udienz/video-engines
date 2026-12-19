@@ -1,19 +1,23 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Sheet, SheetClose, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { api, ApiError, openSession, SIGNED_OUT, unwrap, type Schemas } from "../api/client";
-import { useResource, useRoute, type Resource } from "./hooks";
+import { parseHash, useHashQuery, useResource, useRoute, type Resource } from "./hooks";
 import { HEADINGS, pageTitle } from "./headings";
 import { Icon } from "./icons";
 import { BELOW_DESKTOP, PHONE, useMedia } from "./media";
-import { Failure } from "./parts";
+import { setLocale, useLocale } from "./preferences";
+import { translate, useT } from "./i18n";
+import { Code, ErrorBoundary, Failure } from "./parts";
 import { AccountMenu, Brand, SidebarBody, SidebarButton } from "./Sidebar";
 import { ThemeToggle } from "./ThemeToggle";
 import { useTheme } from "./theme";
 import { Artifacts } from "./views/Artifacts";
 import { Audit } from "./views/Audit";
+import { VisualAssets } from "./visual-assets/VisualAssets";
 import { Graph } from "./views/Graph";
 import { Job } from "./views/Job";
 import { Jobs } from "./views/Jobs";
@@ -68,12 +72,14 @@ function View({ route, summary }: { route: string[]; summary: Resource<Schemas["
           entityId={second && decodeURIComponent(second)}
         />
       );
+    case "visual-assets":
+      return <VisualAssets route={route} />;
     case "pengaturan":
       return <Settings />;
     default:
       return (
         <p>
-          Halaman tidak ditemukan. <a href="#/ringkasan">Ke Ringkasan</a>
+          {translate("Halaman tidak ditemukan.")} <a href="#/ringkasan">{translate("Ke Ringkasan")}</a>
         </p>
       );
   }
@@ -81,17 +87,19 @@ function View({ route, summary }: { route: string[]; summary: Resource<Schemas["
 
 /** The control plane is healthy only when everything the API can see says so. */
 function health(summary: Resource<Schemas["Summary"]>): [string, "good" | "warn" | "bad" | "neutral"] {
-  if (summary.error) return ["API tidak terjangkau", "bad"];
-  if (!summary.data) return ["Memeriksa Control Plane", "neutral"];
+  if (summary.error) return [translate("API tidak terjangkau"), "bad"];
+  if (!summary.data) return [translate("Memeriksa Control Plane"), "neutral"];
   const { orchestrator_active, storage_ready } = summary.data;
   return orchestrator_active && storage_ready
-    ? ["Control Plane sehat", "good"]
-    : ["Control Plane bermasalah", "warn"];
+    ? [translate("Control Plane sehat"), "good"]
+    : [translate("Control Plane bermasalah"), "warn"];
 }
 
 const SIDEBAR_KEY = "ve.sidebar";
+/** Where the owner asked to go before signing in. Kept in this tab only. */
+const RETURN_KEY = "ve.returnTo";
 /** Pages whose second address segment is the id of the thing shown. */
-const ID_PAGES = new Set(["jobs", "tasks", "graph", "qc"]);
+const ID_PAGES = new Set(["jobs", "tasks", "graph", "qc", "visual-assets"]);
 const HIDE_QC: ReadonlySet<string> = new Set(["qc"]);
 
 /**
@@ -124,8 +132,8 @@ function Health({ summary }: { summary: Resource<Schemas["Summary"]> }) {
   const [text, tone] = health(summary);
   const data = summary.data;
   const causes = [
-    data && !data.orchestrator_active && "Orchestrator diam",
-    data && !data.storage_ready && "Artifact store tidak siap",
+    data && !data.orchestrator_active && translate("Orchestrator diam"),
+    data && !data.storage_ready && translate("Artifact store tidak siap"),
   ].filter(Boolean);
   return (
     <p
@@ -149,14 +157,27 @@ function Health({ summary }: { summary: Resource<Schemas["Summary"]> }) {
   );
 }
 
-function Shell({ owner, signOut }: { owner: string; signOut: () => void }) {
+function Shell({
+  owner,
+  role,
+  signOut,
+  environment,
+}: {
+  owner: string;
+  role: string;
+  signOut: () => void;
+  environment?: Schemas["OwnerEnvironment"];
+}) {
   const route = useRoute();
   const path = route.join("/");
   const main = useRef<HTMLElement>(null);
   const shown = useRef(route);
   const section = route[0] ?? "ringkasan";
   const selected = section === "tasks" ? "jobs" : section;
-  const [title, subtitle] = HEADINGS[section] ?? ["Video Engines", ""];
+  const t = useT();
+  const locale = useLocale();
+  const rawHeading = HEADINGS[section] ?? ["Video Engines", ""];
+  const [title, subtitle] = [t(rawHeading[0]), t(rawHeading[1])];
   const summary = useResource(useCallback(() => unwrap(api.GET("/v1/owner/summary")), []));
   // The QC menu holds only Git Videos' outputs; it is hidden while there are none.
   const gitReviews = useResource(
@@ -183,8 +204,8 @@ function Shell({ owner, signOut }: { owner: string; signOut: () => void }) {
   }, [route, path]);
 
   useEffect(() => {
-    document.title = pageTitle(section);
-  }, [section]);
+    document.title = pageTitle(section, environment);
+  }, [section, environment, locale]);
 
   // "#/tasks" has no page of its own; replace it so Back does not return to it.
   useEffect(() => {
@@ -210,7 +231,7 @@ function Shell({ owner, signOut }: { owner: string; signOut: () => void }) {
         </button>
         {phone ? (
           <header className="sidebar m-2.5 mb-0 flex items-center justify-between gap-2 rounded-2xl bg-sidebar p-2.5 text-sidebar-foreground">
-            <Brand folded={false} />
+            <Brand folded={false} environment={environment} />
             <Sheet open={menuOpen} onOpenChange={(open) => setOpenAt(open ? path : undefined)}>
               <SheetTrigger asChild>
                 <SidebarButton label="Menu" icon="menu" />
@@ -221,16 +242,18 @@ function Shell({ owner, signOut }: { owner: string; signOut: () => void }) {
                 aria-describedby={undefined}
                 className="sidebar w-[min(19rem,86vw)] gap-0 overflow-y-auto overscroll-contain rounded-r-2xl border-0 bg-sidebar p-3.5 text-sidebar-foreground"
               >
-                <SheetTitle className="sr-only">Menu</SheetTitle>
+                <SheetTitle className="sr-only">{t("Menu")}</SheetTitle>
                 <SidebarBody
                   selected={selected}
                   hidden={hidden}
                   folded={false}
+                  environment={environment}
                   owner={owner}
+                  role={role}
                   signOut={signOut}
                   corner={
                     <SheetClose asChild>
-                      <SidebarButton label="Tutup menu" icon="close" />
+                      <SidebarButton label={t("Tutup menu")} icon="close" />
                     </SheetClose>
                   }
                 />
@@ -248,16 +271,18 @@ function Shell({ owner, signOut }: { owner: string; signOut: () => void }) {
               selected={selected}
               hidden={hidden}
               folded={folded}
+              environment={environment}
               owner={owner}
+              role={role}
               signOut={signOut}
               corner={
                 folded ? undefined : (
-                  <SidebarButton label="Ciutkan sidebar" icon="collapse" onClick={toggleSidebar} />
+                  <SidebarButton label={t("Ciutkan sidebar")} icon="collapse" onClick={toggleSidebar} />
                 )
               }
               bottom={
                 folded ? (
-                  <SidebarButton label="Tampilkan menu" icon="expand" onClick={toggleSidebar} />
+                  <SidebarButton label={t("Tampilkan menu")} icon="expand" onClick={toggleSidebar} />
                 ) : undefined
               }
             />
@@ -270,13 +295,16 @@ function Shell({ owner, signOut }: { owner: string; signOut: () => void }) {
               <p className="m-0 text-muted-foreground">{subtitle}</p>
             </div>
             <div className="flex flex-wrap items-center gap-3">
+              <EnvironmentBadge environment={environment} />
               <Health summary={summary} />
               <ThemeToggle />
-              {rail && <AccountMenu owner={owner} signOut={signOut} compact />}
+              {rail && <AccountMenu owner={owner} role={role} signOut={signOut} compact />}
             </div>
           </header>
           <main ref={main} tabIndex={-1} className="min-w-0">
-            <View route={route} summary={summary} />
+            <ErrorBoundary resetKey={route.join("/")}>
+              <View route={route} summary={summary} />
+            </ErrorBoundary>
           </main>
         </div>
       </div>
@@ -284,29 +312,184 @@ function Shell({ owner, signOut }: { owner: string; signOut: () => void }) {
   );
 }
 
+function EnvironmentBadge({ environment }: { environment?: Schemas["OwnerEnvironment"] }) {
+  if (!environment || environment.production) return null;
+  return (
+    <p className="m-0 flex min-h-11 items-center rounded-full border border-warn-border bg-warn-surface px-4 py-1 text-sm font-bold text-warn">
+      {translate("{environment}, bukan produksi", { environment: environment.environment.toUpperCase() })}
+    </p>
+  );
+}
+
+/** Why the last sign-in did not open a session, in words that say what to do next. */
+const SIGN_IN_FAILURES: Record<string, string> = {
+  "auth.user_not_member": "Akun itu belum terdaftar di server ini. Minta pemilik mengundangnya.",
+  "auth.user_not_active": "Akun itu dinonaktifkan atau masa berlakunya habis.",
+  "auth.unauthorized":
+    "Percobaan masuk tidak cocok dengan browser ini, atau sudah kedaluwarsa. Mulai lagi dari tombol Masuk.",
+  "auth.invalid_credentials": "Nama pengguna atau passphrase salah. Periksa lagi.",
+  "auth.password_disabled": "Masuk dengan password sedang dimatikan di server ini.",
+  "auth.not_configured": "Penyedia login belum dikonfigurasi di server ini. Laporkan kode ini ke administrator.",
+  "auth.provider_unavailable": "Penyedia login tidak menjawab. Tunggu sebentar, lalu coba lagi.",
+  "auth.rate_limited": "Terlalu banyak percobaan masuk. Tunggu satu menit, lalu coba lagi.",
+  "http.rate_limited": "Terlalu banyak percobaan masuk. Tunggu satu menit, lalu coba lagi.",
+};
+
+function localReturnTarget(): string | undefined {
+  const target = sessionStorage.getItem(RETURN_KEY);
+  return target && /^#\/[a-z][a-z0-9-]*(?:[/?]|$)/.test(target) && parseHash(target).path[0] !== "masuk"
+    ? target
+    : undefined;
+}
+
 function SignIn({ error }: { error?: Error }) {
+  const t = useT();
+  const [query] = useHashQuery();
+  const environment = useResource(
+    useCallback(() => unwrap(api.GET("/v1/owner/environment")), []),
+    false,
+  );
+  const [login, setLogin] = useState("");
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [attempt, setAttempt] = useState<string | undefined>();
+  const remembered = (() => {
+    try {
+      return localReturnTarget();
+    } catch {
+      return null;
+    }
+  })();
+  const failed = attempt ?? query.get("error") ?? undefined;
   const unauthenticated = !error || (error instanceof ApiError && error.status === 401);
+  const hours = environment.data ? Math.round(environment.data.session_seconds / 360) / 10 : undefined;
+  const methods = environment.data?.auth_methods ?? [];
+  const passwordOn = methods.includes("password");
+  const oidcOn = methods.includes("oidc");
+
+  async function passwordSignIn(event: React.FormEvent) {
+    event.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    setAttempt(undefined);
+    try {
+      await unwrap(api.POST("/v1/owner/login/password", { body: { login, password } }));
+      // The session cookie is set; reload so every screen starts from the new session.
+      window.location.reload();
+    } catch (caught) {
+      setAttempt(caught instanceof ApiError ? caught.code : "http.error");
+      setBusy(false);
+    }
+  }
+
   return (
     <main className="signin">
-      <h1>Video Engines</h1>
-      {unauthenticated ? (
-        <p>Masuk dengan akun pemilik untuk melihat produksi.</p>
-      ) : (
-        <Failure error={error} />
-      )}
-      <p>
-        <Button asChild className="no-underline">
-          <a href="/api/v1/owner/login">Masuk</a>
-        </Button>
-      </p>
+      <div className="signin-card">
+        <p className="m-0 flex items-center gap-2.5">
+          <span className="grid size-11 flex-none place-items-center rounded-full bg-primary text-primary-foreground">
+            <Icon name="publish" size={22} />
+          </span>
+          <strong className="text-lg" translate="no">
+            Video Engines
+          </strong>
+        </p>
+        <EnvironmentBadge environment={environment.data} />
+        <h1 className="m-0">{t("Masuk ke dashboard")}</h1>
+        {environment.data && methods.length === 0 && (
+          <p className="failure m-0" role="alert">
+            {t("Belum ada cara masuk yang aktif di server ini. Jalankan bootstrap pemilik di host, lalu muat ulang halaman ini.")}
+          </p>
+        )}
+        {failed && (
+          <p className="failure m-0" role="alert">
+            {t(SIGN_IN_FAILURES[failed] ?? "Masuk gagal.")} <Code>{failed}</Code>
+          </p>
+        )}
+        {remembered && (
+          <p className="m-0 muted">
+            {t("Setelah masuk, Anda kembali ke")} <Code>{remembered}</Code>.
+          </p>
+        )}
+        {hours !== undefined && (
+          <p className="m-0 muted">{t("Sesi berlaku sekitar {hours} jam; setelah itu Anda masuk lagi.", { hours })}</p>
+        )}
+        {unauthenticated ? null : <Failure error={error} />}
+        {passwordOn && (
+          <form className="stack" onSubmit={passwordSignIn}>
+            <div className="field">
+              <label htmlFor="signin-login">{t("Nama pengguna")}</label>
+              <Input
+                id="signin-login"
+                name="username"
+                autoComplete="username"
+                value={login}
+                onChange={(event) => setLogin(event.target.value)}
+                required
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="signin-password">{t("Passphrase")}</label>
+              <Input
+                id="signin-password"
+                name="password"
+                type="password"
+                autoComplete="current-password"
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                required
+              />
+            </div>
+            <Button type="submit" className="min-h-12" disabled={busy || !login || !password}>
+              {busy ? t("Memeriksa…") : t("Masuk dengan passphrase")}
+            </Button>
+          </form>
+        )}
+        {oidcOn && (
+          <p className="m-0">
+            <Button asChild className="min-h-12 no-underline">
+              <a href="/api/v1/owner/login" onClick={rememberWhereToReturn}>
+                {t("Masuk lewat auth.udienz.web.id")}
+              </a>
+            </Button>
+          </p>
+        )}
+      </div>
     </main>
   );
+}
+
+/** Keeps the page the owner asked for, so signing in returns them to it (a notification link). */
+function rememberWhereToReturn() {
+  const { path } = parseHash(window.location.hash);
+  if (path.length === 0 || path[0] === "masuk") return;
+  try {
+    sessionStorage.setItem(RETURN_KEY, window.location.hash);
+  } catch {
+    // Storage is blocked: signing in still works, it just lands on the overview.
+  }
+}
+
+function takeWhereToReturn(): string | undefined {
+  try {
+    const target = localReturnTarget();
+    sessionStorage.removeItem(RETURN_KEY);
+    return target ?? undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 export function App() {
   // Keeps the page's theme right while the device changes between light and dark.
   useTheme();
+  // Subscribes this tree to the account's language, so switching it redraws every screen, not
+  // only the selector that made the change (decision K-E3).
+  useLocale();
   const session = useResource(useCallback(() => openSession(), []), false);
+  const environment = useResource(
+    useCallback(() => unwrap(api.GET("/v1/owner/environment")), []),
+    false,
+  );
   const [signedOut, setSignedOut] = useState(false);
 
   useEffect(() => {
@@ -314,6 +497,26 @@ export function App() {
     window.addEventListener(SIGNED_OUT, leave);
     return () => window.removeEventListener(SIGNED_OUT, leave);
   }, []);
+
+  // The account's language, read once the session is open: a second browser or device gets the
+  // same choice, because the API stores it on the account (decision K-E3).
+  useEffect(() => {
+    if (!session.data) return;
+    unwrap(api.GET("/v1/owner/preferences")).then(
+      (preferences) => setLocale(preferences.locale),
+      // A dashboard that cannot read the preference still works in the default language.
+      () => undefined,
+    );
+  }, [session.data]);
+
+  // A link that arrived without a session lands where it pointed once the session is open.
+  useEffect(() => {
+    if (!session.data) return;
+    const { path } = parseHash(window.location.hash);
+    const target = takeWhereToReturn();
+    if (path[0] === "masuk") window.location.replace(target ?? "#/ringkasan");
+    else if (target) window.location.replace(target);
+  }, [session.data]);
 
   async function signOut() {
     await unwrap(api.POST("/v1/owner/logout"));
@@ -324,9 +527,16 @@ export function App() {
   if (!session.data) {
     return (
       <main className="signin">
-        <p role="status">Memeriksa sesi…</p>
+        <p role="status">{translate("Memeriksa sesi…")}</p>
       </main>
     );
   }
-  return <Shell owner={session.data.display_name} signOut={() => void signOut()} />;
+  return (
+    <Shell
+      owner={session.data.display_name}
+      role={session.data.role}
+      signOut={() => void signOut()}
+      environment={environment.data}
+    />
+  );
 }

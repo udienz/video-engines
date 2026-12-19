@@ -27,7 +27,7 @@ from itertools import pairwise
 from pathlib import Path
 from typing import Any
 
-from ve_contracts import compose_scene
+from ve_contracts import compose_scene, compose_scene_v2
 from ve_contracts.curated_models import credit_for
 from ve_contracts.model import validate as validate_model
 from ve_contracts.narration import text_sha256
@@ -57,8 +57,14 @@ TRANSITIONS = ("cut", "crossfade", "dip")
 MOTIONS = ("none", "slow_push")
 MAX_TEXT = 1000
 LEAD_SECONDS, TAIL_SECONDS = 0.25, 0.35
-RENDERERS = ("remotion", "hyperframes")  # the optional ``renderer`` field; remotion without it
+# The optional ``renderer`` field; remotion without it. ``auto`` asks the worker to pick the
+# first enabled backend that draws every feature the bundle needs (plan §27).
+RENDERERS = ("remotion", "hyperframes", "auto")
 IMAGE_SUFFIXES = (".svg", ".png", ".jpg")
+# Textures a compose@2 sprite or character part may name. SVG is drawn from a canvas, not a texture.
+ASSET_SUFFIXES = (".png", ".jpg", ".webp")
+MAX_COMPOSE_ASSETS = 24
+DIGEST = re.compile(r"[0-9a-f]{64}")
 # Version 3: stock video clips as shots. Bounds are starting values, not measured on the target.
 MAX_CLIPS = 20
 MAX_PREPARE_SECONDS = 600.0  # wall time for preparing all clips of one bundle
@@ -222,6 +228,7 @@ STORY_TEMPLATE = "story-run@1"
 STORY_25D_TEMPLATE = "story-run-2.5d@1"
 SCENE_DECK_TEMPLATE = "scene-deck@1"
 COMPOSE_TEMPLATE = "compose@1"
+COMPOSE_V2_TEMPLATE = "compose@2"
 THREE_TEMPLATES_DIR = REMOTION_DIR / "src" / "three" / "templates"
 ACTIONS = {
     "timun-mas": ("walk", "run", "look-back", "reach", "carry"),
@@ -484,10 +491,13 @@ def unpack(
             scenes = document.get("scenes")
             if not isinstance(scenes, list) or not 1 <= len(scenes) <= MAX_SCENES:
                 raise BundleError(f"a bundle holds 1 to {MAX_SCENES} scenes")
-            if version == 5 and (renderer != "remotion" or fps != 30):
+            if version == 5 and fps != 30:
                 raise BundleError("animation requires Remotion at 30 fps")
-            if version == 6 and renderer != "remotion":
-                raise BundleError("3D templates require Remotion")
+            # Version 6 is the 3D profile. The bundle stays readable with either renderer: the
+            # worker that draws it names what it cannot draw (`render.capability_gap`), so a
+            # HyperFrames request for compose@1/compose@2 is drawn by the page while a request for
+            # a template the page does not have fails by name instead of being swapped for
+            # Remotion (plan §27).
             names: dict[str, str] = {}
 
             def image_name(image: Any) -> str:
@@ -500,6 +510,30 @@ def unpack(
                     names[image] = f"image{len(names)}{suffix}"
                     (public / names[image]).write_bytes(_read(archive, image))
                 return names[image]
+
+            assets: dict[str, str] = {}
+
+            def asset_file(digest: Any) -> str:
+                """The bundle-local file of one verified image, named by its content address."""
+                if not isinstance(digest, str) or not DIGEST.fullmatch(digest):
+                    raise BundleError("a compose@2 asset needs a sha256 hash")
+                if digest in assets:
+                    return assets[digest]
+                if len(assets) >= MAX_COMPOSE_ASSETS:
+                    raise BundleError(f"a bundle holds at most {MAX_COMPOSE_ASSETS} sprite images")
+                for suffix in ASSET_SUFFIXES:
+                    name = f"assets/{digest}{suffix}"
+                    try:
+                        data = _read(archive, name)
+                    except BundleError:
+                        continue
+                    if hashlib.sha256(data).hexdigest() != digest:
+                        raise BundleError(f"asset.integrity: {name} does not match its hash")
+                    (public / "assets").mkdir(exist_ok=True)
+                    (public / name).write_bytes(data)
+                    assets[digest] = name
+                    return name
+                raise BundleError(f"asset.missing: the bundle carries no image for {digest}")
 
             clips: dict[tuple[str, int], tuple[str, int]] = {}
 
@@ -540,6 +574,9 @@ def unpack(
                             image_name,
                             seen_shots,
                             clip_item if version in (3, 4, 6) else None,
+                            # compose@2 carries verified images in the animation profile too:
+                            # a Studio story whose visuals are frozen bindings is v5, not 3D.
+                            asset_file=asset_file if version in (5, 6) else None,
                             chase_preview=version == 5 and chase_preview,
                             animation_worker=animated,
                             three_d=version == 6,
@@ -587,6 +624,7 @@ def unpack(
                         STORY_25D_TEMPLATE,
                         SCENE_DECK_TEMPLATE,
                         COMPOSE_TEMPLATE,
+                        COMPOSE_V2_TEMPLATE,
                     )
                 )
             ):
@@ -617,11 +655,18 @@ def unpack(
     reason = document.get(
         "renderer_reason"
     )  # the producer's note why it did not ask for hyperframes
+    templates = {shot.get("template") for scene in out for shot in scene.get("shots") or [] if shot}
+    # A version 5 document is drawn by the animation composition, whatever drew the worker, unless
+    # it is a Studio story of frozen visuals: compose@2 is drawn from verified bundle images, and
+    # only the production composition knows it.
+    drawn_by_animation = version == 5 and templates != {COMPOSE_V2_TEMPLATE}
+    # A requested backend is never refused here: the page draws the story, deck and compose shots
+    # it advertises, and what it does not draw is the adapter's named gap for that backend
+    # (plan §27, capability selection).
     return {
         "renderer": renderer,
         "renderer_reason": reason if isinstance(reason, str) and len(reason) <= 40 else None,
-        # A version 5 document is drawn by the animation composition, whatever drew the worker.
-        "animation": version == 5,
+        "animation": drawn_by_animation,
         "title": _text(document.get("title"), "title"),
         "width": width,
         "height": height,
@@ -651,6 +696,7 @@ def _scene_v2(
     image_name: Callable[[Any], str],
     seen: set[str],
     clip_item: Callable[[Any, int], tuple[str, int]] | None = None,
+    asset_file: Callable[[Any], str] | None = None,
     *,
     chase_preview: bool = False,
     animation_worker: bool = False,
@@ -716,12 +762,15 @@ def _scene_v2(
                 fields.update(("environment", "actors"))
             elif template in (STORY_25D_TEMPLATE, SCENE_DECK_TEMPLATE, COMPOSE_TEMPLATE):
                 fields.add("params")
+            elif template == COMPOSE_V2_TEMPLATE:
+                fields.update(("params", "assets"))
             allowed_templates = (
                 CHASE_TEMPLATE,
                 STORY_TEMPLATE,
                 STORY_25D_TEMPLATE,
                 SCENE_DECK_TEMPLATE,
                 COMPOSE_TEMPLATE,
+                COMPOSE_V2_TEMPLATE,
             )
             if (
                 len(shots) != 1
@@ -745,10 +794,26 @@ def _scene_v2(
                 item["params"] = _scene_deck_plan(shot, narration)
             elif template == COMPOSE_TEMPLATE:
                 _compose_shot(shot, item, {"flat", "layered"}, len(sentences(narration)))
+            elif template == COMPOSE_V2_TEMPLATE:
+                if asset_file is None:
+                    raise BundleError("compose@2 requires the 3D bundle profile")
+                _compose2_shot(
+                    shot,
+                    item,
+                    asset_file,
+                    {"flat", "layered", "perspective"},
+                    len(sentences(narration)),
+                )
         elif three_d and "template" in shot:
             # Sentence windows index only the narration covered by this shot.
             shot_text = " ".join(narration.split()[words[0] : words[1]])
-            _three_shot(shot, item, transition, sentence_count=len(sentences(shot_text)))
+            _three_shot(
+                shot,
+                item,
+                transition,
+                sentence_count=len(sentences(shot_text)),
+                asset_file=asset_file,
+            )
         elif "template" in shot:
             raise BundleError("a template requires the development preview profile")
         elif "clip" in shot:
@@ -806,12 +871,46 @@ def _compose_shot(
             item["modelCredit"] = credit
 
 
+def _compose2_shot(
+    shot: dict[str, Any],
+    item: dict[str, Any],
+    asset_file: Callable[[Any], str],
+    projections: set[str],
+    sentence_count: int | None,
+) -> None:
+    """A compose@2 shot: parameterized sprites, characters, and the compose@1 vocabulary."""
+    params = shot.get("params")
+    if not isinstance(params, dict):
+        raise BundleError("compose@2 params: expected an object")
+    hashes = shot.get("assets", [])
+    if not isinstance(hashes, list) or len(hashes) > MAX_COMPOSE_ASSETS:
+        raise BundleError(f"compose@2 assets: expected up to {MAX_COMPOSE_ASSETS} image hashes")
+    try:
+        scene = compose_scene_v2.validate(
+            params,
+            projections=projections,
+            sentence_count=sentence_count,
+            assets=hashes,
+            models=shot.get("models"),
+        )
+    except ValueError as error:
+        raise BundleError(str(error)) from None
+    item["params"] = scene
+    item["assets"] = {digest: asset_file(digest) for digest in sorted(set(hashes))}
+    item.update(template=COMPOSE_V2_TEMPLATE, id=shot.get("id", "compose2"))
+    if "models" in shot:
+        item["models"] = shot["models"]
+        if credit := credit_for(shot["models"]):
+            item["modelCredit"] = credit
+
+
 def _three_shot(
     shot: dict[str, Any],
     item: dict[str, Any],
     transition: Any,
     *,
     sentence_count: int | None = None,
+    asset_file: Callable[[Any], str] | None = None,
 ) -> None:
     """Validate a production 3D template shot against its bundled manifest."""
     import math
@@ -823,6 +922,27 @@ def _three_shot(
         or not template.rsplit("@", 1)[0].replace("_", "").isalnum()
     ):
         raise BundleError("a 3D shot needs a versioned template")
+    if template == COMPOSE_V2_TEMPLATE:
+        # compose@2 is defined by the bundle contract, not by a 3D template manifest.
+        if set(shot) - {
+            "id",
+            "kind",
+            "words",
+            "transition_in",
+            "screen_text",
+            "template",
+            "params",
+            "assets",
+            "models",
+            "area",
+        }:
+            raise BundleError("a compose@2 shot has unsupported fields")
+        if transition != {"type": "cut", "duration_ms": 0}:
+            raise BundleError("compose@2 requires a zero-duration cut")
+        if asset_file is None:
+            raise BundleError("compose@2 requires the 3D bundle profile")
+        _compose2_shot(shot, item, asset_file, {"flat", "layered", "perspective"}, sentence_count)
+        return
     template_id, version_text = template.rsplit("@", 1)
     if not version_text.isdigit():
         raise BundleError("a 3D shot needs a versioned template")
@@ -1127,6 +1247,35 @@ def timeline(props: dict[str, Any]) -> list[dict[str, Any]]:
         out.append(entry)
         at += scene["frames"]
     return out
+
+
+def required_features(props: dict[str, Any], scale: float = 1.0) -> list[str]:
+    """The production features this bundle needs, named as the capability advertisement names them.
+
+    A backend that draws all of them may render it; ``auto`` picks the first such backend in the
+    operator's order, and a bundle no backend covers fails by name instead of being swapped for the
+    other renderer (plan §27).
+    """
+    needed: list[str] = []
+    if props["width"] > props["height"]:
+        needed.append("landscape")
+    if scale != 1.0:
+        needed.append("scale")
+    if props.get("animation"):
+        needed.append("animation-templates")
+    for scene in props["scenes"]:
+        for shot in scene.get("shots") or ():
+            if "clip" in shot:
+                needed.append("clips")
+            template = shot.get("template")
+            if template and template not in needed:
+                needed.append(template)
+            params = shot.get("params") or {}
+            if "glb" not in needed and any(
+                obj.get("kind") == "model" for obj in params.get("objects", ())
+            ):
+                needed.append("glb")
+    return needed
 
 
 def duration_limit(props: dict[str, Any]) -> float:

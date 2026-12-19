@@ -1,0 +1,234 @@
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Schemas } from "../../api/client";
+import { setLocale } from "../preferences";
+import { VisualAssets } from "./VisualAssets";
+
+const NOW = "2026-12-17T10:00:00Z";
+const JOB = "33333333-3333-3333-3333-333333333333";
+const DEMAND = "44444444-4444-4444-4444-444444444444";
+
+const status: Schemas["WorkStatus"] = {
+  gate: { ok: false, code: "resource.production_busy", detail: { production_busy: true }, checked_at: NOW },
+  limits: { preview_seconds: 5, preview_concurrency: 1, max_batch_items: 50 },
+  counts: { assets: 7, draft: 2, approved: 3, quarantined: 1, previews: 4, batch_items_failed: 0 },
+  queue: { waiting: 2, running: 0, failed: 1, jobs: 12 },
+  schedules: 1,
+  enabled: true,
+};
+
+const job: Schemas["JobView"] = {
+  id: JOB,
+  kind: "preview",
+  status: "queued",
+  version_id: null,
+  batch_id: null,
+  batch_item_id: null,
+  fingerprint: null,
+  reason: "resource.production_busy",
+  attempts: 0,
+  generation: 1,
+  result: {},
+  params: {},
+  next_attempt_at: NOW,
+  lease_expires_at: null,
+  created_at: NOW,
+  started_at: null,
+  finished_at: null,
+  allowed_actions: ["pause", "cancel"],
+};
+
+let replies: Record<string, unknown> = {};
+let sent: { method: string; path: string }[] = [];
+
+function json(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json" },
+  });
+}
+
+beforeEach(() => {
+  sent = [];
+  // These assertions read the Indonesian copy; English has its own App-level coverage.
+  setLocale("id");
+  replies = {
+    "GET /api/v1/owner/visual-assets/work/status": status,
+    "GET /api/v1/owner/visual-assets": { items: [], next_cursor: null },
+    "GET /api/v1/owner/visual-assets/work/jobs": { items: [job], next_before: null },
+    "GET /api/v1/owner/visual-assets/work/imports": { items: [] },
+    [`POST /api/v1/owner/visual-assets/work/jobs/${JOB}/pause`]: { ...job, status: "paused" },
+  };
+  vi.stubGlobal("fetch", async (request: Request | string, init?: RequestInit) => {
+    const url = typeof request === "string" ? new URL(request, "https://ui.test") : new URL(request.url);
+    const method = typeof request === "string" ? (init?.method ?? "GET") : request.method;
+    const path = url.pathname;
+    sent.push({ method, path });
+    const key = `${method} ${path}${url.search}`;
+    const reply = replies[key] ?? replies[`${method} ${path}`];
+    if (reply === undefined) {
+      return json({ error: { code: "auth.unauthorized", message: "Sign in" } }, 401);
+    }
+    return reply instanceof Response ? reply.clone() : json(reply);
+  });
+});
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  window.location.hash = "";
+});
+
+describe("Visual Asset Studio", () => {
+  it("counts what the API reports and names the gate that holds work back", async () => {
+    render(<VisualAssets route={["visual-assets"]} />);
+
+    expect(await screen.findByText("Menunggu tinjauan")).toBeTruthy();
+    expect(screen.getByText("Produksi sedang berjalan; pekerjaan ditunda")).toBeTruthy();
+    const assets = screen.getByText("Aset").closest("li");
+    expect(assets?.textContent).toBe("Aset7");
+  });
+
+  it("pauses a queued job through the work route the API exposes", async () => {
+    render(<VisualAssets route={["visual-assets", "queue"]} />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Jeda" }));
+
+    await vi.waitFor(() =>
+      expect(sent.some((call) => call.method === "POST" && call.path.endsWith(`/jobs/${JOB}/pause`))).toBe(
+        true,
+      ),
+    );
+  });
+
+  it("uploads bytes under the API prefix the ingress keeps for it", async () => {
+    const { uploadObject } = await import("./api");
+    replies["PUT /api/v1/owner/visual-assets/objects/abc?content_type=image%2Fpng"] = {
+      artifact_id: "a-1",
+      sha256: "abc",
+      bytes: 3,
+      created: true,
+    };
+    const uploaded = await uploadObject(new Blob([new Uint8Array([1, 2, 3])]), "abc", "image/png");
+
+    expect(uploaded.artifact_id).toBe("a-1");
+    expect(sent.filter((call) => call.method === "PUT")).toEqual([
+      { method: "PUT", path: "/api/v1/owner/visual-assets/objects/abc" },
+    ]);
+  });
+
+  it("starts an acquisition with the server's own plan and shows its candidates", async () => {
+    const ACQUIRE = "55555555-5555-5555-5555-555555555555";
+    const options: Schemas["AcquireOptions"] = {
+      limits: {
+        max_tokens: 60000,
+        max_turns: 12,
+        max_documents: 20,
+        max_download_bytes: 52428800,
+        max_active_seconds: 900,
+      },
+      bounds: {
+        max_tokens: { min: 1000, max: 60000 },
+        max_turns: { min: 1, max: 12 },
+        max_documents: { min: 1, max: 20 },
+        max_download_bytes: { min: 1, max: 52428800 },
+        max_active_seconds: { min: 30, max: 900 },
+      },
+      steps: ["discover_source", "pick_resource", "map_style", "write_metadata", "import_candidate"],
+      style_parameters: { layers: { type: "integer", min: 2, max: 8, default: 4 } },
+      licenses: [{ id: "CC0-1.0", reusable: true }],
+    };
+    const acquisition: Schemas["AcquireView"] = {
+      id: ACQUIRE,
+      status: "succeeded",
+      reason: null,
+      attempts: 1,
+      generation: 1,
+      url: "https://example.test/style",
+      brief: "torn paper",
+      step: "done",
+      steps: {},
+      budget: { tokens_used: 120, turns: 3 },
+      limits: { max_tokens: 60000, max_turns: 12 },
+      usage: [],
+      discovery: {
+        source: { url: "https://example.test/style", kind: "page", sha256: "a".repeat(64) },
+        candidates: [{ source_id: "src-1", path: "cover.png", kind: "file", license_id: "CC0-1.0" }],
+        licenses: [{ id: "CC0-1.0" }],
+        dependencies: [],
+        refusals: [],
+      },
+      provenance: null,
+      candidate: { kind: "asset", asset_id: "a-1", version_id: "v-1", license_id: "CC0-1.0" },
+      proposal: null,
+      error: null,
+      skill: null,
+      created_at: NOW,
+      started_at: NOW,
+      finished_at: NOW,
+      allowed_actions: ["retry"],
+    };
+    replies["GET /api/v1/owner/visual-assets/acquisitions/options"] = options;
+    replies["GET /api/v1/owner/visual-assets/acquisitions"] = { items: [acquisition] };
+    replies[`GET /api/v1/owner/visual-assets/acquisitions/${ACQUIRE}`] = acquisition;
+    replies[`GET /api/v1/owner/visual-assets/acquisitions/${ACQUIRE}/events`] = [];
+    replies["POST /api/v1/owner/visual-assets/acquisitions"] = acquisition;
+    replies["GET /api/v1/owner/visual-assets/demands?state=open"] = { items: [], total: 0, next_before: null };
+
+    render(<VisualAssets route={["visual-assets", "acquire"]} />);
+
+    const url = (await screen.findByLabelText("URL sumber (HTTPS)")) as HTMLInputElement;
+    const brief = screen.getByLabelText("Ringkasan kebutuhan aset") as HTMLTextAreaElement;
+    fireEvent.change(url, { target: { value: "https://example.test/style" } });
+    fireEvent.change(brief, { target: { value: "torn paper" } });
+    fireEvent.click(screen.getByRole("button", { name: "Mulai akuisisi" }));
+
+    await vi.waitFor(() =>
+      expect(
+        sent.some(
+          (call) => call.method === "POST" && call.path === "/api/v1/owner/visual-assets/acquisitions",
+        ),
+      ).toBe(true),
+    );
+    expect(await screen.findByText(/cover\.png/)).toBeTruthy();
+    expect(screen.getByText("Buka aset untuk pratinjau dan persetujuan")).toBeTruthy();
+  });
+
+  it("opens the Asset Demands inbox and links each demand to its page", async () => {
+    replies["GET /api/v1/owner/visual-assets/demands"] = {
+      items: [
+        {
+          id: DEMAND,
+          concept: "Timun Mas berlari",
+          category: "character",
+          state: "open",
+          projection: "any",
+          style: null,
+          priority: 50,
+          actions: ["run"],
+          features: ["green dress"],
+          factuality: "any",
+          preferred_formats: [],
+          videos: 1,
+          required_videos: 1,
+          candidates: 0,
+          waiting_reason: "no_compatible_asset",
+          created_at: NOW,
+          updated_at: NOW,
+          closed_at: null,
+        },
+      ],
+      total: 1,
+      next_before: null,
+    };
+
+    render(<VisualAssets route={["visual-assets", "demands"]} />);
+
+    const link = await screen.findByRole("link", { name: "Timun Mas berlari" });
+    expect(link.getAttribute("href")).toBe(`#/visual-assets/demands/${DEMAND}`);
+    expect(screen.getByText("no_compatible_asset")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Permintaan Aset" }).getAttribute("href")).toBe(
+      "#/visual-assets/demands",
+    );
+  });
+});

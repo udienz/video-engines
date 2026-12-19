@@ -21,9 +21,10 @@ from uuid import UUID
 
 from sqlalchemy import Connection, text
 
-from ve_api.studio import animation, inventory, requests, scenes, schedule
+from ve_api.studio import animation, editorial, inventory, requests, scenes, schedule, visuals
+from ve_api.studio.editorial import front_matter
 from ve_api.studio.queue import Attempt
-from ve_contracts.models import StudioRequestV1
+from ve_contracts.models import FAMILY_ID, StudioRequestV1
 from ve_orchestrator import notifications
 from ve_orchestrator.errors import ConflictError, UnprocessableError
 from ve_persistence import audit
@@ -52,21 +53,6 @@ def script_auto(mode: str, gate_policy: dict[str, Any]) -> bool:
     """The script gate passes by itself: mode automatic, and never for a shadow Video, which
     exists to be compared and is never sent."""
     return mode == "automatic" and not gate_policy.get("shadow")
-
-
-def front_matter(body: str) -> dict[str, str]:
-    """The ``key: value`` lines between the first two ``---`` lines (flat values only)."""
-    lines = body.splitlines()
-    if not lines or lines[0].strip() != "---":
-        return {}
-    data: dict[str, str] = {}
-    for line in lines[1:]:
-        if line.strip() == "---":
-            return data
-        key, sep, value = line.partition(":")
-        if sep and not key.startswith((" ", "-")):
-            data[key.strip()] = value.strip().strip("\"'")
-    return {}
 
 
 def _invalid(message: str, code: str) -> UnprocessableError:
@@ -127,11 +113,17 @@ def after_develop(conn: Connection, attempt: Attempt, now: datetime) -> str:
         raise _invalid(
             "The files are not in the folders of the Video and Family", "studio.identity_invalid"
         )
-    if video.get("family_id") != family.get("family_id") or not (
-        family.get("family_id") or ""
-    ).startswith("fam_"):
+    if video.get("family_id") != family.get("family_id"):
         raise _invalid("VIDEO.md and FAMILY.md name different families", "studio.identity_invalid")
-    _check_documents(found)
+    family_id = str(family.get("family_id") or "")
+    if not FAMILY_ID.fullmatch(family_id):
+        raise _invalid(
+            f"FAMILY.md family_id {family_id!r} is not a family id: write fam_ followed by 26 "
+            "Crockford base32 characters (no I, L, O or U), the same value in VIDEO.md",
+            "studio.identity_invalid",
+        )
+    check_editorial_documents(conn, video_id)
+    check_narration(_one(found, "scenes").body, _one(found, "deliverable").body)
     known = conn.execute(
         text(
             "SELECT (SELECT count(*) FROM video WHERE video_id = :v) "
@@ -235,6 +227,7 @@ def after_develop(conn: Connection, attempt: Attempt, now: datetime) -> str:
         },
     )
     inventory.report_status(conn, video_id, "in_review", now)
+    visuals.sync_requirements(conn, video_id, now)
     open_script_review(conn, video_id, request.mode, now)
     scenes.sync_scenes(conn, video_id, latest_video_documents(conn, video_id))
     return video_id
@@ -332,6 +325,7 @@ def after_translate(conn: Connection, attempt: Attempt, now: datetime) -> str:
         after={"source": source.video_id, "language": source.language},
     )
     inventory.report_status(conn, new_id, "in_review", now)
+    visuals.sync_requirements(conn, new_id, now)
     open_script_review(conn, new_id, source.mode, now)
     scenes.sync_scenes(conn, new_id, latest_video_documents(conn, new_id))
     return new_id
@@ -341,9 +335,21 @@ def _normal(title: str) -> str:
     return " ".join(re.sub(r"[^\w\s]", " ", title.casefold()).split())
 
 
-def after_discover(conn: Connection, attempt: Attempt, now: datetime) -> str | None:
+def after_discover(
+    conn: Connection,
+    attempt: Attempt,
+    now: datetime,
+    *,
+    animation_2d_available: bool = False,
+    animation_2_5d_available: bool = False,
+    three_d_available: bool = False,
+) -> str | None:
     """Turn the brief a discover task wrote into a request. Returns the title when it repeats one
-    that exists, so the caller can run the task once more with that title excluded."""
+    that exists, so the caller can run the task once more with that title excluded.
+
+    A scheduled request has no owner form behind it, so the caller hands in what the render workers
+    can draw right now; without it a brief that asks for 2D is refused although a 2D worker waits.
+    """
     task = conn.execute(
         text("SELECT input FROM studio_task WHERE task_id = :t"), {"t": attempt.task_id}
     ).scalar_one()
@@ -377,6 +383,9 @@ def after_discover(conn: Connection, attempt: Attempt, now: datetime) -> str | N
         ),
         schedule_key=task["schedule_key"],
         shadow=bool(task.get("shadow")),
+        animation_2d_available=animation_2d_available,
+        animation_2_5d_available=animation_2_5d_available,
+        three_d_available=three_d_available,
     )
     return None
 
@@ -385,6 +394,19 @@ def _check_documents(found: dict[str, list[Any]]) -> None:
     deliverable, scenes = _one(found, "deliverable"), _one(found, "scenes")
     _one(found, "storyboard")
     check_narration(scenes.body, deliverable.body)
+
+
+def check_editorial_documents(conn: Connection, video_id: str) -> list[editorial.Requirement]:
+    editorial.derive(conn, video_id, SYSTEM)
+    requirements = editorial.requirements(conn, video_id)
+    gaps = [item.as_dict(video_id) for item in requirements if item.problem]
+    if gaps:
+        raise UnprocessableError(
+            "Complete the missing editorial documents before retrying this task",
+            code="studio.documents_incomplete",
+            details={"documents": gaps},
+        )
+    return requirements
 
 
 def open_script_review(conn: Connection, video_id: str, mode: str, now: datetime) -> None:
@@ -421,7 +443,22 @@ def open_script_review(conn: Connection, video_id: str, mode: str, now: datetime
         enqueue_package(conn, video_id, now)
 
 
-def enqueue_package(conn: Connection, video_id: str, now: datetime) -> UUID:
+def enqueue_package(conn: Connection, video_id: str, now: datetime) -> UUID | None:
+    """Queue the package task, once every required visual of this revision is in place.
+
+    An unmet requirement is not a failure of the session that named it: the Video keeps waiting and
+    ``visuals.resume_video`` packages it when a demand is fulfilled.
+    """
+    revision = conn.execute(
+        text("SELECT video_revision FROM studio_video WHERE video_id = :v FOR UPDATE"),
+        {"v": video_id},
+    ).scalar_one()
+    editorial.derive(conn, video_id, SYSTEM)
+    ready, blocked = visuals.gate(conn, video_id, revision)
+    if not ready:
+        visuals.hold_for_visuals(conn, video_id, revision, blocked, now)
+        return None
+    bindings = visuals.freeze(conn, video_id, revision, now)
     conn.execute(
         text(
             "UPDATE studio_video SET editorial_status = 'approved', "
@@ -430,7 +467,19 @@ def enqueue_package(conn: Connection, video_id: str, now: datetime) -> UUID:
         {"v": video_id, "n": now},
     )
     inventory.report_status(conn, video_id, "approved", now)
-    package_input: dict[str, Any] = {"video_id": video_id}
+    package_input: dict[str, Any] = {"video_id": video_id, "video_revision": revision}
+    if bindings:
+        package_input["visual_bindings"] = [
+            {
+                "requirement_key": entry["requirement_key"],
+                "asset_id": entry["asset_id"],
+                "version_id": entry["version_id"],
+                "sha256": entry["sha256"],
+                "format": entry["format"],
+                "path": f"{visuals.ASSET_MATERIAL_DIR}/{entry['requirement_key']}",
+            }
+            for entry in bindings
+        ]
     visual_style = animation.visual_style(conn, video_id)
     # The style travels with every package task, including a style without a 2D template profile
     # (declarative Full 3D): the builder needs it to choose the story bundle instead of pictures.
@@ -492,7 +541,15 @@ def hold(
         after={"revision": revision},
     )
     inventory.report_status(conn, video_id, "on_hold", now)
-    notifications.enqueue_studio_gate_held(conn, video_id, revision, reason, now=now)
+    # Only server-generated incident diagnostics, not runner-supplied text (may contain secrets).
+    # Every hold that names a recovery wrote it in this module or in ``handoff``, so all of them
+    # reach the owner's message; a hold without one says so by leaving the line out.
+    send = report.get("send")
+    send = send if isinstance(send, dict) else {}
+    recovery = send.get("owner_recovery") or send.get("recovery")
+    notifications.enqueue_studio_gate_held(
+        conn, video_id, revision, reason, now=now, recovery=recovery
+    )
 
 
 def after_package(
@@ -515,10 +572,16 @@ def after_package(
     package = reports.get("package") if isinstance(reports.get("package"), dict) else None
     decision = reports.get("decision") if isinstance(reports.get("decision"), dict) else None
     report: dict[str, Any] = {"editorial": gates, "server": {}}
+    gaps = editorial.snapshot(conn, str(video_id))
     built = package is not None and decision is not None
     # A build that writes no package says why in gates.json; asking for a bundle it never made
     # hides the real cause behind "missing package/render-bundle.zip".
     problems = server_checks(conn, str(video_id)) if built else []
+    # A binding of this revision whose version was quarantined, or whose bytes changed, must stop
+    # the handoff: what the package rendered is then not what the registry approves.
+    stale = visuals.verify(conn, str(video_id), video.video_revision)
+    if stale:
+        problems += stale
     report["server"] = {"problems": problems, "package_built": built}
     if not built:
         if gates.get("outcome") in ("HOLD", "REJECT"):
@@ -537,7 +600,12 @@ def after_package(
                     problems.append(f"{gate_name}: {why}")
     if package is not None and package.get("id") != video_id:
         problems.append("the package names another Video")
+    if gaps:
+        problems.append("editorial documents are incomplete")
     if problems:
+        # Which lifecycle documents are missing, so the owner's recovery names them instead of
+        # reading a gate sentence again, and a finished edit can tell it caused this hold.
+        report["documents"] = gaps
         hold(conn, str(video_id), video.video_revision, "gate.pre_handoff_failed", now, report)
         return None
     if video.mode == "manual":
@@ -621,6 +689,16 @@ def after_revise(conn: Connection, attempt: Attempt, now: datetime) -> None:
     """A revise task changed the files: back to review with the same gate pending, or, when the
     script gate of this revision passed by itself, straight on to a new package."""
     video_id = str(attempt.video_id)
+    found = _attempt_documents(conn, attempt)
+    requirements = check_editorial_documents(conn, video_id)
+    paths = {item.path for item in requirements if item.kind != "video_manifest"}
+    paths.update(("storyboard.json", "visual-requirements.json", "assets/ASSET-MANIFEST.md"))
+    eligible = {f"videos/{video_id}/{path}" for path in paths}
+    if not any(doc.path in eligible for documents in found.values() for doc in documents):
+        raise _invalid(
+            "Update an editorial document for the active revision before retrying this task",
+            "studio.output_missing",
+        )
     docs = latest_video_documents(conn, video_id)
     if "scenes" not in docs or "deliverable" not in docs:
         raise _invalid(
@@ -642,6 +720,7 @@ def after_revise(conn: Connection, attempt: Attempt, now: datetime) -> None:
         conn, actor=SYSTEM, action="studio.revised", entity_type="studio_video", entity_id=video_id
     )
     scenes.sync_scenes(conn, video_id, docs)
+    visuals.sync_requirements(conn, video_id, now)
     inventory.report_status(conn, video_id, "in_review", now)
     video = conn.execute(
         text(

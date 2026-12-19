@@ -1,0 +1,86 @@
+{
+  "id": "d02-baseline",
+  "title": "compose@1 primitives: the output the compose@2 scenes are compared with",
+  "narration": "Bidang dan lingkaran sederhana.",
+  "frames": 150,
+  "template": "compose@1",
+  "params": {
+    "projection": "flat",
+    "background": "#f6f1e7",
+    "objects": [
+      {
+        "id": "bidang",
+        "kind": "rect",
+        "size": [
+          6,
+          4
+        ],
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "opacity": 1,
+        "color": "#cfe0c8"
+      },
+      {
+        "id": "bulat",
+        "kind": "circle",
+        "radius": 1.1,
+        "position": [
+          -1.2,
+          0.2,
+          0
+        ],
+        "opacity": 1,
+        "color": "#708a5f"
+      },
+      {
+        "id": "label",
+        "kind": "label",
+        "position": [
+          1.2,
+          0.2,
+          0
+        ],
+        "text": "Baseline",
+        "font_size": 0.45,
+        "color": "#1d2b36"
+      }
+    ],
+    "motions": [
+      {
+        "type": "keyframes",
+        "target": "bulat",
+        "property": "position",
+        "ease": "smooth",
+        "keys": [
+          {
+            "t": 0,
+            "value": [
+              -1.2,
+              0.2,
+              0
+            ]
+          },
+          {
+            "t": 0.5,
+            "value": [
+              -0.8,
+              0.4,
+              0
+            ]
+          },
+          {
+            "t": 1,
+            "value": [
+              -1.2,
+              0.2,
+              0
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,6 +1,7 @@
 import type { Schemas } from "../api/client";
 import { age } from "./format";
 import { stages } from "./graph";
+import { translate } from "./i18n";
 import { HOLD_ACTION, nodeLabel, reasonLabel, stateTone } from "./labels";
 import { Badge, Code } from "./parts";
 import { TaskActions } from "./TaskActions";
@@ -15,18 +16,18 @@ export function Progress({ task, now }: { task: Schemas["Task"]; now: string }) 
   if (!ACTIVE.has(task.state)) return null;
   return (
     <dl className="facts">
-      <dt>Fase</dt>
-      <dd>{task.phase ?? "Belum dilaporkan"}</dd>
+      <dt>{translate("Fase")}</dt>
+      <dd>{task.phase ?? translate("Belum dilaporkan")}</dd>
       {typeof task.progress_percent === "number" && (
         <>
-          <dt>Progres</dt>
+          <dt>{translate("Progres")}</dt>
           <dd>
-            <progress max={100} value={task.progress_percent} aria-label="Progres task" />{" "}
+            <progress max={100} value={task.progress_percent} aria-label={translate("Progres task")} />{" "}
             {task.progress_percent}%
           </dd>
         </>
       )}
-      <dt>Heartbeat</dt>
+      <dt>{translate("Heartbeat")}</dt>
       <dd>{age(task.last_heartbeat_at, now)}</dd>
     </dl>
   );
@@ -43,10 +44,10 @@ export function TaskGraph({
 }) {
   return (
     // Focusable so a keyboard user can scroll a deep graph.
-    <ol className="graph" role="region" tabIndex={0} aria-label="Tahapan task">
+    <ol className="graph" role="region" tabIndex={0} aria-label={translate("Tahapan task")}>
       {stages(tasks).map((stage, index) => (
         <li key={index}>
-          <h3>Tahap {index + 1}</h3>
+          <h3>{translate("Tahap {number}", { number: index + 1 })}</h3>
           <ul>
             {stage.map((task) => (
               <li key={task.id} className={`node ${stateTone(task.state)}`}>
@@ -57,7 +58,7 @@ export function TaskGraph({
                   <Badge value={task.state} /> <Code>{task.task_type}</Code>
                 </p>
                 {task.depends_on.length > 0 && (
-                  <p>Setelah {task.depends_on.map(nodeLabel).join(", ")}</p>
+                  <p>{translate("Setelah {tasks}", { tasks: task.depends_on.map(nodeLabel).join(", ") })}</p>
                 )}
                 {task.state_reason_code && (
                   <p>

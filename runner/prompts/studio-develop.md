@@ -28,6 +28,12 @@ conservative default and note it in the QA note.
 3. Make the files under `videos/<video_id>/` and `families/<slug>/` as `video-write` says, with
    the effective format, size, fps, and length from step 1. Create exactly one new Video
    and one new Family.
+   Beside `scenes.json`, write `visual-requirements.json` (contract `visual-requirements@1`):
+   one entry per subject, prop, place or texture the Video must actually show, with
+   `requirement_key`, `concept`, `category`, the `scene_ids` that need it, and the `features` and
+   `actions` an asset must support. Never name an asset, file or asset ID: the engine resolves the
+   need against the approved registry and asks the owner for what is missing. A requirement is a
+   description, not a promise that the file already exists.
 4. Check that the Topic has an active primary domain, themes and editorial lenses from the
    taxonomy registry. Check the requested target platforms and all publish fields. Run
    `scripts/send_handoff.py`'s local `incomplete_fields(root, video_id)` helper before completing.

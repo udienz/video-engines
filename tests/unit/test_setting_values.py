@@ -33,3 +33,18 @@ def test_a_category_must_be_ascii_digits_without_a_leading_zero(raw: str) -> Non
 
 def test_a_normal_category_is_accepted() -> None:
     assert app_settings.parse(CATEGORY, "27") == "27"
+
+
+@pytest.mark.parametrize("raw, expected", [("true", True), ("false", False)])
+def test_animation_flag_is_typed_boolean(raw: str, expected: bool) -> None:
+    definition = app_settings.DEFINITIONS[app_settings.ANIMATION_2D_KEY]
+    assert raw in (definition.allowed_values or ())
+    assert app_settings.parse(definition, raw) is expected
+    assert app_settings.text_of(expected) == raw
+
+
+@pytest.mark.parametrize("raw", ["1", "0", "yes", "True", "banana", ""])
+def test_animation_flag_rejects_non_boolean_text(raw: str) -> None:
+    with pytest.raises(UnprocessableError) as caught:
+        app_settings.parse(app_settings.DEFINITIONS[app_settings.ANIMATION_2D_KEY], raw)
+    assert caught.value.code == "setting.invalid"

@@ -1,0 +1,26 @@
+{
+  "projection": "flat",
+  "background": "#000000",
+  "parameters": {
+    "lean": {
+      "type": "number",
+      "min": -20,
+      "max": 20,
+      "default": 0
+    }
+  },
+  "objects": [
+    {
+      "id": "kotak",
+      "kind": "rect",
+      "size": [
+        1,
+        1
+      ],
+      "color": "#ffffff"
+    }
+  ],
+  "values": {
+    "tilt": 4
+  }
+}

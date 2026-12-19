@@ -25,6 +25,7 @@ from ve_api.studio import (
     handoff,
     ingest,
     materialize,
+    preflight,
     production,
     queue,
     scenes,
@@ -32,6 +33,7 @@ from ve_api.studio import (
 )
 from ve_api.studio.credentials import CurrentStudioRunner
 from ve_contracts.models import StudioCompleteV1
+from ve_orchestrator import app_settings
 from ve_orchestrator.artifacts import StorageSettings
 from ve_orchestrator.errors import NotFoundError
 from ve_orchestrator.execution.transitions import utcnow
@@ -192,6 +194,7 @@ def complete(
 ) -> dict[str, Any]:
     settings: StorageSettings = request.app.state.storage
     plan: workflow.SendPlan | None = None
+    actor = audit.Actor("system", f"studio-runner:{caller.name}")
     with request.app.state.engine.begin() as conn:
         attempt = queue.current_attempt(conn, attempt_id, body.generation)
         queue.refuse_cancelled(attempt)
@@ -210,7 +213,7 @@ def complete(
             list(body.files),
             attempt_id=attempt_id,
             video_id=attempt.video_id,
-            actor=audit.Actor("system", f"studio-runner:{caller.name}"),
+            actor=actor,
             only_video=workflow.translation_target(conn, attempt),
             unrestricted=ingest.long_form(conn, attempt_id),
         )
@@ -227,7 +230,18 @@ def complete(
         elif attempt.kind == "scene_visual":
             counts["candidates"] = scenes.after_scene_visual(conn, attempt, now)
         elif attempt.kind == "discover":
-            repeated = workflow.after_discover(conn, attempt, now)
+            repeated = workflow.after_discover(
+                conn,
+                attempt,
+                now,
+                **preflight.studio_availability(
+                    conn,
+                    animation_2d_enabled=app_settings.animation_2d_enabled(
+                        conn, request.app.state.settings.studio_animation_2d_enabled
+                    ),
+                    lease_seconds=request.app.state.execution.lease_seconds,
+                ),
+            )
             if repeated is not None:  # run it once more with this title excluded
                 conn.execute(
                     text(
@@ -254,6 +268,20 @@ def complete(
             ).scalar_one_or_none()
             target = workflow.translation_target(conn, attempt) or bound
             production.record_images(conn, target, body.reports.get("images"))
+            recovery = body.reports.get("result_recovery")
+            if attempt.kind in ("develop", "revise") and recovery in (
+                "result.missing",
+                "result.invalid",
+            ):
+                audit.record(
+                    conn,
+                    actor=actor,
+                    action="studio.result.recovered",
+                    entity_type="studio_task_attempt",
+                    entity_id=str(attempt_id),
+                    reason_code=recovery,
+                    after={"task_id": str(attempt.task_id), "video_id": bound},
+                )
         queue.complete(conn, attempt, usage=body.usage or {}, now=now)
     result: dict[str, Any] = {"task_id": str(attempt.task_id), "status": "succeeded", **counts}
     if plan is not None:  # intake keeps its own transactions, so it runs after this one commits

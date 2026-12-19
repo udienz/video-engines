@@ -41,8 +41,10 @@ _TOPIC_DIRS = ("topics/", "research/", "concepts/", "story-treatments/")
 _KINDS = (
     (re.compile(r"^metadata/original-input\.md$"), "original_input"),
     (re.compile(r"^deliverable\.md$"), "deliverable"),
-    (re.compile(r"^storyboard\.md$"), "storyboard"),
+    (re.compile(r"^storyboard\.(?:md|json)$"), "storyboard"),
     (re.compile(r"^scenes\.json$"), "scenes"),
+    (re.compile(r"^visual-requirements\.json$"), "visual_requirements"),
+    (re.compile(r"^visual-bindings\.json$"), "visual_bindings"),
     (re.compile(r"^handoff\.md$"), "handoff"),
     (re.compile(r"^handoffs/reviews/[^/]+\.md$"), "qa_note"),
     (re.compile(r"^VIDEO\.md$"), "video_manifest"),
@@ -211,17 +213,44 @@ def ingest_files(
             counts["assets" if _store_asset(conn, settings, entry, placed) else "unchanged"] += 1
         else:
             stored = _store_document(conn, entry, placed, attempt_id, actor)
-            counts["documents" if stored else "unchanged"] += 1
+            counts["documents" if stored is not None else "unchanged"] += 1
     return counts
+
+
+def write_document(
+    conn: Connection,
+    video_id: str,
+    rel_path: str,
+    body: str,
+    actor: audit.Actor,
+    media_type: str = "text/markdown",
+) -> int | None:
+    """Store one document written by the owner. Returns its new version, or None when unchanged.
+
+    The same rules as a session's file: a relative path inside the Video, text of at most
+    ``MAX_DOCUMENT_BYTES``, and a new version only when the content changed.
+    """
+    path = rel_path if rel_path.startswith("videos/") else f"videos/{video_id}/{rel_path}"
+    placed = place(path)
+    if placed.scope_type != "video" or placed.scope_id != video_id or placed.is_asset:
+        raise bad_path(path, "is not a document of this Video")
+    entry = StudioCompleteFile(
+        path=path,
+        sha256=hashlib.sha256(body.encode()).hexdigest(),
+        media_type=media_type,
+        body=body,
+    )
+    return _store_document(conn, entry, placed, None, actor)
 
 
 def _store_document(
     conn: Connection,
     entry: StudioCompleteFile,
     placed: Placed,
-    attempt_id: UUID,
+    attempt_id: UUID | None,
     actor: audit.Actor,
-) -> bool:
+) -> int | None:
+    """Append a version of a document. Returns the version written, or None when unchanged."""
     if entry.body is None:
         raise UnprocessableError(
             f"Document {entry.path!r} needs a body", code="studio.document_body_missing"
@@ -244,7 +273,7 @@ def _store_document(
         {"t": placed.scope_type, "i": placed.scope_id, "p": entry.path},
     ).one_or_none()
     if latest is not None and latest.body_sha256 == entry.sha256:
-        return False
+        return None
     version = (latest.version if latest else 0) + 1
     conn.execute(
         text(
@@ -273,7 +302,7 @@ def _store_document(
         entity_id=f"{placed.scope_type}:{placed.scope_id}:{entry.path}",
         after={"version": version, "kind": placed.kind, "sha256": entry.sha256},
     )
-    return True
+    return version
 
 
 def artifact_type_for(placed: Placed) -> str:

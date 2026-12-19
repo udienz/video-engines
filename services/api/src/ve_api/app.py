@@ -1,12 +1,17 @@
 from __future__ import annotations
 
+import asyncio
+import logging
 import threading
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from importlib.metadata import version
 
 import httpx
 from fastapi import FastAPI
 
-from ve_api import SERVICE_NAME
+from ve_api import SERVICE_NAME, auth_state
+from ve_api.auth_routes import router as auth_settings_router
 from ve_api.config import ApiSettings
 from ve_api.footage import router as footage_router
 from ve_api.inventory import router as inventory_router
@@ -15,6 +20,7 @@ from ve_api.inventory_owner import videos_router as inventory_videos_router
 from ve_api.managed import router as managed_router
 from ve_api.oauth import router as oauth_router
 from ve_api.operations import router as operations_router
+from ve_api.preferences import router as preferences_router
 from ve_api.publication_metadata import router as publication_metadata_router
 from ve_api.routes import router
 from ve_api.studio.audio_owner import router as studio_audio_router
@@ -25,6 +31,15 @@ from ve_api.studio.routes import agent_router as studio_agent_router
 from ve_api.studio.routes import owner_router as studio_owner_router
 from ve_api.studio.runner import router as studio_runner_router
 from ve_api.studio.scene_owner import router as studio_scene_router
+from ve_api.users import router as users_router
+from ve_api.visual_assets import previews
+from ve_api.visual_assets.acquire_routes import router as visual_acquire_router
+from ve_api.visual_assets.demands import router as visual_demands_router
+from ve_api.visual_assets.imports import Deps
+from ve_api.visual_assets.jobs import run_coordinator, storage_dir_of
+from ve_api.visual_assets.routes import router as visual_assets_router
+from ve_api.visual_assets.settings import VisualAssetSettings
+from ve_api.visual_assets.work_routes import router as visual_work_router
 from ve_orchestrator.app_settings import ExecutionView
 from ve_orchestrator.artifacts import StorageSettings, storage_check
 from ve_orchestrator.execution.settings import ExecutionSettings
@@ -41,6 +56,32 @@ def create_app(settings: ApiSettings, storage: StorageSettings | None = None) ->
     timeout = settings.dependency_timeout_seconds
     storage = storage or load_settings(StorageSettings)
     store = storage.store()
+    visual = load_settings(VisualAssetSettings)
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        """Run the visual asset coordinator beside the API when it is turned on."""
+        stop = asyncio.Event()
+        task: asyncio.Task[None] | None = None
+        if visual.jobs_enabled:
+            deps = _visual_deps(app, visual)
+            task = asyncio.create_task(run_coordinator(deps, stop, storage_dir_of()))
+            logging.getLogger(SERVICE_NAME).info("visual asset coordinator started")
+        # Existing OIDC deployments keep their configured owner without a manual data step.
+        try:
+            auth_state.ensure_configured_owner(app.state.engine, settings)
+        except Exception:
+            logging.getLogger(SERVICE_NAME).warning(
+                "owner provisioning deferred; database may not be ready", exc_info=True
+            )
+        try:
+            yield
+        finally:
+            if task is not None:
+                stop.set()
+                task.cancel()
+                await asyncio.gather(task, return_exceptions=True)
+
     app = create_service_app(
         service=SERVICE_NAME,
         version=version("ve-api"),
@@ -50,11 +91,17 @@ def create_app(settings: ApiSettings, storage: StorageSettings | None = None) ->
             storage_check(store),
         ],
         dependency_timeout_seconds=timeout,
+        lifespan=lifespan,
     )
     app.state.settings = settings
+    app.state.visual = visual
     app.state.execution = load_settings(ExecutionSettings)
     app.state.execution_view = ExecutionView(app.state.execution)
     app.state.engine = make_engine(settings.database_url.get_secret_value())
+    try:
+        auth_state.ensure_configured_owner(app.state.engine, settings)
+    except Exception:
+        logging.getLogger(SERVICE_NAME).debug("owner provisioning deferred", exc_info=True)
     app.state.store = store
     app.state.storage = storage
     app.state.notify_environment = NotificationSettings()
@@ -63,20 +110,41 @@ def create_app(settings: ApiSettings, storage: StorageSettings | None = None) ->
     app.state.owner_access_jwks_cache = {}
     app.state.owner_access_jwks_lock = threading.Lock()
     app.include_router(router)
+    app.include_router(auth_settings_router)
+    app.include_router(users_router)
     app.include_router(footage_router)
     app.include_router(inventory_router)
     app.include_router(inventory_owner_router)
     app.include_router(inventory_videos_router)
     app.include_router(operations_router)
     app.include_router(managed_router)
+    app.include_router(preferences_router)
     app.include_router(oauth_router)
     app.include_router(publication_metadata_router)
     app.include_router(studio_owner_router)
     app.include_router(studio_owner_actions_router)
     app.include_router(studio_scene_router)
+    # The demand and acquisition routes come before the asset routes:
+    # ``/demands`` and ``/acquisitions`` must not be read as asset ids.
+    app.include_router(visual_demands_router)
+    app.include_router(visual_acquire_router)
+    app.include_router(visual_assets_router)
+    app.include_router(visual_work_router)
     app.include_router(studio_audio_router)
     app.include_router(chase_router)
     app.include_router(studio_music_router)
     app.include_router(studio_agent_router)
     app.include_router(studio_runner_router)
     return app
+
+
+def _visual_deps(app: FastAPI, visual: VisualAssetSettings) -> Deps:
+    """The coordinator's view of the same rows, store and bounds the routes use."""
+    return Deps(
+        engine=app.state.engine,
+        store=app.state.store,
+        storage=app.state.storage,
+        settings=visual,
+        owner=previews.owner_of(app.state.settings),
+        vault=getattr(app.state, "vault", None),
+    )

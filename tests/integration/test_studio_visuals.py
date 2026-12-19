@@ -1,0 +1,698 @@
+"""Requirements and demands: reuse, dedup, incompatibility, fulfilment, resume, frozen bindings.
+
+These tests exercise the module against a migrated PostgreSQL database, with rows inserted
+directly, so a failure names the resolver rule that broke rather than a fixture helper.
+"""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Iterator
+from typing import Any
+from uuid import UUID
+
+import pytest
+from sqlalchemy import Connection, Engine, text
+
+from ve_api.studio import visuals
+from ve_orchestrator.errors import ConflictError, UnprocessableError
+from ve_orchestrator.execution.transitions import utcnow
+
+pytestmark = pytest.mark.integration
+
+VIDEO = "celeng_id_short_one"
+OTHER = "celeng_id_short_two"
+SLUG = "celeng"
+
+
+@pytest.fixture(autouse=True)
+def visual_flags(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These tests cover the gate and its demands, so both switches are on.
+
+    A deployment that has not opted in keeps them off; ``test_the_gate_is_inert_when_it_is_off``
+    covers that side.
+    """
+    monkeypatch.setenv("VE_VISUAL_ASSETS_ENABLED", "1")
+    monkeypatch.setenv("VE_VISUAL_ASSET_DEMANDS_ENABLED", "1")
+
+
+@pytest.fixture
+def conn(engine: Engine) -> Iterator[Connection]:
+    with engine.begin() as connection:
+        _base(connection, VIDEO)
+        _base(connection, OTHER, revision=1)
+        yield connection
+
+
+def _base(conn: Connection, video_id: str, revision: int = 1) -> None:
+    family_id = "fam_one" if video_id == VIDEO else "fam_two"
+    family_slug = SLUG if video_id == VIDEO else "celeng-two"
+    conn.execute(
+        text(
+            "INSERT INTO studio_preset (preset_key, title, brand_id, format, defaults, source_sha) "
+            "VALUES ('short_story', 'Story', 'brand', 'short', '{}'::jsonb, 'x') "
+            "ON CONFLICT DO NOTHING"
+        )
+    )
+    conn.execute(
+        text(
+            "INSERT INTO studio_topic (topic_id, title, brand_id) VALUES ('top', 'Top', 'brand') "
+            "ON CONFLICT DO NOTHING"
+        )
+    )
+    conn.execute(
+        text(
+            "INSERT INTO studio_family (family_id, family_slug, title, topic_id) "
+            "VALUES (:f, :slug, 'Celeng', 'top') ON CONFLICT (family_id) DO NOTHING"
+        ),
+        {"f": family_id, "slug": family_slug},
+    )
+    conn.execute(
+        text(
+            "INSERT INTO studio_video (video_id, family_id, language, format, edition, "
+            "preset_key, mode, editorial_status, video_revision, gate_policy) VALUES "
+            "(:v, :f, 'id', 'short', 'one', 'short_story', 'automatic', 'in_review', :r, "
+            "'{}'::jsonb)"
+        ),
+        {
+            "v": video_id,
+            "f": family_id,
+            "r": revision,
+        },
+    )
+    conn.execute(
+        text(
+            "INSERT INTO studio_gate (video_id, video_revision, gate, status, decided_by) "
+            "VALUES (:v, :r, 'script_review', 'auto', 'studio-policy')"
+        ),
+        {"v": video_id, "r": revision},
+    )
+
+
+def sidecar(conn: Connection, video_id: str, requirements: list[dict[str, Any]]) -> None:
+    body = json.dumps({"schema_version": 1, "requirements": requirements})
+    conn.execute(
+        text(
+            "INSERT INTO studio_document (scope_type, scope_id, path, version, kind, media_type, "
+            "body, body_sha256, created_by) VALUES ('video', :v, 'visual-requirements.json', "
+            "1, 'visual_requirements', 'application/json', :b, encode(sha256(convert_to(:b, 'UTF8')), 'hex'), 'system:studio')"
+        ),
+        {"v": video_id, "b": body},
+    )
+
+
+def asset(
+    conn: Connection,
+    slug: str,
+    *,
+    category: str = "character",
+    tags: list[str] | None = None,
+    format: str = "glb",
+    manifest: dict[str, Any] | None = None,
+    status: str = "approved",
+    size: int = 11,
+) -> tuple[UUID, UUID]:
+    asset_id = conn.execute(
+        text(
+            "INSERT INTO visual_asset (slug, name, category, tags) "
+            "VALUES (:s, :s, :c, :t) RETURNING id"
+        ),
+        {"s": slug, "c": category, "t": tags or []},
+    ).scalar_one()
+    artifact_id = conn.execute(
+        text(
+            "INSERT INTO artifact (artifact_type, storage_provider, object_key, size_bytes, "
+            "sha256) VALUES ('studio.asset', 'primary', :k, :size, :sha) RETURNING id"
+        ),
+        {"k": f"visual/{slug}@{size}", "size": size, "sha": f"{size:064d}"},
+    ).scalar_one()
+    version_id = conn.execute(
+        text(
+            "INSERT INTO visual_asset_version (asset_id, version, artifact_id, sha256, format, "
+            "manifest, status, created_by) VALUES (:a, 1, :art, :sha, :f, "
+            "CAST(:m AS jsonb), :s, 'test') RETURNING id"
+        ),
+        {
+            "a": asset_id,
+            "art": artifact_id,
+            "sha": f"{size:064d}",
+            "f": format,
+            "m": json.dumps(manifest or {}),
+            "s": status,
+        },
+    ).scalar_one()
+    conn.execute(
+        text(
+            "INSERT INTO visual_asset_file (version_id, role, relative_path, artifact_id, sha256, "
+            "bytes) VALUES (:v, 'model', :p, :a, :sha, :size)"
+        ),
+        {
+            "v": version_id,
+            "p": f"{slug}.{format}",
+            "a": artifact_id,
+            "sha": f"{size:064d}",
+            "size": size,
+        },
+    )
+    return asset_id, version_id
+
+
+def timun(features: list[str] | None = None) -> dict[str, Any]:
+    return {
+        "requirement_key": "timun",
+        "concept": "Timun Mas escaping the giant",
+        "category": "character",
+        "scene_ids": ["S1"],
+        "required": True,
+        "features": features if features is not None else ["green dress"],
+        "actions": ["run"],
+    }
+
+
+def demands(conn: Connection) -> list[Any]:
+    return conn.execute(text("SELECT * FROM visual_demand ORDER BY created_at")).all()
+
+
+def requirements(conn: Connection, video_id: str = VIDEO) -> list[Any]:
+    return conn.execute(
+        text("SELECT * FROM visual_requirement WHERE video_id = :v ORDER BY requirement_key"),
+        {"v": video_id},
+    ).all()
+
+
+def test_two_videos_with_the_same_need_share_one_demand(conn: Connection) -> None:
+    sidecar(conn, VIDEO, [timun()])
+    sidecar(conn, OTHER, [timun()])
+    first = visuals.sync_requirements(conn, VIDEO, utcnow())
+    second = visuals.sync_requirements(conn, OTHER, utcnow())
+    assert (first["demands"], second["demands"]) == (1, 1)
+    rows = demands(conn)
+    assert len(rows) == 1  # deduplicated by compatibility, not by Video
+    linked = conn.execute(
+        text("SELECT count(*) FROM visual_requirement WHERE demand_id = :d"),
+        {"d": rows[0].id},
+    ).scalar_one()
+    assert linked == 2
+    ready, blocked = visuals.gate(conn, VIDEO, 1)
+    assert (ready, blocked[0]["requirement_key"]) == (False, "timun")
+
+
+def test_an_approved_exact_version_satisfies_without_a_demand(conn: Connection) -> None:
+    asset(conn, "timun-mas", tags=["green dress", "long hair"], manifest={"actions": ["run"]})
+    sidecar(conn, VIDEO, [timun()])
+    visuals.sync_requirements(conn, VIDEO, utcnow())
+    (row,) = requirements(conn)
+    assert row.resolution == "reusable" and row.resolved_version_id is not None
+    assert demands(conn) == []
+    assert visuals.gate(conn, VIDEO, 1)[0] is True
+
+
+def test_a_draft_version_is_never_used(conn: Connection) -> None:
+    asset(
+        conn,
+        "timun-draft",
+        tags=["green dress"],
+        manifest={"actions": ["run"]},
+        status="draft",
+    )
+    sidecar(conn, VIDEO, [timun()])
+    visuals.sync_requirements(conn, VIDEO, utcnow())
+    (row,) = requirements(conn)
+    assert row.resolution == "demand"
+
+
+def test_a_missing_feature_is_incompatible_and_keeps_the_demand_waiting(conn: Connection) -> None:
+    _, version = asset(conn, "timun-near", tags=["long hair"], manifest={"actions": ["run"]})
+    sidecar(conn, VIDEO, [timun()])
+    visuals.sync_requirements(conn, VIDEO, utcnow())
+    (row,) = requirements(conn)
+    with pytest.raises(UnprocessableError) as caught:
+        visuals.satisfy(conn, row.demand_id, version, visuals.ACTOR, utcnow())
+    assert "features:green dress" in str(caught.value)
+    assert visuals.gate(conn, VIDEO, 1)[0] is False
+
+
+def test_a_missing_action_is_incompatible(conn: Connection) -> None:
+    _, version = asset(conn, "timun-still", tags=["green dress"], manifest={"actions": ["stand"]})
+    sidecar(conn, VIDEO, [timun()])
+    visuals.sync_requirements(conn, VIDEO, utcnow())
+    (row,) = requirements(conn)
+    with pytest.raises(UnprocessableError) as caught:
+        visuals.satisfy(conn, row.demand_id, version, visuals.ACTOR, utcnow())
+    assert "actions:run" in str(caught.value)
+    # Attaching it for review is refused with the same reason, before anyone reviews it.
+    with pytest.raises(UnprocessableError) as attached:
+        visuals.attach_candidate(conn, row.demand_id, version, visuals.ACTOR, utcnow())
+    assert attached.value.code == "visual.asset_incompatible"
+    assert conn.execute(text("SELECT count(*) FROM visual_demand_candidate")).scalar_one() == 0
+
+
+def test_approving_a_candidate_satisfies_and_packages_once(conn: Connection) -> None:
+    sidecar(conn, VIDEO, [timun()])
+    visuals.sync_requirements(conn, VIDEO, utcnow())
+    (row,) = requirements(conn)
+    _, version = asset(conn, "timun-ok", tags=["green dress"], manifest={"actions": ["run"]})
+    candidate = visuals.attach_candidate(conn, row.demand_id, version, visuals.ACTOR, utcnow())
+    visuals.decide_candidate(conn, candidate, "approved", visuals.ACTOR, utcnow(), "matches")
+    assert conn.execute(text("SELECT state FROM visual_demand")).scalar_one() == "satisfied"
+    assert requirements(conn)[0].resolution == "satisfied"
+    queued = conn.execute(
+        text("SELECT count(*) FROM studio_task WHERE kind = 'package'")
+    ).scalar_one()
+    assert queued == 1
+    # a repeated approval is refused with its reason, so a lost event cannot double a package
+    with pytest.raises(ConflictError):
+        visuals.satisfy(conn, row.demand_id, version, visuals.ACTOR, utcnow())
+    again = conn.execute(
+        text("SELECT count(*) FROM studio_task WHERE kind = 'package'")
+    ).scalar_one()
+    assert again == queued
+
+
+def test_a_quarantined_fulfilling_version_reopens_and_blocks_again(conn: Connection) -> None:
+    sidecar(conn, VIDEO, [timun()])
+    visuals.sync_requirements(conn, VIDEO, utcnow())
+    (row,) = requirements(conn)
+    _, version = asset(conn, "timun-ok", tags=["green dress"], manifest={"actions": ["run"]})
+    visuals.satisfy(conn, row.demand_id, version, visuals.ACTOR, utcnow())
+    conn.execute(
+        text("UPDATE visual_asset_version SET status = 'quarantined' WHERE id = :v"),
+        {"v": version},
+    )
+    visuals.reconcile_demand(conn, row.demand_id, utcnow())
+    assert conn.execute(text("SELECT state FROM visual_demand")).scalar_one() == "open"
+    assert requirements(conn)[0].resolution == "demand"
+    assert visuals.gate(conn, VIDEO, 1)[0] is False
+
+
+def test_scene_assets_without_a_sidecar_never_block(conn: Connection) -> None:
+    conn.execute(
+        text(
+            "INSERT INTO studio_document (scope_type, scope_id, path, version, kind, media_type, "
+            "body, body_sha256, created_by) VALUES ('video', :v, 'scenes.json', 1, 'scenes', "
+            "'application/json', :b, encode(sha256(convert_to(:b, 'UTF8')), 'hex'), 'system:studio')"
+        ),
+        {
+            "v": VIDEO,
+            "b": json.dumps(
+                {
+                    "language": "id",
+                    "width": 1080,
+                    "height": 1920,
+                    "fps": 30,
+                    "title": "x",
+                    "scenes": [{"id": "S1", "narration": "a", "assets": ["Lilin bulat"]}],
+                }
+            ),
+        },
+    )
+    visuals.sync_requirements(conn, VIDEO, utcnow())
+    (row,) = requirements(conn)
+    assert (row.source, row.required, row.resolution) == ("scenes", False, "optional_missing")
+    assert demands(conn) == []
+    assert visuals.gate(conn, VIDEO, 1)[0] is True
+
+
+def test_bindings_freeze_the_exact_version_and_its_files(conn: Connection) -> None:
+    _, version = asset(
+        conn, "timun-ok", tags=["green dress"], manifest={"actions": ["run"]}, size=7
+    )
+    sidecar(conn, VIDEO, [timun()])
+    visuals.sync_requirements(conn, VIDEO, utcnow())
+    frozen = visuals.freeze(conn, VIDEO, 1, utcnow())
+    assert frozen[0]["version_id"] == str(version)
+    (binding,) = visuals.bindings(conn, VIDEO, 1)
+    assert binding.sha256 == f"{7:064d}" and binding.files[0]["bytes"] == 7
+    assert visuals.verify(conn, VIDEO, 1) == []
+    body = conn.execute(
+        text(
+            "SELECT body FROM studio_document WHERE scope_id = :v AND path = 'visual-bindings.json'"
+        ),
+        {"v": VIDEO},
+    ).scalar_one()
+    assert json.loads(body)["bindings"][0]["version_id"] == str(version)
+    # a second freeze of the same revision is a no-op, not a second binding
+    visuals.freeze(conn, VIDEO, 1, utcnow())
+    assert len(visuals.bindings(conn, VIDEO, 1)) == 1
+
+
+def test_a_frozen_binding_carries_the_render_input_and_never_a_preview(conn: Connection) -> None:
+    """A preview is a picture of the asset, not the asset: the bundle builder wants one image."""
+    asset_id, version = asset(conn, "lampion-ok", category="prop", format="png", tags=["lampion"])
+    conn.execute(
+        text(
+            "INSERT INTO visual_asset_file (version_id, role, relative_path, artifact_id, sha256, "
+            "bytes) SELECT :v, 'image', 'image/lampion.png', artifact_id, sha256, bytes "
+            "FROM visual_asset_file WHERE version_id = :v"
+        ),
+        {"v": version},
+    )
+    conn.execute(
+        text(
+            "INSERT INTO visual_asset_file (version_id, role, relative_path, artifact_id, sha256, "
+            "bytes) SELECT :v, 'preview', 'preview/lampion.png', artifact_id, sha256, bytes "
+            "FROM visual_asset_file WHERE version_id = :v AND role = 'image'"
+        ),
+        {"v": version},
+    )
+    sidecar(
+        conn,
+        VIDEO,
+        [
+            {
+                "requirement_key": "lampion",
+                "concept": "Lampion kertas",
+                "category": "prop",
+                "scene_ids": ["S1"],
+                "required": True,
+                "features": ["lampion"],
+                "preferred_formats": ["png"],
+            }
+        ],
+    )
+    visuals.sync_requirements(conn, VIDEO, utcnow())
+    assert requirements(conn)[0].resolved_version_id == version
+    frozen = visuals.freeze(conn, VIDEO, 1, utcnow())
+    files = frozen[0]["files"]
+    assert sorted(f["role"] for f in files) == ["image", "model"]
+    assert asset_id  # the binding points at the asset the version belongs to
+
+
+def test_verify_reports_a_binding_whose_version_was_withdrawn(conn: Connection) -> None:
+    _, version = asset(conn, "timun-ok", tags=["green dress"], manifest={"actions": ["run"]})
+    sidecar(conn, VIDEO, [timun()])
+    visuals.sync_requirements(conn, VIDEO, utcnow())
+    visuals.freeze(conn, VIDEO, 1, utcnow())
+    conn.execute(
+        text("UPDATE visual_asset_version SET status = 'deprecated' WHERE id = :v"), {"v": version}
+    )
+    problems = visuals.verify(conn, VIDEO, 1)
+    assert problems and "deprecated" in problems[0]
+
+
+def test_sync_is_idempotent_and_a_dropped_requirement_removes_only_itself(conn: Connection) -> None:
+    sidecar(
+        conn,
+        VIDEO,
+        [timun(), {**timun(), "requirement_key": "market", "category": "place", "features": []}],
+    )
+    visuals.sync_requirements(conn, VIDEO, utcnow())
+    assert len(requirements(conn)) == 2
+    sidecar_count = conn.execute(text("SELECT count(*) FROM studio_document")).scalar_one()
+    assert sidecar_count == 1
+    conn.execute(
+        text(
+            "INSERT INTO studio_document (scope_type, scope_id, path, version, kind, media_type, "
+            "body, body_sha256, created_by) VALUES ('video', :v, 'visual-requirements.json', 2, "
+            "'visual_requirements', 'application/json', :b, "
+            "encode(sha256(convert_to(:b, 'UTF8')), 'hex'), 'system:studio')"
+        ),
+        {"v": VIDEO, "b": json.dumps({"schema_version": 1, "requirements": [timun()]})},
+    )
+    visuals.sync_requirements(conn, VIDEO, utcnow())
+    assert [row.requirement_key for row in requirements(conn)] == ["timun"]
+    states = sorted(row.state for row in demands(conn))
+    assert states == ["cancelled", "open"]  # the dropped need leaves no pending demand
+
+
+def test_the_package_materializes_the_frozen_files_and_the_bindings_document(
+    conn: Connection,
+) -> None:
+    from ve_api.studio import materialize
+
+    _, version = asset(
+        conn, "timun-ok", tags=["green dress"], manifest={"actions": ["run"]}, size=7
+    )
+    sidecar(conn, VIDEO, [timun()])
+    visuals.sync_requirements(conn, VIDEO, utcnow())
+    visuals.freeze(conn, VIDEO, 1, utcnow())
+    task_id = conn.execute(
+        text(
+            "INSERT INTO studio_task (video_id, kind, max_attempts) "
+            "VALUES (:v, 'package', 2) RETURNING task_id"
+        ),
+        {"v": VIDEO},
+    ).scalar_one()
+    files = {item.path: item for item in materialize.build_manifest(conn, task_id)}
+    model = files[".studio/visual-assets/timun/timun-ok.glb"]
+    assert (model.sha256, model.size, model.kind) == (f"{7:064d}", 7, "asset")
+    assert model.object_key  # the bytes come from the artifact store, never from the source
+    bindings = files[".studio/visual-bindings.json"]
+    assert bindings.body is not None
+    assert json.loads(bindings.body)["bindings"][0]["version_id"] == str(version)
+    # The video's own bindings document is not a session file: the runner reads the generated one.
+    assert "visual-bindings.json" not in files
+
+
+def test_a_version_without_a_file_list_still_carries_its_own_artifact(conn: Connection) -> None:
+    """A .glb registered without a manifest file list is one file: its own artifact."""
+    from ve_api.studio import materialize
+
+    _, version = asset(
+        conn, "timun-satu", tags=["green dress"], manifest={"actions": ["run"]}, size=9
+    )
+    conn.execute(text("DELETE FROM visual_asset_file WHERE version_id = :v"), {"v": version})
+    sidecar(conn, VIDEO, [timun()])
+    visuals.sync_requirements(conn, VIDEO, utcnow())
+    visuals.freeze(conn, VIDEO, 1, utcnow())
+    task_id = conn.execute(
+        text(
+            "INSERT INTO studio_task (video_id, kind, max_attempts) "
+            "VALUES (:v, 'package', 2) RETURNING task_id"
+        ),
+        {"v": VIDEO},
+    ).scalar_one()
+    files = {item.path: item for item in materialize.build_manifest(conn, task_id)}
+    model = files[".studio/visual-assets/timun/timun-satu.glb"]
+    assert (model.sha256, model.size, model.kind) == (f"{9:064d}", 9, "asset")
+    assert model.object_key
+
+
+def test_enqueue_package_waits_for_a_required_visual_and_says_why(conn: Connection) -> None:
+    from ve_api.studio import workflow
+
+    sidecar(conn, VIDEO, [timun()])
+    visuals.sync_requirements(conn, VIDEO, utcnow())
+    assert workflow.enqueue_package(conn, VIDEO, utcnow()) is None
+    assert conn.execute(text("SELECT count(*) FROM studio_task")).scalar_one() == 0
+    report = conn.execute(
+        text(
+            "SELECT report FROM studio_gate WHERE video_id = :v AND video_revision = 1 "
+            "AND gate = 'script_review'"
+        ),
+        {"v": VIDEO},
+    ).scalar_one()
+    assert report["visual_wait"]["blocked_count"] == 1
+    assert report["visual_wait"]["blocked"][0]["requirement_key"] == "timun"
+
+    _, version = asset(conn, "timun-ok", tags=["green dress"], manifest={"actions": ["run"]})
+    (row,) = conn.execute(text("SELECT id, demand_id FROM visual_requirement")).all()
+    visuals.satisfy(conn, row.demand_id, version, visuals.ACTOR, utcnow())
+    assert (
+        conn.execute(text("SELECT count(*) FROM studio_task WHERE kind = 'package'")).scalar_one()
+        == 1
+    )
+
+
+def test_resume_waits_for_the_owner_when_the_script_gate_still_asks(conn: Connection) -> None:
+    """Fulfilling a demand never decides the script: a pending review keeps the package back."""
+    sidecar(conn, VIDEO, [timun()])
+    visuals.sync_requirements(conn, VIDEO, utcnow())
+    conn.execute(
+        text(
+            "UPDATE studio_gate SET status = 'pending', decided_by = NULL "
+            "WHERE video_id = :v AND gate = 'script_review'"
+        ),
+        {"v": VIDEO},
+    )
+    (row,) = requirements(conn)
+    _, version = asset(conn, "timun-ok", tags=["green dress"], manifest={"actions": ["run"]})
+    visuals.satisfy(conn, row.demand_id, version, visuals.ACTOR, utcnow())
+    assert requirements(conn)[0].resolution == "satisfied"
+    assert (
+        conn.execute(text("SELECT count(*) FROM studio_task WHERE kind = 'package'")).scalar_one()
+        == 0
+    )
+    assert (
+        conn.execute(
+            text("SELECT editorial_status FROM studio_video WHERE video_id = :v"), {"v": VIDEO}
+        ).scalar_one()
+        == "in_review"
+    )
+
+
+def test_a_superseded_video_is_never_resumed_by_a_late_approval(conn: Connection) -> None:
+    """The revision was replaced; an approval arriving later must not package the old one."""
+    sidecar(conn, VIDEO, [timun()])
+    visuals.sync_requirements(conn, VIDEO, utcnow())
+    conn.execute(
+        text("UPDATE studio_video SET editorial_status = 'superseded' WHERE video_id = :v"),
+        {"v": VIDEO},
+    )
+    (row,) = requirements(conn)
+    _, version = asset(conn, "timun-ok", tags=["green dress"], manifest={"actions": ["run"]})
+    visuals.satisfy(conn, row.demand_id, version, visuals.ACTOR, utcnow())
+    assert (
+        conn.execute(text("SELECT count(*) FROM studio_task WHERE kind = 'package'")).scalar_one()
+        == 0
+    )
+
+
+def test_the_gate_is_inert_when_the_switch_is_off(
+    conn: Connection, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An opted-out deployment keeps the workflow it had: no requirement, no gate, no block."""
+    monkeypatch.setenv("VE_VISUAL_ASSETS_ENABLED", "0")
+    asset(conn, "timun-still", tags=["green dress"], manifest={"actions": ["stand"]})
+    sidecar(conn, VIDEO, [timun()])
+    assert visuals.sync_requirements(conn, VIDEO, utcnow()) == {
+        "requirements": 0,
+        "resolved": 0,
+        "demands": 0,
+    }
+    assert conn.execute(text("SELECT count(*) FROM visual_requirement")).scalar_one() == 0
+    assert visuals.gate(conn, VIDEO, 1) == (True, [])
+
+
+def test_a_missing_action_blocks_with_the_capability_and_how_to_recover(
+    conn: Connection, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """With demands off, the requirement waits with the action it lacks, never a demand."""
+    monkeypatch.setenv("VE_VISUAL_ASSET_DEMANDS_ENABLED", "0")
+    asset(conn, "timun-still", tags=["green dress"], manifest={"actions": ["stand"]})
+    sidecar(conn, VIDEO, [timun()])
+    visuals.sync_requirements(conn, VIDEO, utcnow())
+    (row,) = requirements(conn)
+    assert row.resolution == "capability_gap" and row.demand_id is None
+    assert conn.execute(text("SELECT count(*) FROM visual_demand")).scalar_one() == 0
+    ready, blocked = visuals.gate(conn, VIDEO, 1)
+    assert ready is False
+    (item,) = blocked
+    assert item["capability_gap"]["channel"] == "actions"
+    assert item["capability_gap"]["needed"] == ["run"]
+    assert "action 'run'" in item["capability_gap"]["recovery"]
+    assert "Visual Assets" in visuals.block_reason(blocked)
+
+
+def test_a_demand_still_records_the_gap_it_waits_for(conn: Connection) -> None:
+    """With demands on, the demand is created and its reason still names the missing action."""
+    asset(conn, "timun-still", tags=["green dress"], manifest={"actions": ["stand"]})
+    sidecar(conn, VIDEO, [timun()])
+    visuals.sync_requirements(conn, VIDEO, utcnow())
+    (row,) = requirements(conn)
+    assert row.resolution == "demand"
+    ready, blocked = visuals.gate(conn, VIDEO, 1)
+    assert ready is False
+    assert blocked[0]["capability_gap"]["channel"] == "actions"
+
+
+# --- the engine decides what a package may wait for (VR2) ----------------------------------------
+
+
+def storyboard_document(conn: Connection, entries: list[dict[str, Any]]) -> None:
+    """The document the bundle builder reads to decide which requirements a shot binds."""
+    conn.execute(
+        text(
+            "INSERT INTO studio_document (scope_type, scope_id, path, version, kind, media_type, "
+            "body, body_sha256, created_by) VALUES ('video', :v, 'storyboard.json', 1, "
+            "'storyboard', 'application/json', :b, "
+            "encode(sha256(convert_to(:b, 'UTF8')), 'hex'), 'system:studio')"
+        ),
+        {"v": VIDEO, "b": json.dumps(entries)},
+    )
+
+
+def test_a_requirement_no_shot_binds_is_advisory_and_never_holds_the_package(
+    conn: Connection,
+) -> None:
+    """The session may propose, but a need nothing renders is not worth waiting for."""
+    storyboard_document(
+        conn, [{"narration": "a", "compose": {"projection": "flat", "objects": []}}]
+    )
+    sidecar(conn, VIDEO, [timun()])
+    visuals.sync_requirements(conn, VIDEO, utcnow())
+
+    (row,) = requirements(conn)
+    assert row.required is False
+    assert row.resolution == "optional_missing"
+    assert row.resolution_reason.startswith("advisory:")
+    assert demands(conn) == []
+    assert visuals.gate(conn, VIDEO, 1)[0] is True
+    event = conn.execute(
+        text(
+            "SELECT reason_code FROM audit_event WHERE action = "
+            "'studio.visual.requirement_advisory'"
+        )
+    ).scalar_one()
+    assert event == "studio.visual_requirement_not_bound"
+
+
+def test_a_reader_storyboard_does_not_erase_the_bindings_of_the_machine_one(
+    conn: Connection,
+) -> None:
+    """A session writes storyboard.json for the bundle and storyboard.md for a reader."""
+    storyboard_document(
+        conn,
+        [{"narration": "a", "compose2": {"bindings": {"hero": "timun"}, "scene": {"objects": []}}}],
+    )
+    reader = "| S1 | timun | compose@2 |\n"
+    conn.execute(
+        text(
+            "INSERT INTO studio_document (scope_type, scope_id, path, version, kind, media_type, "
+            "body, body_sha256, created_by) VALUES ('video', :v, 'storyboard.md', 1, "
+            "'storyboard', 'text/markdown', :b, "
+            "encode(sha256(convert_to(:b, 'UTF8')), 'hex'), 'system:studio')"
+        ),
+        {"v": VIDEO, "b": reader},
+    )
+    sidecar(conn, VIDEO, [timun()])
+    visuals.sync_requirements(conn, VIDEO, utcnow())
+
+    (row,) = requirements(conn)
+    assert row.required is True
+    assert row.resolution == "demand"
+
+
+def test_a_bound_alias_only_accepts_an_image_and_names_the_gap(conn: Connection) -> None:
+    """A compose@2 alias is drawn as a sprite, so the demand asks for the formats it can draw.
+
+    The GLB of the same need never satisfies it: the bundle builder would refuse it after the
+    render was claimed, and the owner would read a packaging failure instead of a missing image.
+    """
+    storyboard_document(
+        conn,
+        [{"narration": "a", "compose2": {"bindings": {"hero": "timun"}, "scene": {"objects": []}}}],
+    )
+    _, model = asset(conn, "timun-3d", tags=["green dress"], manifest={"actions": ["run"]})
+    need = {key: value for key, value in timun().items() if key != "actions"}
+    sidecar(conn, VIDEO, [need])
+    visuals.sync_requirements(conn, VIDEO, utcnow())
+
+    (row,) = requirements(conn)
+    assert list(row.preferred_formats) == list(visuals.COMPOSE2_IMAGE_FORMATS)
+    assert row.resolution == "demand"
+    ready, blocked = visuals.gate(conn, VIDEO, 1)
+    assert ready is False
+    assert blocked[0]["capability_gap"]["channel"] == "format"
+    assert blocked[0]["capability_gap"]["needed"] == ["png", "jpg", "webp"]
+    with pytest.raises(UnprocessableError) as caught:
+        visuals.attach_candidate(conn, row.demand_id, model, visuals.ACTOR, utcnow())
+    assert "format:png,jpg,webp" in str(caught.value)
+
+
+def test_a_requirement_a_shot_binds_stays_required_and_holds_the_package(
+    conn: Connection,
+) -> None:
+    storyboard_document(
+        conn,
+        [{"narration": "a", "compose2": {"bindings": {"hero": "timun"}, "scene": {"objects": []}}}],
+    )
+    sidecar(conn, VIDEO, [timun()])
+    visuals.sync_requirements(conn, VIDEO, utcnow())
+
+    (row,) = requirements(conn)
+    assert row.required is True
+    assert row.resolution == "demand"
+    assert len(demands(conn)) == 1
+    blocked, detail = visuals.gate(conn, VIDEO, 1)
+    assert blocked is False and detail[0]["requirement_key"] == "timun"

@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { nextStep, type EngineState, type VideoState } from "./nextStep";
+import { setLocale } from "./preferences";
 
 const studio = (over: Partial<VideoState> = {}): VideoState => ({
   studio: true,
@@ -15,6 +16,9 @@ const sent = (engine: EngineState | null) => studio({ editorialStatus: "approved
 const stages = (publication: string) => ({ render: "done", qc: "passed", approval: "approved", publication });
 
 describe("nextStep", () => {
+  // The sentences below are the Indonesian copy; English has its own coverage in App.test.
+  beforeEach(() => setLocale("id"));
+
   it("offers corrections only for owner rejections", () => {
     expect(nextStep(studio({ editorialStatus: "rejected", ownerRejected: true })).actions).toEqual(["request_changes"]);
     for (const status of ["rejected", "superseded"]) {
@@ -57,8 +61,13 @@ describe("nextStep", () => {
       tasks: [{ kind: "revise", status: "cancelled" }],
     })).actions).toEqual(["request_changes", "open_tasks"]);
     expect(nextStep(studio({ editorialStatus: "on_hold", missingFields: "taxonomy.themes" })).now).toContain("taxonomy.themes");
-    expect(nextStep(studio({ editorialStatus: "on_hold", gateFailure: "destination.unresolved" })).now).toContain("Koreksi target");
+    expect(nextStep(studio({ editorialStatus: "on_hold", gateFailure: "destination.unresolved" })).actions).toEqual(["open_corrections", "repackage"]);
     expect(nextStep(studio({ editorialStatus: "on_hold", gateFailure: "studio.brand_mismatch" })).now).toContain("Pilih preset");
+    expect(nextStep(studio({ editorialStatus: "on_hold", gateFailure: "studio.visuals_pending" })).actions).toEqual(["open_visuals", "repackage"]);
+    expect(nextStep(studio({ editorialStatus: "on_hold", gateFailure: "studio.animation_workflow_unavailable" })).now).toContain("belum terpasang");
+    expect(nextStep(studio({ editorialStatus: "on_hold", gateFailure: "studio.narration_mismatch" })).now).toContain("Naskah narasi");
+    expect(nextStep(studio({ editorialStatus: "on_hold", gateFailure: "studio.animation_2d_disabled" })).actions).toEqual(["open_corrections", "repackage"]);
+    expect(nextStep(studio({ editorialStatus: "on_hold", gateFailure: "intake.rejected", targetPlatformConflict: true })).actions).toEqual(["open_corrections", "open_publication_settings", "repackage"]);
     const animationHeld = nextStep(studio({ editorialStatus: "on_hold", gateFailure: "studio.animation_template_unavailable" }));
     expect(animationHeld.now).toContain("Tunggu worker yang mendukung template");
     expect(animationHeld.actions).toEqual(["repackage"]);
@@ -81,8 +90,34 @@ describe("nextStep", () => {
   it("states without an open task tell the owner what to do", () => {
     expect(nextStep(studio({ editorialStatus: "draft" })).waiting).toBe("owner");
     expect(nextStep(studio({ editorialStatus: "revision_required" })).actions).toEqual(["open_tasks", "open_audit"]);
+    expect(nextStep(studio({ editorialStatus: "in_review", scriptApproved: true }))).toMatchObject({
+      waiting: "owner",
+      actions: ["repackage", "open_tasks"],
+    });
     expect(nextStep(studio({ editorialStatus: "approved" })).actions).toEqual(["repackage"]);
     expect(nextStep(studio({ editorialStatus: "on_hold" })).actions).toEqual(["repackage"]);
+    const documents = nextStep(
+      studio({ editorialStatus: "on_hold", gateFailure: "gate.pre_handoff_failed", documentGaps: ["videos/x/handoff.md"] }),
+    );
+    expect(documents.actions).toEqual(["open_documents", "repackage"]);
+    expect(documents.now).toContain("videos/x/handoff.md");
+  });
+
+  it("a Video that waits for a visual says what is missing and opens the Visual tab", () => {
+    const wait = [{ concept: "Timun Mas berlari", reason: "no_compatible_asset", demandId: "d-1" }];
+    const approved = nextStep(studio({ editorialStatus: "approved", visualWait: wait }));
+    expect(approved).toMatchObject({ waiting: "owner", actions: ["open_visuals", "open_tasks"] });
+    expect(approved.now).toContain("Timun Mas berlari");
+    expect(approved.now).toContain("no_compatible_asset");
+    expect(nextStep(studio({ editorialStatus: "in_review", visualWait: wait })).actions).toEqual([
+      "open_visuals",
+      "open_tasks",
+    ]);
+    const review = nextStep(
+      studio({ pendingGate: "script_review", visualWait: wait }),
+    );
+    expect(review.actions).toEqual(["open_visuals", "approve_script", "request_changes", "reject_script"]);
+    expect(review.now).toContain("Timun Mas berlari");
   });
 
   it("a sent Video follows the engine through render, QC, approval, and upload", () => {

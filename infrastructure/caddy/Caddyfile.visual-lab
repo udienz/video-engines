@@ -1,0 +1,53 @@
+# The Visual Lab ingress: the plain HTTP listener the edge nginx reaches over the dedicated
+# `visual-lab-edge` Docker network as http://visual-lab-ingress:8080.
+#
+# It differs from the shared Caddyfile in one way: this stack publishes no host port, so the
+# listener is not a loopback debugging path but the only way in. It therefore serves the whole
+# API (the shared file routes only /api/v1/owner/* on 8080, because there the API is reached
+# directly). The edge nginx keeps its per-location limits and upload sizes; this file only
+# forwards.
+#
+# TLS ends at the edge nginx, as it does for the ephemeral PREPROD stack. Nothing here issues a
+# certificate, and nothing here is reachable from outside `visual-lab-edge`.
+{
+	skip_install_trust
+}
+
+http://:8080 {
+	# /metrics is for an internal scraper, never for the ingress.
+	@metrics path_regexp metrics (?i)(^|/)metrics(/|$)
+	handle @metrics {
+		respond 404
+	}
+
+	# The API keeps its own routes (/v1/...); the /api prefix is the edge's.
+	handle_path /api/* {
+		reverse_proxy api:8000 {
+			# A client-supplied marker must never reach the API; the edge does not set it either.
+			header_up -X-VE-Remote-Access
+		}
+	}
+
+	# The Worker Gateway is not exposed through the edge; workers talk to it inside the stack.
+	handle /gateway/* {
+		respond 404
+	}
+
+	handle {
+		root * /srv/dashboard
+		header {
+			Content-Security-Policy "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'"
+			X-Content-Type-Options nosniff
+			X-Frame-Options DENY
+			Referrer-Policy no-referrer
+		}
+		@hashed {
+			path /assets/*
+			file
+		}
+		header @hashed Cache-Control "public, max-age=31536000, immutable"
+		@page not path /assets/*
+		header @page Cache-Control no-cache
+		file_server
+	}
+}

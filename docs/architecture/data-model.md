@@ -111,6 +111,58 @@ Migration `0013` ([Studio](studio.md), [decision](../decisions/mvp-studio-module
 
 Migration `0014` adds `studio` to the inventory producers (the three `producer` checks of `inventory_credential`, `inventory_item`, and `inventory_event`).
 
+## Visual asset registry
+
+Migration `0023` (Visual Asset Studio plan, section 14). The registry is the catalog of the pictures, models and sounds a scene may use; the
+bytes stay in the Artifact Store behind `artifact_id`. A `PROMOTED` artifact means durable bytes,
+never that the asset is approved.
+
+| Table | Holds | Database rules |
+|---|---|---|
+| `visual_asset` | The thing itself: `slug`, name, description, `category` (free text, not a closed enum), `tags` | `slug` unique and identifier-shaped; indexes on name, category, and a GIN index on tags |
+| `visual_asset_source` | Where the bytes came from: URL, creator, licence identifier and URL, attribution, retrieval time, whether commercial use, redistribution and derivatives are allowed, the verification state with who checked it and when, and the evidence artifact | Verification state list checked; the three permissions are nullable, because a licence may not say |
+| `visual_asset_version` | One set of bytes: version number, primary artifact, its SHA-256, format, manifest, registry `status` (`draft`, `approved`, `quarantined`, `deprecated`), the source it came from, who created it, who approved it and when, and the reason | Unique `(asset_id, version)`; version positive, hash and format checked; **content columns are written once** and an approved version never returns to `draft` (trigger); an approved version cannot be deleted |
+| `visual_asset_file` | One file of a version: role (`model`, `image`, `texture`, `preview`, ...), relative path, artifact, SHA-256, bytes | Primary key `(version_id, relative_path)`; the path must be relative and contains no `..`; **rows are written once** (trigger) |
+| `visual_asset_validation` | One check of a version: validator and version, kind (`technical`, `visual`, `semantic`), result (`pass`, `warn`, `fail`), detail, report artifact, reviewer | **Append-only** (trigger) |
+
+Approval lives in `visual_asset_version.status`, never in `artifact.state`: the registry answers "may
+a scene use this", the artifact table answers "are the bytes still there". Correcting bytes is a new
+version; withdrawing one is a quarantine or a deprecation, with its reason.
+
+## Visual asset work
+
+Migration `0024` (Visual Asset Studio B01/B03). The registry stores what an asset *is*; these
+tables store the work done to it, so an API restart resumes from the rows instead of from memory.
+
+| Table | Holds | Database rules |
+|---|---|---|
+| `visual_asset_batch` | One import request, with its totals and the `Idempotency-Key` that created it | `client_key` unique; status list checked |
+| `visual_asset_batch_item` | One item of a batch: its key, state, the manifest payload, the asset and version it became, the stable error code and its detail, and attempts | `(batch_id, item_key)` unique; state list checked |
+| `visual_asset_job` | One bounded unit the coordinator runs: kind (`import`, `preview`, `validate`), status, `fingerprint`, params, result, the last reason code, attempts, `next_attempt_at`, `lease_owner`, `lease_expires_at`, `generation` | Kind and status lists checked; index on `(status, next_attempt_at)`, and on `fingerprint` |
+| `visual_asset_schedule` | A cron in Asia/Jakarta, the job kind a fire creates, its params, `enabled`, `last_fire_key` and `next_fire_at` | Name unique; kind list checked; index on `(enabled, next_fire_at)` |
+
+The lease and the generation fence a stale worker: a job claimed again after its lease expired
+finishes under a higher generation, and the earlier result is refused. `last_fire_key` is the
+scheduled instant, so a repeated tick never creates the same run twice. A preview stores no table of
+its own: its video, poster and contact sheet live in `visual_asset_job.result`, and the version's
+thumbnail is the `preview` row of `visual_asset_file`.
+
+## Visual requirements and demands
+
+Migration `0025` (Visual Asset Studio, C01–C03). A requirement is what a Video revision needs to
+show; a demand is the owner's work item that fulfils every requirement with the same compatibility
+fingerprint; a binding is the exact version a package will use.
+
+| Table | Holds | Database rules |
+|---|---|---|
+| `visual_requirement` | One need of one Video revision: `requirement_key`, concept, category, scenes and shots, whether it is required, projection, style, features, actions, factuality, preferred formats, continuity key, `source` (`sidecar` or `scenes`), the `resolution` (`unresolved`, `reusable`, `satisfied`, `demand`, `optional_missing`, `cancelled`), the resolved version, the demand and the reason | Unique `(video_id, video_revision, requirement_key)`; projection, factuality, source and resolution lists checked; indexes on `(video_id, video_revision)` and `demand_id` |
+| `visual_demand` | What is missing, as the owner sees it: `fingerprint`, the spec columns, `state` (`open`, `paused`, `satisfied`, `cancelled`), `priority` 0–100, `waiting_reason`, the satisfying asset and version, who created it, when it closed | State list checked; priority range; **partial unique index on `fingerprint` where the state is `open` or `paused`**, so one need has one pending demand; index on `(state, priority)` |
+| `visual_demand_candidate` | A version proposed for a demand, with its note, `status` (`proposed`, `approved`, `rejected`, `quarantined`), who decided and when | Unique `(demand_id, version_id)`; status list checked |
+| `visual_binding` | The frozen resolution of one requirement of one Video revision: asset, version, artifact, SHA-256, size, format, the version's files (role, path, artifact, hash, bytes) as JSONB, the scenes and the continuity key | Unique `(video_id, video_revision, requirement_key)`; indexes on `version_id` and `(video_id, video_revision)` |
+
+Demands and bindings never carry bytes: every file is an `artifact_id` with its SHA-256, so the
+package and the handoff check integrity against the store rather than against a copy.
+
 ## Inventory
 
 Built by migrations `0006` and `0010`. A read-only register of every editorial package and its history, fed by two official producers. See [Inventory](inventory.md). Nothing in intake, rendering, QC, approval, or publishing reads or writes these tables.
@@ -196,6 +248,11 @@ All triggers raise SQLSTATE `23000` with a message that starts with a stable cod
 | `ve.qc_result_immutable`, `ve.approval_immutable`, `ve.publication_immutable` | A QC result, decision, or handoff is updated, deleted, or truncated |
 | `ve.publication_not_approved` | A handoff without a governing approval |
 | `ve.approval_after_handoff` | A decision after the handoff |
+| `ve.visual_asset_version_immutable` | A version's content, source, or creator is changed |
+| `ve.visual_asset_version_status` | An approved version is put back to `draft` |
+| `ve.visual_asset_version_approved_delete` | An approved version is deleted |
+| `ve.visual_asset_file_immutable` | A file of a version is changed |
+| `ve.visual_asset_validation_append_only` | A validation is changed or deleted |
 
 ## Migrations
 

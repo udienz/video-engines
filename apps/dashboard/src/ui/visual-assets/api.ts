@@ -1,0 +1,249 @@
+import { useCallback } from "react";
+import { api, ApiError, csrf, unwrap, type Schemas } from "../../api/client";
+import { useResource, type Resource } from "../hooks";
+import { translate } from "../i18n";
+
+export type Asset = Schemas["AssetSummary"];
+export type AssetDetail = Schemas["AssetDetail"];
+export type Version = Schemas["VisualVersion"];
+export type VersionDetail = Schemas["VisualVersionDetail"];
+export type VersionReview = Schemas["VersionReview"];
+export type Validation = Schemas["VisualValidation"];
+export type Batch = Schemas["BatchView"];
+export type BatchItem = Schemas["BatchItemView"];
+export type Job = Schemas["JobView"];
+export type JobEvent = Schemas["JobEvent"];
+export type Preview = Schemas["PreviewView"];
+export type Schedule = Schemas["ScheduleView"];
+export type Status = Schemas["WorkStatus"];
+export type Preflight = Schemas["PreflightResult"];
+export type ImportManifest = Schemas["ImportManifest"];
+export type ImportItem = Schemas["ImportItem"];
+export type Demand = Schemas["DemandSummary"];
+export type DemandPage = Schemas["DemandPage"];
+export type DemandDetail = Schemas["DemandDetail"];
+export type DemandCandidate = Schemas["DemandCandidate"];
+export type CompatibleVersion = Schemas["CompatibleVersion"];
+export type VideoVisuals = Schemas["VideoVisuals"];
+export type Acquisition = Schemas["AcquireView"];
+export type AcquisitionOptions = Schemas["AcquireOptions"];
+export type AcquisitionPage = Schemas["AcquirePage"];
+export type AcquisitionEvent = Schemas["AcquireEvent"];
+
+const ROOT = "/v1/owner/visual-assets";
+const WORK = `${ROOT}/work`;
+
+/**
+ * Read once when the page opens, and again only when the page asks. The visual pages never poll:
+ * the edge limits the owner route to 30 requests a minute, and a page of polled resources would
+ * spend that budget while nobody is looking.
+ */
+export function useOnce<T>(load: () => Promise<T>): Resource<T> {
+  return useResource(load, false);
+}
+
+/** The bytes of one object: the API route, under the prefix the ingress keeps for it. */
+const OBJECTS = `/api${ROOT}/objects`;
+
+/** The queue, the resource gate, and the limits one request reads. */
+export function useStatus(): Resource<Status> {
+  return useOnce(useCallback(() => unwrap(api.GET(`${WORK}/status`)), []));
+}
+
+/** What each work kind does, in the words the queue shows. */
+export const KIND_LABEL: Record<string, string> = {
+  import: "Impor",
+  preview: "Pratinjau",
+  validate: "Validasi",
+};
+
+export const KIND_EFFECT: Record<string, string> = {
+  import: "Membaca berkas yang sudah diunggah dan mendaftarkannya sebagai aset.",
+  preview: "Merender cuplikan pendek memakai worker render yang sama dengan produksi.",
+  validate: "Memeriksa ulang berkas teknis: sha256, ukuran, dan batas format.",
+};
+
+export const kindLabel = (kind: string): string => translate(KIND_LABEL[kind] ?? kind);
+export const kindEffect = (kind: string): string => (KIND_EFFECT[kind] ? translate(KIND_EFFECT[kind]) : "");
+
+export const VERSION_STATUS_LABEL: Record<string, string> = {
+  draft: "Draf",
+  approved: "Disetujui",
+  quarantined: "Karantina",
+  deprecated: "Usang",
+};
+
+export const versionStatusLabel = (status: string): string => translate(VERSION_STATUS_LABEL[status] ?? status);
+
+export const BATCH_STATE_LABEL: Record<string, string> = {
+  queued: "Menunggu",
+  running: "Berjalan",
+  succeeded: "Selesai",
+  failed: "Gagal",
+  partial: "Sebagian",
+  cancelled: "Dibatalkan",
+};
+
+export const batchStateLabel = (state: string): string => translate(BATCH_STATE_LABEL[state] ?? state);
+
+export const JOB_STATUS_LABEL: Record<string, string> = {
+  queued: "Menunggu",
+  retry_wait: "Menunggu ulang",
+  running: "Berjalan",
+  paused: "Dijeda",
+  needs_action: "Perlu tindakan",
+  succeeded: "Selesai",
+  failed: "Gagal",
+  cancelled: "Dibatalkan",
+};
+
+export const jobStatusLabel = (status: string): string => translate(JOB_STATUS_LABEL[status] ?? status);
+
+export function jobTone(status: string): string {
+  if (status === "succeeded") return "good";
+  if (status === "failed") return "bad";
+  if (status === "needs_action") return "warn";
+  if (status === "running" || status === "queued" || status === "retry_wait") return "busy";
+  return "plain";
+}
+
+export function versionTone(status: string | null | undefined): string {
+  if (status === "approved") return "good";
+  if (status === "quarantined") return "bad";
+  if (status === "deprecated") return "plain";
+  return "warn";
+}
+
+export const DEMAND_STATE_LABEL: Record<string, string> = {
+  open: "Terbuka",
+  paused: "Dijeda",
+  satisfied: "Terpenuhi",
+  cancelled: "Dibatalkan",
+};
+
+export const demandStateLabel = (state: string): string => translate(DEMAND_STATE_LABEL[state] ?? state);
+
+export function demandTone(state: string): string {
+  if (state === "satisfied") return "good";
+  if (state === "open") return "warn";
+  return "plain";
+}
+
+/** What a requirement is doing, in the words the Video pages show. */
+export const RESOLUTION_LABEL: Record<string, string> = {
+  reusable: "Aset disetujui dipakai",
+  satisfied: "Permintaan terpenuhi",
+  demand: "Menunggu aset",
+  optional_missing: "Opsional, belum ada",
+  cancelled: "Dibatalkan",
+};
+
+export const resolutionLabel = (resolution: string): string =>
+  translate(RESOLUTION_LABEL[resolution] ?? resolution);
+
+export function resolutionTone(resolution: string): string {
+  if (resolution === "reusable" || resolution === "satisfied") return "good";
+  if (resolution === "demand") return "warn";
+  return "plain";
+}
+
+/** Why a version cannot serve a demand, said as a sentence rather than a code. */
+export function incompatibilityText(reason: string | null): string {
+  if (!reason) return translate("Cocok");
+  if (reason === "category") return translate("Kategori berbeda");
+  if (reason === "factuality") return translate("Gaya tidak dokumenter");
+  if (reason === "licence") return translate("Lisensi tidak mengizinkan pemakaian ini");
+  if (reason === "validation_failed") return translate("Validasi teknis gagal");
+  const [kind, value] = reason.split(":", 2);
+  if (kind === "features") return translate("Fitur belum ada: {value}", { value });
+  if (kind === "actions") return translate("Aksi belum didukung: {value}", { value });
+  if (kind === "projection") return translate("Proyeksi {value}, bukan yang diminta", { value });
+  if (kind === "format") return translate("Format {value} tidak dipakai", { value: value.toUpperCase() });
+  if (kind === "style") return translate("Gaya {value}, bukan yang diminta", { value });
+  return reason;
+}
+
+
+/** The bytes of one version, served by the registry with the owner's cookie. */
+export const versionContentUrl = (versionId: string) =>
+  `/api/v1/owner/visual-assets/versions/${encodeURIComponent(versionId)}/content`;
+
+/** One of the three files a finished preview produced. */
+export const previewContentUrl = (jobId: string, kind: "video" | "poster" | "contact") =>
+  `/api/v1/owner/visual-assets/work/previews/${encodeURIComponent(jobId)}/content/${kind}`;
+
+/** A registered artifact, as other pages already show one. */
+export const artifactUrl = (artifactId: string) =>
+  `/api/v1/owner/artifacts/${encodeURIComponent(artifactId)}/content`;
+
+/** A format as the owner reads it: the extension, never the MIME type. */
+export const formatLabel = (format: string | null | undefined) => (format ?? "?").toUpperCase();
+
+/** The SHA-256 of a file, computed in the browser so the upload names its own bytes. */
+export async function sha256Of(file: Blob): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", await file.arrayBuffer());
+  return Array.from(new Uint8Array(digest))
+    .map((byte) => byte.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+type Uploaded = { artifact_id: string; sha256: string; bytes: number; created: boolean };
+
+/** Upload the bytes under their own hash; the same content twice returns the same artifact. */
+export async function uploadObject(file: Blob, sha256: string, contentType: string): Promise<Uploaded> {
+  const response = await fetch(
+    `${OBJECTS}/${sha256}?content_type=${encodeURIComponent(contentType)}`,
+    {
+      method: "PUT",
+      credentials: "same-origin",
+      body: file,
+      headers: { "X-CSRF-Token": csrf(), "Content-Type": contentType },
+    },
+  );
+  const body = await response.json().catch(() => undefined);
+  if (!response.ok) {
+    if (response.status === 401) window.dispatchEvent(new Event("ve:signed-out"));
+    const error = (body as { error?: { code?: string; message?: string } } | undefined)?.error;
+    throw new ApiError(
+      response.status,
+      error?.code ?? "http.error",
+      error?.message ?? `The API answered ${response.status}`,
+    );
+  }
+  return body as Uploaded;
+}
+
+/** The content type sent with an upload, chosen by the file's own extension. */
+export function contentTypeOf(name: string, format: string): string {
+  const extension = (name.split(".").pop() ?? format).toLowerCase();
+  const types: Record<string, string> = {
+    png: "image/png",
+    webp: "image/webp",
+    jpg: "image/jpeg",
+    jpeg: "image/jpeg",
+    svg: "image/svg+xml",
+    glb: "model/gltf-binary",
+    gltf: "model/gltf+json",
+    usdz: "model/vnd.usdz+zip",
+  };
+  return types[extension] ?? "application/octet-stream";
+}
+
+/** The kind of preview a registered version can actually produce. */
+export function previewKind(format: string | null | undefined): "2d" | "3d" | "none" {
+  const value = (format ?? "").toLowerCase();
+  if (["glb", "gltf", "usdz", "obj"].includes(value)) return "3d";
+  if (["png", "webp", "jpg", "jpeg", "svg"].includes(value)) return "2d";
+  return "none";
+}
+
+export function gateText(gate: Status["gate"]): [string, string] {
+  const ok = Boolean(gate.ok);
+  const code = typeof gate.code === "string" ? gate.code : undefined;
+  if (ok) return [translate("Pekerjaan berat boleh berjalan"), "good"];
+  if (code === "resource.unknown")
+    return [translate("Status resource belum diketahui; pekerjaan ditunda"), "warn"];
+  if (code === "resource.production_busy")
+    return [translate("Produksi sedang berjalan; pekerjaan ditunda"), "warn"];
+  return [code ? translate("Ditahan: {code}", { code }) : translate("Ditahan"), "bad"];
+}

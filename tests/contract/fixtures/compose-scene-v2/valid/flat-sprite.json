@@ -1,0 +1,105 @@
+{
+  "projection": "flat",
+  "background": "#f6f1e7",
+  "parameters": {
+    "judul": {
+      "type": "string",
+      "enum": [
+        "Kloroplas",
+        "Mitokondria"
+      ],
+      "default": "Kloroplas"
+    }
+  },
+  "objects": [
+    {
+      "id": "sel",
+      "kind": "sprite",
+      "asset": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "size": [
+        5,
+        5
+      ],
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "layer": 0
+    },
+    {
+      "id": "organel",
+      "kind": "sprite",
+      "asset": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+      "position": [
+        0.4,
+        -0.2,
+        0.2
+      ],
+      "size": [
+        1.6,
+        1.6
+      ],
+      "layer": 1
+    },
+    {
+      "id": "label",
+      "kind": "label",
+      "text": {
+        "param": "judul"
+      },
+      "position": [
+        0,
+        2.4,
+        0
+      ],
+      "color": "#1d2b36",
+      "font_size": 0.5
+    }
+  ],
+  "motions": [
+    {
+      "type": "keyframes",
+      "target": "organel",
+      "property": "position",
+      "keys": [
+        {
+          "t": 0,
+          "value": [
+            0.4,
+            -0.2,
+            0.2
+          ]
+        },
+        {
+          "t": 1,
+          "value": [
+            -0.3,
+            0.1,
+            0.2
+          ]
+        }
+      ],
+      "ease": "smooth"
+    },
+    {
+      "type": "keyframes",
+      "target": "label",
+      "property": "opacity",
+      "keys": [
+        {
+          "t": 0.15,
+          "value": 0.15
+        },
+        {
+          "t": 0.5,
+          "value": 1
+        }
+      ]
+    }
+  ]
+}

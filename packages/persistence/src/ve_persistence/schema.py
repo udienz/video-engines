@@ -29,7 +29,7 @@ from sqlalchemy import (
     UniqueConstraint,
     text,
 )
-from sqlalchemy.dialects.postgresql import JSONB, UUID
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB, UUID
 
 NAMING_CONVENTION = {
     "ix": "ix_%(table_name)s_%(column_0_N_name)s",
@@ -83,6 +83,10 @@ CAPABILITY_STATUSES = ("advertised", "validated", "revoked")
 ARTIFACT_STATES = ("PENDING", "VALIDATED", "PROMOTED", "INVALID", "QUARANTINED")
 ARTIFACT_ROLES = ("input", "output", "checkpoint")
 ACTOR_TYPES = ("user", "system", "worker")
+AUTH_USER_KINDS = ("oidc", "local")
+AUTH_USER_STATUSES = ("active", "disabled", "archived")
+AUTH_ROLES = ("owner", "operator", "viewer", "test")
+AUTH_SESSION_METHODS = ("oidc", "password")
 
 
 FOOTAGE_REQUEST_STATES = (
@@ -1333,15 +1337,56 @@ owner_session = Table(
     Column("csrf_sha256", Text, nullable=False),
     Column("subject", Text, nullable=False),
     Column("display_name", Text, comment="The name authentik gave at sign-in, if any"),
+    Column(
+        "method",
+        Text,
+        nullable=False,
+        server_default=text("'oidc'"),
+        comment="How this session authenticated",
+    ),
+    Column(
+        "auth_at",
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=text("now()"),
+        comment="When the user last proved their identity",
+    ),
     Column("expires_at", DateTime(timezone=True), nullable=False),
     Column("created_at", DateTime(timezone=True), nullable=False, server_default=text("now()")),
     CheckConstraint("token_sha256 ~ '^[0-9a-f]{64}$'", name="token_sha256_format"),
     CheckConstraint("csrf_sha256 ~ '^[0-9a-f]{64}$'", name="csrf_sha256_format"),
+    CheckConstraint(_in("method", AUTH_SESSION_METHODS), name="method_valid"),
     CheckConstraint(
         "display_name IS NULL OR length(display_name) BETWEEN 1 AND 64",
         name="display_name_length",
     ),
     Index(None, "expires_at"),
+)
+
+OWNER_LOCALES = ("en", "id")
+
+owner_preference = Table(
+    "owner_preference",
+    metadata,
+    # One row per authenticated subject, not per session: the choice follows the account to any
+    # browser and any device/decision K-E3.
+    Column(
+        "subject",
+        Text,
+        primary_key=True,
+        comment="The OIDC subject of the account, as owner_session.subject holds it",
+    ),
+    Column(
+        "locale",
+        Text,
+        nullable=False,
+        server_default=text("'id'"),
+        comment="The dashboard language this account chose; the catalogs live in the dashboard",
+    ),
+    _created_at(),
+    _updated_at(),
+    CheckConstraint(_in("locale", OWNER_LOCALES), name="locale_valid"),
+    comment="Per-account dashboard preferences; a missing row means the deployment default",
 )
 
 owner_auth_rate = Table(
@@ -1351,6 +1396,83 @@ owner_auth_rate = Table(
     Column("window_start", DateTime(timezone=True), primary_key=True),
     Column("attempts", Integer, nullable=False),
     CheckConstraint("attempts > 0", name="attempts_positive"),
+)
+
+# --- Named users and per-deployment membership (E-AUTH) ----------------------
+# The owner registry of this deployment. ``subject`` is the canonical identity key the session
+# and preference rows already use: an OIDC subject, or ``local:<login>`` for a local account.
+app_user = Table(
+    "app_user",
+    metadata,
+    Column(
+        "subject",
+        Text,
+        primary_key=True,
+        comment="Canonical identity: OIDC subject, or local:<login> for a password account",
+    ),
+    Column("kind", Text, nullable=False, comment="oidc or local"),
+    Column("issuer", Text, comment="Pinned OIDC issuer for an oidc identity; null for local"),
+    Column("login", Text, comment="Local password login name; null for an OIDC identity"),
+    Column("display_name", Text, nullable=False),
+    Column("role", Text, nullable=False, server_default=text("'viewer'")),
+    Column("status", Text, nullable=False, server_default=text("'active'")),
+    Column(
+        "password_hash",
+        Text,
+        comment="Argon2id hash of a local credential; null when no local password is set",
+    ),
+    Column("password_updated_at", DateTime(timezone=True)),
+    Column("last_login_at", DateTime(timezone=True)),
+    Column(
+        "expires_at",
+        DateTime(timezone=True),
+        comment="Expiry of a temporary test membership; null means no expiry",
+    ),
+    _created_at(),
+    _updated_at(),
+    Column("created_by", Text),
+    CheckConstraint(_in("kind", AUTH_USER_KINDS), name="kind_valid"),
+    CheckConstraint(_in("status", AUTH_USER_STATUSES), name="status_valid"),
+    CheckConstraint(_in("role", AUTH_ROLES), name="role_valid"),
+    CheckConstraint(
+        "(kind = 'oidc' AND issuer IS NOT NULL AND login IS NULL) "
+        "OR (kind = 'local' AND issuer IS NULL AND login IS NOT NULL)",
+        name="kind_fields",
+    ),
+    CheckConstraint("role <> 'test' OR expires_at IS NOT NULL", name="test_has_expiry"),
+    UniqueConstraint("login"),
+    comment="Named users with a role and status, per deployment (E-AUTH)",
+)
+
+# An invitation binds an intended OIDC account by trusted issuer and verified email. Redeeming it
+# happens inside a real OIDC login; the row is single-use and cannot be moved to another identity.
+app_invitation = Table(
+    "app_invitation",
+    metadata,
+    _uuid_pk(),
+    Column("issuer", Text, nullable=False, comment="The trusted OIDC issuer of the intended user"),
+    Column(
+        "email",
+        Text,
+        nullable=False,
+        comment="Lowercased verified email claim the invitation is bound to",
+    ),
+    Column("role", Text, nullable=False, server_default=text("'viewer'")),
+    Column("display_name", Text),
+    Column("created_by", Text, nullable=False),
+    Column("expires_at", DateTime(timezone=True), nullable=False),
+    Column("redeemed_subject", Text),
+    Column("redeemed_at", DateTime(timezone=True)),
+    _created_at(),
+    CheckConstraint(_in("role", AUTH_ROLES), name="role_valid"),
+    Index(
+        "uq_app_invitation_pending",
+        "issuer",
+        "email",
+        unique=True,
+        postgresql_where=text("redeemed_at IS NULL"),
+    ),
+    comment="One-time invitations for OIDC users; redeemed through a real login (E-AUTH)",
 )
 
 
@@ -1441,6 +1563,18 @@ studio_video = Table(
         JSONB,
         comment="The voice profile (engine, model, voice or nfe) the owner chose for this Video; "
         "null means the global studio.tts.* settings",
+    ),
+    Column(
+        "visual_style",
+        Text,
+        comment="The visual style the owner corrected for this Video; null means the style its "
+        "first request asked for. Values are validated by the API (studio.preflight.STYLES)",
+    ),
+    Column(
+        "target_platforms",
+        JSONB,
+        comment="The publishing platforms the owner corrected for this Video; null means the "
+        "targets the package report carries",
     ),
     _created_at(),
     _updated_at(),
@@ -1703,4 +1837,480 @@ studio_schedule = Table(
     ),
     Column("next_fire_at", DateTime(timezone=True), comment="The next cron occurrence"),
     CheckConstraint(_in("mode", STUDIO_MODES), name="mode_valid"),
+)
+
+# --- Visual asset registry: the pictures, models and sounds a scene can use -----------
+# The registry is the catalog; the bytes stay in the Artifact Store under ``artifact_id``.
+# A version is one set of bytes with its manifest, its files and where it came from. Creating a
+# version is the only way to change content: the migration makes its content columns and its
+# files immutable, and makes the validations append-only (Visual Asset Studio plan, section 14).
+
+VISUAL_ASSET_VERSION_STATES = ("draft", "approved", "quarantined", "deprecated")
+VISUAL_ASSET_FILE_ROLES = (
+    "source",
+    "model",
+    "image",
+    "texture",
+    "preview",
+    "audio",
+    "document",
+)
+VISUAL_ASSET_VALIDATION_KINDS = ("technical", "visual", "semantic")
+VISUAL_ASSET_VALIDATION_RESULTS = ("pass", "warn", "fail")
+VISUAL_ASSET_SOURCE_VERIFICATIONS = ("unverified", "verified", "rejected")
+
+visual_asset = Table(
+    "visual_asset",
+    metadata,
+    _uuid_pk(),
+    Column("slug", Text, nullable=False, comment="Stable identifier the API addresses"),
+    Column("name", Text, nullable=False),
+    Column("description", Text),
+    Column(
+        "category",
+        Text,
+        nullable=False,
+        comment="character, place, prop, ... Not a closed enum",
+    ),
+    Column(
+        "tags",
+        ARRAY(Text),
+        nullable=False,
+        server_default=text("'{}'::text[]"),
+    ),
+    _created_at(),
+    _updated_at(),
+    UniqueConstraint("slug"),
+    CheckConstraint(f"slug {IDENTIFIER_CHECK}", name="slug_format"),
+    Index(None, "name"),
+    Index(None, "category"),
+    Index(None, "tags", postgresql_using="gin"),
+)
+
+visual_asset_source = Table(
+    "visual_asset_source",
+    metadata,
+    _uuid_pk(),
+    Column("source_url", Text),
+    Column("creator", Text),
+    Column("license_id", Text, comment="SPDX or the licence's own identifier (CC0-1.0, CC-BY-4.0)"),
+    Column("license_url", Text),
+    Column("attribution", Text, comment="The credit to reproduce when the asset is used"),
+    Column("retrieved_at", DateTime(timezone=True)),
+    Column("commercial_use", Boolean, comment="Null when the licence does not say"),
+    Column("redistribution", Boolean),
+    Column("derivative_allowed", Boolean),
+    Column(
+        "verification_status",
+        Text,
+        nullable=False,
+        server_default=text("'unverified'"),
+        comment="Whether someone checked the licence and the evidence",
+    ),
+    Column("checked_by", Text),
+    Column("checked_at", DateTime(timezone=True)),
+    Column(
+        "evidence_artifact_id",
+        UUID(as_uuid=True),
+        ForeignKey("artifact.id"),
+        comment="The screenshot or licence copy that was checked",
+    ),
+    _created_at(),
+    CheckConstraint(
+        _in("verification_status", VISUAL_ASSET_SOURCE_VERIFICATIONS),
+        name="verification_status_valid",
+    ),
+)
+
+visual_asset_version = Table(
+    "visual_asset_version",
+    metadata,
+    _uuid_pk(),
+    Column("asset_id", UUID(as_uuid=True), ForeignKey("visual_asset.id"), nullable=False),
+    Column("version", Integer, nullable=False),
+    Column(
+        "artifact_id",
+        UUID(as_uuid=True),
+        ForeignKey("artifact.id"),
+        nullable=False,
+        comment="The primary bytes; PROMOTED means durable, not that it is approved",
+    ),
+    Column("sha256", Text, nullable=False),
+    Column("format", Text, nullable=False, comment="glb, gltf, png, wav, ..."),
+    Column(
+        "manifest",
+        JSONB,
+        nullable=False,
+        server_default=text("'{}'::jsonb"),
+        comment="The asset manifest (schema_version, tags, capabilities, files)",
+    ),
+    Column(
+        "status",
+        Text,
+        nullable=False,
+        server_default=text("'draft'"),
+        comment="Registry state; approval is this column, never artifact.state",
+    ),
+    Column("source_id", UUID(as_uuid=True), ForeignKey("visual_asset_source.id")),
+    Column("created_by", Text, nullable=False),
+    Column("approved_by", Text),
+    Column("approved_at", DateTime(timezone=True)),
+    Column(
+        "reason",
+        Text,
+        comment="Why the version was quarantined, deprecated or approved",
+    ),
+    _created_at(),
+    UniqueConstraint("asset_id", "version"),
+    CheckConstraint("version > 0", name="version_positive"),
+    CheckConstraint("sha256 " + SHA256_CHECK, name="sha256_format"),
+    CheckConstraint(f"format {IDENTIFIER_CHECK}", name="format_valid"),
+    CheckConstraint(_in("status", VISUAL_ASSET_VERSION_STATES), name="status_valid"),
+    Index(None, "asset_id"),
+    Index(None, "status"),
+    Index(None, "sha256"),
+)
+
+visual_asset_file = Table(
+    "visual_asset_file",
+    metadata,
+    _uuid_pk(),
+    Column(
+        "version_id",
+        UUID(as_uuid=True),
+        ForeignKey("visual_asset_version.id"),
+        nullable=False,
+    ),
+    Column("role", Text, nullable=False, comment="Which part of the asset this file is"),
+    Column(
+        "relative_path",
+        Text,
+        nullable=False,
+        comment="Path inside the asset, relative and without any parent traversal",
+    ),
+    Column("artifact_id", UUID(as_uuid=True), ForeignKey("artifact.id"), nullable=False),
+    Column("sha256", Text, nullable=False),
+    Column("bytes", BigInteger, nullable=False),
+    _created_at(),
+    UniqueConstraint("version_id", "relative_path"),
+    CheckConstraint(_in("role", VISUAL_ASSET_FILE_ROLES), name="role_valid"),
+    CheckConstraint("sha256 " + SHA256_CHECK, name="sha256_format"),
+    CheckConstraint("bytes >= 0", name="bytes_not_negative"),
+    CheckConstraint(
+        "relative_path <> '' AND relative_path !~ '^/' AND relative_path !~ '(^|/)\\.\\.(/|$)'",
+        name="relative_path_relative",
+    ),
+    Index(None, "version_id"),
+    Index(None, "artifact_id"),
+)
+
+visual_asset_validation = Table(
+    "visual_asset_validation",
+    metadata,
+    _uuid_pk(),
+    Column(
+        "version_id",
+        UUID(as_uuid=True),
+        ForeignKey("visual_asset_version.id"),
+        nullable=False,
+    ),
+    Column("validator_version", Text, nullable=False, comment="What ran, including its version"),
+    Column("kind", Text, nullable=False),
+    Column("result", Text, nullable=False),
+    Column("detail", JSONB, nullable=False, server_default=text("'{}'::jsonb")),
+    Column(
+        "report_artifact_id",
+        UUID(as_uuid=True),
+        ForeignKey("artifact.id"),
+        comment="The report the detail summarises, when there is one",
+    ),
+    Column("reviewer", Text, comment="Set when a person ran or confirmed the check"),
+    _created_at(),
+    CheckConstraint(_in("kind", VISUAL_ASSET_VALIDATION_KINDS), name="kind_valid"),
+    CheckConstraint(_in("result", VISUAL_ASSET_VALIDATION_RESULTS), name="result_valid"),
+    Index(None, "version_id"),
+)
+
+# --- Visual asset work: imports, jobs, schedules (Visual Asset Studio B01/B03) ---------------
+# The registry stores what an asset is; these tables store the work done to it. A batch is one
+# import request and its items, a job is one bounded unit the coordinator runs, and a schedule is
+# a cron a job is created from. All three are plain rows: the API may restart at any moment and the
+# coordinator resumes from what the rows say, with a lease and a generation to fence stale results.
+
+VISUAL_ASSET_JOB_KINDS = ("import", "preview", "validate", "acquire")
+VISUAL_ASSET_JOB_STATES = (
+    "queued",
+    "running",
+    "retry_wait",
+    "paused",
+    "needs_action",
+    "succeeded",
+    "failed",
+    "cancelled",
+)
+VISUAL_ASSET_BATCH_STATES = ("queued", "running", "succeeded", "partial", "failed", "cancelled")
+VISUAL_ASSET_BATCH_ITEM_STATES = ("queued", "running", "succeeded", "failed", "cancelled")
+
+visual_asset_batch = Table(
+    "visual_asset_batch",
+    metadata,
+    _uuid_pk(),
+    Column(
+        "client_key",
+        Text,
+        comment="The Idempotency-Key the owner sent; a repeat of it returns this batch",
+    ),
+    Column("status", Text, nullable=False, server_default=text("'queued'")),
+    Column("total", Integer, nullable=False, server_default=text("0")),
+    Column("succeeded", Integer, nullable=False, server_default=text("0")),
+    Column("failed", Integer, nullable=False, server_default=text("0")),
+    Column("created_by", Text, nullable=False),
+    _created_at(),
+    _updated_at(),
+    UniqueConstraint("client_key"),
+    CheckConstraint(_in("status", VISUAL_ASSET_BATCH_STATES), name="status_valid"),
+)
+
+visual_asset_batch_item = Table(
+    "visual_asset_batch_item",
+    metadata,
+    _uuid_pk(),
+    Column(
+        "batch_id",
+        UUID(as_uuid=True),
+        ForeignKey("visual_asset_batch.id"),
+        nullable=False,
+    ),
+    Column("item_key", Text, nullable=False, comment="The caller's key, unique inside the batch"),
+    Column("state", Text, nullable=False, server_default=text("'queued'")),
+    Column("payload", JSONB, nullable=False, server_default=text("'{}'::jsonb")),
+    Column("asset_id", UUID(as_uuid=True), ForeignKey("visual_asset.id")),
+    Column("version_id", UUID(as_uuid=True), ForeignKey("visual_asset_version.id")),
+    Column("error_code", Text),
+    Column("error_detail", JSONB, nullable=False, server_default=text("'{}'::jsonb")),
+    Column("attempts", Integer, nullable=False, server_default=text("0")),
+    _created_at(),
+    _updated_at(),
+    UniqueConstraint("batch_id", "item_key"),
+    CheckConstraint(_in("state", VISUAL_ASSET_BATCH_ITEM_STATES), name="state_valid"),
+    Index(None, "batch_id", "state"),
+)
+
+visual_asset_job = Table(
+    "visual_asset_job",
+    metadata,
+    _uuid_pk(),
+    Column("kind", Text, nullable=False),
+    Column("status", Text, nullable=False, server_default=text("'queued'")),
+    Column("batch_id", UUID(as_uuid=True), ForeignKey("visual_asset_batch.id")),
+    Column("batch_item_id", UUID(as_uuid=True), ForeignKey("visual_asset_batch_item.id")),
+    Column("asset_id", UUID(as_uuid=True), ForeignKey("visual_asset.id")),
+    Column("version_id", UUID(as_uuid=True), ForeignKey("visual_asset_version.id")),
+    Column(
+        "fingerprint",
+        Text,
+        comment="Deterministic identity of the work; the same fingerprint reuses a result",
+    ),
+    Column("params", JSONB, nullable=False, server_default=text("'{}'::jsonb")),
+    Column("result", JSONB, nullable=False, server_default=text("'{}'::jsonb")),
+    Column("reason", Text, comment="The stable code of the last failure or the deferral"),
+    Column("attempts", Integer, nullable=False, server_default=text("0")),
+    Column(
+        "next_attempt_at",
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=text("now()"),
+    ),
+    Column("lease_owner", Text),
+    Column("lease_expires_at", DateTime(timezone=True)),
+    Column("generation", Integer, nullable=False, server_default=text("0")),
+    Column("created_by", Text, nullable=False),
+    Column("started_at", DateTime(timezone=True)),
+    Column("finished_at", DateTime(timezone=True)),
+    _created_at(),
+    _updated_at(),
+    CheckConstraint(_in("kind", VISUAL_ASSET_JOB_KINDS), name="kind_valid"),
+    CheckConstraint(_in("status", VISUAL_ASSET_JOB_STATES), name="status_valid"),
+    Index(None, "status", "next_attempt_at"),
+    Index(None, "kind"),
+    Index(None, "batch_id"),
+    Index(None, "version_id"),
+    Index(None, "fingerprint"),
+)
+
+visual_asset_schedule = Table(
+    "visual_asset_schedule",
+    metadata,
+    _uuid_pk(),
+    Column("name", Text, nullable=False),
+    Column("cron", Text, nullable=False, comment="Five-field cron in Asia/Jakarta"),
+    Column("kind", Text, nullable=False, comment="The job kind a fire creates"),
+    Column("params", JSONB, nullable=False, server_default=text("'{}'::jsonb")),
+    Column("enabled", Boolean, nullable=False, server_default=text("false")),
+    Column(
+        "last_fire_key",
+        Text,
+        comment="The scheduled instant already fired, so a repeated tick never doubles a run",
+    ),
+    Column("last_fired_at", DateTime(timezone=True)),
+    Column("next_fire_at", DateTime(timezone=True)),
+    Column("created_by", Text, nullable=False),
+    _created_at(),
+    _updated_at(),
+    UniqueConstraint("name"),
+    CheckConstraint(_in("kind", VISUAL_ASSET_JOB_KINDS), name="kind_valid"),
+    Index(None, "enabled", "next_fire_at"),
+)
+
+
+# --- Visual requirements and asset demands (Visual Asset Studio C01/C02) ----------------------
+# A requirement is what one revision of a Video must show; it is derived from the session's
+# sidecar (or, for older sessions, from the scene assets they already declare) and is never an
+# allowlist: the category and features are free text, and a need with no compatible asset becomes
+# a demand instead of a failed session. A demand is the persistent request the owner fulfils, and
+# one demand serves every requirement that is compatible with it. A binding freezes the exact
+# asset version a package used, so a later quarantine never silently changes what was rendered.
+
+VISUAL_REQUIREMENT_RESOLUTIONS = (
+    "unresolved",  # not resolved yet, or resolved to nothing by a disabled feature
+    "reusable",  # an approved asset version already satisfies it
+    "demand",  # it waits for a demand the owner fulfils
+    "satisfied",  # its demand was fulfilled
+    "optional_missing",  # optional, and nothing compatible exists; never blocks packaging
+    "cancelled",  # the demand or the requirement was cancelled
+    "capability_gap",  # required, and nothing can satisfy it; demands are off, reason recorded
+)
+VISUAL_DEMAND_STATES = ("open", "satisfied", "paused", "cancelled")
+VISUAL_CANDIDATE_STATES = ("proposed", "approved", "rejected", "quarantined")
+VISUAL_PROJECTIONS = ("flat", "layered", "perspective", "any")
+VISUAL_FACTUALITY = ("expressive", "documentary", "illustrative", "any")
+
+visual_requirement = Table(
+    "visual_requirement",
+    metadata,
+    _uuid_pk(),
+    Column("video_id", Text, ForeignKey("studio_video.video_id"), nullable=False),
+    Column("video_revision", Integer, nullable=False),
+    Column("requirement_key", Text, nullable=False, comment="Stable inside one Video revision"),
+    Column("concept", Text, nullable=False),
+    Column("category", Text, nullable=False, comment="character, prop, place, diagram, ..."),
+    Column("scene_ids", ARRAY(Text), nullable=False, server_default=text("'{}'::text[]")),
+    Column("shot_ids", ARRAY(Text), nullable=False, server_default=text("'{}'::text[]")),
+    Column("required", Boolean, nullable=False, server_default=text("true")),
+    Column("projection", Text, nullable=False, server_default=text("'any'")),
+    Column("style", Text),
+    Column("features", ARRAY(Text), nullable=False, server_default=text("'{}'::text[]")),
+    Column("actions", ARRAY(Text), nullable=False, server_default=text("'{}'::text[]")),
+    Column("factuality", Text, nullable=False, server_default=text("'any'")),
+    Column("preferred_formats", ARRAY(Text), nullable=False, server_default=text("'{}'::text[]")),
+    Column("continuity_key", Text),
+    Column(
+        "source",
+        Text,
+        nullable=False,
+        server_default=text("'sidecar'"),
+        comment="sidecar (the session wrote it) or scenes (derived from the declared assets)",
+    ),
+    Column("resolution", Text, nullable=False, server_default=text("'unresolved'")),
+    Column("resolved_version_id", UUID(as_uuid=True), ForeignKey("visual_asset_version.id")),
+    Column("demand_id", UUID(as_uuid=True), ForeignKey("visual_demand.id")),
+    Column("resolution_reason", Text),
+    _created_at(),
+    _updated_at(),
+    UniqueConstraint("video_id", "video_revision", "requirement_key"),
+    CheckConstraint(_in("projection", VISUAL_PROJECTIONS), name="projection_valid"),
+    CheckConstraint(_in("factuality", VISUAL_FACTUALITY), name="factuality_valid"),
+    CheckConstraint(_in("source", ("sidecar", "scenes")), name="source_valid"),
+    CheckConstraint(_in("resolution", VISUAL_REQUIREMENT_RESOLUTIONS), name="resolution_valid"),
+    Index("ix_visual_requirement_video", "video_id", "video_revision"),
+    Index("ix_visual_requirement_demand", "demand_id"),
+)
+
+visual_demand = Table(
+    "visual_demand",
+    metadata,
+    _uuid_pk(),
+    Column(
+        "fingerprint",
+        Text,
+        nullable=False,
+        comment="Compatibility fingerprint: one open demand per distinct need",
+    ),
+    Column("concept", Text, nullable=False),
+    Column("category", Text, nullable=False),
+    Column("projection", Text, nullable=False, server_default=text("'any'")),
+    Column("style", Text),
+    Column("features", ARRAY(Text), nullable=False, server_default=text("'{}'::text[]")),
+    Column("actions", ARRAY(Text), nullable=False, server_default=text("'{}'::text[]")),
+    Column("factuality", Text, nullable=False, server_default=text("'any'")),
+    Column("preferred_formats", ARRAY(Text), nullable=False, server_default=text("'{}'::text[]")),
+    Column("state", Text, nullable=False, server_default=text("'open'")),
+    Column("priority", Integer, nullable=False, server_default=text("50")),
+    Column("waiting_reason", Text),
+    Column("satisfied_asset_id", UUID(as_uuid=True), ForeignKey("visual_asset.id")),
+    Column("satisfied_version_id", UUID(as_uuid=True), ForeignKey("visual_asset_version.id")),
+    Column("created_by", Text, nullable=False),
+    Column("closed_at", DateTime(timezone=True)),
+    _created_at(),
+    _updated_at(),
+    CheckConstraint(_in("state", VISUAL_DEMAND_STATES), name="state_valid"),
+    CheckConstraint("priority >= 0 AND priority <= 100", name="priority_range"),
+    Index(None, "state", "priority"),
+    Index(
+        "ix_visual_demand_pending_fingerprint",
+        "fingerprint",
+        unique=True,
+        postgresql_where=text("state IN ('open', 'paused')"),
+    ),
+)
+
+visual_demand_candidate = Table(
+    "visual_demand_candidate",
+    metadata,
+    _uuid_pk(),
+    Column("demand_id", UUID(as_uuid=True), ForeignKey("visual_demand.id"), nullable=False),
+    Column("asset_id", UUID(as_uuid=True), ForeignKey("visual_asset.id"), nullable=False),
+    Column("version_id", UUID(as_uuid=True), ForeignKey("visual_asset_version.id"), nullable=False),
+    Column("status", Text, nullable=False, server_default=text("'proposed'")),
+    Column("note", Text),
+    Column("created_by", Text, nullable=False),
+    Column("decided_by", Text),
+    Column("decided_at", DateTime(timezone=True)),
+    _created_at(),
+    _updated_at(),
+    UniqueConstraint("demand_id", "version_id"),
+    CheckConstraint(_in("status", VISUAL_CANDIDATE_STATES), name="status_valid"),
+    Index("ix_visual_demand_candidate_demand", "demand_id", "status"),
+)
+
+visual_binding = Table(
+    "visual_binding",
+    metadata,
+    _uuid_pk(),
+    Column("video_id", Text, ForeignKey("studio_video.video_id"), nullable=False),
+    Column("video_revision", Integer, nullable=False),
+    Column("requirement_key", Text, nullable=False),
+    Column("demand_id", UUID(as_uuid=True), ForeignKey("visual_demand.id")),
+    Column("asset_id", UUID(as_uuid=True), ForeignKey("visual_asset.id"), nullable=False),
+    Column("version_id", UUID(as_uuid=True), ForeignKey("visual_asset_version.id"), nullable=False),
+    Column("artifact_id", UUID(as_uuid=True), ForeignKey("artifact.id"), nullable=False),
+    Column("sha256", Text, nullable=False),
+    Column("size_bytes", BigInteger, nullable=False),
+    Column("format", Text, nullable=False),
+    Column(
+        "files",
+        JSONB,
+        nullable=False,
+        server_default=text("'[]'::jsonb"),
+        comment="Every file of the version: role, path, sha256, bytes, artifact id",
+    ),
+    Column("scene_ids", ARRAY(Text), nullable=False, server_default=text("'{}'::text[]")),
+    Column("continuity_key", Text),
+    _created_at(),
+    _updated_at(),
+    UniqueConstraint("video_id", "video_revision", "requirement_key"),
+    CheckConstraint("sha256 " + SHA256_CHECK, name="sha256_format"),
+    CheckConstraint("size_bytes >= 0", name="size_not_negative"),
+    Index("ix_visual_binding_video", "video_id", "video_revision"),
+    Index("ix_visual_binding_version", "version_id"),
 )

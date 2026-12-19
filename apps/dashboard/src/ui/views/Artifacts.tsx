@@ -2,6 +2,7 @@ import { useCallback } from "react";
 import { api, contentUrl, unwrap } from "../../api/client";
 import { short, size, when } from "../format";
 import { useHashQuery, useResource } from "../hooks";
+import { translate } from "../i18n";
 import { Badge, Code, Loaded, Pager, Panel, Table } from "../parts";
 
 export function Artifacts() {
@@ -14,14 +15,23 @@ export function Artifacts() {
     ),
   );
   return (
-    <Panel icon="folder" title="Semua artifact" note="Terbaru di atas.">
-      <Loaded resource={list} what="artifact">
+    <Panel icon="folder" title={translate("Semua artifact")} note={translate("Terbaru di atas.")}>
+      <Loaded resource={list} what={translate("artifact")}>
         {(page) => (
           <>
             <Table
-              caption="Artifact"
-              columns={["Artifact", "Tipe", "Status", "Ukuran", "Asal", "Dibuat"]}
-              empty="Belum ada artifact. Aset unggahan dan output task muncul di sini."
+              caption={translate("Artifact")}
+              columns={[
+                translate("Artifact"),
+                translate("Tipe"),
+                translate("Status"),
+                translate("Ukuran"),
+                translate("Asal"),
+                translate("Dibuat"),
+              ]}
+              empty={translate(
+                "Belum ada artifact. Aset unggahan dan output task muncul di sini.",
+              )}
               rows={page.items.map((artifact) => ({
                 key: artifact.id,
                 cells: [
@@ -36,9 +46,9 @@ export function Artifacts() {
                   <Badge value={artifact.state} />,
                   size(artifact.size_bytes),
                   artifact.produced_by_task_id ? (
-                    <a href={`#/tasks/${artifact.produced_by_task_id}`}>Output task</a>
+                    <a href={`#/tasks/${artifact.produced_by_task_id}`}>{translate("Output task")}</a>
                   ) : (
-                    "Unggahan"
+                    translate("Unggahan")
                   ),
                   when(artifact.created_at),
                 ],

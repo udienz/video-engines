@@ -7,11 +7,13 @@ forbid unknown fields, and are immutable.
 
 from __future__ import annotations
 
+import re
 from typing import Annotated, Any, Literal, Self
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from ve_contracts.narration import LIBRA_VOICES, NFE_MAX, NFE_MIN
+from ve_contracts.visual_requirements import VisualRequirementsV1
 
 Identifier = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_-]{0,62}$")]
 DottedName = Annotated[
@@ -21,6 +23,8 @@ UuidText = Annotated[
     str, Field(pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 ]
 Sha256Hex = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
+# A Family's id: ``fam_`` and a Crockford base32 ULID (no I, L, O or U).
+FAMILY_ID = re.compile(r"^fam_[0-9A-HJKMNP-TV-Z]{26}$")
 
 
 class Contract(BaseModel):
@@ -232,7 +236,7 @@ class EditorialHandoffV2(EditorialDocument):
     title: str
     package_revision: Annotated[str, Field(max_length=64, pattern=r"^[0-9]+\.[0-9]+$")]
     video_revision: Annotated[int, Field(ge=1)]
-    family_id: Annotated[str, Field(pattern=r"^fam_[0-9A-HJKMNP-TV-Z]{26}$")]
+    family_id: Annotated[str, Field(pattern=FAMILY_ID.pattern)]
     family_slug: Annotated[str, Field(max_length=40, pattern=r"^[a-z0-9]+(-[a-z0-9]+)*$")]
     topic_id: Annotated[str, Field(pattern=r"^TOP-")]
     series_id: Annotated[str, Field(pattern=r"^SER-")] | None = None
@@ -621,7 +625,9 @@ class StudioCompleteV1(Contract):
     reports: dict[str, Any] | None = None
 
 
-MODELS: dict[tuple[str, int], type[Contract]] = {
+# ``visual-requirements`` carries its own base class so importing it never pulls in this module;
+# every entry is still a strict pydantic model validated the same way.
+MODELS: dict[tuple[str, int], type[BaseModel]] = {
     ("workflow-definition", 1): WorkflowDefinitionV1,
     ("workflow-definition", 2): WorkflowDefinitionV2,
     ("dispatch-message", 1): DispatchMessageV1,
@@ -636,4 +642,5 @@ MODELS: dict[tuple[str, int], type[Contract]] = {
     ("studio-preset", 1): StudioPresetV1,
     ("studio-claim", 1): StudioClaimV1,
     ("studio-complete", 1): StudioCompleteV1,
+    ("visual-requirements", 1): VisualRequirementsV1,
 }

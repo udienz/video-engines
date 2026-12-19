@@ -32,6 +32,24 @@ class ApiSettings(ServiceSettings, DatabaseSettings, CredentialSettings):
     cloudflare_access_audience: str | None = None
     owner_session_seconds: int = Field(default=28800, gt=0, le=86400)
 
+    @property
+    def production(self) -> bool:
+        """Whether a real publication may come from this host. ``preprod`` is a rehearsal."""
+        return self.environment == "prod"
+
+    @property
+    def oidc_configured(self) -> bool:
+        """Whether a complete, verified OIDC owner login configuration is present."""
+        return bool(
+            self.owner_subject
+            and self.oidc_issuer
+            and self.oidc_client_id
+            and self.oidc_client_secret
+            and self.oidc_redirect_uri
+            and self.oidc_lan_redirect_uri
+            and self.owner_public_origin
+        )
+
     @field_validator(
         "owner_subject",
         "oidc_issuer",

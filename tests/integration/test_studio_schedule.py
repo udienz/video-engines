@@ -13,7 +13,9 @@ from sqlalchemy import text
 from test_studio_handoff import ORIGIN, VIDEO, Flow, _doc, api, develop_files  # noqa: F401
 from test_studio_owner import PREFIX, flow, owner_post, revised_files  # noqa: F401
 
+from ve_api.studio import preflight
 from ve_api.studio.schedule import fire_due, set_schedule, set_shadow
+from ve_orchestrator import app_settings
 from ve_orchestrator.errors import ConflictError
 from ve_orchestrator.execution.transitions import utcnow
 from ve_persistence import audit
@@ -59,6 +61,42 @@ def test_a_due_schedule_queues_one_discover_task_and_waits_for_the_next_occurren
     assert flow.one("SELECT count(*) FROM studio_task WHERE kind = 'discover'") == 1
     assert flow.one("SELECT next_fire_at > now() FROM studio_schedule") is True
     assert flow.one("SELECT last_fired_at IS NOT NULL FROM studio_schedule") is True
+
+
+def brief_2d(title: str) -> list[dict[str, str]]:
+    return [
+        _doc(
+            "research/briefs/2026-12-18-gaya-gesek.md",
+            f"---\ntitle: {title}\n---\n\n# {title}\n\nGaya kartun 2D datar, satu adegan.\n",
+        )
+    ]
+
+
+def test_a_scheduled_brief_asking_for_2d_needs_an_online_2d_worker(flow: Flow) -> None:
+    """A schedule has no owner form behind it: the worker answer travels with the request."""
+    schedule(flow)
+    refused = flow.complete(flow.claim("discover"), brief_2d("Gaya gesek di lantai basah"))
+    assert refused.status_code == 422
+    assert refused.json()["error"]["code"] == "studio.visual_conflict"
+    assert flow.one("SELECT count(*) FROM studio_request") == 0
+
+
+def test_a_scheduled_brief_asking_for_2d_is_created_when_a_2d_worker_is_online(
+    flow: Flow, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(preflight, "worker_available", lambda *a, **k: True)
+    with flow.engine.begin() as conn:
+        app_settings.put(
+            conn, app_settings.ANIMATION_2D_KEY, "true", actor=audit.Actor("user", "owner")
+        )
+    schedule(flow)
+    done = flow.complete(flow.claim("discover"), brief_2d("Gaya gesek di lantai basah"))
+    assert done.status_code == 200, done.text
+    assert flow.one("SELECT schedule_key FROM studio_request") == "daily"
+    assert (
+        flow.one("SELECT count(*) FROM studio_task WHERE kind = 'develop' AND status = 'queued'")
+        == 1
+    )
 
 
 def test_an_inactive_or_unseen_schedule_does_not_fire(flow: Flow) -> None:

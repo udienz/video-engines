@@ -160,11 +160,12 @@ def test_a_task_that_fails_for_good_is_told_once_and_without_the_runners_text(
     assert payload["source"] == "task" and payload["reason_code"] == "runner.crash"
     assert "SECRET-CONTENT" not in json.dumps(payload)
     (message,) = deliver(engine)
-    assert message.splitlines() == [
-        "Video gagal",
+    assert message.splitlines()[-1].startswith("ID notifikasi: ")
+    assert message.splitlines()[:-1] == [
+        "Tugas Studio tertahan",
         "Tahap: tugas develop",
         "Alasan: runner.crash",
-        "Video tertahan menunggu tindakan Anda.",
+        "Pemulihan: Buka Studio > Task hold tanpa Video, periksa alasan lalu pilih Coba lagi.",
         f"{BASE}/#/studio",
     ]
     assert deliver(engine) == []
@@ -209,12 +210,12 @@ def test_a_video_held_by_the_pre_handoff_gate_is_told(flow: Flow) -> None:
     flow.complete(flow.claim("package"), [], reports=package_reports("HOLD"))
     assert kinds(flow.engine) == ["studio.video_failed"]
     (message,) = deliver(flow.engine)
-    assert message.splitlines() == [
+    assert message.splitlines()[:-1] == [
         "Video gagal",
         f"Video: {VIDEO}",
         "Tahap: gerbang sebelum diserahkan ke intake",
         "Alasan: gate.pre_handoff_failed",
-        "Video tertahan menunggu tindakan Anda.",
+        "Pemulihan: Buka tab Produksi, perbaiki berkas yang ditandai lalu susun paket ulang.",
         LINK,
     ]
     assert deliver(flow.engine) == []
@@ -236,12 +237,12 @@ def test_a_render_task_on_hold_is_one_video_failed_message_not_two(flow: Flow) -
     (payload,) = payloads(flow.engine, "studio.video_failed")
     assert payload["source"] == "render" and payload["video_id"] == VIDEO
     sent = deliver(flow.engine)
-    assert sent[1].splitlines() == [
+    assert sent[1].splitlines()[:-1] == [
         "Video gagal",
         f"Video: {VIDEO}",
         "Tahap: render (t0)",
         "Alasan: input.invalid",
-        "Video tertahan menunggu tindakan Anda.",
+        "Pemulihan: Buka tab Produksi, periksa kegagalan render lalu coba lagi.",
         LINK,
     ]
     assert deliver(flow.engine) == []
@@ -501,7 +502,7 @@ def test_a_refused_test_message_says_why_and_is_not_sent_again_later(flow: Flow)
     )
     assert done.status_code == 200
     assert done.json()["outcome"] == "failed"
-    assert done.json()["error_code"] == "telegram.HTTPStatusError"
+    assert done.json()["error_code"] == "telegram.http_401"
     assert deliver(flow.engine) == []  # the orchestrator does not deliver a stale "test" later
 
 

@@ -7,6 +7,7 @@ import hashlib
 import re
 from datetime import datetime
 from typing import Annotated, Any
+from urllib.parse import urlencode
 from uuid import UUID
 
 from fastapi import APIRouter, Header, Path, Query, Request, Response
@@ -15,11 +16,11 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
-from ve_api import intake, intake_status, videos
+from ve_api import auth_state, intake, intake_status, videos
 from ve_api.asset_store import store_asset
 from ve_api.auth import CurrentSubmitter
 from ve_api.config import ApiSettings
-from ve_api.owner_auth import CurrentOwner
+from ve_api.owner_auth import CurrentOwner, password_login
 from ve_api.owner_auth import callback as owner_callback
 from ve_api.owner_auth import login as owner_login
 from ve_orchestrator import app_settings
@@ -61,6 +62,26 @@ class OwnerSession(BaseModel):
     subject: str
     display_name: str
     csrf_token: str
+    role: str
+    method: str
+    login: str | None = None
+
+
+class OwnerEnvironment(BaseModel):
+    """What this host runs, so the dashboard marks a rehearsal before and after signing in."""
+
+    environment: str
+    production: bool
+    session_seconds: int
+    auth_mode: str
+    auth_methods: list[str]
+    password_enabled: bool
+    oidc_enabled: bool
+
+
+class PasswordLogin(BaseModel):
+    login: str = Field(min_length=1, max_length=128)
+    password: str = Field(min_length=1, max_length=1024)
 
 
 class WorkflowCreated(BaseModel):
@@ -115,7 +136,12 @@ async def login(request: Request) -> RedirectResponse:
     tags=["owner-auth"],
 )
 async def login_callback(request: Request, code: str, state: str) -> RedirectResponse:
-    return await owner_callback(request, code, state)
+    try:
+        return await owner_callback(request, code, state)
+    except VideoEnginesError as exc:
+        # A browser is the only caller of this route. Answering JSON leaves the owner on a page with
+        # nothing to read and no way back, so send the reason code to the sign-in screen instead.
+        return RedirectResponse(f"/#/masuk?{urlencode({'error': exc.code})}", status_code=303)
 
 
 @router.get("/owner/session")
@@ -127,7 +153,38 @@ def owner_session(request: Request, who: CurrentOwner) -> OwnerSession:
         subject=who.subject,
         display_name=who.display_name or request.app.state.settings.owner_display_name,
         csrf_token=csrf,
+        role=who.role,
+        method=who.method,
+        login=who.login,
     )
+
+
+@router.get("/owner/environment")
+def owner_environment(request: Request) -> OwnerEnvironment:
+    """What this host runs. Public: the sign-in page marks a rehearsal before anyone signs in."""
+    settings: ApiSettings = request.app.state.settings
+    with request.app.state.engine.connect() as conn:
+        methods = auth_state.enabled_methods(conn, settings)
+        mode = auth_state.auth_mode(conn, settings)
+    return OwnerEnvironment(
+        environment=settings.environment,
+        production=settings.production,
+        session_seconds=settings.owner_session_seconds,
+        auth_mode=mode,
+        auth_methods=methods,
+        password_enabled="password" in methods,
+        oidc_enabled="oidc" in methods,
+    )
+
+
+@router.post(
+    "/owner/login/password",
+    status_code=204,
+    responses={401: {"description": "The login or passphrase is incorrect"}},
+    tags=["owner-auth"],
+)
+def owner_password_login(request: Request, body: PasswordLogin) -> Response:
+    return password_login(request, body.login, body.password)
 
 
 @router.post("/owner/logout", status_code=204)

@@ -1,0 +1,15 @@
+{
+  "projection": "flat",
+  "background": "#000000",
+  "objects": [
+    {
+      "id": "foto",
+      "kind": "sprite",
+      "asset": "../../etc/passwd",
+      "size": [
+        1,
+        1
+      ]
+    }
+  ]
+}

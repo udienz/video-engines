@@ -24,18 +24,18 @@ import subprocess
 import sys
 import tarfile
 import time
-import urllib.error
-import urllib.request
 from collections.abc import Iterable, Mapping
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
-# The two stacks share the PREPROD port set (execution runbook decision X01). Their project
-# names are the Compose project names, which is also the label Docker puts on every container.
+# The Compose project names; Docker labels every container with them.
 PROJECTS = {"preprod": "video-engines-preprod", "visual-lab": "video-engines-visual-lab"}
-# The host ports one PREPROD copy publishes. A second stack would collide on them.
-SHARED_PORTS = (65432, 65379, 29000, 29100, 29443, 29080)
+# The ephemeral PREPROD stack still publishes the PREPROD port set (decision X01). The Visual Lab
+# publishes nothing (decision X13): the edge nginx reaches it over the `visual-lab-edge` network.
+PREPROD_PORTS = (65432, 65379, 29000, 29100, 29443, 29080)
+# The ports `compose.visual-lab-debug.yaml` publishes, all on loopback.
+DEBUG_PORTS = (65432, 65379, 29000, 29100, 29080)
 POSTGRES_IMAGE = "postgres:19.0-bookworm"
 POSTGRES_DB = "video_engines"
 POSTGRES_USER = "video_engines"
@@ -96,19 +96,23 @@ def published_ports() -> dict[int, str]:
     return mapping
 
 
+def expected_ports(target: str, settings: Mapping[str, str]) -> tuple[int, ...]:
+    """The host ports the target stack would publish, which a second stack may not take."""
+    if target == "preprod":
+        return PREPROD_PORTS
+    debug = settings.get("VE_VISUAL_LAB_DEBUG", "0").strip().lower()
+    return DEBUG_PORTS if debug in {"1", "true", "yes"} else ()
+
+
 def guard(
-    target: str, projects: Mapping[str, Iterable[str]], ports: Mapping[int, str]
+    target: str,
+    projects: Mapping[str, Iterable[str]],
+    ports: Mapping[int, str],
+    expected: Iterable[int] = (),
 ) -> list[str]:
     """Reasons the target stack must not start. Empty means it may."""
-    other = "preprod" if target == "visual-lab" else "visual-lab"
     problems: list[str] = []
-    if list(projects.get(other, [])):
-        running = ", ".join(sorted(projects[other]))
-        problems.append(
-            f"{PROJECTS[other]} is running ({running}); stop it first: "
-            f"make {other}-down for the ephemeral copy, make visual-lab-stop for the lab"
-        )
-    for port in SHARED_PORTS:
+    for port in expected:
         owner = ports.get(port)
         # A port the target stack already publishes is not a conflict: that is the stack itself,
         # and `make visual-lab-up` is meant to be idempotent.
@@ -119,8 +123,9 @@ def guard(
 
 def guard_command(args: argparse.Namespace) -> int:
     target: str = args.task
+    settings = load_settings(args.env_file)
     projects = {name: running_containers(project) for name, project in PROJECTS.items()}
-    problems = guard(target, projects, published_ports())
+    problems = guard(target, projects, published_ports(), expected_ports(target, settings))
     if problems:
         for problem in problems:
             print(f"refusing to start {PROJECTS[target]}: {problem}", file=sys.stderr)
@@ -162,29 +167,61 @@ def prepare_command(args: argparse.Namespace) -> int:
     return prepare(load_settings(args.env_file))
 
 
-def probe(url: str, timeout: float = 3.0) -> str:
-    try:
-        with urllib.request.urlopen(url, timeout=timeout) as response:  # noqa: S310 - http only
-            return f"{response.status}"
-    except urllib.error.HTTPError as error:
-        return f"HTTP {error.code}"
-    except (urllib.error.URLError, TimeoutError, OSError) as error:
-        return f"unreachable ({type(error).__name__})"
+PROBE = (
+    "import sys, urllib.error, urllib.request\n"
+    "try:\n"
+    "    with urllib.request.urlopen(sys.argv[1], timeout=4) as response:\n"
+    "        print(response.status, flush=True)\n"
+    "except urllib.error.HTTPError as error:\n"
+    "    print(f'HTTP {error.code}', flush=True)\n"
+    "except Exception as error:  # noqa: BLE001 - a probe reports anything as a failure\n"
+    "    print(f'unreachable ({type(error).__name__})', flush=True)\n"
+)
+
+
+def container_probe(container: str, url: str) -> str:
+    """Ask the API container to fetch a URL, since the stack publishes no host port."""
+    result = subprocess.run(  # noqa: S603 - fixed argument list, no shell
+        [DOCKER, "exec", container, "python", "-c", PROBE, url],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if result.returncode != 0:
+        return f"unreachable ({result.stderr.strip().splitlines()[-1:] or 'no output'})"
+    return result.stdout.strip()
 
 
 def status(settings: Mapping[str, str]) -> int:
-    # Probe on loopback: the isolation rules deny the lab's own subnets the WireGuard address,
-    # which also drops the reply of a host connection that hairpins through 10.77.0.2.
-    api = f"http://127.0.0.1:{settings.get('VE_DEV_API_PORT', '29000')}"
-    proxy = f"http://127.0.0.1:{settings.get('VE_DEV_PROXY_PORT', '29080')}"
-    edge_bind = settings.get("VE_VISUAL_LAB_API_BIND", "10.77.0.2")
-    edge = f"http://{edge_bind}:{settings.get('VE_DEV_API_PORT', '29000')}"
-    print(f"api       GET {api}/readyz -> {probe(f'{api}/readyz')}")
-    print(f"ingress   GET {proxy}/ -> {probe(f'{proxy}/')}")
+    # The lab publishes no host port, so probe from inside the stack: the API container shares
+    # `control` with the ingress and can reach both by service name.
+    names = running_containers(PROJECTS["visual-lab"])
+    api_container = next((name for name in names if name.endswith("api-1")), None)
+    if api_container is None:
+        print("the Visual Lab API container is not running")
+        return 1
+    published = [
+        line
+        for line in docker_lines(
+            "ps",
+            "--filter",
+            f"label=com.docker.compose.project={PROJECTS['visual-lab']}",
+            "--format",
+            "{{.Names}}\t{{.Ports}}",
+        )
+        if "->" in line
+    ]
     print(
-        f"published GET {edge}/readyz -> {probe(f'{edge}/readyz')}"
-        " (edge nginx path; dropped by the isolation rules when probed from the host)"
+        f"api       GET http://api:8000/readyz -> {container_probe(api_container, 'http://127.0.0.1:8000/readyz')}"
     )
+    print(
+        f"ingress   GET http://ingress:8080/ -> {container_probe(api_container, 'http://ingress:8080/')}"
+    )
+    if published:
+        for line in published:
+            print(f"published {line}")
+    else:
+        print("published none (reachable only through the edge nginx on visual-lab-edge)")
     return 0
 
 

@@ -1,0 +1,46 @@
+{
+  "schema_version": 1,
+  "requirements": [
+    {
+      "requirement_key": "timun-mas",
+      "concept": "Timun Mas, the girl who escapes the giant, as a reusable character",
+      "category": "character",
+      "scene_ids": [
+        "S1",
+        "S2"
+      ],
+      "required": true,
+      "projection": "layered",
+      "style": "warm Javanese folk illustration",
+      "features": [
+        "long black hair",
+        "green dress",
+        "carries a magic cucumber"
+      ],
+      "actions": [
+        "run",
+        "reach"
+      ],
+      "factuality": "expressive",
+      "preferred_formats": [
+        "png",
+        "glb"
+      ],
+      "continuity_key": "timun-mas"
+    },
+    {
+      "requirement_key": "cell-membrane",
+      "concept": "A labelled cross-section of a cell membrane",
+      "category": "diagram",
+      "scene_ids": [
+        "S3"
+      ],
+      "projection": "flat",
+      "factuality": "documentary",
+      "features": [
+        "labelled lipid bilayer"
+      ],
+      "style": null
+    }
+  ]
+}

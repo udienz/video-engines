@@ -16,10 +16,17 @@ TEMPLATE = "story-run@1"
 STORY_25D_TEMPLATE = "story-run-2.5d@1"
 SCENE_DECK_TEMPLATE = "scene-deck@1"
 COMPOSE_TEMPLATE = "compose@1"
-TEMPLATES = (TEMPLATE, STORY_25D_TEMPLATE, SCENE_DECK_TEMPLATE, COMPOSE_TEMPLATE)
+COMPOSE_V2_TEMPLATE = "compose@2"
+TEMPLATES = (
+    TEMPLATE,
+    STORY_25D_TEMPLATE,
+    SCENE_DECK_TEMPLATE,
+    COMPOSE_TEMPLATE,
+    COMPOSE_V2_TEMPLATE,
+)
 STYLE_TEMPLATES = {
-    STYLE: (TEMPLATE, SCENE_DECK_TEMPLATE, COMPOSE_TEMPLATE),
-    STYLE_25D: (STORY_25D_TEMPLATE, SCENE_DECK_TEMPLATE, COMPOSE_TEMPLATE),
+    STYLE: (TEMPLATE, SCENE_DECK_TEMPLATE, COMPOSE_TEMPLATE, COMPOSE_V2_TEMPLATE),
+    STYLE_25D: (STORY_25D_TEMPLATE, SCENE_DECK_TEMPLATE, COMPOSE_TEMPLATE, COMPOSE_V2_TEMPLATE),
 }
 WORKFLOW = "production-render-animation"
 PROFILE = {
@@ -66,7 +73,16 @@ def template_capability(template: str) -> str:
 
 
 def visual_style(conn: Connection, video_id: str) -> str:
-    """Resolve the same style for packaging and intake, including an inferred brief style."""
+    """Resolve the same style for packaging and intake, including an inferred brief style.
+
+    The owner's correction wins over everything: it is the only way a Video held for a style it
+    cannot draw continues with the script and assets it already has.
+    """
+    corrected = conn.scalar(
+        text("SELECT visual_style FROM studio_video WHERE video_id = :v"), {"v": video_id}
+    )
+    if corrected:
+        return str(corrected)
     value = conn.execute(
         text(
             "SELECT COALESCE(NULLIF(r.overrides->>'visual_style','auto'), "

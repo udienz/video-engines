@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useMemo } from "react";
+import React, { useEffect, useLayoutEffect, useMemo, type ReactElement } from "react";
 import { useThree } from "@react-three/fiber";
 import { ThreeCanvas } from "@remotion/three";
 import {
@@ -9,6 +9,8 @@ import {
 } from "three";
 import { applyPose, poseAt, type CameraSpec } from "../common/camera";
 import { Model } from "../templates/model_showcase";
+import { actionAt, partTransforms, type Character } from "../compose2/parts";
+import { useAssetTexture } from "../compose2/texture";
 import { figurePose } from "./figure";
 import { bendAt, eased, sceneStateAt, type Cue, type ObjectState, type Point, type Scene, type SceneObject } from "./state";
 
@@ -98,6 +100,42 @@ function Label({ obj, opacity, color }: { obj: SceneObject; opacity: number; col
     </sprite>;
 }
 
+/** One verified image, drawn as a plane whose origin follows the part's anchor. */
+function SpritePlane({ file, size, anchor, opacity, tint, order }: {
+    file?: string; size: [number, number]; anchor: [number, number];
+    opacity: number; tint?: string; order?: number;
+}) {
+    const texture = useAssetTexture(file);
+    if (!texture) return null;
+    const [w, h] = size;
+    return <mesh position={[(0.5 - anchor[0]) * w, (0.5 - anchor[1]) * h, 0]} renderOrder={order}>
+        <planeGeometry args={[w, h]} />
+        <meshBasicMaterial map={texture} color={tint ?? "#ffffff"} transparent opacity={opacity}
+            depthWrite={false} alphaTest={0.01} toneMapped={false} />
+    </mesh>;
+}
+
+function CharacterParts({ character, action, progress, assets, opacity, order }: {
+    character: Character; action?: string; progress: number;
+    assets: Record<string, string>; opacity: number; order?: number;
+}) {
+    const transforms = partTransforms(character, action, progress);
+    const groups = (parent?: string): ReactElement[] => character.parts
+        .filter((part) => part.parent === parent)
+        .map((part) => {
+            const transform = transforms.get(part.id)!;
+            return <group key={part.id}
+                position={[transform.position[0], transform.position[1], 0]}
+                rotation={[0, 0, transform.rotation * Math.PI / 180]}
+                scale={transform.scale}>
+                <SpritePlane file={assets[part.image]} size={part.size}
+                    anchor={part.anchor ?? [0.5, 0.5]} opacity={opacity} order={order} />
+                {groups(part.id)}
+            </group>;
+        });
+    return <>{groups(undefined)}</>;
+}
+
 function Camera({ scene, progress, width, height }: {
     scene: Scene; progress: number; width: number; height: number;
 }) {
@@ -132,10 +170,21 @@ function Camera({ scene, progress, width, height }: {
     return null;
 }
 
-function ObjectView({ obj, state, flat }: { obj: SceneObject; state: ObjectState; flat: boolean }) {
+function ObjectView({ obj, state, flat, assets, action }: {
+    obj: SceneObject; state: ObjectState; flat: boolean;
+    assets: Record<string, string>; action?: { name: string; progress: number };
+}) {
     const material = <Material flat={flat} color={state.color} opacity={state.opacity} />;
     let child;
-    if (obj.kind === "label") {
+    if (obj.kind === "sprite") {
+        child = <SpritePlane file={assets[obj.asset]} size={obj.size}
+            anchor={obj.anchor ?? [0.5, 0.5]} opacity={state.opacity} tint={obj.tint}
+            order={obj.layer} />;
+    } else if (obj.kind === "character") {
+        child = <CharacterParts character={obj as unknown as Character}
+            action={action?.name} progress={action?.progress ?? 0} assets={assets}
+            opacity={state.opacity} order={obj.layer} />;
+    } else if (obj.kind === "label") {
         child = <Label obj={obj} opacity={state.opacity} color={state.color} />;
     } else if (obj.kind === "model") {
         child = <group scale={obj.size}><Model hash={obj.model} part={0} /></group>;
@@ -170,8 +219,9 @@ function ObjectView({ obj, state, flat }: { obj: SceneObject; state: ObjectState
     return <group matrix={state.matrix} matrixAutoUpdate={false}>{child}</group>;
 }
 
-export function ComposeScene({ scene, width, height, ms, duration, cues }: {
+export function ComposeScene({ scene, width, height, ms, duration, cues, assets = {} }: {
     scene: Scene; width: number; height: number; ms: number; duration: number; cues: Cue[];
+    assets?: Record<string, string>;
 }) {
     const states = sceneStateAt(scene, ms, cues, duration);
     const flat = scene.projection === "flat";
@@ -186,6 +236,7 @@ export function ComposeScene({ scene, width, height, ms, duration, cues }: {
             <planeGeometry args={[120, 120]} />
             <meshStandardMaterial color={scene.ground.color} side={DoubleSide} />
         </mesh>}
-        {scene.objects.map((obj) => <ObjectView key={obj.id} obj={obj} state={states.get(obj.id)!} flat={flat} />)}
+        {scene.objects.map((obj) => <ObjectView key={obj.id} obj={obj} state={states.get(obj.id)!}
+            flat={flat} assets={assets} action={actionAt(scene.motions, obj.id, ms, cues, duration)} />)}
     </ThreeCanvas>;
 }

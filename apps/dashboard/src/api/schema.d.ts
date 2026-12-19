@@ -247,6 +247,80 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/owner/audit/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export Audit
+         * @description The audit rows the owner filtered, as CSV: readable without the dashboard or a session.
+         */
+        get: operations["export_audit_v1_owner_audit_export_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/auth": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Auth */
+        get: operations["read_auth_v1_owner_auth_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/auth/password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Change Password Method */
+        post: operations["change_password_method_v1_owner_auth_password_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/auth/password-policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Password Policy
+         * @description The visible policy, so the dashboard validates before the server has to.
+         */
+        get: operations["password_policy_v1_owner_auth_password_policy_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/owner/callback": {
         parameters: {
             query?: never;
@@ -392,6 +466,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/owner/environment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Owner Environment
+         * @description What this host runs. Public: the sign-in page marks a rehearsal before anyone signs in.
+         */
+        get: operations["owner_environment_v1_owner_environment_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/owner/image-router/test": {
         parameters: {
             query?: never;
@@ -523,6 +617,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/owner/login/password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Owner Password Login */
+        post: operations["owner_password_login_v1_owner_login_password_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/owner/logout": {
         parameters: {
             query?: never;
@@ -588,6 +699,24 @@ export interface paths {
          * @description Send one test message through the same senders as every other notification.
          */
         post: operations["send_test_notification_v1_owner_notifications_test_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/preferences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Preferences */
+        get: operations["read_preferences_v1_owner_preferences_get"];
+        /** Write Preferences */
+        put: operations["write_preferences_v1_owner_preferences_put"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -892,6 +1021,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/owner/studio/renderers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Owner Renderers
+         * @description The render backends this deployment can draw with, as the workers advertise them.
+         *
+         *     Settings shows the same list, so the owner sees what each backend draws here (its features and
+         *     3D templates) before asking for one; ``auto`` is resolved at render time from the same data.
+         */
+        get: operations["owner_renderers_v1_owner_studio_renderers_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/owner/studio/requests": {
         parameters: {
             query?: never;
@@ -1071,6 +1223,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/owner/studio/videos/{video_id}/corrections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Corrections
+         * @description The style and target choices of this Video, with the availability of each one right now.
+         */
+        get: operations["read_corrections_v1_owner_studio_videos__video_id__corrections_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/owner/studio/videos/{video_id}/document": {
         parameters: {
             query?: never;
@@ -1083,6 +1255,33 @@ export interface paths {
          * @description One document of the Video, a given version or the latest, with its version list.
          */
         get: operations["read_document_v1_owner_studio_videos__video_id__document_get"];
+        /**
+         * Write Document
+         * @description Write one editorial document of the Video, then recover the hold it was blocking.
+         *
+         *     An incomplete storyboard follows from the scenes, so Studio writes that one itself; every
+         *     other lifecycle document carries a decision and is the owner's. Nothing is published here.
+         */
+        put: operations["write_document_v1_owner_studio_videos__video_id__document_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/studio/videos/{video_id}/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Documents
+         * @description The editorial documents this Video needs before its package can pass the gate.
+         */
+        get: operations["read_documents_v1_owner_studio_videos__video_id__documents_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1359,6 +1558,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/owner/studio/videos/{video_id}/target-platforms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Target Platforms
+         * @description Correct the platforms a Video asks for, so a package with an unusable target can go out.
+         *
+         *     Only platforms that have a destination for the Video's brand are accepted: the same registry
+         *     the publication check reads, so the owner cannot pick a channel nothing can reach.
+         */
+        put: operations["set_target_platforms_v1_owner_studio_videos__video_id__target_platforms_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/owner/studio/videos/{video_id}/tasks": {
         parameters: {
             query?: never;
@@ -1393,6 +1615,28 @@ export interface paths {
          * @description Choose the voice engine, model and voice of this Video; used by its next package.
          */
         put: operations["set_tts_override_v1_owner_studio_videos__video_id__tts_override_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/studio/videos/{video_id}/visual-style": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Visual Style
+         * @description Correct the style of a Video that is held for a style it cannot draw.
+         *
+         *     The next package uses it and reuses the script, narration and assets the Video already has.
+         */
+        put: operations["set_visual_style_v1_owner_studio_videos__video_id__visual_style_put"];
         post?: never;
         delete?: never;
         options?: never;
@@ -1542,6 +1786,127 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/owner/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Users */
+        get: operations["list_users_v1_owner_users_get"];
+        put?: never;
+        /** Create User */
+        post: operations["create_user_v1_owner_users_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/users/invitations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Invitations */
+        get: operations["list_invitations_v1_owner_users_invitations_get"];
+        put?: never;
+        /** Create Invitation */
+        post: operations["create_invitation_v1_owner_users_invitations_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/users/invitations/{invitation_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Invitation */
+        delete: operations["delete_invitation_v1_owner_users_invitations__invitation_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/users/transfer-owner": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Transfer Owner */
+        post: operations["transfer_owner_v1_owner_users_transfer_owner_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/users/{subject}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Change User */
+        patch: operations["change_user_v1_owner_users__subject__patch"];
+        trace?: never;
+    };
+    "/v1/owner/users/{subject}/reset-password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reset Password */
+        post: operations["reset_password_v1_owner_users__subject__reset_password_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/users/{subject}/sessions/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Revoke User Sessions */
+        post: operations["revoke_user_sessions_v1_owner_users__subject__sessions_revoke_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/owner/vault": {
         parameters: {
             query?: never;
@@ -1593,6 +1958,885 @@ export interface paths {
         get: operations["inventory_video_v1_owner_videos__video_id__get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/visual-assets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Search Assets */
+        get: operations["search_assets_v1_owner_visual_assets_get"];
+        put?: never;
+        /**
+         * Register Asset
+         * @description Register an asset, with its first version when the bytes are already uploaded.
+         */
+        post: operations["register_asset_v1_owner_visual_assets_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/visual-assets/acquisitions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Acquisitions */
+        get: operations["list_acquisitions_v1_owner_visual_assets_acquisitions_get"];
+        put?: never;
+        /**
+         * Create Acquisition
+         * @description Queue one acquisition; the same key and request returns the same job.
+         */
+        post: operations["create_acquisition_v1_owner_visual_assets_acquisitions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/visual-assets/acquisitions/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Acquisition Options
+         * @description Server-authoritative defaults and bounds; the page never hardcodes a limit.
+         */
+        get: operations["acquisition_options_v1_owner_visual_assets_acquisitions_options_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/visual-assets/acquisitions/{job_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Acquisition */
+        get: operations["read_acquisition_v1_owner_visual_assets_acquisitions__job_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/visual-assets/acquisitions/{job_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel Acquisition */
+        post: operations["cancel_acquisition_v1_owner_visual_assets_acquisitions__job_id__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/visual-assets/acquisitions/{job_id}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Acquisition Events */
+        get: operations["acquisition_events_v1_owner_visual_assets_acquisitions__job_id__events_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/visual-assets/acquisitions/{job_id}/pause": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Pause Acquisition */
+        post: operations["pause_acquisition_v1_owner_visual_assets_acquisitions__job_id__pause_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/visual-assets/acquisitions/{job_id}/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Resume Acquisition */
+        post: operations["resume_acquisition_v1_owner_visual_assets_acquisitions__job_id__resume_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/visual-assets/acquisitions/{job_id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Retry Acquisition */
+        post: operations["retry_acquisition_v1_owner_visual_assets_acquisitions__job_id__retry_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/visual-assets/demands": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Demands */
+        get: operations["list_demands_v1_owner_visual_assets_demands_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/visual-assets/demands/candidates/{candidate_id}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Decide Candidate */
+        post: operations["decide_candidate_v1_owner_visual_assets_demands_candidates__candidate_id__decision_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/visual-assets/demands/{demand_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Demand Detail */
+        get: operations["demand_detail_v1_owner_visual_assets_demands__demand_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/visual-assets/demands/{demand_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel Demand */
+        post: operations["cancel_demand_v1_owner_visual_assets_demands__demand_id__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/visual-assets/demands/{demand_id}/candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Attach Candidate */
+        post: operations["attach_candidate_v1_owner_visual_assets_demands__demand_id__candidates_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/visual-assets/demands/{demand_id}/compatible": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Compatible Versions
+         * @description The approved versions of this demand's category, each with its compatibility verdict.
+         */
+        get: operations["compatible_versions_v1_owner_visual_assets_demands__demand_id__compatible_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/visual-assets/demands/{demand_id}/manifest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Demand Manifest
+         * @description What a person or a worker needs to produce the asset, as one portable document.
+         */
+        get: operations["demand_manifest_v1_owner_visual_assets_demands__demand_id__manifest_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/visual-assets/demands/{demand_id}/pause": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Pause Demand */
+        post: operations["pause_demand_v1_owner_visual_assets_demands__demand_id__pause_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/visual-assets/demands/{demand_id}/priority": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Set Priority */
+        post: operations["set_priority_v1_owner_visual_assets_demands__demand_id__priority_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/visual-assets/demands/{demand_id}/reopen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reopen Demand */
+        post: operations["reopen_demand_v1_owner_visual_assets_demands__demand_id__reopen_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/visual-assets/demands/{demand_id}/satisfy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Satisfy Demand */
+        post: operations["satisfy_demand_v1_owner_visual_assets_demands__demand_id__satisfy_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/visual-assets/objects/{sha256}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Upload Object
+         * @description Upload the bytes of one asset file. Repeating the same content returns the same artifact.
+         */
+        put: operations["upload_object_v1_owner_visual_assets_objects__sha256__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/visual-assets/versions/{version_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Version Detail */
+        get: operations["version_detail_v1_owner_visual_assets_versions__version_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/visual-assets/versions/{version_id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve Version
+         * @description Say a version may be used. The check that justified it is recorded in the audit trail.
+         */
+        post: operations["approve_version_v1_owner_visual_assets_versions__version_id__approve_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/visual-assets/versions/{version_id}/checksum": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Verify Checksum
+         * @description Recompute the bytes and record the answer as a technical validation.
+         */
+        post: operations["verify_checksum_v1_owner_visual_assets_versions__version_id__checksum_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/visual-assets/versions/{version_id}/content": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Version Content
+         * @description Serve the primary bytes. The path comes from the artifact row, never from the request.
+         */
+        get: operations["version_content_v1_owner_visual_assets_versions__version_id__content_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/visual-assets/versions/{version_id}/deprecate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Deprecate Version
+         * @description Retire a version for good; a deprecated version does not move again.
+         */
+        post: operations["deprecate_version_v1_owner_visual_assets_versions__version_id__deprecate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/visual-assets/versions/{version_id}/quarantine": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Quarantine Version
+         * @description Withdraw a version without deleting it, and keep the reason.
+         */
+        post: operations["quarantine_version_v1_owner_visual_assets_versions__version_id__quarantine_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/visual-assets/videos/{video_id}/visual-requirements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Video Visuals */
+        get: operations["video_visuals_v1_owner_visual_assets_videos__video_id__visual_requirements_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/visual-assets/work/imports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Imports */
+        get: operations["list_imports_v1_owner_visual_assets_work_imports_get"];
+        put?: never;
+        /**
+         * Start Import
+         * @description Queue an import batch. The same key returns the same batch; a changed manifest conflicts.
+         */
+        post: operations["start_import_v1_owner_visual_assets_work_imports_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/visual-assets/work/imports/preflight": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import Preflight
+         * @description Answer what can be known before the bytes are read: keys, sources, duplicates, bounds.
+         */
+        post: operations["import_preflight_v1_owner_visual_assets_work_imports_preflight_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/visual-assets/work/imports/{batch_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Import Batch */
+        get: operations["import_batch_v1_owner_visual_assets_work_imports__batch_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/visual-assets/work/imports/{batch_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel Import */
+        post: operations["cancel_import_v1_owner_visual_assets_work_imports__batch_id__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/visual-assets/work/imports/{batch_id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Retry Import
+         * @description Queue the failed items again. The items that succeeded keep their assets.
+         */
+        post: operations["retry_import_v1_owner_visual_assets_work_imports__batch_id__retry_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/visual-assets/work/jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Jobs */
+        get: operations["list_jobs_v1_owner_visual_assets_work_jobs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/visual-assets/work/jobs/{job_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Job Detail */
+        get: operations["job_detail_v1_owner_visual_assets_work_jobs__job_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/visual-assets/work/jobs/{job_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel Job */
+        post: operations["cancel_job_v1_owner_visual_assets_work_jobs__job_id__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/visual-assets/work/jobs/{job_id}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Job Log */
+        get: operations["job_log_v1_owner_visual_assets_work_jobs__job_id__events_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/visual-assets/work/jobs/{job_id}/pause": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Pause Job */
+        post: operations["pause_job_v1_owner_visual_assets_work_jobs__job_id__pause_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/visual-assets/work/jobs/{job_id}/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Resume Job */
+        post: operations["resume_job_v1_owner_visual_assets_work_jobs__job_id__resume_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/visual-assets/work/jobs/{job_id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Retry Job */
+        post: operations["retry_job_v1_owner_visual_assets_work_jobs__job_id__retry_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/visual-assets/work/previews/{job_id}/content/{kind}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Preview Content
+         * @description Serve the rendered clip or one of its stills. The path comes from the artifact row.
+         */
+        get: operations["preview_content_v1_owner_visual_assets_work_previews__job_id__content__kind__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/visual-assets/work/schedules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Schedules */
+        get: operations["list_schedules_v1_owner_visual_assets_work_schedules_get"];
+        put?: never;
+        /** Create Schedule */
+        post: operations["create_schedule_v1_owner_visual_assets_work_schedules_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/visual-assets/work/schedules/{schedule_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Schedule */
+        delete: operations["delete_schedule_v1_owner_visual_assets_work_schedules__schedule_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update Schedule */
+        patch: operations["update_schedule_v1_owner_visual_assets_work_schedules__schedule_id__patch"];
+        trace?: never;
+    };
+    "/v1/owner/visual-assets/work/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Work Status
+         * @description What the queue is doing, and whether heavy work may run at all.
+         */
+        get: operations["work_status_v1_owner_visual_assets_work_status_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/visual-assets/work/versions/{version_id}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Latest Preview */
+        get: operations["latest_preview_v1_owner_visual_assets_work_versions__version_id__preview_get"];
+        put?: never;
+        /**
+         * Start Preview
+         * @description Queue a preview of one version. A finished one with the same controls is reused.
+         */
+        post: operations["start_preview_v1_owner_visual_assets_work_versions__version_id__preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/visual-assets/work/versions/{version_id}/validate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Queue Validation
+         * @description Queue the technical checks of one version again.
+         */
+        post: operations["queue_validation_v1_owner_visual_assets_work_versions__version_id__validate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/visual-assets/{asset_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Asset Detail */
+        get: operations["asset_detail_v1_owner_visual_assets__asset_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/visual-assets/{asset_id}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add Version
+         * @description Append a version. The bytes must already be uploaded; the same bytes return their version.
+         */
+        post: operations["add_version_v1_owner_visual_assets__asset_id__versions_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1906,6 +3150,179 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AcquireCreate */
+        AcquireCreate: {
+            /** Brief */
+            brief: string;
+            /** Demand Id */
+            demand_id?: string | null;
+            limits?: components["schemas"]["AcquireLimits"] | null;
+            /** Url */
+            url: string;
+        };
+        /** AcquireEvent */
+        AcquireEvent: {
+            /** Action */
+            action: string;
+            /** Actor */
+            actor: string;
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Detail */
+            detail?: {
+                [key: string]: unknown;
+            };
+            /** Reason */
+            reason?: string | null;
+        };
+        /**
+         * AcquireLimits
+         * @description Finite F-A7 bounds: mirrored into the job so a restart reads the same numbers.
+         */
+        AcquireLimits: {
+            /**
+             * Max Active Seconds
+             * @default 900
+             */
+            max_active_seconds: number;
+            /**
+             * Max Corrections
+             * @default 2
+             */
+            max_corrections: number;
+            /**
+             * Max Documents
+             * @default 20
+             */
+            max_documents: number;
+            /**
+             * Max Download Bytes
+             * @default 52428800
+             */
+            max_download_bytes: number;
+            /**
+             * Max Tokens
+             * @default 60000
+             */
+            max_tokens: number;
+            /**
+             * Max Tool Calls
+             * @default 30
+             */
+            max_tool_calls: number;
+            /**
+             * Max Turns
+             * @default 12
+             */
+            max_turns: number;
+        };
+        /**
+         * AcquireOptions
+         * @description The plan contract the Acquire page renders: bounds, defaults and declared style keys.
+         */
+        AcquireOptions: {
+            /** Bounds */
+            bounds: {
+                [key: string]: {
+                    [key: string]: unknown;
+                };
+            };
+            /** Licenses */
+            licenses: {
+                [key: string]: unknown;
+            }[];
+            /** Limits */
+            limits: {
+                [key: string]: unknown;
+            };
+            /** Steps */
+            steps: string[];
+            /** Style Parameters */
+            style_parameters: {
+                [key: string]: unknown;
+            };
+        };
+        /** AcquirePage */
+        AcquirePage: {
+            /** Items */
+            items: components["schemas"]["AcquireView"][];
+        };
+        /** AcquireView */
+        AcquireView: {
+            /** Allowed Actions */
+            allowed_actions?: string[];
+            /** Attempts */
+            attempts: number;
+            /** Brief */
+            brief: string;
+            /** Budget */
+            budget?: {
+                [key: string]: unknown;
+            };
+            /** Candidate */
+            candidate?: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Discovery */
+            discovery?: {
+                [key: string]: unknown;
+            } | null;
+            /** Error */
+            error?: {
+                [key: string]: unknown;
+            } | null;
+            /** Finished At */
+            finished_at?: string | null;
+            /** Generation */
+            generation: number;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Limits */
+            limits?: {
+                [key: string]: unknown;
+            };
+            /** Proposal */
+            proposal?: {
+                [key: string]: unknown;
+            } | null;
+            /** Provenance */
+            provenance?: {
+                [key: string]: unknown;
+            } | null;
+            /** Reason */
+            reason?: string | null;
+            /** Skill */
+            skill?: {
+                [key: string]: unknown;
+            } | null;
+            /** Started At */
+            started_at?: string | null;
+            /** Status */
+            status: string;
+            /** Step */
+            step?: string | null;
+            /** Steps */
+            steps?: {
+                [key: string]: unknown;
+            };
+            /** Url */
+            url: string;
+            /** Usage */
+            usage?: {
+                [key: string]: unknown;
+            }[];
+        };
         /** ApprovalReply */
         ApprovalReply: {
             /** Approval Id */
@@ -1965,6 +3382,112 @@ export interface components {
             /** Next */
             next: string | null;
         };
+        /** AssetDetail */
+        AssetDetail: {
+            /** Category */
+            category: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Description */
+            description?: string | null;
+            /** Formats */
+            formats?: string[];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Latest Version */
+            latest_version?: number | null;
+            /** Name */
+            name: string;
+            /** Slug */
+            slug: string;
+            /**
+             * Status
+             * @description The status of the latest version
+             */
+            status?: string | null;
+            /** Tags */
+            tags: string[];
+            /**
+             * Thumbnail Artifact Id
+             * @description The preview file of the latest version, when it has one
+             */
+            thumbnail_artifact_id?: string | null;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Version List */
+            version_list?: components["schemas"]["VisualVersion"][];
+            /** Versions */
+            versions: number;
+        };
+        /**
+         * AssetManifest
+         * @description The asset manifest (plan section 14). Only ``schema_version`` is required.
+         */
+        AssetManifest: {
+            /** Capabilities */
+            capabilities?: {
+                [key: string]: unknown;
+            };
+            /** Category */
+            category?: string | null;
+            /** Files */
+            files?: components["schemas"]["ManifestFile"][];
+            /** Formats */
+            formats?: string[];
+            /** Geometry */
+            geometry?: {
+                [key: string]: unknown;
+            };
+            /** Name */
+            name?: string | null;
+            /**
+             * Schema Version
+             * @default 1
+             * @constant
+             */
+            schema_version: 1;
+            /** Source */
+            source?: {
+                [key: string]: unknown;
+            };
+            /** Style */
+            style?: string | null;
+            /** Tags */
+            tags?: string[];
+        };
+        /** AssetPage */
+        AssetPage: {
+            /** Items */
+            items: components["schemas"]["AssetSummary"][];
+            /** Next Cursor */
+            next_cursor?: string | null;
+        };
+        /**
+         * AssetRegistration
+         * @description A new asset, with its first version when the bytes are already uploaded.
+         */
+        AssetRegistration: {
+            /** Category */
+            category: string;
+            /** Description */
+            description?: string | null;
+            /** Name */
+            name: string;
+            /** Slug */
+            slug: string;
+            /** Tags */
+            tags?: string[];
+            version?: components["schemas"]["VersionRegistration"] | null;
+        };
         /** AssetRow */
         AssetRow: {
             /**
@@ -1978,6 +3501,50 @@ export interface components {
             path: string;
             /** Role */
             role: string;
+        };
+        /** AssetSummary */
+        AssetSummary: {
+            /** Category */
+            category: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Description */
+            description?: string | null;
+            /** Formats */
+            formats?: string[];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Latest Version */
+            latest_version?: number | null;
+            /** Name */
+            name: string;
+            /** Slug */
+            slug: string;
+            /**
+             * Status
+             * @description The status of the latest version
+             */
+            status?: string | null;
+            /** Tags */
+            tags: string[];
+            /**
+             * Thumbnail Artifact Id
+             * @description The preview file of the latest version, when it has one
+             */
+            thumbnail_artifact_id?: string | null;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Versions */
+            versions: number;
         };
         /** AssetView */
         AssetView: {
@@ -2043,6 +3610,8 @@ export interface components {
             action: string;
             /** Actor Id */
             actor_id: string;
+            /** Actor Name */
+            actor_name?: string | null;
             /** Actor Type */
             actor_type: string;
             /** After */
@@ -2072,6 +3641,10 @@ export interface components {
             reason: string | null;
             /** Reason Code */
             reason_code: string | null;
+            /** Subject Href */
+            subject_href?: string | null;
+            /** Subject Label */
+            subject_label?: string | null;
             /** Title */
             title: string | null;
             /** Workflow Instance Id */
@@ -2084,6 +3657,123 @@ export interface components {
             /** Next */
             next: number | null;
         };
+        /** AuthState */
+        AuthState: {
+            /** Bootstrap Completed */
+            bootstrap_completed: boolean;
+            /** Defaults */
+            defaults: {
+                [key: string]: boolean;
+            };
+            /** Mode */
+            mode: string;
+            /** Oidc Enabled */
+            oidc_enabled: boolean;
+            /** Oidc Issuer */
+            oidc_issuer: string | null;
+            /** Options */
+            options: string[];
+            /** Password Enabled */
+            password_enabled: boolean;
+            /** Password Max Length */
+            password_max_length: number;
+            /** Password Min Length */
+            password_min_length: number;
+            /** Password User Count */
+            password_user_count: number;
+            /** Recent Auth Seconds */
+            recent_auth_seconds: number;
+        };
+        /** BatchItemView */
+        BatchItemView: {
+            /** Asset Id */
+            asset_id?: string | null;
+            /**
+             * Attempts
+             * @default 0
+             */
+            attempts: number;
+            /** Error Code */
+            error_code?: string | null;
+            /** Error Detail */
+            error_detail?: {
+                [key: string]: unknown;
+            };
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Item Key */
+            item_key: string;
+            /** Name */
+            name: string;
+            /**
+             * Quarantined
+             * @default false
+             */
+            quarantined: boolean;
+            /** State */
+            state: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Version Id */
+            version_id?: string | null;
+        };
+        /** BatchPage */
+        BatchPage: {
+            /** Items */
+            items: components["schemas"]["BatchView"][];
+        };
+        /** BatchView */
+        BatchView: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Failed */
+            failed: number;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Items */
+            items?: components["schemas"]["BatchItemView"][];
+            /** Status */
+            status: string;
+            /** Succeeded */
+            succeeded: number;
+            /** Total */
+            total: number;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /**
+         * BlockedVisual
+         * @description One required visual of the current revision that no approved asset satisfies yet.
+         */
+        BlockedVisual: {
+            /** Category */
+            category: string;
+            /** Concept */
+            concept: string;
+            /** Demand Id */
+            demand_id?: string | null;
+            /** Reason */
+            reason: string;
+            /** Requirement Key */
+            requirement_key: string;
+            /** State */
+            state: string;
+        };
         /** Blocker */
         Blocker: {
             /** Code */
@@ -2092,6 +3782,16 @@ export interface components {
             detail: {
                 [key: string]: unknown;
             };
+        };
+        /** CandidateInput */
+        CandidateInput: {
+            /** Note */
+            note?: string | null;
+            /**
+             * Version Id
+             * Format: uuid
+             */
+            version_id: string;
         };
         /** Capability */
         Capability: {
@@ -2118,6 +3818,25 @@ export interface components {
             /** State */
             state?: string | null;
         };
+        /** ChecksumResult */
+        ChecksumResult: {
+            /** Bytes */
+            bytes: number;
+            /** Ok */
+            ok: boolean;
+            /** Sha256 */
+            sha256: string;
+            /**
+             * Validation Id
+             * Format: uuid
+             */
+            validation_id: string;
+            /**
+             * Version Id
+             * Format: uuid
+             */
+            version_id: string;
+        };
         /** ChooseBody */
         ChooseBody: {
             /**
@@ -2126,10 +3845,62 @@ export interface components {
              */
             asset_id: string;
         };
+        /**
+         * CompatibleVersion
+         * @description An approved version the owner may attach, and why it cannot serve when it cannot.
+         */
+        CompatibleVersion: {
+            /**
+             * Asset Id
+             * Format: uuid
+             */
+            asset_id: string;
+            /** Asset Name */
+            asset_name: string;
+            /** Asset Slug */
+            asset_slug: string;
+            /** Compatible */
+            compatible: boolean;
+            /** Format */
+            format: string;
+            /** Reason */
+            reason: string | null;
+            /** Sha256 */
+            sha256: string;
+            /** Version */
+            version: number;
+            /**
+             * Version Id
+             * Format: uuid
+             */
+            version_id: string;
+        };
         /** ConnectReply */
         ConnectReply: {
             /** Authorization Url */
             authorization_url: string;
+        };
+        /**
+         * Corrections
+         * @description What the owner may correct on this Video, from the server's own values, and why not.
+         */
+        Corrections: {
+            /** Editable */
+            editable: boolean;
+            /** Locked Because */
+            locked_because?: string | null;
+            /** Target Platforms */
+            target_platforms: string[];
+            /** Target Platforms Corrected */
+            target_platforms_corrected: boolean;
+            /** Target Platforms Options */
+            target_platforms_options: components["schemas"]["TargetOption"][];
+            /** Visual Style */
+            visual_style: string;
+            /** Visual Style Corrected */
+            visual_style_corrected: boolean;
+            /** Visual Styles */
+            visual_styles: components["schemas"]["StyleOption"][];
         };
         /** CostDay */
         CostDay: {
@@ -2230,6 +4001,183 @@ export interface components {
             /** Reason */
             reason: string | null;
         };
+        /** DecisionInput */
+        DecisionInput: {
+            /**
+             * Decision
+             * @enum {string}
+             */
+            decision: "approved" | "rejected" | "quarantined";
+            /** Reason */
+            reason: string;
+        };
+        /** DemandCandidate */
+        DemandCandidate: {
+            /**
+             * Asset Id
+             * Format: uuid
+             */
+            asset_id: string;
+            /** Asset Slug */
+            asset_slug: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Decided At */
+            decided_at: string | null;
+            /** Decided By */
+            decided_by: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Note */
+            note: string | null;
+            /** Status */
+            status: string;
+            /** Version */
+            version: number | null;
+            /**
+             * Version Id
+             * Format: uuid
+             */
+            version_id: string;
+        };
+        /** DemandDetail */
+        DemandDetail: {
+            /** Actions */
+            actions: string[];
+            /** Candidate Rows */
+            candidate_rows: components["schemas"]["DemandCandidate"][];
+            /** Candidates */
+            candidates: number;
+            /** Category */
+            category: string;
+            /** Closed At */
+            closed_at: string | null;
+            /** Concept */
+            concept: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Factuality */
+            factuality: string;
+            /** Features */
+            features: string[];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Links */
+            links: components["schemas"]["DemandLink"][];
+            /** Next Action */
+            next_action: string;
+            /** Preferred Formats */
+            preferred_formats: string[];
+            /** Priority */
+            priority: number;
+            /** Projection */
+            projection: string;
+            /** Required Videos */
+            required_videos: number;
+            /** Satisfied Asset Id */
+            satisfied_asset_id: string | null;
+            /** Satisfied Version Id */
+            satisfied_version_id: string | null;
+            /** State */
+            state: string;
+            /** Style */
+            style: string | null;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Videos */
+            videos: number;
+            /** Waiting Reason */
+            waiting_reason: string | null;
+        };
+        /** DemandLink */
+        DemandLink: {
+            /** Editorial Status */
+            editorial_status: string;
+            /** Required */
+            required: boolean;
+            /** Requirement Key */
+            requirement_key: string;
+            /** Resolution */
+            resolution: string;
+            /** Resolution Reason */
+            resolution_reason: string | null;
+            /** Scene Ids */
+            scene_ids: string[];
+            /** Video Id */
+            video_id: string;
+            /** Video Revision */
+            video_revision: number;
+        };
+        /** DemandPage */
+        DemandPage: {
+            /** Items */
+            items: components["schemas"]["DemandSummary"][];
+            /** Total */
+            total: number;
+        };
+        /** DemandSummary */
+        DemandSummary: {
+            /** Actions */
+            actions: string[];
+            /** Candidates */
+            candidates: number;
+            /** Category */
+            category: string;
+            /** Closed At */
+            closed_at: string | null;
+            /** Concept */
+            concept: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Factuality */
+            factuality: string;
+            /** Features */
+            features: string[];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Preferred Formats */
+            preferred_formats: string[];
+            /** Priority */
+            priority: number;
+            /** Projection */
+            projection: string;
+            /** Required Videos */
+            required_videos: number;
+            /** State */
+            state: string;
+            /** Style */
+            style: string | null;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Videos */
+            videos: number;
+            /** Waiting Reason */
+            waiting_reason: string | null;
+        };
         /** DestinationChange */
         DestinationChange: {
             /** Auto Private */
@@ -2286,6 +4234,20 @@ export interface components {
              */
             readiness: "ready" | "disabled" | "credential_missing" | "credential_rejected";
         };
+        /**
+         * DocumentInventory
+         * @description What the lifecycle of this Video still needs, and who can supply it.
+         */
+        DocumentInventory: {
+            /** Complete */
+            complete: boolean;
+            /** Derived */
+            derived: string[];
+            /** Items */
+            items: components["schemas"]["DocumentStatus"][];
+            /** Video Id */
+            video_id: string;
+        };
         /** DocumentRow */
         DocumentRow: {
             /** Kind */
@@ -2294,6 +4256,28 @@ export interface components {
             path: string;
             /** Version */
             version: number;
+        };
+        /** DocumentStatus */
+        DocumentStatus: {
+            /** Hint */
+            hint: string;
+            /** Kind */
+            kind: string;
+            /** Label */
+            label: string;
+            /** Path */
+            path: string;
+            /** Present */
+            present: boolean;
+            /** Problem */
+            problem: string | null;
+            /**
+             * Recovery
+             * @enum {string}
+             */
+            recovery: "auto" | "owner";
+            /** Version */
+            version: number | null;
         };
         /** DocumentVersion */
         DocumentVersion: {
@@ -2319,6 +4303,33 @@ export interface components {
             version: number;
             /** Versions */
             versions: components["schemas"]["DocumentVersion"][];
+        };
+        /**
+         * DocumentWrite
+         * @description One document as the owner writes it: the text, and why it changed.
+         */
+        DocumentWrite: {
+            /** Body */
+            body: string;
+            /** Expected Version */
+            expected_version: number | null;
+            /** Path */
+            path: string;
+            /**
+             * Reason
+             * @default
+             */
+            reason: string;
+        };
+        /** DocumentWriteResult */
+        DocumentWriteResult: {
+            documents: components["schemas"]["DocumentInventory"];
+            /** Path */
+            path: string;
+            /** Requeued */
+            requeued: boolean;
+            /** Version */
+            version: number | null;
         };
         /** Draft */
         Draft: {
@@ -2434,6 +4445,8 @@ export interface components {
         GateRow: {
             /** Decided By */
             decided_by: string | null;
+            /** Document Gaps */
+            document_gaps?: string[] | null;
             /** Gate */
             gate: string;
             /** Problems */
@@ -2486,6 +4499,92 @@ export interface components {
              * @enum {string}
              */
             outcome: "ok" | "failed";
+        };
+        /**
+         * ImportItem
+         * @description One candidate. The licence is recorded as stated; nothing is assumed about it.
+         */
+        ImportItem: {
+            /** Attribution */
+            attribution?: string | null;
+            /**
+             * Category
+             * @default uncategorised
+             */
+            category: string;
+            /** Commercial Use */
+            commercial_use?: boolean | null;
+            /** Creator */
+            creator?: string | null;
+            /** Demand Ids */
+            demand_ids?: string[];
+            /** Derivative Allowed */
+            derivative_allowed?: boolean | null;
+            /** Description */
+            description?: string | null;
+            /** Evidence Artifact Id */
+            evidence_artifact_id?: string | null;
+            /** Format */
+            format?: string | null;
+            /** Item Key */
+            item_key: string;
+            /** License Id */
+            license_id?: string | null;
+            /** License Url */
+            license_url?: string | null;
+            /** Name */
+            name: string;
+            /**
+             * Preview
+             * @default false
+             */
+            preview: boolean;
+            /** Redistribution */
+            redistribution?: boolean | null;
+            source?: components["schemas"]["ImportSource"];
+            /** Tags */
+            tags?: string[];
+        };
+        /**
+         * ImportManifest
+         * @description Manifest version 1 (execution runbook B01). Unknown fields are refused.
+         */
+        ImportManifest: {
+            /** Items */
+            items: components["schemas"]["ImportItem"][];
+            /**
+             * Preview
+             * @default false
+             */
+            preview: boolean;
+            /**
+             * Schema Version
+             * @default 1
+             * @constant
+             */
+            schema_version: 1;
+        };
+        /**
+         * ImportSource
+         * @description Where an item's bytes are: uploaded already, published at a URL, or both.
+         */
+        ImportSource: {
+            /** Artifact Id */
+            artifact_id?: string | null;
+            /** Expected Bytes */
+            expected_bytes?: number | null;
+            /** Expected Sha256 */
+            expected_sha256?: string | null;
+            /**
+             * Kind
+             * @default upload
+             * @enum {string}
+             */
+            kind: "upload" | "url" | "original";
+            /** Sha256 */
+            sha256?: string | null;
+            /** Url */
+            url?: string | null;
         };
         /** InputRow */
         InputRow: {
@@ -2647,6 +4746,47 @@ export interface components {
             /** To Status */
             to_status?: ("draft" | "in_research" | "in_review" | "revision_required" | "approved" | "approved_for_handoff" | "on_hold" | "rejected" | "superseded") | null;
         };
+        /** InvitationCreate */
+        InvitationCreate: {
+            /** Display Name */
+            display_name?: string | null;
+            /** Email */
+            email: string;
+            /**
+             * Role
+             * @default viewer
+             * @enum {string}
+             */
+            role: "owner" | "operator" | "viewer" | "test";
+        };
+        /** InvitationOut */
+        InvitationOut: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Created By */
+            created_by: string;
+            /** Display Name */
+            display_name: string | null;
+            /** Email */
+            email: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Issuer */
+            issuer: string;
+            /** Role */
+            role: string;
+        };
         /** ItemDetail */
         ItemDetail: {
             /**
@@ -2721,6 +4861,83 @@ export interface components {
             /** Workflow Instance Id */
             workflow_instance_id: string | null;
         };
+        /** JobEvent */
+        JobEvent: {
+            /** Action */
+            action: string;
+            /** Actor */
+            actor: string;
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Detail */
+            detail?: {
+                [key: string]: unknown;
+            };
+            /** Reason */
+            reason?: string | null;
+        };
+        /** JobPage */
+        JobPage: {
+            /** Items */
+            items: components["schemas"]["JobView"][];
+            /** Next Before */
+            next_before?: string | null;
+        };
+        /** JobView */
+        JobView: {
+            /** Allowed Actions */
+            allowed_actions?: string[];
+            /** Attempts */
+            attempts: number;
+            /** Batch Id */
+            batch_id?: string | null;
+            /** Batch Item Id */
+            batch_item_id?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Fingerprint */
+            fingerprint?: string | null;
+            /** Finished At */
+            finished_at?: string | null;
+            /** Generation */
+            generation: number;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Kind */
+            kind: string;
+            /** Lease Expires At */
+            lease_expires_at?: string | null;
+            /**
+             * Next Attempt At
+             * Format: date-time
+             */
+            next_attempt_at: string;
+            /** Params */
+            params?: {
+                [key: string]: unknown;
+            };
+            /** Reason */
+            reason?: string | null;
+            /** Result */
+            result?: {
+                [key: string]: unknown;
+            };
+            /** Started At */
+            started_at?: string | null;
+            /** Status */
+            status: string;
+            /** Version Id */
+            version_id?: string | null;
+        };
         /** Label */
         Label: {
             /** Id */
@@ -2779,6 +4996,8 @@ export interface components {
         };
         /** ManagedSetting */
         ManagedSetting: {
+            /** Allowed Values */
+            allowed_values?: string[] | null;
             /** Description */
             description: string;
             /** Effective */
@@ -2801,6 +5020,24 @@ export interface components {
         ManagedSettingIn: {
             /** Value */
             value?: string | null;
+        };
+        /**
+         * ManifestFile
+         * @description One file the manifest declares; the registry stamp of the same file is `VisualFile`.
+         */
+        ManifestFile: {
+            /** Bytes */
+            bytes: number;
+            /** Path */
+            path: string;
+            /**
+             * Role
+             * @default model
+             * @enum {string}
+             */
+            role: "source" | "model" | "image" | "texture" | "preview" | "audio" | "document";
+            /** Sha256 */
+            sha256: string;
         };
         /**
          * MetadataChanges
@@ -2934,12 +5171,38 @@ export interface components {
              */
             outcome: "sent" | "failed" | "no_channel";
         };
+        /**
+         * OwnerEnvironment
+         * @description What this host runs, so the dashboard marks a rehearsal before and after signing in.
+         */
+        OwnerEnvironment: {
+            /** Auth Methods */
+            auth_methods: string[];
+            /** Auth Mode */
+            auth_mode: string;
+            /** Environment */
+            environment: string;
+            /** Oidc Enabled */
+            oidc_enabled: boolean;
+            /** Password Enabled */
+            password_enabled: boolean;
+            /** Production */
+            production: boolean;
+            /** Session Seconds */
+            session_seconds: number;
+        };
         /** OwnerSession */
         OwnerSession: {
             /** Csrf Token */
             csrf_token: string;
             /** Display Name */
             display_name: string;
+            /** Login */
+            login?: string | null;
+            /** Method */
+            method: string;
+            /** Role */
+            role: string;
             /** Subject */
             subject: string;
         };
@@ -2966,6 +5229,80 @@ export interface components {
             timeouts_seconds: {
                 [key: string]: number;
             };
+        };
+        /** PasswordLogin */
+        PasswordLogin: {
+            /** Login */
+            login: string;
+            /** Password */
+            password: string;
+        };
+        /** PasswordMethodChange */
+        PasswordMethodChange: {
+            /** Enabled */
+            enabled: boolean;
+        };
+        /** PasswordReset */
+        PasswordReset: {
+            /** Password */
+            password: string;
+        };
+        /** PreferenceIn */
+        PreferenceIn: {
+            /**
+             * Locale
+             * @description One of the options the reply lists
+             */
+            locale: string;
+        };
+        /** Preferences */
+        Preferences: {
+            /** Default */
+            default: string;
+            /** Locale */
+            locale: string;
+            /** Options */
+            options: string[];
+            /**
+             * Updated At
+             * @description When this account last chose; null while it never did
+             */
+            updated_at?: string | null;
+        };
+        /** PreflightIssue */
+        PreflightIssue: {
+            /** Code */
+            code: string;
+            /** Field */
+            field?: string | null;
+            /** Item Key */
+            item_key?: string | null;
+            /** Message */
+            message: string;
+        };
+        /** PreflightItem */
+        PreflightItem: {
+            /** Existing Version Id */
+            existing_version_id?: string | null;
+            /** Issues */
+            issues?: components["schemas"]["PreflightIssue"][];
+            /** Item Key */
+            item_key: string;
+            /** Ok */
+            ok: boolean;
+        };
+        /** PreflightResult */
+        PreflightResult: {
+            /** Issues */
+            issues?: components["schemas"]["PreflightIssue"][];
+            /** Items */
+            items: components["schemas"]["PreflightItem"][];
+            /** Limits */
+            limits?: {
+                [key: string]: number;
+            };
+            /** Ok */
+            ok: boolean;
         };
         /** PresetChoice */
         PresetChoice: {
@@ -2999,6 +5336,22 @@ export interface components {
             /** Text */
             text: string;
         };
+        /**
+         * PreviewRequest
+         * @description Camera and template controls the renderer actually supports for this asset.
+         */
+        PreviewRequest: {
+            /**
+             * Force
+             * @description Render again even if a preview exists
+             * @default false
+             */
+            force: boolean;
+            /** Params */
+            params?: {
+                [key: string]: unknown;
+            };
+        };
         /** PreviewStarted */
         PreviewStarted: {
             /**
@@ -3018,6 +5371,40 @@ export interface components {
             /** Task State */
             task_state: string;
         };
+        /** PreviewView */
+        PreviewView: {
+            /** Contact Artifact Id */
+            contact_artifact_id?: string | null;
+            /** Finished At */
+            finished_at?: string | null;
+            /** Instance Id */
+            instance_id?: string | null;
+            /**
+             * Job Id
+             * Format: uuid
+             */
+            job_id: string;
+            /** Kind */
+            kind?: string | null;
+            /** Poster Artifact Id */
+            poster_artifact_id?: string | null;
+            /** Reason */
+            reason?: string | null;
+            /** Result */
+            result?: {
+                [key: string]: unknown;
+            };
+            /** Seconds */
+            seconds?: number | null;
+            /** Status */
+            status: string;
+            /** Stills Unavailable */
+            stills_unavailable?: string | null;
+            /** Version Id */
+            version_id?: string | null;
+            /** Video Artifact Id */
+            video_artifact_id?: string | null;
+        };
         /**
          * ProductionInfo
          * @description Which voice, renderer, and picture models make the Video.
@@ -3029,6 +5416,11 @@ export interface components {
              */
             image_models: string[];
             renderer: components["schemas"]["RendererUsed"] | null;
+            /**
+             * Renderer Alternatives
+             * @default []
+             */
+            renderer_alternatives: string[];
             tts: components["schemas"]["VoiceUsed"] | null;
             tts_override?: components["schemas"]["VoiceUsed"] | null;
             /**
@@ -3056,6 +5448,8 @@ export interface components {
             nfe_max: number;
             /** Nfe Min */
             nfe_min: number;
+            /** Publishing Platforms */
+            publishing_platforms: string[];
             /** Renderers */
             renderers: string[];
             /** Voice Engines */
@@ -3236,12 +5630,47 @@ export interface components {
              */
             result: "created" | "updated" | "unchanged" | "duplicate_event";
         };
+        /**
+         * RendererOption
+         * @description One backend as the deployed workers advertise it.
+         */
+        RendererOption: {
+            /** Available */
+            available: boolean;
+            /**
+             * Features
+             * @default []
+             */
+            features: string[];
+            /** Name */
+            name: string;
+            /**
+             * Templates
+             * @default []
+             */
+            templates: string[];
+        };
+        /**
+         * RendererOptions
+         * @description The backends Studio may ask for, plus ``auto`` resolved from these capabilities.
+         */
+        RendererOptions: {
+            /**
+             * Auto
+             * @default true
+             */
+            auto: boolean;
+            /** Renderers */
+            renderers: components["schemas"]["RendererOption"][];
+        };
         /** RendererUsed */
         RendererUsed: {
             /** Name */
             name: string;
             /** Reason */
             reason?: string | null;
+            /** Requested */
+            requested?: string | null;
             /**
              * Source
              * @enum {string}
@@ -3272,6 +5701,29 @@ export interface components {
             status: string;
             /** Video Id */
             video_id: string | null;
+        };
+        /** RequirementView */
+        RequirementView: {
+            /** Category */
+            category: string;
+            /** Concept */
+            concept: string;
+            /** Demand Id */
+            demand_id: string | null;
+            /** Required */
+            required: boolean;
+            /** Requirement Key */
+            requirement_key: string;
+            /** Resolution */
+            resolution: string;
+            /** Resolution Reason */
+            resolution_reason: string | null;
+            /** Scene Ids */
+            scene_ids: string[];
+            /** Source */
+            source: string;
+            /** Version Id */
+            version_id: string | null;
         };
         /** Result */
         Result: {
@@ -3355,6 +5807,16 @@ export interface components {
             /** Changed */
             changed: boolean;
         };
+        /** SatisfyInput */
+        SatisfyInput: {
+            /** Note */
+            note?: string | null;
+            /**
+             * Version Id
+             * Format: uuid
+             */
+            version_id: string;
+        };
         /** SceneList */
         SceneList: {
             /** Models */
@@ -3411,6 +5873,69 @@ export interface components {
             /** Visual Brief */
             visual_brief: string | null;
         };
+        /** ScheduleCreate */
+        ScheduleCreate: {
+            /** Cron */
+            cron: string;
+            /**
+             * Enabled
+             * @default false
+             */
+            enabled: boolean;
+            /**
+             * Kind
+             * @default validate
+             */
+            kind: string;
+            /** Name */
+            name: string;
+            /** Params */
+            params?: {
+                [key: string]: unknown;
+            };
+        };
+        /** ScheduleUpdate */
+        ScheduleUpdate: {
+            /** Cron */
+            cron?: string | null;
+            /** Enabled */
+            enabled?: boolean | null;
+            /** Params */
+            params?: {
+                [key: string]: unknown;
+            } | null;
+        };
+        /** ScheduleView */
+        ScheduleView: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Cron */
+            cron: string;
+            /** Enabled */
+            enabled: boolean;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Kind */
+            kind: string;
+            /** Last Fire Key */
+            last_fire_key?: string | null;
+            /** Last Fired At */
+            last_fired_at?: string | null;
+            /** Name */
+            name: string;
+            /** Next Fire At */
+            next_fire_at?: string | null;
+            /** Params */
+            params?: {
+                [key: string]: unknown;
+            };
+        };
         /** ScriptDecision */
         ScriptDecision: {
             /**
@@ -3420,6 +5945,69 @@ export interface components {
             decision: "approve" | "request_changes" | "reject";
             /** Notes */
             notes?: string | null;
+        };
+        /**
+         * SourceInput
+         * @description Where the bytes came from. A licence is recorded as stated; nothing is assumed.
+         */
+        SourceInput: {
+            /** Attribution */
+            attribution?: string | null;
+            /** Commercial Use */
+            commercial_use?: boolean | null;
+            /** Creator */
+            creator?: string | null;
+            /** Derivative Allowed */
+            derivative_allowed?: boolean | null;
+            /** Evidence Artifact Id */
+            evidence_artifact_id?: string | null;
+            /** License Id */
+            license_id?: string | null;
+            /** License Url */
+            license_url?: string | null;
+            /** Redistribution */
+            redistribution?: boolean | null;
+            /** Retrieved At */
+            retrieved_at?: string | null;
+            /** Source Url */
+            source_url?: string | null;
+        };
+        /** SourceView */
+        SourceView: {
+            /** Attribution */
+            attribution?: string | null;
+            /** Checked At */
+            checked_at?: string | null;
+            /** Checked By */
+            checked_by?: string | null;
+            /** Commercial Use */
+            commercial_use?: boolean | null;
+            /** Creator */
+            creator?: string | null;
+            /** Derivative Allowed */
+            derivative_allowed?: boolean | null;
+            /** Evidence Artifact Id */
+            evidence_artifact_id?: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** License Id */
+            license_id?: string | null;
+            /** License Url */
+            license_url?: string | null;
+            /** Redistribution */
+            redistribution?: boolean | null;
+            /** Retrieved At */
+            retrieved_at?: string | null;
+            /** Source Url */
+            source_url?: string | null;
+            /**
+             * Verification Status
+             * @enum {string}
+             */
+            verification_status: "unverified" | "verified" | "rejected";
         };
         /** Stages */
         Stages: {
@@ -3443,6 +6031,11 @@ export interface components {
              * @enum {string}
              */
             render: "pending" | "running" | "done" | "failed" | "held";
+        };
+        /** StateInput */
+        StateInput: {
+            /** Reason */
+            reason: string;
         };
         /** StudioCompleteFile */
         StudioCompleteFile: {
@@ -3598,6 +6191,11 @@ export interface components {
             video_id: string;
             /** Video Revision */
             video_revision: number;
+            /**
+             * Visual Wait
+             * @default []
+             */
+            visual_wait: components["schemas"]["BlockedVisual"][];
             /** Voice */
             voice: {
                 [key: string]: unknown;
@@ -3636,6 +6234,23 @@ export interface components {
             /** Video Id */
             video_id: string;
         };
+        /**
+         * StyleChoice
+         * @description The visual style this Video should use; ``null`` goes back to the style its request chose.
+         */
+        StyleChoice: {
+            /** Visual Style */
+            visual_style?: string | null;
+        };
+        /** StyleOption */
+        StyleOption: {
+            /** Available */
+            available: boolean;
+            /** Label */
+            label: string;
+            /** Value */
+            value: string;
+        };
         /** Summary */
         Summary: {
             /** Active Productions */
@@ -3659,6 +6274,27 @@ export interface components {
             workers_online: number;
             /** Workers Total */
             workers_total: number;
+        };
+        /**
+         * TargetChoice
+         * @description Video targets. [] clears targets and null restores inheritance.
+         */
+        TargetChoice: {
+            /** Target Platforms */
+            target_platforms: string[] | null;
+        };
+        /** TargetOption */
+        TargetOption: {
+            /** Available */
+            available: boolean;
+            /** Destination */
+            destination: string;
+            /** Label */
+            label: string;
+            /** Platform */
+            platform: string;
+            /** Readiness */
+            readiness: string;
         };
         /** Task */
         Task: {
@@ -3732,6 +6368,11 @@ export interface components {
         };
         /** TaskRow */
         TaskRow: {
+            /**
+             * Allowed Actions
+             * @default []
+             */
+            allowed_actions: string[];
             /** Attempts */
             attempts: number;
             /**
@@ -3747,6 +6388,11 @@ export interface components {
             max_attempts: number;
             /** Status */
             status: string;
+            /**
+             * Superseded
+             * @default false
+             */
+            superseded: boolean;
             /**
              * Task Id
              * Format: uuid
@@ -3810,6 +6456,11 @@ export interface components {
             /** Url */
             url: string | null;
         };
+        /** TransferOwner */
+        TransferOwner: {
+            /** Subject */
+            subject: string;
+        };
         /**
          * TtsOverride
          * @description The voice for one Video; send ``null`` for ``engine`` to go back to the global setting.
@@ -3843,6 +6494,83 @@ export interface components {
             /** Reason */
             reason: string;
         };
+        /** UploadedObject */
+        UploadedObject: {
+            /**
+             * Artifact Id
+             * Format: uuid
+             */
+            artifact_id: string;
+            /** Bytes */
+            bytes: number;
+            /** Created */
+            created: boolean;
+            /** Sha256 */
+            sha256: string;
+        };
+        /** UserChange */
+        UserChange: {
+            /** Display Name */
+            display_name?: string | null;
+            /** Expires At */
+            expires_at?: string | null;
+            /** Role */
+            role?: ("owner" | "operator" | "viewer" | "test") | null;
+            /** Status */
+            status?: ("active" | "disabled" | "archived") | null;
+        };
+        /** UserCreate */
+        UserCreate: {
+            /** Display Name */
+            display_name?: string | null;
+            /** Expires At */
+            expires_at?: string | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "oidc" | "local";
+            /** Login */
+            login?: string | null;
+            /** Password */
+            password?: string | null;
+            /**
+             * Role
+             * @default viewer
+             * @enum {string}
+             */
+            role: "owner" | "operator" | "viewer" | "test";
+            /** Subject */
+            subject?: string | null;
+        };
+        /** UserOut */
+        UserOut: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Display Name */
+            display_name: string;
+            /** Expires At */
+            expires_at: string | null;
+            /** Has Password */
+            has_password: boolean;
+            /** Issuer */
+            issuer: string | null;
+            /** Kind */
+            kind: string;
+            /** Last Login At */
+            last_login_at: string | null;
+            /** Login */
+            login: string | null;
+            /** Role */
+            role: string;
+            /** Status */
+            status: string;
+            /** Subject */
+            subject: string;
+        };
         /** ValidationError */
         ValidationError: {
             /** Context */
@@ -3875,6 +6603,40 @@ export interface components {
             published_at: string;
             /** Version Number */
             version_number: number;
+        };
+        /**
+         * VersionRegistration
+         * @description A candidate version: the artifact the bytes are in, and how much of them.
+         *
+         *     The SHA-256 must be the artifact's own; the registry recomputes it from storage before it
+         *     accepts the version, so a wrong one is a 422 rather than a silently wrong row.
+         */
+        VersionRegistration: {
+            /**
+             * Artifact Id
+             * Format: uuid
+             */
+            artifact_id: string;
+            /** Format */
+            format: string;
+            manifest?: components["schemas"]["AssetManifest"];
+            /** Sha256 */
+            sha256: string;
+            source?: components["schemas"]["SourceInput"] | null;
+        };
+        /**
+         * VersionReview
+         * @description An owner decision on one version. The reason is stored and shown.
+         */
+        VersionReview: {
+            /** Evidence */
+            evidence?: {
+                [key: string]: unknown;
+            };
+            /** Expected Status */
+            expected_status?: ("draft" | "approved" | "quarantined" | "deprecated") | null;
+            /** Reason */
+            reason: string;
         };
         /** VideoDetail */
         VideoDetail: {
@@ -4022,6 +6784,25 @@ export interface components {
             /** Url */
             url: string | null;
         };
+        /** VideoVisuals */
+        VideoVisuals: {
+            /** Bindings */
+            bindings: {
+                [key: string]: unknown;
+            }[];
+            /** Blocked */
+            blocked: {
+                [key: string]: unknown;
+            }[];
+            /** Ready */
+            ready: boolean;
+            /** Requirements */
+            requirements: components["schemas"]["RequirementView"][];
+            /** Video Id */
+            video_id: string;
+            /** Video Revision */
+            video_revision: number;
+        };
         /** VisualBody */
         VisualBody: {
             /**
@@ -4043,6 +6824,22 @@ export interface components {
             /** Template */
             template?: string | null;
         };
+        /** VisualFile */
+        VisualFile: {
+            /**
+             * Artifact Id
+             * Format: uuid
+             */
+            artifact_id: string;
+            /** Bytes */
+            bytes: number;
+            /** Relative Path */
+            relative_path: string;
+            /** Role */
+            role: string;
+            /** Sha256 */
+            sha256: string;
+        };
         /** VisualPlan */
         VisualPlan: {
             /** Blockers */
@@ -4061,6 +6858,125 @@ export interface components {
             style: string;
             /** Width */
             width: number;
+        };
+        /** VisualValidation */
+        VisualValidation: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Detail */
+            detail: {
+                [key: string]: unknown;
+            };
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Kind */
+            kind: string;
+            /** Report Artifact Id */
+            report_artifact_id?: string | null;
+            /** Result */
+            result: string;
+            /** Reviewer */
+            reviewer?: string | null;
+            /** Validator Version */
+            validator_version: string;
+        };
+        /** VisualVersion */
+        VisualVersion: {
+            /** Approved At */
+            approved_at?: string | null;
+            /** Approved By */
+            approved_by?: string | null;
+            /**
+             * Artifact Id
+             * Format: uuid
+             */
+            artifact_id: string;
+            /**
+             * Asset Id
+             * Format: uuid
+             */
+            asset_id: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Created By */
+            created_by: string;
+            /** Format */
+            format: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Manifest */
+            manifest?: {
+                [key: string]: unknown;
+            };
+            /** Reason */
+            reason?: string | null;
+            /** Sha256 */
+            sha256: string;
+            source?: components["schemas"]["SourceView"] | null;
+            /** Status */
+            status: string;
+            /** Version */
+            version: number;
+        };
+        /** VisualVersionDetail */
+        VisualVersionDetail: {
+            /** Approved At */
+            approved_at?: string | null;
+            /** Approved By */
+            approved_by?: string | null;
+            /**
+             * Artifact Id
+             * Format: uuid
+             */
+            artifact_id: string;
+            /**
+             * Asset Id
+             * Format: uuid
+             */
+            asset_id: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Created By */
+            created_by: string;
+            /** Files */
+            files?: components["schemas"]["VisualFile"][];
+            /** Format */
+            format: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Manifest */
+            manifest?: {
+                [key: string]: unknown;
+            };
+            /** Reason */
+            reason?: string | null;
+            /** Sha256 */
+            sha256: string;
+            source?: components["schemas"]["SourceView"] | null;
+            /** Status */
+            status: string;
+            /** Validations */
+            validations?: components["schemas"]["VisualValidation"][];
+            /** Version */
+            version: number;
         };
         /** VoiceEngineOption */
         VoiceEngineOption: {
@@ -4088,6 +7004,29 @@ export interface components {
             source: "render" | "workflow" | "setting";
             /** Voice */
             voice: string | null;
+        };
+        /** WorkStatus */
+        WorkStatus: {
+            /** Counts */
+            counts: {
+                [key: string]: number;
+            };
+            /** Enabled */
+            enabled: boolean;
+            /** Gate */
+            gate: {
+                [key: string]: unknown;
+            };
+            /** Limits */
+            limits: {
+                [key: string]: unknown;
+            };
+            /** Queue */
+            queue: {
+                [key: string]: number;
+            };
+            /** Schedules */
+            schedules: number;
         };
         /** Worker */
         Worker: {
@@ -4167,6 +7106,22 @@ export interface components {
              * Format: uuid
              */
             workflow_id: string;
+        };
+        /**
+         * CancelBody
+         * @description Why a task is cancelled. The UI asks for it; the audit keeps it with the change.
+         */
+        ve_api__studio__owner__CancelBody: {
+            /** Reason */
+            reason: string;
+        };
+        /**
+         * CancelBody
+         * @description Why a job is cancelled. The UI asks for it; the audit keeps it with the change.
+         */
+        ve_api__visual_assets__work_routes__CancelBody: {
+            /** Reason */
+            reason: string;
         };
     };
     responses: never;
@@ -4599,6 +7554,135 @@ export interface operations {
             };
         };
     };
+    export_audit_v1_owner_audit_export_get: {
+        parameters: {
+            query?: {
+                entity_type?: string | null;
+                entity_id?: string | null;
+                limit?: number;
+            };
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_auth_v1_owner_auth_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthState"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    change_password_method_v1_owner_auth_password_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasswordMethodChange"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthState"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    password_policy_v1_owner_auth_password_policy_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: number;
+                    };
+                };
+            };
+        };
+    };
     login_callback_v1_owner_callback_get: {
         parameters: {
             query: {
@@ -4983,6 +8067,26 @@ export interface operations {
             };
         };
     };
+    owner_environment_v1_owner_environment_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnerEnvironment"];
+                };
+            };
+        };
+    };
     test_image_router_v1_owner_image_router_test_post: {
         parameters: {
             query?: never;
@@ -5226,6 +8330,44 @@ export interface operations {
             };
         };
     };
+    owner_password_login_v1_owner_login_password_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasswordLogin"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The login or passphrase is incorrect */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     owner_logout_v1_owner_logout_post: {
         parameters: {
             query?: never;
@@ -5347,6 +8489,76 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["NotificationTestResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_preferences_v1_owner_preferences_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Preferences"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    write_preferences_v1_owner_preferences_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PreferenceIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Preferences"];
                 };
             };
             /** @description Validation Error */
@@ -5999,6 +9211,39 @@ export interface operations {
             };
         };
     };
+    owner_renderers_v1_owner_studio_renderers_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RendererOptions"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     owner_create_request_v1_owner_studio_requests_post: {
         parameters: {
             query?: never;
@@ -6188,7 +9433,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ve_api__studio__owner__CancelBody"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
@@ -6361,6 +9610,41 @@ export interface operations {
             };
         };
     };
+    read_corrections_v1_owner_studio_videos__video_id__corrections_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                video_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Corrections"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     read_document_v1_owner_studio_videos__video_id__document_get: {
         parameters: {
             query: {
@@ -6386,6 +9670,80 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DocumentView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    write_document_v1_owner_studio_videos__video_id__document_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                video_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DocumentWrite"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentWriteResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_documents_v1_owner_studio_videos__video_id__documents_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                video_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentInventory"];
                 };
             };
             /** @description Validation Error */
@@ -7076,6 +10434,45 @@ export interface operations {
             };
         };
     };
+    set_target_platforms_v1_owner_studio_videos__video_id__target_platforms_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                video_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TargetChoice"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Result"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     trigger_task_v1_owner_studio_videos__video_id__tasks_post: {
         parameters: {
             query?: never;
@@ -7131,6 +10528,45 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["TtsOverride"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Result"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_visual_style_v1_owner_studio_videos__video_id__visual_style_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                video_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StyleChoice"];
             };
         };
         responses: {
@@ -7446,6 +10882,323 @@ export interface operations {
             };
         };
     };
+    list_users_v1_owner_users_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_user_v1_owner_users_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UserCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_invitations_v1_owner_users_invitations_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvitationOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_invitation_v1_owner_users_invitations_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InvitationCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvitationOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_invitation_v1_owner_users_invitations__invitation_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                invitation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    transfer_owner_v1_owner_users_transfer_owner_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TransferOwner"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    change_user_v1_owner_users__subject__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                subject: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UserChange"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reset_password_v1_owner_users__subject__reset_password_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                subject: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasswordReset"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    revoke_user_sessions_v1_owner_users__subject__sessions_revoke_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                subject: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     vault_state_v1_owner_vault_get: {
         parameters: {
             query?: never;
@@ -7543,6 +11296,1977 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["VideoDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    search_assets_v1_owner_visual_assets_get: {
+        parameters: {
+            query?: {
+                q?: string | null;
+                category?: string | null;
+                format?: string | null;
+                status?: string | null;
+                tag?: string | null;
+                cursor?: string | null;
+                limit?: number;
+            };
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssetPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    register_asset_v1_owner_visual_assets_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssetRegistration"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssetDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_acquisitions_v1_owner_visual_assets_acquisitions_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AcquirePage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_acquisition_v1_owner_visual_assets_acquisitions_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string | null;
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AcquireCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AcquireView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    acquisition_options_v1_owner_visual_assets_acquisitions_options_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AcquireOptions"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_acquisition_v1_owner_visual_assets_acquisitions__job_id__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AcquireView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_acquisition_v1_owner_visual_assets_acquisitions__job_id__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    [key: string]: unknown;
+                } | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AcquireView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    acquisition_events_v1_owner_visual_assets_acquisitions__job_id__events_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AcquireEvent"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    pause_acquisition_v1_owner_visual_assets_acquisitions__job_id__pause_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AcquireView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    resume_acquisition_v1_owner_visual_assets_acquisitions__job_id__resume_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AcquireView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    retry_acquisition_v1_owner_visual_assets_acquisitions__job_id__retry_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AcquireView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_demands_v1_owner_visual_assets_demands_get: {
+        parameters: {
+            query?: {
+                q?: string | null;
+                state?: string | null;
+                category?: string | null;
+                min_priority?: number | null;
+                limit?: number;
+            };
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DemandPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    decide_candidate_v1_owner_visual_assets_demands_candidates__candidate_id__decision_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                candidate_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecisionInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DemandDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    demand_detail_v1_owner_visual_assets_demands__demand_id__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                demand_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DemandDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_demand_v1_owner_visual_assets_demands__demand_id__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                demand_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StateInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DemandDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    attach_candidate_v1_owner_visual_assets_demands__demand_id__candidates_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                demand_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CandidateInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DemandDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    compatible_versions_v1_owner_visual_assets_demands__demand_id__compatible_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                demand_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompatibleVersion"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    demand_manifest_v1_owner_visual_assets_demands__demand_id__manifest_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                demand_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    pause_demand_v1_owner_visual_assets_demands__demand_id__pause_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                demand_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StateInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DemandDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_priority_v1_owner_visual_assets_demands__demand_id__priority_post: {
+        parameters: {
+            query: {
+                priority: number;
+            };
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                demand_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DemandDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reopen_demand_v1_owner_visual_assets_demands__demand_id__reopen_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                demand_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StateInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DemandDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    satisfy_demand_v1_owner_visual_assets_demands__demand_id__satisfy_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                demand_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SatisfyInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DemandDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upload_object_v1_owner_visual_assets_objects__sha256__put: {
+        parameters: {
+            query?: {
+                content_type?: string | null;
+            };
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                sha256: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UploadedObject"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    version_detail_v1_owner_visual_assets_versions__version_id__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VisualVersionDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    approve_version_v1_owner_visual_assets_versions__version_id__approve_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VersionReview"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VisualVersionDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    verify_checksum_v1_owner_visual_assets_versions__version_id__checksum_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChecksumResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    version_content_v1_owner_visual_assets_versions__version_id__content_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    deprecate_version_v1_owner_visual_assets_versions__version_id__deprecate_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VersionReview"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VisualVersionDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    quarantine_version_v1_owner_visual_assets_versions__version_id__quarantine_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VersionReview"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VisualVersionDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    video_visuals_v1_owner_visual_assets_videos__video_id__visual_requirements_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                video_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VideoVisuals"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_imports_v1_owner_visual_assets_work_imports_get: {
+        parameters: {
+            query?: {
+                before?: string | null;
+                limit?: number;
+            };
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_import_v1_owner_visual_assets_work_imports_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string | null;
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImportManifest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    import_preflight_v1_owner_visual_assets_work_imports_preflight_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImportManifest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreflightResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    import_batch_v1_owner_visual_assets_work_imports__batch_id__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                batch_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_import_v1_owner_visual_assets_work_imports__batch_id__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                batch_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    retry_import_v1_owner_visual_assets_work_imports__batch_id__retry_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                batch_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_jobs_v1_owner_visual_assets_work_jobs_get: {
+        parameters: {
+            query?: {
+                kind?: string | null;
+                status?: string | null;
+                before?: string | null;
+                limit?: number;
+            };
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    job_detail_v1_owner_visual_assets_work_jobs__job_id__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_job_v1_owner_visual_assets_work_jobs__job_id__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ve_api__visual_assets__work_routes__CancelBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    job_log_v1_owner_visual_assets_work_jobs__job_id__events_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobEvent"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    pause_job_v1_owner_visual_assets_work_jobs__job_id__pause_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    resume_job_v1_owner_visual_assets_work_jobs__job_id__resume_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    retry_job_v1_owner_visual_assets_work_jobs__job_id__retry_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_content_v1_owner_visual_assets_work_previews__job_id__content__kind__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                job_id: string;
+                kind: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_schedules_v1_owner_visual_assets_work_schedules_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScheduleView"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_schedule_v1_owner_visual_assets_work_schedules_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScheduleCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScheduleView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_schedule_v1_owner_visual_assets_work_schedules__schedule_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                schedule_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_schedule_v1_owner_visual_assets_work_schedules__schedule_id__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                schedule_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScheduleUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScheduleView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    work_status_v1_owner_visual_assets_work_status_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkStatus"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    latest_preview_v1_owner_visual_assets_work_versions__version_id__preview_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreviewView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_preview_v1_owner_visual_assets_work_versions__version_id__preview_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreviewView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    queue_validation_v1_owner_visual_assets_work_versions__version_id__validate_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    asset_detail_v1_owner_visual_assets__asset_id__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                asset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssetDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_version_v1_owner_visual_assets__asset_id__versions_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                asset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VersionRegistration"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VisualVersionDetail"];
                 };
             };
             /** @description Validation Error */

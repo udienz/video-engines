@@ -16,7 +16,8 @@ import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 
 import { api, contentUrl, unwrap, type Schemas } from "../../api/client";
 import { size, when } from "../format";
 import { useHashQuery, useResource } from "../hooks";
-import { jobRef, reasonLabel } from "../labels";
+import { translate } from "../i18n";
+import { jobRef, reasonLabel, waiting } from "../labels";
 import { Badge, Code, Failure, Loaded, Pager, Panel, ReasonAction, Table } from "../parts";
 import { PublishFields } from "./PublishFields";
 import { planOf, type Edits } from "./publishPlan";
@@ -45,46 +46,63 @@ function qcFailureLines(item: Item): string[] {
   const lines: string[] = [];
   if (width && height) {
     lines.push(
-      `Dimensi video terukur ${String(width.actual)} × ${String(height.actual)} px; ` +
-        `diharapkan ${String(width.expected)} × ${String(height.expected)} px.`,
+      translate(
+        "Dimensi video terukur {width} × {height} px; diharapkan {expectedWidth} × {expectedHeight} px.",
+        {
+          width: String(width.actual),
+          height: String(height.actual),
+          expectedWidth: String(width.expected),
+          expectedHeight: String(height.expected),
+        },
+      ),
     );
   }
   const labels: Record<string, string> = {
-    "media.readable": "Berkas video dapat dibaca",
-    "media.video_stream": "Stream video tersedia",
-    "media.duration_known": "Durasi video tersedia",
-    "media.width": "Lebar video",
-    "media.height": "Tinggi video",
-    "media.video_codec": "Codec video",
-    "media.audio_codec": "Codec audio",
-    "media.audio_stream": "Stream audio tersedia",
-    "media.decodes": "Seluruh video dapat di-decode",
+    "media.readable": translate("Berkas video dapat dibaca"),
+    "media.video_stream": translate("Stream video tersedia"),
+    "media.duration_known": translate("Durasi video tersedia"),
+    "media.width": translate("Lebar video"),
+    "media.height": translate("Tinggi video"),
+    "media.video_codec": translate("Codec video"),
+    "media.audio_codec": translate("Codec audio"),
+    "media.audio_stream": translate("Stream audio tersedia"),
+    "media.decodes": translate("Seluruh video dapat di-decode"),
   };
   for (const finding of failed) {
     if (width && height && (finding === width || finding === height)) continue;
-    const label = labels[String(finding.rule)] ?? String(finding.rule ?? "Pemeriksaan QC");
-    const measured = finding.actual == null ? "tidak tersedia" : String(finding.actual);
+    const label =
+      labels[String(finding.rule)] ?? String(finding.rule ?? translate("Pemeriksaan QC"));
+    const measured =
+      finding.actual == null ? translate("tidak tersedia") : String(finding.actual);
     const expected = finding.expected == null ? null : String(finding.expected);
-    lines.push(`${label}: terukur ${measured}${expected ? `; diharapkan ${expected}` : ""}.`);
+    lines.push(
+      expected
+        ? translate("{label}: terukur {measured}; diharapkan {expected}.", { label, measured, expected })
+        : translate("{label}: terukur {measured}.", { label, measured }),
+    );
   }
   return lines;
 }
 
 function correctionIssueUrl(item: Item, failures: string[]): string {
-  const title = `Koreksi QC ${item.package_id} r${item.package_revision ?? "?"}`;
+  const title = translate("Koreksi QC {package} r{revision}", {
+    package: item.package_id ?? "",
+    revision: item.package_revision ?? "?",
+  });
   const body = [
-    "Video Engines menemukan kegagalan QC pada hasil produksi ini.",
+    translate("Video Engines menemukan kegagalan QC pada hasil produksi ini."),
     "",
     `Package: ${item.package_id}`,
     `Package revision: ${item.package_revision ?? "unknown"}`,
     `Artifact: ${item.artifact.id}`,
     `Workflow: ${item.workflow_instance_id}`,
     "",
-    "Temuan QC:",
+    translate("Temuan QC:"),
     ...failures.map((failure) => `- ${failure}`),
     "",
-    "Mohon koreksi sumber video dan kirim package revision baru melalui Editorial Intake. " +
-      "Artifact dan hasil QC lama tetap menjadi riwayat.",
+    translate(
+      "Mohon koreksi sumber video dan kirim package revision baru melalui Editorial Intake. Artifact dan hasil QC lama tetap menjadi riwayat.",
+    ),
   ].join("\n");
   const query = new URLSearchParams({ title, body });
   return `https://github.com/udienz/video-editorial/issues/new?${query}`;
@@ -117,7 +135,7 @@ function Confirm({
           <AlertDialogDescription>{children}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel className="min-h-11">Batal</AlertDialogCancel>
+          <AlertDialogCancel className="min-h-11">{translate("Batal")}</AlertDialogCancel>
           <AlertDialogAction variant={destructive ? "destructive" : "default"} onClick={onConfirm}>
             {label}
           </AlertDialogAction>
@@ -127,16 +145,92 @@ function Confirm({
   );
 }
 
+/** Failing findings first; rules that passed stay folded, with the raw report one link away. */
+function QcFindings({ item }: { item: Item }) {
+  return (
+    <>
+      {item.qc.map((result) => {
+        const failed = result.findings.filter(blockingFailure);
+        const passed = result.findings.filter((finding) => !blockingFailure(finding));
+        const table = (rows: typeof result.findings, caption: string) => (
+          <Table
+            caption={caption}
+            columns={[
+              translate("Aturan"),
+              translate("Tingkat"),
+              translate("Hasil"),
+              translate("Diharapkan"),
+              translate("Terukur"),
+            ]}
+            empty={translate("Tidak ada temuan.")}
+            rows={rows.map((finding, index) => ({
+              key: index,
+              cells: [
+                <Code>{String(finding.rule)}</Code>,
+                String(finding.severity ?? "failure"),
+                verdict(finding),
+                String(finding.expected ?? EMPTY),
+                String(finding.actual ?? EMPTY),
+              ],
+            }))}
+          />
+        );
+        return (
+          <div key={result.id}>
+            <h3>
+              {translate("{checker} versi {version}", {
+                checker: result.checker,
+                version: result.checker_version,
+              })}
+            </h3>
+            {failed.length > 0 && (
+              <>
+                <h4>{translate("Temuan yang gagal ({count})", { count: failed.length })}</h4>
+                {table(
+                  failed,
+                  translate("Temuan gagal {checker} untuk {title}", {
+                    checker: result.checker,
+                    title: item.title,
+                  }),
+                )}
+              </>
+            )}
+            {passed.length > 0 && (
+              <details>
+                <summary>
+                  {translate("{count} aturan lolos", { count: passed.length })}
+                </summary>
+                {table(
+                  passed,
+                  translate("Aturan lolos {checker} untuk {title}", {
+                    checker: result.checker,
+                    title: item.title,
+                  }),
+                )}
+              </details>
+            )}
+            <p>
+              <a href={contentUrl(result.report_artifact_id)}>{translate("Laporan lengkap")}</a>
+            </p>
+          </div>
+        );
+      })}
+    </>
+  );
+}
+
 function Output({
   item,
   destinations,
   chosen,
   done,
+  studioTitle,
 }: {
   item: Item;
   destinations: Destination[];
   chosen: boolean;
   done: () => void;
+  studioTitle?: string;
 }) {
   const [destination, setDestination] = useState("");
   const [reason, setReason] = useState("");
@@ -198,15 +292,17 @@ function Output({
     <div ref={card}>
       <Panel
         icon="shield"
-        title={item.title}
-        note={`${jobRef({ package_id: item.package_id, id: item.workflow_instance_id })}${
+        title={studioTitle ?? item.title}
+        note={`${
+          studioTitle && studioTitle !== item.title ? `${item.title} · ` : ""
+        }${jobRef({ package_id: item.package_id, id: item.workflow_instance_id })}${
           item.package_revision ? ` r${item.package_revision}` : ""
         }`}
-        link={{ href: `#/jobs/${item.workflow_instance_id}`, label: "Lihat job" }}
+        link={{ href: `#/jobs/${item.workflow_instance_id}`, label: translate("Lihat job") }}
       >
         <p>
           <span className={`badge ${item.qc_passed ? "good" : "bad"}`}>
-            {item.qc_passed ? "QC lolos" : "QC gagal"}
+            {item.qc_passed ? translate("QC lolos") : translate("QC gagal")}
           </span>{" "}
           {artifact.artifact_type}, {size(artifact.size_bytes)}, SHA-256{" "}
           <code title={artifact.sha256 ?? ""} translate="no">
@@ -215,21 +311,23 @@ function Output({
         </p>
         {!item.qc_passed && (
           <section className="failure" aria-labelledby={`${ids}-qc-error`}>
-            <h3 id={`${ids}-qc-error`}>QC gagal: perlu koreksi</h3>
-            <p>Video belum bisa diserahkan ke publikasi. Temuan yang gagal:</p>
+            <h3 id={`${ids}-qc-error`}>{translate("QC gagal: perlu koreksi")}</h3>
+            <p>{translate("Video belum bisa diserahkan ke publikasi. Temuan yang gagal:")}</p>
             {qcFailures.length ? (
               <ul>
                 {qcFailures.map((failure) => <li key={failure}>{failure}</li>)}
               </ul>
             ) : (
               <p>
-                Laporan memberi verdict gagal tanpa rincian temuan. Buka laporan QC lengkap di bawah.
+                {translate(
+                  "Laporan memberi verdict gagal tanpa rincian temuan. Buka laporan QC lengkap di bawah.",
+                )}
               </p>
             )}
             {item.studio_video_id ? (
               <p>
                 <a href={`#/studio/${encodeURIComponent(item.studio_video_id)}?tab=naskah`}>
-                  Buka koreksi di Studio
+                  {translate("Buka koreksi di Studio")}
                 </a>
               </p>
             ) : item.package_id ? (
@@ -239,19 +337,21 @@ function Output({
                   rel="noreferrer noopener"
                   target="_blank"
                 >
-                  Buka sumber Editorial
+                  {translate("Buka sumber Editorial")}
                 </a>{" "}
                 <a
                   href={correctionIssueUrl(item, qcFailures)}
                   rel="noreferrer noopener"
                   target="_blank"
                 >
-                  Buat permintaan koreksi dengan rincian QC
+                  {translate("Buat permintaan koreksi dengan rincian QC")}
                 </a>
               </p>
             ) : (
               <p>
-                Sumber koreksi tidak tercatat untuk artifact ini. Gunakan ID artifact saat meminta bantuan.
+                {translate(
+                  "Sumber koreksi tidak tercatat untuk artifact ini. Gunakan ID artifact saat meminta bantuan.",
+                )}
               </p>
             )}
           </section>
@@ -261,47 +361,23 @@ function Output({
         )}
         <p>
           <a href={contentUrl(artifact.id)}>
-            Buka berkas <span className="visually-hidden">{item.title}</span>
+            {translate("Buka berkas")} <span className="visually-hidden">{item.title}</span>
           </a>
         </p>
-        {item.qc.map((result) => (
-          <div key={result.id}>
-            <h3>
-              {result.checker} versi {result.checker_version}
-            </h3>
-            <Table
-              caption={`Temuan ${result.checker} untuk ${item.title}`}
-              columns={["Aturan", "Tingkat", "Hasil", "Diharapkan", "Terukur"]}
-              empty="Tidak ada temuan."
-              rows={result.findings.map((finding, index) => ({
-                key: index,
-                cells: [
-                  <Code>{String(finding.rule)}</Code>,
-                  String(finding.severity ?? "failure"),
-                  verdict(finding),
-                  String(finding.expected ?? EMPTY),
-                  String(finding.actual ?? EMPTY),
-                ],
-              }))}
-            />
-            <p>
-              <a href={contentUrl(result.report_artifact_id)}>Laporan lengkap</a>
-            </p>
-          </div>
-        ))}
+        <QcFindings item={item} />
         {((item.credits ?? []).length > 0 || item.credits_error) && (
           <>
-            <h3>Kredit footage</h3>
+            <h3>{translate("Kredit footage")}</h3>
             {item.credits_error ? (
               <p role="alert">
-                Kredit tidak bisa dibaca dari bundel (<Code>{item.credits_error}</Code>). Unggahan
-                ke YouTube akan gagal sampai ini beres.
+                {translate("Kredit tidak bisa dibaca dari bundel")} (<Code>{item.credits_error}</Code>).{" "}
+                {translate("Unggahan ke YouTube akan gagal sampai ini beres.")}
               </p>
             ) : null}
             <Table
-              caption={`Kredit footage untuk ${item.title}`}
-              columns={["Penyedia", "Fotografer", "Lisensi", "Sumber"]}
-              empty="Tidak ada kredit."
+              caption={translate("Kredit footage untuk {title}", { title: item.title })}
+              columns={[translate("Penyedia"), translate("Fotografer"), translate("Lisensi"), translate("Sumber")]}
+              empty={translate("Tidak ada kredit.")}
               rows={(item.credits ?? []).map((c, index) => ({
                 key: index,
                 cells: [
@@ -310,7 +386,7 @@ function Output({
                   c.license,
                   c.source_url.startsWith("https://") ? (
                     <a href={c.source_url} rel="noopener noreferrer">
-                      Halaman foto
+                      {translate("Halaman foto")}
                     </a>
                   ) : (
                     EMPTY
@@ -320,11 +396,17 @@ function Output({
             />
           </>
         )}
-        <h3>Keputusan dan penyerahan</h3>
+        <h3>{translate("Keputusan dan penyerahan")}</h3>
         <Table
-          caption={`Keputusan untuk ${item.title}`}
-          columns={["Tujuan", "Keputusan", "Oleh", "Alasan", "Waktu"]}
-          empty="Belum ada keputusan."
+          caption={translate("Keputusan untuk {title}", { title: item.title })}
+          columns={[
+            translate("Tujuan"),
+            translate("Keputusan"),
+            translate("Oleh"),
+            translate("Alasan"),
+            translate("Waktu"),
+          ]}
+          empty={translate("Belum ada keputusan.")}
           rows={item.decisions.map((d) => ({
             key: d.id,
             cells: [
@@ -341,21 +423,27 @@ function Output({
         {item.publications.map((p) => (
           <div key={p.id}>
             <p>
-              Diserahkan ke <strong>{p.destination}</strong> pada {when(p.created_at)}.{" "}
+              {translate("Diserahkan ke")} <strong>{p.destination}</strong>{" "}
+              {translate("pada {time}.", { time: when(p.created_at) })}{" "}
               {p.upload_state ? (
                 <Badge value={p.upload_state} />
               ) : (
-                <span className="muted">Belum ada adapter yang mengunggahnya.</span>
+                <span className="muted">{translate("Belum ada adapter yang mengunggahnya.")}</span>
               )}{" "}
-              {p.publish_at && <>Tayang terjadwal {when(p.publish_at)}. </>}
+              {p.publish_at && (
+                <>{translate("Tayang terjadwal {time}.", { time: when(p.publish_at) })} </>
+              )}
               {p.thumbnail_state && (
                 <>
-                  Thumbnail: <Badge value={p.thumbnail_state} />{" "}
+                  {translate("Thumbnail:")} <Badge value={p.thumbnail_state} />{" "}
                 </>
               )}
               {p.remote_url && (
                 <a href={p.remote_url}>
-                  Buka video <span className="visually-hidden">di {p.destination}</span>
+                  {translate("Buka video")}{" "}
+                  <span className="visually-hidden">
+                    {translate("di {destination}", { destination: p.destination })}
+                  </span>
                 </a>
               )}
             </p>
@@ -384,8 +472,9 @@ function Output({
             {p.upload_state === "UNCERTAIN" && (
               <>
                 <p className="muted">
-                  Upload terputus saat video sedang dikirim, jadi video mungkin sudah ada di kanal.
-                  Periksa kanal, lalu catat yang Anda temukan. Upload baru menunggu catatan ini.
+                  {translate(
+                    "Upload terputus saat video sedang dikirim, jadi video mungkin sudah ada di kanal. Periksa kanal, lalu catat yang Anda temukan. Upload baru menunggu catatan ini.",
+                  )}
                 </p>
                 <ReasonAction
                   label="Tidak ada di kanal"
@@ -406,9 +495,9 @@ function Output({
                   subject={p.destination}
                   required
                   detail={{
-                    label: `ID video di ${p.destination}`,
+                    label: translate("ID video di {destination}", { destination: p.destination }),
                     pattern: "[A-Za-z0-9_\\-]+",
-                    title: "ID video dari alamatnya, misalnya dQw4w9WgXcQ",
+                    title: translate("ID video dari alamatnya, misalnya dQw4w9WgXcQ"),
                   }}
                   run={(reason, remoteId) =>
                     unwrap(
@@ -440,15 +529,16 @@ function Output({
             )}
           </div>
         ))}
+        <div className="decision-bar">
         <form className="decision" onSubmit={(e) => e.preventDefault()}>
-          <label htmlFor={`${ids}-destination`}>Tujuan publikasi</label>
+          <label htmlFor={`${ids}-destination`}>{translate("Tujuan publikasi")}</label>
           <NativeSelect
             id={`${ids}-destination`}
             value={destination}
             aria-describedby={`${ids}-help`}
             onChange={(e) => setDestination(e.target.value)}
           >
-            <option value="">Pilih tujuan…</option>
+            <option value="">{translate("Pilih tujuan…")}</option>
             {options.map((d) => (
               <option key={d.id} value={d.id}>
                 {d.label} ({PLATFORMS[d.platform] ?? d.platform})
@@ -456,15 +546,21 @@ function Output({
             ))}
           </NativeSelect>
           <p id={`${ids}-help`} className="muted">
-            {item.brand_id != null && `Brand paket: ${item.brand_id}. `}
+            {item.brand_id != null && translate("Brand paket: {brand}.", { brand: item.brand_id })}{" "}
             {item.brand_id == null && item.package_id != null && (
-              <strong>Paket ini tidak menyebut brand, jadi belum punya tujuan publikasi. </strong>
+              <strong>
+                {translate("Paket ini tidak menyebut brand, jadi belum punya tujuan publikasi.")}{" "}
+              </strong>
             )}
-            Hanya tujuan yang aktif dan punya kredensial yang tampil. Satu keputusan untuk satu tujuan.
-            {options.length === 0 && item.package_id == null && " Tambahkan tujuan di Pengaturan."}
+            {translate("Hanya tujuan yang aktif dan punya kredensial yang tampil. Satu keputusan untuk satu tujuan.")}
+            {options.length === 0 &&
+              item.package_id == null &&
+              ` ${translate("Tambahkan tujuan di Pengaturan.")}`}
           </p>
           <label htmlFor={`${ids}-reason`}>
-            Alasan {item.qc_passed ? "(opsional)" : "(wajib untuk override QC)"}
+            {item.qc_passed
+              ? translate("Alasan (opsional)")
+              : translate("Alasan (wajib untuk override QC)")}
           </label>
           <Input
             id={`${ids}-reason`}
@@ -479,66 +575,77 @@ function Output({
             hasThumbnail={item.has_thumbnail}
             {...{ edits, setEdits, publishAt, setPublishAt }}
           />
-          {!item.qc_passed && <p id={`${ids}-closed`}>Persetujuan biasa ditutup karena QC gagal.</p>}
+          {!item.qc_passed && (
+            <p id={`${ids}-closed`}>{translate("Persetujuan biasa ditutup karena QC gagal.")}</p>
+          )}
           <div className="actions">
             <Confirm
-              title={`Setujui untuk ${destinationName}?`}
-              label="Setujui"
+              title={translate("Setujui untuk {destination}?", { destination: destinationName })}
+              label={translate("Setujui")}
               onConfirm={() => void decide("APPROVED")}
               trigger={
                 <Button
-                  aria-label={`Setujui ${item.title}`}
+                  aria-label={translate("Setujui {title}", { title: item.title })}
                   aria-describedby={why}
                   disabled={busy || !valid || published || !item.qc_passed}
                 >
-                  Setujui
+                  {translate("Setujui")}
                 </Button>
               }
             >
-              Anda menyetujui &ldquo;{item.title}&rdquo; untuk {destinationName}. Keputusan ini final.
+              {translate("Anda menyetujui “{title}” untuk {destination}. Keputusan ini final.", {
+                title: item.title,
+                destination: destinationName,
+              })}
             </Confirm>
             {!item.qc_passed && (
               <Confirm
-                title={`Setujui ${item.title} dengan override QC?`}
-                label="Override QC dan setujui"
+                title={translate("Setujui {title} dengan override QC?", { title: item.title })}
+                label={translate("Override QC dan setujui")}
                 onConfirm={() => void decide("APPROVED", true)}
                 trigger={
                   <Button
                     variant="outline"
-                    aria-label={`Override QC dan setujui ${item.title}`}
+                    aria-label={translate("Override QC dan setujui {title}", { title: item.title })}
                     aria-describedby={`${ids}-closed`}
                     disabled={busy || !valid || published || !reason.trim()}
                   >
-                    Override QC dan setujui
+                    {translate("Override QC dan setujui")}
                   </Button>
                 }
               >
-                QC gagal dengan temuan: {qcFailures.join(" ")} Alasan override Anda akan dicatat bersama
-                artifact dan hasil QC yang ditinjau. Pastikan koreksi memang tidak diperlukan sebelum
-                melanjutkan.
+                {translate(
+                  "QC gagal dengan temuan: {failures} Alasan override Anda akan dicatat bersama artifact dan hasil QC yang ditinjau. Pastikan koreksi memang tidak diperlukan sebelum melanjutkan.",
+                  { failures: qcFailures.join(" ") },
+                )}
               </Confirm>
             )}
             <Confirm
-              title={`Tolak untuk ${destinationName}?`}
-              label="Tolak"
+              title={translate("Tolak untuk {destination}?", { destination: destinationName })}
+              label={translate("Tolak")}
               destructive
               onConfirm={() => void decide("REJECTED")}
               trigger={
                 <Button
                   variant="outline"
-                  aria-label={`Tolak ${item.title}`}
+                  aria-label={translate("Tolak {title}", { title: item.title })}
                   aria-describedby={why}
                   disabled={busy || !valid || published}
                 >
-                  Tolak
+                  {translate("Tolak")}
                 </Button>
               }
             >
-              Anda menolak &ldquo;{item.title}&rdquo; untuk {destinationName}. Keputusan ini final.
+              {translate("Anda menolak “{title}” untuk {destination}. Keputusan ini final.", {
+                title: item.title,
+                destination: destinationName,
+              })}
             </Confirm>
             <Confirm
-              title={`Serahkan ke publikasi di ${destinationName}?`}
-              label="Serahkan"
+              title={translate("Serahkan ke publikasi di {destination}?", {
+                destination: destinationName,
+              })}
+              label={translate("Serahkan")}
               onConfirm={() =>
                 void send(() =>
                   unwrap(
@@ -551,27 +658,67 @@ function Output({
               trigger={
                 <Button
                   variant="outline"
-                  aria-label={`Serahkan ${item.title} ke publikasi`}
+                  aria-label={translate("Serahkan {title} ke publikasi", { title: item.title })}
                   aria-describedby={why}
                   disabled={busy || !valid || published || governing?.decision !== "APPROVED"}
                 >
-                  Serahkan ke publikasi
+                  {translate("Serahkan ke publikasi")}
                 </Button>
               }
             >
-              &ldquo;{item.title}&rdquo; akan diserahkan ke {destinationName} untuk diunggah. Penyerahan
-              ini final.
+              {translate(
+                "“{title}” akan diserahkan ke {destination} untuk diunggah. Penyerahan ini final.",
+                { title: item.title, destination: destinationName },
+              )}
             </Confirm>
           </div>
           <p role="status" aria-live="polite" className="empty:mb-0">
-            {busy ? "Mengirim…" : ""}
+            {busy ? translate("Mengirim…") : ""}
           </p>
           {published && (
-            <p id={`${ids}-final`}>Sudah diserahkan ke tujuan ini; keputusannya final.</p>
+            <p id={`${ids}-final`}>
+              {translate("Sudah diserahkan ke tujuan ini; keputusannya final.")}
+            </p>
           )}
           {error && <Failure error={error} onRetry={() => last.current && void send(last.current)} />}
         </form>
+        </div>
       </Panel>
+    </div>
+  );
+}
+
+/**
+ * Studio outputs that wait for the owner, listed where the QC menu would otherwise look empty: the
+ * counter on Ringkasan and this page must agree.
+ */
+function StudioWaiting() {
+  const waiting = useResource(
+    useCallback(
+      () => unwrap(api.GET("/v1/owner/reviews", { params: { query: { limit: 20, studio: true } } })),
+      [],
+    ),
+    false,
+  );
+  const items = waiting.data?.items ?? [];
+  if (items.length === 0) return null;
+  return (
+    <div className="panel" role="note">
+      <p className="m-0">
+        <strong>
+          {translate(
+            "{count} output Video Studio menunggu keputusan Anda di tab Terbit masing-masing:",
+            { count: items.length },
+          )}
+        </strong>
+      </p>
+      <ul>
+        {items.map((item) => (
+          <li key={item.artifact.id}>
+            <a href={`#/studio/${encodeURIComponent(item.studio_video_id ?? "")}?tab=terbit`}>{item.title}</a>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }
@@ -581,9 +728,20 @@ function Output({
  * Studio-owned (true) or only other (false) Videos. An output of a Studio Video opened here by its
  * ID moves to that Video's Terbit tab, where the Studio's outputs are decided.
  */
-export function Review({ chosen, videoId, studio }: { chosen?: string; videoId?: string; studio?: boolean }) {
+export function Review({
+  chosen,
+  videoId,
+  studio,
+  studioTitle,
+}: {
+  chosen?: string;
+  videoId?: string;
+  studio?: boolean;
+  studioTitle?: string;
+}) {
   const [query, setQuery] = useHashQuery();
   const before = query.get("before") ?? undefined;
+  const picked = query.get("hasil") ?? chosen;
   const list = useResource(
     useCallback(
       () =>
@@ -619,7 +777,11 @@ export function Review({ chosen, videoId, studio }: { chosen?: string; videoId?:
   // Reloading says so in words; the live region stays on the page so the text change is heard.
   const [asked, setAsked] = useState<{ data: unknown; before?: string }>();
   const reloading = asked?.before === before && !list.error;
-  const reloadNote = !reloading ? "" : list.data !== asked?.data ? "Antrean dimuat ulang." : "Memuat ulang…";
+  const reloadNote = !reloading
+    ? ""
+    : list.data !== asked?.data
+      ? translate("Antrean dimuat ulang.")
+      : translate("Memuat ulang…");
 
   return (
     <>
@@ -632,32 +794,104 @@ export function Review({ chosen, videoId, studio }: { chosen?: string; videoId?:
             list.reload();
           }}
         >
-          Muat ulang
+          {translate("Muat ulang")}
         </Button>
       </p>
       <p role="status" aria-live="polite" className="muted empty:mb-0">
         {reloadNote}
       </p>
-      <Loaded resource={list} what="antrean review">
+      <Loaded resource={list} what={translate("antrean review")}>
         {(page) => (
           <>
             {page.items.length === 0 && (
               <p className="empty">
                 {videoId
-                  ? "Belum ada hasil render untuk Video ini. Hasilnya muncul di sini setelah video dirender dan diperiksa QC."
-                  : "Belum ada yang perlu ditinjau. Output muncul di sini setelah produksinya selesai dan diperiksa QC."}
-                {studio === false && " Output Video Studio ditinjau di tab Terbit halaman Studio-nya."}
+                  ? translate(
+                      "Belum ada hasil render untuk Video ini. Hasilnya muncul di sini setelah video dirender dan diperiksa QC.",
+                    )
+                  : translate(
+                      "Belum ada yang perlu ditinjau. Output muncul di sini setelah produksinya selesai dan diperiksa QC.",
+                    )}
+                {studio === false &&
+                  ` ${translate("Output Video Studio ditinjau di tab Terbit halaman Studio-nya.")}`}
               </p>
             )}
-            {page.items.map((item) => (
-              <Output
-                key={item.artifact.id}
-                item={item}
-                destinations={destinations.data ?? []}
-                chosen={item.artifact.id === chosen}
-                done={list.reload}
-              />
-            ))}
+            {studio === false && <StudioWaiting />}
+            {(() => {
+              // One item opens straight away; a queue shows its list first, then one detail (F07).
+              const open = picked
+                ? page.items.find((item) => item.artifact.id === picked)
+                : page.items.length === 1
+                  ? page.items[0]
+                  : undefined;
+              if (!open) {
+                return (
+                  <Table
+                    caption={translate("Output yang perlu ditinjau")}
+                    columns={[
+                      translate("Judul"),
+                      translate("Paket"),
+                      translate("QC"),
+                      translate("Status"),
+                    ]}
+                    empty={translate("Belum ada yang perlu ditinjau.")}
+                    rows={page.items.map((item) => ({
+                      key: item.artifact.id,
+                      cells: [
+                        <a
+                          href={`#${window.location.hash.split("?")[0].slice(1)}?${new URLSearchParams({ ...Object.fromEntries(query), hasil: item.artifact.id })}`}
+                          onClick={(event) => {
+                            event.preventDefault();
+                            setQuery({ hasil: item.artifact.id });
+                          }}
+                        >
+                          {studioTitle ?? item.title}
+                        </a>,
+                        studioTitle && studioTitle !== item.title ? (
+                          <span>
+                            {item.title}
+                            <small className="block muted">
+                              {jobRef({ package_id: item.package_id, id: item.workflow_instance_id })}
+                            </small>
+                          </span>
+                        ) : (
+                          jobRef({ package_id: item.package_id, id: item.workflow_instance_id })
+                        ),
+                        item.qc_passed ? translate("QC lolos") : translate("QC gagal"),
+                        item.publications.length > 0
+                          ? translate("Sudah diserahkan")
+                          : waiting(item)
+                            ? translate("Menunggu keputusan")
+                            : translate("Sudah diputuskan"),
+                      ],
+                    }))}
+                  />
+                );
+              }
+              return (
+                <>
+                  {page.items.length > 1 && (
+                    <p>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => setQuery({ hasil: undefined })}
+                      >
+                        {translate("Kembali ke daftar")}
+                      </Button>
+                    </p>
+                  )}
+                  <Output
+                    key={open.artifact.id}
+                    item={open}
+                    destinations={destinations.data ?? []}
+                    chosen={open.artifact.id === chosen}
+                    done={list.reload}
+                    studioTitle={studioTitle}
+                  />
+                </>
+              );
+            })()}
             <Pager cursor={before} next={page.next} onChange={(cursor) => setQuery({ before: cursor })} />
           </>
         )}

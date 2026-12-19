@@ -1,0 +1,10 @@
+[Unit]
+Description=Publish the host's production activity every minute for the Visual Lab gate
+
+[Timer]
+OnBootSec=90s
+OnUnitInactiveSec=45s
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

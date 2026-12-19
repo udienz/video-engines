@@ -15,6 +15,7 @@ from uuid import UUID
 
 from sqlalchemy import Connection, text
 
+from ve_api.studio import visuals
 from ve_artifacts import object_key
 
 ORIGINAL_INPUT_PATH = "original-input.md"
@@ -83,7 +84,8 @@ def build_manifest(conn: Connection, task_id: UUID) -> list[MaterialFile]:
         for doc in conn.execute(
             text(
                 "SELECT DISTINCT ON (path) path, kind, body, body_sha256 FROM studio_document "
-                "WHERE scope_type = :t AND scope_id = :i ORDER BY path, version DESC"
+                "WHERE scope_type = :t AND scope_id = :i AND kind <> 'visual_bindings' "
+                "ORDER BY path, version DESC"
             ),
             {"t": scope.scope_type, "i": scope.scope_id},
         ):
@@ -104,6 +106,7 @@ def build_manifest(conn: Connection, task_id: UUID) -> list[MaterialFile]:
                 )
             )
     if task.kind == "package":
+        files += _visual_bindings(conn, task_id, task.video_id)
         selected = {}
         models: set[str] = set()
         for row in conn.execute(
@@ -140,6 +143,49 @@ def build_manifest(conn: Connection, task_id: UUID) -> list[MaterialFile]:
             )
     files += _topic_documents(conn, task.video_id)
     return [f for f in files if "/package/" not in f.path]  # earlier packages are not needed
+
+
+def _visual_bindings(conn: Connection, task_id: UUID, video_id: str | None) -> list[MaterialFile]:
+    """The frozen visual asset versions of this package, each file pinned by its SHA-256.
+
+    The bytes come from artifact storage through the runner's authenticated fetch, like every other
+    asset: a render never reaches out to the source an asset was imported from.
+    """
+    revision = conn.execute(
+        text(
+            "SELECT coalesce(t.input->>'video_revision', v.video_revision::text) "
+            "FROM studio_task t LEFT JOIN studio_video v USING (video_id) WHERE t.task_id = :t"
+        ),
+        {"t": task_id},
+    ).scalar_one_or_none()
+    if video_id is None:
+        return []
+    rows = visuals.bindings(conn, video_id, int(revision or 1))
+    if not rows:
+        return []
+    files: list[MaterialFile] = []
+    for binding in rows:
+        for file in binding.files or []:
+            files.append(
+                MaterialFile(
+                    f"{visuals.ASSET_MATERIAL_DIR}/{binding.requirement_key}/{file['path']}",
+                    file["sha256"],
+                    int(file["bytes"]),
+                    "asset",
+                    object_key=object_key(UUID(file["artifact_id"])),
+                )
+            )
+    files.append(
+        _generated(
+            visuals.BINDINGS_MATERIAL_PATH,
+            "task",
+            json.dumps(
+                {"video_id": video_id, "bindings": visuals.material(rows)},
+                sort_keys=True,
+            ).encode(),
+        )
+    )
+    return files
 
 
 def _topic_documents(conn: Connection, video_id: str) -> list[MaterialFile]:

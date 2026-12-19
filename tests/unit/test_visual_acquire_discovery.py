@@ -1,0 +1,329 @@
+"""Discovery and adaptation (Wave F, F03/F04), offline: no router, no network, no model.
+
+The fetcher is replaced by a small mapping, so every assertion here is about what the code does
+with bytes it already has: which candidates it lists, which entries it refuses, which licence it
+reads, and how a preset is bounded before it may become a version.
+"""
+
+from __future__ import annotations
+
+import io
+import json
+import tarfile
+import zipfile
+
+import pytest
+
+from ve_api.visual_assets import adaptation, discovery, fetch
+
+LIMITS = discovery.Limits(
+    max_documents=20, max_download_bytes=4 * 1024 * 1024, timeout=5.0, max_redirects=3
+)
+
+
+def _doc(
+    body: bytes,
+    *,
+    url: str = "https://example.test/source",
+    content_type: str = "",
+    etag: str | None = '"e1"',
+) -> fetch.Document:
+    return fetch.Document(body=body, final_url=url, content_type=content_type, etag=etag)
+
+
+def _fetcher(mapping: dict[str, fetch.Document]):
+    def get(url: str, **_: object) -> fetch.Document:
+        if url not in mapping:
+            raise fetch.DownloadError("visual.url_unreachable", f"not mapped: {url}")
+        return mapping[url]
+
+    return get
+
+
+def _zip(entries: dict[str, bytes], *, symlink: str | None = None) -> bytes:
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w") as archive:
+        for name, data in entries.items():
+            archive.writestr(name, data)
+        if symlink:
+            info = zipfile.ZipInfo(symlink)
+            info.external_attr = 0o120777 << 16
+            archive.writestr(info, b"target")
+    return out.getvalue()
+
+
+def _targz(entries: dict[str, bytes], *, symlink: str | None = None) -> bytes:
+    out = io.BytesIO()
+    with tarfile.open(fileobj=out, mode="w:gz") as archive:
+        for name, data in entries.items():
+            info = tarfile.TarInfo(name)
+            info.size = len(data)
+            archive.addfile(info, io.BytesIO(data))
+        if symlink:
+            info = tarfile.TarInfo(symlink)
+            info.type = tarfile.SYMTYPE
+            info.linkname = "/etc/passwd"
+            archive.addfile(info)
+    return out.getvalue()
+
+
+def test_a_page_lists_its_assets_and_its_stated_licence() -> None:
+    html = (
+        b"<html><head><title>Kit</title></head><body>"
+        b"<p>Licensed under CC BY-SA 4.0</p>"
+        b'<a rel="license" href="https://creativecommons.org/licenses/by-sa/4.0/">licence</a>'
+        b'<img src="/images/cover.png">'
+        b'<a href="https://example.test/readme.md">readme</a>'
+        b'<a href="javascript:alert(1)">no</a>'
+        b"</body></html>"
+    )
+    mapping = {"https://example.test/kit": _doc(html, content_type="text/html; charset=utf-8")}
+    record = discovery.discover(
+        "https://example.test/kit", limits=LIMITS, fetch_document=_fetcher(mapping)
+    )
+    assert record.source["kind"] == "page"
+    assert record.source["sha256"] == __import__("hashlib").sha256(html).hexdigest()
+    assert record.candidates
+    urls = {c.url for c in record.candidates}
+    assert "https://example.test/images/cover.png" in urls
+    assert "https://example.test/readme.md" in urls
+    assert all(c.url.startswith("https://") for c in record.candidates)
+    assert record.licenses and record.licenses[0]["id"] == "CC-BY-SA-4.0"
+    assert all(c.license_id == "CC-BY-SA-4.0" for c in record.candidates)
+
+
+def test_a_zip_refuses_traversal_and_symlink_but_lists_real_entries() -> None:
+    archive = _zip(
+        {
+            "pack/styles/cut-paper/pack.json": b'{"license": "MIT", "name": "cut-paper"}',
+            "../escape.txt": b"bad",
+            "/abs.txt": b"bad",
+        },
+        symlink="link.png",
+    )
+    mapping = {"https://example.test/pack.zip": _doc(archive, content_type="application/zip")}
+    record = discovery.discover(
+        "https://example.test/pack.zip", limits=LIMITS, fetch_document=_fetcher(mapping)
+    )
+    assert record.source["kind"] == "archive"
+    names = {c.path for c in record.candidates}
+    assert "pack/styles/cut-paper/pack.json" in names
+    assert "../escape.txt" not in names
+    assert "/abs.txt" not in names
+    codes = {r["path"]: r["code"] for r in record.refusals}
+    assert codes["../escape.txt"] == "visual.archive_traversal"
+    assert codes["/abs.txt"] == "visual.archive_traversal"
+    assert codes["link.png"] == "visual.archive_symlink"
+    assert record.dependencies and record.dependencies[0]["license_id"] == "MIT"
+
+
+def test_a_tar_gz_refuses_symlink_and_reads_pack_json() -> None:
+    archive = _targz(
+        {"repo-main/styles/paper/pack.json": b'{"name": "paper"}', "repo-main/README.md": b"# hi"},
+        symlink="repo-main/link.png",
+    )
+    mapping = {"https://example.test/repo.tar.gz": _doc(archive, content_type="application/gzip")}
+    record = discovery.discover(
+        "https://example.test/repo.tar.gz", limits=LIMITS, fetch_document=_fetcher(mapping)
+    )
+    assert any(c.path == "repo-main/styles/paper/pack.json" for c in record.candidates)
+    assert any(r["code"] == "visual.archive_symlink" for r in record.refusals)
+
+
+def test_repository_discovery_lists_blobs_without_the_archive() -> None:
+    tree = {
+        "sha": "tree1",
+        "truncated": False,
+        "tree": [
+            {"type": "blob", "path": "styles/paper.png", "size": 120},
+            {"type": "blob", "path": "package.json", "size": 40},
+            {"type": "blob", "path": "README.md", "size": 10},
+            {"type": "tree", "path": "styles"},
+        ],
+    }
+    mapping = {
+        "https://api.github.com/repos/acme/kit": _doc(
+            json.dumps(
+                {"default_branch": "main", "license": {"spdx_id": "MIT", "url": "u"}}
+            ).encode(),
+            url="https://api.github.com/repos/acme/kit",
+            content_type="application/json",
+        ),
+        "https://api.github.com/repos/acme/kit/commits/main": _doc(
+            json.dumps({"sha": "abc1234"}).encode(),
+            url="https://api.github.com/repos/acme/kit/commits/main",
+        ),
+        "https://api.github.com/repos/acme/kit/git/trees/abc1234?recursive=1": _doc(
+            json.dumps(tree).encode(),
+            url="https://api.github.com/repos/acme/kit/git/trees/abc1234?recursive=1",
+            content_type="application/json",
+        ),
+        "https://raw.githubusercontent.com/acme/kit/abc1234/package.json": _doc(
+            b'{"dependencies": {"left-pad": "^1.0.0"}}',
+            url="https://raw.githubusercontent.com/acme/kit/abc1234/package.json",
+        ),
+    }
+    record = discovery.discover(
+        "https://github.com/acme/kit", limits=LIMITS, fetch_document=_fetcher(mapping)
+    )
+    assert record.source["kind"] == "repository"
+    assert record.source["ref"] == "abc1234"
+    assert record.source["url"] == "https://github.com/acme/kit"
+    kinds = {candidate.kind for candidate in record.candidates}
+    assert kinds == {"repo-file"}
+    assert any(candidate.path == "styles/paper.png" for candidate in record.candidates)
+    urls = {candidate.url for candidate in record.candidates}
+    assert "https://raw.githubusercontent.com/acme/kit/abc1234/styles/paper.png" in urls
+    assert not any("codeload" in url for url in urls)
+    assert record.licenses and record.licenses[0]["id"] == "MIT"
+    assert all(c.license_id == "MIT" for c in record.candidates)
+    assert any(dep["name"] == "left-pad" for dep in record.dependencies)
+
+
+def test_repository_tree_refuses_oversized_and_traversing_blobs() -> None:
+    tree = {
+        "truncated": True,
+        "tree": [
+            {"type": "blob", "path": "styles/huge.png", "size": 99_999_999},
+            {"type": "blob", "path": "styles/ok.png", "size": 10},
+        ],
+    }
+    mapping = {
+        "https://api.github.com/repos/acme/kit": _doc(
+            json.dumps({"default_branch": "main", "license": None}).encode(),
+            url="https://api.github.com/repos/acme/kit",
+        ),
+        "https://api.github.com/repos/acme/kit/commits/main": _doc(
+            json.dumps({"sha": "abc1234"}).encode(),
+            url="https://api.github.com/repos/acme/kit/commits/main",
+        ),
+        "https://api.github.com/repos/acme/kit/git/trees/abc1234?recursive=1": _doc(
+            json.dumps(tree).encode(),
+            url="https://api.github.com/repos/acme/kit/git/trees/abc1234?recursive=1",
+        ),
+    }
+    record = discovery.discover(
+        "https://github.com/acme/kit", limits=LIMITS, fetch_document=_fetcher(mapping)
+    )
+    codes = {refusal["code"] for refusal in record.refusals}
+    assert "visual.repository_blob_too_large" in codes
+    assert "visual.repo_tree_truncated" in codes
+    assert [candidate.url.rsplit("/", 1)[-1] for candidate in record.candidates] == ["ok.png"]
+
+
+def test_a_repository_without_a_licence_is_refused_for_reuse() -> None:
+    tree = {"tree": [{"type": "blob", "path": "styles/pack.json", "size": 8}]}
+    mapping = {
+        "https://api.github.com/repos/acme/nolicense": _doc(
+            json.dumps({"default_branch": "main", "license": None}).encode(),
+            url="https://api.github.com/repos/acme/nolicense",
+        ),
+        "https://api.github.com/repos/acme/nolicense/commits/main": _doc(
+            json.dumps({"sha": "def5678"}).encode(),
+            url="https://api.github.com/repos/acme/nolicense/commits/main",
+        ),
+        "https://api.github.com/repos/acme/nolicense/git/trees/def5678?recursive=1": _doc(
+            json.dumps(tree).encode(),
+            url="https://api.github.com/repos/acme/nolicense/git/trees/def5678?recursive=1",
+        ),
+    }
+    record = discovery.discover(
+        "https://github.com/acme/nolicense", limits=LIMITS, fetch_document=_fetcher(mapping)
+    )
+    assert record.licenses == []
+    reusable, code = discovery.reuse_verdict(record.candidates[0].license_id)
+    assert not reusable and code == "visual.license_unknown"
+
+
+def test_licence_verdict_refuses_non_commercial_and_unknown() -> None:
+    assert discovery.reuse_verdict("CC0-1.0") == (True, None)
+    assert discovery.reuse_verdict("MIT") == (True, None)
+    assert discovery.reuse_verdict("CC-BY-NC-4.0") == (False, "visual.license_not_commercial")
+    assert discovery.reuse_verdict("CC-BY-ND-4.0") == (False, "visual.license_no_derivative")
+    assert discovery.reuse_verdict(None) == (False, "visual.license_unknown")
+
+
+def test_reference_hashes_pin_the_files_a_style_names() -> None:
+    archive = _zip(
+        {
+            "styles/pack.json": b'{"texture": "paper.png", "script": "run.js"}',
+            "styles/paper.png": b"PNGDATA",
+            "styles/run.js": b"process.exit(1)",
+        }
+    )
+    hashes = discovery.reference_hashes(archive, "styles/pack.json", LIMITS)
+    assert [h["path"] for h in hashes] == ["styles/paper.png"]
+    assert hashes[0]["sha256"] == __import__("hashlib").sha256(b"PNGDATA").hexdigest()
+
+
+def _preset(**overrides):
+    base = dict(
+        style="cut-paper",
+        parameters={"ground": "sand", "accent": "teal", "layers": 5},
+        name="Cut Paper",
+        description="Layered paper cards",
+        license_id="MIT",
+        license_url="https://opensource.org/license/mit",
+        attribution="acme",
+        source_url="https://github.com/acme/kit",
+        source_ref="abc1234",
+        source_digest="f" * 64,
+    )
+    base.update(overrides)
+    return adaptation.preset_document(**base)
+
+
+def test_a_style_preset_freezes_declared_parameters_and_bounds() -> None:
+    document = _preset()
+    assert document["kind"] == "visual.style-preset"
+    assert document["values"]["layers"] == 5
+    assert document["values"]["ground"] == "sand"
+    assert set(document["parameters"]) == set(adaptation.STYLE_PARAMETERS)
+    assert document["required_features"] == list(adaptation.REQUIRED_FEATURES)
+    assert document["license"]["id"] == "MIT"
+
+    with pytest.raises(adaptation.AdaptationError) as unknown:
+        _preset(parameters={"made_up": 1})
+    assert unknown.value.code == "visual.style.parameter_unsupported"
+
+    with pytest.raises(adaptation.AdaptationError) as invalid:
+        _preset(parameters={"layers": 99})
+    assert invalid.value.code == "visual.style.parameter_invalid"
+
+
+def test_a_style_preset_refuses_unclear_licence_and_reserved_marks() -> None:
+    with pytest.raises(adaptation.AdaptationError) as no_licence:
+        _preset(license_id=None)
+    assert no_licence.value.code == "visual.license_unknown"
+
+    with pytest.raises(adaptation.AdaptationError) as noncommercial:
+        _preset(license_id="CC-BY-NC-4.0")
+    assert noncommercial.value.code == "visual.license_not_commercial"
+
+    with pytest.raises(adaptation.AdaptationError) as mark:
+        _preset(name="Helvetica Neue Editorial")
+    assert mark.value.code == "visual.style.reserved_mark"
+
+
+def test_a_preset_swatch_is_deterministic_png() -> None:
+    document = _preset()
+    first = adaptation.swatch(document)
+    again = adaptation.swatch(document)
+    assert first[:8] == b"\x89PNG\r\n\x1a\n"
+    assert first == again
+
+
+def test_executable_resources_become_a_proposal_not_an_asset() -> None:
+    assert adaptation.unsupported("tools/build.py") == "visual.acquire.executable_resource"
+    assert adaptation.unsupported("styles/pack.json") is None
+    proposal = adaptation.proposal(
+        "tools/build.py", "visual.acquire.executable_resource", "no code"
+    )
+    assert proposal["kind"] == "development_proposal"
+    assert "next_action" in proposal
+
+
+def test_a_style_candidate_is_a_declared_document_not_a_picture() -> None:
+    assert adaptation.is_style_candidate("styles/paper/pack.json", None)
+    assert adaptation.is_style_candidate("styles/paper/README.md", None)
+    assert not adaptation.is_style_candidate("styles/cover.png", "png")

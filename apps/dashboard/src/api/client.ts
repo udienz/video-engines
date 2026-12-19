@@ -42,6 +42,10 @@ export async function unwrap<T>(pending: Promise<Reply<T>>): Promise<T> {
   if (response.ok) return data as T;
   if (response.status === 401) window.dispatchEvent(new Event(SIGNED_OUT));
   const body = (error as { error?: { code?: string; message?: string } } | undefined)?.error;
+  // The edge answers a 429 with its own page, not with the API's error shape.
+  if (response.status === 429 && !body?.code) {
+    throw new ApiError(429, "http.rate_limited", "Too many requests in a short time; try again shortly.");
+  }
   throw new ApiError(
     response.status,
     body?.code ?? "http.error",

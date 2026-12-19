@@ -37,6 +37,7 @@ from ve_orchestrator import (
     credentials,
     footage_credits,
     notifications,
+    publication,
     publish_metadata,
     video_finality,
 )
@@ -574,7 +575,7 @@ def run_pass(
     now: datetime | None = None,
 ) -> int:
     """Upload what is waiting, a few at a time. Returns how many uploads were tried."""
-    if vault is None or not adapters:
+    if not publication.publishing_enabled() or vault is None or not adapters:
         return 0
     now = now or utcnow()
     _reap(engine, now)
@@ -933,6 +934,7 @@ def retry(
 
     A new time replaces the old one, which matters when the old one has passed.
     """
+    publication.require_publishing()
     state = conn.execute(
         select(publication_attempt.c.state)
         .where(publication_attempt.c.publication_id == publication_id)
@@ -1076,6 +1078,7 @@ def retry_thumbnail(
     conn: Connection, publication_id: UUID, *, actor: audit.Actor, reason: str
 ) -> None:
     """The owner tries a failed thumbnail again, after removing what refused it."""
+    publication.require_publishing()
     found = conn.execute(
         select(publication_attempt.c.state, publication_attempt.c.thumbnail_state)
         .where(publication_attempt.c.publication_id == publication_id)

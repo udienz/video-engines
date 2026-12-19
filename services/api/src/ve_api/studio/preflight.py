@@ -7,6 +7,7 @@ from typing import Any, cast
 from pydantic import BaseModel
 from sqlalchemy import Connection, text
 
+from ve_api.studio import animation
 from ve_api.studio.materialize import mentioned_skills
 from ve_api.studio.models import StudioRequestV1
 from ve_orchestrator.errors import NotFoundError, UnprocessableError
@@ -29,7 +30,7 @@ ALIASES = ("cartoon-3d-short", "claude-animated-shorts")
 
 def worker_available(
     conn: Connection,
-    lease_seconds: int,
+    lease_seconds: float,
     capability: str,
     template: str | None = None,
     *,
@@ -55,6 +56,34 @@ def worker_available(
             },
         )
     )
+
+
+def studio_availability(
+    conn: Connection, *, animation_2d_enabled: bool, lease_seconds: float
+) -> dict[str, bool]:
+    """What the render workers can draw right now, as ``create_request`` takes it.
+
+    The owner's form is not the only way a request is born: a schedule turns a brief into one
+    without a form, so the answer travels with the request there too.
+    """
+    return {
+        "animation_2d_available": bool(
+            animation_2d_enabled
+            and worker_available(
+                conn,
+                lease_seconds,
+                animation.template_capability(animation.SCENE_DECK_TEMPLATE),
+                online_only=True,
+            )
+        ),
+        "animation_2_5d_available": worker_available(
+            conn,
+            lease_seconds,
+            animation.template_capability(animation.STORY_25D_TEMPLATE),
+            online_only=True,
+        ),
+        "three_d_available": worker_available(conn, lease_seconds, "media.render.3d"),
+    }
 
 
 def visual_styles(available_2d: bool, available_2_5d: bool, available_3d: bool) -> dict[str, str]:
@@ -138,10 +167,13 @@ def inspect_request(
     if skill and style == "full-3d" and not re.search(r"\bfull[ -]?3d\b", brief):
         blockers.append("Skill cartoon-3d-short memakai karakter datar. Sesuaikan gaya atau brief.")
     if style == "cartoon-2d" and not animation_2d_available:
-        blockers.append(
+        recovery = (
             "Studio 2D belum dibuka atau worker animasi belum online. Coba lagi setelah tersedia, "
             "atau ubah gaya dan brief jika animasi tidak wajib."
         )
+        if animation_2_5d_available:
+            recovery += " Kartun 2.5D tersedia jika Anda menyetujui perubahan gaya."
+        blockers.append(recovery)
     elif style == "cartoon-2.5d" and not animation_2_5d_available:
         blockers.append(
             "Worker animasi 2.5D belum online. Coba lagi setelah worker 2.5D tersedia, "

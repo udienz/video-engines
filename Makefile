@@ -27,7 +27,7 @@ COMPOSE_PROD = docker compose --env-file .env -f infrastructure/compose/compose.
 COMPOSE_PREPROD = docker compose --env-file .env.preprod -p video-engines-preprod -f infrastructure/compose/compose.dev.yaml -f infrastructure/compose/compose.preprod.yaml $(if $(wildcard $(PREPROD_SECRETS_DIR)/oidc_client_secret),-f infrastructure/compose/compose.oidc.yaml)
 
 .DEFAULT_GOAL := help
-.PHONY: help setup lint format typecheck test test-fast test-integration test-integration-ci test-maintenance docs-check test-local-render check dashboard-setup dashboard-generate-api dashboard-lint dashboard-typecheck dashboard-test dashboard-build dashboard-check db-upgrade db-check db-current db-revision env env-production images-build images-build-render compose-config compose-production-config secrets up up-media up-render up-render-ci up-production up-production-media up-production-render publish-workflow publish-workflow-production submitter submitter-production studio-runner studio-credentials studio-runner-production studio-credentials-production restic-password restic-password-production storage-init-production smoke smoke-production probe probe-production probe-igpu preprod-up preprod-down preprod-isolate preprod-unisolate preprod-config preprod-secrets preprod-probe preprod-bootstrap preprod-submitter preprod-fixture env-visual-lab visual-lab-secrets visual-lab-config visual-lab-up visual-lab-stop visual-lab-down visual-lab-isolate visual-lab-unisolate visual-lab-status visual-lab-bootstrap visual-lab-backup visual-lab-restore-check ingress-ca ingress-ca-production down down-production logs logs-production ps ps-production
+.PHONY: help setup lint format typecheck test test-fast test-integration test-integration-ci test-maintenance docs-check test-local-render check dashboard-setup dashboard-generate-api dashboard-lint dashboard-typecheck dashboard-test dashboard-build dashboard-check db-upgrade db-check db-current db-revision env env-production images-build images-build-render compose-config compose-production-config secrets up up-media up-render up-render-ci up-production up-production-media up-production-render publish-workflow publish-workflow-production submitter submitter-production studio-runner studio-credentials studio-runner-production studio-credentials-production restic-password restic-password-production storage-init-production smoke smoke-production probe probe-production probe-igpu preprod-up preprod-down preprod-isolate preprod-unisolate preprod-config preprod-secrets preprod-probe preprod-bootstrap preprod-submitter preprod-fixture env-visual-lab visual-lab-secrets visual-lab-config visual-lab-network visual-lab-up visual-lab-stop visual-lab-down visual-lab-isolate visual-lab-unisolate visual-lab-status visual-lab-bootstrap visual-lab-backup visual-lab-restore-check ingress-ca ingress-ca-production down down-production logs logs-production ps ps-production
 
 help: ## List commands
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-18s %s\n", $$1, $$2}'
@@ -61,9 +61,14 @@ test-fast: ## lint + typecheck + unit and contract tests: the fast profile, no d
 test-maintenance: ## Legacy import, backfill, and Studio history: the maintenance profile (needs VE_TEST_* variables)
 	$(UV) run --locked pytest $(PYTEST_PARALLEL) -m maintenance
 
-test-local-render: ## Node tests of the local render tools (frame-state, 3D templates)
+test-local-render: ## Node tests of the local render tools (frame-state, 3D templates, shared scenes)
 	npm ci --no-audit --no-fund --prefix workers/render/local/remotion
-	node --test workers/render/local/shared/frame-state.test.mjs workers/render/local/remotion/src/three/three.test.mjs
+	npm ci --no-audit --no-fund --prefix workers/render/remotion
+	node --test workers/render/local/shared/frame-state.test.mjs workers/render/local/remotion/src/three/three.test.mjs \
+		workers/render/remotion/src/shared/scene-3d.test.mjs workers/render/remotion/src/shared/scene-3d-build.test.mjs \
+		workers/render/remotion/src/shared/scene-deck.test.mjs \
+		workers/render/remotion/src/shared/scene-story.test.mjs \
+		workers/render/remotion/src/shared/scene-3d-catalogue.test.mjs
 
 docs-check: ## Broken links, missing anchors, orphan documents, links into docs/archive
 	$(UV) run --locked python scripts/check_docs.py
@@ -89,7 +94,10 @@ dashboard-test: ## Run dashboard unit tests
 dashboard-build: ## Build the dashboard
 	$(PNPM) --filter @video-engines/dashboard build
 
-dashboard-check: dashboard-lint dashboard-typecheck dashboard-test dashboard-build ## Run all dashboard checks
+dashboard-i18n: ## Fail when a translated string is missing from the English catalog
+	cd apps/dashboard && node scripts/check-i18n.mjs
+
+dashboard-check: dashboard-lint dashboard-typecheck dashboard-i18n dashboard-test dashboard-build ## Run all dashboard checks
 
 db-upgrade: ## Apply all database migrations (needs VE_DATABASE_URL)
 	$(UV) run --locked python -m ve_persistence.migrate upgrade
@@ -204,12 +212,18 @@ preprod-fixture: env-preprod ## Submit the acceptance fixture package and follow
 		--token-file $(abspath $(PREPROD_SECRETS_DIR))/ve_submitter_token $(FIXTURE_ARGS)
 
 # --- Visual Lab: the persistent PREPROD copy (docs/runbooks/visual-lab.md) -------------------
-# The same service definitions and the same port set as PREPROD, its own project, secrets, node
-# and bind-mounted data. Only one of the two stacks runs at a time; the guard refuses the second.
-VISUAL_LAB_ENV_FILE ?= .env.visual-lab
-VISUAL_LAB_SECRETS_DIR ?= secrets-visual-lab
+# The same service definitions as PREPROD, its own project, secrets, node and bind-mounted data.
+# It publishes no host port: the edge nginx reaches its ingress over the dedicated
+# `visual-lab-edge` Docker network (decision X13). `visual-lab-debug` adds loopback-only ports.
+# The deploy directory holds the environment file and the secrets beside the checkout; a plain
+# development checkout keeps both in its root. Whichever `.env.visual-lab` exists wins.
+VISUAL_LAB_ENV_FILE ?= $(if $(wildcard ../.env.visual-lab),../.env.visual-lab,.env.visual-lab)
+# The Visual Lab keeps its secrets beside its environment file, not inside the checkout: the
+# deploy directory survives a `git clean`. An explicit VISUAL_LAB_SECRETS_DIR still wins.
+VISUAL_LAB_SECRETS_DIR ?= $(or $(shell sed -n 's/^VE_DEV_SECRETS_DIR=//p' $(VISUAL_LAB_ENV_FILE) 2>/dev/null | tail -n 1),secrets-visual-lab)
 VISUAL_LAB_SECRETS_MODE ?= --dev
-VISUAL_LAB_COMPOSE = docker compose --env-file $(VISUAL_LAB_ENV_FILE) -p video-engines-visual-lab -f infrastructure/compose/compose.dev.yaml -f infrastructure/compose/compose.visual-lab.yaml $(if $(wildcard $(VISUAL_LAB_SECRETS_DIR)/oidc_client_secret),-f infrastructure/compose/compose.oidc.yaml)
+VISUAL_LAB_DEBUG ?= 0
+VISUAL_LAB_COMPOSE = docker compose --env-file $(VISUAL_LAB_ENV_FILE) -p video-engines-visual-lab -f infrastructure/compose/compose.dev.yaml -f infrastructure/compose/compose.visual-lab.yaml $(if $(filter 1 true yes,$(VISUAL_LAB_DEBUG)),-f infrastructure/compose/compose.visual-lab-debug.yaml) $(if $(wildcard $(VISUAL_LAB_SECRETS_DIR)/oidc_client_secret),-f infrastructure/compose/compose.oidc.yaml)
 VISUAL_LAB_NODE = $(shell sed -n 's/^VE_PRODUCTION_NODE_NAME=//p' $(VISUAL_LAB_ENV_FILE) 2>/dev/null | tail -n 1)
 VISUAL_LAB_BACKUP_DIR ?= backups/visual-lab
 # The candidate the lab runs. It is a set of image tags: unchanged services keep theirs.
@@ -225,7 +239,7 @@ visual-lab-config: env-visual-lab ## Validate the Visual Lab Compose configurati
 	$(MAKE) visual-lab-secrets
 	VE_DEV_SECRETS_DIR=$(abspath $(VISUAL_LAB_SECRETS_DIR)) $(VISUAL_LAB_COMPOSE) config --quiet
 
-visual-lab-up: env-visual-lab ## Start the persistent Visual Lab (keeps all data between runs)
+visual-lab-up: env-visual-lab visual-lab-network ## Start the persistent Visual Lab (keeps all data between runs)
 	python3 scripts/visual_lab.py --env-file $(VISUAL_LAB_ENV_FILE) guard visual-lab
 	python3 scripts/visual_lab.py --env-file $(VISUAL_LAB_ENV_FILE) prepare
 	@$(MAKE) visual-lab-config
@@ -247,6 +261,14 @@ visual-lab-down: env-visual-lab ## Remove the Visual Lab containers and networks
 	-$(MAKE) visual-lab-unisolate
 	VE_DEV_SECRETS_DIR=$(abspath $(VISUAL_LAB_SECRETS_DIR)) $(VISUAL_LAB_COMPOSE) \
 		--profile render down --volumes --timeout 60
+
+visual-lab-network: ## Create the lab networks shared with the edge nginx and the image router
+	@docker network inspect visual-lab-edge >/dev/null 2>&1 || docker network create --driver bridge --label com.udienz.stack=visual-lab visual-lab-edge
+	@docker network inspect visual-lab-9router >/dev/null 2>&1 || docker network create --driver bridge --label com.udienz.stack=visual-lab visual-lab-9router
+	@echo "visual-lab-edge exists; attach the edge nginx with:"
+	@echo "  docker network connect visual-lab-edge edge-nginx   # once; /srv/edge/compose.yaml keeps it"
+	@echo "visual-lab-9router exists; attach the image router with:"
+	@echo "  docker network connect visual-lab-9router 9router   # once; the router's compose keeps it"
 
 visual-lab-status: env-visual-lab ## Show the Visual Lab containers and probe readiness
 	@VE_DEV_SECRETS_DIR=$(abspath $(VISUAL_LAB_SECRETS_DIR)) $(VISUAL_LAB_COMPOSE) --profile render ps

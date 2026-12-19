@@ -13,13 +13,14 @@ import json
 from datetime import datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from typing import Any
+from typing import Any, get_args
 
 from sqlalchemy import Engine, text
 
 from ve_api import intake
 from ve_api.studio import animation, inventory, preflight, production, workflow
 from ve_artifacts import ArtifactStore, Measured, StorageError
+from ve_contracts.models import TargetPlatform
 from ve_orchestrator import app_settings, destinations, notifications, publication
 from ve_orchestrator.errors import UnavailableError
 from ve_orchestrator.execution.transitions import utcnow
@@ -77,7 +78,7 @@ def build_body(engine: Engine, plan: workflow.SendPlan, now: datetime) -> tuple[
         video = conn.execute(
             text(
                 "SELECT v.video_revision, v.next_package_seq, v.language, v.format, v.edition, "
-                "v.mode, v.gate_policy, "
+                "v.mode, v.gate_policy, v.target_platforms, "
                 "f.family_id, f.family_slug, f.topic_id, p.brand_id FROM studio_video v "
                 "JOIN studio_family f USING (family_id) "
                 "JOIN studio_preset p USING (preset_key) WHERE v.video_id = :v"
@@ -86,12 +87,16 @@ def build_body(engine: Engine, plan: workflow.SendPlan, now: datetime) -> tuple[
         ).one_or_none()
         refs = _artifact_refs(conn, plan.video_id)
         reported = plan.package
-        # Older runners serialized [] as [""]. Never replace an explicit platform.
-        if (
-            video is not None
-            and plan.package.get("target_platforms") in (None, [], [""])
-            and workflow.script_auto(video.mode, video.gate_policy or {})
-        ):
+        # The owner's correction wins: it is how a Video rejected for an invalid target continues
+        # with the package it already has. A report that names a platform the owner did not keep
+        # is replaced, never merged.
+        if video is not None and video.target_platforms is not None:
+            reported = {**reported, "target_platforms": list(video.target_platforms)}
+        # Older runners serialized [] as [""]. This sentinel means no target, not a platform.
+        # Never replace an explicitly requested platform, including unknown or mixed values.
+        if reported.get("target_platforms") == [""]:
+            reported = {**reported, "target_platforms": []}
+        if video is not None:
             # Replays must use the original target even if channel settings changed.
             prior = conn.scalar(
                 text(
@@ -101,11 +106,14 @@ def build_body(engine: Engine, plan: workflow.SendPlan, now: datetime) -> tuple[
             )
             if prior is not None:
                 reported = {**reported, "target_platforms": prior.get("target_platforms")}
-            else:
+            elif reported.get("target_platforms") is None and workflow.script_auto(
+                video.mode, video.gate_policy or {}
+            ):
                 eligible = [
                     d.platform
                     for d in destinations.list_all(conn)
                     if d.brand_id == video.brand_id
+                    and d.readiness == "ready"
                     and d.auto_private
                     and d.platform in publication.PRIVATE_PLATFORMS
                 ]
@@ -205,6 +213,20 @@ def _read_bundle(
         return None
 
 
+def _target_recovery(paths: list[str]) -> str | None:
+    if not any(
+        path == "package.target_platforms" or path.startswith("package.target_platforms.")
+        for path in paths
+    ):
+        return None
+    allowed = ", ".join(get_args(TargetPlatform))
+    return (
+        f"Target platform tidak valid. ID adapter yang valid: {allowed}. "
+        "Periksa tujuan di Pengaturan > Publikasi; koreksi metadata paket, lalu susun ulang. "
+        "Jangan memilih kanal lain tanpa persetujuan."
+    )
+
+
 def _verified_animation_bundle(
     engine: Engine, store: ArtifactStore, provider: str, ref: str | None
 ) -> tuple[str, ...] | None:
@@ -264,6 +286,30 @@ def send(
     if credential is None:
         return _hold(engine, plan, revision_number, "studio.credential_missing", {})
     parsed = intake.parse(body)
+    if not isinstance(parsed, tuple):
+        # The contract refused the package itself. Hold with the issues intake reported, so the
+        # owner reads the real cause (for example a family_id that is not a family id) instead of
+        # a later symptom of the assets the invalid package never reached.
+        issues = [issue.model_dump() for issue in parsed]
+        target_recovery = _target_recovery([issue["path"] for issue in issues])
+        errors = [f"{issue['code']} {issue['path']}: {issue['message']}" for issue in issues]
+        if target_recovery:
+            errors.append(target_recovery)
+        return _hold(
+            engine,
+            plan,
+            revision_number,
+            "intake.rejected" if target_recovery else "studio.package_contract_invalid",
+            {
+                "issues": issues,
+                "errors": errors,
+                "owner_recovery": target_recovery
+                or (
+                    "Perbaiki dokumen yang disebut di issues (mis. family_id di FAMILY.md dan "
+                    "VIDEO.md), lalu Susun ulang paket."
+                ),
+            },
+        )
     accepted = None
     if isinstance(parsed, tuple):
         # A previously accepted revision must still reach intake for replay after a crash.
@@ -278,9 +324,10 @@ def send(
                 else destinations.package_blocker(conn, parsed[0].package.model_dump())
             )
         if blocked:
-            detail = blocked.detail
-            errors = [f"platform={detail.get('platform')}, brand={detail.get('brand_id')}"]
-            return _hold(engine, plan, revision_number, blocked.code, {**detail, "errors": errors})
+            # A destination that is not ready is about publishing, not about drawing the video.
+            # The package goes to intake so the render can run, the owner is told which platform
+            # waits, and the approval still needs a ready destination (publication.require_ready).
+            _destination_pending(engine, plan.video_id, revision, blocked, now)
     # The owner's voice profile (managed settings studio.tts.*) as a copy of the render workflow.
     base_key = render_key or workflow_key
     with engine.connect() as conn:
@@ -289,6 +336,9 @@ def send(
             {"v": plan.video_id},
         ).one()
         visual_style = animation.visual_style(conn, plan.video_id)
+        animation_2d_enabled = app_settings.animation_2d_enabled(
+            conn, getattr(defaults, "studio_animation_2d_enabled", False)
+        )
     wants_animation = visual_style in (animation.STYLE, animation.STYLE_25D)
     required_render_capability: str | None = None
     assets = parsed[0].package.assets if isinstance(parsed, tuple) else []
@@ -306,8 +356,27 @@ def send(
     # worker whose image cannot draw it (render.bundle_invalid after the claim).
     templates = None if accepted else _verified_animation_bundle(engine, store, provider, ref)
     if wants_animation and not accepted:
-        if not getattr(defaults, "studio_animation_2d_enabled", False):
-            return _hold(engine, plan, revision_number, "studio.animation_2d_disabled", {})
+        if visual_style == animation.STYLE and not animation_2d_enabled:
+            with engine.connect() as conn:
+                available_25d = preflight.worker_available(
+                    conn,
+                    lease_seconds,
+                    animation.template_capability(animation.STORY_25D_TEMPLATE),
+                    online_only=True,
+                )
+            recovery = (
+                "Buka Pengaturan > Produksi; aktifkan Animasi 2D setelah acceptance, "
+                "lalu Susun ulang paket."
+            )
+            if available_25d:
+                recovery += " Atau pertimbangkan permintaan baru kartun 2.5D jika disetujui."
+            return _hold(
+                engine,
+                plan,
+                revision_number,
+                "studio.animation_2d_disabled",
+                {"errors": [recovery], "owner_recovery": recovery},
+            )
         if templates is None:
             return _hold(
                 engine,
@@ -441,13 +510,45 @@ def send(
         f"{e.code} ({e.path})" if e.path else e.code
         for e in (getattr(result, "errors", None) or [])[:5]
     ]
+    target_recovery = _target_recovery([e.path for e in (getattr(result, "errors", None) or [])])
+    if target_recovery:
+        errors.append(target_recovery)
     return _hold(
         engine,
         plan,
         revision_number,
         "intake.rejected",
-        {"http_status": outcome.http_status, "errors": errors},
+        {"http_status": outcome.http_status, "errors": errors, "owner_recovery": target_recovery},
     )
+
+
+def _destination_pending(
+    engine: Engine, video_id: str, package_revision: str, blocked: Any, now: datetime
+) -> None:
+    """Record that a platform still has no ready destination, without stopping the render.
+
+    Publishing requires a ready destination (``publication.require_ready``) and the owner's
+    approval, so the check is not lost: it moves to where it belongs, and the video keeps going.
+    """
+    detail = dict(blocked.detail)
+    with engine.begin() as conn:
+        audit.record(
+            conn,
+            actor=ACTOR,
+            action="studio.destination.pending",
+            entity_type="studio_video",
+            entity_id=video_id,
+            after={"code": blocked.code, **detail},
+        )
+        notifications.enqueue_studio_destination_pending(
+            conn,
+            video_id,
+            package_revision,
+            code=blocked.code,
+            platform=detail.get("platform"),
+            brand_id=detail.get("brand_id"),
+            now=now,
+        )
 
 
 def _hold(

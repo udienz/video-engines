@@ -10,21 +10,26 @@
 # cannot touch it, and `docker compose -p video-engines-visual-lab down --volumes` cannot delete
 # its data either, because none of it is a Docker-managed volume.
 #
-# It shares the PREPROD port set; only one of the two stacks may run at a time and the Makefile
-# refuses the second one (scripts/visual_lab.py guard). The two ports the edge nginx needs are
-# published on the WireGuard address, everything else on loopback.
+# It publishes no host port (decision X13). The edge nginx joins the dedicated Docker network
+# `visual-lab-edge`, where this stack's ingress answers as `visual-lab-ingress:8080`; nothing on
+# the LAN, on WireGuard or on 0.0.0.0 reaches a backend directly. `compose.visual-lab-debug.yaml`
+# adds loopback-only ports when VE_VISUAL_LAB_DEBUG=1.
 #
 # What .env.visual-lab must set (see config/.env.visual-lab.example):
 #   VE_ENVIRONMENT=preprod
 #   VE_IMAGE_TAG (and a per-service tag where the release left that service unchanged)
 #   VE_DEV_POSTGRES_PORT, VE_DEV_REDIS_PORT, VE_DEV_API_PORT, VE_DEV_GATEWAY_PORT,
-#   VE_DEV_HTTPS_PORT, VE_DEV_PROXY_PORT       - the PREPROD set
-#   VE_VISUAL_LAB_API_BIND, VE_VISUAL_LAB_PROXY_BIND  - the address edge nginx reaches (10.77.0.2)
-#   VE_VISUAL_LAB_DATA_DIR                     - bind mount root for PostgreSQL
+#   VE_DEV_HTTPS_PORT, VE_DEV_PROXY_PORT       - only for the optional debug overlay
+#   VE_VISUAL_LAB_DEBUG                         - 1 publishes the debugging ports on 127.0.0.1 only
+#   VE_VISUAL_LAB_DATA_DIR                     - bind mount root for PostgreSQL, and the directory
+#                                                whose visual-resource/status.json says whether
+#                                                production is using the host
 #   VE_HOST_ARTIFACTS_DIR                      - the Visual Lab artifact store (staging/objects)
 #   VE_DEV_SECRETS_DIR                         - a directory generated for the lab alone
 #   VE_PRODUCTION_NODE_NAME                    - the lab node, its own tokens and dispatch queue
 #   VE_SCHEDULER_ENABLED                       - false until the fixture tests pass (decision X11)
+#   VE_PUBLISHING_ENABLED                      - false: the publication boundary refuses every
+#                                                handoff, automatic ones included (K-B3)
 #
 # Nothing publishes from here and nothing notifies a person: the lab database starts without a
 # destination credential and the stack never mounts a bot token or a webhook.
@@ -42,8 +47,10 @@ services:
     # stay well below production's share of the host.
     mem_limit: ${VE_VISUAL_LAB_POSTGRES_MEMORY:-1g}
     cpus: ${VE_VISUAL_LAB_POSTGRES_CPUS:-1.5}
-    ports: !override
-      - "127.0.0.1:${VE_DEV_POSTGRES_PORT:-65432}:5432"
+    # Nothing in this stack publishes a host port (decision X13/A02-NET): the edge nginx
+    # reaches the ingress over `visual-lab-edge`, and the ingress reaches the API by service
+    # name. compose.visual-lab-debug.yaml adds loopback-only ports for debugging.
+    ports: !reset []
 
   redis:
     image: redis:8.4.0-bookworm
@@ -51,8 +58,7 @@ services:
     # only path that drops the in-flight signals.
     mem_limit: ${VE_VISUAL_LAB_REDIS_MEMORY:-256m}
     cpus: ${VE_VISUAL_LAB_REDIS_CPUS:-0.5}
-    ports: !override
-      - "127.0.0.1:${VE_DEV_REDIS_PORT:-65379}:6379"
+    ports: !reset []
 
   migrate:
     image: video-engines/api:${VE_API_IMAGE_TAG:-${VE_IMAGE_TAG:?Set VE_IMAGE_TAG in .env.visual-lab}}
@@ -71,11 +77,36 @@ services:
       VE_ENVIRONMENT: preprod
       VE_INTAKE_WORKFLOW_KEY: ${VE_INTAKE_WORKFLOW_KEY:-}
       VE_INTAKE_RENDER_WORKFLOW_KEY: ${VE_INTAKE_RENDER_WORKFLOW_KEY:-}
-    ports: !override
-      # The API answers the edge nginx for /api/ on the WireGuard address, and the host itself
-      # on loopback. Never 0.0.0.0: the backend is not a public listener.
-      - "${VE_VISUAL_LAB_API_BIND:-10.77.0.2}:${VE_DEV_API_PORT:-29000}:8000"
-      - "127.0.0.1:${VE_DEV_API_PORT:-29000}:8000"
+      # The Visual Asset coordinator runs here, beside the API, because the API owns the queue
+      # rows and the store. It reads the host's word about production before it claims anything.
+      VE_VISUAL_JOBS_ENABLED: ${VE_VISUAL_JOBS_ENABLED:-1}
+      VE_VISUAL_RESOURCE_GATE: ${VE_VISUAL_RESOURCE_GATE:-enforced}
+      VE_VISUAL_RESOURCE_STATUS_FILE: /var/lib/video-engines/visual-resource/status.json
+      # The visual gate itself. This lab exists to exercise it, so both are on here; a production
+      # deployment leaves them off until the owner accepts the gate (runbook X11). The image
+      # defaults to off, so the overlay is what turns the gate on in this stack.
+      VE_VISUAL_ASSETS_ENABLED: ${VE_VISUAL_ASSETS_ENABLED:-1}
+      VE_VISUAL_ASSET_DEMANDS_ENABLED: ${VE_VISUAL_ASSET_DEMANDS_ENABLED:-1}
+      # A package whose story is drawn from frozen visual bindings (compose@2) is refused while
+      # this is off. The lab exists to package and render exactly that, so it is on here.
+      VE_STUDIO_ANIMATION_2D_ENABLED: ${VE_STUDIO_ANIMATION_2D_ENABLED:-1}
+      # Publishing stays off whatever the destination table says: the boundary refuses a handoff
+      # with publication.disabled, and the refusal is a lab decision, not a QC or handoff rule.
+      VE_PUBLISHING_ENABLED: ${VE_PUBLISHING_ENABLED:-false}
+    volumes: !override
+      # The shared staging and object stores (compose.dev.yaml), plus the directory the host
+      # writes its resource status into. Read-only: the API never says production is free.
+      - dev-artifacts-staging:/var/lib/video-engines/artifacts/staging
+      - dev-artifacts-objects:/var/lib/video-engines/artifacts/objects
+      - ${VE_VISUAL_LAB_DATA_DIR:?Set VE_VISUAL_LAB_DATA_DIR in .env.visual-lab}/visual-resource:/var/lib/video-engines/visual-resource:ro
+    networks:
+      control: {}
+      workers: {}
+      # The image router on this host (decision K-F1, F01): the API reaches 9router by service
+      # name on a dedicated network instead of the public hostname or the host loopback. Joined
+      # by both containers only, so nothing else in either stack sees the other.
+      visual-lab-9router: {}
+    ports: !reset []
 
   orchestrator:
     <<: *visual-lab-small
@@ -84,6 +115,8 @@ services:
       VE_ENVIRONMENT: preprod
       # Off until the Visual Lab fixtures pass; the scheduler is a later, deliberate switch.
       VE_SCHEDULER_ENABLED: ${VE_SCHEDULER_ENABLED:-false}
+      # The automatic upload pass reads the same switch as the API.
+      VE_PUBLISHING_ENABLED: ${VE_PUBLISHING_ENABLED:-false}
 
   footage:
     <<: *visual-lab-small
@@ -96,20 +129,24 @@ services:
     image: video-engines/worker-gateway:${VE_GATEWAY_IMAGE_TAG:-${VE_IMAGE_TAG}}
     environment:
       VE_ENVIRONMENT: preprod
-    ports: !override
-      - "127.0.0.1:${VE_DEV_GATEWAY_PORT:-29100}:8100"
+    ports: !reset []
 
   ingress:
     mem_limit: ${VE_VISUAL_LAB_INGRESS_MEMORY:-256m}
     cpus: ${VE_VISUAL_LAB_INGRESS_CPUS:-1}
     image: video-engines/ingress:${VE_INGRESS_IMAGE_TAG:-${VE_IMAGE_TAG}}
-    ports: !override
-      - "${VE_INGRESS_BIND:-127.0.0.1}:${VE_DEV_HTTPS_PORT:-29443}:443"
-      # The plain HTTP listener the edge nginx proxies to (dashboard, owner login). Published on
-      # the WireGuard address because edge nginx runs in its own container and reaches the host
-      # there; the host keeps its loopback mapping for local checks.
-      - "${VE_VISUAL_LAB_PROXY_BIND:-10.77.0.2}:${VE_DEV_PROXY_PORT:-29080}:8080"
-      - "127.0.0.1:${VE_DEV_PROXY_PORT:-29080}:8080"
+    volumes: !override
+      # The lab serves the whole API here, not only the owner routes the shared 8080 listener
+      # serves, because it has no other way in (decision X13).
+      - ../caddy/Caddyfile.visual-lab:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+    networks:
+      control: {}
+      workers: {}
+      visual-lab-edge:
+        # The edge nginx proxies to http://visual-lab-ingress:8080 across the dedicated network.
+        aliases: [visual-lab-ingress]
+    ports: !reset []
 
   dispatch-agent:
     <<: *visual-lab-small
@@ -221,6 +258,18 @@ services:
     cpus: ${VE_VISUAL_LAB_TTS_CPUS:-2}
     environment:
       VE_ENVIRONMENT: preprod
+
+networks:
+  # Shared with the edge nginx (docker network create visual-lab-edge). Only those two
+  # containers join it, so no backend is reachable from the LAN, WireGuard or 0.0.0.0.
+  visual-lab-edge:
+    external: true
+    name: visual-lab-edge
+  # Shared with the host's image router (docker network create visual-lab-9router). The API and
+  # 9router are its only members; the router keeps its own loopback listener for the host.
+  visual-lab-9router:
+    external: true
+    name: visual-lab-9router
 
 volumes:
   # The database and the artifact store live on the host, not in Docker's volume store, so no

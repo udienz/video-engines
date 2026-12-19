@@ -6,6 +6,7 @@ import { App } from "./App";
 import { age, aspect, initials, recent, size } from "./format";
 import { pageTitle } from "./headings";
 import { parseHash, useHashQuery } from "./hooks";
+import { ErrorBoundary } from "./parts";
 import { isLight, readTheme, THEME_KEY, type Theme } from "./theme";
 import themeScript from "../../public/theme.js?raw";
 
@@ -109,6 +110,15 @@ const productionOptions: Schemas["ProductionOptions"] = {
   nfe_default: 32,
   renderers: ["hyperframes", "remotion"],
   image_strategies: ["ai_first", "stock_first"],
+  publishing_platforms: ["youtube", "instagram", "tiktok"],
+};
+
+const rendererOptions = {
+  renderers: [
+    { name: "hyperframes", available: true, features: ["2d", "compose@1"], templates: [] },
+    { name: "remotion", available: true, features: ["2d", "clips"], templates: ["compose@1"] },
+  ],
+  auto: true,
 };
 
 const knownDestination = (id: string, brand: string, readiness = "ready"): Schemas["DestinationOut"] => ({
@@ -134,7 +144,23 @@ beforeEach(() => {
   sent = [];
   urls = [];
   replies = {
-    "GET /api/v1/owner/session": { subject: "sub", display_name: "Operator", csrf_token: "t-1" },
+    "GET /api/v1/owner/environment": {
+      environment: "dev",
+      production: false,
+      session_seconds: 28800,
+      auth_mode: "oidc",
+      auth_methods: ["oidc"],
+      password_enabled: false,
+      oidc_enabled: true,
+    },
+    "GET /api/v1/owner/session": {
+      subject: "sub",
+      display_name: "Operator",
+      csrf_token: "t-1",
+      role: "owner",
+      method: "oidc",
+      login: null,
+    },
     "GET /api/v1/owner/summary": summary,
     "GET /api/v1/owner/instances": { items: [job], next: null },
     "GET /api/v1/owner/tasks": { items: [task], next: null, server_time: NOW },
@@ -147,7 +173,14 @@ beforeEach(() => {
     "GET /api/v1/owner/managed-settings": [],
     "GET /api/v1/owner/workflows": [],
     "GET /api/v1/owner/production-options": productionOptions,
+    "GET /api/v1/owner/studio/renderers": rendererOptions,
     "GET /api/v1/owner/studio/schedules": { items: [] },
+    "GET /api/v1/owner/preferences": {
+      locale: "id",
+      default: "id",
+      options: ["en", "id"],
+      updated_at: null,
+    },
   };
   detail([]);
   vi.stubGlobal("fetch", async (request: Request) => {
@@ -195,11 +228,25 @@ function detail(tasks: Schemas["Task"][]) {
 
 describe("dashboard", () => {
   it("asks for a sign-in when there is no session", async () => {
-    replies = {};
+    sessionStorage.setItem("ve.returnTo", "https://example.org/untrusted");
+    replies = {
+      "GET /api/v1/owner/environment": {
+        environment: "dev",
+        production: false,
+        session_seconds: 28800,
+        auth_mode: "oidc",
+        auth_methods: ["oidc"],
+        password_enabled: false,
+        oidc_enabled: true,
+      },
+    };
     render(<App />);
 
-    const link = await screen.findByRole("link", { name: "Masuk" });
+    // A signed-out browser has no account choice yet, so it gets the deployment default (English).
+    const link = await screen.findByRole("link", { name: "Sign in through auth.udienz.web.id" });
     expect(link.getAttribute("href")).toBe("/api/v1/owner/login");
+    expect(screen.queryByText("https://example.org/untrusted")).toBeNull();
+    sessionStorage.removeItem("ve.returnTo");
     expect(screen.queryByRole("navigation")).toBeNull();
   });
 
@@ -314,14 +361,14 @@ describe("dashboard", () => {
   it("hides the QC menu while no Git Video has an output, and asks only for Git ones", async () => {
     render(<App />);
     const menu = await screen.findByRole("navigation", { name: "Menu utama" });
-    await waitFor(() => expect(within(menu).queryByRole("link", { name: "QC & Approval" })).toBeNull());
+    await waitFor(() => expect(within(menu).queryByRole("link", { name: "QC & Persetujuan" })).toBeNull());
     expect(urls.some((u) => u.includes("/owner/reviews?") && u.includes("studio=false"))).toBe(true);
     cleanup();
 
     replies["GET /api/v1/owner/reviews"] = { items: [review], next: null };
     render(<App />);
     const again = await screen.findByRole("navigation", { name: "Menu utama" });
-    expect(await within(again).findByRole("link", { name: "QC & Approval" })).toBeTruthy();
+    expect(await within(again).findByRole("link", { name: "QC & Persetujuan" })).toBeTruthy();
   });
 
   it("moves an old QC link of a Studio Video to that Video's Terbit tab", async () => {
@@ -593,9 +640,17 @@ describe("destination defaults and the handoff form", () => {
     window.location.hash = "#/qc";
     render(<App />);
 
+    // A queue lists its outputs first, then opens one at a time (F07).
+    const links = await screen.findAllByRole("link", { name: "Judul contoh" });
+    expect(links).toHaveLength(2);
+    fireEvent.click(links[0]);
     expect(await screen.findByText("Ada Lovelace")).toBeTruthy();
     expect(screen.getByText("Pexels License")).toBeTruthy();
-    expect(screen.getByText("credits.bundle_unreadable")).toBeTruthy();
+    fireEvent.click(button("Kembali ke daftar"));
+    act(() => {
+      window.location.hash = `#/qc?hasil=${"9".repeat(36)}`;
+    });
+    expect(await screen.findByText("credits.bundle_unreadable")).toBeTruthy();
   });
 
   it("sends no plan when the owner changed nothing", async () => {
@@ -900,7 +955,7 @@ describe("navigation and the owner", () => {
     expect(screen.getByRole("button", { name: "Tampilkan menu" })).toBeTruthy();
     // A folded link keeps its name for screen readers.
     const menu = screen.getByRole("navigation", { name: "Menu utama" });
-    expect(within(menu).getByRole("link", { name: "Task Graph" })).toBeTruthy();
+    expect(within(menu).getByRole("link", { name: "Grafik Task" })).toBeTruthy();
     first.unmount();
 
     const again = render(<App />);
@@ -965,6 +1020,63 @@ describe("settings tabs", () => {
     expect(await screen.findByText("Tersimpan.")).toBeTruthy();
   });
 
+  it("stores the account's language and offers only the values the API accepts", async () => {
+    replies["GET /api/v1/owner/settings"] = {
+      storage_provider: "filesystem",
+      max_artifact_bytes: 1_000_000,
+      session_seconds: 28_800,
+    };
+    replies["PUT /api/v1/owner/preferences"] = {
+      locale: "en",
+      default: "id",
+      options: ["en", "id"],
+      updated_at: NOW,
+    };
+    window.location.hash = "#/pengaturan/lanjutan";
+    render(<App />);
+    const english = await screen.findByRole("button", { name: "English" });
+    expect(screen.getByRole("button", { name: "Bahasa Indonesia" }).getAttribute("aria-pressed")).toBe(
+      "true",
+    );
+
+    fireEvent.click(english);
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    expect(writes()[0]).toMatchObject({ method: "PUT", body: { locale: "en" }, csrf: "t-1" });
+    await waitFor(() => expect(english.getAttribute("aria-pressed")).toBe("true"));
+  });
+
+  it("draws the whole dashboard in the account's English, and switches back without losing the page", async () => {
+    replies["GET /api/v1/owner/preferences"] = {
+      locale: "en",
+      default: "en",
+      options: ["en", "id"],
+      updated_at: null,
+    };
+    replies["GET /api/v1/owner/settings"] = {
+      storage_provider: "filesystem",
+      max_artifact_bytes: 1_000_000,
+      session_seconds: 28_800,
+    };
+    replies["PUT /api/v1/owner/preferences"] = {
+      locale: "id",
+      default: "en",
+      options: ["en", "id"],
+      updated_at: NOW,
+    };
+    window.location.hash = "#/pengaturan/lanjutan";
+    render(<App />);
+
+    expect(await screen.findByRole("link", { name: "Inventory" })).toBeTruthy();
+    expect(screen.getByRole("navigation", { name: "Main menu" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Bahasa Indonesia" })).toBeTruthy();
+    expect(screen.getByText("Dates and numbers follow this choice.")).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Inventaris" })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Bahasa Indonesia" }));
+    await waitFor(() => expect(screen.getByRole("link", { name: "Inventaris" })).toBeTruthy());
+    expect(window.location.hash).toBe("#/pengaturan/lanjutan");
+  });
+
   it("sends a test message and says what came of it", async () => {
     replies["GET /api/v1/owner/managed-settings"] = [];
     replies["POST /api/v1/owner/notifications/test"] = {
@@ -990,6 +1102,25 @@ describe("settings tabs", () => {
     expect(await screen.findByText(/Gagal terkirim \(telegram.HTTPStatusError\)/)).toBeTruthy();
   });
 
+  it("uses server-supplied animation values and can save them", async () => {
+    const key = "studio.animation.2d_enabled";
+    replies["GET /api/v1/owner/managed-settings"] = [{
+      ...setting(key, "Studio: Produksi"), environment: "false", effective: "false",
+      allowed_values: ["true", "false"],
+    }];
+    replies[`PUT /api/v1/owner/managed-settings/${key}`] = new Response(null, { status: 204 });
+    window.location.hash = "#/pengaturan/produksi";
+    render(<App />);
+    const field = await screen.findByRole("combobox", { name: /Animasi 2D/ });
+    expect(within(field).getAllByRole("option").map((o) => o.textContent)).toEqual([
+      "Nilai server: Nonaktif", "Aktif", "Nonaktif",
+    ]);
+    fireEvent.change(field, { target: { value: "true" } });
+    fireEvent.click(button("Simpan perubahan"));
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    expect(writes()[0].body).toEqual({ value: "true" });
+  });
+
   it("tests the image router and offers its models for the model field", async () => {
     replies["GET /api/v1/owner/managed-settings"] = [
       setting("studio.image.model", "Studio: Produksi"),
@@ -1004,6 +1135,9 @@ describe("settings tabs", () => {
     render(<App />);
     expect(await screen.findByRole("combobox", { name: /Renderer video/ })).toBeTruthy();
     expect(screen.getByRole("combobox", { name: /Model gambar AI/ })).toBeTruthy();
+    // What each backend draws here comes from the worker advertisement, not a hardcoded menu.
+    expect(await screen.findByText("Renderer yang tersedia")).toBeTruthy();
+    expect(screen.getByText("2 fitur, 1 template 3D")).toBeTruthy();
     fireEvent.click(button("Uji koneksi"));
     expect(await screen.findByText(/Tersambung. 2 model tersedia/)).toBeTruthy();
     const model = screen.getByRole("combobox", { name: /Model gambar AI/ });
@@ -1351,8 +1485,8 @@ describe("formatting for reading", () => {
   });
 
   it("titles the tab with the page and the product", () => {
-    expect(pageTitle("jobs")).toBe("Jobs · Video Engines");
-    expect(pageTitle("qc")).toBe("QC & Approval · Video Engines");
+    expect(pageTitle("jobs")).toBe("Job · Video Engines");
+    expect(pageTitle("qc")).toBe("QC & Persetujuan · Video Engines");
     expect(pageTitle("nowhere")).toBe("Video Engines");
   });
 });
@@ -1399,11 +1533,12 @@ describe("buttons", () => {
 });
 
 describe("navigation behaviour", () => {
-  it("names the tab after the page", async () => {
+  it("names the tab after the page, and marks a host that is not production", async () => {
     window.location.hash = "#/jobs";
     render(<App />);
     await screen.findByText("Semua job");
-    expect(document.title).toBe("Jobs · Video Engines");
+    // The mock session answers environment "dev", so the tab says which host this is (F03).
+    expect(document.title).toBe("[DEV] Job · Video Engines");
   });
 
   it("replaces #/tasks, which has no page, with the job list", async () => {
@@ -1779,6 +1914,8 @@ describe("forms", () => {
 
     fireEvent.click(screen.getByText("Tambah tujuan"));
     const form = screen.getByRole("form", { name: "Tambah tujuan" });
+    expect(await within(form).findByRole("option", { name: "YouTube" })).toBeTruthy();
+    expect(within(form).getAllByRole("option").map((o) => (o as HTMLOptionElement).value)).toEqual(productionOptions.publishing_platforms);
     fireEvent.change(within(form).getByLabelText("ID"), { target: { value: "yt-two" } });
     fireEvent.change(within(form).getByLabelText("Brand"), { target: { value: "science" } });
     fireEvent.change(within(form).getByLabelText("Nama tampilan"), { target: { value: "Dua" } });
@@ -1814,5 +1951,111 @@ describe("forms", () => {
     expect(screen.getByText("id-ID")).toBeTruthy();
     expect(screen.queryByLabelText("Bahasa judul dan deskripsi")).toBeNull();
     expect(screen.queryByLabelText("Bahasa audio")).toBeNull();
+  });
+});
+
+describe("ErrorBoundary", () => {
+  it("keeps a throwing view from blanking its neighbours and recovers when the page changes", () => {
+    const boom = (): never => {
+      throw new Error("worker row is broken");
+    };
+    const Bad = () => boom();
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const { rerender } = render(
+      <>
+        <p>Rest of the page</p>
+        <ErrorBoundary resetKey="a">
+          <Bad />
+        </ErrorBoundary>
+      </>,
+    );
+    expect(screen.getByText("Rest of the page")).toBeTruthy();
+    expect(screen.getByRole("alert").textContent).toContain("worker row is broken");
+    rerender(
+      <>
+        <p>Rest of the page</p>
+        <ErrorBoundary resetKey="b">
+          <span>fine now</span>
+        </ErrorBoundary>
+      </>,
+    );
+    expect(screen.getByText("fine now")).toBeTruthy();
+    quiet.mockRestore();
+  });
+});
+
+describe("the audit feed", () => {
+  it("names the subject and actor from the server, and exports the filter as CSV", async () => {
+    replies["GET /api/v1/owner/audit"] = {
+      items: [
+        {
+          id: 1,
+          occurred_at: NOW,
+          actor_type: "system",
+          actor_id: "a2bf1ed7-e9c3-4d09-8819-18448f429ce1",
+          actor_name: "lab validate every minute",
+          action: "visual_asset.version.validated",
+          entity_type: "visual_asset_version",
+          entity_id: "cae83f4e-34fa-4ac7-9006-a44d3ead09e3",
+          subject_label: "Lampion Kertas v2",
+          subject_href: "#/visual-assets/assets/6f1c1f69-0000-0000-0000-000000000000",
+          reason_code: null,
+          reason: null,
+          before: { status: "draft" },
+          after: { status: "approved" },
+          workflow_instance_id: null,
+          package_id: null,
+          title: null,
+          node_id: null,
+        },
+      ],
+      next: null,
+    };
+    window.location.hash = "#/audit";
+    render(<App />);
+
+    const subject = await screen.findByRole("link", { name: "Lampion Kertas v2" });
+    expect(subject.getAttribute("href")).toBe("#/visual-assets/assets/6f1c1f69-0000-0000-0000-000000000000");
+    expect(screen.getByText("Versi aset lolos validasi")).toBeTruthy();
+    expect(screen.getByText("lab validate every minute")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Unduh CSV (filter ini)" }).getAttribute("href")).toBe(
+      "/api/v1/owner/audit/export?",
+    );
+  });
+});
+
+describe("repeated audit events (A7 item 4)", () => {
+  const base = {
+    actor_type: "system",
+    actor_id: "schedule-1",
+    actor_name: "lab validate every minute",
+    entity_type: "visual_asset_version",
+    entity_id: "11111111-1111-1111-1111-111111111111",
+    subject_label: "Lampion Kertas v2",
+    subject_href: "#/visual-assets/assets/22222222-2222-2222-2222-222222222222",
+    reason_code: null,
+    reason: null,
+    before: null,
+    after: null,
+    workflow_instance_id: null,
+    package_id: null,
+    title: null,
+    node_id: null,
+  };
+  it("folds identical automatic events but keeps failed ones apart and the raw records reachable", async () => {
+    replies["GET /api/v1/owner/audit"] = {
+      items: [
+        { ...base, id: 3, occurred_at: NOW, action: "visual_asset.version.validated" },
+        { ...base, id: 2, occurred_at: NOW, action: "visual_asset.version.validated" },
+        { ...base, id: 1, occurred_at: NOW, action: "visual_asset.version.validated", reason_code: "failed" },
+      ],
+      next: null,
+    };
+    window.location.hash = "#/audit";
+    render(<App />);
+    expect(await screen.findByText(/berulang 2 kali sejak/)).toBeTruthy();
+    const rows = document.querySelectorAll("tbody tr");
+    expect(rows).toHaveLength(2);
+    expect(screen.getByText("Semua 2 catatan")).toBeTruthy();
   });
 });

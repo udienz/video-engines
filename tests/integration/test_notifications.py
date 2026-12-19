@@ -154,6 +154,67 @@ def test_webhook_and_telegram_senders_carry_ids_and_a_link_but_no_secrets(engine
     assert deliver(engine, senders, cfg, at(4)) == 0  # delivered once
 
 
+def test_a_rate_limited_sender_decides_when_the_next_attempt_happens(engine: Engine) -> None:
+    """Telegram answers 429 with ``retry_after``; retrying sooner only burns attempts."""
+    hold_one(engine)
+    cfg = notifications.NotificationSettings(
+        webhook_url=SecretStr("https://hooks.example/x"), max_attempts=3
+    )
+    limited = httpx.Response(429, json={"parameters": {"retry_after": 120}})
+    senders = notifications.senders_from_settings(cfg, client(lambda r: limited))
+    assert deliver(engine, senders, cfg, at(10)) == 0
+    (row,) = rows(engine)
+    assert row.last_error_code == "webhook.rate_limited"
+    assert row.next_attempt_at == at(10) + timedelta(seconds=120)  # the sender's own wait
+
+
+@pytest.mark.parametrize(
+    ("kind", "fields", "action"),
+    [
+        ("studio.video_failed", {"source": "task", "task_kind": "develop"}, "Coba lagi"),
+        ("studio.destination_pending", {"package_revision": "1.1"}, "Pengaturan > Publikasi"),
+        ("studio.ready_to_publish", {"title": "Review"}, "tab Terbit"),
+    ],
+)
+def test_studio_telegram_retry_keeps_one_reference_and_action(
+    engine: Engine, kind: str, fields: dict[str, str], action: str
+) -> None:
+    payload = {
+        "video_id": None if "source" in fields else "fixture",
+        "reason_code": "test",
+        **fields,
+    }
+    with engine.begin() as conn:
+        assert notifications._insert(conn, kind, "same-event", payload, at(1))
+        assert not notifications._insert(conn, kind, "same-event", payload, at(1))
+    cfg = notifications.NotificationSettings(
+        telegram_bot_token=SecretStr(TOKEN), telegram_chat_id="42", retry_cap_seconds=60
+    )
+    sent: list[str] = []
+
+    def telegram(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        assert body["chat_id"] == "42"
+        sent.append(body["text"])
+        if len(sent) == 1:
+            return httpx.Response(429, json={"parameters": {"retry_after": 120}})
+        return httpx.Response(200, json={"ok": True})
+
+    senders = notifications.senders_from_settings(cfg, client(telegram))
+    assert deliver(engine, senders, cfg, at(10)) == 0
+    (pending,) = rows(engine)
+    assert pending.last_error_code == "telegram.rate_limited"
+    assert pending.next_attempt_at == at(10) + timedelta(seconds=120)
+    assert deliver(engine, senders, cfg, at(129)) == 0
+    assert deliver(engine, senders, cfg, at(130)) == 1
+    assert deliver(engine, senders, cfg, at(131)) == 0
+    assert len(sent) == 2 and sent[0] == sent[1]
+    assert action in sent[0] and f"ID notifikasi: {pending.id}" in sent[0]
+    assert TOKEN not in sent[0]
+    (done,) = rows(engine)
+    assert done.sent_at == at(130) and done.last_error_code is None
+
+
 def test_a_failed_delivery_is_retried_with_backoff_and_stops_after_the_limit(
     engine: Engine,
 ) -> None:
@@ -170,7 +231,7 @@ def test_a_failed_delivery_is_retried_with_backoff_and_stops_after_the_limit(
     senders = notifications.senders_from_settings(cfg, client(failing))
     assert deliver(engine, senders, cfg, at(10)) == 0
     (row,) = rows(engine)
-    assert (row.attempts, row.last_error_code, row.sent_at) == (1, "webhook.HTTPStatusError", None)
+    assert (row.attempts, row.last_error_code, row.sent_at) == (1, "webhook.http_500", None)
     assert row.next_attempt_at == at(10) + timedelta(seconds=30)
     assert deliver(engine, senders, cfg, at(20)) == 0 and len(calls) == 1  # not due yet
     deliver(engine, senders, cfg, at(41))
@@ -181,7 +242,7 @@ def test_a_failed_delivery_is_retried_with_backoff_and_stops_after_the_limit(
     assert len(calls) == 3  # three attempts is the limit
     still = rows(engine)[0]
     assert (
-        still.sent_at is None and still.last_error_code == "webhook.HTTPStatusError"
+        still.sent_at is None and still.last_error_code == "webhook.http_500"
     )  # visible, not lost
 
     ok = notifications.senders_from_settings(cfg, client(lambda r: httpx.Response(200)))

@@ -1,4 +1,5 @@
 import type { Schemas } from "../api/client";
+import { translate } from "./i18n";
 
 /** Colors only repeat what a word already says. */
 export type Tone = "good" | "busy" | "warn" | "bad" | "plain";
@@ -41,7 +42,7 @@ const STATES: Record<string, [string, Tone]> = {
   QUARANTINED: ["Karantina", "bad"],
 };
 
-export const stateLabel = (state: string) => STATES[state]?.[0] ?? state;
+export const stateLabel = (state: string) => translate(STATES[state]?.[0] ?? state);
 export const stateTone = (state: string): Tone => STATES[state]?.[1] ?? "plain";
 
 const REASONS: Record<string, string> = {
@@ -93,7 +94,7 @@ const REASONS: Record<string, string> = {
 
 /** The words for a reason code, or the code itself when there are none. */
 export const reasonLabel = (code: string | null | undefined) =>
-  code ? (REASONS[code] ?? code) : "Alasan tidak tercatat";
+  translate(code ? (REASONS[code] ?? code) : "Alasan tidak tercatat");
 
 export const HOLD_ACTION = "Perbaiki penyebabnya, lalu ulangi atau batalkan task.";
 
@@ -133,7 +134,7 @@ export function capabilitySummary(
   max = 3,
 ): string {
   const validated = capabilities.filter((c) => c.status === "validated");
-  if (validated.length === 0) return "Belum ada kapabilitas tervalidasi";
+  if (validated.length === 0) return translate("Belum ada kapabilitas tervalidasi");
   const groups = new Map<string, number>();
   for (const c of validated) {
     const group = capabilityGroup(c.capability);
@@ -160,25 +161,25 @@ export function describeEvent(event: Event): { text: string; icon: string; tone:
   const task = event.node_id ? nodeLabel(event.node_id) : "";
   switch (event.action) {
     case "workflow_instance.create":
-      return { text: `Job baru dibuat: ${event.title ?? ""}`, icon: "layers", tone: "plain" };
+      return { text: translate("Job baru dibuat: {title}", { title: event.title ?? "" }), icon: "layers", tone: "plain" };
     case "intake.accepted":
-      return { text: "Paket editorial diterima", icon: "doc", tone: "good" };
+      return { text: translate("Paket editorial diterima"), icon: "doc", tone: "good" };
     case "intake.rejected":
       return {
-        text: `Paket editorial ditolak: ${event.reason_code ?? ""}`,
+        text: translate("Paket editorial ditolak: {reason}", { reason: event.reason_code ?? "" }),
         icon: "warning",
         tone: "bad",
       };
     case "task.transition":
       if (after.state === "RUNNING") {
-        return { text: `Task ${task} dimulai`, icon: "gear", tone: "plain" };
+        return { text: translate("Task {task} dimulai", { task }), icon: "gear", tone: "plain" };
       }
       if (after.state === "SUCCEEDED") {
-        return { text: `Task ${task} selesai`, icon: "check", tone: "good" };
+        return { text: translate("Task {task} selesai", { task }), icon: "check", tone: "good" };
       }
       if (after.state === "HOLD") {
         return {
-          text: `Task ${task} di-HOLD: ${reasonLabel(event.reason_code)}`,
+          text: translate("Task {task} di-HOLD: {reason}", { task, reason: reasonLabel(event.reason_code) }),
           icon: "pause",
           tone: "warn",
         };
@@ -186,26 +187,99 @@ export function describeEvent(event: Event): { text: string; icon: string; tone:
       return null;
     case "qc.recorded":
       return after.verdict === "PASS"
-        ? { text: "QC lolos, artifact siap ditinjau", icon: "shield", tone: "good" }
-        : { text: "QC gagal", icon: "shield", tone: "bad" };
+        ? { text: translate("QC lolos, artifact siap ditinjau"), icon: "shield", tone: "good" }
+        : { text: translate("QC gagal"), icon: "shield", tone: "bad" };
     case "approval.decided":
       return {
-        text: `Approval ${stateLabel(String(after.decision)).toLowerCase()} untuk ${String(after.destination)}`,
+        text: translate("Approval {decision} untuk {destination}", {
+          decision: stateLabel(String(after.decision)).toLowerCase(),
+          destination: String(after.destination),
+        }),
         icon: "user",
         tone: after.decision === "APPROVED" ? "good" : "bad",
       };
     case "publication.handoff":
       return {
-        text: `Diserahkan ke publikasi: ${String(after.destination)}`,
+        text: translate("Diserahkan ke publikasi: {destination}", {
+          destination: String(after.destination),
+        }),
         icon: "check",
         tone: "good",
       };
     case "worker.enrolled":
-      return { text: "Worker didaftarkan", icon: "server", tone: "plain" };
+    case "worker.registered":
+      return { text: translate("Worker didaftarkan"), icon: "server", tone: "plain" };
     case "workflow.publish":
-      return { text: "Versi workflow diterbitkan", icon: "graph", tone: "plain" };
+      return { text: translate("Versi workflow diterbitkan"), icon: "graph", tone: "plain" };
+    case "visual_asset.version.validated":
+      return { text: translate("Versi aset lolos validasi"), icon: "shield", tone: "good" };
+    case "visual_asset.version.approved":
+      return { text: translate("Versi aset disetujui"), icon: "check", tone: "good" };
+    case "visual_asset.version.created":
+    case "visual_asset.imported":
+      return { text: translate("Versi aset dibuat"), icon: "frame", tone: "plain" };
+    case "visual_asset.job.succeeded":
+      return {
+        text: translate("Job aset {kind} selesai", { kind: String(after.kind ?? "") }),
+        icon: "check",
+        tone: "good",
+      };
+    case "visual_asset.job.failed":
+      return {
+        text: translate("Job aset {kind} gagal", { kind: String(after.kind ?? "") }),
+        icon: "warning",
+        tone: "bad",
+      };
+    case "visual_asset.job.cancelled":
+      return {
+        text: translate("Job aset {kind} dibatalkan", { kind: String(after.kind ?? "") }),
+        icon: "warning",
+        tone: "warn",
+      };
+    case "visual_asset.preview.queued":
+      return { text: translate("Pratinjau aset diantrekan"), icon: "frame", tone: "plain" };
+    case "visual_asset.preview.succeeded":
+      return { text: translate("Pratinjau aset siap"), icon: "frame", tone: "good" };
+    case "visual_asset.batch.created":
+      return { text: translate("Batch aset dibuat"), icon: "layers", tone: "plain" };
+    case "studio.document.versioned":
+      return { text: translate("Dokumen Studio tersimpan"), icon: "doc", tone: "plain" };
+    case "studio.task.claimed":
+      return { text: translate("Task Studio diambil runner"), icon: "gear", tone: "plain" };
+    case "studio.task.succeeded":
+      return { text: translate("Task Studio selesai"), icon: "check", tone: "good" };
+    case "studio.task.failed":
+      return { text: translate("Task Studio gagal"), icon: "warning", tone: "bad" };
+    case "studio.task.cancelled":
+      return { text: translate("Task Studio dibatalkan"), icon: "warning", tone: "warn" };
+    case "studio.video.created":
+      return { text: translate("Video Studio dibuat: {title}", { title: event.title ?? "" }), icon: "clapper", tone: "plain" };
+    case "studio.handed_off":
+      return { text: translate("Video diserahkan ke produksi"), icon: "check", tone: "good" };
+    case "artifact.promoted":
+      return { text: translate("Artifact dipromosikan"), icon: "layers", tone: "plain" };
+    case "artifact.registered":
+      return { text: translate("Artifact terdaftar"), icon: "layers", tone: "plain" };
+    case "artifact.handed_off":
+      return { text: translate("Artifact diserahkan ke publikasi"), icon: "check", tone: "good" };
+    case "owner.preference.updated":
+      return { text: translate("Preferensi pemilik diperbarui"), icon: "user", tone: "plain" };
+    case "setting.changed":
+      return { text: translate("Pengaturan berubah"), icon: "gear", tone: "plain" };
+    case "destination.changed":
+      return { text: translate("Destinasi berubah"), icon: "server", tone: "plain" };
+    case "credential.set":
+    case "credential.cleared":
+      return { text: translate("Kredensial berubah"), icon: "key", tone: "plain" };
     default:
-      return null;
+      // An action the feed has no sentence for yet still happened: show its code and reason
+      // instead of dropping the event, which once left the panel claiming it was empty while the
+      // log was full.
+      return {
+        text: `${event.action}${event.reason_code ? `: ${reasonLabel(event.reason_code)}` : ""}`,
+        icon: "list",
+        tone: "plain",
+      };
   }
 }
 
@@ -242,6 +316,18 @@ const SETTING_TEXT: Record<string, [string, string]> = {
     "Workflow untuk paket yang membawa render bundle (kosong: sama dengan di atas)",
     "huruf kecil, angka, - dan _",
   ],
+  "visual.acquire.enabled": [
+    "Jalankan job akuisisi ke router AI",
+    "Aktif atau nonaktif; nonaktif memakai alur pabrik saja",
+  ],
+  "visual.acquire.router_base_url": [
+    "Alamat router akuisisi (9Router), diakhiri /v1",
+    "kuncinya adalah kredensial visual.acquire_router_api_key",
+  ],
+  "visual.acquire.router_model": [
+    "Model yang diminta job akuisisi",
+    "satu nama model yang terdaftar di router",
+  ],
   "notify.telegram_chat_id": ["Chat Telegram penerima notifikasi", "angka, atau @nama"],
   "notify.dashboard_base_url": [
     "Alamat dashboard yang ditautkan di notifikasi",
@@ -263,6 +349,7 @@ const SETTING_TEXT: Record<string, [string, string]> = {
   "studio.image.price_usd": ["Harga satu gambar AI (USD)", "angka 0 sampai 100"],
   "studio.image.strategy": ["Sumber gambar adegan", "AI dulu atau stok dulu"],
   "studio.render.renderer": ["Renderer video", "HyperFrames atau Remotion"],
+  "studio.animation.2d_enabled": ["Animasi 2D", "Aktif atau nonaktif; reset memakai nilai server."],
   "studio.tts.engine": ["Mesin suara (TTS)", "Libra TTS"],
   "studio.tts.model": ["Model suara", "model milik mesin yang dipilih"],
   "studio.tts.voice": ["Suara Libra", "salah satu suara bawaan Libra"],
@@ -288,13 +375,17 @@ const SETTING_HELP: Record<string, string> = {
     "Wajib untuk Libra; tanpa suara, profil belum dipakai. Berlaku untuk paket yang dikirim berikutnya; video yang sudah dirender tidak berubah.",
 };
 
-export const settingHelp = (key: string): string | undefined => SETTING_HELP[key];
+export const settingHelp = (key: string): string | undefined => {
+  const help = SETTING_HELP[key];
+  return help === undefined ? undefined : translate(help);
+};
 
 /** The names of the fixed choices of production settings; a value with no entry is shown as it is. */
 const CHOICE_LABELS: Record<string, Record<string, string>> = {
   "studio.tts.engine": {
     libra: "Libra",
   },
+  "studio.animation.2d_enabled": { true: "Aktif", false: "Nonaktif" },
   "studio.render.renderer": {
     hyperframes: "HyperFrames (utama)",
     remotion: "Remotion (untuk klip dan ukuran selain 1080x1920)",
@@ -305,17 +396,25 @@ const CHOICE_LABELS: Record<string, Record<string, string>> = {
   },
 };
 
-export const choiceLabel = (key: string, value: string): string => CHOICE_LABELS[key]?.[value] ?? value;
+export const choiceLabel = (key: string, value: string): string =>
+  translate(CHOICE_LABELS[key]?.[value] ?? value);
 
 /** The words for a setting in the dashboard's language; the API's own text when there are none. */
 export function settingText(key: string, description: string, hint: string): [string, string] {
   const known = SETTING_TEXT[key];
-  if (known) return known;
+  if (known) return [translate(known[0]), translate(known[1])];
   if (key.startsWith("exec.timeout.")) {
-    return [`Batas waktu task kelas ${key.slice("exec.timeout.".length)} (detik)`, "detik bulat, lebih dari 0"];
+    return [
+      translate("Batas waktu task kelas {class} (detik)", {
+        class: key.slice("exec.timeout.".length),
+      }),
+      translate("detik bulat, lebih dari 0"),
+    ];
   }
   const exec = EXEC_TEXT[key.replace(/^exec\./, "")];
-  return exec && key.startsWith("exec.") ? [exec, "angka"] : [description, hint];
+  return exec && key.startsWith("exec.")
+    ? [translate(exec), translate("angka")]
+    : [description, hint];
 }
 
 const CREDENTIAL_TEXT: Record<string, string> = {
@@ -327,11 +426,12 @@ const CREDENTIAL_TEXT: Record<string, string> = {
   "studio.image_api_key": "Kunci API router gambar (gambar AI Studio)",
 };
 
-export const credentialText = (name: string, fallback: string) => CREDENTIAL_TEXT[name] ?? fallback;
+export const credentialText = (name: string, fallback: string) =>
+  translate(CREDENTIAL_TEXT[name] ?? fallback);
 
 // --- Inventaris ---------------------------------------------------------------------------
 
-const EDITORIAL: Record<string, [string, Tone]> = {
+export const EDITORIAL: Record<string, [string, Tone]> = {
   draft: ["Draf", "plain"],
   in_research: ["Riset", "busy"],
   in_review: ["Direview", "warn"],
@@ -354,7 +454,7 @@ const ARTIFACTS: Record<string, string> = {
 };
 
 export const ARTIFACT_TYPES = Object.keys(ARTIFACTS);
-export const artifactLabel = (type: string) => ARTIFACTS[type] ?? type;
+export const artifactLabel = (type: string) => translate(ARTIFACTS[type] ?? type);
 
 // Where an item stands, from the engine's facts first and then the editorial status.
 const POSISI: Record<string, [string, Tone]> = {
@@ -370,11 +470,11 @@ const POSISI: Record<string, [string, Tone]> = {
 };
 
 export const POSISI_KEYS = Object.keys(POSISI);
-export const posisiLabel = (value: string) => POSISI[value]?.[0] ?? value;
+export const posisiLabel = (value: string) => translate(POSISI[value]?.[0] ?? value);
 export const posisiTone = (value: string): Tone => POSISI[value]?.[1] ?? "plain";
 
 export const EDITORIAL_STATUSES = Object.keys(EDITORIAL);
-export const editorialLabel = (status: string) => EDITORIAL[status]?.[0] ?? status;
+export const editorialLabel = (status: string) => translate(EDITORIAL[status]?.[0] ?? status);
 export const editorialTone = (status: string): Tone => EDITORIAL[status]?.[1] ?? "plain";
 
 const ENGINE: Record<string, [string, Tone]> = {
@@ -388,7 +488,7 @@ const ENGINE: Record<string, [string, Tone]> = {
 };
 
 export const ENGINE_STATUSES = Object.keys(ENGINE);
-export const engineLabel = (status: string) => ENGINE[status]?.[0] ?? status;
+export const engineLabel = (status: string) => translate(ENGINE[status]?.[0] ?? status);
 export const engineTone = (status: string): Tone => ENGINE[status]?.[1] ?? "plain";
 
 const SOURCES: Record<string, string> = {
@@ -398,7 +498,7 @@ const SOURCES: Record<string, string> = {
 };
 
 export const SOURCE_KEYS = Object.keys(SOURCES);
-export const sourceLabel = (source: string) => SOURCES[source] ?? source;
+export const sourceLabel = (source: string) => translate(SOURCES[source] ?? source);
 
 const EVENT_KINDS: Record<string, string> = {
   "editorial.status_changed": "Status editorial berubah",
