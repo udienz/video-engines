@@ -21,11 +21,13 @@ from ve_api.owner_auth import CurrentOwner
 from ve_api.studio import production as studio_production
 from ve_api.studio import renderers as studio_renderers
 from ve_api.studio import requests as studio_requests
+from ve_api.studio import skills as studio_skills
 from ve_api.studio import visuals
 from ve_api.studio import workflow as studio_workflow
 from ve_api.studio.credentials import CurrentStudioAgent
 from ve_api.studio.models import RequestOutcome, StudioRequestV1
 from ve_api.studio.preflight import (
+    STYLES,
     VisualPlan,
     inspect_request,
     preset_defaults,
@@ -60,6 +62,37 @@ class PresetView(BaseModel):
     visual_styles: dict[str, str] = Field(
         description="Visual style labels with availability from live render worker capabilities."
     )
+
+
+class ProductionSkillView(BaseModel):
+    """One installed, user-invocable skill a Studio request may follow.
+
+    ``available`` is false when the installed bytes no longer match the digest pinned in
+    ``runner/provenance.json``; such a skill is listed so the owner sees why it cannot be chosen,
+    never run as a silent fallback. ``compatible_styles`` narrows the selector when the skill
+    declares ``styles`` in its frontmatter; an empty list means every style.
+    """
+
+    name: str
+    description: str
+    available: bool
+    digest: str | None
+    styles: list[str]
+    compatible_styles: list[str]
+
+
+def _production_skills(request: Request) -> list[ProductionSkillView]:
+    return [
+        ProductionSkillView(
+            name=meta.name,
+            description=meta.description,
+            available=meta.trusted and meta.digest is not None,
+            digest=meta.digest,
+            styles=list(meta.styles),
+            compatible_styles=list(meta.styles) or [name for name in STYLES if name != "auto"],
+        )
+        for meta in studio_skills.catalogue(request.app.state.settings)
+    ]
 
 
 def _key(value: str | None) -> str:
@@ -100,6 +133,7 @@ def _create(
             animation_2d_available=availability["animation_2d_available"],
             animation_2_5d_available=availability["animation_2_5d_available"],
             three_d_available=availability["three_d_available"],
+            skills=studio_skills.catalogue(request.app.state.settings),
         )
     response.status_code = 200 if outcome.replayed else 201
     return _view(outcome)
@@ -147,7 +181,14 @@ def preflight(request: Request, body: StudioRequestV1, who: CurrentOwner) -> Vis
             animation_2d_available=availability["animation_2d_available"],
             animation_2_5d_available=availability["animation_2_5d_available"],
             three_d_available=availability["three_d_available"],
+            skills=studio_skills.catalogue(request.app.state.settings),
         )
+
+
+@owner_router.get("/production-skills")
+def list_production_skills(request: Request, who: CurrentOwner) -> list[ProductionSkillView]:
+    """The verified production skills the Studio Create form and the schedules may choose."""
+    return _production_skills(request)
 
 
 @owner_router.post("/requests", status_code=201)
@@ -180,6 +221,7 @@ def agent_preflight(
             animation_2d_available=availability["animation_2d_available"],
             animation_2_5d_available=availability["animation_2_5d_available"],
             three_d_available=availability["three_d_available"],
+            skills=studio_skills.catalogue(request.app.state.settings),
         )
 
 

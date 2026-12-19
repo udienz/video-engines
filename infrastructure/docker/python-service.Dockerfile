@@ -49,6 +49,10 @@ ENV PATH=/opt/venv/bin:${PATH} \
     VE_SERVICE_MODULE=${SERVICE_MODULE} \
     VE_HTTP_HOST=0.0.0.0
 COPY assets/3d-library/asset-manifest.json /opt/video-engines/assets/3d-library/asset-manifest.json
+# The verified production skills the Studio discovers and the runner bundle follows. The same
+# files travel in the runner release, pinned by runner/provenance.json.
+COPY runner/content/.claude/skills /opt/video-engines/runner/content/.claude/skills
+COPY runner/provenance.json /opt/video-engines/runner/provenance.json
 
 USER ve
 CMD ["sh", "-c", "exec python -m \"$VE_SERVICE_MODULE\""]

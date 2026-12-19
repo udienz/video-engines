@@ -31,6 +31,21 @@ Changing a field clears the previous plan. **Periksa produksi** runs preflight
 again. The automatic option leaves the style override unset. Explicit selections
 keep the API's availability labels and pass through the same checks.
 
+The **Skill produksi** selector lists what `GET /v1/owner/studio/production-skills`
+returns: every installed skill whose frontmatter says `user-invocable: true`,
+verified against `runner/provenance.json` (internal workflow skills such as
+`video-qa` stay out), with its description and compatible styles. A skill whose
+installed bytes no longer match its pinned digest is listed as unavailable, so the
+owner sees why it cannot be chosen. Automatic (the default) follows the existing
+`video-write` workflow and sends no `production_skill` override. The selector is
+independent of the visual style; preflight refuses a skill whose frontmatter
+`styles` does not include the chosen style, an unknown or internal skill, and an
+unverified skill with `studio.visual_conflict`, never replacing the choice with
+another skill. A chosen skill is pinned by its digest in
+`input.visual_plan.skill`/`skill_digest` and stored on `studio_video` so revision,
+packaging and retry keep it; `.studio/task.json` carries it to the editor session,
+which follows the named skill instead of `video-write`.
+
 At handoff, `cartoon-2d` and `cartoon-2.5d` use the isolated
 `production-render-animation` workflow; the latter requires `story-run-2.5d@1`
 in every scene. Each style sends a render profile with an explicit template allowlist.
@@ -151,12 +166,14 @@ Owner routes under `/v1/owner/studio` (session and CSRF like every owner write; 
 | `PUT /videos/{id}/target-platforms` | Correct the platforms this Video asks for, stored in `studio_video.target_platforms`; an empty list or `null` goes back to the platforms the package report carries. A platform without a destination of the Video's brand is refused with `studio.target_platform_invalid` and the valid ones. The correction replaces the report's list, which is how a package rejected for an invalid target continues with the same Video |
 | `POST /videos/{id}/tasks` with `kind: render` | Render again: builds and sends the package again from `approved_for_handoff` too (the pre-handoff gate is asked again), so the voice and render tasks run with the Video's voice. The global default stays Libra |
 | `POST /videos/{id}/scenes/{scene}/regenerate` with `generator: ai` | A `scene_visual` task whose input says `generator: ai`: make the picture with the image router (AI first) |
+| `GET /production-skills` | The installed, verified, user-invocable production skills the Create form and the schedules may choose (available flag, digest, compatible styles) |
+| `POST /schedules/{key}/production-skill` | Choose the production skill a fired schedule requests (`production_skill: null` or `"auto"` returns to Automatic), audit `studio.schedule.production_skill`; an unknown skill is 422 `studio.production_skill_unknown`, an unverified one 422 `studio.production_skill_unverified` |
 
 A gate decision only applies to a gate that is still `pending` (409 `studio.gate_not_pending` otherwise), so a second click or a second tab cannot decide twice. A finished `revise` task checks the narration again and returns the Video to `in_review` with the same gate pending.
 
 ## Built in S6: schedules that make Videos on their own
 
-`studio_schedule` rows fire themselves; there is no timer in the engine. Every claim first calls `schedule.fire_due`: for each active schedule whose `next_fire_at` has come, it queues one `discover` task (with the preset, the mode, the `shadow` flag, and `existing_titles`, the titles of every Topic and Family) and moves `next_fire_at` to the next occurrence of its cron (five fields, Asia/Jakarta, `studio/cron.py`). A missed occurrence is not made up.
+`studio_schedule` rows fire themselves; there is no timer in the engine. Every claim first calls `schedule.fire_due`: for each active schedule whose `next_fire_at` has come, it queues one `discover` task (with the preset, the mode, the `shadow` flag, the `production_skill`, and `existing_titles`, the titles of every Topic and Family) and moves `next_fire_at` to the next occurrence of its cron (five fields, Asia/Jakarta, `studio/cron.py`). A missed occurrence is not made up.
 
 Resume-First holds an occurrence back only while the same schedule has work a runner will pick
 up (`queued` or `claimed` of its own requests). The existing queue resumes tasks in priority and
@@ -182,7 +199,7 @@ A title that equals an existing Topic or Family title (case and punctuation igno
 
 A shadow schedule makes Videos that stop at `script_review` even in `automatic` mode (`gate_policy.shadow`), and the owner's approve returns 409 `studio.shadow_video`: they exist to be compared with the old scheduler, never to be sent. The Video page says so in a banner and offers "Jadikan video nyata" instead of the approval: `POST .../promote` removes the shadow flag in one transaction with an audit event, and the owner then approves the script like any other Video, under the same cost limits and gates. The guard on approve stays.
 
-The owner turns a shadow schedule real, and back, in the dashboard ([Autonomy](#autonomy-stop_at-and-the-schedule-switch)). Create or change a schedule with `python -m ve_api.studio.schedule set --key K --cron "35 3,9,15,21 * * *" --preset P --mode M [--shadow]`; `list` shows them. Migration `0015` adds `studio_schedule.shadow` and `next_fire_at`, and `studio_request.schedule_key` and `shadow`.
+The owner turns a shadow schedule real, and back, in the dashboard ([Autonomy](#autonomy-stop_at-and-the-schedule-switch)). Create or change a schedule with `python -m ve_api.studio.schedule set --key K --cron "35 3,9,15,21 * * *" --preset P --mode M [--shadow] [--production-skill NAME]`; `list` shows them, including the chosen `production_skill`. A fired `discover` task carries it, and the request it produces passes `overrides.production_skill` through the same preflight checks as Studio Create; `null` stays Automatic. Migration `0015` adds `studio_schedule.shadow` and `next_fire_at`, and `studio_request.schedule_key` and `shadow`.
 
 ## Built in S7: read-only import and adoption of Git Videos
 
@@ -444,7 +461,7 @@ What enforces it:
 
 **"Minta perubahan" after the script passed by itself.** `POST .../gates/script_review` with `request_changes` also applies to a Video in `approved`, `approved_for_handoff`, or `on_hold` whose script gate of the current revision is `auto`: the notes are stored, every open package task is cancelled (a running one too: its attempt is closed, so its late complete is refused as `attempt.stale`), a `revise` task is queued, and the Video becomes `revision_required`. When the revision finishes, the script passes by itself again and a new package follows, which intake takes as the next package revision. A Video already final on YouTube is refused (409 `studio.video_final`); one revision at a time (409 `studio.gate_not_pending`). A gate that waits for the owner (assisted, manual, a promoted shadow Video) keeps waiting after a revision.
 
-**The schedule switch.** `GET /v1/owner/studio/schedules` lists the schedules with `stop_at` of their next Videos. `POST /v1/owner/studio/schedules/{key}/activate` clears the shadow flag (audit `studio.schedule.activated`) and `POST .../shadow` sets it again (`studio.schedule.shadowed`); both need the owner session and CSRF token and answer 409 `studio.schedule_unchanged` when nothing changes. Turning a schedule real affects only the next occurrence: a `discover` task already queued keeps the flag it was queued with. Back to shadow also cancels a real `discover` task still queued; it cannot stop a topic search already running or a Video already made (the owner stops that one from its page; abandoning a Video cancels its running engine production). A real schedule runs from the topic to a package that waits for the owner's publish approval; nothing is uploaded without that approval. The dashboard shows the schedules in Pengaturan, Publikasi, and asks before turning one real: "Nyalakan jadwal sungguhan: video berikutnya dari jadwal ini akan berjalan sampai siap terbit dan menunggu persetujuan Anda". We do not turn any schedule real ourselves; the live schedule stays shadow until the owner presses the button.
+**The schedule switch.** `GET /v1/owner/studio/schedules` lists the schedules with `stop_at` of their next Videos. `POST /v1/owner/studio/schedules/{key}/activate` clears the shadow flag (audit `studio.schedule.activated`) and `POST .../shadow` sets it again (`studio.schedule.shadowed`); both need the owner session and CSRF token and answer 409 `studio.schedule_unchanged` when nothing changes. Pengaturan > Publikasi also shows a **Skill produksi** selector per schedule, defaulting to Otomatis. Turning a schedule real affects only the next occurrence: a `discover` task already queued keeps the flag it was queued with. Back to shadow also cancels a real `discover` task still queued; it cannot stop a topic search already running or a Video already made (the owner stops that one from its page; abandoning a Video cancels its running engine production). A real schedule runs from the topic to a package that waits for the owner's publish approval; nothing is uploaded without that approval. Before a runner session starts, `runner/run-runner.sh` checks that the selected skill's `SKILL.md` is installed and matches the pinned digest; otherwise the task fails with `skill.unavailable` instead of silently using another skill. The dashboard shows the schedules in Pengaturan, Publikasi, and asks before turning one real: "Nyalakan jadwal sungguhan: video berikutnya dari jadwal ini akan berjalan sampai siap terbit dan menunggu persetujuan Anda". We do not turn any schedule real ourselves; the live schedule stays shadow until the owner presses the button.
 
 Not built: an automatic upload as `unlisted` or `public` (see the decision record for what it would need), and a ready message for a `publish` Video whose destination has `auto_private` on but cannot upload (no credential, for example); that case is audited as `approval.auto_skipped`.
 

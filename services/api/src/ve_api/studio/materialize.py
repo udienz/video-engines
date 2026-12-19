@@ -49,8 +49,10 @@ def build_manifest(conn: Connection, task_id: UUID) -> list[MaterialFile]:
     task = conn.execute(
         text(
             "SELECT t.kind, t.video_id, t.input, r.input_text, r.preset_key, r.mode, "
-            "r.language, r.overrides FROM studio_task t "
-            "LEFT JOIN studio_request r ON r.request_id = t.request_id WHERE t.task_id = :t"
+            "r.language, r.overrides, v.production_skill, v.production_skill_digest "
+            "FROM studio_task t "
+            "LEFT JOIN studio_request r ON r.request_id = t.request_id "
+            "LEFT JOIN studio_video v ON v.video_id = t.video_id WHERE t.task_id = :t"
         ),
         {"t": task_id},
     ).one()
@@ -67,6 +69,14 @@ def build_manifest(conn: Connection, task_id: UUID) -> list[MaterialFile]:
         "language": task.language,
         "overrides": task.overrides,
         "requested_skills": mentioned_skills(task.input_text),
+        # The verified production skill this Video follows, with its pinned digest; null means
+        # Automatic (the video-write and video-rewrite workflow). On a develop task the Video does
+        # not exist yet, so the same pair arrives in ``input.visual_plan``.
+        "production_skill": (
+            {"name": task.production_skill, "digest": task.production_skill_digest}
+            if task.production_skill and task.production_skill_digest
+            else None
+        ),
     }
     files.append(_generated(TASK_PATH, "task", json.dumps(info, sort_keys=True, indent=2).encode()))
     if task.video_id is None:

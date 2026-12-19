@@ -175,6 +175,7 @@ beforeEach(() => {
     "GET /api/v1/owner/production-options": productionOptions,
     "GET /api/v1/owner/studio/renderers": rendererOptions,
     "GET /api/v1/owner/studio/schedules": { items: [] },
+    "GET /api/v1/owner/studio/production-skills": [],
     "GET /api/v1/owner/preferences": {
       locale: "id",
       default: "id",

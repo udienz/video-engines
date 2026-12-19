@@ -31,6 +31,9 @@ from ve_api.studio import (
     scenes,
     workflow,
 )
+from ve_api.studio import (
+    skills as studio_skills,
+)
 from ve_api.studio.credentials import CurrentStudioRunner
 from ve_contracts.models import StudioCompleteV1
 from ve_orchestrator import app_settings
@@ -241,6 +244,7 @@ def complete(
                     ),
                     lease_seconds=request.app.state.execution.lease_seconds,
                 ),
+                skills=studio_skills.catalogue(request.app.state.settings),
             )
             if repeated is not None:  # run it once more with this title excluded
                 conn.execute(

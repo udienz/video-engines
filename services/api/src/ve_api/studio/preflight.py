@@ -1,6 +1,7 @@
 """Validate explicit visual requirements before creating an editorial task."""
 
 import re
+from collections.abc import Sequence
 from difflib import get_close_matches
 from typing import Any, cast
 
@@ -8,8 +9,10 @@ from pydantic import BaseModel
 from sqlalchemy import Connection, text
 
 from ve_api.studio import animation
+from ve_api.studio import skills as studio_skills
 from ve_api.studio.materialize import mentioned_skills
 from ve_api.studio.models import StudioRequestV1
+from ve_api.visual_assets.skills import SkillMeta
 from ve_orchestrator.errors import NotFoundError, UnprocessableError
 
 
@@ -22,6 +25,7 @@ class VisualPlan(BaseModel):
     language: str
     blockers: list[str]
     skill: str | None
+    skill_digest: str | None = None
 
 
 STYLES = ("auto", "cartoon-2d", "cartoon-2.5d", "full-3d")
@@ -113,6 +117,7 @@ def inspect_request(
     animation_2d_available: bool = False,
     animation_2_5d_available: bool = False,
     three_d_available: bool = False,
+    skills: Sequence[SkillMeta] | None = None,
 ) -> VisualPlan:
     if forced_mode and body.mode not in (None, forced_mode):
         raise UnprocessableError(
@@ -144,19 +149,19 @@ def inspect_request(
     for name in mentioned_skills(brief):
         if name not in ALIASES and get_close_matches(name, ALIASES, cutoff=0.84):
             blockers.append(f"Periksa /{name}. Apakah maksud Anda /cartoon-3d-short?")
-    skill = None
+    brief_skill = None
     if re.search(
         r"(?<![\w-])(?:claude[ -]animated[ -]shorts|cartoon[ -]3d[ -]short)(?![\w-])", brief
     ):
-        skill = ALIASES[0]
+        brief_skill = ALIASES[0]
     if style == "auto" and re.search(r"\b(?:kartun|cartoon)[ -]*2[ -]*d\b", brief):
         style = "cartoon-2d"
     if re.search(r"\bfull[ -]?3d\b", brief):
-        if style in ("cartoon-2d", "cartoon-2.5d") or skill:
+        if style in ("cartoon-2d", "cartoon-2.5d") or brief_skill:
             blockers.append("Full 3D berbeda dari kartun 2.5D. Sesuaikan brief atau pilihan.")
         style = "full-3d"
     elif style == "auto" and (
-        skill
+        brief_skill
         or re.search(
             r"\b(?:kartun|cartoon)[ -]*(?:2[.,]5|3)[ -]*d\b|"
             r"\b(?:animasi karakter|karakter bergerak|character animation|3d cartoon)\b",
@@ -164,8 +169,11 @@ def inspect_request(
         )
     ):
         style = "cartoon-2.5d"
-    if skill and style == "full-3d" and not re.search(r"\bfull[ -]?3d\b", brief):
+    if brief_skill and style == "full-3d" and not re.search(r"\bfull[ -]?3d\b", brief):
         blockers.append("Skill cartoon-3d-short memakai karakter datar. Sesuaikan gaya atau brief.")
+    chosen, chosen_digest = _production_skill(options, style, skills or (), blockers)
+    skill = chosen.name if chosen is not None else brief_skill
+    skill_digest = chosen_digest
     if style == "cartoon-2d" and not animation_2d_available:
         recovery = (
             "Studio 2D belum dibuka atau worker animasi belum online. Coba lagi setelah tersedia, "
@@ -212,9 +220,42 @@ def inspect_request(
         style=style,
         fps=defaults["fps"],
         skill=skill,
+        skill_digest=skill_digest,
         width=width,
         height=height,
         seconds=seconds,
         language=language,
         blockers=blockers,
     )
+
+
+def _production_skill(
+    options: dict[str, Any],
+    style: str,
+    skills: Sequence[SkillMeta],
+    blockers: list[str],
+) -> tuple[SkillMeta | None, str | None]:
+    """Resolve the chosen production skill; an explicit choice is never replaced by another."""
+    wanted = studio_skills.selected(options.get("production_skill"))
+    if wanted is None:
+        return None, None
+    meta = next((item for item in skills if item.name == wanted), None)
+    if meta is None or not meta.user_invocable:
+        blockers.append(
+            f"Skill produksi {wanted} tidak terdaftar sebagai skill yang bisa dipilih. "
+            "Pilih Otomatis atau skill dari daftar."
+        )
+        return None, None
+    if not meta.trusted or meta.digest is None:
+        blockers.append(
+            f"Skill {wanted} belum terverifikasi di bundel runner. Pasang ulang bundel yang "
+            "terverifikasi atau pilih skill lain; Studio tidak menggantinya diam-diam."
+        )
+        return None, None
+    if meta.styles and style != "auto" and style not in meta.styles:
+        blockers.append(
+            f"Skill {wanted} tidak cocok dengan gaya visual {style}. "
+            f"Skill ini untuk gaya: {', '.join(meta.styles)}."
+        )
+        return None, None
+    return meta, meta.digest

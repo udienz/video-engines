@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Literal
@@ -24,6 +25,7 @@ from sqlalchemy import Connection, text
 from ve_api.studio import animation, editorial, inventory, requests, scenes, schedule, visuals
 from ve_api.studio.editorial import front_matter
 from ve_api.studio.queue import Attempt
+from ve_api.visual_assets.skills import SkillMeta
 from ve_contracts.models import FAMILY_ID, StudioRequestV1
 from ve_orchestrator import notifications
 from ve_orchestrator.errors import ConflictError, UnprocessableError
@@ -140,7 +142,8 @@ def after_develop(conn: Connection, attempt: Attempt, now: datetime) -> str:
         )
     request = conn.execute(
         text(
-            "SELECT r.request_id, r.preset_key, r.mode, r.shadow, p.brand_id "
+            "SELECT r.request_id, r.preset_key, r.mode, r.shadow, p.brand_id, "
+            "t.input->'visual_plan' AS visual_plan "
             "FROM studio_task t "
             "JOIN studio_request r USING (request_id) JOIN studio_preset p USING (preset_key) "
             "WHERE t.task_id = :t"
@@ -172,11 +175,17 @@ def after_develop(conn: Connection, attempt: Attempt, now: datetime) -> str:
                 "t": topic_id,
             },
         )
+        plan = request.visual_plan if isinstance(request.visual_plan, dict) else {}
+        # Only an explicitly chosen skill carries a pinned digest. Automatic requests still name
+        # the workflow skill in the plan, but no skill is pinned to the Video.
+        production_skill_digest = plan.get("skill_digest") or None
+        production_skill = plan.get("skill") if production_skill_digest else None
         conn.execute(
             text(
                 "INSERT INTO studio_video (video_id, family_id, language, format, edition, "
-                "preset_key, mode, editorial_status, video_revision, gate_policy) VALUES "
-                "(:v, :f, :l, :fmt, :e, :p, :m, 'in_review', :rev, CAST(:g AS jsonb))"
+                "preset_key, mode, editorial_status, video_revision, gate_policy, "
+                "production_skill, production_skill_digest) VALUES "
+                "(:v, :f, :l, :fmt, :e, :p, :m, 'in_review', :rev, CAST(:g AS jsonb), :sk, :sd)"
             ),
             {
                 "v": video_id,
@@ -197,6 +206,8 @@ def after_develop(conn: Connection, attempt: Attempt, now: datetime) -> str:
                         **({"shadow": True} if request.shadow else {}),
                     }
                 ),
+                "sk": production_skill,
+                "sd": production_skill_digest,
             },
         )
     except Exception as exc:  # unique or foreign key violations are the caller's fault
@@ -224,6 +235,7 @@ def after_develop(conn: Connection, attempt: Attempt, now: datetime) -> str:
             "mode": request.mode,
             "preset_key": request.preset_key,
             "stop_at": stop_at_for(mode=request.mode, shadow=request.shadow),
+            "production_skill": production_skill,
         },
     )
     inventory.report_status(conn, video_id, "in_review", now)
@@ -343,6 +355,7 @@ def after_discover(
     animation_2d_available: bool = False,
     animation_2_5d_available: bool = False,
     three_d_available: bool = False,
+    skills: Sequence[SkillMeta] | None = None,
 ) -> str | None:
     """Turn the brief a discover task wrote into a request. Returns the title when it repeats one
     that exists, so the caller can run the task once more with that title excluded.
@@ -371,21 +384,25 @@ def after_discover(
     known = {_normal(t) for t in schedule.existing_titles(conn)}
     if _normal(title) in known:
         return title
+    fields: dict[str, Any] = {
+        "input_type": "brief",
+        "input_text": body,
+        "preset_key": task["preset_key"],
+        "mode": task["mode"],
+    }
+    if task.get("production_skill"):
+        fields["overrides"] = {"production_skill": task["production_skill"]}
     requests.create_request(
         conn,
         actor=audit.Actor("system", f"schedule:{task['schedule_key']}"),
         key=f"schedule:{task['schedule_key']}:{task['slot']}",
-        body=StudioRequestV1(
-            input_type="brief",
-            input_text=body,
-            preset_key=task["preset_key"],
-            mode=task["mode"],
-        ),
+        body=StudioRequestV1(**fields),
         schedule_key=task["schedule_key"],
         shadow=bool(task.get("shadow")),
         animation_2d_available=animation_2d_available,
         animation_2_5d_available=animation_2_5d_available,
         three_d_available=three_d_available,
+        skills=skills,
     )
     return None
 

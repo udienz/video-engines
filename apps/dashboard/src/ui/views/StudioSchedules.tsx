@@ -1,5 +1,6 @@
-import { useCallback } from "react";
+import { useCallback, useId } from "react";
 import { Button } from "@/components/ui/button";
+import { NativeSelect } from "@/components/ui/native-select";
 import { api, unwrap, type Schemas } from "../../api/client";
 import { when } from "../format";
 import { useResource } from "../hooks";
@@ -11,6 +12,7 @@ import { useAct } from "../useAct";
 import { SectionCard } from "./SectionCard";
 
 type Schedule = Schemas["StudioScheduleView"];
+type ProductionSkill = Schemas["ProductionSkillView"];
 
 /** What the schedule does with its next Video, in one sentence. */
 function scheduleEffect(item: Schedule): string {
@@ -30,9 +32,29 @@ function activateQuestion(item: Schedule): string {
   );
 }
 
-function Row({ item, reload }: { item: Schedule; reload: () => void }) {
+function Row({
+  item,
+  skills,
+  reload,
+}: {
+  item: Schedule;
+  skills: ProductionSkill[];
+  reload: () => void;
+}) {
   const { busy, error, run } = useAct(reload);
   const key = { params: { path: { key: item.schedule_key } } };
+  const skillId = useId();
+  const chosen = item.production_skill ?? "auto";
+  const selectedSkill = skills.find((skill) => skill.name === chosen);
+  const setSkill = (value: string) =>
+    void run(() =>
+      unwrap(
+        api.POST("/v1/owner/studio/schedules/{key}/production-skill", {
+          ...key,
+          body: { production_skill: value === "auto" ? null : value },
+        }),
+      ),
+    );
   return (
     <li className="grid gap-1 border-b py-3 last:border-b-0">
       <div className="flex flex-wrap items-baseline gap-x-3">
@@ -44,6 +66,23 @@ function Row({ item, reload }: { item: Schedule; reload: () => void }) {
         </span>
       </div>
       <p className="m-0">{scheduleEffect(item)}</p>
+      <div className="field">
+        <label htmlFor={skillId}>{translate("Skill produksi")}</label>
+        <NativeSelect id={skillId} value={chosen} onChange={(e) => setSkill(e.target.value)}>
+          <option value="auto">{translate("Otomatis")}</option>
+          {skills.map((skill) => (
+            <option key={skill.name} value={skill.name} disabled={!skill.available}>
+              {skill.name}
+              {skill.available ? "" : translate(" (tidak tersedia)")}
+            </option>
+          ))}
+        </NativeSelect>
+        <span className="muted">
+          {selectedSkill
+            ? `${selectedSkill.description} ${translate("Gaya yang cocok:")} ${selectedSkill.compatible_styles.join(", ")}`
+            : translate("Ikuti alur bawaan Studio (video-write).")}
+        </span>
+      </div>
       <p className="muted m-0 text-sm">
         {translate("Berikutnya:")} {item.next_fire_at ? when(item.next_fire_at) : translate("belum dihitung")}
       </p>
@@ -86,6 +125,11 @@ export function StudioSchedules() {
     useCallback(() => unwrap(api.GET("/v1/owner/studio/schedules")).then((r) => r.items), []),
     false,
   );
+  const skills = useResource(
+    useCallback(() => unwrap(api.GET("/v1/owner/studio/production-skills")), []),
+    false,
+  );
+  const skillItems: ProductionSkill[] = skills.data ?? [];
   return (
     <SectionCard
       icon="clock"
@@ -101,7 +145,12 @@ export function StudioSchedules() {
           ) : (
             <ul className="m-0 list-none p-0">
               {items.map((item) => (
-                <Row key={item.schedule_key} item={item} reload={schedules.reload} />
+                <Row
+                  key={item.schedule_key}
+                  item={item}
+                  skills={skillItems}
+                  reload={schedules.reload}
+                />
               ))}
             </ul>
           )

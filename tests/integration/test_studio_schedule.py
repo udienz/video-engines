@@ -341,3 +341,29 @@ def test_two_owners_turning_a_schedule_real_at_once_record_it_once(flow: Flow) -
     assert (
         flow.one("SELECT count(*) FROM audit_event WHERE action = 'studio.schedule.activated'") == 1
     )
+
+
+def test_a_schedule_carries_its_production_skill_into_the_discover_task(flow: Flow) -> None:
+    schedule(flow, production_skill="video-write")
+    claimed = flow.claim("discover")
+    assert claimed["input"]["production_skill"] == "video-write"
+
+
+def test_the_owner_sets_a_production_skill_on_a_schedule(flow: Flow) -> None:
+    schedule(flow)
+    listed = flow.api.get(f"{PREFIX}/schedules").json()["items"]
+    assert listed[0]["production_skill"] is None
+    assert flow.api.get(f"{PREFIX}/production-skills").json() == []
+
+    refused = owner_post(
+        flow, "/schedules/daily/production-skill", {"production_skill": "video-write"}
+    )
+    assert refused.status_code == 422
+    assert refused.json()["error"]["code"] == "studio.production_skill_unknown"
+
+    cleared = owner_post(flow, "/schedules/daily/production-skill", {"production_skill": None})
+    assert cleared.status_code == 200 and cleared.json()["production_skill"] is None
+    assert (
+        owner_post(flow, "/schedules/nope/production-skill", {"production_skill": None}).status_code
+        == 404
+    )

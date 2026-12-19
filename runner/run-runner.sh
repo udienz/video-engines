@@ -185,6 +185,40 @@ if [ "$KIND" = "package" ]; then
   exit 0
 fi
 
+# The production skill the Video (or this request) chose must be installed and byte-identical to
+# the digest pinned when it was accepted. Refuse the task rather than let the session follow a
+# different skill than the one the owner selected.
+SKILL_CHECK="$("$PYTHON" - "$WORKDIR/.studio/task.json" "$WORKDIR/.claude/skills" <<'PYSKILL'
+import hashlib
+import json
+import sys
+from pathlib import Path
+
+task = json.loads(Path(sys.argv[1]).read_text())
+skills = Path(sys.argv[2])
+chosen = task.get("production_skill")
+name = digest = None
+if isinstance(chosen, dict) and chosen.get("name"):
+    name, digest = chosen["name"], chosen.get("digest")
+else:
+    plan = (task.get("input") or {}).get("visual_plan") or {}
+    if plan.get("skill") and plan.get("skill_digest"):
+        name, digest = plan["skill"], plan["skill_digest"]
+if name:
+    path = skills / name / "SKILL.md"
+    if not path.is_file() or path.is_symlink():
+        print(f"the selected production skill {name} is not installed in the bundle")
+        raise SystemExit(1)
+    if hashlib.sha256(path.read_bytes()).hexdigest() != digest:
+        print(f"the installed skill {name} does not match its pinned digest")
+        raise SystemExit(1)
+PYSKILL
+)"
+if [ -n "$SKILL_CHECK" ]; then
+  fail fatal skill.unavailable "$SKILL_CHECK"
+  exit 0
+fi
+
 # The baseline prompt and the kind's prompt ship in this release bundle (prompts/), not in the
 # content checkout: a content commit must not be able to change what the session is told to do.
 for f in "$BUNDLE/prompts/scheduler-daily.md" "$BUNDLE/prompts/studio-$KIND.md"; do

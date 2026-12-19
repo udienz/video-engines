@@ -1021,6 +1021,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/owner/studio/production-skills": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Production Skills
+         * @description The verified production skills the Studio Create form and the schedules may choose.
+         */
+        get: operations["list_production_skills_v1_owner_studio_production_skills_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/owner/studio/renderers": {
         parameters: {
             query?: never;
@@ -1109,6 +1129,29 @@ export interface paths {
          * @description Clear the shadow flag: the schedule's next automatic Video runs to the private upload.
          */
         post: operations["activate_schedule_v1_owner_studio_schedules__key__activate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/studio/schedules/{key}/production-skill": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Set Schedule Production Skill
+         * @description Choose the verified production skill the schedule's next Videos request.
+         *
+         *     ``null`` (or "auto") goes back to Automatic. An unknown or unverified skill is refused here,
+         *     so a fired schedule never asks for a skill the runner cannot prove it has.
+         */
+        post: operations["set_schedule_production_skill_v1_owner_studio_schedules__key__production_skill_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5455,6 +5498,34 @@ export interface components {
             /** Voice Engines */
             voice_engines: components["schemas"]["VoiceEngineOption"][];
         };
+        /** ProductionSkillChoice */
+        ProductionSkillChoice: {
+            /** Production Skill */
+            production_skill?: string | null;
+        };
+        /**
+         * ProductionSkillView
+         * @description One installed, user-invocable skill a Studio request may follow.
+         *
+         *     ``available`` is false when the installed bytes no longer match the digest pinned in
+         *     ``runner/provenance.json``; such a skill is listed so the owner sees why it cannot be chosen,
+         *     never run as a silent fallback. ``compatible_styles`` narrows the selector when the skill
+         *     declares ``styles`` in its frontmatter; an empty list means every style.
+         */
+        ProductionSkillView: {
+            /** Available */
+            available: boolean;
+            /** Compatible Styles */
+            compatible_styles: string[];
+            /** Description */
+            description: string;
+            /** Digest */
+            digest: string | null;
+            /** Name */
+            name: string;
+            /** Styles */
+            styles: string[];
+        };
         /** Publication */
         Publication: {
             /** Approval Id */
@@ -6136,6 +6207,8 @@ export interface components {
             next_fire_at: string | null;
             /** Preset Key */
             preset_key: string;
+            /** Production Skill */
+            production_skill?: string | null;
             /** Schedule Key */
             schedule_key: string;
             /** Shadow */
@@ -6854,6 +6927,8 @@ export interface components {
             seconds: number;
             /** Skill */
             skill: string | null;
+            /** Skill Digest */
+            skill_digest?: string | null;
             /** Style */
             style: string;
             /** Width */
@@ -9211,6 +9286,39 @@ export interface operations {
             };
         };
     };
+    list_production_skills_v1_owner_studio_production_skills_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductionSkillView"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     owner_renderers_v1_owner_studio_renderers_get: {
         parameters: {
             query?: never;
@@ -9364,6 +9472,45 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioScheduleView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_schedule_production_skill_v1_owner_studio_schedules__key__production_skill_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProductionSkillChoice"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 from collections.abc import Iterator
 from pathlib import Path
@@ -262,6 +263,7 @@ def test_owner_gets_preset_mode_and_lists_presets(
         assert task["input"]["visual_plan"]["seconds"] == 60
         assert task["input"]["input_type"] == "brief"
         assert task["overrides"]["content_category"] == "Legenda"
+        assert task["production_skill"] is None
         assert conn.execute(text("SELECT mode FROM studio_request")).scalar_one() == "assisted"
     unknown = api.post(
         "/v1/owner/studio/requests",
@@ -307,3 +309,95 @@ def test_preset_sync_is_idempotent(engine: Engine, tmp_path: Path) -> None:
     with engine.begin() as conn:
         result = sync_presets(conn, directory, "c" * 40)
         assert result["added"] == ["other-short"] and result["deactivated"] == ["science-short"]
+
+
+def _pinned_skill(root: Path, name: str, front: str, body: str = "Steps.") -> tuple[Path, Path]:
+    content = root / "skills"
+    directory = content / name
+    directory.mkdir(parents=True, exist_ok=True)
+    raw = f"---\n{front}\n---\n# Body\n\n{body}\n"
+    (directory / "SKILL.md").write_text(raw)
+    provenance = root / "provenance.json"
+    single = json.loads(provenance.read_text()) if provenance.exists() else {"files": {}}
+    single["files"][f"content/.claude/skills/{name}/SKILL.md"] = hashlib.sha256(
+        raw.encode()
+    ).hexdigest()
+    provenance.write_text(json.dumps(single))
+    return content, provenance
+
+
+def test_preflight_uses_the_installed_verified_production_skill(
+    fresh_database_url: str, engine: Engine, tmp_path: Path
+) -> None:
+    store = FilesystemStore(tmp_path / "store")
+    store.initialize()
+    content, provenance = _pinned_skill(
+        tmp_path,
+        "video-write",
+        "name: video-write\ndescription: writes the script\nuser-invocable: true",
+    )
+    _pinned_skill(
+        tmp_path,
+        "flat-only",
+        "name: flat-only\ndescription: flat pictures\nuser-invocable: true\nstyles: [cartoon-2d]",
+    )
+    settings = _settings(fresh_database_url).model_copy(
+        update={"studio_skills_dir": content, "studio_skills_provenance": provenance}
+    )
+    app = create_app(settings, StorageSettings(dir=store.root))
+    with engine.begin() as conn:
+        _write_presets(tmp_path / "presets", PRESET)
+        sync_presets(conn, tmp_path / "presets", "a" * 40)
+    agent = _token(engine, "agent", "request")
+    digest = hashlib.sha256((content / "video-write" / "SKILL.md").read_bytes()).hexdigest()
+    with TestClient(app, base_url=ORIGIN, raise_server_exceptions=False) as client:
+        chosen = client.post(
+            "/v1/studio/preflight",
+            headers=agent,
+            json={**BODY, "overrides": {"production_skill": "video-write"}},
+        )
+        assert chosen.status_code == 200, chosen.text
+        assert chosen.json()["skill"] == "video-write"
+        assert chosen.json()["skill_digest"] == digest
+        assert chosen.json()["blockers"] == []
+
+        unknown = client.post(
+            "/v1/studio/preflight",
+            headers=agent,
+            json={**BODY, "overrides": {"production_skill": "video-nope"}},
+        )
+        assert any("video-nope" in message for message in unknown.json()["blockers"])
+
+        clash = client.post(
+            "/v1/studio/preflight",
+            headers=agent,
+            json={
+                **BODY,
+                "overrides": {"production_skill": "flat-only", "visual_style": "cartoon-2.5d"},
+            },
+        )
+        assert any("tidak cocok dengan gaya visual" in m for m in clash.json()["blockers"])
+
+        created = _post(
+            client, agent, "skill-1", {**BODY, "overrides": {"production_skill": "video-write"}}
+        )
+        assert created.status_code == 201, created.text
+        rejected = _post(
+            client, agent, "skill-2", {**BODY, "overrides": {"production_skill": "video-nope"}}
+        )
+        assert rejected.status_code == 422
+        assert rejected.json()["error"]["code"] == "studio.visual_conflict"
+
+    with engine.connect() as conn:
+        row = conn.execute(
+            text(
+                "SELECT task_id, input->'visual_plan' AS plan FROM studio_task "
+                "WHERE kind = 'develop'"
+            )
+        ).one()
+        plan = row.plan
+        assert plan["skill"] == "video-write" and plan["skill_digest"] == digest
+        files = build_manifest(conn, row.task_id)
+        task = json.loads(next(f.body for f in files if f.path == ".studio/task.json" and f.body))
+        assert task["input"]["visual_plan"]["skill_digest"] == digest
+        assert task["production_skill"] is None

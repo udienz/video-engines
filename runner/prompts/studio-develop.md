@@ -22,9 +22,12 @@ conservative default and note it in the QA note.
    Use installed skills only for compatible editorial steps. Skip an unknown
    skill only when explicitly optional and record the omission in the QA note.
    Leave rendering to Engines.
-2. Follow the `video-write` skill in its **Studio mode** section. The input type decides the
-   start: for a `brief`, research and write the script; for a `raw_script`, treat the text as a
-   draft to fact-check and improve, not to copy.
+2. Follow the production skill named in `.studio/task.json` (`production_skill.name`; on a
+   develop task without a Video yet, `input.visual_plan.skill` when `skill_digest` is present)
+   in its **Studio mode** section. When no production skill is named, follow the `video-write`
+   skill. Never substitute another skill for the one named. The input type decides the start:
+   for a `brief`, research and write the script; for a `raw_script`, treat the text as a draft
+   to fact-check and improve, not to copy.
 3. Make the files under `videos/<video_id>/` and `families/<slug>/` as `video-write` says, with
    the effective format, size, fps, and length from step 1. Create exactly one new Video
    and one new Family.
