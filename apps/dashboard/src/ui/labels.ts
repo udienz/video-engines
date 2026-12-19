@@ -207,9 +207,70 @@ export function describeEvent(event: Event): { text: string; icon: string; tone:
         tone: "good",
       };
     case "worker.enrolled":
+    case "worker.registered":
       return { text: translate("Worker didaftarkan"), icon: "server", tone: "plain" };
     case "workflow.publish":
       return { text: translate("Versi workflow diterbitkan"), icon: "graph", tone: "plain" };
+    case "visual_asset.version.validated":
+      return { text: translate("Versi aset lolos validasi"), icon: "shield", tone: "good" };
+    case "visual_asset.version.approved":
+      return { text: translate("Versi aset disetujui"), icon: "check", tone: "good" };
+    case "visual_asset.version.created":
+    case "visual_asset.imported":
+      return { text: translate("Versi aset dibuat"), icon: "frame", tone: "plain" };
+    case "visual_asset.job.succeeded":
+      return {
+        text: translate("Job aset {kind} selesai", { kind: String(after.kind ?? "") }),
+        icon: "check",
+        tone: "good",
+      };
+    case "visual_asset.job.failed":
+      return {
+        text: translate("Job aset {kind} gagal", { kind: String(after.kind ?? "") }),
+        icon: "warning",
+        tone: "bad",
+      };
+    case "visual_asset.job.cancelled":
+      return {
+        text: translate("Job aset {kind} dibatalkan", { kind: String(after.kind ?? "") }),
+        icon: "warning",
+        tone: "warn",
+      };
+    case "visual_asset.preview.queued":
+      return { text: translate("Pratinjau aset diantrekan"), icon: "frame", tone: "plain" };
+    case "visual_asset.preview.succeeded":
+      return { text: translate("Pratinjau aset siap"), icon: "frame", tone: "good" };
+    case "visual_asset.batch.created":
+      return { text: translate("Batch aset dibuat"), icon: "layers", tone: "plain" };
+    case "studio.document.versioned":
+      return { text: translate("Dokumen Studio tersimpan"), icon: "doc", tone: "plain" };
+    case "studio.task.claimed":
+      return { text: translate("Task Studio diambil runner"), icon: "gear", tone: "plain" };
+    case "studio.task.succeeded":
+      return { text: translate("Task Studio selesai"), icon: "check", tone: "good" };
+    case "studio.task.failed":
+      return { text: translate("Task Studio gagal"), icon: "warning", tone: "bad" };
+    case "studio.task.cancelled":
+      return { text: translate("Task Studio dibatalkan"), icon: "warning", tone: "warn" };
+    case "studio.video.created":
+      return { text: translate("Video Studio dibuat: {title}", { title: event.title ?? "" }), icon: "clapper", tone: "plain" };
+    case "studio.handed_off":
+      return { text: translate("Video diserahkan ke produksi"), icon: "check", tone: "good" };
+    case "artifact.promoted":
+      return { text: translate("Artifact dipromosikan"), icon: "layers", tone: "plain" };
+    case "artifact.registered":
+      return { text: translate("Artifact terdaftar"), icon: "layers", tone: "plain" };
+    case "artifact.handed_off":
+      return { text: translate("Artifact diserahkan ke publikasi"), icon: "check", tone: "good" };
+    case "owner.preference.updated":
+      return { text: translate("Preferensi pemilik diperbarui"), icon: "user", tone: "plain" };
+    case "setting.changed":
+      return { text: translate("Pengaturan berubah"), icon: "gear", tone: "plain" };
+    case "destination.changed":
+      return { text: translate("Destinasi berubah"), icon: "server", tone: "plain" };
+    case "credential.set":
+    case "credential.cleared":
+      return { text: translate("Kredensial berubah"), icon: "key", tone: "plain" };
     default:
       // An action the feed has no sentence for yet still happened: show its code and reason
       // instead of dropping the event, which once left the panel claiming it was empty while the
