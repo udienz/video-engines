@@ -10,6 +10,7 @@ is a replay, so a crash between intake and the status update is safe.
 from __future__ import annotations
 
 import json
+import zipfile
 from datetime import datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -20,6 +21,7 @@ from sqlalchemy import Engine, text
 from ve_api import intake
 from ve_api.studio import animation, inventory, preflight, production, workflow
 from ve_artifacts import ArtifactStore, Measured, StorageError
+from ve_contracts import render_bundle
 from ve_contracts.models import TargetPlatform
 from ve_orchestrator import app_settings, destinations, notifications, publication
 from ve_orchestrator.errors import UnavailableError
@@ -236,6 +238,19 @@ def _verified_animation_bundle(
     return result
 
 
+def _bundle_issues(path: Path) -> list[dict[str, str]] | None:
+    """What the renderer would refuse in the scenes of this bundle, or None if it cannot be read."""
+    try:
+        with zipfile.ZipFile(path) as bundle:
+            info = bundle.getinfo("bundle.json")
+            if not 0 < info.file_size <= animation.MAX_DOCUMENT:
+                return None
+            document = json.loads(bundle.read(info))
+    except (KeyError, ValueError, OSError, NotImplementedError, RuntimeError, zipfile.BadZipFile):
+        return None
+    return render_bundle.scene_issues(document)
+
+
 def send(
     engine: Engine,
     store: ArtifactStore,
@@ -355,6 +370,24 @@ def send(
     # Reading it for every style is what stops a full 3D bundle from being claimed by a render
     # worker whose image cannot draw it (render.bundle_invalid after the claim).
     templates = None if accepted else _verified_animation_bundle(engine, store, provider, ref)
+    # The renderer's own scene rules, before dispatch: a bundle it would refuse is held here with
+    # the scene named, instead of failing after the claim as a bare render.bundle_invalid.
+    bundle_problems = (
+        None if accepted else _read_bundle(engine, store, provider, ref, _bundle_issues)
+    )
+    if bundle_problems:
+        recovery = (
+            "Render bundle ditolak sebelum dikirim: "
+            + "; ".join(issue["message"] for issue in bundle_problems[:3])
+            + ". Susun ulang paket setelah penyebabnya diperbaiki."
+        )
+        return _hold(
+            engine,
+            plan,
+            revision_number,
+            "studio.render_bundle_invalid",
+            {"issues": bundle_problems[:20], "errors": [recovery], "owner_recovery": recovery},
+        )
     if wants_animation and not accepted:
         if visual_style == animation.STYLE and not animation_2d_enabled:
             with engine.connect() as conn:

@@ -10,4 +10,5 @@ You are running inside a Video Studio task. Nobody can answer questions.
    `revise` attempt that writes there (`only a package task writes package files`).
 4. Keep `videos/<video_id>/visual-requirements.json` true to the revised script: add what a new
    scene must show, drop what no scene needs any more. Never name an asset or its ID.
-5. Write `.studio/result.json` as `{"outcome": "done" | "needs_human", "reason": "..."}`.
+5. Never return `needs_human` because an instruction is vague, a value is missing, or a template cannot do something. Take the closest reasonable reading (a vague change such as "change the resolution" keeps the Video's current size; a missing field is derived from the Video id, the brief, or the sources; a missing template is composed from primitives), do the work, and state the assumption in the `reason` of the result. `needs_human` stays for an unsourced core claim, unsafe input, or a policy violation, and its `reason` must name the concrete fix the owner can accept in one click.
+6. Write `.studio/result.json` as `{"outcome": "done" | "needs_human", "reason": "..."}`.

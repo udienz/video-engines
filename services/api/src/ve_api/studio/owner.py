@@ -26,6 +26,7 @@ from ve_api.studio import (
     inventory,
     production,
     schedule,
+    suggest,
     workflow,
 )
 from ve_api.studio import skills as studio_skills
@@ -1209,6 +1210,43 @@ def retry_task(
             reason=reason,
         )
     return {"task_id": str(task_id), "status": "queued"}
+
+
+@router.post("/tasks/{task_id}/suggest")
+def suggest_for_task(request: Request, task_id: UUID, who: CurrentOwner) -> suggest.Suggestion:
+    """A suggested way forward for a held task: from the AI router, else a fixed default.
+
+    Nothing changes until the owner retries the task with the suggested note, so this only reads.
+    """
+    with request.app.state.engine.begin() as conn:
+        task = conn.execute(
+            text(
+                "SELECT kind, hold_reason FROM studio_task WHERE task_id = :t AND status = 'hold'"
+            ),
+            {"t": task_id},
+        ).first()
+        if task is None:
+            raise _refuse("Only a task on hold can get a suggestion", "studio.task_not_retryable")
+        result = suggest.suggest(
+            conn,
+            vault=request.app.state.vault,
+            settings=request.app.state.settings,
+            kind=task.kind,
+            hold_reason=task.hold_reason,
+        )
+        audit.record(
+            conn,
+            actor=who.actor,
+            action="studio.task.suggested",
+            entity_type="studio_task",
+            entity_id=task_id,
+            after={
+                "source": result.source,
+                "model": result.model,
+                "fallback_code": result.fallback_code,
+            },
+        )
+    return result
 
 
 @router.post("/tasks/{task_id}/cancel")

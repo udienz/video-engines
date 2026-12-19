@@ -210,12 +210,15 @@ export function ReasonAction({
   subject,
   required,
   detail,
+  suggest,
   run,
   done,
 }: {
   label: string;
   subject: string;
   required: boolean;
+  /** Asks the server for a suggested reason (AI, else a default) and returns the text to fill in. */
+  suggest?: () => Promise<{ note: string; source: "ai" | "default" }>;
   /** One more value the action needs, asked before the reason. Always required. */
   detail?: { label: string; pattern: string; title: string };
   run: (reason: string, detail: string) => Promise<unknown>;
@@ -226,10 +229,27 @@ export function ReasonAction({
   const [value, setValue] = useState("");
   const detailField = useId();
   const [busy, setBusy] = useState(false);
+  const [suggesting, setSuggesting] = useState(false);
+  const [source, setSource] = useState<"ai" | "default">();
   const [error, setError] = useState<Error>();
   const field = useId();
 
   const trigger = useReturnFocus(open);
+
+  async function askSuggestion() {
+    if (!suggest) return;
+    setSuggesting(true);
+    setError(undefined);
+    try {
+      const answer = await suggest();
+      setReason(answer.note);
+      setSource(answer.source);
+    } catch (caught) {
+      setError(caught as Error);
+    } finally {
+      setSuggesting(false);
+    }
+  }
 
   async function submit(event?: FormEvent) {
     event?.preventDefault();
@@ -300,6 +320,12 @@ export function ReasonAction({
         value={reason}
         onChange={(e) => setReason(e.target.value)}
       />
+      {suggest && (
+        <Button variant="outline" type="button" disabled={suggesting} onClick={() => void askSuggestion()}>
+          {suggesting ? translate("Mencari saran…") : translate("Saran AI")}
+        </Button>
+      )}
+      {source === "default" && <small className="muted">{translate("AI tidak tersedia; ini saran bawaan.")}</small>}
       <Button type="submit" disabled={busy}>
         {busy
           ? translate("Mengirim…")

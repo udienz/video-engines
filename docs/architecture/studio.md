@@ -157,6 +157,7 @@ Owner routes under `/v1/owner/studio` (session and CSRF like every owner write; 
 | `POST /videos/{id}/gates/pre_handoff` | Mode `manual` only: `approve` sends the package kept in the gate report, `reject` requires a nonblank `reason` and closes the Video |
 | `POST /videos/{id}/tasks` | Build the package again (status `approved` or `on_hold`, script approved, no open package task) |
 | `POST /tasks/{id}/retry`, `/cancel` | Retry a task on hold with a nonblank `reason`. The audit event keeps the previous hold reason and attempt count. Cancel a queued task or one on hold |
+| `POST /tasks/{id}/suggest` | Read-only. For a task on hold, returns `source` (`ai` or `default`), a `summary`, and a `note` the owner can use as the retry reason. `ai` comes from the acquisition router target (`visual.acquire.router_*` and its credential); a router that is unconfigured, unreachable, or answers outside the schema returns the fixed default for the task kind with `fallback_code`, never an error. The audit event `studio.task.suggested` keeps the source and model |
 | `POST /videos/{id}/abandon` | Close an open Video, cancel what is queued, and cancel its engine productions still running |
 | `POST /videos/{id}/promote` | Turn a shadow Video in review into a real one (removes `gate_policy.shadow`, audit event `studio.video.promoted`); 409 `studio.not_shadow` or `studio.not_promotable` otherwise. The script gate stays pending |
 | `GET /videos/{id}/production-info` | The TTS voice and renderer of the latest production (Produksi tab) |
@@ -536,3 +537,11 @@ retains its recorded targets. Publication still requires authorization.
 Cancellation requires a nonblank reason up to 20,000 characters on both job screens.
 Refresh the task after a conflict. An obsolete revision or a later success for the same
 request, kind and input retires the original Studio task's retry and cancellation actions.
+
+### No dead ends on a hold
+
+A held task offers **Saran AI** next to Retry: it fills the reason with the suggested note and the
+owner confirms the retry. The Studio session prompts (`studio-revise`, `studio-discover`,
+`studio-translate`, `studio-scene_visual`) tell the session to take the closest reasonable
+reading, state the assumption, and finish; `needs_human` stays for an unsourced core claim,
+unsafe input, or a policy violation, with a one-click fix named in its reason.

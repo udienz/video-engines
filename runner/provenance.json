@@ -1,7 +1,10 @@
 {
   "engine_owned_paths": [
     "prompts/studio-develop.md",
+    "prompts/studio-discover.md",
+    "prompts/studio-revise.md",
     "prompts/studio-scene_visual.md",
+    "prompts/studio-translate.md",
     "scripts/studio_client.py"
   ],
   "files": {
@@ -55,10 +58,10 @@
     "prompts/editorial-intake.md": "cf78fb2c3fbc38a04827d732bf58cb2de28c5a453fd439bb07e1bd725abe65c4",
     "prompts/scheduler-daily.md": "9e19c217a4a7c731ec94471470615de166f1546ea3ef95feae222aecb27edda6",
     "prompts/studio-develop.md": "45bb147b56c446138110bfdc79e4d032dafc4de212194b9c158d98417a6db150",
-    "prompts/studio-discover.md": "358c12302e3f3ad475b3071f0142bc1074a3c8a684e878a725bd4a98a53a5851",
-    "prompts/studio-revise.md": "d83a416e8f8a5b829b778480122d74bd33c99c7e62a7f55cdb57301f5f57efae",
-    "prompts/studio-scene_visual.md": "df2813ac6d27eed573ebdb88551bba31867741609e855f89d3172c43a024e545",
-    "prompts/studio-translate.md": "2926b2081a52ffdcc5054099b6e62bb9b080e6de6db8cdc0c68b6e5fe61d8eb6",
+    "prompts/studio-discover.md": "9dfdb524d282e2f9ebadeb055d5d91fcc5006ce0f6c3133474088fa37351da2e",
+    "prompts/studio-revise.md": "c5a9a689d55fedd33388fc9824d446b8c40762036e4f4be3a809804b9126708a",
+    "prompts/studio-scene_visual.md": "8cfecf7f375fe2dbc8c7b1876ce7674070489c286541d79801fae3aab2f96807",
+    "prompts/studio-translate.md": "5ae085971c124bae6777230f6e08e4c928213613913281ed5e4192b439e22a93",
     "schemas/README.md": "6d400b4c20e893c8710b15f9dc4b7dc7fe9a765009eb9699cd9fa7626b780204",
     "schemas/deliverable-brief.schema.json": "d81b9992377c03114a2293caee8b0329f6a2286e69479cc3463ade822b14de84",
     "schemas/editorial-concept.schema.json": "daae8faf5dc9d55cdd5e727ad1c88793c1b5bde0920fe32deb12a44ca79f5ba3",

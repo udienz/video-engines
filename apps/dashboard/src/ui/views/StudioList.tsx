@@ -234,6 +234,7 @@ function HeldTasks() {
                       label={translate("Coba lagi")}
                       subject={`${kindLabel(task.kind)} (${task.task_id})`}
                       required
+                      suggest={() => unwrap(api.POST("/v1/owner/studio/tasks/{task_id}/suggest", { params: { path: { task_id: task.task_id } } }))}
                       run={(reason) => unwrap(api.POST("/v1/owner/studio/tasks/{task_id}/retry", {
                         params: { path: { task_id: task.task_id } },
                         body: { reason },

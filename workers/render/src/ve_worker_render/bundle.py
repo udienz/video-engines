@@ -31,6 +31,7 @@ from ve_contracts import compose_scene, compose_scene_v2
 from ve_contracts.curated_models import credit_for
 from ve_contracts.model import validate as validate_model
 from ve_contracts.narration import text_sha256
+from ve_contracts.render_bundle import MAX_IMAGES, MAX_SCENES, MAX_SHOTS_PER_SCENE
 from ve_contracts.video_size import landscape
 from ve_worker_render import music
 from ve_worker_render.audio_archive import (
@@ -46,10 +47,7 @@ REMOTION_DIR = Path(
     os.environ.get("VE_RENDER_REMOTION_DIR") or Path(__file__).resolve().parents[2] / "remotion"
 )
 MAX_FILE_BYTES = 8 * 1024 * 1024
-MAX_SCENES = 40
-MAX_IMAGES = 12
 # Version 2: shots bound to narration words (docs/architecture/render-bundle.md).
-MAX_SHOTS_PER_SCENE = 40
 MAX_SHOTS = 400
 MAX_DISTINCT_IMAGES = 200
 MAX_TRANSITION_MS = 1000
