@@ -1782,4 +1782,9 @@ export const en: Record<string, string> = {
   "Undangan tidak terkirim.": "The invitation was not created.",
   "Email yang sudah terverifikasi di OIDC": "Email verified in OIDC",
   Undang: "Invite",
+  "Dinonaktifkan": "Disabled",
+  "Diarsipkan": "Archived",
+  "Keamanan": "Security",
+  "Pengguna": "Users",
+  Intake: "Intake",
 };

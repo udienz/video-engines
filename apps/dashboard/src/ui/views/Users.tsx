@@ -15,14 +15,14 @@ type Invitation = Schemas["InvitationOut"];
 type Role = "owner" | "operator" | "viewer" | "test";
 type Status = "active" | "disabled" | "archived";
 
-const ROLES: [Role, string][] = [
+export const ROLES: [Role, string][] = [
   ["owner", "Pemilik"],
   ["operator", "Operator"],
   ["viewer", "Pembaca"],
   ["test", "Uji sementara"],
 ];
 const ROLE_NAME: Record<string, string> = Object.fromEntries(ROLES);
-const STATUSES: [Status, string][] = [
+export const STATUSES: [Status, string][] = [
   ["active", "Aktif"],
   ["disabled", "Dinonaktifkan"],
   ["archived", "Diarsipkan"],

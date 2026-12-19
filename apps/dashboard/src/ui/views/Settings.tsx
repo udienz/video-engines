@@ -19,7 +19,7 @@ import { RendererCapabilities } from "./RendererCapabilities";
 import { SectionCard } from "./SectionCard";
 import { StudioSchedules } from "./StudioSchedules";
 
-const TABS = [
+export const TABS = [
   ["intake", "Intake", "inbox"],
   ["notifikasi", "Notifikasi", "bell"],
   ["publikasi", "Publikasi", "publish"],
