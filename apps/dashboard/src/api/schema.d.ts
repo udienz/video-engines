@@ -2006,6 +2006,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/owner/visual-assets/acquisitions/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Acquisition Options
+         * @description Server-authoritative defaults and bounds; the page never hardcodes a limit.
+         */
+        get: operations["acquisition_options_v1_owner_visual_assets_acquisitions_options_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/owner/visual-assets/acquisitions/{job_id}": {
         parameters: {
             query?: never;
@@ -3199,6 +3219,32 @@ export interface components {
              */
             max_turns: number;
         };
+        /**
+         * AcquireOptions
+         * @description The plan contract the Acquire page renders: bounds, defaults and declared style keys.
+         */
+        AcquireOptions: {
+            /** Bounds */
+            bounds: {
+                [key: string]: {
+                    [key: string]: unknown;
+                };
+            };
+            /** Licenses */
+            licenses: {
+                [key: string]: unknown;
+            }[];
+            /** Limits */
+            limits: {
+                [key: string]: unknown;
+            };
+            /** Steps */
+            steps: string[];
+            /** Style Parameters */
+            style_parameters: {
+                [key: string]: unknown;
+            };
+        };
         /** AcquirePage */
         AcquirePage: {
             /** Items */
@@ -3216,11 +3262,23 @@ export interface components {
             budget?: {
                 [key: string]: unknown;
             };
+            /** Candidate */
+            candidate?: {
+                [key: string]: unknown;
+            } | null;
             /**
              * Created At
              * Format: date-time
              */
             created_at: string;
+            /** Discovery */
+            discovery?: {
+                [key: string]: unknown;
+            } | null;
+            /** Error */
+            error?: {
+                [key: string]: unknown;
+            } | null;
             /** Finished At */
             finished_at?: string | null;
             /** Generation */
@@ -3230,8 +3288,24 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /** Limits */
+            limits?: {
+                [key: string]: unknown;
+            };
+            /** Proposal */
+            proposal?: {
+                [key: string]: unknown;
+            } | null;
+            /** Provenance */
+            provenance?: {
+                [key: string]: unknown;
+            } | null;
             /** Reason */
             reason?: string | null;
+            /** Skill */
+            skill?: {
+                [key: string]: unknown;
+            } | null;
             /** Started At */
             started_at?: string | null;
             /** Status */
@@ -11373,6 +11447,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AcquireView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    acquisition_options_v1_owner_visual_assets_acquisitions_options_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AcquireOptions"];
                 };
             };
             /** @description Validation Error */

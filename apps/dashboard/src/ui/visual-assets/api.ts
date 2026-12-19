@@ -25,6 +25,10 @@ export type DemandDetail = Schemas["DemandDetail"];
 export type DemandCandidate = Schemas["DemandCandidate"];
 export type CompatibleVersion = Schemas["CompatibleVersion"];
 export type VideoVisuals = Schemas["VideoVisuals"];
+export type Acquisition = Schemas["AcquireView"];
+export type AcquisitionOptions = Schemas["AcquireOptions"];
+export type AcquisitionPage = Schemas["AcquirePage"];
+export type AcquisitionEvent = Schemas["AcquireEvent"];
 
 const ROOT = "/v1/owner/visual-assets";
 const WORK = `${ROOT}/work`;

@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import text
 
 from ve_api.owner_auth import CurrentOwner
-from ve_api.visual_assets import acquisition, jobs
+from ve_api.visual_assets import acquisition, adaptation, discovery, jobs
 from ve_orchestrator.errors import NotFoundError
 
 router = APIRouter(prefix="/v1/owner/visual-assets/acquisitions", tags=["visual-assets-acquire"])
@@ -36,7 +36,14 @@ class AcquireView(BaseModel):
     step: str | None = None
     steps: dict[str, Any] = Field(default_factory=dict)
     budget: dict[str, Any] = Field(default_factory=dict)
+    limits: dict[str, Any] = Field(default_factory=dict)
     usage: list[dict[str, Any]] = Field(default_factory=list)
+    discovery: dict[str, Any] | None = None
+    provenance: dict[str, Any] | None = None
+    candidate: dict[str, Any] | None = None
+    proposal: dict[str, Any] | None = None
+    error: dict[str, Any] | None = None
+    skill: dict[str, Any] | None = None
     created_at: datetime
     started_at: datetime | None = None
     finished_at: datetime | None = None
@@ -45,6 +52,16 @@ class AcquireView(BaseModel):
 
 class AcquirePage(BaseModel):
     items: list[AcquireView]
+
+
+class AcquireOptions(BaseModel):
+    """The plan contract the Acquire page renders: bounds, defaults and declared style keys."""
+
+    limits: dict[str, Any]
+    bounds: dict[str, dict[str, Any]]
+    steps: list[str]
+    style_parameters: dict[str, Any]
+    licenses: list[dict[str, Any]]
 
 
 class AcquireEvent(BaseModel):
@@ -100,6 +117,36 @@ def list_acquisitions(
             )
         ]
     return AcquirePage(items=[_view(request, job_id) for job_id in ids])
+
+
+@router.get("/options", response_model=AcquireOptions)
+def acquisition_options(request: Request, _: CurrentOwner) -> AcquireOptions:
+    """Server-authoritative defaults and bounds; the page never hardcodes a limit."""
+    defaults = acquisition.limits_from_settings(request.app.state.visual)
+    bounds: dict[str, dict[str, Any]] = {}
+    for name, field in acquisition.AcquireLimits.model_fields.items():
+        limits_for_field = {
+            "min": next((item.ge for item in field.metadata if hasattr(item, "ge")), None),
+            "max": next((item.le for item in field.metadata if hasattr(item, "le")), None),
+        }
+        bounds[name] = limits_for_field
+    return AcquireOptions(
+        limits=defaults.model_dump(),
+        bounds=bounds,
+        steps=list(acquisition.STEPS),
+        style_parameters=adaptation.STYLE_PARAMETERS,
+        licenses=[
+            {
+                "id": identifier,
+                "url": spec["url"],
+                "commercial_use": spec["commercial_use"],
+                "derivative_allowed": spec["derivative_allowed"],
+                "redistribution": spec["redistribution"],
+                "reusable": discovery.reuse_verdict(identifier)[0],
+            }
+            for identifier, spec in discovery.LICENSES.items()
+        ],
+    )
 
 
 @router.get("/{job_id}", response_model=AcquireView)

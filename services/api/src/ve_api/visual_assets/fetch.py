@@ -13,6 +13,7 @@ import http.client
 import ipaddress
 import socket
 import ssl
+from dataclasses import dataclass
 from urllib.parse import urljoin, urlsplit
 
 
@@ -59,6 +60,16 @@ def _public_addresses(host: str, port: int) -> list[str]:
     return addresses
 
 
+@dataclass(frozen=True)
+class Document:
+    """A fetched document with the headers a discovery record keeps."""
+
+    body: bytes
+    final_url: str
+    content_type: str
+    etag: str | None
+
+
 def download(
     url: str,
     *,
@@ -67,6 +78,17 @@ def download(
     max_redirects: int,
 ) -> bytes:
     """Fetch a public HTTPS document no larger than ``limit`` bytes."""
+    return download_document(url, limit=limit, timeout=timeout, max_redirects=max_redirects).body
+
+
+def download_document(
+    url: str,
+    *,
+    limit: int,
+    timeout: float,
+    max_redirects: int,
+) -> Document:
+    """Fetch a public HTTPS document and keep the final URL, content type and ETag."""
     current = url
     for _ in range(max_redirects + 1):
         parts = urlsplit(current)
@@ -120,7 +142,12 @@ def download(
                         )
                 if not body:
                     raise DownloadError("visual.url_empty", "The URL returned no bytes")
-                return bytes(body)
+                return Document(
+                    body=bytes(body),
+                    final_url=current,
+                    content_type=response.getheader("Content-Type") or "",
+                    etag=response.getheader("ETag"),
+                )
             finally:
                 response.close()
                 connection.close()

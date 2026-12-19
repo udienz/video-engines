@@ -144,6 +144,53 @@
         "title": "AcquireLimits",
         "type": "object"
       },
+      "AcquireOptions": {
+        "description": "The plan contract the Acquire page renders: bounds, defaults and declared style keys.",
+        "properties": {
+          "bounds": {
+            "additionalProperties": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Bounds",
+            "type": "object"
+          },
+          "licenses": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Licenses",
+            "type": "array"
+          },
+          "limits": {
+            "additionalProperties": true,
+            "title": "Limits",
+            "type": "object"
+          },
+          "steps": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Steps",
+            "type": "array"
+          },
+          "style_parameters": {
+            "additionalProperties": true,
+            "title": "Style Parameters",
+            "type": "object"
+          }
+        },
+        "required": [
+          "limits",
+          "bounds",
+          "steps",
+          "style_parameters",
+          "licenses"
+        ],
+        "title": "AcquireOptions",
+        "type": "object"
+      },
       "AcquirePage": {
         "properties": {
           "items": {
@@ -182,10 +229,46 @@
             "title": "Budget",
             "type": "object"
           },
+          "candidate": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Candidate"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
             "type": "string"
+          },
+          "discovery": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Discovery"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
           },
           "finished_at": {
             "anyOf": [
@@ -208,6 +291,35 @@
             "title": "Id",
             "type": "string"
           },
+          "limits": {
+            "additionalProperties": true,
+            "title": "Limits",
+            "type": "object"
+          },
+          "proposal": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proposal"
+          },
+          "provenance": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provenance"
+          },
           "reason": {
             "anyOf": [
               {
@@ -218,6 +330,18 @@
               }
             ],
             "title": "Reason"
+          },
+          "skill": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Skill"
           },
           "started_at": {
             "anyOf": [
@@ -22899,6 +23023,88 @@
           }
         },
         "summary": "Create Acquisition",
+        "tags": [
+          "visual-assets-acquire"
+        ]
+      }
+    },
+    "/v1/owner/visual-assets/acquisitions/options": {
+      "get": {
+        "description": "Server-authoritative defaults and bounds; the page never hardcodes a limit.",
+        "operationId": "acquisition_options_v1_owner_visual_assets_acquisitions_options_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Origin"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Csrf-Token"
+            }
+          },
+          {
+            "in": "header",
+            "name": "cf-access-jwt-assertion",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cf-Access-Jwt-Assertion"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AcquireOptions"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Acquisition Options",
         "tags": [
           "visual-assets-acquire"
         ]

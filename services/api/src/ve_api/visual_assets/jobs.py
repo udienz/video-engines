@@ -649,7 +649,14 @@ def _dispatch_acquire(deps: Deps, claim: Claim, actor: audit.Actor) -> None:
         caller = deps.acquire_router
     outcome = acquisition.advance(
         # A plain namespace keeps the router callable an object, not a bound method.
-        SimpleNamespace(engine=deps.engine, acquire_router=caller, settings=deps.settings),
+        SimpleNamespace(
+            engine=deps.engine,
+            store=deps.store,
+            storage=deps.storage,
+            settings=deps.settings,
+            acquire_router=caller,
+            acquire_fetch=deps.acquire_fetch,
+        ),
         claim,
         actor,
         attempt_now,

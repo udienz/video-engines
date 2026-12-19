@@ -1795,4 +1795,36 @@ export const en: Record<string, string> = {
   "Keamanan": "Security",
   "Pengguna": "Users",
   Intake: "Intake",
+
+  // Acquisition (wave F)
+  "Ambil Sumber": "Acquire Resources",
+  "Ambil sumber": "Acquire a source",
+  "URL sumber (HTTPS)": "Source URL (HTTPS)",
+  "Ringkasan kebutuhan aset": "What the asset is needed for",
+  "Permintaan aset (opsional)": "Asset request (optional)",
+  "Tanpa permintaan": "No request",
+  "URL harus diawali https://": "The URL must start with https://",
+  "Isi ringkasan kebutuhan aset.": "Describe what the asset is needed for.",
+  "{key} di luar batas server ({min}–{max}).": "{key} is outside the server bound ({min}–{max}).",
+  "Mulai akuisisi": "Start acquisition",
+  "Rencana memakai bawaan server; batasnya tidak bisa dilewati dari sini.":
+    "The plan uses the server defaults; its bounds cannot be bypassed here.",
+  "Satu URL dan satu ringkasan kebutuhan. Server menemukan kandidat, membaca lisensinya, lalu mengadaptasi pilihan menjadi aset atau gaya berversi.":
+    "One URL and one brief. The server discovers candidates, reads their licence, then adapts the chosen one into an asset or a versioned style.",
+  "kontrak rencana": "plan contract",
+  "Progres akuisisi": "Acquisition progress",
+  "Langkah, anggaran, kandidat, dan lisensi dari job yang dipilih.":
+    "Steps, budget, candidates and licences of the selected job.",
+  "Riwayat akuisisi": "Acquisition history",
+  "Akuisisi terakhir beserta keadaannya.": "Recent acquisitions and their state.",
+  "riwayat akuisisi": "acquisition history",
+  "Belum ada akuisisi.": "No acquisitions yet.",
+  "Dibatalkan pemilik": "Cancelled by the owner",
+  "Buka aset untuk pratinjau dan persetujuan": "Open the asset to preview and approve it",
+  "Peristiwa": "Events",
+  "Peristiwa akuisisi": "Acquisition events",
+  "peristiwa akuisisi": "acquisition events",
+  "tidak terbaca": "not readable",
+  "{count} dependensi tercatat.": "{count} dependencies recorded.",
 };
+

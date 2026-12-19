@@ -163,9 +163,19 @@ def source_of(conn: Connection, store: Any, version_id: UUID) -> Source:
             "The version has no stored file", code="visual.version_file_missing"
         )
     path = storage.readable_path(store, row.object_key)
+    fmt = str(row.format or "").lower()
+    if fmt == "style":
+        # A style preset has no picture of its own; its swatch is drawn from its own parameters,
+        # so the same preset always gives the same still and the queue and renderer are unchanged.
+        from ve_api.visual_assets import adaptation
+
+        document = json.loads(path.read_text(encoding="utf-8"))
+        return Source(
+            data=adaptation.swatch(document), format="png", media_type="image/png", role="image"
+        )
     return Source(
         data=path.read_bytes(),
-        format=str(row.format or "").lower(),
+        format=fmt,
         media_type=row.media_type,
         role=str(row.role or ""),
     )
@@ -198,7 +208,9 @@ def _png_of(source: Source) -> bytes:
         return out.getvalue()
 
 
-def bundle_2d(source: Source, *, screen_text: str, name: str) -> tuple[bytes, str]:
+def bundle_2d(
+    source: Source, *, screen_text: str, name: str, renderer: str = "remotion"
+) -> tuple[bytes, str]:
     """A version 1 bundle: one still composition of the picture. Returns (bytes, image name)."""
     picture = _png_of(source)
     suffix = ".svg" if source.format == "svg" else ".png"
@@ -206,7 +218,7 @@ def bundle_2d(source: Source, *, screen_text: str, name: str) -> tuple[bytes, st
     document = {
         "schema_version": 1,
         "title": name[:SCREEN_TEXT_MAX],
-        "renderer": "remotion",
+        "renderer": renderer,
         "fps": 30,
         "width": 1080,
         "height": 1920,
@@ -434,7 +446,7 @@ def start(deps: Deps, *, job_id: UUID, actor: audit.Actor, now: Any) -> Started:
         source = source_of(conn, deps.store, version_id)
         asset = conn.execute(
             text(
-                "SELECT a.name, a.category FROM visual_asset_version v "
+                "SELECT a.name, a.category, v.format FROM visual_asset_version v "
                 "JOIN visual_asset a ON a.id = v.asset_id WHERE v.id = :v"
             ),
             {"v": version_id},
@@ -443,7 +455,10 @@ def start(deps: Deps, *, job_id: UUID, actor: audit.Actor, now: Any) -> Started:
     name = str(asset.name)
     screen_text = str(params.get("screen_text") or f"{name} · {asset.category}")
     if kind == "2d":
-        bundle, _ = bundle_2d(source, screen_text=screen_text, name=name)
+        # A preset names the features it needs and lets the worker choose the backend; a plain
+        # picture keeps the Remotion bundle the preview contract has always published.
+        renderer = "auto" if str(asset.format or "") == "style" else "remotion"
+        bundle, _ = bundle_2d(source, screen_text=screen_text, name=name, renderer=renderer)
         key = KEY_2D
     else:
         digest = sha256_hex_bytes(source.data)
