@@ -20,13 +20,6 @@ export const en: Record<string, string> = {
   "Jalankan sekarang": "Run now",
   "Belum ada eksekusi.": "No runs yet.",
   "Zona waktu": "Time zone",
-  "Senin": "Monday",
-  "Selasa": "Tuesday",
-  "Rabu": "Wednesday",
-  "Kamis": "Thursday",
-  "Jumat": "Friday",
-  "Sabtu": "Saturday",
-  "Minggu": "Sunday",
   // Navigation and account
   Ringkasan: "Summary",
   Inventaris: "Inventory",
