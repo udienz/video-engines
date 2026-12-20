@@ -99,7 +99,7 @@
     "scripts/migrate_legacy_videos.py": "956e52aa5d98f4a90a91c3e822a88ee99c7a118a98119b59cb026866e00e05b0",
     "scripts/music.py": "977498ef712df3722f00b9070617377d4874e0b85fda34efe5199e770c489414",
     "scripts/plan_visuals.py": "1e4dba1d8464c9169d2b9718a74ec76205d86ec1142ca6a5d19e918c0ac7e03d",
-    "scripts/scene_images.py": "444710f35abf21d24bc60372fbf23a27453c3557242bf9ebf9604cb364a54998",
+    "scripts/scene_images.py": "7d28b1f97e3f66effb76839475ee3a1fde378f8304eacc1c8177d59332bf219a",
     "scripts/send_handoff.py": "da44c4ad81d71ce9b4d0e34a0bffab7413e7d0b9957040ad10fdff154b5eb87f",
     "scripts/studio_client.py": "e2cbcfa715cdf70fa0e0d1a516f2f6b7ca463b6e7e47d1d593665de9a1a60e51",
     "scripts/studio_package.py": "efe4708d638667341b5b2db458f956425007d1208f3ff6578a97423d29404ccd",

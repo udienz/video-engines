@@ -243,8 +243,11 @@ IMAGE_LINES="$(client image-env "$CLAIM" "$RUN_DIR/secrets")" \
 IMAGE_ENV=()
 [ -n "$IMAGE_LINES" ] && mapfile -t IMAGE_ENV <<< "$IMAGE_LINES"
 if [ -n "${EDITOR_USER:-}" ] && [ -f "$RUN_DIR/secrets/image-key" ]; then
+  # Both provider keys, primary and fallback: the session reads whichever the claim carries.
+  KEY_FILES=("$RUN_DIR/secrets/image-key")
+  [ -f "$RUN_DIR/secrets/image-fallback-key" ] && KEY_FILES+=("$RUN_DIR/secrets/image-fallback-key")
   setfacl -m "u:$EDITOR_USER:x" "$RUN_DIR/secrets" \
-    && setfacl -m "u:$EDITOR_USER:r" "$RUN_DIR/secrets/image-key" \
+    && setfacl -m "u:$EDITOR_USER:r" "${KEY_FILES[@]}" \
     || { fail fatal acl.error "could not give $EDITOR_USER the image key"; exit 1; }
 fi
 if ! "$PYTHON" "$SESSION" "$RUN_DIR" "$PROMPT_FILE" "$TIMEOUT" "${IMAGE_ENV[@]}" 2> "$RUN_DIR/session.err"; then
