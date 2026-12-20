@@ -160,6 +160,60 @@ Lalu kembalikan `studio.image.base_url`, `studio.image.model`, dan kredensial ke
 berbayar semula (nilai sebelumnya ada di audit `studio.image_router.tested`). Gambar yang sudah
 masuk inventaris tetap sah dan tidak dihapus; provenance-nya mencatat model dan prompt.
 
+## 7. Penerimaan di stack PREPROD
+
+Penerimaan lokal dikerjakan di stack PREPROD yang terisolasi, bukan di DEV, karena stack ini
+punya worker media, TTS, render, dan QC sendiri:
+
+```bash
+make preprod-secrets
+make preprod-up PREPROD_LOCAL_IMAGE=1          # menambah --profile image-local
+make preprod-isolate
+make preprod-bootstrap
+```
+
+Sesudah stack hidup, satu kali per database: sinkronkan preset dari checkout editorial, lalu
+daftarkan submitter bernama `studio` (nama ini yang dicari `handoff.send`; nama lain membuat
+pengiriman berhenti dengan `studio.credential_missing`).
+
+```bash
+SHA=$(git -C ../video-editorial rev-parse HEAD)
+VE_DEV_SECRETS_DIR=$PWD/secrets-preprod docker compose --env-file .env.preprod \
+  -p video-engines-preprod -f infrastructure/compose/compose.dev.yaml \
+  -f infrastructure/compose/compose.preprod.yaml run --rm --no-deps -T \
+  -v $PWD/../video-editorial/config/presets:/presets:ro --entrypoint python api \
+  -m ve_api.studio.presets sync --from /presets --sha "$SHA"
+
+VE_DEV_SECRETS_DIR=$PWD/secrets-preprod docker compose --env-file .env.preprod \
+  -p video-engines-preprod -f infrastructure/compose/compose.dev.yaml \
+  -f infrastructure/compose/compose.preprod.yaml run --rm --no-deps -T --user 0:0 \
+  -v $PWD/secrets-preprod:/out api python -m ve_api.submitters enroll \
+  --name studio --token-file /out/ve_studio_submit_token --owner-uid $(id -u)
+```
+
+Pemilik masuk lewat `POST /v1/owner/login/password` (PREPROD berjalan tanpa OIDC, jadi akun lokal
+dibuat dengan `python -m ve_api.bootstrap recover --login owner --secret-file ...` di container
+`api`). Setelah itu `PUT /v1/owner/managed-settings/studio.image.base_url` (nilai
+`http://image-local:20129/v1`), `.../studio.image.model`, `.../studio.image.price_usd`,
+`.../studio.image.strategy`, kredensial `studio.image_api_key`, lalu
+`POST /v1/owner/image-router/test` (`?source=fallback` untuk penyedia kedua).
+
+### Jebakan yang memakan waktu
+
+- Berkas adegan yang ditulis sesi editorial harus sudah memuat `asset_manifest`, `deliverable_id`,
+  `handoff_id`, dan blok `publish`; Deliverable butuh `topic_id` di front matter dan Topic butuh
+  blok `taxonomy`. Tanpa itu gate `completeness` menahan paket, lalu `send_handoff.require_complete`
+  menolak pengiriman dengan daftar field yang kurang.
+- `brand_id` di handoff harus sama dengan `brand_id` preset (mis. `storytelling-short` memakai
+  `storytelling`); kalau tidak, gate `pre_handoff` menolak dengan `studio.brand_mismatch`.
+- Task `package` hanya boleh menulis `videos/<id>/package/`; perubahan Topic atau Deliverable
+  membuatnya ditahan dengan "may not write to topic ...". Perbaiki di tahap develop.
+- Lease claim runner (default beberapa menit) bisa habis selama satu gambar 512×768 (~3,5 menit
+  untuk dua adegan), dan unggahan berikutnya gagal `attempt.stale`. Kirim heartbeat atau ambil
+  claim baru sebelum `collect`.
+- `503 busy` dari layanan gambar adalah transien: runner menunggu `Retry-After` (dibatasi 120 s)
+  lalu mencoba lagi. Pada pengujian, runner selesai 339 s setelah dua kali menunggu, tanpa HOLD.
+
 ## Hasil ukur
 
 Host Dell 5070 (i5-8500T, 6 core, 32 GB, UHD 630, Debian 13), SD 1.5, 512×512, seed 42,

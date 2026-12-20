@@ -127,6 +127,9 @@ PREPROD_SECRETS_MODE ?= --dev
 # The candidate release under acceptance: the tag every service uses unless a per-service
 # variable below names another (a release is a set of tags; unchanged services keep theirs).
 PREPROD_IMAGE_TAG ?= preprod
+# Acceptance of the optional local image provider needs a model directory on this host; it stays
+# off by default so a machine without the model still brings PREPROD up.
+PREPROD_LOCAL_IMAGE ?= 0
 # 1 builds the images from the checked-out commit; 0 uses the tags already on the host, which is
 # how a release candidate is accepted (the images were built and tagged by the release build).
 PREPROD_BUILD ?= 1
@@ -146,7 +149,7 @@ preprod-config: env-preprod ## Validate the PREPROD Compose configuration
 preprod-up: env-preprod ## Build and start the isolated PREPROD stack (control plane, media, render, Libra TTS)
 	python3 scripts/visual_lab.py guard preprod
 	$(MAKE) preprod-secrets
-	VE_DEV_SECRETS_DIR=$(abspath $(PREPROD_SECRETS_DIR)) VE_IMAGE_TAG=$(PREPROD_IMAGE_TAG) $(COMPOSE_PREPROD) --profile media --profile render up --detach $(if $(filter 1,$(PREPROD_BUILD)),--build) --scale media-probe=0 --wait
+	VE_DEV_SECRETS_DIR=$(abspath $(PREPROD_SECRETS_DIR)) VE_IMAGE_TAG=$(PREPROD_IMAGE_TAG) $(COMPOSE_PREPROD) --profile media --profile render $(if $(filter 1,$(PREPROD_LOCAL_IMAGE)),--profile image-local) up --detach $(if $(filter 1,$(PREPROD_BUILD)),--build) --scale media-probe=0 --wait
 
 # Two chains are needed: traffic to a published port is rewritten before it reaches DOCKER-USER,
 # so the rule there matches the address the packet was sent to (conntrack), and the INPUT rule
@@ -188,7 +191,7 @@ preprod-unisolate: ## Remove the rules preprod-isolate added
 
 preprod-down: env-preprod ## Stop PREPROD and delete its volumes (acceptance data is disposable)
 	-$(MAKE) preprod-unisolate
-	VE_DEV_SECRETS_DIR=$(abspath $(PREPROD_SECRETS_DIR)) $(COMPOSE_PREPROD) --profile media --profile render down --volumes --timeout 60
+	VE_DEV_SECRETS_DIR=$(abspath $(PREPROD_SECRETS_DIR)) $(COMPOSE_PREPROD) --profile media --profile render $(if $(filter 1,$(PREPROD_LOCAL_IMAGE)),--profile image-local) down --volumes --timeout 60
 
 preprod-probe: env-preprod ## Run the FFmpeg and VA-API probe once in PREPROD
 	VE_DEV_SECRETS_DIR=$(abspath $(PREPROD_SECRETS_DIR)) $(COMPOSE_PREPROD) run --rm --no-deps media-probe
