@@ -176,6 +176,54 @@ def test_custom_skill_lifecycle_versions_and_pinning(
     assert history[".claude/skills/paper-print/SKILL.md"].sha256 == v1
 
 
+def test_a_video_bound_task_materializes_its_pinned_skill_version(
+    skill_api: tuple[TestClient, Engine],
+) -> None:
+    """The Video row holds the pin; the manifest query must read all three columns."""
+    client, engine = skill_api
+    made = _create(client, "paper-print", "Cut the paper.", "cartoon-2d")
+    assert made.status_code == 201, made.text
+    digest = made.json()["digest"]
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO studio_topic (topic_id, title, brand_id) "
+                "VALUES ('top', 'Top', 'brand')"
+            )
+        )
+        conn.execute(
+            text(
+                "INSERT INTO studio_family (family_id, family_slug, title, topic_id) "
+                "VALUES ('fam', 'fam', 'Family', 'top')"
+            )
+        )
+        conn.execute(
+            text(
+                "INSERT INTO studio_video (video_id, family_id, language, format, edition, "
+                "preset_key, mode, production_skill, production_skill_digest, "
+                "production_skill_version) VALUES "
+                "('vid', 'fam', 'id', 'short', 'std', 'science-short', 'automatic', "
+                "'paper-print', :d, 1)"
+            ),
+            {"d": digest},
+        )
+        task_id = conn.execute(
+            text(
+                "INSERT INTO studio_task (video_id, kind, input) "
+                "VALUES ('vid', 'revise', '{}'::jsonb) RETURNING task_id"
+            )
+        ).scalar_one()
+    with engine.connect() as conn:
+        files = {f.path: f for f in build_manifest(conn, task_id)}
+    task = json.loads(files[".studio/task.json"].body)
+    assert task["production_skill"] == {
+        "name": "paper-print",
+        "digest": digest,
+        "version": 1,
+    }
+    assert files[".claude/skills/paper-print/SKILL.md"].sha256 == digest
+
+
 def _without_flag(name: str) -> str:
     return f"---\nname: {name}\ndescription: custom skill\n---\n# Body\n\nSteps.\n"
 
