@@ -229,3 +229,49 @@ def test_values_reuse_the_same_template_with_another_input_set(tmp_path: Path) -
     )
     (label,) = [obj for obj in shot["params"]["objects"] if obj["kind"] == "label"]
     assert label["text"] == "Mitokondria"
+
+
+def test_an_auto_style_builds_a_compose2_story(tmp_path: Path) -> None:
+    """A Video with no declared style still packages the compose@2 story its storyboard draws."""
+    package(tmp_path)
+    video_dir = tmp_path / "videos" / "lab_compose2"
+    video_dir.mkdir(parents=True)
+    (tmp_path / ".studio/task.json").write_text(
+        json.dumps(
+            {
+                "input": {
+                    "visual_style": "auto",
+                    "visual_plan": {"width": 1080, "height": 1920, "fps": 30},
+                }
+            }
+        )
+    )
+    (video_dir / "storyboard.json").write_text(
+        json.dumps(
+            [
+                {
+                    "narration": "Satu dua.",
+                    "compose2": {"bindings": {"organel": "organel"}, "scene": scene()},
+                }
+            ]
+        )
+    )
+
+    document = build_bundle.studio_story_document(
+        tmp_path,
+        video_dir,
+        {
+            "title": "Sel",
+            "language": "id-ID",
+            "width": 1080,
+            "height": 1920,
+            "fps": 30,
+            "scenes": [{"id": "s1", "narration": "Satu dua."}],
+        },
+        "hyperframes",
+        {},
+    )
+
+    assert document is not None
+    assert document["renderer"] == "hyperframes"
+    assert [scene["shots"][0]["template"] for scene in document["scenes"]] == ["compose@2"]
