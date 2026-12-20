@@ -186,8 +186,13 @@ class Handler(BaseHTTPRequestHandler):
             self._error(401, "unauthorized", "bearer token required")
             return
         if path == "/v1/models":
-            self._send(200, {"object": "list", "data": [
-                {"id": self.model_id, "object": "model", "owned_by": "local"}]})
+            self._send(
+                200,
+                {
+                    "object": "list",
+                    "data": [{"id": self.model_id, "object": "model", "owned_by": "local"}],
+                },
+            )
             return
         self._error(404, "not_found", "unknown endpoint")
 
@@ -292,8 +297,15 @@ def main() -> int:
     port = int(os.environ.get("VE_LOCAL_IMAGE_PORT", "8080"))
     print(f"loading {model_id} from {model_dir} on {device}", flush=True)
     engine = make_engine(model_dir, device, model_id)
-    server = make_server(engine, model_id=model_id, token=token, device=device,
-                         default_steps=steps, host=host, port=port)
+    server = make_server(
+        engine,
+        model_id=model_id,
+        token=token,
+        device=device,
+        default_steps=steps,
+        host=host,
+        port=port,
+    )
     print(f"listening on {host}:{port}", flush=True)
     server.serve_forever()
     return 0

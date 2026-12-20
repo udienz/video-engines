@@ -35,8 +35,13 @@ def serve() -> object:
         return PNG, 1.5
 
     httpd = server.make_server(
-        engine, model_id="sd15-local", token="secret", device="GPU",
-        default_steps=20, host="127.0.0.1", port=0,
+        engine,
+        model_id="sd15-local",
+        token="secret",
+        device="GPU",
+        default_steps=20,
+        host="127.0.0.1",
+        port=0,
     )
     thread = threading.Thread(target=httpd.serve_forever, daemon=True)
     thread.start()
@@ -47,8 +52,12 @@ def serve() -> object:
         httpd.server_close()
 
 
-def call(address: tuple[str, int], path: str, body: dict[str, object] | None = None,
-         token: str | None = "secret") -> tuple[int, dict[str, object]]:  # noqa: S107
+def call(
+    address: tuple[str, int],
+    path: str,
+    body: dict[str, object] | None = None,
+    token: str | None = "secret",  # noqa: S107
+) -> tuple[int, dict[str, object]]:
     data = None if body is None else json.dumps(body).encode()
     request = urllib.request.Request(f"http://{address[0]}:{address[1]}{path}", data=data)
     if body is not None:
@@ -71,21 +80,33 @@ def test_models_lists_the_configured_id(serve: object) -> None:
 
 def test_generation_returns_b64_png(serve: object) -> None:
     address, calls = serve  # type: ignore[misc]
-    status, body = call(address, "/v1/images/generations",
-                        {"prompt": "a mountain lake", "size": "512x768", "steps": 10, "seed": 7})
+    status, body = call(
+        address,
+        "/v1/images/generations",
+        {"prompt": "a mountain lake", "size": "512x768", "steps": 10, "seed": 7},
+    )
     assert status == 200
     assert body["output_format"] == "png"
     assert base64.b64decode(body["data"][0]["b64_json"]) == PNG  # type: ignore[index]
-    assert calls == [{"prompt": "a mountain lake", "model": "", "width": 512, "height": 768,
-                      "steps": 10, "seed": 7}]
+    assert calls == [
+        {
+            "prompt": "a mountain lake",
+            "model": "",
+            "width": 512,
+            "height": 768,
+            "steps": 10,
+            "seed": 7,
+        }
+    ]
 
 
 def test_generation_defaults_are_applied(serve: object) -> None:
     address, calls = serve  # type: ignore[misc]
     status, _ = call(address, "/v1/images/generations", {"prompt": "texture"})
     assert status == 200
-    assert calls == [{"prompt": "texture", "model": "", "width": 512, "height": 512,
-                      "steps": 20, "seed": -1}]
+    assert calls == [
+        {"prompt": "texture", "model": "", "width": 512, "height": 512, "steps": 20, "seed": -1}
+    ]
 
 
 def test_missing_token_is_rejected(serve: object) -> None:
@@ -131,13 +152,15 @@ def test_engine_failure_is_a_500_without_details() -> None:
     def engine(_: dict[str, object]) -> tuple[bytes, float]:
         raise RuntimeError("C:/secret/path")
 
-    httpd = server.make_server(engine, model_id="m", token="", device="GPU",
-                               default_steps=20, host="127.0.0.1", port=0)
+    httpd = server.make_server(
+        engine, model_id="m", token="", device="GPU", default_steps=20, host="127.0.0.1", port=0
+    )
     thread = threading.Thread(target=httpd.serve_forever, daemon=True)
     thread.start()
     try:
-        status, body = call(httpd.server_address, "/v1/images/generations", {"prompt": "x"},
-                            token=None)
+        status, body = call(
+            httpd.server_address, "/v1/images/generations", {"prompt": "x"}, token=None
+        )
     finally:
         httpd.shutdown()
         httpd.server_close()
@@ -154,14 +177,16 @@ def test_second_request_while_busy_is_503() -> None:
         release.wait(5)
         return PNG, 0.1
 
-    httpd = server.make_server(engine, model_id="m", token="", device="GPU",
-                               default_steps=20, host="127.0.0.1", port=0)
+    httpd = server.make_server(
+        engine, model_id="m", token="", device="GPU", default_steps=20, host="127.0.0.1", port=0
+    )
     thread = threading.Thread(target=httpd.serve_forever, daemon=True)
     thread.start()
     try:
         address = httpd.server_address
-        first = threading.Thread(target=call, args=(address, "/v1/images/generations",
-                                                   {"prompt": "one"}, None))
+        first = threading.Thread(
+            target=call, args=(address, "/v1/images/generations", {"prompt": "one"}, None)
+        )
         first.start()
         assert started.wait(5)
         status, body = call(address, "/v1/images/generations", {"prompt": "two"}, token=None)
@@ -175,8 +200,16 @@ def test_second_request_while_busy_is_503() -> None:
 
 
 def test_not_ready_reports_503() -> None:
-    httpd = server.make_server(lambda _: (PNG, 0.1), model_id="m", token="", device="GPU",
-                               default_steps=20, host="127.0.0.1", port=0, model_ready=False)
+    httpd = server.make_server(
+        lambda _: (PNG, 0.1),
+        model_id="m",
+        token="",
+        device="GPU",
+        default_steps=20,
+        host="127.0.0.1",
+        port=0,
+        model_ready=False,
+    )
     thread = threading.Thread(target=httpd.serve_forever, daemon=True)
     thread.start()
     try:
