@@ -34,8 +34,9 @@ collects the files. Read the owner's notes in `videos/<video_id>/metadata/review
 only what they ask for, keep scene IDs, and never reuse the ID of a removed scene. End by writing
 `.studio/result.json`. The task prompt is `prompts/studio-revise.md`.
 A revise that asks for a better picture, or finds a scene drawn from code while the Studio image
-router is configured (`VE_IMAGE_URL` and `VE_IMAGE_MODEL`, strategy not `stock_first`), replaces
-that scene with a picture made by `scripts/generate_image.py` instead of refusing the change.
+router is configured (`VE_IMAGE_URL`, `VE_IMAGE_MODEL`, `VE_IMAGE_KEY_FILE`, strategy not
+`stock_first`), runs `python3 scripts/scene_images.py videos/<video_id>` instead of refusing the
+change; clear a scene's `assets` list first when the notes want a different picture there.
 
 Step 5 of the steps above says "then deliver"; in a Studio task that part is not yours. Do not run
 `video-package` and do not create or change anything under `videos/<video_id>/package/`: Studio sends
