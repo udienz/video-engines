@@ -488,9 +488,7 @@ export interface paths {
     };
     "/v1/owner/image-router/test": {
         parameters: {
-            query?: {
-                source?: "primary" | "fallback";
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -500,6 +498,9 @@ export interface paths {
         /**
          * Test Image Router
          * @description Ask the saved image router for its models with the saved key. The key never leaves here.
+         *
+         *     ``source=fallback`` tests the optional second provider instead, so the owner can prove both
+         *     before a task depends on them; nothing is stored by the test itself.
          */
         post: operations["test_image_router_v1_owner_image_router_test_post"];
         delete?: never;
