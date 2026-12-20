@@ -77,6 +77,11 @@ function ScriptGate({
           <div className="field wide">
             <label htmlFor={notes}>{translate("Apa yang perlu diubah?")}</label>
             <Textarea id={notes} name="notes" required rows={5} maxLength={20000} autoFocus />
+            <span className="muted">
+              {translate(
+                "Sebut sasaran dan nilainya, mis. resolusi jadi 1080x1920 atau durasi 45 detik. Catatan bebas dibaca AI apa adanya.",
+              )}
+            </span>
           </div>
           <div className="actions">
             <Button type="submit" disabled={act.busy}>
@@ -401,7 +406,7 @@ function Tasks({ video, act }: { video: Detail; act: ReturnType<typeof useAct> }
           <ReasonAction
             label={translate("Coba lagi")}
             subject={kindLabel(task.kind)}
-            required
+            required={false}
             suggest={() => unwrap(api.POST("/v1/owner/studio/tasks/{task_id}/suggest", { params: { path: { task_id: task.task_id } } }))}
             run={(reason) => unwrap(api.POST("/v1/owner/studio/tasks/{task_id}/retry", {
               params: { path: { task_id: task.task_id } },
@@ -414,7 +419,7 @@ function Tasks({ video, act }: { video: Detail; act: ReturnType<typeof useAct> }
           <ReasonAction
             label={translate("Batalkan")}
             subject={kindLabel(task.kind)}
-            required
+            required={false}
             run={(reason) => unwrap(api.POST("/v1/owner/studio/tasks/{task_id}/cancel", {
               params: { path: { task_id: task.task_id } },
               body: { reason },

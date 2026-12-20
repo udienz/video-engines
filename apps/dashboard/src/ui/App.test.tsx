@@ -111,7 +111,8 @@ const productionOptions: Schemas["ProductionOptions"] = {
   nfe_default: 32,
   renderers: ["hyperframes", "remotion"],
   image_strategies: ["ai_first", "stock_first"],
-  publishing_platforms: ["youtube", "instagram", "tiktok"],
+  publishing_platforms: ["youtube"],
+  languages: ["id", "en"],
 };
 
 const rendererOptions = {
@@ -177,6 +178,7 @@ beforeEach(() => {
     "GET /api/v1/owner/production-options": productionOptions,
     "GET /api/v1/owner/studio/renderers": rendererOptions,
     "GET /api/v1/owner/studio/schedules": { items: [] },
+    "GET /api/v1/owner/studio/presets": [],
     "GET /api/v1/owner/studio/production-skills": [],
     "GET /api/v1/owner/preferences": {
       locale: "id",
@@ -486,6 +488,31 @@ describe("dashboard", () => {
       body: { artifact_id: review.artifact.id, destination: "youtube" },
     });
   });
+
+  it("approves and hands off in one confirmed action", async () => {
+    replies["GET /api/v1/owner/reviews"] = { items: [review], next: null };
+    replies["GET /api/v1/owner/destinations"] = [knownDestination("youtube", "science")];
+    replies["POST /api/v1/owner/approvals"] = { id: 2, created: true };
+    replies["POST /api/v1/owner/publications"] = {
+      publication_id: "5".repeat(36),
+      approval_id: 2,
+      created: true,
+    };
+    window.location.hash = "#/qc";
+    render(<App />);
+    await screen.findByRole("option", { name: "youtube (YouTube)" });
+    fireEvent.change(await screen.findByLabelText("Tujuan publikasi"), {
+      target: { value: "youtube" },
+    });
+
+    fireEvent.click(button("Setujui & serahkan Judul contoh"));
+    confirmDialog("Setujui & serahkan");
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    expect(writes()[0]).toMatchObject({
+      path: "/api/v1/owner/publications",
+      body: { artifact_id: review.artifact.id, destination: "youtube", approve: true },
+    });
+  });
 });
 
 describe("destinations in a review", () => {
@@ -696,6 +723,7 @@ describe("destination defaults and the handoff form", () => {
     expect(writes()[0].body).toEqual({
       artifact_id: review.artifact.id,
       destination: "youtube",
+      approve: false,
       overrides: null,
       publish_at: null,
     });
@@ -731,7 +759,7 @@ describe("uploads", () => {
 
     expect(await screen.findByText(/Upload terputus; periksa kanal/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Ulangi upload youtube-science" }));
-    fireEvent.change(screen.getByLabelText("Alasan untuk ulangi upload youtube-science"), {
+    fireEvent.change(screen.getByLabelText("Alasan untuk ulangi upload youtube-science (opsional)"), {
       target: { value: "channel checked, no copy" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Konfirmasi ulangi upload" }));
@@ -769,7 +797,7 @@ describe("uploads", () => {
     fireEvent.change(screen.getByLabelText("ID video di youtube-science"), {
       target: { value: "yt-9" },
     });
-    fireEvent.change(screen.getByLabelText("Alasan untuk sudah ada di kanal youtube-science"), {
+    fireEvent.change(screen.getByLabelText("Alasan untuk sudah ada di kanal youtube-science (opsional)"), {
       target: { value: "found it, private" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Konfirmasi sudah ada di kanal" }));
@@ -810,7 +838,7 @@ describe("uploads", () => {
       await screen.findByRole("button", { name: "Ulangi thumbnail youtube-science" }),
     );
     expect(screen.queryByRole("button", { name: "Ulangi upload youtube-science" })).toBeNull();
-    fireEvent.change(screen.getByLabelText("Alasan untuk ulangi thumbnail youtube-science"), {
+    fireEvent.change(screen.getByLabelText("Alasan untuk ulangi thumbnail youtube-science (opsional)"), {
       target: { value: "channel verified" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Konfirmasi ulangi thumbnail" }));

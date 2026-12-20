@@ -6,20 +6,10 @@ import { editorialLabel } from "../labels";
 import { useResource } from "../hooks";
 import { translate } from "../i18n";
 import { Failure, Loaded, Table } from "../parts";
+import { languageLabel } from "../studioLabels";
 import { useAct } from "../useAct";
 
 type Detail = Schemas["StudioVideoDetail"];
-
-const LANGUAGES: [string, string][] = [
-  ["en-US", "Inggris (en-US)"],
-  ["id-ID", "Indonesia (id-ID)"],
-  ["ms-MY", "Melayu (ms-MY)"],
-  ["ar", "Arab (ar)"],
-  ["es-ES", "Spanyol (es-ES)"],
-  ["fr-FR", "Prancis (fr-FR)"],
-  ["de-DE", "Jerman (de-DE)"],
-  ["ja-JP", "Jepang (ja-JP)"],
-];
 
 /** The languages of this Video's Family, and a form to make another one without new pictures. */
 export function Languages({ video, reloadVideo }: { video: Detail; reloadVideo: () => void }) {
@@ -29,6 +19,10 @@ export function Languages({ video, reloadVideo }: { video: Detail; reloadVideo: 
       [video.video_id],
     ),
   );
+  const offered = useResource(
+    useCallback(() => unwrap(api.GET("/v1/owner/production-options")), []),
+    false,
+  );
   const act = useAct(() => {
     list.reload();
     reloadVideo();
@@ -36,7 +30,7 @@ export function Languages({ video, reloadVideo }: { video: Detail; reloadVideo: 
   const [language, setLanguage] = useState("");
   const id = useId();
   const taken = new Set((list.data?.videos ?? []).map((v) => v.language.split("-")[0]));
-  const options = LANGUAGES.filter(([code]) => !taken.has(code.split("-")[0]));
+  const options = (offered.data?.languages ?? []).filter((code) => !taken.has(code));
   const ready = video.owner === "studio" && ["approved", "approved_for_handoff"].includes(video.editorial_status);
   return (
     <>
@@ -78,9 +72,9 @@ export function Languages({ video, reloadVideo }: { video: Detail; reloadVideo: 
           <label htmlFor={id}>{translate("Tambah bahasa")}</label>
           <NativeSelect id={id} value={language} onChange={(event) => setLanguage(event.target.value)}>
             <option value="">{translate("Pilih bahasa")}</option>
-            {options.map(([code, label]) => (
+            {options.map((code) => (
               <option key={code} value={code}>
-                {translate(label)}
+                {languageLabel(code)}
               </option>
             ))}
           </NativeSelect>

@@ -525,6 +525,8 @@ export const en: Record<string, string> = {
 
   // Studio video views
   "Apa yang perlu diubah?": "What needs to change?",
+  "Sebut sasaran dan nilainya, mis. resolusi jadi 1080x1920 atau durasi 45 detik. Catatan bebas dibaca AI apa adanya.":
+    "Name the target and its value, e.g. resolution to 1080x1920 or duration 45 seconds. Free text is read by the AI as written.",
   "Kirim catatan revisi": "Send revision notes",
   "Minta perubahan naskah": "Request script changes",
   "Naskah hasil revisi perlu Anda setujui sebelum paket dibuat.": "You approve the revised script before the package is assembled.",
@@ -623,6 +625,18 @@ export const en: Record<string, string> = {
   ", dan sudah bisa dibuka.": ", and it can already be opened.",
   "Buka Video": "Open the Video",
   "Ke daftar Video": "Go to the Video list",
+  "Setujui & serahkan “{title}” ke {destination}?": "Approve & hand off “{title}” to {destination}?",
+  "Setujui & serahkan": "Approve & hand off",
+  "Setujui & serahkan {title}": "Approve & hand off {title}",
+  "Anda menyetujui “{title}” untuk {destination} lalu menyerahkannya untuk diunggah. Keputusan ini final.": "You approve “{title}” for {destination} and hand it off for upload. This decision is final.",
+  "Ikuti preset": "Follow the preset",
+  "Periksa rencana": "Check the plan",
+  "Jadwal baru": "New schedule",
+  "Simpan dengan kunci yang sudah ada untuk mengubah jadwal itu.": "Save with an existing key to change that schedule.",
+  "Kunci jadwal": "Schedule key",
+  "Jadwal (cron, Asia/Jakarta)": "Schedule (cron, Asia/Jakarta)",
+  "Shadow (berhenti di persetujuan naskah)": "Shadow (stops at script approval)",
+  "Belum ada jadwal. Buat yang pertama di bawah.": "No schedules yet. Create the first one below.",
   "Buat Video lain": "Create another Video",
   "Jenis masukan": "Input type",
   "Menentukan brand dan format.": "Sets the brand and the format.",
