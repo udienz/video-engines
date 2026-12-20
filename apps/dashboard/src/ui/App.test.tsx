@@ -1139,7 +1139,9 @@ describe("settings tabs", () => {
     // What each backend draws here comes from the worker advertisement, not a hardcoded menu.
     expect(await screen.findByText("Renderer yang tersedia")).toBeTruthy();
     expect(screen.getByText("2 fitur, 1 template 3D")).toBeTruthy();
-    fireEvent.click(button("Uji koneksi"));
+    // The primary and the fallback provider each have their own test button.
+    const primaryTest = () => screen.getAllByRole("button", { name: "Uji koneksi" })[0];
+    fireEvent.click(primaryTest());
     expect(await screen.findByText(/Tersambung. 2 model tersedia/)).toBeTruthy();
     const model = screen.getByRole("combobox", { name: /Model gambar AI/ });
     expect(within(model).getByRole("option", { name: "imagen-4" })).toBeTruthy();
@@ -1150,7 +1152,7 @@ describe("settings tabs", () => {
       error_code: "image.key_rejected",
       models: [],
     };
-    fireEvent.click(button("Uji koneksi"));
+    fireEvent.click(primaryTest());
     expect(await screen.findByText(/Router menolak kunci API/)).toBeTruthy();
   });
 
