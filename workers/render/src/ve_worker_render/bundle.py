@@ -1276,9 +1276,13 @@ def required_features(props: dict[str, Any], scale: float = 1.0) -> list[str]:
     return needed
 
 
-def duration_limit(props: dict[str, Any]) -> float:
-    """Default narration budget when the workflow has no explicit limit."""
-    return 600.0 if props["width"] > props["height"] else 180.0
+def duration_limit() -> float:
+    """Longest narration a bundle may render when the workflow sets no limit.
+
+    The same ceiling for portrait and landscape: an approved story is not refused because the
+    narration ran past an orientation's budget, and the worker's own deadline still bounds it.
+    """
+    return 600.0
 
 
 def command(
@@ -1330,7 +1334,7 @@ def main(argv: list[str] | None = None) -> int:
         try:
             props = unpack(args.bundle, public)
             seconds, _ = apply_narration(props, public, args.narration)
-            limit = args.max_seconds if args.max_seconds is not None else duration_limit(props)
+            limit = args.max_seconds if args.max_seconds is not None else duration_limit()
             if seconds > limit:
                 raise BundleError(f"narration lasts {seconds:.1f}s, over {limit}s")
         except (BundleError, NarrationError, OSError) as exc:
