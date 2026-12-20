@@ -77,6 +77,12 @@ record, so the Git steps do not apply.
 - `original-input.md` is the owner's input. Never change it. For `input_type = raw_script` the
   text is a draft: check its facts and improve it, do not copy it.
 - Choose a reviewed template only when it fits every scene. Otherwise write every scene as `compose@1` (see `templates/compose/README.md`): `flat` for cartoon-2d, `layered` for cartoon-2.5d, `perspective` for full-3d. Use characters only when explicitly requested or necessary to the scene's narrative or educational purpose. Never add generic figures, mascots, or human presenters as decoration, filler, or default scale references. For science scenes, depict the actual subject, its mechanism, particles, diagrams, or other relevant objects; keep a deliberately requested character or one that helps explain the subject. For a necessary character, prefer an appropriate approved asset only when the selected scene contract and renderer support it; otherwise use a suitable procedural `figure` for a character outside the fixed cast. Never return `needs_human` because a template, actor, action, environment, or technique is missing; compose it. Never replace requested motion with stills.
+  When the Studio image router is configured (`VE_IMAGE_URL` and `VE_IMAGE_MODEL`, strategy not
+  `stock_first`), that default is a picture made with `scripts/generate_image.py` for every scene
+  that shows a subject, place, object, or event; a scene is never left on generic shapes or a
+  procedural figure, and such a scene keeps no `compose`/`scene_deck` entry in `storyboard.json`.
+  `compose@1` stays for scenes that need exact labels, numbers, or a precise mechanism a generated
+  picture would misstate.
   Preserve the required actions in the storyboard. Leave rendering to Engines.
 - Use the preset for format, size and fps. Honor the task language and explicit
   `overrides.target_duration_seconds` when supplied, otherwise use preset defaults.

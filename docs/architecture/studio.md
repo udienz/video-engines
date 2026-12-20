@@ -432,7 +432,7 @@ The group "Studio: Produksi" of the managed settings (dashboard Pengaturan, tab 
 |---|---|---|
 | `studio.image.base_url`, `studio.image.model`, credential `studio.image_api_key` | empty | The claim of a `develop`, `revise`, `translate`, or `scene_visual` task carries `production.image` (`base_url`, `model`, `api_key`, `strategy`, `price_usd`) once the three are set and the key opens |
 | `studio.image.price_usd` | empty | The runner exports it as `VE_IMAGE_COST_USD`; the cost ledger (S11) takes it from the session's report as before |
-| `studio.image.strategy` | `ai_first` | Sent with the image settings. The scene skills do not read it yet (follow-up: try stock first on `stock_first`) |
+| `studio.image.strategy` | `ai_first` | Sent with the image settings. The scene skills read it (`VE_IMAGE_STRATEGY`): with the router configured, `ai_first` (and any value other than `stock_first`) makes every scene that shows a subject, place, object, or event a picture from `generate_image.py`, and `compose@1` only for scenes that need exact labels, numbers, or a precise mechanism; `stock_first` searches stock before generating |
 | `studio.render.renderer` | `hyperframes` | The claim of a `package` task carries `production.renderer` |
 | `studio.tts.engine`, `model`, `voice` (Libra) | empty | Applied when Studio sends a package; the dashboard offers only the [supported values](#production-settings) |
 
