@@ -95,6 +95,13 @@ Adapted from [andrej-karpathy-skills](https://github.com/multica-ai/andrej-karpa
 
 These rules sit alongside the core principles and documentation rules below; where a project rule is stricter, the stricter rule wins.
 
+## User-first workflows (mandatory)
+
+- **Do not add administrative steps without a concrete user benefit.** Optimize for the shortest successful path from user intent to finished content, not for internal process formality. Prefer sensible defaults and automatic progression over additional fields, settings, toggles, acknowledgements, confirmations, or approvals.
+- **Install means ready to use.** When an owner creates or imports a custom production skill, automatically validate it and enable it when the necessary technical and security checks pass. Default missing optional metadata (including `user-invocable`) appropriately for the selected purpose. Do not require separate manual validation, activation, or metadata editing merely to make a valid skill selectable. Honor an explicit choice to keep a skill internal or disabled.
+- **Do not block valid production for administrative reasons.** Resolve optional metadata and other recoverable conditions automatically, using the same rules across UI, API, Studio, Scheduler, and runner. Never silently substitute the user's explicit choice. Keep only necessary security, authorization, integrity, real capability, and publication safeguards; if one genuinely prevents progress, explain the specific cause and provide the shortest recovery path.
+- Before adding any user-facing step or gate, identify its concrete benefit and why it cannot be handled safely and automatically. If there is no clear benefit, remove or omit it. Acceptance must demonstrate an uninterrupted ordinary user journey, not merely passing individual API tests.
+
 ## Production workflow guardrails (mandatory)
 
 - **Server is authoritative.** Derive UI validation and effective values from server contracts, configuration, capabilities and current state. Do not duplicate business rules in the UI or hardcode unverified providers, models, codecs, limits, defaults or statuses. Distinguish unknown/loading, fetch failure and actual rejection. Never turn a transient fetch failure into a permanent denial. For example, do not reject a server-reported LIBRA-TTS value because a local example mentions F5-TTS; distinguish provider from model and allow refresh/reset to the effective server value where applicable.
