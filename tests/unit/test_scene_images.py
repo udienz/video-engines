@@ -91,3 +91,27 @@ def test_without_a_router_nothing_changes(tmp_path: Path, monkeypatch: pytest.Mo
     assert scene_images.main([str(folder)]) == 0
     assert (folder / "scenes.json").read_bytes() == before
     assert not (folder / "assets" / "ASSET-MANIFEST.md").exists()
+
+
+def test_quota_failure_keeps_code_drawing_and_succeeds(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folder = video_folder(tmp_path)
+    key = tmp_path / "key"
+    key.write_text("secret\n", encoding="utf-8")
+    monkeypatch.setenv("VE_IMAGE_URL", "https://router.example/v1")
+    monkeypatch.setenv("VE_IMAGE_MODEL", "image")
+    monkeypatch.setenv("VE_IMAGE_KEY_FILE", str(key))
+    calls = []
+
+    def quota(url: str, model: str, k: str, prompt: str, width: int, height: int) -> bytes:
+        calls.append(prompt)
+        raise gi.ImageError("HTTP 502: 429 you have used up your daily free allocation")
+
+    monkeypatch.setattr(gi, "request_image", quota)
+    assert scene_images.main([str(folder)]) == 0
+    assert len(calls) == 1  # stops after the first quota refusal
+    scenes = json.loads((folder / "scenes.json").read_text(encoding="utf-8"))["scenes"]
+    assert "assets" not in scenes[0]
+    storyboard = json.loads((folder / "storyboard.json").read_text(encoding="utf-8"))
+    assert "compose" in storyboard[0]

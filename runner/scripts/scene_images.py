@@ -7,7 +7,10 @@ Dipakai di dalam task Studio setelah `scenes.json` (dan `storyboard.json` bila a
 adegan yang belum punya gambar dibuatkan satu gambar lewat `generate_image.py`, dicatat di
 `assets/ASSET-MANIFEST.md`, lalu dirujuk di `assets` adegan itu, dan entri `compose`, `compose2`,
 atau `scene_deck` adegan itu dibuang dari `storyboard.json` supaya gambarnya yang dipakai. Tanpa
-`VE_IMAGE_URL`/`VE_IMAGE_MODEL`/`VE_IMAGE_KEY_FILE` skrip ini tidak melakukan apa-apa.
+`VE_IMAGE_URL`/`VE_IMAGE_MODEL`/`VE_IMAGE_KEY_FILE` skrip ini tidak melakukan apa-apa. Adegan yang
+gambarnya gagal dibuat (kuota atau batas laju router) tetap memakai gambar kode dan disebutkan di
+keluaran skrip; skrip selalu selesai dengan status 0 supaya satu gambar yang gagal tidak menggagalkan
+task.
 """
 
 from __future__ import annotations
@@ -83,7 +86,8 @@ def main(argv: list[str] | None = None) -> int:
     width, height = int(document.get("width", 1080)), int(document.get("height", 1920))
     refs: dict[str, str] = {}
     failed: list[str] = []
-    for scene in document["scenes"]:
+    scenes = document["scenes"]
+    for index, scene in enumerate(scenes):
         if scene.get("assets"):
             continue
         scene_id = scene["id"]
@@ -104,13 +108,26 @@ def main(argv: list[str] | None = None) -> int:
         except (OSError, KeyError, IndexError, ValueError) as exc:
             print(f"{scene_id}: gambar tidak dibuat: {exc}", file=sys.stderr)
             failed.append(scene_id)
+            if "429" in str(exc) or "quota" in str(exc).lower():
+                skipped = [late["id"] for late in scenes[index + 1 :] if not late.get("assets")]
+                failed.extend(skipped)
+                print(
+                    "kuota atau batas laju router gambar habis; adegan tersisa tetap digambar dengan kode: "
+                    + ", ".join(skipped),
+                    file=sys.stderr,
+                )
+                break
     if refs:
         scenes_path.write_text(
             json.dumps(document, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
         )
         rewrite_storyboard(folder / "storyboard.json", refs)
     print(f"{len(refs)} gambar dibuat; gagal: {', '.join(failed) or '-'}")
-    return 1 if failed else 0
+    print(
+        "adegan yang gagal tetap memakai gambar kode (entri compose di storyboard); "
+        "sebutkan adegan itu dan alasannya di catatan QA, jangan gagalkan task."
+    )
+    return 0
 
 
 if __name__ == "__main__":

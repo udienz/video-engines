@@ -36,7 +36,9 @@ only what they ask for, keep scene IDs, and never reuse the ID of a removed scen
 A revise that asks for a better picture, or finds a scene drawn from code while the Studio image
 router is configured (`VE_IMAGE_URL`, `VE_IMAGE_MODEL`, `VE_IMAGE_KEY_FILE`, strategy not
 `stock_first`), runs `python3 scripts/scene_images.py videos/<video_id>` instead of refusing the
-change; clear a scene's `assets` list first when the notes want a different picture there.
+change; clear a scene's `assets` list first when the notes want a different picture there. A scene
+the script could not fill (router quota or rate limit) keeps its code drawing and is named in the
+QA note; it never blocks the revision.
 
 Step 5 of the steps above says "then deliver"; in a Studio task that part is not yours. Do not run
 `video-package` and do not create or change anything under `videos/<video_id>/package/`: Studio sends
