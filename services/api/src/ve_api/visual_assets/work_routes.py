@@ -122,7 +122,8 @@ class ScheduleView(BaseModel):
 class ScheduleCreate(BaseModel):
     name: Annotated[str, Field(min_length=1, max_length=80)]
     cron: Annotated[str, Field(min_length=1, max_length=120)]
-    kind: Annotated[str, Field(pattern="^(import|preview|validate)$")] = "validate"
+    # Only validate can run from a schedule; import and preview need an item the owner picks.
+    kind: Annotated[str, Field(pattern="^validate$")] = "validate"
     params: dict[str, Any] = Field(default_factory=dict)
     enabled: bool = False
 

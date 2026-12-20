@@ -18,6 +18,7 @@ from ve_api.owner_auth import CurrentOwner
 from ve_api.studio import production
 from ve_contracts.narration import (
     F5_NFE_DEFAULT,
+    LIBRA_LANGUAGES,
     LIBRA_VOICES,
     NFE_MAX,
     NFE_MIN,
@@ -27,6 +28,7 @@ from ve_orchestrator import app_settings, credentials, destinations, notificatio
 from ve_orchestrator.app_settings import DEFINITIONS
 from ve_orchestrator.errors import NotFoundError
 from ve_orchestrator.execution.transitions import utcnow
+from ve_orchestrator.publication import UPLOAD_PLATFORMS
 from ve_orchestrator.vault import VaultOpenError, VaultUnavailableError
 from ve_persistence import audit
 from ve_persistence.schema import PUBLISHING_PLATFORMS
@@ -153,7 +155,11 @@ class ProductionOptions(BaseModel):
     nfe_default: int
     renderers: list[str]
     image_strategies: list[str]
+    # Platforms with an uploader in the control plane; a destination on any other one is listed
+    # but never uploaded, so the form does not offer it.
     publishing_platforms: list[str]
+    # The ISO codes the narration model speaks, which a Studio request may name.
+    languages: list[str]
 
 
 class VaultState(BaseModel):
@@ -370,7 +376,8 @@ def production_options(who: CurrentOwner) -> ProductionOptions:
         nfe_default=F5_NFE_DEFAULT,
         renderers=list(app_settings.RENDERERS),
         image_strategies=list(app_settings.IMAGE_STRATEGIES),
-        publishing_platforms=list(PUBLISHING_PLATFORMS),
+        publishing_platforms=list(UPLOAD_PLATFORMS),
+        languages=list(LIBRA_LANGUAGES),
     )
 
 

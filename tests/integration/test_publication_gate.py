@@ -288,6 +288,27 @@ def test_a_disabled_deployment_refuses_every_handoff(
     assert (done.approval_id, done.created) == (approval_id, True)
 
 
+def test_a_destination_without_an_uploader_is_refused_before_upload(engine: Engine) -> None:
+    """New: only a platform with an uploader can receive a handoff (PUB-01)."""
+    production = running_check(engine)
+    production.complete(report(production.video))
+    ready_destination(engine, "tiktok")
+    with engine.begin() as conn:
+        conn.execute(
+            text("UPDATE publishing_destination SET platform = 'tiktok' WHERE id = 'tiktok'")
+        )
+    with engine.begin() as conn:
+        publication.decide(
+            conn,
+            artifact_id=production.video,
+            destination="tiktok",
+            decision="APPROVED",
+            actor=OWNER,
+        )
+    refused("destination.platform_unsupported", production.hand_off, "tiktok")
+    assert not production.rows("SELECT 1 FROM publication")
+
+
 def test_the_latest_decision_governs_one_destination(engine: Engine) -> None:
     production = running_check(engine)
     production.complete(report(production.video))

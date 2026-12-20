@@ -8,7 +8,7 @@ import json
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any, get_args
+from typing import Any
 
 import pytest
 from execsupport import FakeWorker, at, chain_definition, publish, start_instance, task_ids
@@ -20,13 +20,14 @@ from test_publication_gate import CFG, report, running_check
 
 from ve_api import submitters
 from ve_api.app import create_app
-from ve_contracts.models import TargetPlatform
+from ve_contracts.narration import LIBRA_LANGUAGES
 from ve_orchestrator import app_settings, credential_tool, credentials, destinations, publication
 from ve_orchestrator.artifacts import StorageSettings
 from ve_orchestrator.errors import ConflictError, NotFoundError, UnprocessableError
 from ve_orchestrator.execution.dispatch import dispatch_ready
 from ve_orchestrator.execution.settings import ExecutionSettings
 from ve_orchestrator.notifications import NotificationSettings, resolved_settings
+from ve_orchestrator.publication import UPLOAD_PLATFORMS
 from ve_orchestrator.vault import Vault, VaultOpenError, VaultUnavailableError
 from ve_persistence.audit import Actor
 from ve_persistence.schema import owner_session
@@ -921,7 +922,9 @@ def test_the_production_options_are_the_values_the_settings_accept(client: TestC
     assert engines["libra"]["uses_nfe"] is False
     assert options["renderers"] == ["hyperframes", "remotion", "auto"]
     assert options["image_strategies"] == ["ai_first", "stock_first"]
-    assert options["publishing_platforms"] == list(get_args(TargetPlatform))
+    # Only a platform with an uploader is offered; the rest stay in the database vocabulary.
+    assert options["publishing_platforms"] == list(UPLOAD_PLATFORMS)
+    assert options["languages"] == list(LIBRA_LANGUAGES)
     assert (options["nfe_min"], options["nfe_max"]) == (8, 64)  # legacy schema fields
     refused = client.put(
         "/v1/owner/managed-settings/studio.tts.engine", json={"value": "espeak"}, headers=WRITE

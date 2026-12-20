@@ -21,6 +21,7 @@ from ve_api.owner_auth import CurrentOwner
 from ve_api.studio import (
     autofix,
     costs,
+    cron,
     editorial,
     handoff,
     ingest,
@@ -108,19 +109,27 @@ class HandoffDecision(BaseModel):
 
 
 class RetryBody(BaseModel):
-    reason: Annotated[str, Field(max_length=20000)]
+    """Why the task runs again; optional, so putting it back in the queue is one click."""
+
+    reason: Annotated[str | None, Field(default=None, max_length=20000)] = None
 
 
 class CancelBody(BaseModel):
-    """Why a task is cancelled. The UI asks for it; the audit keeps it with the change."""
+    """Why a task is cancelled. The audit keeps it with the change, when the owner gives one."""
 
-    reason: Annotated[str, Field(min_length=1, max_length=20000, pattern=r"\S")]
+    reason: Annotated[str | None, Field(default=None, max_length=20000)] = None
 
 
 def _reason(value: str | None) -> str:
+    """A required reason: the note itself, or a rejection the audit must carry."""
     if not value or not value.strip():
         raise UnprocessableError("Provide a reason", code="studio.reason_required")
     return value.strip()
+
+
+def _audit_reason(value: str | None, fallback: str) -> str:
+    """The owner's words for the audit, or what the action itself says when there are none."""
+    return (value or "").strip() or fallback
 
 
 class TaskTrigger(BaseModel):
@@ -1214,7 +1223,13 @@ def retry_task(
     request: Request, task_id: UUID, body: RetryBody, who: CurrentOwner
 ) -> dict[str, str]:
     with request.app.state.engine.begin() as conn:
-        retry_studio_task(conn, task_id, reason=body.reason, actor=who.actor)
+        # The reason is optional here: a deterministic retry needs no prose (VIDEO-02).
+        retry_studio_task(
+            conn,
+            task_id,
+            reason=_audit_reason(body.reason, "Owner retried the task"),
+            actor=who.actor,
+        )
     return {"task_id": str(task_id), "status": "queued"}
 
 
@@ -1271,7 +1286,7 @@ def cancel_task(
     request: Request, task_id: UUID, who: CurrentOwner, body: CancelBody
 ) -> dict[str, str]:
     now = utcnow()
-    reason = _reason(body.reason)
+    reason = _audit_reason(body.reason, "Owner cancelled the task")
     with request.app.state.engine.begin() as conn:
         moved = conn.execute(
             text(
@@ -1292,7 +1307,7 @@ def cancel_task(
             entity_type="studio_task",
             entity_id=task_id,
             after={"status": "cancelled"},
-            reason=reason or None,
+            reason=reason,
         )
     return {"task_id": str(task_id), "status": "cancelled"}
 
@@ -1489,21 +1504,77 @@ def set_schedule_production_skill(
     ``null`` (or "auto") goes back to Automatic. An unknown or unverified skill is refused here,
     so a fired schedule never asks for a skill the runner cannot prove it has.
     """
-    name = studio_skills.selected(body.production_skill)
     with request.app.state.engine.begin() as conn:
-        if name is not None:
-            catalogue = studio_skills.catalogue(request.app.state.settings, conn)
-            meta = next((item for item in catalogue if item.name == name), None)
-            if meta is None or not meta.user_invocable:
-                raise UnprocessableError(
-                    f"{name} is not an installed production skill",
-                    code="studio.production_skill_unknown",
-                )
-            if not studio_skills.selectable(meta):
-                raise UnprocessableError(
-                    f"{name} is not verified in the runner bundle",
-                    code="studio.production_skill_unverified",
-                )
+        name = _schedule_skill(request, conn, body.production_skill)
         return _schedule_view(
             schedule.set_production_skill(conn, key, production_skill=name, actor=who.actor)
         )
+
+
+class StudioScheduleIn(BaseModel):
+    """What a schedule needs to fire: when, which preset, and how its gates behave."""
+
+    cron: Annotated[str, Field(min_length=1, max_length=120)]
+    preset_key: Annotated[str, Field(min_length=1, max_length=100)]
+    mode: Literal["automatic", "assisted", "manual"] = "automatic"
+    shadow: bool = True
+    active: bool = True
+    production_skill: str | None = None
+
+
+ScheduleKey = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_-]{0,62}$")]
+
+
+def _schedule_skill(request: Request, conn: Connection, production_skill: str | None) -> str | None:
+    """The verified production skill a schedule may ask for, or ``None`` for Automatic."""
+    name = studio_skills.selected(production_skill)
+    if name is None:
+        return None
+    catalogue = studio_skills.catalogue(request.app.state.settings, conn)
+    meta = next((item for item in catalogue if item.name == name), None)
+    if meta is None or not meta.user_invocable:
+        raise UnprocessableError(
+            f"{name} is not an installed production skill",
+            code="studio.production_skill_unknown",
+        )
+    if not studio_skills.selectable(meta):
+        raise UnprocessableError(
+            f"{name} is not verified in the runner bundle",
+            code="studio.production_skill_unverified",
+        )
+    return name
+
+
+@router.put("/schedules/{key}")
+def put_schedule(
+    request: Request, key: ScheduleKey, body: StudioScheduleIn, who: CurrentOwner
+) -> StudioScheduleView:
+    """Create or replace a schedule. The same form edits one, so a change is one save."""
+    with request.app.state.engine.begin() as conn:
+        try:
+            cron.parse(body.cron)
+        except ValueError as exc:
+            raise UnprocessableError(str(exc), code="studio.cron_invalid") from None
+        preset = conn.execute(
+            text("SELECT 1 FROM studio_preset WHERE preset_key = :p AND active"),
+            {"p": body.preset_key},
+        ).first()
+        if preset is None:
+            raise UnprocessableError(
+                "No active preset with this key", code="studio.preset_not_found"
+            )
+        skill = _schedule_skill(request, conn, body.production_skill)
+        schedule.set_schedule(
+            conn,
+            key=key,
+            expression=body.cron,
+            preset_key=body.preset_key,
+            mode=body.mode,
+            shadow=body.shadow,
+            active=body.active,
+            now=utcnow(),
+            production_skill=skill,
+            actor=who.actor,
+        )
+        row = next(r for r in schedule.list_schedules(conn) if r["schedule_key"] == key)
+        return _schedule_view(row)

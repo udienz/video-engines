@@ -519,8 +519,19 @@ def test_retry_and_cancel_only_apply_to_the_right_tasks(flow: Flow) -> None:
         conn.execute(
             text("UPDATE studio_task SET status = 'hold', hold_reason = 'x', attempts = 3")
         )
-    for body in ({}, {"reason": " "}):
-        assert owner_post(flow, f"/tasks/{task}/retry", body).status_code == 422
+    # A retry needs no reason: the audit names the action when the owner gives none.
+    assert owner_post(flow, f"/tasks/{task}/retry", {}).json()["status"] == "queued"
+    assert (
+        flow.one(
+            "SELECT reason FROM audit_event WHERE action = 'studio.task.retried' "
+            "ORDER BY id DESC LIMIT 1"
+        )
+        == "Owner retried the task"
+    )
+    with flow.engine.begin() as conn:
+        conn.execute(
+            text("UPDATE studio_task SET status = 'hold', hold_reason = 'x', attempts = 3")
+        )
     # A hold always gets a suggestion; with no router configured it is the default for the kind.
     suggestion = owner_post(flow, f"/tasks/{task}/suggest", {}).json()
     assert suggestion["source"] == "default"
@@ -530,17 +541,21 @@ def test_retry_and_cancel_only_apply_to_the_right_tasks(flow: Flow) -> None:
         owner_post(flow, f"/tasks/{task}/retry", {"reason": " Fixed "}).json()["status"] == "queued"
     )
     assert (
-        flow.one("SELECT reason FROM audit_event WHERE action = 'studio.task.retried'") == "Fixed"
+        flow.one(
+            "SELECT reason FROM audit_event WHERE action = 'studio.task.retried' "
+            "ORDER BY id DESC LIMIT 1"
+        )
+        == "Fixed"
     )
     assert (
         flow.one(
-            "SELECT before->>'hold_reason' FROM audit_event WHERE action = 'studio.task.retried'"
+            "SELECT before->>'hold_reason' FROM audit_event WHERE action = 'studio.task.retried' "
+            "ORDER BY id DESC LIMIT 1"
         )
         == "x"
     )
     assert flow.one("SELECT max_attempts FROM studio_task") == 4
-    # Cancelling asks why, and the audit keeps the reason with the change.
-    assert owner_post(flow, f"/tasks/{task}/cancel", {"reason": " "}).status_code == 422
+    # A cancel may say why, and the audit keeps the reason with the change.
     assert owner_post(flow, f"/tasks/{task}/cancel", {"reason": " Duplikat "}).json()["status"] == (
         "cancelled"
     )

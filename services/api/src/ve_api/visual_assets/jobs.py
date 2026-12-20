@@ -38,6 +38,10 @@ log = logging.getLogger("ve_api.visual_assets.jobs")
 
 LOCK_KEY = "visual-asset-studio-coordinator"
 SYSTEM_ACTOR = audit.Actor("system", "visual-asset-studio")
+# A schedule fires a job from its kind and params alone. Import needs a batch item, and preview
+# needs a version, so only validate finds work without an owner in front of it; the others would
+# fire jobs that cannot run.
+SCHEDULABLE_KINDS = ("validate",)
 POLL_SECONDS = 5.0
 RETRYABLE = frozenset(
     {
@@ -142,6 +146,11 @@ def create_schedule(
     actor: audit.Actor,
     now: datetime,
 ) -> UUID:
+    if kind not in SCHEDULABLE_KINDS:
+        raise UnprocessableError(
+            f"A schedule cannot fire a {kind} job: it needs an item the owner picks first",
+            code="visual.schedule_kind_unsupported",
+        )
     taken = conn.execute(
         text("SELECT 1 FROM visual_asset_schedule WHERE name = :name"), {"name": name}
     ).one_or_none()
@@ -254,6 +263,25 @@ def fire_schedules(conn: Connection, now: datetime) -> int:
     )
     fired = 0
     for row in rows:
+        if row.kind not in SCHEDULABLE_KINDS:
+            # A row saved before the kinds were narrowed never produced a usable job: stop it
+            # rather than fire a failure on every tick.
+            conn.execute(
+                text(
+                    "UPDATE visual_asset_schedule SET enabled = false, next_fire_at = NULL, "
+                    "updated_at = :now WHERE id = :id"
+                ),
+                {"id": row.id, "now": now},
+            )
+            audit.record(
+                conn,
+                actor=SYSTEM_ACTOR,
+                action="visual_asset.schedule.disabled",
+                entity_type="visual_asset_schedule",
+                entity_id=row.id,
+                after={"kind": row.kind, "reason": "visual.schedule_kind_unsupported"},
+            )
+            continue
         instant = row.next_fire_at or now
         fire_key = instant.astimezone(UTC).isoformat()
         if row.last_fire_key == fire_key:

@@ -238,8 +238,10 @@ def set_schedule(
     active: bool,
     now: datetime,
     production_skill: str | None = None,
+    actor: audit.Actor | None = None,
 ) -> None:
-    following = cron.next_after(cron.parse(expression), now)  # a bad cron fails here
+    """Create or replace one schedule. A bad cron raises ``ValueError`` here, before any write."""
+    following = cron.next_after(cron.parse(expression), now)
     conn.execute(
         text(
             "INSERT INTO studio_schedule (schedule_key, cron, preset_key, mode, shadow, active, "
@@ -260,7 +262,7 @@ def set_schedule(
     )
     audit.record(
         conn,
-        actor=SYSTEM,
+        actor=actor or SYSTEM,
         action="studio.schedule.set",
         entity_type="studio_schedule",
         entity_id=key,

@@ -401,3 +401,35 @@ def test_preflight_uses_the_installed_verified_production_skill(
         task = json.loads(next(f.body for f in files if f.path == ".studio/task.json" and f.body))
         assert task["input"]["visual_plan"]["skill_digest"] == digest
         assert task["production_skill"] is None
+
+
+def test_an_unsupported_language_is_refused_before_the_claim(
+    api: TestClient, engine: Engine
+) -> None:
+    """New: the voice engine decides which languages exist, so a bad one fails at the door."""
+    agent = _token(engine, "agent", "request")
+    checked = api.post("/v1/studio/preflight", headers=agent, json={**BODY, "language": "ms-MY"})
+    assert checked.status_code == 200
+    assert any("ms-MY" in message for message in checked.json()["blockers"])
+    refused = _post(api, agent, "lang-1", {**BODY, "language": "ms-MY"})
+    assert refused.status_code == 422
+    assert refused.json()["error"]["code"] == "studio.visual_conflict"
+    assert "ms-MY" in refused.json()["error"]["message"]
+    ok = _post(api, agent, "lang-2", {**BODY, "language": "ja"})
+    assert ok.status_code == 201, ok.text
+
+
+def test_a_duration_outside_the_format_is_refused_before_the_claim(
+    api: TestClient, engine: Engine
+) -> None:
+    """New: the form and the preflight share the format's bounds (CREATE-03)."""
+    agent = _token(engine, "agent", "request")
+    body = {**BODY, "overrides": {"target_duration_seconds": 600}}
+    checked = api.post("/v1/studio/preflight", headers=agent, json=body)
+    assert checked.status_code == 200
+    assert any("15 sampai 180" in message for message in checked.json()["blockers"])
+    refused = _post(api, agent, "dur-1", body)
+    assert refused.status_code == 422
+    assert "15 sampai 180" in refused.json()["error"]["message"]
+    ok = _post(api, agent, "dur-2", {**BODY, "overrides": {"target_duration_seconds": 90}})
+    assert ok.status_code == 201, ok.text
