@@ -304,16 +304,32 @@ def test_intake_refuses_a_package_of_a_final_video(
 def test_approval_and_handoff_of_a_final_video_are_refused(
     engine: Engine, first: Production, store: FakeStore
 ) -> None:
-    # The second revision was accepted and approved before the first went out.
+    # The latest revision is approved and goes out; the Video is final afterwards.
     second = of_video(engine, another_production(engine, first), "1.1")
     second.decide(destination=DESTINATION)
-    finalize(engine, first, store)
-    refused("publication.video_final", second.hand_off, DESTINATION)
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO publishing_destination (id, platform, brand_id, label, enabled) "
+                "VALUES ('ig', 'instagram', 'youtube', 'ig', true)"
+            )
+        )
+        conn.execute(
+            text(
+                "INSERT INTO credential (name, ciphertext, key_id, updated_by) "
+                "VALUES ('destination:ig', :c, 'test', 'test')"
+            ),
+            {"c": b"x" * 40},
+        )
+    second.decide(destination="ig")
+    finalize(engine, second, store)
+    refused("publication.video_final", second.hand_off, "ig")
+    # No destination can approve the final Video either.
     with engine.begin() as conn, pytest.raises(ConflictError) as caught:
         publication.decide(
             conn,
             artifact_id=second.video,
-            destination="youtube",
+            destination="youtube-3",
             decision="APPROVED",
             actor=OWNER,
         )
@@ -324,7 +340,7 @@ def test_approval_and_handoff_of_a_final_video_are_refused(
             text(
                 "INSERT INTO approval (workflow_instance_id, artifact_id, artifact_sha256, "
                 "destination, decision, decided_by, qc_result_ids) "
-                "SELECT :i, :a, sha256, 'youtube', 'APPROVED', 'owner', '[]'::jsonb "
+                "SELECT :i, :a, sha256, 'youtube-3', 'APPROVED', 'owner', '[]'::jsonb "
                 "FROM artifact WHERE id = :a"
             ),
             {"i": second.instance, "a": second.video},
@@ -335,8 +351,8 @@ def test_a_rejection_of_a_final_video_is_still_recorded(
     engine: Engine, first: Production, store: FakeStore
 ) -> None:
     second = of_video(engine, another_production(engine, first), "1.1")
-    finalize(engine, first, store)
-    second.decide("REJECTED", destination=DESTINATION)
+    finalize(engine, second, store)
+    second.decide("REJECTED", destination="youtube-3")
 
 
 def test_finality_and_identity_never_change(
