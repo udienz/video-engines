@@ -186,7 +186,7 @@ class WikimediaCommons:
             media = "photo" if mime.startswith("image/") else "video" if mime.startswith("video/") else None
             if not media or (media_type and media != media_type) or not info.get("url"):
                 continue
-            value = lambda key: _strip_html((meta.get(key) or {}).get("value"))  # noqa: E731
+            value = lambda key, meta=meta: _strip_html((meta.get(key) or {}).get("value"))  # noqa: E731
             artist, short = value("Artist"), value("LicenseShortName")
             title = page.get("title", "").removeprefix("File:")
             out.append(_candidate("wikimedia", title, media, query, title, info["url"],

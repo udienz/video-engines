@@ -22,7 +22,7 @@ import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 
-import yaml
+import yaml  # type: ignore[import-untyped]
 
 SCHEMAS = Path(__file__).resolve().parents[1] / "schemas"
 VIDEO_ID = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*_[a-z]{2,3}_(short|long)_[a-z0-9]{1,8}$")
@@ -94,7 +94,7 @@ def load(root: Path) -> Manifests:
 
 
 def _schema_errors(path: Path, data: dict, schema: str) -> list[str]:
-    import jsonschema  # hanya validasi yang butuh; resolver tetap jalan tanpa paket ini
+    import jsonschema  # type: ignore[import-untyped]  # hanya validasi yang butuh; resolver tetap jalan tanpa paket ini
 
     validator = jsonschema.Draft202012Validator(json.loads((SCHEMAS / schema).read_text()))
     return [
@@ -141,14 +141,16 @@ def validate(root: Path) -> list[str]:
         if data.get("topic_id") and not list(root.glob(f"topics/{data['topic_id']}-*.md")):
             errors.append(f"{path}: Topic {data['topic_id']} tidak ada di topics/")
         errors += _missing_dirs(path.parent, FAMILY_DIRS)
-        families[data.get("family_id")] = data
+        if isinstance(data.get("family_id"), str):
+            families[data["family_id"]] = data
 
     for path, data in found.videos:
         errors += _schema_errors(path, data, "video.schema.json")
         if path.parent.name != data.get("video_id"):
             errors.append(f"{path}: direktori harus videos/{data.get('video_id')}/")
         unique(("video_id", data.get("video_id")), path, "video_id")
-        family = families.get(data.get("family_id"))
+        family_id = data.get("family_id")
+        family = families.get(family_id) if isinstance(family_id, str) else None
         if family is None:
             errors.append(f"{path}: Family {data.get('family_id')} tidak ada di families/")
         elif all(isinstance(data.get(k), str) for k in ("language", "format", "edition")):

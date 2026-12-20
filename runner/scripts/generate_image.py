@@ -70,7 +70,7 @@ def _base(url: str) -> str:
 
 def _retry_after(error: urllib.error.HTTPError) -> int:
     """Seconds from ``Retry-After``, capped; a header the provider omits means 5 seconds."""
-    raw = (error.headers or {}).get("Retry-After", "") if error.headers else ""
+    raw = error.headers.get("Retry-After", "") if error.headers is not None else ""
     try:
         return max(1, min(int(str(raw).strip()), RETRY_AFTER_CAP))
     except (TypeError, ValueError):
@@ -84,7 +84,7 @@ def choose_size(width: int, height: int, sizes) -> str | None:
         return None
     target = math.log(width / height)
 
-    def distance(pair: tuple[int, int]) -> float:
+    def distance(pair: tuple[int, int]) -> tuple[float, int]:
         # Ratio distance, then area distance, so a 9:16 scene prefers 512x896 over 576x1024 only
         # when both fit; equal ratios resolve to the size closest to the scene's pixel count.
         return (

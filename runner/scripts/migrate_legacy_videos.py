@@ -24,7 +24,6 @@ import subprocess
 import sys
 from pathlib import Path
 
-import yaml
 
 import video_manifest
 

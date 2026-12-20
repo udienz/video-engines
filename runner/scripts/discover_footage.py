@@ -21,7 +21,6 @@ import hashlib
 import json
 import re
 import os
-import shutil
 import ssl
 import sys
 from pathlib import Path

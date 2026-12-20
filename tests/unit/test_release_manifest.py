@@ -67,6 +67,7 @@ def test_the_runner_bundle_is_named_by_its_manifest_digest(tmp_path: Path) -> No
         json.dumps(
             {
                 "bundle_version": "abc123",
+                "engine_commit": "0123456789abcdef",
                 "content_source": {"repository": "udienz/video-editorial", "commit": "def456"},
                 "files": {"scripts/studio_client.py": "0" * 64},
             }
@@ -74,5 +75,18 @@ def test_the_runner_bundle_is_named_by_its_manifest_digest(tmp_path: Path) -> No
     )
     found = release_manifest.runner(release)
     assert found["bundle_version"] == "abc123"
+    assert found["engine_commit"] == "0123456789abcdef"
     assert found["files"] == 1
     assert len(str(found["manifest_sha256"])) == 64
+
+
+def test_verify_reports_a_replaced_runner_bundle() -> None:
+    recorded: dict[str, object] = {
+        "source_commit": "abc123",
+        "images": {"api": {"image": "video-engines/api:abc123"}},
+        "runner": {"bundle_version": "abc123", "engine_commit": "1111111"},
+    }
+    assert release_manifest.drift(recorded, dict(recorded)) == []
+    assert release_manifest.drift(recorded, {**recorded, "runner": {"bundle_version": "old"}}) == [
+        "runner"
+    ]

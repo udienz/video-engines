@@ -18,6 +18,8 @@ from __future__ import annotations
 import argparse
 import json
 import os
+
+from collections.abc import Mapping
 import sys
 from pathlib import Path
 
@@ -59,7 +61,7 @@ def rewrite_storyboard(path: Path, refs: dict[str, str]) -> bool:
     return changed
 
 
-def image_sources(env: dict) -> list[dict]:
+def image_sources(env: Mapping[str, str]) -> list[dict]:
     """The configured image providers in order: primary first, then the fallback if set."""
     sources = []
     for label, names in (("primary", gi.ENV), ("fallback", gi.FALLBACK_ENV)):

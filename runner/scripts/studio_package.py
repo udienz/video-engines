@@ -22,7 +22,7 @@ import re
 import sys
 from pathlib import Path
 
-import yaml
+import yaml  # type: ignore[import-untyped]
 
 import build_bundle
 import evaluate_gates

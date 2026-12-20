@@ -77,11 +77,12 @@ def images(project: str) -> dict[str, dict[str, str]]:
 
 
 def runner(release_dir: Path) -> dict[str, object]:
-    """The runner bundle that served tasks: its version, content commit and manifest digest."""
+    """The runner bundle that served tasks: its version, engine commit, content and digest."""
     doc = json.loads((release_dir / "manifest.json").read_text(encoding="utf-8"))
     return {
         "directory": str(release_dir),
         "bundle_version": doc.get("bundle_version"),
+        "engine_commit": doc.get("engine_commit"),
         "content": doc.get("content_source"),
         "manifest_sha256": hashlib.sha256((release_dir / "manifest.json").read_bytes()).hexdigest(),
         "files": len(doc.get("files") or {}),
@@ -119,6 +120,15 @@ def config_fingerprint(env_file: Path) -> str:
         if key in CONFIG_KEYS:
             lines.append(f"{key}={value}")
     return hashlib.sha256("\n".join(sorted(lines)).encode()).hexdigest()
+
+
+def drift(recorded: dict[str, object], current: dict[str, object]) -> list[str]:
+    """The recorded parts of a manifest that no longer match the running control plane."""
+    return [
+        key
+        for key in ("source_commit", "images", "runner")
+        if recorded.get(key) != current.get(key)
+    ]
 
 
 def manifest(args: argparse.Namespace) -> dict[str, object]:
@@ -162,11 +172,9 @@ def main() -> int:
     if args.verify:
         recorded = json.loads(Path(args.verify).read_text(encoding="utf-8"))
         current = manifest(args)
-        drift = [
-            key for key in ("source_commit", "images") if recorded.get(key) != current.get(key)
-        ]
-        if drift:
-            print(f"drift: {drift}", file=sys.stderr)
+        changed = drift(recorded, current)
+        if changed:
+            print(f"drift: {changed}", file=sys.stderr)
             return 1
         print("manifest matches the running control plane")
         return 0

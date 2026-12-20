@@ -293,10 +293,11 @@ def build_plan(document: dict, profile: str, voice: dict | None = None, cfg: dic
     catalog = template_catalog.catalog()
     wps = cfg["words_per_second"]
     scenes, cursor, used_assets = [], 0, set()
-    for index, source in enumerate(document["scenes"]):
+    for _index, source in enumerate(document["scenes"]):
         words = source["narration"].split()
         if not words:
             raise PlanError(f"{source['id']}: narasi kosong")
+        n_words = len(words)
         if voice:
             row = voice["scenes"].get(source["id"])
             cues = voice["words"].get(source["id"])
@@ -306,7 +307,7 @@ def build_plan(document: dict, profile: str, voice: dict | None = None, cfg: dic
             scene_start = round(row["start_frame"] * 1000 / document["fps"])
             # akhir dibulatkan dari frame absolut, supaya scene bersambung tanpa selisih 1 ms
             scene_len = round((row["start_frame"] + row["frames"]) * 1000 / document["fps"]) - scene_start
-            start_of = lambda i, s=starts, n=len(words), L=scene_len: 0 if i <= 0 else (L if i >= n else s[i])  # noqa: E731
+            start_of = lambda i, s=starts, n=n_words, L=scene_len: 0 if i <= 0 else (L if i >= n else s[i])  # noqa: E731
         else:
             scene_start = cursor
             scene_len = round(len(words) / wps * 1000)

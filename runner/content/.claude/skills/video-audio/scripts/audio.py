@@ -138,7 +138,7 @@ def voice(args) -> int:
         with wave.open(str(path), "rb") as raw:
             params, pcm = raw.getparams(), raw.readframes(raw.getnframes())
         rate, pad = params.framerate, params.sampwidth * params.nchannels
-        silence = lambda seconds: b"\0" * (round(seconds * rate) * pad)
+        silence = lambda seconds, rate=rate, pad=pad: b"\0" * (round(seconds * rate) * pad)
         with wave.open(str(path), "wb") as out:
             out.setparams(params)
             out.writeframes(silence(LEAD) + pcm + silence(TAIL))

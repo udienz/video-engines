@@ -16,6 +16,7 @@ import sys
 from collections import Counter, defaultdict
 from math import gcd
 from pathlib import Path
+from typing import Any
 
 import template_catalog
 from video_manifest import VIDEO_ID
@@ -313,7 +314,7 @@ def holds(plan: dict) -> list[str]:
     """Alasan rencana belum bisa lolos otomatis: asset belum beres (belum dicari, diblokir, atau
     perlu review) atau klaim belum tertaut."""
     reasons = []
-    for scene, shot in shots_of(plan):
+    for _scene, shot in shots_of(plan):
         asset = shot["asset"]
         if asset["status"] != "resolved":
             reasons.append(f"{shot['id']}: asset {asset['status']}")
@@ -353,7 +354,7 @@ def metrics(plan: dict) -> dict:
     durations = [s["timing"]["duration_ms"] for s in shots]
     total_ms = plan["scenes"][-1]["end_ms"]
     minutes = total_ms / 60000
-    mix = Counter()
+    mix: Counter[str] = Counter()
     for shot in shots:
         kind, media = shot["kind"], shot["asset"].get("media_type")
         if kind in FOOTAGE_KINDS:
@@ -414,7 +415,7 @@ def main(argv=None) -> int:
             problems = [f"{p['rule']}: {p['shot']} {p['message']}" for p in rules(plan)] + holds(plan)
     else:
         problems = review(document)
-    result = {"problems": problems}
+    result: dict[str, Any] = {"problems": problems}
     if not validate(plan):
         result["metrics"] = metrics(plan)
     print(json.dumps(result, ensure_ascii=False, indent=2))
