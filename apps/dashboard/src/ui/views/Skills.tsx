@@ -65,7 +65,7 @@ function CreateOrImport({ reload }: { reload: () => void }) {
     <SectionCard
       icon="plus"
       title={t("Tambah skill")}
-      note={t("Setiap perubahan menyimpan versi baru; skill baru belum aktif sampai Anda memvalidasi dan mengaktifkannya.")}
+      note={t("Setiap perubahan menyimpan versi baru. Skill divalidasi otomatis saat disimpan, dan versi yang lolos langsung aktif.")}
     >
       <form className="stack" onSubmit={create}>
         <div className="field">

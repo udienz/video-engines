@@ -93,7 +93,7 @@ def test_custom_skill_lifecycle_versions_and_pinning(
     assert made.status_code == 201, made.text
     first = made.json()
     assert first["origin"] == "custom" and first["status"] == "validated"
-    assert first["current_version"] == 1 and first["enabled"] is False
+    assert first["current_version"] == 1 and first["enabled"] is True
     v1 = first["digest"]
     assert (
         v1
@@ -102,12 +102,7 @@ def test_custom_skill_lifecycle_versions_and_pinning(
         ).hexdigest()
     )
 
-    # Not in the selector until enabled.
-    listed = client.get("/v1/owner/studio/production-skills", headers=HEADERS).json()
-    assert "paper-print" not in [item["name"] for item in listed]
-
-    enabled = client.post(f"{PREFIX}/paper-print/enable", headers=HEADERS)
-    assert enabled.status_code == 200 and enabled.json()["enabled"] is True
+    # Installing a skill that passes validation makes it selectable right away.
     listed = client.get("/v1/owner/studio/production-skills", headers=HEADERS).json()
     custom = next(item for item in listed if item["name"] == "paper-print")
     assert custom["origin"] == "custom" and custom["version"] == 1
@@ -195,9 +190,7 @@ def test_a_custom_skill_without_the_flag_is_selectable(
     assert made.status_code == 201, made.text
     detail = made.json()
     assert detail["status"] == "validated" and detail["user_invocable"] is True
-
-    enabled = client.post(f"{PREFIX}/cartoon-3d-short/enable", headers=HEADERS)
-    assert enabled.status_code == 200, enabled.text
+    assert detail["enabled"] is True
     listed = client.get("/v1/owner/studio/production-skills", headers=HEADERS).json()
     custom = next(item for item in listed if item["name"] == "cartoon-3d-short")
     assert custom["available"] is True and custom["digest"] == detail["digest"]
@@ -221,7 +214,6 @@ def test_a_mentioned_custom_skill_resolves_from_the_registry(
     client, _ = skill_api
     made = client.post(PREFIX, json={"skill_md": skill_md("paper-print")}, headers=HEADERS)
     assert made.status_code == 201, made.text
-    assert client.post(f"{PREFIX}/paper-print/enable", headers=HEADERS).status_code == 200
     preview = client.post(
         "/v1/owner/studio/preflight",
         json={**BODY, "input_text": "/paper-print Timun Mas"},
@@ -244,7 +236,7 @@ def test_an_explicit_internal_custom_skill_stays_out_of_the_selector(
     made = client.post(PREFIX, json={"skill_md": raw}, headers=HEADERS)
     assert made.status_code == 201, made.text
     assert made.json()["user_invocable"] is False
-    assert client.post(f"{PREFIX}/round-only/enable", headers=HEADERS).status_code == 200
+    assert made.json()["enabled"] is True
 
     listed = client.get("/v1/owner/studio/production-skills", headers=HEADERS).json()
     assert "round-only" not in [item["name"] for item in listed]
@@ -263,7 +255,7 @@ def test_revalidating_an_imported_skill_applies_the_new_default(
     client, engine = skill_api
     made = client.post(PREFIX, json={"skill_md": _without_flag("old-import")}, headers=HEADERS)
     assert made.status_code == 201 and made.json()["user_invocable"] is True
-    assert client.post(f"{PREFIX}/old-import/enable", headers=HEADERS).status_code == 200
+    assert made.json()["enabled"] is True
 
     # The metadata an older validator stored for a SKILL.md without the flag.
     with engine.begin() as conn:

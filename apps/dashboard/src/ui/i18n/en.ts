@@ -1853,8 +1853,8 @@ export const en: Record<string, string> = {
   "Skill sistem, dikelola bundel runner.": "System skill, managed by the runner bundle.",
   "Skill internal: tidak tampil di pemilih Studio. Bila SKILL.md tidak menyetel user-invocable, tekan Validasi untuk menerapkan aturan terbaru.": "Internal skill: not shown in the Studio selector. If SKILL.md does not set user-invocable, press Validate to apply the latest rule.",
   "Tambah skill": "Add a skill",
-  "Setiap perubahan menyimpan versi baru; skill baru belum aktif sampai Anda memvalidasi dan mengaktifkannya.":
-    "Every change saves a new version; a new skill stays inactive until you validate and enable it.",
+  "Setiap perubahan menyimpan versi baru. Skill divalidasi otomatis saat disimpan, dan versi yang lolos langsung aktif.":
+    "Every change saves a new version. A skill is validated automatically when saved, and a version that passes is enabled right away.",
   "Nama skill (opsional bila ada di SKILL.md)": "Skill name (optional when SKILL.md declares it)",
   "Isi SKILL.md": "SKILL.md content",
   "Simpan skill": "Save skill",

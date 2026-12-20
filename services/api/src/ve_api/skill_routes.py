@@ -376,14 +376,21 @@ def _write(
             },
         )
         # A version that failed validation never becomes the enabled one: the selector only lists
-        # skills whose current version was validated.
+        # skills whose current version was validated. Installing a skill that passes validation
+        # makes it ready to use, so a create or import enables it; an edit keeps the owner's choice.
         validated = validation["status"] == "validated"
         conn.execute(
             text(
                 "UPDATE studio_skill SET current_version = :v, source = CAST(:s AS jsonb), "
-                "enabled = enabled AND :ok, updated_at = now() WHERE name = :n"
+                "enabled = (enabled OR :auto) AND :ok, updated_at = now() WHERE name = :n"
             ),
-            {"v": version, "n": name, "s": lifecycle.jsonb(source), "ok": validated},
+            {
+                "v": version,
+                "n": name,
+                "s": lifecycle.jsonb(source),
+                "ok": validated,
+                "auto": create,
+            },
         )
         audit.record(
             conn,
