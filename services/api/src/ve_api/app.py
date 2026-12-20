@@ -28,6 +28,7 @@ from ve_api.studio.audio_owner import router as studio_audio_router
 from ve_api.studio.chase_preview import router as chase_router
 from ve_api.studio.music_owner import router as studio_music_router
 from ve_api.studio.owner import router as studio_owner_actions_router
+from ve_api.studio.queue import run_recovery_loop
 from ve_api.studio.routes import agent_router as studio_agent_router
 from ve_api.studio.routes import owner_router as studio_owner_router
 from ve_api.studio.runner import router as studio_runner_router
@@ -64,10 +65,14 @@ def create_app(settings: ApiSettings, storage: StorageSettings | None = None) ->
         """Run the visual asset coordinator beside the API when it is turned on."""
         stop = asyncio.Event()
         task: asyncio.Task[None] | None = None
+        recovery: asyncio.Task[None] | None = None
         if visual.jobs_enabled:
             deps = _visual_deps(app, visual)
             task = asyncio.create_task(run_coordinator(deps, stop, storage_dir_of()))
             logging.getLogger(SERVICE_NAME).info("visual asset coordinator started")
+        # Expired editorial leases and eligible repairs settle without a runner claiming a task;
+        # the same bounded pass runs on the claim path, so this is a lifecycle hook, not a service.
+        recovery = asyncio.create_task(run_recovery_loop(app.state.engine, stop))
         # Existing OIDC deployments keep their configured owner without a manual data step.
         try:
             auth_state.ensure_configured_owner(app.state.engine, settings)
@@ -78,10 +83,11 @@ def create_app(settings: ApiSettings, storage: StorageSettings | None = None) ->
         try:
             yield
         finally:
-            if task is not None:
-                stop.set()
-                task.cancel()
-                await asyncio.gather(task, return_exceptions=True)
+            stop.set()
+            for running in (task, recovery):
+                if running is not None:
+                    running.cancel()
+                    await asyncio.gather(running, return_exceptions=True)
 
     app = create_service_app(
         service=SERVICE_NAME,

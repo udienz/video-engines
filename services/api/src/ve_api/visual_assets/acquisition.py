@@ -525,8 +525,19 @@ def advance(
                         "detail": exc.detail,
                     },
                 )
-            if exc.code in ("acquire.router_timeout", "acquire.router_unreachable"):
-                return StepOutcome("failed", exc.code, {"step": step, **exc.detail})
+            if exc.code in (
+                "acquire.router_timeout",
+                "acquire.router_unreachable",
+                "acquire.router_rate_limited",
+                "acquire.router_unavailable",
+            ):
+                detail = {"step": step, **exc.detail}
+                if getattr(exc, "retry_after_seconds", None) is not None:
+                    detail["retry_after_seconds"] = exc.retry_after_seconds
+                    detail["next_action"] = (
+                        "wait for the provider's retry hint, then retry the acquisition"
+                    )
+                return StepOutcome("failed", exc.code, detail)
             if exc.code in ("acquire.output_schema", "acquire.output_too_large"):
                 return StepOutcome(
                     "needs_action",

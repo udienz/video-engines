@@ -51,7 +51,7 @@ def test_the_router_answer_is_the_suggestion() -> None:
         (_reply("not json"), "acquire.output_schema"),
         (_reply(json.dumps({"summary": "", "note": "x"})), "acquire.output_schema"),
         (httpx.MockTransport(lambda _r: httpx.Response(401)), "acquire.router_http"),
-        (httpx.MockTransport(lambda _r: httpx.Response(503)), "acquire.router_http"),
+        (httpx.MockTransport(lambda _r: httpx.Response(503)), "acquire.router_unavailable"),
     ],
 )
 def test_a_router_failure_falls_back_to_the_default(

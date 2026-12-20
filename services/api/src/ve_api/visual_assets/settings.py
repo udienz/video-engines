@@ -44,6 +44,8 @@ class VisualAssetSettings(CommonSettings):
     job_lease_seconds: int = Field(default=120, ge=30, le=3600)
     job_max_attempts: int = Field(default=3, ge=1, le=10)
     job_backoff_seconds: tuple[int, ...] = (120, 240, 600)
+    # A provider retry hint longer than this is escalated instead of waited out.
+    job_retry_horizon_seconds: int = Field(default=3600, ge=60, le=86400)
     preview_concurrency: int = Field(default=1, ge=1, le=4)
 
     # Production-first protection: a trusted status file, or the mark "permissive" for a lab

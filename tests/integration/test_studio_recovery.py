@@ -1,0 +1,155 @@
+# ruff: noqa: F811  (the imported fixtures are used by name)
+"""Automatic recovery over the existing queue: eligible only, bounded, and replay-safe."""
+
+from __future__ import annotations
+
+import pytest
+from sqlalchemy import Engine, text
+from test_studio_handoff import (
+    VIDEO,
+    api,  # noqa: F401  (the imported fixture is used by name)
+)
+from test_studio_owner import create, flow, owner_post  # noqa: F401
+
+from ve_api.studio import recovery
+from ve_orchestrator.execution.transitions import utcnow
+
+pytestmark = pytest.mark.integration
+
+
+def hold(engine: Engine, kind: str, reason: str, attempts: int = 1) -> str:
+    """A held task with one recorded attempt, the state a failed runner leaves behind."""
+    with engine.begin() as conn:
+        task_id = conn.execute(
+            text(
+                "INSERT INTO studio_task (video_id, kind, status, attempts, max_attempts, "
+                "hold_reason, input) VALUES (:v, :k, 'hold', :a, :m, :r, '{}'::jsonb) "
+                "RETURNING task_id"
+            ),
+            {"v": VIDEO, "k": kind, "a": attempts, "m": attempts, "r": reason},
+        ).scalar_one()
+        conn.execute(
+            text(
+                "INSERT INTO studio_task_attempt (task_id, generation, runner, lease_expires_at, "
+                "outcome, failure_class, reason_code) VALUES (:t, :g, 'r1', now(), 'failed', "
+                "'input', :r)"
+            ),
+            {"t": task_id, "g": attempts, "r": reason},
+        )
+    return str(task_id)
+
+
+def status_of(engine: Engine, task_id: str) -> str:
+    with engine.connect() as conn:
+        return str(
+            conn.execute(
+                text("SELECT status FROM studio_task WHERE task_id = :t"), {"t": task_id}
+            ).scalar_one()
+        )
+
+
+def requeue(engine: Engine, task_id: str) -> None:
+    with engine.begin() as conn:
+        conn.execute(
+            text("UPDATE studio_task SET status = 'hold' WHERE task_id = :t"), {"t": task_id}
+        )
+
+
+def on_hold(engine: Engine) -> None:
+    with engine.begin() as conn:
+        conn.execute(text("UPDATE studio_video SET editorial_status = 'on_hold'"))
+
+
+def test_sweep_recovers_only_an_explicitly_repairable_failure(engine: Engine, flow: object) -> None:
+    create(flow, "manual")  # type: ignore[arg-type]
+    on_hold(engine)
+    repairable = hold(engine, "develop", "studio.documents_incomplete")
+    human = hold(engine, "revise", "needs_human")
+    unknown = hold(engine, "develop", "future.unclassified")
+
+    assert recovery.automatic_repair_allowed("studio.documents_incomplete") is True
+    queue_recovery(engine)
+
+    assert status_of(engine, repairable) == "queued"
+    assert status_of(engine, human) == "hold"
+    assert status_of(engine, unknown) == "hold"
+    with engine.connect() as conn:
+        assert (
+            conn.execute(
+                text("SELECT count(*) FROM audit_event WHERE action = 'studio.recovery.requeued'")
+            ).scalar_one()
+            == 1
+        )
+
+
+def test_the_same_failure_state_is_never_recovered_twice(engine: Engine, flow: object) -> None:
+    create(flow, "manual")  # type: ignore[arg-type]
+    on_hold(engine)
+    task = hold(engine, "develop", "studio.documents_incomplete")
+    queue_recovery(engine)
+    assert status_of(engine, task) == "queued"
+
+    requeue(engine, task)  # unchanged state, as if the requeue had not moved it
+    queue_recovery(engine)
+    assert status_of(engine, task) == "hold"
+
+    # A new failed attempt is a different state: it earns one more bounded recovery.
+    with engine.begin() as conn:
+        conn.execute(text("UPDATE studio_task SET attempts = 2 WHERE task_id = :t"), {"t": task})
+    queue_recovery(engine)
+    assert status_of(engine, task) == "queued"
+
+    # The attempt ceiling stops automatic recovery for good; the owner can still retry by hand.
+    with engine.begin() as conn:
+        conn.execute(
+            text("UPDATE studio_task SET status = 'hold', attempts = :a WHERE task_id = :t"),
+            {"t": task, "a": recovery.AUTOMATIC_ATTEMPT_CEILING},
+        )
+    queue_recovery(engine)
+    assert status_of(engine, task) == "hold"
+
+
+def test_a_video_that_is_not_on_hold_is_left_alone(engine: Engine, flow: object) -> None:
+    create(flow, "manual")  # type: ignore[arg-type]
+    task = hold(engine, "develop", "studio.documents_incomplete")
+    queue_recovery(engine)
+    assert status_of(engine, task) == "hold"
+
+
+def queue_recovery(engine: Engine) -> None:
+    from ve_api.studio import queue
+
+    queue.recovery_pass(engine, utcnow())
+
+
+def test_a_recovery_pass_settles_an_expired_attempt_and_refuses_the_late_completion(
+    engine: Engine, flow: object
+) -> None:
+    """Replay safety: the old generation cannot finish after the lease is settled."""
+    create(flow, "manual")  # type: ignore[arg-type]
+    owner_post(flow, f"/videos/{VIDEO}/gates/script_review", {"decision": "approve"})
+    claim = flow.claim("package")  # type: ignore[attr-defined]
+    with engine.begin() as conn:
+        conn.execute(
+            text("UPDATE studio_task_attempt SET lease_expires_at = now() - interval '1 hour'")
+        )
+    queue_recovery(engine)
+    with engine.connect() as conn:
+        task = conn.execute(
+            text("SELECT status, attempts FROM studio_task WHERE kind = 'package'")
+        ).one()
+    assert (task.status, task.attempts) == ("queued", 1)
+    late = flow.complete(claim, [], reports={"gates": {"ok": True}})  # type: ignore[attr-defined]
+    assert late.status_code == 409 and late.json()["error"]["code"] == "attempt.stale"
+    # The task is queued once, behind its backoff, and keeps its single attempt history.
+    with engine.connect() as conn:
+        row = conn.execute(
+            text("SELECT count(*) FROM studio_task WHERE kind = 'package' AND status = 'queued'")
+        ).scalar_one()
+        attempts = conn.execute(
+            text(
+                "SELECT count(*) FROM studio_task_attempt a JOIN studio_task t USING (task_id) "
+                "WHERE t.kind = 'package'"
+            )
+        ).scalar_one()
+    assert (row, attempts) == (1, 1)

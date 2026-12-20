@@ -122,3 +122,47 @@ def test_omitted_usage_is_reported_as_unreported_not_zero() -> None:
 
     reply = _call(handler)
     assert reply.usage == {"reported": False}
+
+
+def test_an_exhausted_quota_is_a_retryable_rate_limit_with_the_provider_hint() -> None:
+    calls = {"n": 0}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls["n"] += 1
+        return httpx.Response(429, headers={"Retry-After": "900"}, json={})
+
+    with pytest.raises(RouterError) as caught:
+        _call(handler)
+    assert caught.value.code == "acquire.router_rate_limited"
+    assert caught.value.retry_after_seconds == 900
+    assert caught.value.detail["retry_after"] == 900
+    # The hint is respected: the client does not call again before the provider allows it.
+    assert calls["n"] == 1
+
+
+def test_a_503_is_reported_as_provider_unavailable() -> None:
+    with pytest.raises(RouterError) as caught:
+        _call(lambda _r: httpx.Response(503, json={}))
+    assert caught.value.code == "acquire.router_unavailable"
+
+
+def test_a_501_is_not_classified_as_transient() -> None:
+    with pytest.raises(RouterError) as caught:
+        _call(lambda _r: httpx.Response(501, json={}))
+    assert caught.value.code == "acquire.router_http"
+
+
+def test_a_retry_after_http_date_is_parsed_and_malformed_is_ignored() -> None:
+    response = httpx.Response(429, headers={"Retry-After": "Wed, 21 Oct 2015 07:28:00 GMT"})
+    assert router_client.retry_after_seconds(response) == 0
+    bad = httpx.Response(429, headers={"Retry-After": "soon please"})
+    assert router_client.retry_after_seconds(bad) is None
+    negative = httpx.Response(429, headers={"Retry-After": "-5"})
+    assert router_client.retry_after_seconds(negative) == 0
+
+
+def test_transient_status_classification() -> None:
+    assert router_client.transient_status(429) == "acquire.router_rate_limited"
+    assert router_client.transient_status(502) == "acquire.router_unavailable"
+    for permanent in (400, 401, 403, 404, 422, 501):
+        assert router_client.transient_status(permanent) is None

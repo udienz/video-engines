@@ -3,6 +3,7 @@
 Decision records with proposed/accepted/rejected/superseded status, context, consequences and date.
 
 - [Declarative Studio scenes](2026-12-16-compose-scene.md)
+- [Bounded automatic recovery for Studio tasks](studio-automatic-recovery.md): accepted 2026-12-20 (H01 / APO-01): recovery classification from stable reason codes, eligible-only automatic repair with a bounded budget and replay key, lease expiry settled in the API lifecycle, and router transient codes with provider retry hints.
 
 - [MVP Identity and Access Model](mvp-identity-access-model.md): accepted single-user MVP with an extensible boundary for future multi-user support.
 - [Temporary VPS Access](mvp-temporary-vps-access.md): accepted temporary exception: until the mini PC is ready, the owner API on a VPS is protected by the application login alone, without Cloudflare Access.

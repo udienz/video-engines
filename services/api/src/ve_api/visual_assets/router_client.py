@@ -12,6 +12,8 @@ import logging
 import re
 import time
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from email.utils import parsedate_to_datetime
 from typing import Any
 
 import httpx
@@ -21,6 +23,7 @@ log = logging.getLogger("ve_api.visual_assets.router")
 
 MAX_RESPONSE_BYTES = 256 * 1024
 SAFE_MODEL = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,99}$")
+MAX_RETRY_AFTER_SECONDS = 24 * 3600.0
 
 
 class RouterError(RuntimeError):
@@ -33,11 +36,52 @@ class RouterError(RuntimeError):
         detail: dict[str, Any] | None = None,
         *,
         attempts: int = 1,
+        retry_after_seconds: float | None = None,
     ) -> None:
         super().__init__(message)
         self.code = code
         self.detail = detail or {}
         self.attempts = attempts
+        self.retry_after_seconds = retry_after_seconds
+
+
+def retry_after_seconds(response: httpx.Response) -> float | None:
+    """A provider retry hint in seconds, from either the delay or the HTTP-date form.
+
+    A missing or malformed hint is ``None``: the caller falls back to its own backoff instead of
+    treating garbage as a zero delay.
+    """
+    raw = (response.headers.get("retry-after") or "").strip()
+    if not raw:
+        return None
+    try:
+        seconds = float(raw)
+    except ValueError:
+        try:
+            when = parsedate_to_datetime(raw)
+        except (TypeError, ValueError):
+            return None
+        if when.tzinfo is None:
+            when = when.replace(tzinfo=UTC)
+        seconds = (when - datetime.now(UTC)).total_seconds()
+    if seconds != seconds:  # NaN
+        return None
+    return min(MAX_RETRY_AFTER_SECONDS, max(0.0, seconds))
+
+
+def transient_status(status: int) -> str | None:
+    """The reason code for a retryable provider answer, or ``None`` when it is permanent.
+
+    429 and an overloaded or unavailable gateway are transient; a policy refusal (401, 403, 404,
+    422) or 501 is not. The code names the class, so a caller never guesses from the status again.
+    """
+    if status == 429:
+        return "acquire.router_rate_limited"
+    if status in (408, 425):
+        return "acquire.router_timeout"
+    if 500 <= status < 600 and status != 501:
+        return "acquire.router_unavailable"
+    return None
 
 
 @dataclass(frozen=True)
@@ -137,13 +181,20 @@ def complete_json(
                 attempts=attempt,
             )
             continue
-        if response.status_code == 429 or response.status_code >= 500:
+        if (transient := transient_status(response.status_code)) is not None:
+            hint = retry_after_seconds(response)
             last = RouterError(
-                "acquire.router_http",
+                transient,
                 "The router refused the call transiently",
-                {"status": response.status_code},
+                {
+                    "status": response.status_code,
+                    **({"retry_after": hint} if hint is not None else {}),
+                },
                 attempts=attempt,
+                retry_after_seconds=hint,
             )
+            if hint is not None:  # never retry earlier than the provider asked
+                break
             continue
         if response.status_code != 200:
             raise RouterError(

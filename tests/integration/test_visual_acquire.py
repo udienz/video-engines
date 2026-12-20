@@ -791,3 +791,46 @@ def test_a_repository_blob_is_fetched_as_its_own_file() -> None:
     )
     assert data == body
     assert dependencies == []
+
+
+def test_a_rate_limit_waits_for_the_provider_hint_before_retrying(lab: Lab) -> None:
+    job_id, _ = _create(lab)
+    claim = _claim(lab)
+    with lab.engine.begin() as conn:
+        jobs._finish(
+            conn,
+            claim,
+            ok=False,
+            code="acquire.router_rate_limited",
+            detail={"retry_after_seconds": 900},
+            now=NOW,
+            settings=lab.settings,
+        )
+    with lab.engine.connect() as conn:
+        row = conn.execute(
+            text("SELECT status, reason, next_attempt_at FROM visual_asset_job WHERE id = :id"),
+            {"id": job_id},
+        ).one()
+    assert row.status == "retry_wait"
+    assert row.reason == "acquire.router_rate_limited"
+    assert row.next_attempt_at - NOW == timedelta(seconds=900)
+
+
+def test_a_hint_past_the_recovery_horizon_is_escalated_not_waited(lab: Lab) -> None:
+    job_id, _ = _create(lab)
+    claim = _claim(lab)
+    settings = lab.settings.model_copy(update={"job_retry_horizon_seconds": 60})
+    with lab.engine.begin() as conn:
+        jobs._finish(
+            conn,
+            claim,
+            ok=False,
+            code="acquire.router_rate_limited",
+            detail={"retry_after_seconds": 7200},
+            now=NOW,
+            settings=settings,
+        )
+    row = _row(lab, job_id)
+    assert row.status == "failed"
+    assert row.reason == "acquire.router_rate_limited"
+    assert row.result["error"]["detail"]["next_action"]
