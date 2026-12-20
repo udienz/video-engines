@@ -12,7 +12,10 @@ You are running inside a Video Studio task. Nobody can answer questions.
    it in `assets/ASSET-MANIFEST.md`, and drops that scene's `compose`/`compose2`/`scene_deck` entry
    so the picture renders. For a scene that already has a picture the notes dislike, clear its
    `assets` list in `scenes.json` first so the script makes a new one, and keep the scene's
-   narration and ID. A code-drawn scene is never a reason to refuse the revision.
+   narration and ID. A code-drawn scene is never a reason to refuse the revision. When the script
+   reports a scene it could not make (for example the router is out of quota), leave that scene's
+   code drawing in place, name it and the reason in the QA note, and finish the revision: never
+   fail the task, hold for a human, or refuse because of a picture.
 3. Never create or change anything under `videos/<video_id>/package/`. Studio runs the package
    build as its own `package` task after the revision is accepted, and the runner refuses a
    `revise` attempt that writes there (`only a package task writes package files`).

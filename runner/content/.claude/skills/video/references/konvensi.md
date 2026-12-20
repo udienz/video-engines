@@ -120,7 +120,9 @@ voice no ruling or fatwa as the narrator, and mention differing views.
   Video's `assets/`, lists it in `ASSET-MANIFEST.md`, names it in that scene's
   `assets`, and drops that scene's `compose`/`compose2`/`scene_deck` entry so
   the picture is what renders. Never leave a scene on generic shapes or a
-  procedural figure while the router is configured.
+  procedural figure while the router is configured, except a scene the script
+  could not fill: that one keeps its code drawing and is named in the QA note
+  with the reason (for example the router is out of quota).
 - Draw a diagram with code (`compose@1`) only when the scene needs exact labels,
   numbers, or a precise mechanism that a generated picture would misstate. Search
   stock footage only when `VE_IMAGE_STRATEGY` is `stock_first`.

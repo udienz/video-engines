@@ -18,8 +18,9 @@ conservative default and note it in the QA note.
    picture per scene with no `assets` yet, writes it under `assets/`, records the manifest row,
    names it in that scene's `assets`, and drops that scene's `compose`/`compose2`/`scene_deck`
    entry so the picture is what renders. Run it before the QA note and report its output. Only a
-   scene whose picture the script could not make (it prints the reason) is drawn with code, and the
-   QA note says which and why. The `compose@1` instruction below is the shape of that fallback,
+   scene whose picture the script could not make (it prints the reason, e.g. the router is out of
+   quota) stays drawn with code, and the QA note says which and why; a failed picture never fails
+   the task or asks a human. The `compose@1` instruction below is the shape of that fallback,
    never the default while the router is configured.
    Choose a reviewed template only when it fits every scene. Otherwise write every scene as `compose@1` (see `templates/compose/README.md`): `flat` for cartoon-2d, `layered` for cartoon-2.5d, `perspective` for full-3d. Use characters only when explicitly requested or necessary to the scene's narrative or educational purpose. Never add generic figures, mascots, or human presenters as decoration, filler, or default scale references. For science scenes, depict the actual subject, its mechanism, particles, diagrams, or other relevant objects; keep a deliberately requested character or one that helps explain the subject. For a necessary character, prefer an appropriate approved asset only when the selected scene contract and renderer support it; otherwise use a suitable procedural `figure` for a character outside the fixed cast. Never return `needs_human` because a template, actor, action, environment, or technique is missing; compose it. Never replace requested motion with stills.
    Without the router, draw diagrams with code as above; search stock only when
