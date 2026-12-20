@@ -158,7 +158,7 @@ services:
   # The TTS worker has its own identity under the preprod node, so its capability (media.tts)
   # does not overwrite the render worker's.
   # The node's single render role: one container for every style and for the media tasks. Its own
-  # image tag, because the TTS worker builds the default target from the same Dockerfile.
+  # image tag: the acceptance render image is separate from the TTS worker's default tag.
   worker-render:
     image: video-engines/worker-render:${VE_IMAGE_TAG:-preprod}-universal
     build:

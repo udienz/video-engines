@@ -58,6 +58,8 @@ jobs:
       - name: The render worker registers, and its image holds everything a render needs
         run: |
           make up-render-ci
+          docker run --rm --entrypoint sh video-engines/worker-render:dev \
+            -c 'test -f /opt/remotion/src/prototype/ChaseBundle.tsx && test -f /opt/remotion/src/prototype/ChaseScene.tsx && test -f /opt/remotion/src/Caption.tsx'
           docker compose --env-file .env -f infrastructure/compose/compose.dev.yaml \
             --profile render exec -T worker-render python -c \
             "from ve_worker import WorkerSettings as S; from ve_worker_render.adapter import RenderAdapter as A; \

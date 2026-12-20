@@ -229,3 +229,7 @@ jobs:
       - name: Build every image of the development topology
         if: needs.changes.outputs.render != 'true'
         run: make images-build
+      - name: The default render image includes the animation templates
+        run: |
+          docker run --rm --entrypoint sh video-engines/worker-render:dev \
+            -c 'test -f /opt/remotion/src/prototype/ChaseBundle.tsx && test -f /opt/remotion/src/prototype/ChaseScene.tsx && test -f /opt/remotion/src/Caption.tsx'
