@@ -21,7 +21,7 @@ from uuid import uuid4
 from zoneinfo import ZoneInfo
 
 import httpx
-from pydantic import SecretStr
+from pydantic import AliasChoices, Field, SecretStr
 from pydantic_settings import SettingsConfigDict
 from sqlalchemy import Connection, select, text, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
@@ -30,7 +30,7 @@ from ve_orchestrator import app_settings, credentials, telegram_actions
 from ve_orchestrator.metrics import NOTIFICATION_FAILURES
 from ve_orchestrator.vault import Vault, VaultOpenError
 from ve_persistence.schema import notification
-from ve_shared.config import CommonSettings
+from ve_shared.config import CommonSettings, Environment
 
 log = logging.getLogger(__name__)
 
@@ -55,6 +55,13 @@ REASON_LIMIT = 80
 
 class NotificationSettings(CommonSettings):
     model_config = SettingsConfigDict(env_prefix="VE_NOTIFY_", extra="ignore", frozen=True)
+
+    # The environment a delivered button names is the deployment's, so it cannot come from the
+    # VE_NOTIFY_ prefix: that defaulted to "dev" and made every tap on a prod or preprod button
+    # look like a button from another environment.
+    environment: Environment = Field(
+        default="dev", validation_alias=AliasChoices("VE_ENVIRONMENT", "environment")
+    )
 
     webhook_url: SecretStr | None = None
     telegram_bot_token: SecretStr | None = None
