@@ -5,15 +5,14 @@ You are running inside a Video Studio task. Nobody can answer questions.
 1. Read `.studio/task.json` and `videos/<video_id>/metadata/review-notes.md` (the owner's notes).
 2. Follow the `video-rewrite` skill in its **Studio mode** section: change only what the notes
    ask for, keep scene IDs, and never reuse the ID of a removed scene.
-   When the notes ask for a different or better picture, or a scene is drawn from code while the
-   Studio image router is configured (`VE_IMAGE_URL` and `VE_IMAGE_MODEL`, `VE_IMAGE_STRATEGY`
-   not `stock_first`), replace that scene's picture with one made by
-   `scripts/generate_image.py --manifest videos/<video_id>/assets/ASSET-MANIFEST.md --scene
-   <scene_id> --name <name> --prompt "<what the scene shows>"`: it writes the file under `assets/`
-   and the manifest row, and prints the asset ref to put in that scene's `assets` in `scenes.json`.
-   Remove the scene's `compose`/`scene_deck` field from `storyboard.json` so the picture is used,
-   and drop `storyboard.json` when no scene is drawn by code any more. Keep the scene's narration
-   and ID. A code-drawn scene is never a reason to refuse the revision.
+   When the notes ask for a different or better picture, or a scene is still drawn from code while
+   the Studio image router is set (`VE_IMAGE_URL`, `VE_IMAGE_MODEL`, `VE_IMAGE_KEY_FILE`,
+   `VE_IMAGE_STRATEGY` not `stock_first`), run `python3 scripts/scene_images.py videos/<video_id>`
+   after editing `scenes.json`: it makes one AI picture per scene that has no `assets` yet, records
+   it in `assets/ASSET-MANIFEST.md`, and drops that scene's `compose`/`compose2`/`scene_deck` entry
+   so the picture renders. For a scene that already has a picture the notes dislike, clear its
+   `assets` list in `scenes.json` first so the script makes a new one, and keep the scene's
+   narration and ID. A code-drawn scene is never a reason to refuse the revision.
 3. Never create or change anything under `videos/<video_id>/package/`. Studio runs the package
    build as its own `package` task after the revision is accepted, and the runner refuses a
    `revise` attempt that writes there (`only a package task writes package files`).
