@@ -251,6 +251,7 @@ def test_unreadable_fallback_key_still_uses_the_primary(
     scenes = json.loads((folder / "scenes.json").read_text(encoding="utf-8"))["scenes"]
     assert scenes[0]["assets"] == ["AST-AI-S1"]
 
+
 def _http_error(code: int, headers: dict[str, str]) -> Exception:
     import urllib.error
 
