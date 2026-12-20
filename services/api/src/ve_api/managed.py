@@ -323,6 +323,7 @@ def environment_values(request: Request) -> dict[str, str | None]:
         "publish.youtube.category_id": app_settings.CATEGORY_DEFAULT,
         "intake.workflow_key": settings.intake_workflow_key,
         "intake.render_workflow_key": settings.intake_render_workflow_key,
+        **{k: app_settings.text_of(v) for k, v in app_settings.NOTIFY_DEFAULTS.items()},
         "notify.telegram_chat_id": request.app.state.notify_environment.telegram_chat_id,
         "notify.dashboard_base_url": request.app.state.notify_environment.dashboard_base_url,
         "visual.acquire.enabled": app_settings.text_of(request.app.state.visual.acquire_enabled),

@@ -328,6 +328,22 @@ const SETTING_TEXT: Record<string, [string, string]> = {
     "Model yang diminta job akuisisi",
     "satu nama model yang terdaftar di router",
   ],
+  "notify.critical": ["Gangguan kritis dan pemulihannya", "pilih nilai"],
+  "notify.action": ["Keputusan yang perlu diambil", "pilih nilai"],
+  "notify.failure": ["Kegagalan dan HOLD tugas", "pilih nilai"],
+  "notify.publication": ["Hasil publikasi", "pilih nilai"],
+  "notify.recovery": ["Pemulihan otomatis dalam ringkasan", "pilih nilai"],
+  "notify.completion": ["Video selesai dalam ringkasan", "pilih nilai"],
+  "notify.quiet": ["Aktifkan jam tenang", "pilih nilai"],
+  "notify.daily": ["Kirim ringkasan harian", "pilih nilai"],
+  "notify.weekly": ["Kirim ringkasan mingguan", "pilih nilai"],
+  "notify.repeat": ["Ulangi pengingat selama tugas tertahan", "pilih nilai"],
+  "notify.timezone": ["Zona waktu notifikasi", "pilih nilai"],
+  "notify.quiet_start": ["Awal jam tenang", "jam dan menit"],
+  "notify.quiet_hours": ["Lama jam tenang (jam)", "pilih nilai"],
+  "notify.daily_at": ["Waktu ringkasan harian", "jam dan menit"],
+  "notify.weekly_at": ["Waktu ringkasan mingguan", "jam dan menit"],
+  "notify.weekday": ["Hari ringkasan mingguan", "pilih nilai"],
   "notify.telegram_chat_id": ["Chat Telegram penerima notifikasi", "angka, atau @nama"],
   "notify.dashboard_base_url": [
     "Alamat dashboard yang ditautkan di notifikasi",
@@ -397,6 +413,7 @@ const CHOICE_LABELS: Record<string, Record<string, string>> = {
   "studio.tts.engine": {
     libra: "Libra",
   },
+  "notify.weekday": {"Monday": "Senin", "Tuesday": "Selasa", "Wednesday": "Rabu", "Thursday": "Kamis", "Friday": "Jumat", "Saturday": "Sabtu", "Sunday": "Minggu"},
   "studio.animation.2d_enabled": { true: "Aktif", false: "Nonaktif" },
   "studio.render.renderer": {
     hyperframes: "HyperFrames (utama)",
@@ -409,7 +426,7 @@ const CHOICE_LABELS: Record<string, Record<string, string>> = {
 };
 
 export const choiceLabel = (key: string, value: string): string =>
-  translate(CHOICE_LABELS[key]?.[value] ?? value);
+  translate(CHOICE_LABELS[key]?.[value] ?? (key.startsWith("notify.") && value === "true" ? "Aktif" : key.startsWith("notify.") && value === "false" ? "Nonaktif" : value));
 
 /** The words for a setting in the dashboard's language; the API's own text when there are none. */
 export function settingText(key: string, description: string, hint: string): [string, string] {

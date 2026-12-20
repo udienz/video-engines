@@ -33,7 +33,7 @@ from test_publication_gate import CFG, Production, definition, report
 
 from ve_api.app import create_app
 from ve_artifacts import FilesystemStore
-from ve_orchestrator import supersession
+from ve_orchestrator import app_settings, digests, supersession
 from ve_orchestrator.artifacts import StorageSettings
 from ve_orchestrator.execution.dispatch import dispatch_ready
 from ve_persistence import audit
@@ -246,6 +246,9 @@ def test_accepting_a_new_revision_supersedes_the_earlier_production(world: World
     old = world.instance_row(first)
     new = world.instance_row(second)
     assert old.superseded_at is not None
+    with world.engine.connect() as conn:
+        report = digests.summary(conn, at(-86400), at(86400), app_settings.NOTIFY_DEFAULTS, False)
+        assert "Video baru: 1" in report and "Video selesai: 0" in report
     assert old.superseded_by_instance_id == new.id
     assert old.state in ("CANCEL_REQUESTED", "CANCELLED")
     assert new.superseded_at is None
@@ -271,6 +274,10 @@ def test_a_succeeded_earlier_production_keeps_its_state_and_artifacts(world: Wor
             ),
             {"id": first},
         )
+    with world.engine.connect() as conn:
+        report = digests.summary(conn, at(-86400), at(86400), app_settings.NOTIFY_DEFAULTS, True)
+        assert "Video selesai: 1" in report and "durasi alur produksi" in report
+        assert "USD" not in report
     world.accept(world.v2(package_revision="1.1"))
     old = world.instance_row(first)
     assert old.state == "SUCCEEDED"

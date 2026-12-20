@@ -20,22 +20,13 @@ from sqlalchemy import Connection, Engine, text
 
 from ve_api.studio import costs, recovery, schedule
 from ve_orchestrator import notifications
+from ve_orchestrator.current_tasks import SUPERSEDED_SQL as SUPERSEDED_SQL
 from ve_orchestrator.errors import ConflictError, NotFoundError
 from ve_orchestrator.execution.transitions import utcnow
 from ve_persistence import audit
 
 log = logging.getLogger("ve_api.studio.queue")
 
-# Shared by the task list and the locked owner mutations. Inputs include the revision
-# and the intent (for example scene, language, bindings or selected visual style).
-SUPERSEDED_SQL = """(
-    EXISTS (SELECT 1 FROM studio_video v WHERE v.video_id = t.video_id
-            AND t.input ->> 'video_revision' <> v.video_revision::text)
-    OR EXISTS (SELECT 1 FROM studio_task n WHERE n.video_id = t.video_id
-               AND n.request_id IS NOT DISTINCT FROM t.request_id
-               AND n.kind = t.kind AND n.input = t.input
-               AND n.created_at > t.created_at AND n.status = 'succeeded')
-)"""
 
 LEASE_SECONDS = 120
 TIMEOUT_SECONDS = {

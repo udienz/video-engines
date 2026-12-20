@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import json
-from datetime import timedelta
+from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
 
@@ -23,7 +24,7 @@ from execsupport import (
 from pydantic import SecretStr
 from sqlalchemy import Engine, select
 
-from ve_orchestrator import notifications
+from ve_orchestrator import app_settings, digests, notifications
 from ve_orchestrator.execution.control import retry_held_task
 from ve_orchestrator.execution.dispatch import dispatch_ready
 from ve_orchestrator.execution.reconcile import reconcile
@@ -75,6 +76,7 @@ def test_hold_writes_one_notification_in_the_same_transaction(engine: Engine) ->
         "workflow_instance_id": str(task(engine, t0).workflow_instance_id),
         "task_id": str(t0),
         "node_id": "t0",
+        "generation": task(engine, t0).generation,
         "reason_code": "input.invalid",
     }
 
@@ -118,6 +120,10 @@ def test_each_hold_episode_notifies_once_and_a_reminder_follows_once(engine: Eng
     worker.start(attempt.id, claimed.generation, at(base + 2))
     worker.fail(attempt.id, claimed.generation, at(base + 3), "fatal", "input.invalid")
     assert [r.kind for r in rows(engine)] == ["task.hold", "task.hold_reminder", "task.hold"]
+    with engine.connect() as conn:
+        assert not notifications.telegram_actions.is_current(conn, first.kind, first.payload)
+        latest = rows(engine)[-1]
+        assert notifications.telegram_actions.is_current(conn, latest.kind, latest.payload)
 
 
 def test_webhook_and_telegram_senders_carry_ids_and_a_link_but_no_secrets(engine: Engine) -> None:
@@ -283,3 +289,91 @@ def test_the_message_has_no_media_names_or_content_and_omits_the_link_without_a_
     ]
     reminder = notifications.format_message(notifications.KIND_REMINDER, payload, "https://x/")
     assert reminder.startswith("Task still on HOLD") and reminder.endswith("https://x/tasks/t")
+
+
+def test_jakarta_digests_survive_concurrent_schedulers_and_restart(engine: Engine) -> None:
+    now = datetime(2026, 12, 21, tzinfo=UTC)
+    prefs = {**app_settings.NOTIFY_DEFAULTS, "notify.daily": True, "notify.weekly": True}
+    target = digests.destination("preprod", "42")
+
+    def schedule(when: datetime) -> int:
+        with engine.begin() as conn:
+            return digests.schedule(conn, when, prefs, target)
+
+    assert schedule(now - timedelta(seconds=1)) == 0
+    with ThreadPoolExecutor(2) as pool:
+        assert sum(pool.map(schedule, [now, now])) == 2
+    assert schedule(now + timedelta(hours=1)) == 0
+    assert [r.payload["message"].splitlines()[0].split(" · ")[1] for r in rows(engine)] == [
+        "2026-12-20 - 2026-12-20",
+        "2026-12-14 - 2026-12-20",
+    ]
+    with engine.begin() as conn:
+        for key, default in app_settings.NOTIFY_DEFAULTS.items():
+            assert (
+                app_settings.parse(
+                    app_settings.DEFINITIONS[key],
+                    str(default).lower() if isinstance(default, bool) else str(default),
+                )
+                == default
+            )
+        for key in ("notify.daily", "notify.weekly"):
+            app_settings.put(conn, key, "true", actor=OWNER)
+    seen = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(json.loads(request.content))
+        return httpx.Response(200, json={"ok": True})
+
+    sender = notifications.TelegramSender(TOKEN, "42", client(handler))
+    cfg = notifications.NotificationSettings(environment="preprod")
+    assert (
+        deliver(engine, [sender], notifications.NotificationSettings(environment="prod"), now) == 0
+    )
+    assert not seen
+    with ThreadPoolExecutor(2) as pool:
+        assert sum(pool.map(lambda _: deliver(engine, [sender], cfg, now), range(2))) == 2
+    assert deliver(engine, [sender], cfg, now) == 0
+    assert len(seen) == 2 and all(len(m["text"]) < 4000 for m in seen)
+
+
+def test_quiet_hours_bypass_and_resolved_reminders(engine: Engine) -> None:
+    _, task_id = hold_one(engine)
+    now = at(86410)
+    seen = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(json.loads(request.content))
+        return httpx.Response(200, json={"ok": True})
+
+    cfg = notifications.NotificationSettings(environment="preprod")
+    sender = notifications.TelegramSender(TOKEN, "42", client(handler))
+    with engine.begin() as conn:
+        for key, value in [
+            ("quiet", "true"),
+            ("quiet_start", now.astimezone(notifications.SCHEDULE_ZONE).strftime("%H:%M")),
+            ("failure", "false"),
+            ("repeat", "true"),
+        ]:
+            app_settings.put(conn, "notify." + key, value, actor=OWNER)
+        notifications.enqueue_footage_credential_missing(conn, "demo", "fixture", now=now)
+    assert reconcile(engine, CFG, now=now)["hold_reminder"] == 1
+    with engine.begin() as conn:
+        notifications.enqueue_studio_accepted(conn, "fixture", "1.0", now=now)
+    assert deliver(engine, [sender], cfg, now) == 1
+    assert len(seen) == 1 and "demo" in seen[0]["text"]
+    assert rows(engine)[0].last_error_code == "notify.suppressed"
+    assert rows(engine)[-1].next_attempt_at > now
+    with engine.begin() as conn:
+        app_settings.put(conn, "notify.failure", "true", actor=OWNER)
+        notifications.enqueue_reminder(
+            conn, task(engine, task_id), now=now + timedelta(days=1), interval=86400
+        )
+        assert not notifications.enqueue_reminder(
+            conn, task(engine, task_id), now=now + timedelta(days=2), interval=86400
+        )
+    with engine.begin() as conn:
+        retry_held_task(conn, task_id, actor=OWNER, reason="fixed", now=now)
+    assert deliver(engine, [sender], cfg, now + timedelta(days=1, hours=9)) == 1
+    assert reconcile(engine, CFG, now=now + timedelta(days=1))["hold_reminder"] == 0
+    assert len(seen) == 2 and "fixture" in seen[-1]["text"]

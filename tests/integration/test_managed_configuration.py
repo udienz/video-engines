@@ -208,6 +208,22 @@ def test_only_known_and_valid_settings_are_stored(engine: Engine) -> None:
         raises_code(
             "setting.invalid", app_settings.put, conn, "notify.telegram_chat_id", "abc", actor=OWNER
         )
+        for name, invalid in [
+            ("daily", "yes"),
+            ("quiet_hours", "24"),
+            ("quiet_hours", "1.5"),
+            ("daily_at", "24:00"),
+            ("weekly_at", "7:60"),
+            ("weekday", "Funday"),
+            ("timezone", "../UTC"),
+        ]:
+            raises_code(
+                "setting.invalid", app_settings.put, conn, "notify." + name, invalid, actor=OWNER
+            )
+        app_settings.put(conn, "notify.daily", "true", actor=OWNER)
+        assert app_settings.stored(conn)["notify.daily"] is True
+        app_settings.put(conn, "notify.daily", None, actor=OWNER)
+        assert "notify.daily" not in app_settings.stored(conn)
         # Studio's automatic uploads are private only: anything else has its own code.
         for value in ("public", "unlisted"):
             raises_code(

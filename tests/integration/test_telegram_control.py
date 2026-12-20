@@ -2,18 +2,24 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 from datetime import timedelta
+from types import SimpleNamespace
 from typing import Any
 
 import httpx
 import pytest
-from execsupport import task
+from execsupport import OWNER, task
+from pydantic import SecretStr
 from sqlalchemy import Engine, text
+from test_dispatch_recovery import MemoryPublisher
+from test_notifications import CFG as EXECUTION
 from test_notifications import hold_one
 
 from ve_api import telegram_control
-from ve_orchestrator import notifications
+from ve_orchestrator import app_settings, notifications
+from ve_orchestrator.execution.reconcile import tick
 from ve_orchestrator.execution.transitions import utcnow
 
 pytestmark = pytest.mark.integration
@@ -182,3 +188,52 @@ def test_only_the_owner_chat_is_answered(engine: Engine) -> None:
     update = update_message("/start")
     update["message"]["chat"]["id"] = 1
     assert telegram_control.handle_update(engine, update, environment="dev", chat_id=CHAT) == []
+
+
+@pytest.mark.asyncio
+async def test_preprod_scheduler_and_poller_with_isolated_bot(
+    engine: Engine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Exercise both sides of the Bot API without a network transport or live credentials."""
+    token = "950005:APO05-PREPROD-FIXTURE"
+    cfg = notifications.NotificationSettings(
+        environment="preprod", telegram_chat_id=CHAT, telegram_bot_token=SecretStr(token)
+    )
+    app = SimpleNamespace(
+        state=SimpleNamespace(engine=engine, notify_environment=cfg, vault=None, settings=cfg)
+    )
+    code = link_code(engine)
+    _, task_id = hold_one(engine)
+    now = utcnow() + timedelta(minutes=1)
+    with engine.begin() as conn:
+        app_settings.put(conn, "notify.daily", "true", actor=OWNER)
+        app_settings.put(conn, "notify.daily_at", "00:00", actor=OWNER)
+    messages = []
+    updates = [update_message(f"/link {code}")]
+    stop = asyncio.Event()
+
+    def bot(request: httpx.Request) -> httpx.Response:
+        assert request.url.path.startswith(f"/bot{token}/")
+        method = request.url.path.split("/")[-1]
+        if method == "getUpdates":
+            stop.set()
+            return httpx.Response(200, json={"ok": True, "result": updates})
+        body = json.loads(request.content)
+        if method == "sendMessage":
+            assert body["chat_id"] == CHAT
+        messages.append(body)
+        return httpx.Response(200, json={"ok": True})
+
+    transport = httpx.MockTransport(bot)
+    with httpx.Client(transport=transport) as client:
+        senders = notifications.senders_from_settings(cfg, client)
+        assert tick(engine, MemoryPublisher(), senders, cfg, EXECUTION, now=now)["notified"] == 2
+        assert tick(engine, MemoryPublisher(), senders, cfg, EXECUTION, now=now)["notified"] == 0
+    assert "Produksi harian" in messages[1]["text"]
+    data = messages[0]["reply_markup"]["inline_keyboard"][0][0]["callback_data"]
+    updates.append(callback(data))
+    stub = httpx.AsyncClient(transport=transport)
+    monkeypatch.setattr(httpx, "AsyncClient", lambda: stub)
+    await asyncio.wait_for(telegram_control.run_telegram_loop(app, stop), timeout=5)
+    assert messages[-1]["text"] == "Tugas dikirim ke antrean lagi."
+    assert task(engine, task_id).state == "READY"
