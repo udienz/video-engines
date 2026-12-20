@@ -40,6 +40,11 @@ change; clear a scene's `assets` list first when the notes want a different pict
 the script could not fill (router quota or rate limit) keeps its code drawing and is named in the
 QA note; it never blocks the revision.
 
+The new revision QA note is `videos/<video_id>/handoffs/reviews/<video_id>-r<revision>.md`, the
+revision matching the `handoff.md` front matter; it starts with `- **Decision ID:** <id>`,
+`- **Tanggal:** <YYYY-MM-DD>` and `- **QA:** PASS`, and a scene whose picture could not be replaced
+is a finding in it. Missing note or a non-PASS line holds the task.
+
 Step 5 of the steps above says "then deliver"; in a Studio task that part is not yours. Do not run
 `video-package` and do not create or change anything under `videos/<video_id>/package/`: Studio sends
 the `package` task after the revision is accepted, and the runner holds a `revise` attempt that

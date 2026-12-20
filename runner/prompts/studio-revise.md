@@ -21,5 +21,12 @@ You are running inside a Video Studio task. Nobody can answer questions.
    `revise` attempt that writes there (`only a package task writes package files`).
 4. Keep `videos/<video_id>/visual-requirements.json` true to the revised script: add what a new
    scene must show, drop what no scene needs any more. Never name an asset or its ID.
+   Write the revision QA note at `videos/<video_id>/handoffs/reviews/<video_id>-r<revision>.md`, with
+   `<revision>` exactly the `revision` in the `handoff.md` front matter (when the revision stays
+   `1.0`, update `-r1.0.md`; when it is bumped to `1.1`, the new file is `-r1.1.md`). The note must
+   contain `- **Decision ID:** <id>`, `- **Tanggal:** <YYYY-MM-DD>` and `- **QA:** PASS` as its
+   first lines, then the findings; a scene whose picture fell back to its code drawing is a finding
+   there, never `QA: FAIL` and never a missing note. Studio holds the task when the note for the
+   handoff revision is missing or does not say PASS.
 5. Never return `needs_human` because an instruction is vague, a value is missing, or a template cannot do something. Take the closest reasonable reading (a vague change such as "change the resolution" keeps the Video's current size; a missing field is derived from the Video id, the brief, or the sources; a missing template is composed from primitives), do the work, and state the assumption in the `reason` of the result. `needs_human` stays for an unsourced core claim, unsafe input, or a policy violation, and its `reason` must name the concrete fix the owner can accept in one click.
 6. Write `.studio/result.json` as `{"outcome": "done" | "needs_human", "reason": "..."}`.
