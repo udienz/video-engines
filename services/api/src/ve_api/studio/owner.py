@@ -1175,41 +1175,46 @@ def set_target_platforms(
     return Result(video_id=video_id, editorial_status=video.editorial_status)
 
 
+def retry_studio_task(conn: Connection, task_id: UUID, *, reason: str, actor: audit.Actor) -> None:
+    """Queue a held Studio task again; the web route and Telegram use the same transition."""
+    now = utcnow()
+    reason = _reason(reason)
+    task = conn.execute(
+        text(
+            "SELECT hold_reason, attempts FROM studio_task t WHERE task_id = :t "  # noqa: S608 - static SQL only
+            f"AND NOT {SUPERSEDED_SQL} "
+            "AND status = 'hold' FOR UPDATE"
+        ),
+        {"t": task_id},
+    ).first()
+    if task is None:
+        raise _refuse("Only a task on hold can be retried", "studio.task_not_retryable")
+    conn.execute(
+        text(
+            "UPDATE studio_task SET status = 'queued', hold_reason = NULL, not_before = NULL, "
+            "max_attempts = GREATEST(max_attempts, attempts + 1), updated_at = :n "
+            "WHERE task_id = :t"
+        ),
+        {"t": task_id, "n": now},
+    )
+    audit.record(
+        conn,
+        actor=actor,
+        action="studio.task.retried",
+        entity_type="studio_task",
+        entity_id=task_id,
+        before={"status": "hold", "hold_reason": task.hold_reason, "attempts": task.attempts},
+        after={"status": "queued"},
+        reason=reason,
+    )
+
+
 @router.post("/tasks/{task_id}/retry")
 def retry_task(
     request: Request, task_id: UUID, body: RetryBody, who: CurrentOwner
 ) -> dict[str, str]:
-    now = utcnow()
     with request.app.state.engine.begin() as conn:
-        reason = _reason(body.reason)
-        task = conn.execute(
-            text(
-                "SELECT hold_reason, attempts FROM studio_task t WHERE task_id = :t "  # noqa: S608 - static SQL only
-                f"AND NOT {SUPERSEDED_SQL} "
-                "AND status = 'hold' FOR UPDATE"
-            ),
-            {"t": task_id},
-        ).first()
-        if task is None:
-            raise _refuse("Only a task on hold can be retried", "studio.task_not_retryable")
-        conn.execute(
-            text(
-                "UPDATE studio_task SET status = 'queued', hold_reason = NULL, not_before = NULL, "
-                "max_attempts = GREATEST(max_attempts, attempts + 1), updated_at = :n "
-                "WHERE task_id = :t"
-            ),
-            {"t": task_id, "n": now},
-        )
-        audit.record(
-            conn,
-            actor=who.actor,
-            action="studio.task.retried",
-            entity_type="studio_task",
-            entity_id=task_id,
-            before={"status": "hold", "hold_reason": task.hold_reason, "attempts": task.attempts},
-            after={"status": "queued"},
-            reason=reason,
-        )
+        retry_studio_task(conn, task_id, reason=body.reason, actor=who.actor)
     return {"task_id": str(task_id), "status": "queued"}
 
 

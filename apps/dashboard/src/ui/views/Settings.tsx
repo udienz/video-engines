@@ -19,6 +19,7 @@ import { RendererCapabilities } from "./RendererCapabilities";
 import { Skills } from "./Skills";
 import { SectionCard } from "./SectionCard";
 import { StudioSchedules } from "./StudioSchedules";
+import { TelegramLink } from "./TelegramLink";
 
 export const TABS = [
   ["intake", "Intake", "inbox"],
@@ -494,6 +495,7 @@ export function Settings() {
       {tab === "skill" && <Skills />}
       {tab === "notifikasi" && cards}
       {tab === "notifikasi" && <NotificationTest />}
+      {tab === "notifikasi" && <TelegramLink />}
       {tab === "keamanan" && <Security />}
       {tab === "pengguna" && <Users />}
       {tab === "lanjutan" && <Appearance />}

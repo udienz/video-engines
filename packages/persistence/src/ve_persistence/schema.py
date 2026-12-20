@@ -593,6 +593,86 @@ notification = Table(
     comment="Written in the same transaction as the event; delivered by senders",
 )
 
+# --- Telegram interactive control (APO-02) -----------------------------------------
+# A Telegram user is linked to an application user by a one-time code created in the dashboard.
+# A Telegram action is a one-time, expiring capability bound to the notification, environment,
+# action name and target generation; the Telegram callback carries only a random token whose
+# SHA-256 is stored here.
+
+TELEGRAM_ACTIONS = ("studio.task.retry", "task.retry")
+TELEGRAM_ENTITY_TYPES = ("studio_task", "task")
+
+telegram_identity = Table(
+    "telegram_identity",
+    metadata,
+    Column("telegram_user_id", BigInteger, primary_key=True),
+    Column(
+        "subject",
+        Text,
+        ForeignKey("app_user.subject", ondelete="CASCADE"),
+        nullable=False,
+        comment="The application user this Telegram account acts for",
+    ),
+    Column("linked_at", DateTime(timezone=True), nullable=False, server_default=text("now()")),
+    comment="Authorized Telegram identities linked from the dashboard (APO-02)",
+)
+
+telegram_link_code = Table(
+    "telegram_link_code",
+    metadata,
+    Column("code_sha256", Text, primary_key=True),
+    Column(
+        "subject",
+        Text,
+        ForeignKey("app_user.subject", ondelete="CASCADE"),
+        nullable=False,
+        comment="The user who created the code in the dashboard",
+    ),
+    _created_at(),
+    Column("expires_at", DateTime(timezone=True), nullable=False),
+    Column("used_at", DateTime(timezone=True)),
+    CheckConstraint("code_sha256 " + SHA256_CHECK, name="code_sha256_format"),
+    Index(None, "subject"),
+    comment="One-time code the user sends to the bot as /link CODE; single use and short lived",
+)
+
+telegram_action = Table(
+    "telegram_action",
+    metadata,
+    Column("id", BigInteger, Identity(always=True), primary_key=True),
+    Column(
+        "notification_id",
+        BigInteger,
+        ForeignKey("notification.id", ondelete="CASCADE"),
+        nullable=False,
+    ),
+    Column("action", Text, nullable=False),
+    Column("entity_type", Text, nullable=False),
+    Column("entity_id", Text, nullable=False),
+    Column(
+        "generation",
+        BigInteger,
+        nullable=False,
+        comment="Fencing value of the target when the button was created",
+    ),
+    Column("environment", Text, nullable=False, comment="Deployment environment of the action"),
+    Column("token_sha256", Text, nullable=False),
+    Column("expires_at", DateTime(timezone=True), nullable=False),
+    Column("used_at", DateTime(timezone=True)),
+    Column("used_by", Text, comment="Subject of the linked user who used the action"),
+    Column("result_code", Text),
+    _created_at(),
+    UniqueConstraint("notification_id", "action"),
+    CheckConstraint("action IN ('studio.task.retry', 'task.retry')", name="action_valid"),
+    CheckConstraint("entity_type IN ('studio_task', 'task')", name="entity_type_valid"),
+    CheckConstraint("generation >= 0", name="generation_non_negative"),
+    CheckConstraint("token_sha256 " + SHA256_CHECK, name="token_sha256_format"),
+    CheckConstraint("environment <> ''", name="environment_not_empty"),
+    CheckConstraint("(used_at IS NULL) = (used_by IS NULL)", name="used_pair_valid"),
+    Index(None, "notification_id"),
+    comment="One-time scoped Telegram decision token (APO-02)",
+)
+
 # --- Editorial intake -----------------------------------------------------------
 
 submitter_credential = Table(

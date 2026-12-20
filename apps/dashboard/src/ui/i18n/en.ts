@@ -396,6 +396,16 @@ export const en: Record<string, string> = {
   "Pesan uji": "Test message",
   "Mengirim satu pesan lewat setelan yang sudah tersimpan. Simpan perubahan dulu bila baru mengisinya.": "Sends one message through the saved settings. Save your changes first if you just filled them in.",
   "Kirim pesan uji": "Send a test message",
+  "Tautan Telegram": "Telegram linking",
+  "Hubungkan akun Telegram Anda supaya tombol Coba lagi pada notifikasi bertindak atas nama Anda. Tautan bisa dicabut kapan saja.":
+    "Link your Telegram account so notification retry buttons act on your behalf. You can revoke the link at any time.",
+  "Buat kode tautan": "Create link code",
+  "Kirim perintah ini ke bot dari chat yang menerima notifikasi dalam 10 menit:":
+    "Send this command to the bot from the chat that receives notifications within 10 minutes:",
+  "Kode berlaku sampai {time}.": "The code is valid until {time}.",
+  "Akun tertaut": "Linked accounts",
+  "Putuskan": "Unlink",
+  "Belum ada akun Telegram yang tertaut.": "No Telegram account is linked yet.",
   "Renderer yang tersedia": "Available renderers",
   "Auto memilih renderer yang bisa menggambar kebutuhan video ini. Kedua renderer setara sebagai pilihan produksi; daftar di bawah berasal dari worker yang sedang hidup.": "Auto picks a renderer that can draw what this Video needs. Both renderers are equal production choices; the list below comes from the workers that are alive.",
   "Memuat renderer…": "Loading renderers…",
