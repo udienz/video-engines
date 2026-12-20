@@ -17,15 +17,18 @@ owner can use the AI suggestion for it. Nothing is published and no approval is 
 
 from __future__ import annotations
 
+import hashlib
 from datetime import datetime
 from typing import Any
 
 from pydantic import BaseModel
 from sqlalchemy import Connection, text
 
-from ve_api.studio import editorial, workflow
+from ve_api.studio import editorial, recovery, workflow
 from ve_api.studio.queue import SUPERSEDED_SQL
 from ve_persistence import audit
+
+SYSTEM = audit.Actor("system", "studio-recovery")
 
 
 class Remaining(BaseModel):
@@ -86,9 +89,130 @@ def _requeue_held(conn: Connection, video_id: str, now: datetime) -> list[Any]:
     )
 
 
-def apply(conn: Connection, video: Any, actor: audit.Actor, now: datetime) -> Outcome:
-    """Apply every deterministic repair of one Studio-owned Video in the caller's transaction."""
+def _replay_key(task_id: Any, video_revision: int, reason_code: str, attempts: int) -> str:
+    """One key per unchanged failure state: the same recovery request is recognised as a replay."""
+    raw = f"{task_id}:{video_revision}:{reason_code}:{attempts}"
+    return hashlib.sha256(raw.encode()).hexdigest()[:32]
+
+
+def _automatic_requeues(conn: Connection, task_id: Any) -> int:
+    return int(
+        conn.execute(
+            text(
+                "SELECT count(*) FROM audit_event WHERE action = 'studio.recovery.requeued' "
+                "AND after ->> 'task_id' = :t AND after ->> 'automatic' = 'true'"
+            ),
+            {"t": str(task_id)},
+        ).scalar_one()
+    )
+
+
+def _replayed(conn: Connection, key: str) -> bool:
+    return (
+        conn.execute(
+            text(
+                "SELECT 1 FROM audit_event WHERE action = 'studio.recovery.requeued' "
+                "AND after ->> 'key' = :k LIMIT 1"
+            ),
+            {"k": key},
+        ).first()
+        is not None
+    )
+
+
+def _busy(conn: Connection, video_id: str, kind: str) -> bool:
+    """An incompatible attempt of the same kind is executing: the repair waits for it."""
+    return (
+        conn.execute(
+            text(
+                "SELECT 1 FROM studio_task WHERE video_id = :v AND kind = :k "
+                "AND status = 'claimed' LIMIT 1"
+            ),
+            {"v": video_id, "k": kind},
+        ).first()
+        is not None
+    )
+
+
+def _requeue_eligible(conn: Connection, video: Any, now: datetime, actor: audit.Actor) -> list[Any]:
+    """Requeue only the held tasks whose recorded failure is explicitly eligible for automation.
+
+    A held task is left alone when its reason is not repairable, its attempt budget is used up, the
+    automatic budget ran out, the same failure state was already recovered, or the same kind is
+    executing right now. Every requeue writes one audit event with the reason, the state key and
+    whether it was automatic, so a replay is never applied twice.
+    """
+    rows = conn.execute(
+        text(
+            "SELECT t.task_id, t.kind, t.attempts, t.max_attempts, a.reason_code, a.failure_class "  # noqa: S608 - static SQL only
+            "FROM studio_task t LEFT JOIN LATERAL (SELECT reason_code, failure_class "
+            "FROM studio_task_attempt WHERE task_id = t.task_id "
+            "ORDER BY generation DESC LIMIT 1) a ON true "
+            "WHERE t.video_id = :v AND t.status = 'hold' "
+            f"AND NOT {SUPERSEDED_SQL} ORDER BY t.created_at"
+        ),
+        {"v": video.video_id},
+    ).all()
+    requeued: list[Any] = []
+    for row in rows:
+        if not recovery.automatic_repair_allowed(row.reason_code):
+            continue
+        if row.attempts >= recovery.AUTOMATIC_ATTEMPT_CEILING:
+            continue
+        if _automatic_requeues(conn, row.task_id) >= recovery.AUTOMATIC_RECOVERY_LIMIT:
+            continue
+        if _busy(conn, video.video_id, row.kind):
+            continue
+        key = _replay_key(row.task_id, video.video_revision, row.reason_code or "", row.attempts)
+        if _replayed(conn, key):
+            continue
+        task = conn.execute(
+            text(
+                "UPDATE studio_task SET status = 'queued', hold_reason = NULL, not_before = NULL, "
+                "max_attempts = GREATEST(max_attempts, attempts + 1), updated_at = :n "
+                "WHERE task_id = :t AND status = 'hold' RETURNING task_id, kind"
+            ),
+            {"t": row.task_id, "n": now},
+        ).one_or_none()
+        if task is None:
+            continue
+        audit.record(
+            conn,
+            actor=actor,
+            action="studio.recovery.requeued",
+            entity_type="studio_task",
+            entity_id=row.task_id,
+            after={
+                "task_id": str(row.task_id),
+                "kind": row.kind,
+                "reason_code": row.reason_code,
+                "classification": recovery.assess(
+                    row.failure_class, row.reason_code
+                ).classification,
+                "attempts": row.attempts,
+                "video_revision": video.video_revision,
+                "automatic": True,
+                "key": key,
+            },
+        )
+        requeued.append(task)
+    return requeued
+
+
+def apply(
+    conn: Connection, video: Any, actor: audit.Actor, now: datetime, *, automatic: bool = False
+) -> Outcome:
+    """Apply every deterministic repair of one Studio-owned Video in the caller's transaction.
+
+    ``automatic`` runs from the scheduled recovery path: it repairs and requeues only failures
+    whose recorded reason is explicitly eligible, never the whole set of held tasks. The owner's
+    one-click action keeps its wider semantics and can requeue any held task.
+    """
     video_id = video.video_id
+    if automatic and video.editorial_status != "on_hold":
+        return Outcome(
+            video_id=video_id, fixed=[], repackaged=False, requeued_tasks=0, remaining=[]
+        )
     fixed: list[str] = []
     if (name := editorial.ensure_deliverable_id(conn, video_id, actor)) is not None:
         fixed.append(name)
@@ -100,7 +224,12 @@ def apply(conn: Connection, video: Any, actor: audit.Actor, now: datetime) -> Ou
         for item in editorial.missing(conn, video_id)
     ]
     repackaged = False if remaining else _repackage(conn, video, now)
-    requeued = [] if remaining else _requeue_held(conn, video_id, now)
+    if remaining:
+        requeued = []
+    elif automatic:
+        requeued = _requeue_eligible(conn, video, now, actor)
+    else:
+        requeued = _requeue_held(conn, video_id, now)
     audit.record(
         conn,
         actor=actor,
@@ -112,6 +241,7 @@ def apply(conn: Connection, video: Any, actor: audit.Actor, now: datetime) -> Ou
             "repackaged": repackaged,
             "requeued_tasks": [str(row.task_id) for row in requeued],
             "remaining": [item.path for item in remaining],
+            "automatic": automatic,
         },
     )
     return Outcome(
@@ -121,3 +251,35 @@ def apply(conn: Connection, video: Any, actor: audit.Actor, now: datetime) -> Ou
         requeued_tasks=len(requeued),
         remaining=remaining,
     )
+
+
+def sweep(conn: Connection, now: datetime, *, limit: int = 5) -> int:
+    """Automatic recovery pass over Videos with an eligible held task.
+
+    Called from the existing Studio claim path and the API lifecycle loop; it adds no service.
+    Each candidate Video row is locked before it is touched, so two passes never repair the same
+    Video at once. Returns how many tasks were reequeued."""
+    candidates = conn.execute(
+        text(
+            "SELECT DISTINCT t.video_id FROM studio_task t "
+            "JOIN LATERAL (SELECT reason_code FROM studio_task_attempt a "
+            "WHERE a.task_id = t.task_id ORDER BY generation DESC LIMIT 1) a ON true "
+            "JOIN studio_video v ON v.video_id = t.video_id "
+            "WHERE t.status = 'hold' AND v.editorial_status = 'on_hold' "
+            "AND a.reason_code = ANY(:codes) ORDER BY t.video_id LIMIT :limit"
+        ),
+        {"codes": list(recovery.STUDIO_REPAIRABLE), "limit": limit},
+    ).all()
+    total = 0
+    for row in candidates:
+        video = conn.execute(
+            text(
+                "SELECT video_id, editorial_status, video_revision FROM studio_video "
+                "WHERE video_id = :v FOR UPDATE"
+            ),
+            {"v": row.video_id},
+        ).one_or_none()
+        if video is None:
+            continue
+        total += apply(conn, video, SYSTEM, now, automatic=True).requeued_tasks
+    return total

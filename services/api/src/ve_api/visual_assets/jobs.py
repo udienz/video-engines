@@ -43,6 +43,8 @@ RETRYABLE = frozenset(
     {
         "visual.url_unreachable",
         "visual.preview_pending",
+        "acquire.router_rate_limited",
+        "acquire.router_unavailable",
         "acquire.router_timeout",
         "acquire.router_unreachable",
     }
@@ -381,6 +383,14 @@ def _fence(conn: Connection, claim: Claim, now: datetime) -> bool:
     return row.lease_expires_at is None or row.lease_expires_at >= now
 
 
+def _retry_after_hint(detail: dict[str, Any] | None) -> float | None:
+    """A provider retry hint in seconds, when the failure detail carries a valid one."""
+    raw = (detail or {}).get("retry_after_seconds")
+    if isinstance(raw, bool) or not isinstance(raw, (int, float)):
+        return None
+    return float(raw) if raw >= 0 else None
+
+
 def _finish(
     conn: Connection,
     claim: Claim,
@@ -427,10 +437,16 @@ def _finish(
         return
     attempts = claim.attempts + 1
     retryable = code in RETRYABLE and attempts < settings.job_max_attempts
+    hint = _retry_after_hint(detail)
+    if hint is not None and hint > settings.job_retry_horizon_seconds:
+        # A provider cooldown past the recovery horizon is escalated, not waited out or ignored.
+        retryable = False
+        detail = {**(detail or {}), "next_action": "wait for the provider to recover, then retry"}
     if retryable:
         backoff = settings.job_backoff_seconds[
             min(attempts - 1, len(settings.job_backoff_seconds) - 1)
         ]
+        delay = max(float(backoff), hint or 0.0)
         conn.execute(
             text(
                 "UPDATE visual_asset_job SET status = 'retry_wait', attempts = :attempts, "
@@ -441,7 +457,7 @@ def _finish(
                 "id": claim.id,
                 "attempts": attempts,
                 "code": code,
-                "next": now + timedelta(seconds=backoff),
+                "next": now + timedelta(seconds=delay),
                 "now": now,
             },
         )

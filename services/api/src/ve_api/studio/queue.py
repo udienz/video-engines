@@ -8,19 +8,23 @@ expired, failed, or finished is refused with 409 ``attempt.stale``. Expiry runs 
 
 from __future__ import annotations
 
+import asyncio
 import json
+import logging
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import Connection, text
+from sqlalchemy import Connection, Engine, text
 
-from ve_api.studio import costs, schedule
+from ve_api.studio import costs, recovery, schedule
 from ve_orchestrator import notifications
 from ve_orchestrator.errors import ConflictError, NotFoundError
 from ve_orchestrator.execution.transitions import utcnow
 from ve_persistence import audit
+
+log = logging.getLogger("ve_api.studio.queue")
 
 # Shared by the task list and the locked owner mutations. Inputs include the revision
 # and the intent (for example scene, language, bindings or selected visual style).
@@ -149,9 +153,51 @@ def expire_leases(conn: Connection, now: datetime) -> int:
     return len(rows)
 
 
+def recover_due(conn: Connection, now: datetime) -> int:
+    """One bounded recovery pass in the existing lifecycle: expire leases, then repair eligible."""
+    expired = expire_leases(conn, now)
+    from ve_api.studio import autofix  # local: autofix reads SUPERSEDED_SQL from this module
+
+    try:
+        requeued = autofix.sweep(conn, now)
+    except Exception:
+        log.exception("automatic Studio recovery pass failed")
+        requeued = 0
+    return expired + requeued
+
+
+def recovery_pass(engine: Engine, now: datetime) -> int:
+    """Run one recovery pass in its own transaction; used by the API lifecycle loop."""
+    with engine.begin() as conn:
+        return recover_due(conn, now)
+
+
+async def run_recovery_loop(engine: Engine, stop: asyncio.Event, interval: float = 60.0) -> None:
+    """Settle expired editorial leases and run automatic recovery without a runner claiming.
+
+    The runner's claim path does the same work; this loop keeps lease expiry and eligible repairs
+    moving while no runner is active, without adding a service or a second scheduler.
+    """
+    while not stop.is_set():
+        try:
+            await asyncio.to_thread(recovery_pass, engine, utcnow())
+        except Exception:
+            log.exception("Studio recovery loop pass failed")
+        try:
+            await asyncio.wait_for(stop.wait(), timeout=interval)
+        except TimeoutError:
+            continue
+
+
 def claim(conn: Connection, runner: str, kinds: list[str], now: datetime) -> Claim | None:
     expire_leases(conn, now)
     schedule.fire_due(conn, now)
+    from ve_api.studio import autofix  # local: autofix reads SUPERSEDED_SQL from this module
+
+    try:
+        autofix.sweep(conn, now)
+    except Exception:
+        log.exception("automatic Studio recovery pass failed")
     held = costs.blocked(conn, now)
     if held["all"]:
         kinds = [k for k in kinds if k not in costs.AI_KINDS]
@@ -309,7 +355,12 @@ def fail(
         action="studio.task.failed",
         entity_type="studio_task",
         entity_id=attempt.task_id,
-        after={"attempt_id": str(attempt.attempt_id), "task_status": status},
+        after={
+            "attempt_id": str(attempt.attempt_id),
+            "task_status": status,
+            "classification": recovery.assess(failure_class, reason_code).classification,
+            "next_action": recovery.assess(failure_class, reason_code).next_action,
+        },
         reason=detail,
         reason_code=reason_code,
     )
