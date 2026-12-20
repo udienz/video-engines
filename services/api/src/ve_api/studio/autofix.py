@@ -8,7 +8,8 @@ back in the queue:
    else the Video id, which is stable and unique;
 3. once no document is missing, a package gate hold (such as a bundle the renderer would refuse)
    is cleared and the package task is queued again, because the builder draws scenes without
-   pictures from code;
+   pictures from code; the scheduled recovery pass does the same for a hold whose builder refused
+   the package, bounded by the same automatic recovery limit;
 4. then held tasks of the Video go back to the queue with one more attempt.
 
 What is left (a QA decision, an unsourced claim) is returned as ``remaining`` with its hint, so the
@@ -120,6 +121,20 @@ def _replayed(conn: Connection, key: str) -> bool:
     )
 
 
+def _automatic_repackages(conn: Connection, video_id: str, video_revision: int) -> int:
+    """How many times the scheduled pass already rebuilt the package of this revision."""
+    return int(
+        conn.execute(
+            text(
+                "SELECT count(*) FROM audit_event WHERE action = 'studio.autofix.applied' "
+                "AND entity_id = :v AND after ->> 'automatic' = 'true' "
+                "AND after ->> 'repackaged' = 'true' AND after ->> 'video_revision' = :r"
+            ),
+            {"v": video_id, "r": str(video_revision)},
+        ).scalar_one()
+    )
+
+
 def _busy(conn: Connection, video_id: str, kind: str) -> bool:
     """An incompatible attempt of the same kind is executing: the repair waits for it."""
     return (
@@ -223,7 +238,11 @@ def apply(
         Remaining(path=item.path, label=item.label, problem=item.problem or "", hint=item.hint)
         for item in editorial.missing(conn, video_id)
     ]
-    repackaged = False if remaining else _repackage(conn, video, now)
+    within_limit = not automatic or (
+        _automatic_repackages(conn, video_id, video.video_revision)
+        < recovery.AUTOMATIC_RECOVERY_LIMIT
+    )
+    repackaged = False if remaining or not within_limit else _repackage(conn, video, now)
     if remaining:
         requeued = []
     elif automatic:
@@ -241,6 +260,7 @@ def apply(
             "repackaged": repackaged,
             "requeued_tasks": [str(row.task_id) for row in requeued],
             "remaining": [item.path for item in remaining],
+            "video_revision": video.video_revision,
             "automatic": automatic,
         },
     )
@@ -254,11 +274,13 @@ def apply(
 
 
 def sweep(conn: Connection, now: datetime, *, limit: int = 5) -> int:
-    """Automatic recovery pass over Videos with an eligible held task.
+    """Automatic recovery pass over Videos with an eligible held task or a refused package.
 
     Called from the existing Studio claim path and the API lifecycle loop; it adds no service.
     Each candidate Video row is locked before it is touched, so two passes never repair the same
-    Video at once. Returns how many tasks were reequeued."""
+    Video at once. A package the builder refused while the documents are complete is rebuilt, so
+    the owner does not press the repair button for a builder failure. Returns how many tasks were
+    reequeued."""
     candidates = conn.execute(
         text(
             "SELECT DISTINCT t.video_id FROM studio_task t "
@@ -270,8 +292,26 @@ def sweep(conn: Connection, now: datetime, *, limit: int = 5) -> int:
         ),
         {"codes": list(recovery.STUDIO_REPAIRABLE), "limit": limit},
     ).all()
+    refused = conn.execute(
+        text(
+            "SELECT v.video_id FROM studio_video v "
+            "JOIN studio_gate g ON g.video_id = v.video_id "
+            "AND g.video_revision = v.video_revision AND g.gate = 'pre_handoff' "
+            "AND g.status = 'rejected' "
+            "WHERE v.editorial_status = 'on_hold' "
+            "AND g.report -> 'server' ->> 'package_built' = 'false' "
+            "AND jsonb_array_length(COALESCE(g.report -> 'documents', '[]'::jsonb)) = 0 "
+            "AND EXISTS (SELECT 1 FROM jsonb_array_elements("
+            "COALESCE(g.report -> 'editorial' -> 'gates', '[]'::jsonb)) e "
+            "WHERE e ->> 'gate' = 'completeness' AND e ->> 'result' = 'HOLD') "
+            "AND NOT EXISTS (SELECT 1 FROM studio_task t WHERE t.video_id = v.video_id "
+            "AND t.kind = 'package' AND t.status IN ('queued', 'claimed', 'hold')) "
+            "ORDER BY v.video_id LIMIT :limit"
+        ),
+        {"limit": limit},
+    ).all()
     total = 0
-    for row in candidates:
+    for row in list(refused) + list(candidates):
         video = conn.execute(
             text(
                 "SELECT video_id, editorial_status, video_revision FROM studio_video "

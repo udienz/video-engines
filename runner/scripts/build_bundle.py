@@ -50,6 +50,14 @@ class BundleError(Exception):
 
 
 MAX_STORY_SCENES = 40
+# The projections each Studio visual style may draw; a scene declares one of them. ``auto`` has no
+# style of its own, so it accepts whatever projection the storyboard declares.
+STYLE_PROJECTIONS = {
+    "auto": {"flat", "layered", "perspective"},
+    "cartoon-2d": {"flat"},
+    "cartoon-2.5d": {"layered"},
+    "full-3d": {"perspective"},
+}
 STORY_ENVIRONMENTS = {
     "forest",
     "rice-fields",
@@ -399,13 +407,12 @@ def _compose2_shot(
     params, hashes, model_hashes = resolve_scene_images(
         root, json.loads(json.dumps(raw)), aliases, files
     )
-    projection = {"cartoon-2d": "flat", "cartoon-2.5d": "layered", "full-3d": "perspective"}[style]
     sentence_count = len(re.split(r"(?<=[.!?])\s+", scene["narration"].strip()))
     values = spec.get("values")
     try:
         params = compose_scene_v2.validate(
             params,
-            projections={projection},
+            projections=STYLE_PROJECTIONS[style],
             sentence_count=sentence_count,
             assets=hashes,
             models=model_hashes or None,
@@ -545,15 +552,7 @@ def studio_story_document(
             )
         kind = story_kind(story)
         if kind == "compose":
-            projections: str | set[str]
-            if style == "auto":
-                projections = {"flat", "layered", "perspective"}
-            else:
-                projections = {
-                    "cartoon-2d": "flat",
-                    "cartoon-2.5d": "layered",
-                    "full-3d": "perspective",
-                }[style]
+            projections = STYLE_PROJECTIONS[style]
             sentence_count = len(re.split(r"(?<=[.!?])\s+", scene["narration"].strip()))
             try:
                 params = compose_scene.validate(
