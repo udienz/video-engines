@@ -6591,7 +6591,7 @@
         "type": "object"
       },
       "ProductionSkillView": {
-        "description": "One installed, user-invocable skill a Studio request may follow.\n\n``available`` is false when the installed bytes no longer match the digest pinned in\n``runner/provenance.json``; such a skill is listed so the owner sees why it cannot be chosen,\nnever run as a silent fallback. ``compatible_styles`` narrows the selector when the skill\ndeclares ``styles`` in its frontmatter; an empty list means every style.",
+        "description": "One installed, user-invocable skill a Studio request may follow.\n\n``available`` is the one eligibility rule (``skills.selectable``): false for an internal\nskill and for installed bytes that no longer match the digest pinned in\n``runner/provenance.json``. An unavailable skill is listed so the owner sees why it cannot be\nchosen, never run as a silent fallback. ``compatible_styles`` narrows the selector when the\nskill declares ``styles`` in its frontmatter; an empty list means every style.",
         "properties": {
           "available": {
             "title": "Available",

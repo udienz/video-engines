@@ -216,11 +216,11 @@ def validate(
                 "skill.tools_declared",
                 f"The skill asks to use tools: {tools}",
             )
-        if not bool(front.get("user-invocable", False)):
+        if "user-invocable" in front and not bool(front["user-invocable"]):
             finding(
                 "warning",
                 "skill.not_invocable",
-                "SKILL.md does not set user-invocable, so this skill stays out of the selector",
+                "SKILL.md sets user-invocable: false, so this skill stays out of the selector",
             )
         if front.get("dependencies"):
             finding("warning", "skill.dependencies_declared", "The skill declares dependencies")
@@ -249,7 +249,7 @@ def validate(
         "description": str(front.get("description") or "").strip(),
         "tags": [str(tag) for tag in front.get("tags") or () if isinstance(tag, str)],
         "styles": [str(style) for style in front.get("styles") or () if isinstance(style, str)],
-        "user_invocable": bool(front.get("user-invocable", False)),
+        "user_invocable": (bool(front["user-invocable"]) if "user-invocable" in front else True),
         "capabilities": front.get("capabilities") or [],
         "tools": front.get("allowed-tools") or [],
     }
@@ -285,7 +285,7 @@ def skill_meta(row: Any) -> SkillMeta:
         digest=row.skill_md_sha256,
         contract_version=bundle_skills.SKILL_CONTRACT_VERSION,
         trusted=True,
-        user_invocable=bool(metadata.get("user_invocable", False)),
+        user_invocable=bool(metadata.get("user_invocable", True)),
         styles=tuple(str(style) for style in metadata.get("styles") or ()),
         version=row.version,
         origin="custom",

@@ -147,11 +147,16 @@ def inspect_request(
     if not isinstance(style, str) or style not in STYLES:
         blockers.append("Gaya tidak dikenal. Periksa pilihan gaya visual.")
         style = "auto"
-    for name in mentioned_skills(brief):
-        if name not in ALIASES and get_close_matches(name, ALIASES, cutoff=0.84):
-            blockers.append(f"Periksa /{name}. Apakah maksud Anda /cartoon-3d-short?")
-    brief_skill = None
-    if re.search(
+    mentioned = mentioned_skills(brief)
+    known = [meta.name for meta in skills or ()]
+    names = tuple(dict.fromkeys([*known, *ALIASES]))
+    for name in mentioned:
+        if name not in names:
+            close = get_close_matches(name, names, n=1, cutoff=0.84)
+            if close:
+                blockers.append(f"Periksa /{name}. Apakah maksud Anda /{close[0]}?")
+    brief_skill = next((name for name in mentioned if name in known), None)
+    if brief_skill is None and re.search(
         r"(?<![\w-])(?:claude[ -]animated[ -]shorts|cartoon[ -]3d[ -]short)(?![\w-])", brief
     ):
         brief_skill = ALIASES[0]
@@ -249,7 +254,7 @@ def _production_skill(
             "Pilih Otomatis atau skill dari daftar."
         )
         return None, None
-    if not meta.trusted or meta.digest is None:
+    if not studio_skills.selectable(meta):
         blockers.append(
             f"Skill {wanted} belum terverifikasi di bundel runner. Pasang ulang bundel yang "
             "terverifikasi atau pilih skill lain; Studio tidak menggantinya diam-diam."

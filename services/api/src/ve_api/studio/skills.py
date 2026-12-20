@@ -3,7 +3,8 @@
 The catalogue is the one registry: system skills from the runner bundle (pinned by
 ``runner/provenance.json``) plus the enabled, validated custom skills managed from the dashboard.
 Internal workflow skills (``user-invocable: false``) stay out of the owner's selector, and an
-untrusted or modified skill is listed as unavailable instead of being used.
+untrusted or modified skill is listed as unavailable instead of being used. ``selectable`` is the
+single eligibility rule: the selector, the preflight, and the schedule refusal all use it.
 """
 
 from __future__ import annotations
@@ -28,8 +29,13 @@ def catalogue(settings: Any, conn: Connection | None = None) -> list[SkillMeta]:
     if conn is None:
         return system
     names = {meta.name for meta in system}
-    custom = [meta for meta in custom_metas(conn) if meta.name not in names]
+    custom = [meta for meta in custom_metas(conn) if meta.user_invocable and meta.name not in names]
     return sorted(system + custom, key=lambda meta: meta.name)
+
+
+def selectable(meta: SkillMeta) -> bool:
+    """Whether a Studio request may choose this skill: invocable, pinned, and verified."""
+    return meta.user_invocable and meta.trusted and meta.digest is not None
 
 
 def selected(value: object) -> str | None:

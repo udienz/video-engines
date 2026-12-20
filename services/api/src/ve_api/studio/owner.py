@@ -1494,7 +1494,7 @@ def set_schedule_production_skill(
                     f"{name} is not an installed production skill",
                     code="studio.production_skill_unknown",
                 )
-            if not meta.trusted or meta.digest is None:
+            if not studio_skills.selectable(meta):
                 raise UnprocessableError(
                     f"{name} is not verified in the runner bundle",
                     code="studio.production_skill_unverified",

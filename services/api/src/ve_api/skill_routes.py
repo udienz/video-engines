@@ -159,7 +159,7 @@ def _summary(row: Any) -> SkillSummary:
         enabled=bool(row.enabled),
         removed=row.removed_at is not None,
         protected=False,
-        user_invocable=bool(metadata.get("user_invocable", False)),
+        user_invocable=bool(metadata.get("user_invocable", True)),
         styles=[str(style) for style in metadata.get("styles") or ()],
         tags=[str(tag) for tag in metadata.get("tags") or ()],
         current_version=row.current_version,

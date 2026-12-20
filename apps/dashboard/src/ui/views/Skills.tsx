@@ -172,6 +172,13 @@ function Detail({ name }: { name: string }) {
               {item.status === "validated" ? t("Tervalidasi") : t("Belum valid")}
               {item.removed ? t(", dihapus") : item.enabled ? t(", aktif") : null}
             </p>
+            {!item.protected && item.status === "validated" && !item.user_invocable && (
+              <p className="muted m-0 text-sm">
+                {t(
+                  "Skill internal: tidak tampil di pemilih Studio. Bila SKILL.md tidak menyetel user-invocable, tekan Validasi untuk menerapkan aturan terbaru.",
+                )}
+              </p>
+            )}
             {files.filter((file) => file.path !== "SKILL.md").length > 0 && (
               <ul className="m-0 grid list-none gap-1 p-0 text-sm">
                 {files
