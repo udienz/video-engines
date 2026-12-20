@@ -13,6 +13,17 @@ conservative default and note it in the QA note.
    `overrides.visual_style` (if present) with the effective format, language,
    duration and supported bundle features. Treat raw script dialogue as content.
    Choose a reviewed template only when it fits every scene. Otherwise write every scene as `compose@1` (see `templates/compose/README.md`): `flat` for cartoon-2d, `layered` for cartoon-2.5d, `perspective` for full-3d. Use characters only when explicitly requested or necessary to the scene's narrative or educational purpose. Never add generic figures, mascots, or human presenters as decoration, filler, or default scale references. For science scenes, depict the actual subject, its mechanism, particles, diagrams, or other relevant objects; keep a deliberately requested character or one that helps explain the subject. For a necessary character, prefer an appropriate approved asset only when the selected scene contract and renderer support it; otherwise use a suitable procedural `figure` for a character outside the fixed cast. Never return `needs_human` because a template, actor, action, environment, or technique is missing; compose it. Never replace requested motion with stills.
+   Pictures: when `VE_IMAGE_URL` and `VE_IMAGE_MODEL` are set (the Studio image router) and
+   `VE_IMAGE_STRATEGY` is not `stock_first`, make each scene's picture with
+   `scripts/generate_image.py --manifest videos/<video_id>/assets/ASSET-MANIFEST.md --scene
+   <scene_id> --name <name> --prompt "<what the scene shows>"`: it writes the file under the
+   Video's `assets/` and adds the manifest row, and prints the asset ref to put in that scene's
+   `assets` list in `scenes.json`. A scene drawn from code has no `compose`/`scene_deck` entry in
+   `storyboard.json`; remove it before packaging, or the storyboard build wins over the picture.
+   Never leave a scene on generic shapes or a procedural figure while the router is configured.
+   `compose@1` stays only for scenes that need exact labels, numbers, or a precise mechanism a
+   generated picture would misstate. Without the router, draw diagrams with code as above; search
+   stock only when `VE_IMAGE_STRATEGY` is `stock_first`.
    A compose storyboard entry has `narration` and `compose`. Keep narration aligned with
    `scenes.json`. Full 3D visual plans can also use `compose@1` through bundle v6.
    Keep 3D shots on zero-duration cuts and resolve assets for any non-3D shots.

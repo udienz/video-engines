@@ -112,16 +112,29 @@ voice no ruling or fatwa as the narrator, and mention differing views.
 
 ## Pictures
 
-- Diagrams and concepts: draw them with code.
+- Studio default, AI first: when the Studio image router is configured
+  (`VE_IMAGE_URL` and `VE_IMAGE_MODEL`) and `VE_IMAGE_STRATEGY` is not
+  `stock_first`, every scene that shows a subject, place, object, or event gets
+  a picture made with `scripts/generate_image.py`, written to the Video's
+  `assets/`, listed in `ASSET-MANIFEST.md`, and named in that scene's `assets`.
+  A picture scene keeps no `compose`/`scene_deck` entry in `storyboard.json`.
+  Never leave a scene on generic shapes or a procedural figure while the router
+  is configured.
+- Draw a diagram with code (`compose@1`) only when the scene needs exact labels,
+  numbers, or a precise mechanism that a generated picture would misstate. Search
+  stock footage only when `VE_IMAGE_STRATEGY` is `stock_first`.
 - Real things: use any publicly posted image that fits. An unstated or unclear
   licence does not block it. Record the source URL, the maker if known, and the
   access date in the asset manifest, and credit it in the description.
 - Skip pages that forbid reuse, watermarked or stock agency previews, and music
   or film and TV footage.
-- Prefer a suitable existing image for real subjects and code for diagrams or
-  precise concepts; generate an AI illustration with `scripts/generate_image.py`
-  only when those options do not fit. AI images are never evidence; disclose
-  generated imagery in the description.
+- Outside Studio, or when the router is not configured: prefer a suitable
+  existing image for real subjects and code for diagrams or precise concepts;
+  generate an AI illustration with `scripts/generate_image.py` only when those
+  options do not fit.
+- A revision that asks for a better picture replaces the code-drawn scene with a
+  generated one instead of refusing the work; keep the scene's narration and ID.
+  AI images are never evidence; disclose generated imagery in the description.
 - Eight AI images per asset manifest is a suggested starting budget, not a cap
   or a target. Generate only what the scenes need. The script warns when the
   budget is reached but allows additional images when the visual plan justifies
