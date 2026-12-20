@@ -159,7 +159,7 @@ jobs:
           # installs with `--store-dir .pnpm-store`, so the path the action resolves never exists
           # and its post step fails the job after every check has passed. Cache the directory the
           # Makefile actually writes instead.
-      - uses: actions/cache@v5
+      - uses: actions/cache@v6
         with:
           path: .pnpm-store
           key: pnpm-store-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
