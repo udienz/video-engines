@@ -28,5 +28,6 @@ def test_classification(failure_class: str | None, reason: str, expected: str) -
 
 def test_only_explicit_repairable_reasons_may_run_automatically() -> None:
     assert recovery.automatic_repair_allowed("studio.documents_incomplete") is True
-    for reason in ("needs_human", "claude.exit_1", "render.bundle_invalid", "", None):
+    assert recovery.automatic_repair_allowed("render.bundle_invalid") is True
+    for reason in ("needs_human", "claude.exit_1", "", None):
         assert recovery.automatic_repair_allowed(reason) is False

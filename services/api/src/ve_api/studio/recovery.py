@@ -24,8 +24,9 @@ WORKER_DEPENDENCY = frozenset(
     {"render.renderer_unavailable", "render.three_d_worker_required", "tts.engine_unavailable"}
 )
 # A deterministic repair exists for these: a missing deliverable_id is derived from verified work,
-# and a package gate is rebuilt from stored documents.
-STUDIO_REPAIRABLE = frozenset({"studio.documents_incomplete"})
+# a package gate is rebuilt from stored documents, and a bundle the renderer refused is rebuilt
+# from the scenes. Each repair is bounded by ``AUTOMATIC_RECOVERY_LIMIT``.
+STUDIO_REPAIRABLE = frozenset({"studio.documents_incomplete", "render.bundle_invalid"})
 STUDIO_HUMAN = frozenset(
     {
         "needs_human",
@@ -66,8 +67,6 @@ def assess(failure_class: str | None, reason_code: str | None) -> Assessment:
         return Assessment(TRANSIENT, True, False, "retry")
     if reason in WORKER_DEPENDENCY:
         return Assessment(DEPENDENCY, False, False, "wait_for_dependency")
-    if reason == "render.bundle_invalid":
-        return Assessment(REPAIRABLE, False, False, "owner_repair")
     if klass == "retryable":
         return Assessment(TRANSIENT, True, False, "retry")
     if klass == "input":

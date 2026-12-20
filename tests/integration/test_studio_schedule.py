@@ -317,6 +317,42 @@ def test_the_owner_turns_a_schedule_real_and_back_to_shadow(flow: Flow) -> None:
     assert owner_post(flow, "/schedules/nope/activate").status_code == 404
 
 
+def test_the_owner_creates_and_edits_a_schedule_without_the_cli(flow: Flow) -> None:
+    """New: the dashboard form (SCHED-01). A bad cron is refused before anything is written."""
+    body = {
+        "cron": "15 6 * * *",
+        "preset_key": "science-short",
+        "mode": "automatic",
+        "shadow": True,
+        "active": True,
+    }
+    headers = {"Origin": ORIGIN, "X-CSRF-Token": "owner-csrf"}
+    made = flow.api.put(f"{PREFIX}/schedules/morning", json=body, headers=headers)
+    assert made.status_code == 200, made.text
+    assert (made.json()["cron"], made.json()["shadow"]) == ("15 6 * * *", True)
+    assert (
+        flow.one(
+            "SELECT count(*) FROM audit_event WHERE action = 'studio.schedule.set' "
+            "AND actor_type = 'user'"
+        )
+        == 1
+    )
+    edited = flow.api.put(
+        f"{PREFIX}/schedules/morning", json={**body, "shadow": False}, headers=headers
+    )
+    assert edited.status_code == 200 and edited.json()["shadow"] is False
+    assert flow.one("SELECT count(*) FROM studio_schedule") == 1
+    for wrong in ({"cron": "every morning"}, {"preset_key": "nope"}, {"mode": "fast"}):
+        refused = flow.api.put(
+            f"{PREFIX}/schedules/morning", json={**body, **wrong}, headers=headers
+        )
+        assert refused.status_code == 422, refused.text
+    assert (
+        flow.api.put(f"{PREFIX}/schedules/Morning", json=body, headers=headers).status_code == 422
+    )
+    assert flow.api.put(f"{PREFIX}/schedules/morning", json=body).status_code == 401
+
+
 def test_two_owners_turning_a_schedule_real_at_once_record_it_once(flow: Flow) -> None:
     """New: a once-only change needs a concurrent test (the row lock in ``set_shadow``)."""
     schedule(flow, shadow=True)

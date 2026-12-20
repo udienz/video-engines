@@ -5,13 +5,28 @@ import { translate } from "./i18n";
 export const MODES: Record<string, [string, string]> = {
   automatic: [
     "Otomatis",
-    "Naskah dan paket disetujui otomatis. Setelah lolos QC, video diunggah sebagai privat jika unggah otomatis aktif untuk tujuan ini. Jika tidak, Anda menyetujui unggahan di tab Terbit.",
+    "Naskah dan pengiriman lolos gerbang sendiri. Penerbitan tetap menunggu keputusan Anda.",
   ],
-  assisted: ["Dibantu", "Anda menyetujui naskah; pengiriman berjalan sendiri bila lolos gerbang."],
-  manual: ["Manual", "Anda menyetujui naskah dan pengiriman."],
+  assisted: [
+    "Dibantu",
+    "Anda menyetujui naskah; pengiriman lolos gerbang sendiri. Penerbitan tetap menunggu keputusan Anda.",
+  ],
+  manual: [
+    "Manual",
+    "Anda menyetujui naskah dan pengiriman. Penerbitan tetap menunggu keputusan Anda.",
+  ],
 };
 export const MODE_KEYS = Object.keys(MODES);
 export const modeLabel = (mode: string) => translate(MODES[mode]?.[0] ?? mode);
+
+/** The name of an ISO language code in the dashboard's language, falling back to the code. */
+export function languageLabel(code: string): string {
+  try {
+    return new Intl.DisplayNames(["id"], { type: "language" }).of(code) ?? code;
+  } catch {
+    return code;
+  }
+}
 
 const KINDS: Record<string, string> = {
   discover: "Riset topik",

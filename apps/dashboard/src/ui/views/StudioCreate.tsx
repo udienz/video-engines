@@ -1,32 +1,29 @@
-import { useCallback, useId, useRef, useState, type FormEvent } from "react";
+import { useCallback, useId, useRef, useState, type FormEvent, type MouseEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
-import { api, contentUrl, unwrap, type Schemas } from "../../api/client";
+import { api, unwrap, type Schemas } from "../../api/client";
 import { useResource } from "../hooks";
 import { translate } from "../i18n";
 import { Failure, Loaded } from "../parts";
-import { INPUT_TYPES, MODES, MODE_KEYS } from "../studioLabels";
+import { INPUT_TYPES, languageLabel, MODES, MODE_KEYS } from "../studioLabels";
 import { VisualStyles } from "./VisualStyles";
 
 type Preset = Schemas["PresetView"];
 type ProductionSkill = Schemas["ProductionSkillView"];
 
-const LANGUAGES: [string, string][] = [
-  ["", "Ikuti preset"],
-  ["id-ID", "Indonesia"],
-  ["en-US", "Inggris"],
-];
-
 const ADVANCED = [
   ["target_duration_seconds", "Durasi target (detik)", "number"],
-  ["audience", "Target audiens", "text"],
   ["editorial_direction", "Arahan editorial", "textarea"],
-  ["references", "Referensi", "textarea"],
-  ["voice", "Preferensi suara", "text"],
-  ["subtitles", "Subtitle (ya atau tidak)", "text"],
 ] as const;
+
+/** What a format may run for, the same bounds the preflight checks. */
+function durationBounds(format: string | undefined): [number, number] {
+  if (format === "short") return [15, 180];
+  if (format === "long") return [60, 3600];
+  return [5, 3600];
+}
 
 /** One key per form until the request is accepted, so a double click never makes two Videos. */
 const newKey = () => `ui-${crypto.randomUUID()}`;
@@ -43,21 +40,26 @@ function Form({ presets }: { presets: Preset[] }) {
   const [skill, setSkill] = useState("auto");
   const preset = presets.find((item) => item.preset_key === presetKey);
   const styles = preset?.visual_styles ?? {};
+  const [minSeconds, maxSeconds] = durationBounds(preset?.format);
   const key = useRef(newKey());
   const [label, help, placeholder] = INPUT_TYPES[inputType];
   const skills = useResource(
     useCallback(() => unwrap(api.GET("/v1/owner/studio/production-skills")), []),
     false,
   );
+  const options = useResource(
+    useCallback(() => unwrap(api.GET("/v1/owner/production-options")), []),
+    false,
+  );
+  const languages = options.data?.languages ?? [];
   const skillItems: ProductionSkill[] = skills.data ?? [];
   const selectedSkill = skillItems.find((item) => item.name === skill);
 
   const chosenMode = mode ?? "automatic";
 
-  const submit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (sending) return;
-    const data = new FormData(event.currentTarget);
+  /** The request the form describes, so creating and checking send the same thing. */
+  const bodyOf = (form: HTMLFormElement): Schemas["StudioRequestV1"] => {
+    const data = new FormData(form);
     const overrides: Record<string, unknown> = {};
     for (const [name, , kind] of ADVANCED) {
       const value = data.get(name);
@@ -65,26 +67,40 @@ function Form({ presets }: { presets: Preset[] }) {
     }
     const category = String(data.get("category") ?? "").trim();
     if (category) overrides.content_category = category;
+    const style = data.get("style");
+    if (style && style !== "auto") overrides.visual_style = style;
+    if (skill !== "auto") overrides.production_skill = skill;
     const language = data.get("language");
+    return {
+      input_type: inputType,
+      input_text: String(data.get("input_text") ?? "").trim(),
+      preset_key: presetKey,
+      // Optional fields are omitted, never null: the contract rejects an explicit null.
+      ...(typeof language === "string" && language ? { language } : {}),
+      mode: chosenMode as "automatic" | "assisted" | "manual",
+      ...(Object.keys(overrides).length ? { overrides } : {}),
+    };
+  };
+
+  const send = async (work: () => Promise<void>) => {
     setSending(true);
     setError(undefined);
     try {
-      const style = data.get("style");
-      if (style && style !== "auto") overrides.visual_style = style;
-      if (skill !== "auto") overrides.production_skill = skill;
-      const body: Schemas["StudioRequestV1"] = {
-        input_type: inputType,
-        input_text: String(data.get("input_text") ?? "").trim(),
-        preset_key: presetKey,
-        // Optional fields are omitted, never null: the contract rejects an explicit null.
-        ...(typeof language === "string" && language ? { language } : {}),
-        mode: chosenMode as "automatic" | "assisted" | "manual",
-        ...(Object.keys(overrides).length ? { overrides } : {}),
-      };
-      if (!plan || plan.blockers.length) {
-        setPlan(await unwrap(api.POST("/v1/owner/studio/preflight", { body })));
-        return;
-      }
+      await work();
+    } catch (failure) {
+      setPlan(undefined);
+      setError(failure as Error);
+    } finally {
+      setSending(false);
+    }
+  };
+
+  // One click makes the Video; the server checks the plan in the same call and says why not.
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (sending) return;
+    const body = bodyOf(event.currentTarget);
+    void send(async () => {
       const reply = await unwrap(
         api.POST("/v1/owner/studio/requests", {
           params: { header: { "idempotency-key": key.current } },
@@ -94,12 +110,16 @@ function Form({ presets }: { presets: Preset[] }) {
       setPlan(undefined);
       setAccepted(reply);
       key.current = newKey();
-    } catch (failure) {
-      setPlan(undefined);
-      setError(failure as Error);
-    } finally {
-      setSending(false);
-    }
+    });
+  };
+
+  const check = (event: MouseEvent<HTMLButtonElement>) => {
+    const form = event.currentTarget.form;
+    if (!form || sending) return;
+    const body = bodyOf(form);
+    void send(async () => {
+      setPlan(await unwrap(api.POST("/v1/owner/studio/preflight", { body })));
+    });
   };
 
   if (accepted) {
@@ -171,12 +191,14 @@ function Form({ presets }: { presets: Preset[] }) {
           <div className="field">
             <label htmlFor={ids[3]}>{translate("Bahasa")}</label>
             <NativeSelect id={ids[3]} name="language" defaultValue="">
-              {LANGUAGES.map(([value, text]) => (
-                <option key={value} value={value}>
-                  {translate(text)}
+              <option value="">{translate("Ikuti preset")}</option>
+              {languages.map((code) => (
+                <option key={code} value={code}>
+                  {languageLabel(code)}
                 </option>
               ))}
             </NativeSelect>
+            {options.error && <Failure error={options.error} />}
           </div>
           <div className="field">
             <label htmlFor={ids[4]}>{translate("Mode")}</label>
@@ -231,7 +253,13 @@ function Form({ presets }: { presets: Preset[] }) {
                 {kind === "textarea" ? (
                   <Textarea id={`${ids[0]}-${name}`} name={name} rows={3} />
                 ) : (
-                  <Input id={`${ids[0]}-${name}`} name={name} type={kind} min={kind === "number" ? 5 : undefined} />
+                  <Input
+                    id={`${ids[0]}-${name}`}
+                    name={name}
+                    type={kind}
+                    min={kind === "number" ? minSeconds : undefined}
+                    max={kind === "number" ? maxSeconds : undefined}
+                  />
                 )}
               </div>
             ))}
@@ -254,58 +282,13 @@ function Form({ presets }: { presets: Preset[] }) {
       {error && <Failure error={error} />}
       <div className="actions">
         <Button type="submit" disabled={sending || !presetKey}>
-          {sending ? translate("Memproses…") : plan && !plan.blockers.length ? translate("Buat Video") : translate("Periksa produksi")}
+          {sending ? translate("Memproses…") : translate("Buat Video")}
+        </Button>
+        <Button type="button" variant="outline" disabled={sending || !presetKey} onClick={check}>
+          {translate("Periksa rencana")}
         </Button>
       </div>
     </form>
-  );
-}
-
-function ChasePreview() {
-  const [poll, setPoll] = useState(false);
-  const [sending, setSending] = useState(false);
-  const [error, setError] = useState<Error>();
-  const path = "/v1/owner/studio/chase-preview";
-  const status = useResource(useCallback(async () => {
-    const value = await unwrap(api.GET(path));
-    setPoll(Boolean(value.state && !["SUCCEEDED", "CANCELLED", "FAILED"].includes(value.state)));
-    return value;
-  }, []), poll);
-  const preview = status.data;
-  if (!preview?.enabled) return null;
-
-  async function start() {
-    setSending(true);
-    setError(undefined);
-    try {
-      await unwrap(api.POST(path));
-      setPoll(true);
-      status.reload();
-    } catch (err) {
-      setError(err as Error);
-    } finally {
-      setSending(false);
-    }
-  }
-
-  return (
-    <section className="panel" aria-label={translate("Uji animasi Danau Toba")}>
-      <h2>{translate("Legenda Danau Toba")}</h2>
-      <p>{translate("Legenda Indonesia · Pratinjau pengembangan sekitar satu menit.")}</p>
-      {preview.artifact_id && (
-        <video controls playsInline width="270" className="max-w-full"
-          aria-label={translate("Pratinjau Legenda Danau Toba")} src={contentUrl(preview.artifact_id)} />
-      )}
-      <p role="status">{poll ? translate("Menyiapkan suara dan merender animasi…") :
-        preview.reason ? translate("Proses berhenti ({reason}).", { reason: preview.reason }) :
-        !preview.available ? translate("Periksa kesiapan paket, alur kerja, dan worker.") : null}</p>
-      {error && <Failure error={error} />}
-      {status.error && <Failure error={status.error} />}
-      <div className="actions">
-        <Button disabled={sending || poll || !preview.available} onClick={start}>{translate("Buat Video")}</Button>
-        {!poll && !preview.available && <Button onClick={status.reload}>{translate("Periksa lagi")}</Button>}
-      </div>
-    </section>
   );
 }
 
@@ -316,7 +299,6 @@ export function StudioCreate() {
   );
   return (
     <>
-      <ChasePreview />
       <Loaded resource={presets} what={translate("preset")}>
         {(items) =>
           items.length === 0 ? (

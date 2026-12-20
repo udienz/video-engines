@@ -375,14 +375,17 @@ class PublicationRequest(BaseModel):
     overrides: PublishOverrides | None = None
     # When the platform should publish; with a time zone. Left out: publish as soon as uploaded.
     publish_at: AwareDatetime | None = None
+    # One action from a passed QC: record the owner's approval in the same transaction.
+    approve: bool = False
+    reason: str | None = Field(default=None, max_length=20000)
 
 
-class UploadRetry(ReasonRequired):
+class UploadRetry(ReasonOptional):
     # A new time, for an upload whose time has passed.
     publish_at: AwareDatetime | None = None
 
 
-class UploadResolution(ReasonRequired):
+class UploadResolution(ReasonOptional):
     """What the owner found on the channel for an uncertain upload."""
 
     uploaded: bool
@@ -1277,6 +1280,16 @@ def create_publication(
     who.require_owner()
     with request.app.state.engine.begin() as conn:
         _owned_artifact(conn, body.artifact_id, who.subject)
+        if body.approve:
+            # The owner's click is the decision; both records commit together or not at all.
+            publication.decide(
+                conn,
+                artifact_id=body.artifact_id,
+                destination=body.destination,
+                decision="APPROVED",
+                actor=who.actor,
+                reason=body.reason,
+            )
         done = publication.hand_off(
             conn, artifact_id=body.artifact_id, destination=body.destination, actor=who.actor
         )
@@ -1308,7 +1321,11 @@ def retry_upload(
             raise NotFoundError("No handoff with this ID", code="publication.not_found")
         _owned_artifact(conn, found[0]["artifact_id"], who.subject)
         publishing.retry(
-            conn, publication_id, actor=who.actor, reason=body.reason, publish_at=body.publish_at
+            conn,
+            publication_id,
+            actor=who.actor,
+            reason=body.reason or "Owner retried the upload",
+            publish_at=body.publish_at,
         )
 
 
@@ -1328,7 +1345,12 @@ def resolve_upload(
             uploaded=body.uploaded,
             remote_id=body.remote_id,
             actor=who.actor,
-            reason=body.reason,
+            reason=body.reason
+            or (
+                "Owner found the video on the channel"
+                if body.uploaded
+                else "Owner found no video on the channel"
+            ),
         )
 
 

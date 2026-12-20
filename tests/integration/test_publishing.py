@@ -339,7 +339,23 @@ def test_an_unreadable_file_and_an_unexpected_error_get_their_own_codes(
 
 
 def test_a_platform_without_an_adapter_is_left_alone(engine: Engine, store: FakeStore) -> None:
-    handoff(engine, "tiktok-science", platform="tiktok")
+    # A row made before the platform was withdrawn: hand_off no longer creates one.
+    production = approved(engine, "tiktok-science", platform="tiktok", hand_off=False)
+    with engine.begin() as conn:
+        approval = conn.execute(
+            text(
+                "SELECT id FROM approval WHERE artifact_id = :a "
+                "AND destination = 'tiktok-science' ORDER BY id DESC LIMIT 1"
+            ),
+            {"a": production.video},
+        ).scalar_one()
+        conn.execute(
+            text(
+                "INSERT INTO publication (approval_id, artifact_id, destination, created_by) "
+                "VALUES (:a, :v, 'tiktok-science', 'someone')"
+            ),
+            {"a": approval, "v": production.video},
+        )
     adapter = FakeAdapter()
     assert run(engine, adapter, store) == 0
     assert attempt(engine) is None
@@ -687,19 +703,23 @@ def test_the_review_shows_the_upload_and_the_owner_retries_a_failed_one(
     assert no_id.status_code == 422
     resolved = api.post(
         f"/v1/owner/publications/{production.publication_id}/resolve",
-        json={"reason": "not on the channel", "uploaded": False},
+        json={"uploaded": False},  # the choice is the answer; prose is optional (PUB-04)
         headers=WRITE,
     )
     assert resolved.status_code == 204
     assert attempt(engine).state == "FAILED"
-    missing = api.post(
-        f"/v1/owner/publications/{production.publication_id}/retry", json={}, headers=WRITE
-    )
-    assert missing.status_code == 422  # a reason is required
+    with engine.connect() as conn:
+        assert (
+            conn.execute(
+                text(
+                    "SELECT reason FROM audit_event WHERE action = 'publication.resolved' "
+                    "ORDER BY id DESC LIMIT 1"
+                )
+            ).scalar_one()
+            == "Owner found no video on the channel"
+        )
     retried = api.post(
-        f"/v1/owner/publications/{production.publication_id}/retry",
-        json={"reason": "checked"},
-        headers=WRITE,
+        f"/v1/owner/publications/{production.publication_id}/retry", json={}, headers=WRITE
     )
     assert retried.status_code == 204
     assert attempt(engine).state == "RETRY_WAIT"
@@ -995,6 +1015,69 @@ def test_the_handoff_carries_the_owners_edits_and_a_schedule(
     assert review["publish_metadata"]["description"] == "From the handoff"
     assert review["has_thumbnail"] is False
     assert review["publications"][0]["publish_at"] is not None
+
+
+def test_one_click_approval_and_handoff_records_both(api: TestClient, engine: Engine) -> None:
+    """New: the dashboard's Setujui & serahkan (REVIEW-01); one transaction, both records."""
+    production = approved(engine, package=PACKAGE, hand_off=False)
+    owned(engine)
+    reply = api.post(
+        "/v1/owner/publications",
+        json=hand_off_body(production, approve=True, reason="Looks right"),
+        headers=WRITE,
+    )
+    assert reply.status_code == 201, reply.text
+    with engine.connect() as conn:
+        assert (
+            conn.execute(
+                text("SELECT count(*) FROM publication WHERE artifact_id = :a"),
+                {"a": production.video},
+            ).scalar_one()
+            == 1
+        )
+        assert (
+            conn.execute(
+                text(
+                    "SELECT reason FROM audit_event WHERE action = 'approval.decided' "
+                    "ORDER BY id DESC LIMIT 1"
+                )
+            ).scalar_one()
+            == "Looks right"
+        )
+
+
+def test_a_refused_handoff_undoes_the_approval_given_with_it(
+    api: TestClient, engine: Engine
+) -> None:
+    """New: a refused plan leaves no half-done approval behind (REVIEW-01)."""
+    production = approved(engine, package=PACKAGE, hand_off=False)
+    owned(engine)
+    with engine.connect() as conn:
+        before = conn.execute(
+            text("SELECT count(*) FROM approval WHERE artifact_id = :a"),
+            {"a": production.video},
+        ).scalar_one()
+    reply = api.post(
+        "/v1/owner/publications",
+        json=hand_off_body(production, approve=True, publish_at="2020-01-01T00:00:00Z"),
+        headers=WRITE,
+    )
+    assert reply.status_code == 422 and reply.json()["error"]["code"] == "schedule.too_soon"
+    with engine.connect() as conn:
+        assert (
+            conn.execute(
+                text("SELECT count(*) FROM approval WHERE artifact_id = :a"),
+                {"a": production.video},
+            ).scalar_one()
+            == before
+        )
+        assert (
+            conn.execute(
+                text("SELECT count(*) FROM publication WHERE artifact_id = :a"),
+                {"a": production.video},
+            ).scalar_one()
+            == 0
+        )
 
 
 @pytest.mark.parametrize(

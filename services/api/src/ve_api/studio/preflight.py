@@ -13,7 +13,12 @@ from ve_api.studio import skills as studio_skills
 from ve_api.studio.materialize import mentioned_skills
 from ve_api.studio.models import StudioRequestV1
 from ve_api.visual_assets.skills import SkillMeta
+from ve_contracts.narration import LIBRA_LANGUAGES
 from ve_orchestrator.errors import NotFoundError, UnprocessableError
+
+# What a format may run for. The renderer still enforces its own limit; this stops the obvious
+# mistake before a runner spends an hour on a video that cannot be made.
+DURATION_BOUNDS: dict[str, tuple[int, int]] = {"short": (15, 180), "long": (60, 3600)}
 
 
 class VisualPlan(BaseModel):
@@ -101,13 +106,14 @@ def visual_styles(available_2d: bool, available_2_5d: bool, available_3d: bool) 
 
 
 def preset_defaults(conn: Connection, body: StudioRequestV1) -> dict[str, Any]:
-    defaults = conn.execute(
-        text("SELECT defaults FROM studio_preset WHERE preset_key = :p AND active"),
+    row = conn.execute(
+        text("SELECT defaults, format FROM studio_preset WHERE preset_key = :p AND active"),
         {"p": body.preset_key},
-    ).scalar_one_or_none()
-    if defaults is None:
+    ).one_or_none()
+    if row is None:
         raise NotFoundError("No active preset with this key", code="studio.preset_not_found")
-    return cast(dict[str, Any], defaults)
+    # The format bounds the duration; the rest is what the preset asks for.
+    return {**cast(dict[str, Any], row.defaults), "_format": row.format}
 
 
 def inspect_request(
@@ -126,12 +132,20 @@ def inspect_request(
         )
     options = body.overrides or {}
     seconds = options.get("target_duration_seconds", defaults["target_seconds"])
+    low, high = DURATION_BOUNDS.get(str(defaults.get("_format")), (5, 3600))
     blockers: list[str] = []
-    if type(seconds) is not int or seconds <= 0:
-        blockers.append("Masukkan durasi dalam detik bulat positif.")
+    if type(seconds) is not int or not low <= seconds <= high:
+        blockers.append(f"Durasi harus {low} sampai {high} detik untuk format ini.")
         seconds = defaults["target_seconds"]
     width, height = defaults["width"], defaults["height"]
     language = body.language or defaults["language"]
+    # The voice decides the languages it can speak; refusing here is a message before the claim,
+    # instead of a fatal TTS failure after the script was written.
+    language_code = language.split("-")[0].lower()
+    if language_code not in LIBRA_LANGUAGES:
+        blockers.append(
+            f"Bahasa {language} belum didukung mesin suara. Pilih salah satu bahasa yang tersedia."
+        )
     brief = body.input_text.casefold() if body.input_type == "brief" else ""
     direction = options.get("editorial_direction")
     if isinstance(direction, str):

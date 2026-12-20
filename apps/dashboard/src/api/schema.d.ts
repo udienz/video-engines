@@ -1263,6 +1263,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/owner/studio/schedules/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Put Schedule
+         * @description Create or replace a schedule. The same form edits one, so a change is one save.
+         */
+        put: operations["put_schedule_v1_owner_studio_schedules__key__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/owner/studio/schedules/{key}/activate": {
         parameters: {
             query?: never;
@@ -5764,6 +5784,8 @@ export interface components {
         ProductionOptions: {
             /** Image Strategies */
             image_strategies: string[];
+            /** Languages */
+            languages: string[];
             /** Nfe Default */
             nfe_default: number;
             /** Nfe Max */
@@ -5859,6 +5881,11 @@ export interface components {
         /** PublicationRequest */
         PublicationRequest: {
             /**
+             * Approve
+             * @default false
+             */
+            approve: boolean;
+            /**
              * Artifact Id
              * Format: uuid
              */
@@ -5868,6 +5895,8 @@ export interface components {
             overrides?: components["schemas"]["PublishOverrides"] | null;
             /** Publish At */
             publish_at?: string | null;
+            /** Reason */
+            reason?: string | null;
         };
         /**
          * PublishOverrides
@@ -6101,10 +6130,13 @@ export interface components {
             /** Video Id */
             video_id: string;
         };
-        /** RetryBody */
+        /**
+         * RetryBody
+         * @description Why the task runs again; optional, so putting it back in the queue is one click.
+         */
         RetryBody: {
             /** Reason */
-            reason: string;
+            reason?: string | null;
         };
         /** Review */
         Review: {
@@ -6625,6 +6657,34 @@ export interface components {
             /** Preset Key */
             preset_key: string;
         };
+        /**
+         * StudioScheduleIn
+         * @description What a schedule needs to fire: when, which preset, and how its gates behave.
+         */
+        StudioScheduleIn: {
+            /**
+             * Active
+             * @default true
+             */
+            active: boolean;
+            /** Cron */
+            cron: string;
+            /**
+             * Mode
+             * @default automatic
+             * @enum {string}
+             */
+            mode: "automatic" | "assisted" | "manual";
+            /** Preset Key */
+            preset_key: string;
+            /** Production Skill */
+            production_skill?: string | null;
+            /**
+             * Shadow
+             * @default true
+             */
+            shadow: boolean;
+        };
         /** StudioScheduleList */
         StudioScheduleList: {
             /** Items */
@@ -7007,7 +7067,7 @@ export interface components {
          */
         UploadResolution: {
             /** Reason */
-            reason: string;
+            reason?: string | null;
             /** Remote Id */
             remote_id?: string | null;
             /** Uploaded */
@@ -7018,7 +7078,7 @@ export interface components {
             /** Publish At */
             publish_at?: string | null;
             /** Reason */
-            reason: string;
+            reason?: string | null;
         };
         /** UploadedObject */
         UploadedObject: {
@@ -7639,11 +7699,11 @@ export interface components {
         };
         /**
          * CancelBody
-         * @description Why a task is cancelled. The UI asks for it; the audit keeps it with the change.
+         * @description Why a task is cancelled. The audit keeps it with the change, when the owner gives one.
          */
         ve_api__studio__owner__CancelBody: {
             /** Reason */
-            reason: string;
+            reason?: string | null;
         };
         /**
          * CancelBody
@@ -10297,6 +10357,45 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StudioScheduleList"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    put_schedule_v1_owner_studio_schedules__key__put: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StudioScheduleIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioScheduleView"];
                 };
             };
             /** @description Validation Error */

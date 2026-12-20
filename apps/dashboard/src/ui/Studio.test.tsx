@@ -63,7 +63,18 @@ beforeEach(() => {
     "GET /api/v1/owner/studio/held-tasks": { items: [], total: 0, page: 1 },
     "GET /api/v1/owner/studio/presets": [PRESET],
     "GET /api/v1/owner/studio/production-skills": [],
-    "GET /api/v1/owner/studio/chase-preview": { enabled: false },
+    "GET /api/v1/owner/production-options": {
+      voice_engines: [
+        { engine: "libra", model: "Libra-TTS", voices: ["nina", "sofia"], uses_nfe: false },
+      ],
+      nfe_min: 8,
+      nfe_max: 64,
+      nfe_default: 32,
+      renderers: ["hyperframes"],
+      image_strategies: ["ai_first"],
+      publishing_platforms: ["youtube"],
+      languages: ["id", "en"],
+    },
     "POST /api/v1/owner/studio/preflight": { style: "auto", width: 1080, height: 1920, seconds: 60, language: "id", blockers: [] },
     "POST /api/v1/owner/studio/requests": { request_id: "r1", status: "accepted", video_id: null, replayed: false },
     [`GET /api/v1/owner/studio/videos/${VIDEO}`]: detail(),
@@ -147,18 +158,14 @@ describe("Koreksi gaya dan tujuan", () => {
 });
 
 describe("Buat Video", () => {
-  it("plays the promoted chase artifact without submitting a brief", async () => {
-    const path = "/api/v1/owner/studio/chase-preview";
-    replies[`GET ${path}`] = { enabled: true, available: true };
-    replies[`POST ${path}`] = { enabled: true, state: "PENDING" };
+  it("checks a plan on request without creating a Video", async () => {
     window.location.hash = "#/studio/baru";
     render(<App />);
-    const button = await screen.findByText("Buat Video");
-    replies[`GET ${path}`] = { enabled: true, state: "SUCCEEDED", artifact_id: "clip" };
-    fireEvent.click(button);
-    const video = await screen.findByLabelText("Pratinjau Legenda Danau Toba");
-    expect(video.getAttribute("src")).toBe("/api/v1/owner/artifacts/clip/content");
-    expect(posts.map((post) => post.path)).toEqual([path]);
+    const box = await screen.findByLabelText("Brief video");
+    fireEvent.change(box, { target: { value: "Kenapa langit biru?" } });
+    fireEvent.click(screen.getByRole("button", { name: "Periksa rencana" }));
+    expect(await screen.findByText("Rencana produksi")).toBeTruthy();
+    expect(posts.filter((post) => post.path.endsWith("/requests"))).toHaveLength(0);
   });
 
 
@@ -166,61 +173,32 @@ describe("Buat Video", () => {
     window.location.hash = "#/studio/baru";
     render(<App />);
     expect(await screen.findByLabelText("Brief video")).toBeTruthy();
-    expect(screen.queryByText("Buat Video")).toBeNull();
+    expect(screen.getByRole("button", { name: "Buat Video" })).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Jenis masukan"), { target: { value: "raw_script" } });
     expect(screen.getByLabelText("Naskah mentah")).toBeTruthy();
     expect(screen.getByText(/Tempel naskah yang sudah ada/)).toBeTruthy();
   });
 
-  it("sends one Idempotency-Key for a double click", async () => {
+  it("creates the Video on the first click and sends one Idempotency-Key", async () => {
     window.location.hash = "#/studio/baru";
     render(<App />);
     const box = await screen.findByLabelText("Brief video");
-    expect(screen.getByText(/Setelah lolos QC, video diunggah sebagai privat/)).toBeTruthy();
+    expect(screen.getByText(/Penerbitan tetap menunggu keputusan Anda/)).toBeTruthy();
     fireEvent.change(box, { target: { value: "Kenapa langit biru?" } });
-    const form = box.closest("form") as HTMLFormElement;
-    const path = "POST /api/v1/owner/studio/preflight";
-    const ok = replies[path];
-    replies[path] = {
-      style: "cartoon-2.5d",
-      blockers: ["Worker animasi 2.5D belum online. Coba lagi setelah worker 2.5D tersedia, atau ubah gaya dan brief jika animasi tidak wajib."],
-    };
-    expect(screen.getByLabelText("Kartun 2D")).toBeTruthy();
-    expect(screen.getByLabelText(/Kartun 2\.5D/)).toBeTruthy();
-    // Only a style that cannot be used carries a marker (A6).
-    expect(screen.getAllByText("belum tersedia")).toHaveLength(1);
-    fireEvent.click(screen.getByRole("button", { name: "Putar cuplikan Legenda Danau Toba" }));
-    expect(await screen.findByRole("dialog")).toBeTruthy();
-    expect(document.querySelector(".style-sample")?.getAttribute("src")).toBe("/styles/toba.mp4");
-    fireEvent.keyDown(document, { key: "Escape" });
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    const preview = screen.getByRole("button", { name: "Putar cuplikan Timun Mas" });
-    expect(document.querySelector(".style-sample")).toBeNull();
-    fireEvent.click(preview);
-    expect(await screen.findByRole("dialog")).toBeTruthy();
-    expect(document.querySelector(".style-sample")?.getAttribute("src")).toBe("/styles/sawah.mp4");
-    expect(posts).toHaveLength(0);
-    fireEvent.keyDown(document, { key: "Escape" });
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    fireEvent.click(screen.getByLabelText(/Kartun 2.5D/));
-    fireEvent.submit(form);
-    const blocker = await screen.findByRole("alert");
-    expect(blocker.textContent).toContain("Worker animasi 2.5D belum online");
-    expect(posts[0].body).toMatchObject({ overrides: {visual_style: "cartoon-2.5d"} });
-    fireEvent.click(screen.getByLabelText(/Otomatis/, {selector:"input"}));
-    expect(screen.queryByRole("alert")).toBeNull();
-    replies[path] = ok;
-    fireEvent.submit(form);
-    expect(await screen.findByText("Rencana produksi")).toBeTruthy();
-    expect(posts.filter((p) => p.path.endsWith("/requests"))).toHaveLength(0);
-    fireEvent.submit(form);
-    fireEvent.submit(form);
+    const submit = screen.getByRole("button", { name: "Buat Video" });
+    fireEvent.click(submit);
+    fireEvent.click(submit);
     await waitFor(() => expect(screen.getByText("Permintaan diterima")).toBeTruthy());
     const sent = posts.filter((p) => p.path === "/api/v1/owner/studio/requests");
     expect(sent).toHaveLength(1);
     expect(sent[0].headers.get("idempotency-key")).toMatch(/^ui-/);
-    expect(sent[0].body).toMatchObject({ input_type: "brief", preset_key: "science-short", mode: "automatic" });
+    expect(sent[0].body).toMatchObject({
+      input_type: "brief",
+      preset_key: "science-short",
+      mode: "automatic",
+    });
   });
+
 });
 
 describe("Detail Video", () => {
@@ -609,12 +587,12 @@ describe("Bahasa", () => {
     window.location.hash = `#/studio/${VIDEO}`;
     render(<App />);
     const select = (await screen.findByLabelText("Tambah bahasa")) as HTMLSelectElement;
-    await waitFor(() => expect([...select.options].map((o) => o.value)).not.toContain("id-ID"));
-    expect([...select.options].map((o) => o.value)).toContain("en-US");
-    fireEvent.change(select, { target: { value: "en-US" } });
+    await waitFor(() => expect([...select.options].map((o) => o.value)).not.toContain("id"));
+    expect([...select.options].map((o) => o.value)).toContain("en");
+    fireEvent.change(select, { target: { value: "en" } });
     fireEvent.click(screen.getByRole("button", { name: "Terjemahkan" }));
     await waitFor(() =>
-      expect(posts.find((p) => p.path.endsWith("/languages"))?.body).toEqual({ language: "en-US" }),
+      expect(posts.find((p) => p.path.endsWith("/languages"))?.body).toEqual({ language: "en" }),
     );
   });
 

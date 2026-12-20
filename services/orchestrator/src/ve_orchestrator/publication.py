@@ -321,7 +321,13 @@ def hand_off(
         )
     # An approval may be recorded while the destination is still disabled or has no credential;
     # the handoff is where readiness is required.
-    destinations.require_ready(conn, destination)
+    ready = destinations.require_ready(conn, destination)
+    if ready.platform not in UPLOAD_PLATFORMS:
+        raise UnprocessableError(
+            f"Nothing can upload to {ready.platform} yet; choose a destination with an uploader",
+            code="destination.platform_unsupported",
+            details={"destination": destination, "platform": ready.platform},
+        )
     target = reviewable(conn, artifact_id, override=bool(governing.qc_override))
     video_finality.require_open(
         conn, target.instance_id, prefix="publication", destination=destination
@@ -356,6 +362,9 @@ def hand_off(
 # --- automatic private handoff ---------------------------------------------------------------
 
 AUTO = audit.Actor("system", AUTO_ACTOR)
+# The platforms the control plane has an adapter for. A destination on any other platform is
+# recorded but never uploaded, so a handoff to it is refused with a reason the owner can act on.
+UPLOAD_PLATFORMS = ("youtube",)
 # Platforms with an upload that nobody else can see. Elsewhere the owner's approval stays.
 PRIVATE_PLATFORMS = ("youtube",)
 AUTO_BATCH = 50

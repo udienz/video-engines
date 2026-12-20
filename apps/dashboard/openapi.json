@@ -6568,6 +6568,13 @@
             "title": "Image Strategies",
             "type": "array"
           },
+          "languages": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Languages",
+            "type": "array"
+          },
           "nfe_default": {
             "title": "Nfe Default",
             "type": "integer"
@@ -6609,7 +6616,8 @@
           "nfe_default",
           "renderers",
           "image_strategies",
-          "publishing_platforms"
+          "publishing_platforms",
+          "languages"
         ],
         "title": "ProductionOptions",
         "type": "object"
@@ -6839,6 +6847,11 @@
       },
       "PublicationRequest": {
         "properties": {
+          "approve": {
+            "default": false,
+            "title": "Approve",
+            "type": "boolean"
+          },
           "artifact_id": {
             "format": "uuid",
             "title": "Artifact Id",
@@ -6870,6 +6883,18 @@
               }
             ],
             "title": "Publish At"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "maxLength": 20000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
           }
         },
         "required": [
@@ -7596,16 +7621,21 @@
         "type": "object"
       },
       "RetryBody": {
+        "description": "Why the task runs again; optional, so putting it back in the queue is one click.",
         "properties": {
           "reason": {
-            "maxLength": 20000,
-            "title": "Reason",
-            "type": "string"
+            "anyOf": [
+              {
+                "maxLength": 20000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
           }
         },
-        "required": [
-          "reason"
-        ],
         "title": "RetryBody",
         "type": "object"
       },
@@ -8077,7 +8107,7 @@
           },
           "kind": {
             "default": "validate",
-            "pattern": "^(import|preview|validate)$",
+            "pattern": "^validate$",
             "title": "Kind",
             "type": "string"
           },
@@ -9273,6 +9303,60 @@
         "title": "StudioRequestV1",
         "type": "object"
       },
+      "StudioScheduleIn": {
+        "description": "What a schedule needs to fire: when, which preset, and how its gates behave.",
+        "properties": {
+          "active": {
+            "default": true,
+            "title": "Active",
+            "type": "boolean"
+          },
+          "cron": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Cron",
+            "type": "string"
+          },
+          "mode": {
+            "default": "automatic",
+            "enum": [
+              "automatic",
+              "assisted",
+              "manual"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "preset_key": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Preset Key",
+            "type": "string"
+          },
+          "production_skill": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Production Skill"
+          },
+          "shadow": {
+            "default": true,
+            "title": "Shadow",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "cron",
+          "preset_key"
+        ],
+        "title": "StudioScheduleIn",
+        "type": "object"
+      },
       "StudioScheduleList": {
         "properties": {
           "items": {
@@ -10345,10 +10429,16 @@
         "description": "What the owner found on the channel for an uncertain upload.",
         "properties": {
           "reason": {
-            "maxLength": 2000,
-            "minLength": 1,
-            "title": "Reason",
-            "type": "string"
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
           },
           "remote_id": {
             "anyOf": [
@@ -10370,7 +10460,6 @@
           }
         },
         "required": [
-          "reason",
           "uploaded"
         ],
         "title": "UploadResolution",
@@ -10391,15 +10480,18 @@
             "title": "Publish At"
           },
           "reason": {
-            "maxLength": 2000,
-            "minLength": 1,
-            "title": "Reason",
-            "type": "string"
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
           }
         },
-        "required": [
-          "reason"
-        ],
         "title": "UploadRetry",
         "type": "object"
       },
@@ -12258,19 +12350,21 @@
         "type": "object"
       },
       "ve_api__studio__owner__CancelBody": {
-        "description": "Why a task is cancelled. The UI asks for it; the audit keeps it with the change.",
+        "description": "Why a task is cancelled. The audit keeps it with the change, when the owner gives one.",
         "properties": {
           "reason": {
-            "maxLength": 20000,
-            "minLength": 1,
-            "pattern": "\\S",
-            "title": "Reason",
-            "type": "string"
+            "anyOf": [
+              {
+                "maxLength": 20000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
           }
         },
-        "required": [
-          "reason"
-        ],
         "title": "CancelBody",
         "type": "object"
       },
@@ -18995,6 +19089,108 @@
           }
         },
         "summary": "List Schedules",
+        "tags": [
+          "owner-studio"
+        ]
+      }
+    },
+    "/v1/owner/studio/schedules/{key}": {
+      "put": {
+        "description": "Create or replace a schedule. The same form edits one, so a change is one save.",
+        "operationId": "put_schedule_v1_owner_studio_schedules__key__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-z][a-z0-9_-]{0,62}$",
+              "title": "Key",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Origin"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Csrf-Token"
+            }
+          },
+          {
+            "in": "header",
+            "name": "cf-access-jwt-assertion",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cf-Access-Jwt-Assertion"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudioScheduleIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioScheduleView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Put Schedule",
         "tags": [
           "owner-studio"
         ]

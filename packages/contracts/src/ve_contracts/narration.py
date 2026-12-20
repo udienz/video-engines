@@ -26,6 +26,26 @@ MANIFEST_NAME = "narration.json"
 ENGINES = ("libra",)
 DEFAULT_ENGINE = "libra"
 LIBRA_VOICES = ("nina", "sofia", "aliya", "maya", "omar", "jon", "bob", "sam")
+# The languages the production model speaks, as its own config names them. The API offers these,
+# so a request is not accepted for a language the voice would refuse after the claim.
+LIBRA_LANGUAGES = (
+    "id",
+    "en",
+    "de",
+    "fr",
+    "es",
+    "it",
+    "pt",
+    "ru",
+    "ja",
+    "ko",
+    "zh",
+    "hi",
+    "pa",
+    "ar",
+    "bn",
+    "ur",
+)
 # Model offered by the production TTS worker.
 VOICE_MODELS = {
     "libra": "Libra-TTS",

@@ -536,6 +536,50 @@ def test_a_repeated_validation_is_recorded_once_and_cancel_keeps_its_reason(lab:
         )
 
 
+def test_only_a_schedule_a_kind_can_run_without_an_owner_is_accepted(lab: Lab) -> None:
+    for kind in ("import", "preview"):
+        refused = lab.client.post(
+            f"{WORK}/schedules",
+            json={"name": f"{kind} nightly", "cron": "0 3 * * *", "kind": kind, "enabled": True},
+            headers=_headers(),
+        )
+        assert refused.status_code == 422, refused.text
+    made = lab.client.post(
+        f"{WORK}/schedules",
+        json={"name": "check nightly", "cron": "0 3 * * *", "kind": "validate", "enabled": True},
+        headers=_headers(),
+    )
+    assert made.status_code == 201, made.text
+
+
+def test_a_saved_import_schedule_is_disabled_instead_of_firing_a_dead_job(lab: Lab) -> None:
+    with lab.engine.begin() as conn:
+        schedule_id = conn.execute(
+            text(
+                "INSERT INTO visual_asset_schedule (id, name, cron, kind, params, enabled, "
+                "next_fire_at, created_by, created_at, updated_at) VALUES "
+                "(gen_random_uuid(), 'legacy import', '0 4 * * *', 'import', '{}'::jsonb, true, "
+                "now() - interval '1 minute', 'test', now(), now()) RETURNING id"
+            )
+        ).scalar_one()
+    jobs.tick(lab.deps)
+    with lab.engine.connect() as conn:
+        row = conn.execute(
+            text("SELECT enabled, next_fire_at FROM visual_asset_schedule WHERE id = :id"),
+            {"id": schedule_id},
+        ).one()
+        assert row.enabled is False and row.next_fire_at is None
+        assert (
+            conn.execute(
+                text(
+                    "SELECT count(*) FROM visual_asset_job WHERE kind = 'import' "
+                    "AND batch_item_id IS NULL"
+                )
+            ).scalar()
+            == 0
+        )
+
+
 def test_a_bad_cron_is_refused_and_a_paused_schedule_stops(lab: Lab) -> None:
     bad = lab.client.post(
         f"{WORK}/schedules",

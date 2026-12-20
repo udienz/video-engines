@@ -288,6 +288,36 @@ function Output({
       ),
     );
 
+  const handOff = () =>
+    send(() =>
+      unwrap(
+        api.POST("/v1/owner/publications", {
+          body: {
+            artifact_id: artifact.id,
+            destination,
+            approve: false,
+            ...planOf(edits, publishAt),
+          },
+        }),
+      ),
+    );
+
+  // One click from a passed QC to a queued upload; the server records both or neither.
+  const approveAndHandOff = () =>
+    send(() =>
+      unwrap(
+        api.POST("/v1/owner/publications", {
+          body: {
+            artifact_id: artifact.id,
+            destination,
+            approve: true,
+            reason: reason || null,
+            ...planOf(edits, publishAt),
+          },
+        }),
+      ),
+    );
+
   return (
     <div ref={card}>
       <Panel
@@ -457,7 +487,7 @@ function Output({
               <ReasonAction
                 label="Ulangi thumbnail"
                 subject={p.destination}
-                required
+                required={false}
                 run={(reason) =>
                   unwrap(
                     api.POST("/v1/owner/publications/{publication_id}/thumbnail/retry", {
@@ -479,7 +509,7 @@ function Output({
                 <ReasonAction
                   label="Tidak ada di kanal"
                   subject={p.destination}
-                  required
+                  required={false}
                   run={(reason) =>
                     unwrap(
                       api.POST("/v1/owner/publications/{publication_id}/resolve", {
@@ -493,7 +523,7 @@ function Output({
                 <ReasonAction
                   label="Sudah ada di kanal"
                   subject={p.destination}
-                  required
+                  required={false}
                   detail={{
                     label: translate("ID video di {destination}", { destination: p.destination }),
                     pattern: "[A-Za-z0-9_\\-]+",
@@ -515,7 +545,7 @@ function Output({
               <ReasonAction
                 label="Ulangi upload"
                 subject={p.destination}
-                required
+                required={false}
                 run={(reason) =>
                   unwrap(
                     api.POST("/v1/owner/publications/{publication_id}/retry", {
@@ -641,20 +671,36 @@ function Output({
                 destination: destinationName,
               })}
             </Confirm>
+            {!published && governing?.decision !== "APPROVED" && item.qc_passed && (
+              <Confirm
+                title={translate("Setujui & serahkan “{title}” ke {destination}?", {
+                  title: item.title,
+                  destination: destinationName,
+                })}
+                label={translate("Setujui & serahkan")}
+                onConfirm={() => void approveAndHandOff()}
+                trigger={
+                  <Button
+                    aria-label={translate("Setujui & serahkan {title}", { title: item.title })}
+                    aria-describedby={why}
+                    disabled={busy || !valid || published}
+                  >
+                    {translate("Setujui & serahkan")}
+                  </Button>
+                }
+              >
+                {translate(
+                  "Anda menyetujui “{title}” untuk {destination} lalu menyerahkannya untuk diunggah. Keputusan ini final.",
+                  { title: item.title, destination: destinationName },
+                )}
+              </Confirm>
+            )}
             <Confirm
               title={translate("Serahkan ke publikasi di {destination}?", {
                 destination: destinationName,
               })}
               label={translate("Serahkan")}
-              onConfirm={() =>
-                void send(() =>
-                  unwrap(
-                    api.POST("/v1/owner/publications", {
-                      body: { artifact_id: artifact.id, destination, ...planOf(edits, publishAt) },
-                    }),
-                  ),
-                )
-              }
+              onConfirm={() => void handOff()}
               trigger={
                 <Button
                   variant="outline"
