@@ -21,3 +21,4 @@ Operational procedures for deployment, health checks, incident response, backup,
 - [Control plane on the Dell](https://github.com/udienz/claude-project/blob/main/project/video-engines/docs-dell/dell-control-plane.md): the production overlay with the S3 store and the workers on the Dell, how it was moved from the VPS, and its backup.
 - [Footage worker on the Dell node](https://github.com/udienz/claude-project/blob/main/project/video-engines/docs-dell/footage-worker.md): move the footage downloads to the Dell, turn them on, switch back, and what to watch.
 - [Studio in production](studio-production.md): upgrade the control plane to the Studio schema, install the runner with two users, adopt Videos from Git, and recover a package that did not upload.
+- [Local image generation](image-generation-local.md): run the optional OpenVINO image provider on the host's Intel iGPU, its settings in Studio, its failures and rollback, and the measured benchmark behind the choice.

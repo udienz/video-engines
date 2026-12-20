@@ -665,6 +665,57 @@ services:
       dispatch-agent:
         condition: service_healthy
 
+  # Optional local image generation on the host's Intel iGPU (UHD 630). Disabled unless the
+  # profile is enabled: `docker compose --profile image-local ...`. The Studio settings point at
+  # it with studio.image.base_url=http://image-local:20129/v1 and the token below as the
+  # studio.image_api_key credential. One image at a time: Studio's fallback policy, not a queue,
+  # decides what happens to the next scene. Runbook: docs/runbooks/image-generation-local.md
+  image-local:
+    profiles: [image-local]
+    build:
+      context: ../../services/image-local
+      dockerfile: Dockerfile
+    image: video-engines/image-local:${VE_IMAGE_TAG:-dev}
+    restart: unless-stopped
+    environment:
+      VE_LOCAL_IMAGE_MODEL_DIR: /models
+      VE_LOCAL_IMAGE_DEVICE: ${VE_LOCAL_IMAGE_DEVICE:-GPU}
+      VE_LOCAL_IMAGE_MODEL_ID: ${VE_LOCAL_IMAGE_MODEL_ID:-sd15-local}
+      VE_LOCAL_IMAGE_TOKEN: ${VE_LOCAL_IMAGE_TOKEN:-}
+      VE_LOCAL_IMAGE_STEPS: ${VE_LOCAL_IMAGE_STEPS:-20}
+      VE_LOCAL_IMAGE_STUCK_SECONDS: ${VE_LOCAL_IMAGE_STUCK_SECONDS:-900}
+      VE_LOCAL_IMAGE_MAX_FAILURES: ${VE_LOCAL_IMAGE_MAX_FAILURES:-2}
+      VE_LOCAL_IMAGE_PORT: "20129"
+    # The GPU is shared with rendering and TTS; the caps are measured, not guessed. Docker's
+    # limits cover CPU and RAM only, GPU time is bounded by one generation at a time.
+    mem_limit: ${VE_LOCAL_IMAGE_MEMORY_LIMIT:-10g}
+    cpus: ${VE_LOCAL_IMAGE_CPUS:-4}
+    # /dev/dri is mapped whole (no privileged mode, no passthrough); the render node is
+    # root:render, so the container user joins the host's render group.
+    devices:
+      - /dev/dri:/dev/dri
+    group_add:
+      - "${VE_RENDER_GID:-992}"
+    ports:
+      # Loopback only, on the same port the server listens on inside: the API reaches it as
+      # http://image-local:20129/v1 by service name on the control network. For the runner on
+      # this host the same URL needs one line in /etc/hosts (127.0.0.1 image-local), so one
+      # studio.image.base_url works from both sides.
+      - "127.0.0.1:${VE_LOCAL_IMAGE_PORT:-20129}:20129"
+    volumes:
+      - ${VE_IMAGE_MODEL_DIR:-/srv/ve-image-models/models/sd15-fp16-ov}:/models:ro
+    networks: [control]
+    healthcheck:
+      test:
+        - CMD
+        - python3
+        - -c
+        - "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:20129/readyz', timeout=4).status == 200 else 1)"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 180s
+
 networks:
   control: {}
   # Worker Gateway and workers. Internal: nothing here reaches the outside or the control network.

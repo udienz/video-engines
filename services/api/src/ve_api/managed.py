@@ -49,6 +49,7 @@ SERVICE_CREDENTIALS = {
     "footage.pixabay_api_key": "Pixabay API key (stock footage)",
     "visual.acquire_router_api_key": "Acquisition router API key (Visual: Akuisisi)",
     production.IMAGE_KEY: "Image router API key (Studio AI pictures)",
+    production.FALLBACK_KEY: "Second image provider API key (Studio AI pictures)",
 }
 # Credentials that also live as a file on the host and as a copy outside the server, because
 # restoring from a backup must not depend on the database. See
@@ -432,14 +433,25 @@ class ImageRouterTestResult(BaseModel):
 
 
 @router.post("/image-router/test")
-def test_image_router(request: Request, who: CurrentOwner) -> ImageRouterTestResult:
-    """Ask the saved image router for its models with the saved key. The key never leaves here."""
+def test_image_router(
+    request: Request, who: CurrentOwner, source: Literal["primary", "fallback"] = "primary"
+) -> ImageRouterTestResult:
+    """Ask the saved image router for its models with the saved key. The key never leaves here.
+
+    ``source=fallback`` tests the optional second provider instead, so the owner can prove both
+    before a task depends on them; nothing is stored by the test itself.
+    """
     error: str | None = None
     models: list[str] = []
+    url_key, credential_name = (
+        (app_settings.FALLBACK_URL_KEY, production.FALLBACK_KEY)
+        if source == "fallback"
+        else ("studio.image.base_url", production.IMAGE_KEY)
+    )
     with request.app.state.engine.connect() as conn:
-        base_url = app_settings.stored(conn).get("studio.image.base_url")
+        base_url = app_settings.stored(conn).get(url_key)
         try:
-            key = credentials.read(conn, request.app.state.vault, production.IMAGE_KEY)
+            key = credentials.read(conn, request.app.state.vault, credential_name)
         except (VaultUnavailableError, VaultOpenError):
             key, error = None, "image.key_unreadable"
     if not base_url:
@@ -459,7 +471,7 @@ def test_image_router(request: Request, who: CurrentOwner) -> ImageRouterTestRes
             actor=who.actor,
             action="studio.image_router.tested",
             entity_type="setting",
-            entity_id="studio.image.base_url",
+            entity_id=url_key,
             after={"outcome": outcome, "error_code": error, "models": len(models)},
         )
     return ImageRouterTestResult(outcome=outcome, error_code=error, models=models)

@@ -387,6 +387,8 @@ export const en: Record<string, string> = {
   "Tersambung. {count} model tersedia; pilih di kolom model gambar.": "Connected. {count} models available; choose one in the image model column.",
   "Gagal ({code}).": "Failed ({code}).",
   "Uji koneksi": "Test connection",
+  "Uji koneksi penyedia gambar cadangan": "Test the fallback image provider",
+  "Meminta daftar model ke penyedia gambar cadangan dengan alamat dan kunci yang tersimpan.": "Asks the fallback image provider for its models using the saved address and key.",
   "Terkirim lewat {channels}. Cek penerimanya.": "Sent through {channels}. Check the recipients.",
   "Belum ada saluran. Isi token bot Telegram dan chat penerima, atau alamat webhook, lalu simpan.": "No channel yet. Fill in the Telegram bot token and recipient chat, or a webhook address, then save.",
   "Gagal terkirim ({code}). Periksa token dan chat penerima; pesan uji tidak dicoba lagi.": "Sending failed ({code}). Check the token and the recipient chat; the test message is not retried.",

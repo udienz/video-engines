@@ -518,6 +518,7 @@ def test_a_credential_cannot_be_read_back_through_any_route(client: TestClient) 
         "footage.pexels_api_key": False,
         "footage.pixabay_api_key": False,
         "studio.image_api_key": False,
+        "studio.image_fallback_api_key": False,
         "visual.acquire_router_api_key": False,
     }
     assert client.get("/v1/owner/credentials/notify.telegram_bot_token").status_code == 405

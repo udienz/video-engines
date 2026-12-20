@@ -20,7 +20,14 @@ const ERRORS: Record<string, string> = {
 };
 
 /** Asks the saved image router for its models with the saved key; the key stays on the server. */
-export function ImageRouterTest({ onModels }: { onModels: (models: string[]) => void }) {
+export function ImageRouterTest({
+  onModels,
+  source = "primary",
+}: {
+  onModels: (models: string[]) => void;
+  /** "fallback" tests the optional second provider instead of the main one. */
+  source?: "primary" | "fallback";
+}) {
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<Result>();
   const [error, setError] = useState<Error>();
@@ -30,7 +37,9 @@ export function ImageRouterTest({ onModels }: { onModels: (models: string[]) => 
     setError(undefined);
     setResult(undefined);
     try {
-      const answer = await unwrap(api.POST("/v1/owner/image-router/test"));
+      const answer = await unwrap(
+        api.POST("/v1/owner/image-router/test", { params: { query: { source } } }),
+      );
       setResult(answer);
       if (answer.outcome === "ok") onModels(answer.models);
     } catch (caught) {
@@ -44,8 +53,16 @@ export function ImageRouterTest({ onModels }: { onModels: (models: string[]) => 
   return (
     <SectionCard
       icon="link"
-      title={translate("Uji koneksi router gambar")}
-      note={translate("Meminta daftar model ke router dengan alamat dan kunci yang tersimpan. Simpan perubahan dulu bila baru mengisinya.")}
+      title={
+        source === "fallback"
+          ? translate("Uji koneksi penyedia gambar cadangan")
+          : translate("Uji koneksi router gambar")
+      }
+      note={
+        source === "fallback"
+          ? translate("Meminta daftar model ke penyedia gambar cadangan dengan alamat dan kunci yang tersimpan.")
+          : translate("Meminta daftar model ke router dengan alamat dan kunci yang tersimpan. Simpan perubahan dulu bila baru mengisinya.")
+      }
     >
       <div>
         <Button variant="outline" disabled={busy} onClick={() => void run()}>

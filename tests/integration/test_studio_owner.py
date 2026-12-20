@@ -1660,6 +1660,55 @@ def test_the_router_test_uses_the_saved_key_and_returns_only_codes_and_models(fl
     assert len(events) == 3 and not any(ROUTER_KEY in e for e in events)
 
 
+def test_the_fallback_image_provider_reaches_the_claim_and_has_its_own_test(flow: Flow) -> None:
+    """The second provider is off until all three are set, and is tested without the primary."""
+    _image_settings(flow)
+    fallback_url = "/v1/owner/image-router/test?source=fallback"
+    assert flow.api.post(fallback_url, headers=WRITE).json()["error_code"] == (
+        "image.base_url_missing"
+    )
+    for key, value in (
+        ("studio.image.fallback_base_url", "http://fallback.invalid/v1"),
+        ("studio.image.fallback_model", "sd15-local"),
+    ):
+        done = flow.api.put(
+            f"/v1/owner/managed-settings/{key}", json={"value": value}, headers=WRITE
+        )
+        assert done.status_code == 204, done.text
+    # The address and the model alone do not turn the fallback on: the key is still missing, so
+    # production.image_settings leaves it out rather than failing later in the runner.
+    with flow.engine.connect() as conn:
+        assert production.image_settings(conn, flow.api.app.state.vault).get("fallback") is None
+    done = flow.api.put(
+        f"/v1/owner/credentials/{production.FALLBACK_KEY}",
+        json={"value": "sk-fallback"},
+        headers=WRITE,
+    )
+    assert done.status_code == 204, done.text
+    seen: list[httpx.Request] = []
+
+    def factory() -> httpx.Client:
+        def handler(request: httpx.Request) -> httpx.Response:
+            seen.append(request)
+            return httpx.Response(200, json={"data": [{"id": "sd15-local"}]})
+
+        return httpx.Client(transport=httpx.MockTransport(handler))
+
+    flow.api.app.state.http_factory = factory  # type: ignore[attr-defined]
+    reply = flow.api.post(fallback_url, headers=WRITE)
+    assert reply.json() == {"outcome": "ok", "error_code": None, "models": ["sd15-local"]}
+    assert str(seen[-1].url) == "http://fallback.invalid/v1/models"
+    assert "sk-fallback" not in reply.text
+    made = owner_post(flow, "/requests", {**BODY, "mode": "assisted"}, key="o-fallback")
+    assert made.status_code == 201, made.text
+    image = flow.claim("develop")["production"]["image"]
+    assert image["fallback"] == {
+        "base_url": "http://fallback.invalid/v1",
+        "model": "sd15-local",
+        "api_key": "sk-fallback",
+    }
+
+
 def test_the_voice_profile_becomes_a_copy_of_the_render_workflow(flow: Flow) -> None:
     base = voice_preview.ensure_published(
         flow.engine, {"engine": "f5", "model": "F5-TTS-INDO", "nfe": 32}, "owner-sub"

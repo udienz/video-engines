@@ -14456,9 +14456,23 @@
     },
     "/v1/owner/image-router/test": {
       "post": {
-        "description": "Ask the saved image router for its models with the saved key. The key never leaves here.",
+        "description": "Ask the saved image router for its models with the saved key. The key never leaves here.\n\n``source=fallback`` tests the optional second provider instead, so the owner can prove both\nbefore a task depends on them; nothing is stored by the test itself.",
         "operationId": "test_image_router_v1_owner_image_router_test_post",
         "parameters": [
+          {
+            "in": "query",
+            "name": "source",
+            "required": false,
+            "schema": {
+              "default": "primary",
+              "enum": [
+                "primary",
+                "fallback"
+              ],
+              "title": "Source",
+              "type": "string"
+            }
+          },
           {
             "in": "header",
             "name": "origin",

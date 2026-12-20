@@ -581,6 +581,14 @@ class StudioMaterialFile(Contract):
     kind: Annotated[str, Field(min_length=1, max_length=64)]
 
 
+class StudioClaimImageFallback(Contract):
+    """The optional second image provider a runner may call when the first one fails."""
+
+    base_url: Annotated[str, Field(min_length=1, max_length=200)]
+    model: Annotated[str, Field(min_length=1, max_length=100)]
+    api_key: Annotated[str, Field(min_length=1, max_length=8000)]
+
+
 class StudioClaimImage(Contract):
     """The image router a picture task may call; the key travels only in the claim."""
 
@@ -589,6 +597,7 @@ class StudioClaimImage(Contract):
     api_key: Annotated[str, Field(min_length=1, max_length=8000)]
     strategy: Literal["ai_first", "stock_first"]
     price_usd: Annotated[float, Field(ge=0, le=100)] | None = None
+    fallback: StudioClaimImageFallback | None = None
 
 
 class StudioClaimProduction(Contract):

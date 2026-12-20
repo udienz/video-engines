@@ -346,6 +346,14 @@ const SETTING_TEXT: Record<string, [string, string]> = {
     "alamat http atau https yang berakhiran /v1, bisa dijangkau runner dan server",
   ],
   "studio.image.model": ["Model gambar AI", "pilih dari daftar router"],
+  "studio.image.fallback_base_url": [
+    "Alamat penyedia gambar cadangan",
+    "alamat http atau https berakhiran /v1, atau kosong bila tidak dipakai",
+  ],
+  "studio.image.fallback_model": [
+    "Model gambar AI cadangan",
+    "pilih dari daftar penyedia cadangan, atau kosong",
+  ],
   "studio.image.price_usd": ["Harga satu gambar AI (USD)", "angka 0 sampai 100"],
   "studio.image.strategy": ["Sumber gambar adegan", "AI dulu atau stok dulu"],
   "studio.render.renderer": ["Renderer video", "HyperFrames atau Remotion"],
@@ -361,6 +369,10 @@ const SETTING_HELP: Record<string, string> = {
     "Alamat 9Router (kompatibel OpenAI), berakhiran /v1. Harus bisa dijangkau server dan runner. Berlaku untuk task gambar berikutnya.",
   "studio.image.model":
     "Pilih dari daftar model router: tekan Uji koneksi dulu untuk mengisinya. Berlaku untuk task gambar berikutnya.",
+  "studio.image.fallback_base_url":
+    "Penyedia kedua yang dipanggil runner hanya bila penyedia utama gagal: mesin lokal saat kuota awan habis, atau awan saat mesin lokal sibuk. Kosongkan untuk mematikan cadangan.",
+  "studio.image.fallback_model":
+    "Model milik penyedia cadangan; isi setelah Uji koneksi penyedia cadangan berhasil.",
   "studio.image.price_usd":
     "Harga satu gambar dalam dolar, angka 0 sampai 100. Hanya untuk catatan biaya; router tidak melaporkan harga.",
   "studio.image.strategy":
