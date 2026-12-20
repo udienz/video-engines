@@ -302,9 +302,11 @@ def test_intake_refuses_a_package_of_a_final_video(
 
 
 def test_approval_and_handoff_of_a_final_video_are_refused(
-    engine: Engine, first: Production, store: FakeStore
+    engine: Engine, first: Production, store: FakeStore, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     # The latest revision is approved and goes out; the Video is final afterwards.
+    # Re-open a second destination's platform: the refusal must come from finality, not the upload list.
+    monkeypatch.setattr(publication, "UPLOAD_PLATFORMS", ("youtube", "instagram"))
     second = of_video(engine, another_production(engine, first), "1.1")
     second.decide(destination=DESTINATION)
     with engine.begin() as conn:
