@@ -33,6 +33,8 @@ from ve_api.studio.routes import agent_router as studio_agent_router
 from ve_api.studio.routes import owner_router as studio_owner_router
 from ve_api.studio.runner import router as studio_runner_router
 from ve_api.studio.scene_owner import router as studio_scene_router
+from ve_api.telegram_control import run_telegram_loop
+from ve_api.telegram_routes import router as telegram_router
 from ve_api.users import router as users_router
 from ve_api.visual_assets import previews
 from ve_api.visual_assets.acquire_routes import router as visual_acquire_router
@@ -66,6 +68,7 @@ def create_app(settings: ApiSettings, storage: StorageSettings | None = None) ->
         stop = asyncio.Event()
         task: asyncio.Task[None] | None = None
         recovery: asyncio.Task[None] | None = None
+        telegram: asyncio.Task[None] | None = None
         if visual.jobs_enabled:
             deps = _visual_deps(app, visual)
             task = asyncio.create_task(run_coordinator(deps, stop, storage_dir_of()))
@@ -73,6 +76,8 @@ def create_app(settings: ApiSettings, storage: StorageSettings | None = None) ->
         # Expired editorial leases and eligible repairs settle without a runner claiming a task;
         # the same bounded pass runs on the claim path, so this is a lifecycle hook, not a service.
         recovery = asyncio.create_task(run_recovery_loop(app.state.engine, stop))
+        # One-tap Telegram decisions poll from the API: no public webhook route, no ingress change.
+        telegram = asyncio.create_task(run_telegram_loop(app, stop))
         # Existing OIDC deployments keep their configured owner without a manual data step.
         try:
             auth_state.ensure_configured_owner(app.state.engine, settings)
@@ -84,7 +89,7 @@ def create_app(settings: ApiSettings, storage: StorageSettings | None = None) ->
             yield
         finally:
             stop.set()
-            for running in (task, recovery):
+            for running in (task, recovery, telegram):
                 if running is not None:
                     running.cancel()
                     await asyncio.gather(running, return_exceptions=True)
@@ -143,6 +148,7 @@ def create_app(settings: ApiSettings, storage: StorageSettings | None = None) ->
     app.include_router(studio_music_router)
     app.include_router(studio_agent_router)
     app.include_router(studio_runner_router)
+    app.include_router(telegram_router)
     return app
 
 

@@ -172,6 +172,7 @@ beforeEach(() => {
     "GET /api/v1/owner/vault": { available: true },
     "GET /api/v1/owner/credentials": [],
     "GET /api/v1/owner/managed-settings": [],
+    "GET /api/v1/owner/telegram": { telegram_user_ids: [] },
     "GET /api/v1/owner/workflows": [],
     "GET /api/v1/owner/production-options": productionOptions,
     "GET /api/v1/owner/studio/renderers": rendererOptions,
@@ -1020,6 +1021,19 @@ describe("settings tabs", () => {
     await waitFor(() => expect(writes()).toHaveLength(1));
     expect(writes()[0]).toMatchObject({ body: { value: "200000" }, csrf: "t-1" });
     expect(await screen.findByText("Tersimpan.")).toBeTruthy();
+  });
+
+  it("creates a Telegram link code from the notification settings", async () => {
+    replies["POST /api/v1/owner/telegram/link-code"] = {
+      code: "abc",
+      command: "/link abc",
+      expires_at: NOW,
+    };
+    window.location.hash = "#/pengaturan/notifikasi";
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: /Buat kode tautan/ }));
+    expect(await screen.findByText("/link abc")).toBeTruthy();
+    expect(sent.some((item) => item.path === "/api/v1/owner/telegram/link-code")).toBe(true);
   });
 
   it("stores the account's language and offers only the values the API accepts", async () => {

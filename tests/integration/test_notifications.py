@@ -148,8 +148,12 @@ def test_webhook_and_telegram_senders_carry_ids_and_a_link_but_no_secrets(engine
         f"https://ve.lan/tasks/{t0}",
     ]
     assert str(telegram.url) == f"https://api.telegram.org/bot{TOKEN}/sendMessage"
-    assert json.loads(telegram.content) == {"chat_id": "42", "text": text}
-    assert TOKEN not in text
+    body = json.loads(telegram.content)
+    assert body["chat_id"] == "42" and body["text"] == text
+    button = body["reply_markup"]["inline_keyboard"][0][0]
+    assert button["text"] == "Coba lagi"
+    assert button["callback_data"].startswith("tg1:")
+    assert TOKEN not in text and TOKEN not in json.dumps(body)
     assert rows(engine)[0].sent_at == at(3)
     assert deliver(engine, senders, cfg, at(4)) == 0  # delivered once
 

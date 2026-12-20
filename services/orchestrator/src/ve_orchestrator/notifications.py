@@ -26,7 +26,7 @@ from pydantic_settings import SettingsConfigDict
 from sqlalchemy import Connection, select, text, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
-from ve_orchestrator import app_settings, credentials
+from ve_orchestrator import app_settings, credentials, telegram_actions
 from ve_orchestrator.metrics import NOTIFICATION_FAILURES
 from ve_orchestrator.vault import Vault, VaultOpenError
 from ve_persistence.schema import notification
@@ -590,11 +590,20 @@ class TelegramSender:
     client: httpx.Client
     name: str = "telegram"
 
-    def send(self, text: str, payload: dict[str, Any]) -> None:
+    def send(
+        self,
+        text: str,
+        payload: dict[str, Any],
+        *,
+        buttons: telegram_actions.InlineKeyboard | None = None,
+    ) -> None:
+        body: dict[str, Any] = {"chat_id": self.chat_id, "text": text}
+        if buttons:
+            body["reply_markup"] = telegram_actions.panel(buttons)
         _raise_for_send(
             self.client.post(
                 f"https://api.telegram.org/bot{self.bot_token}/sendMessage",
-                json={"chat_id": self.chat_id, "text": text},
+                json=body,
                 timeout=SEND_TIMEOUT_SECONDS,
             ),
             self.name,
@@ -686,11 +695,26 @@ def _deliver_row(
     if row.kind in (KIND_STUDIO_FAILED, KIND_STUDIO_DESTINATION, KIND_STUDIO_READY):
         # Stable over every retry and directly searchable in the outbox.
         message += f"\nID notifikasi: {row.id}"
+    keyboard = (
+        telegram_actions.buttons(
+            conn,
+            notification_id=row.id,
+            kind=row.kind,
+            payload=row.payload,
+            environment=settings.environment,
+            now=now,
+        )
+        if any(isinstance(sender, TelegramSender) for sender in senders)
+        else []
+    )
     error: str | None = None
     hint: float | None = None
     for sender in senders:
         try:
-            sender.send(message, row.payload)
+            if isinstance(sender, TelegramSender):
+                sender.send(message, row.payload, buttons=keyboard)
+            else:
+                sender.send(message, row.payload)
         except (
             Exception
         ) as exc:  # any failure means retry later; the code names the sender and error
