@@ -44,6 +44,7 @@ A later pass does not undo an earlier failure, because two checks may share a ch
 |---|---|
 | `approval.requires_owner` | The actor is not a person |
 | `approval.not_reviewable` | The artifact or its workflow is not ready for review: it is still repairing, quarantined, or the production did not succeed |
+| `approval.superseded_revision` | A later accepted revision of the same Video is the active one; approve that revision instead |
 | `approval.qc_missing`, `approval.qc_failed` | QC is absent or failed |
 | `approval.qc_override_stale` | QC results changed after the owner override; review and approve again |
 | `approval.already_handed_off` | The decision is final after a handoff |

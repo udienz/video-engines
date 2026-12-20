@@ -33,7 +33,7 @@ from ve_contracts.models import (
     IntakeRequestV2,
     IntakeResultV1,
 )
-from ve_orchestrator import artifacts, instance_inputs
+from ve_orchestrator import artifacts, instance_inputs, supersession
 from ve_orchestrator.errors import NotFoundError, UnavailableError, UnprocessableError
 from ve_orchestrator.instance_inputs import InstanceAsset
 from ve_orchestrator.instances import create_instance
@@ -807,7 +807,7 @@ def _accept(
                 _issue(
                     "intake.earlier_revision_exists",
                     "package.package_revision",
-                    f"Productions of revision {', '.join(revisions)} are left as they are",
+                    f"Revision {', '.join(revisions)} is superseded by this revision",
                 )
             )
         if same := [
@@ -887,6 +887,17 @@ def _accept(
                     video_revision=int(number),
                 )
             )
+        video_id = (
+            package.id
+            if isinstance(package, EditorialHandoffV2)
+            else legacy.video_id
+            if legacy is not None
+            else None
+        )
+        if video_id is not None:
+            # The latest accepted revision wins: earlier productions of the Video keep their
+            # history and artifacts, and unfinished ones are cancelled.
+            supersession.supersede_earlier(conn, video_id, instance_id, actor=actor)
         audit.record(
             conn,
             actor=actor,

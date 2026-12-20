@@ -32,7 +32,7 @@ The decision record names the audit table `workflow_audit_event`. We use one `au
 
 | Table | Holds | Database rules |
 |---|---|---|
-| `workflow_instance` | A run of a workflow, pinned to `definition_version_id` plus the normalized schema version and chain fingerprint; derived state; priority; the internal request | **Changing the pinned version, workflow, schema version, or fingerprint is rejected by trigger**; state list checked |
+| `workflow_instance` | A run of a workflow, pinned to `definition_version_id` plus the normalized schema version and chain fingerprint; derived state; priority; the internal request; later accepted revision of the same Video (`superseded_at`, `superseded_by_instance_id`) | **Changing the pinned version, workflow, schema version, or fingerprint is rejected by trigger**; state list checked; the supersession pair is either both set or both null |
 | `task_instance` | One task of an instance: state, reason code, priority, `ready_at` (basis for aging), `next_eligible_at` (backoff), attempt count, `generation` (fencing token), current attempt, timeout, phase, progress, cancellation request | Composite foreign keys tie the task to its instance's pinned version and to a node of that version; the node key is `DEFERRABLE` (migration `0002`) so a projection rebuild can replace nodes in one transaction; state list, counters, timeout, and 0-100 progress checked |
 | `task_dependency` | Materialized all-of edges between task instances, with the artifacts each edge requires and when it was satisfied | Primary key `(successor_task_id, edge_id)`; no self-dependency |
 

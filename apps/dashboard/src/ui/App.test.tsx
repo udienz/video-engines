@@ -38,6 +38,7 @@ const job: Schemas["InstanceSummary"] = {
   width: 1080,
   height: 1920,
   awaiting_review: false,
+  superseded: false,
   current_task: {
     id: task.id,
     node_id: "render",

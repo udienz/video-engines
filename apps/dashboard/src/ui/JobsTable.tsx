@@ -30,7 +30,14 @@ export function Phase({ job }: { job: Job }) {
   let detail: string | null = null;
   let percent: number | null = null;
 
-  if (job.awaiting_review) {
+  if (job.superseded) {
+    [tone, icon, title, detail] = [
+      "plain",
+      "ring",
+      translate("Digantikan"),
+      translate("Revisi lebih baru aktif"),
+    ];
+  } else if (job.awaiting_review) {
     [tone, icon, title, detail] = ["busy", "shield", "QC", translate("Menunggu tinjauan")];
   } else if (task?.state === "HOLD") {
     [tone, icon, title] = ["warn", "pause", "HOLD"];

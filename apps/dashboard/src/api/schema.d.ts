@@ -4902,6 +4902,11 @@ export interface components {
             state: string;
             /** State Reason Code */
             state_reason_code: string | null;
+            /**
+             * Superseded
+             * @default false
+             */
+            superseded: boolean;
             /** Task Counts */
             task_counts: {
                 [key: string]: number;

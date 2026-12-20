@@ -58,6 +58,7 @@ export const en: Record<string, string> = {
   Dibatalkan: "Cancelled",
   Terblokir: "Blocked",
   Digantikan: "Superseded",
+  "Revisi lebih baru aktif": "A newer revision is active",
   "Waktu habis": "Timed out",
   Lolos: "Passed",
   Disetujui: "Approved",

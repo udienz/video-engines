@@ -286,8 +286,27 @@ workflow_instance = Table(
     _created_at(),
     _updated_at(),
     Column("completed_at", DateTime(timezone=True)),
+    Column(
+        "superseded_at",
+        DateTime(timezone=True),
+        comment="Set when a later accepted package revision of the same Video won",
+    ),
+    Column(
+        "superseded_by_instance_id",
+        UUID(as_uuid=True),
+        ForeignKey(
+            "workflow_instance.id",
+            use_alter=True,
+            name="fk_workflow_instance_superseded_by_instance_id_workflow_instance",
+        ),
+        comment="The active production of that later revision",
+    ),
     UniqueConstraint("id", "definition_version_id"),
     CheckConstraint(_in("state", WORKFLOW_INSTANCE_STATES), name="state_valid"),
+    CheckConstraint(
+        "(superseded_at IS NULL) = (superseded_by_instance_id IS NULL)",
+        name="superseded_pair_valid",
+    ),
     CheckConstraint(f"chain_fingerprint {SHA256_CHECK}", name="chain_fingerprint_format"),
     Index(None, "definition_version_id", "state"),
     Index(None, "state", "created_at"),

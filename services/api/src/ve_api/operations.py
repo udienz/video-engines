@@ -31,6 +31,7 @@ from ve_orchestrator import (
     publication,
     publish_metadata,
     publishing,
+    supersession,
 )
 from ve_orchestrator.errors import ConflictError, NotFoundError
 from ve_orchestrator.execution import control
@@ -86,6 +87,8 @@ class InstanceSummary(BaseModel):
     width: int | None
     height: int | None
     awaiting_review: bool
+    # True when a later accepted package revision of the same Video is the active one.
+    superseded: bool = False
     current_task: CurrentTask | None
     state: str
     state_reason_code: str | None
@@ -435,7 +438,11 @@ _AWAITING = """(i.state = 'SUCCEEDED' AND EXISTS (
       AND coalesce((SELECT ap.decision FROM approval ap
                     WHERE ap.artifact_id = q.subject_artifact_id
                     ORDER BY ap.id DESC LIMIT 1), '') <> 'REJECTED'))"""
-_ACTIVE = f"(i.state NOT IN ('SUCCEEDED', 'CANCELLED') OR {_AWAITING})"
+# A later accepted package revision of the same Video wins; its earlier productions stay in the
+# history but are not active, not reviewed, and never published (ve_orchestrator.supersession).
+_STALE = supersession.stale_sql("i", "r")
+_AWAITING_CURRENT = f"({_AWAITING} AND NOT {_STALE})"
+_ACTIVE = f"(NOT {_STALE} AND (i.state NOT IN ('SUCCEEDED', 'CANCELLED') OR {_AWAITING}))"
 # The title a person recognizes: the editorial one, else the workflow's name.
 _TITLE = "coalesce(r.package ->> 'title', w.display_name)"
 
@@ -443,7 +450,8 @@ _INSTANCES = f"""
 SELECT i.id, w.key AS workflow_key, w.display_name AS workflow_name, {_TITLE} AS title,
        i.state, i.state_reason_code, i.priority, i.created_at, i.completed_at,
        r.package_id, r.package_revision, v.version_number,
-       {_AWAITING} AS awaiting_review,
+       {_AWAITING_CURRENT} AS awaiting_review,
+       {_STALE} AS superseded,
        (SELECT greatest(i.updated_at, max(greatest(state_changed_at, progress_updated_at)))
         FROM task_instance WHERE workflow_instance_id = i.id) AS updated_at,
        (SELECT coalesce(jsonb_object_agg(c.state, c.n), '{{{{}}}}'::jsonb)
@@ -574,17 +582,20 @@ def summary(request: Request, who: CurrentOwner) -> Summary:
         storage_ready = False
     owned = (
         "FROM workflow_instance i JOIN workflow_definition w ON w.id = i.workflow_id "
+        "LEFT JOIN intake_record r ON r.workflow_instance_id = i.id "
         "WHERE w.owner_subject = :owner"
     )
     with request.app.state.engine.connect() as conn:
         (row,) = _rows(
             conn,
             f"SELECT (SELECT count(*) {owned} AND {_ACTIVE}) AS active_productions, "  # noqa: S608
-            f"(SELECT count(*) {owned} AND {_AWAITING}) AS awaiting_review, "
+            f"(SELECT count(*) {owned} AND {_AWAITING_CURRENT}) AS awaiting_review, "
             "(SELECT count(*) FROM task_instance t "
             " JOIN workflow_instance i ON i.id = t.workflow_instance_id "
             " JOIN workflow_definition w ON w.id = i.workflow_id "
-            " WHERE w.owner_subject = :owner AND t.state = 'HOLD') AS held_tasks, "
+            " LEFT JOIN intake_record r ON r.workflow_instance_id = i.id "
+            f" WHERE w.owner_subject = :owner AND t.state = 'HOLD' AND NOT {_STALE}) "
+            " AS held_tasks, "
             f"(SELECT count(*) FROM worker w WHERE {_ONLINE}) AS workers_online, "
             "(SELECT count(*) FROM worker WHERE state <> 'DISABLED') AS workers_total, "
             "(SELECT beat_at FROM service_heartbeat WHERE service = 'orchestrator') "
@@ -1098,6 +1109,7 @@ def list_reviews(
             # a failed check is reported here, and the remedy is their recorded decision.
             "WHERE w.owner_subject = :owner AND i.state IN ('SUCCEEDED', 'FAILED') "
             "AND x.state IN ('PROMOTED', 'QUARANTINED') "
+            f"AND NOT {_STALE} "
             "AND EXISTS (SELECT 1 FROM qc_result q JOIN task_instance qt ON qt.id = q.task_id "
             " WHERE q.subject_artifact_id = x.id AND qt.workflow_instance_id = i.id) "
             f"{filters} ORDER BY x.created_at DESC, x.id DESC LIMIT :limit",

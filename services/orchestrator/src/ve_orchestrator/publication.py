@@ -18,7 +18,7 @@ from uuid import UUID
 
 from sqlalchemy import Connection, Engine, insert, select, text
 
-from ve_orchestrator import destinations, video_finality
+from ve_orchestrator import destinations, supersession, video_finality
 from ve_orchestrator.errors import ConflictError, NotFoundError, UnprocessableError
 from ve_persistence import audit
 from ve_persistence.schema import (
@@ -110,6 +110,12 @@ def reviewable(conn: Connection, artifact_id: UUID, *, override: bool = False) -
             "Only an output of a workflow that succeeded can be reviewed",
             code="approval.not_reviewable",
             details={"artifact_state": row.state, "workflow_state": row.instance_state},
+        )
+    if supersession.is_superseded(conn, row.instance_id):
+        raise ConflictError(
+            "A later package revision of this Video is the active one",
+            code="approval.superseded_revision",
+            details={"workflow_instance_id": str(row.instance_id)},
         )
     return row
 
