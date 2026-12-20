@@ -93,7 +93,7 @@ def test_custom_skill_lifecycle_versions_and_pinning(
     assert made.status_code == 201, made.text
     first = made.json()
     assert first["origin"] == "custom" and first["status"] == "validated"
-    assert first["current_version"] == 1 and first["enabled"] is False
+    assert first["current_version"] == 1 and first["enabled"] is True
     v1 = first["digest"]
     assert (
         v1
@@ -102,12 +102,7 @@ def test_custom_skill_lifecycle_versions_and_pinning(
         ).hexdigest()
     )
 
-    # Not in the selector until enabled.
-    listed = client.get("/v1/owner/studio/production-skills", headers=HEADERS).json()
-    assert "paper-print" not in [item["name"] for item in listed]
-
-    enabled = client.post(f"{PREFIX}/paper-print/enable", headers=HEADERS)
-    assert enabled.status_code == 200 and enabled.json()["enabled"] is True
+    # Installing a skill that passes validation makes it selectable right away.
     listed = client.get("/v1/owner/studio/production-skills", headers=HEADERS).json()
     custom = next(item for item in listed if item["name"] == "paper-print")
     assert custom["origin"] == "custom" and custom["version"] == 1
@@ -181,6 +176,111 @@ def test_custom_skill_lifecycle_versions_and_pinning(
     assert history[".claude/skills/paper-print/SKILL.md"].sha256 == v1
 
 
+def _without_flag(name: str) -> str:
+    return f"---\nname: {name}\ndescription: custom skill\n---\n# Body\n\nSteps.\n"
+
+
+def test_a_custom_skill_without_the_flag_is_selectable(
+    skill_api: tuple[TestClient, Engine],
+) -> None:
+    client, _ = skill_api
+    made = client.post(
+        PREFIX, json={"skill_md": _without_flag("cartoon-3d-short")}, headers=HEADERS
+    )
+    assert made.status_code == 201, made.text
+    detail = made.json()
+    assert detail["status"] == "validated" and detail["user_invocable"] is True
+    assert detail["enabled"] is True
+    listed = client.get("/v1/owner/studio/production-skills", headers=HEADERS).json()
+    custom = next(item for item in listed if item["name"] == "cartoon-3d-short")
+    assert custom["available"] is True and custom["digest"] == detail["digest"]
+
+    preview = client.post(
+        "/v1/owner/studio/preflight",
+        json={**BODY, "overrides": {"production_skill": "cartoon-3d-short"}},
+        headers=HEADERS,
+    )
+    assert preview.status_code == 200, preview.text
+    plan = preview.json()
+    assert plan["blockers"] == []
+    assert plan["skill"] == "cartoon-3d-short"
+    assert plan["skill_digest"] == detail["digest"]
+    assert plan["skill_version"] == 1
+
+
+def test_a_mentioned_custom_skill_resolves_from_the_registry(
+    skill_api: tuple[TestClient, Engine],
+) -> None:
+    client, _ = skill_api
+    made = client.post(PREFIX, json={"skill_md": skill_md("paper-print")}, headers=HEADERS)
+    assert made.status_code == 201, made.text
+    preview = client.post(
+        "/v1/owner/studio/preflight",
+        json={**BODY, "input_text": "/paper-print Timun Mas"},
+        headers=HEADERS,
+    )
+    assert preview.status_code == 200, preview.text
+    plan = preview.json()
+    assert plan["skill"] == "paper-print"
+    assert not any("Apakah maksud" in blocker for blocker in plan["blockers"])
+
+
+def test_an_explicit_internal_custom_skill_stays_out_of_the_selector(
+    skill_api: tuple[TestClient, Engine],
+) -> None:
+    client, _ = skill_api
+    raw = (
+        "---\nname: round-only\ndescription: internal workflow\n"
+        "user-invocable: false\n---\n# Body\n\nSteps.\n"
+    )
+    made = client.post(PREFIX, json={"skill_md": raw}, headers=HEADERS)
+    assert made.status_code == 201, made.text
+    assert made.json()["user_invocable"] is False
+    assert made.json()["enabled"] is True
+
+    listed = client.get("/v1/owner/studio/production-skills", headers=HEADERS).json()
+    assert "round-only" not in [item["name"] for item in listed]
+    refused = client.post(
+        "/v1/owner/studio/preflight",
+        json={**BODY, "overrides": {"production_skill": "round-only"}},
+        headers=HEADERS,
+    )
+    assert refused.status_code == 200
+    assert any("round-only" in blocker for blocker in refused.json()["blockers"])
+
+
+def test_revalidating_an_imported_skill_applies_the_new_default(
+    skill_api: tuple[TestClient, Engine],
+) -> None:
+    client, engine = skill_api
+    made = client.post(PREFIX, json={"skill_md": _without_flag("old-import")}, headers=HEADERS)
+    assert made.status_code == 201 and made.json()["user_invocable"] is True
+    assert made.json()["enabled"] is True
+
+    # The metadata an older validator stored for a SKILL.md without the flag.
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "UPDATE studio_skill_version SET metadata = jsonb_set(metadata, "
+                "'{user_invocable}', 'false') WHERE skill_name = 'old-import'"
+            )
+        )
+    listed = client.get("/v1/owner/studio/production-skills", headers=HEADERS).json()
+    assert "old-import" not in [item["name"] for item in listed]
+    blocked = client.post(
+        "/v1/owner/studio/preflight",
+        json={**BODY, "overrides": {"production_skill": "old-import"}},
+        headers=HEADERS,
+    )
+    assert any("old-import" in blocker for blocker in blocked.json()["blockers"])
+
+    revalidated = client.post(f"{PREFIX}/old-import/validate", headers=HEADERS)
+    assert revalidated.status_code == 200, revalidated.text
+    assert revalidated.json()["user_invocable"] is True
+    listed = client.get("/v1/owner/studio/production-skills", headers=HEADERS).json()
+    assert "old-import" in [item["name"] for item in listed]
+
+
 def test_system_skills_are_protected_and_invalid_packages_refused(
     skill_api: tuple[TestClient, Engine],
 ) -> None:
@@ -204,7 +304,8 @@ def test_system_skills_are_protected_and_invalid_packages_refused(
     detail = broken.json()
     assert detail["status"] == "failed"
     codes = {item["code"] for item in detail["versions"][0]["findings"]}
-    assert {"skill.denied_field", "skill.not_invocable"} <= codes
+    assert "skill.denied_field" in codes
+    assert "skill.not_invocable" not in codes
     assert client.post(f"{PREFIX}/broken/enable", headers=HEADERS).status_code == 422
 
     # Injection in the body is an error, not a warning.

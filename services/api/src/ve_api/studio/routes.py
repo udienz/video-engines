@@ -67,10 +67,11 @@ class PresetView(BaseModel):
 class ProductionSkillView(BaseModel):
     """One installed, user-invocable skill a Studio request may follow.
 
-    ``available`` is false when the installed bytes no longer match the digest pinned in
-    ``runner/provenance.json``; such a skill is listed so the owner sees why it cannot be chosen,
-    never run as a silent fallback. ``compatible_styles`` narrows the selector when the skill
-    declares ``styles`` in its frontmatter; an empty list means every style.
+    ``available`` is the one eligibility rule (``skills.selectable``): false for an internal
+    skill and for installed bytes that no longer match the digest pinned in
+    ``runner/provenance.json``. An unavailable skill is listed so the owner sees why it cannot be
+    chosen, never run as a silent fallback. ``compatible_styles`` narrows the selector when the
+    skill declares ``styles`` in its frontmatter; an empty list means every style.
     """
 
     name: str
@@ -88,7 +89,7 @@ def _production_skills(request: Request, conn: Any) -> list[ProductionSkillView]
         ProductionSkillView(
             name=meta.name,
             description=meta.description,
-            available=meta.trusted and meta.digest is not None,
+            available=studio_skills.selectable(meta),
             digest=meta.digest,
             styles=list(meta.styles),
             compatible_styles=list(meta.styles) or [name for name in STYLES if name != "auto"],
