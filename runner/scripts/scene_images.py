@@ -85,10 +85,19 @@ def main(argv: list[str] | None = None) -> int:
     if not configured:
         print("router gambar belum dikonfigurasi; tidak ada gambar dibuat", file=sys.stderr)
         return 0
-    try:
-        sources = [prepare_source(source) for source in configured]
-    except OSError as exc:
-        print(f"berkas kunci router gambar tidak terbaca: {exc}", file=sys.stderr)
+    sources = []
+    for source in configured:
+        try:
+            sources.append(prepare_source(source))
+        except OSError as exc:
+            # One unreadable key must not cost the other provider's pictures: drop this source
+            # and keep going, and say so.
+            print(
+                f"kunci penyedia {source['provider']} tidak terbaca ({exc}); penyedia dilewati",
+                file=sys.stderr,
+            )
+    if not sources:
+        print("tidak ada penyedia gambar yang siap; tidak ada gambar dibuat", file=sys.stderr)
         return 0
     folder = args.video_dir
     scenes_path = folder / "scenes.json"

@@ -224,6 +224,34 @@ def test_size_is_dropped_when_the_provider_refuses_it(
     assert "size" not in bodies[1]
 
 
+def test_unreadable_fallback_key_still_uses_the_primary(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An unreadable fallback key drops that provider only; the primary keeps making pictures."""
+    folder = video_folder(tmp_path)
+    key = tmp_path / "key"
+    key.write_text("secret\n", encoding="utf-8")
+    monkeypatch.setenv("VE_IMAGE_URL", "http://image-local:20129/v1")
+    monkeypatch.setenv("VE_IMAGE_MODEL", "sd15-local")
+    monkeypatch.setenv("VE_IMAGE_KEY_FILE", str(key))
+    monkeypatch.setenv("VE_IMAGE_FALLBACK_URL", "https://router.example/v1")
+    monkeypatch.setenv("VE_IMAGE_FALLBACK_MODEL", "image")
+    monkeypatch.setenv("VE_IMAGE_FALLBACK_KEY_FILE", str(tmp_path / "missing-key"))
+    monkeypatch.setattr(gi, "sizes_for", lambda url, model, k, timeout=30: ())
+    used: list[str] = []
+
+    def fake_request(url, model, k, prompt, width, height, size=None):
+        used.append(url)
+        return b"\x89PNG fake"
+
+    monkeypatch.setattr(gi, "request_image", fake_request)
+    monkeypatch.setattr(gi, "to_jpeg", lambda data, width, height: b"jpeg")
+    assert scene_images.main([str(folder)]) == 0
+    assert used == ["http://image-local:20129/v1"] * 2
+    scenes = json.loads((folder / "scenes.json").read_text(encoding="utf-8"))["scenes"]
+    assert scenes[0]["assets"] == ["AST-AI-S1"]
+
+
 def _http_error(code: int, headers: dict[str, str]) -> Exception:
     import urllib.error
 
