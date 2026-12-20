@@ -16,6 +16,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, Literal
 from urllib.parse import urlsplit
+from zoneinfo import available_timezones
 
 from pydantic import ValidationError
 from sqlalchemy import Connection, Engine, delete, func, select
@@ -149,6 +150,34 @@ RENDERERS = ("hyperframes", "remotion", "auto")
 RENDERER_DEFAULT = "hyperframes"
 ANIMATION_2D_KEY = "studio.animation.2d_enabled"
 BOOLEAN_VALUES = ("true", "false")
+ZONES = tuple(sorted(available_timezones()))
+HOURS = tuple(str(i) for i in range(1, 24))
+WEEKDAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
+
+
+def _clock(value: str) -> bool:
+    return re.fullmatch(r"(?:[01][0-9]|2[0-3]):[0-5][0-9]", value) is not None
+
+
+NOTIFY_DEFAULTS: dict[str, bool | str | int] = {
+    "notify.critical": True,
+    "notify.action": True,
+    "notify.failure": True,
+    "notify.publication": True,
+    "notify.recovery": True,
+    "notify.completion": True,
+    "notify.quiet": False,
+    "notify.daily": False,
+    "notify.weekly": False,
+    "notify.repeat": False,
+    "notify.timezone": "Asia/Jakarta",
+    "notify.quiet_start": "22:00",
+    "notify.quiet_hours": 8,
+    "notify.daily_at": "07:00",
+    "notify.weekly_at": "07:00",
+    "notify.weekday": "Monday",
+}
+
 PRODUCTION_GROUP = "Studio: Produksi"
 ACQUIRE_GROUP = "Visual: Akuisisi"
 # A voice value that does not fit the selected production engine.
@@ -192,6 +221,83 @@ def _definitions() -> dict[str, Definition]:
             _web_url,
             "an http or https address",
             "Notifikasi",
+        ),
+        *(
+            Definition(
+                key,
+                label,
+                _always,
+                "choose a value",
+                "Notifikasi",
+                "boolean",
+                allowed_values=BOOLEAN_VALUES,
+            )
+            for key, label in (
+                ("notify.critical", "Critical interruptions and restoration"),
+                ("notify.action", "Decisions requiring attention"),
+                ("notify.failure", "Task failures and holds"),
+                ("notify.publication", "Publication results"),
+                ("notify.recovery", "Automatic recovery in summaries"),
+                ("notify.completion", "Completed videos in summaries"),
+                ("notify.quiet", "Enable quiet hours"),
+                ("notify.daily", "Send daily digest"),
+                ("notify.weekly", "Send weekly digest"),
+                ("notify.repeat", "Repeat reminders while tasks remain held"),
+            )
+        ),
+        Definition(
+            "notify.timezone",
+            "Notification time zone",
+            ZONES.__contains__,
+            "choose a value",
+            "Notifikasi",
+            "text",
+            allowed_values=ZONES,
+        ),
+        Definition(
+            "notify.quiet_start",
+            "Quiet hours start",
+            _clock,
+            "HH:MM",
+            "Notifikasi",
+            "text",
+            allowed_values=None,
+        ),
+        Definition(
+            "notify.quiet_hours",
+            "Quiet duration (hours)",
+            lambda n: str(n) in HOURS,
+            "choose a value",
+            "Notifikasi",
+            "integer",
+            allowed_values=HOURS,
+        ),
+        Definition(
+            "notify.daily_at",
+            "Daily delivery time",
+            _clock,
+            "HH:MM",
+            "Notifikasi",
+            "text",
+            allowed_values=None,
+        ),
+        Definition(
+            "notify.weekly_at",
+            "Weekly delivery time",
+            _clock,
+            "HH:MM",
+            "Notifikasi",
+            "text",
+            allowed_values=None,
+        ),
+        Definition(
+            "notify.weekday",
+            "Weekly delivery day",
+            WEEKDAYS.__contains__,
+            "choose a value",
+            "Notifikasi",
+            "text",
+            allowed_values=WEEKDAYS,
         ),
     ]
     found += [
@@ -365,7 +471,14 @@ def _definitions() -> dict[str, Definition]:
     ]
     for name, (kind, description) in _EXEC_NUMBERS.items():
         found.append(
-            Definition(EXEC_PREFIX + name, description, _always, "a number", "Eksekusi", kind)
+            Definition(
+                EXEC_PREFIX + name,
+                description,
+                _always,
+                "a number",
+                "Notifikasi" if name == "hold_reminder_seconds" else "Eksekusi",
+                kind,
+            )
         )
     for task_class in _default_timeouts():
         found.append(

@@ -797,7 +797,7 @@ export function SettingField({
           form={SETTINGS_FORM}
           className={look}
           value={value}
-          type={numeric ? "number" : undefined}
+          type={numeric ? "number" : item.hint === "HH:MM" ? "time" : undefined}
           min={numeric?.min}
           max={numeric?.max}
           step={numeric ? 1 : undefined}

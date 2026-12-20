@@ -21,7 +21,7 @@ from typing import Any
 from uuid import UUID
 
 import httpx
-from sqlalchemy import Connection, Engine, delete, select, text, update
+from sqlalchemy import Connection, Engine, delete, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from ve_api.studio.owner import retry_studio_task
@@ -248,36 +248,19 @@ def apply_action(
             action_id=row.id,
             entity_id=row.entity_id,
         )
+    target = telegram_actions.ScopedAction(row.action, row.entity_type, row.entity_id)
+    if telegram_actions.current_generation(conn, target) != row.generation:
+        raise RefusedError(
+            "telegram.action_stale",
+            "Keadaan tugas sudah berubah; buka dashboard untuk melihat status terbaru.",
+            actor=actor,
+            action_id=row.id,
+            entity_id=row.entity_id,
+        )
     if row.entity_type == "studio_task":
-        current = conn.execute(
-            text("SELECT attempts, status FROM studio_task WHERE task_id = :id"),
-            {"id": row.entity_id},
-        ).first()
-        stale = current is None or current.status != "hold" or current.attempts != row.generation
-        if stale:
-            raise RefusedError(
-                "telegram.action_stale",
-                "Keadaan tugas sudah berubah; buka dashboard untuk melihat status terbaru.",
-                actor=actor,
-                action_id=row.id,
-                entity_id=row.entity_id,
-            )
         result = "studio.task.retried"
         retry_studio_task(conn, UUID(row.entity_id), reason=DEFER_LABEL, actor=actor)
     else:
-        current = conn.execute(
-            text("SELECT generation, state FROM task_instance WHERE id = :id"),
-            {"id": row.entity_id},
-        ).first()
-        stale = current is None or current.state != "HOLD" or current.generation != row.generation
-        if stale:
-            raise RefusedError(
-                "telegram.action_stale",
-                "Keadaan tugas sudah berubah; buka dashboard untuk melihat status terbaru.",
-                actor=actor,
-                action_id=row.id,
-                entity_id=row.entity_id,
-            )
         result = "task.retried"
         control.retry_held_task(conn, UUID(row.entity_id), actor=actor, reason=DEFER_LABEL)
     conn.execute(

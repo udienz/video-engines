@@ -26,7 +26,8 @@ from pydantic_settings import SettingsConfigDict
 from sqlalchemy import Connection, select, text, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
-from ve_orchestrator import app_settings, credentials, telegram_actions
+from ve_orchestrator import app_settings, credentials, digests, telegram_actions
+from ve_orchestrator.current_tasks import SUPERSEDED_SQL
 from ve_orchestrator.metrics import NOTIFICATION_FAILURES
 from ve_orchestrator.vault import Vault, VaultOpenError
 from ve_persistence.schema import notification
@@ -47,6 +48,31 @@ KIND_STUDIO_PUBLISHED = "studio.video_published"
 KIND_STUDIO_READY = "studio.ready_to_publish"
 KIND_SCHEDULE_RAN = "studio.schedule_ran"
 KIND_SCHEDULE_MISSED = "studio.schedule_missed"
+KIND_RESTORED = "task.capability_restored"
+# A task held because the worker that claimed it cannot draw its bundle. The reason names what a
+# worker needs to draw it, so the hold ends as soon as one offers that capability again: the same
+# package then runs on the worker that can, instead of waiting for a person to notice.
+CAPABILITY_HOLDS = {
+    # A 3D bundle met a renderer without 3D, and an animation or chase bundle met one without
+    # animation: each waits for the capability its shots name.
+    "render.three_d_worker_required": "media.render.3d",
+    "render.animation_story_required": "media.render.3d",
+    "render.three_d_required": "media.render.animation",
+}
+CATEGORIES = {
+    KIND_FOOTAGE_CREDENTIAL: "critical",
+    KIND_STUDIO_COST_LIMIT: "critical",
+    KIND_SCHEDULE_MISSED: "critical",
+    KIND_RESTORED: "critical",
+    KIND_REMINDER: "action",
+    KIND_STUDIO_READY: "action",
+    KIND_STUDIO_DESTINATION: "action",
+    KIND_HOLD: "failure",
+    KIND_STUDIO_FAILED: "failure",
+    KIND_PUBLICATION_FAILED: "publication",
+    KIND_THUMBNAIL_FAILED: "publication",
+    KIND_STUDIO_PUBLISHED: "publication",
+}
 KIND_TEST = "notify.test"
 SEND_TIMEOUT_SECONDS = 10.0
 SCHEDULE_ZONE = ZoneInfo("Asia/Jakarta")  # the zone of the schedules' cron (ve_api.studio.cron)
@@ -99,6 +125,7 @@ def _context(conn: Connection, task: Any) -> dict[str, Any]:
         "workflow_key": key,
         "workflow_instance_id": str(task.workflow_instance_id),
         "task_id": str(task.id),
+        "generation": task.generation,
         "node_id": task.node_id,
         "reason_code": task.state_reason_code,
     }
@@ -137,9 +164,63 @@ def enqueue_hold(conn: Connection, task: Any, *, now: datetime) -> bool:
     return _insert(conn, KIND_HOLD, key, context, now)
 
 
-def enqueue_reminder(conn: Connection, task: Any, *, now: datetime) -> bool:
+def enqueue_restored(conn: Connection, task: Any, capability: str, now: datetime) -> bool:
+    key = f"restored:{task.id}:{task.generation}"
+    return _insert(
+        conn, KIND_RESTORED, key, {"task_id": str(task.id), "capability": capability}, now
+    )
+
+
+def pending_reminder(conn: Connection, task_id: str, generation: int) -> bool:
+    return bool(
+        conn.scalar(
+            text("""
+        SELECT 1 FROM notification WHERE sent_at IS NULL
+        AND kind='task.hold_reminder' AND payload->>'task_id'=:id
+        AND payload->>'generation'=:generation LIMIT 1
+    """),
+            {"id": task_id, "generation": str(generation)},
+        )
+    )
+
+
+def enqueue_reminder(
+    conn: Connection, task: Any, *, now: datetime, interval: float | None = None
+) -> bool:
     key = f"hold-reminder:{task.id}:{task.state_changed_at.isoformat()}"
+    if interval:
+        # A deferred reminder already covers this task until delivery resumes.
+        if pending_reminder(conn, str(task.id), task.generation):
+            return False
+        period = int((now - task.state_changed_at).total_seconds() // interval)
+        if period > 1:
+            key += f":{period}"
     return _insert(conn, KIND_REMINDER, key, _context(conn, task), now)
+
+
+def remind_studio(conn: Connection, now: datetime, interval: float) -> int:
+    """Repeat only an existing unresolved Studio HOLD, never every scheduler tick."""
+    due = conn.execute(
+        text(f"""
+        SELECT n.payload, n.dedupe_key || '-reminder-' ||
+          floor(extract(epoch FROM (:now - t.updated_at)) / :seconds)::bigint AS key
+        FROM studio_task t JOIN notification n
+          ON n.dedupe_key='studio-failed:task:' || t.task_id || ':' || t.attempts
+        WHERE t.status='hold' AND NOT {SUPERSEDED_SQL}
+          AND t.updated_at + make_interval(secs=>:seconds)<=:now
+          AND NOT EXISTS (SELECT 1 FROM notification pending WHERE pending.sent_at IS NULL
+            AND pending.kind=n.kind AND pending.payload->>'task_id'=t.task_id::text
+            AND pending.payload->>'generation'=t.attempts::text)
+          AND NOT EXISTS (SELECT 1 FROM notification sent
+            WHERE sent.dedupe_key=n.dedupe_key || '-reminder-' ||
+              floor(extract(epoch FROM (:now - t.updated_at)) / :seconds)::bigint)
+        ORDER BY t.updated_at,t.task_id LIMIT 50
+    """),  # noqa: S608 - static predicate
+        {"now": now, "seconds": interval},
+    ).all()
+    return sum(
+        _insert(conn, KIND_STUDIO_FAILED, r.key, {**r.payload, "reminder": True}, now) for r in due
+    )
 
 
 def enqueue_publication_failed(
@@ -206,6 +287,7 @@ def enqueue_studio_task_failed(
     key = f"studio-failed:task:{task_id}:{attempts}"
     payload = {
         "source": "task",
+        "generation": attempts,
         "video_id": video_id,
         "task_id": str(task_id),
         "task_kind": task_kind,
@@ -497,6 +579,13 @@ STUDIO_KINDS = frozenset(
 
 
 def format_message(kind: str, payload: dict[str, Any], dashboard_base_url: str | None) -> str:
+    if kind == digests.KIND:
+        return str(payload["message"])
+    if kind == KIND_RESTORED:
+        return (
+            f"Worker {payload['capability']} kembali tersedia. "
+            f"Tugas {payload['task_id']} masuk antrean lagi."
+        )
     if kind in STUDIO_KINDS:
         return _studio_message(kind, payload, dashboard_base_url)
     if kind == KIND_STUDIO_COST_LIMIT:
@@ -676,9 +765,16 @@ def deliver_pending(
     if not senders:
         return 0
     now = now or datetime.now(UTC)
+    targets = [
+        digests.destination(settings.environment, s.chat_id)
+        for s in senders
+        if isinstance(s, TelegramSender)
+    ]
     rows = conn.execute(
         select(notification)
         .where(
+            (notification.c.kind != digests.KIND)
+            | notification.c.payload["target"].astext.in_(targets),
             notification.c.sent_at.is_(None),
             notification.c.next_attempt_at <= now,
             notification.c.attempts < settings.max_attempts,
@@ -687,7 +783,70 @@ def deliver_pending(
         .limit(limit)
         .with_for_update(skip_locked=True)
     ).all()
-    return sum(_deliver_row(conn, row, senders, settings, now) is None for row in rows)
+    prefs = {**app_settings.NOTIFY_DEFAULTS, **app_settings.stored(conn)}
+    delivered = 0
+    for row in rows:
+        selected = list(senders)
+        category = CATEGORIES.get(row.kind)
+        if row.payload.get("reason_code") in CAPABILITY_HOLDS and row.kind != KIND_REMINDER:
+            category = "critical"
+        if row.kind == digests.KIND:
+            selected = [
+                sender
+                for sender in selected
+                if isinstance(sender, TelegramSender)
+                and digests.destination(settings.environment, sender.chat_id)
+                == row.payload["target"]
+            ]
+            category = row.payload["cadence"]
+            if not selected:
+                continue
+        if category and not prefs["notify." + category]:
+            selected = [sender for sender in selected if not isinstance(sender, TelegramSender)]
+        if row.kind == KIND_REMINDER and not prefs["notify.failure"]:
+            selected = [s for s in selected if not isinstance(s, TelegramSender)]
+        if row.kind == KIND_REMINDER or row.payload.get("reminder"):
+            if not telegram_actions.is_current(conn, row.kind, row.payload):
+                selected = []
+            elif not prefs["notify.action"] or (
+                row.payload.get("reminder") and not prefs["notify.repeat"]
+            ):
+                selected = [s for s in selected if not isinstance(s, TelegramSender)]
+        if (
+            category != "critical"
+            and row.kind != KIND_TEST
+            and any(isinstance(s, TelegramSender) for s in selected)
+        ):
+            until = digests.quiet_until(now, prefs)
+            if until:
+                others = [s for s in selected if not isinstance(s, TelegramSender)]
+                if (
+                    others
+                    and not row.payload.get("_webhook_sent")
+                    and _deliver_row(conn, row, others, settings, now) is not None
+                ):
+                    continue
+                conn.execute(
+                    update(notification)
+                    .where(notification.c.id == row.id)
+                    .values(
+                        next_attempt_at=until,
+                        sent_at=None,
+                        payload={**row.payload, "_webhook_sent": bool(others)},
+                    )
+                )
+                continue
+        if row.payload.get("_webhook_sent"):
+            selected = [s for s in selected if isinstance(s, TelegramSender)]
+        if not selected:
+            conn.execute(
+                update(notification)
+                .where(notification.c.id == row.id)
+                .values(sent_at=now, last_error_code="notify.suppressed")
+            )
+            continue
+        delivered += _deliver_row(conn, row, selected, settings, now) is None
+    return delivered
 
 
 def _deliver_row(
@@ -699,6 +858,8 @@ def _deliver_row(
 ) -> str | None:
     """Send one row to every sender. Returns None when all accepted it, else the error code."""
     message = format_message(row.kind, row.payload, settings.dashboard_base_url)
+    if row.payload.get("reminder"):
+        message = "Pengingat · " + message
     if row.kind in (KIND_STUDIO_FAILED, KIND_STUDIO_DESTINATION, KIND_STUDIO_READY):
         # Stable over every retry and directly searchable in the outbox.
         message += f"\nID notifikasi: {row.id}"
@@ -719,7 +880,7 @@ def _deliver_row(
     for sender in senders:
         try:
             if isinstance(sender, TelegramSender):
-                sender.send(message, row.payload, buttons=keyboard)
+                sender.send(message[:4000], row.payload, buttons=keyboard)
             else:
                 sender.send(message, row.payload)
         except (

@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+from datetime import timedelta
+
 import pytest
 from sqlalchemy import Engine, text
 from test_studio_handoff import (
@@ -12,6 +14,7 @@ from test_studio_handoff import (
 from test_studio_owner import create, flow, owner_post  # noqa: F401
 
 from ve_api.studio import recovery
+from ve_orchestrator import app_settings, digests
 from ve_orchestrator.execution.transitions import utcnow
 
 pytestmark = pytest.mark.integration
@@ -73,6 +76,11 @@ def test_sweep_recovers_only_an_explicitly_repairable_failure(engine: Engine, fl
     assert status_of(engine, repairable) == "queued"
     assert status_of(engine, human) == "hold"
     assert status_of(engine, unknown) == "hold"
+    with engine.connect() as conn:
+        report = digests.summary(
+            conn, utcnow() - timedelta(days=7), utcnow(), app_settings.NOTIFY_DEFAULTS, True
+        )
+        assert "Antre ulang otomatis: 1" in report and "gagal/HOLD: 1" in report
     with engine.connect() as conn:
         assert (
             conn.execute(

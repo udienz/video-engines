@@ -17,7 +17,7 @@ from uuid import UUID
 
 from sqlalchemy import Connection, Engine, text
 
-from ve_orchestrator import notifications
+from ve_orchestrator import app_settings, digests, notifications
 from ve_orchestrator.definitions.projection import check_projection, rebuild_projection
 from ve_orchestrator.errors import ConflictError, NotFoundError, UnavailableError
 from ve_orchestrator.execution import attempts
@@ -38,16 +38,7 @@ PROJECTION_REBUILT = "projection_rebuilt"
 PROJECTION_FAILED = "projection_rebuild_failed"
 CAPABILITY_RESUMED = "capability_resumed"
 
-# A task held because the worker that claimed it cannot draw its bundle. The reason names what a
-# worker needs to draw it, so the hold ends as soon as one offers that capability again: the same
-# package then runs on the worker that can, instead of waiting for a person to notice.
-HELD_FOR_CAPABILITY = {
-    # A 3D bundle met a renderer without 3D, and an animation or chase bundle met one without
-    # animation: each waits for the capability its shots name.
-    "render.three_d_worker_required": "media.render.3d",
-    "render.animation_story_required": "media.render.3d",
-    "render.three_d_required": "media.render.animation",
-}
+HELD_FOR_CAPABILITY = notifications.CAPABILITY_HOLDS
 REASON_CAPABILITY_AVAILABLE = "scheduler.capability_available"
 
 
@@ -106,10 +97,15 @@ def reconcile(
             .scalars()
             .all()
         )
+        repeat = app_settings.stored(conn).get(
+            "notify.repeat", app_settings.NOTIFY_DEFAULTS["notify.repeat"]
+        )
         reminder_ids = (
             conn.execute(
                 text(
-                    "SELECT id FROM task_instance WHERE state = 'HOLD' "
+                    "SELECT id FROM task_instance WHERE state = 'HOLD' AND EXISTS ("
+                    "SELECT 1 FROM workflow_instance w WHERE w.id=workflow_instance_id "
+                    "AND w.superseded_at IS NULL) "
                     "AND state_changed_at + make_interval(secs => :secs) <= :now ORDER BY id"
                 ),
                 {"secs": settings.hold_reminder_seconds, "now": now},
@@ -170,10 +166,17 @@ def reconcile(
                 extra={"fields": {"definition_version_id": str(version_id)}},
             )
             done[PROJECTION_FAILED] += 1
+    if repeat:
+        with engine.begin() as conn:
+            studio_count = notifications.remind_studio(conn, now, settings.hold_reminder_seconds)
+            if studio_count:
+                done[REMINDER] += studio_count
     for task_id in reminder_ids:
         with engine.begin() as conn:
             task = lock_task(conn, task_id)
-            if task.state == State.HOLD and notifications.enqueue_reminder(conn, task, now=now):
+            if task.state == State.HOLD and notifications.enqueue_reminder(
+                conn, task, now=now, interval=settings.hold_reminder_seconds if repeat else None
+            ):
                 done[REMINDER] += 1
     for task_id, reason_code in capability_holds:
         with engine.begin() as conn:
@@ -195,6 +198,7 @@ def reconcile(
                 now=now,
                 reason_code=REASON_CAPABILITY_AVAILABLE,
             )
+            notifications.enqueue_restored(conn, task, capability, now)
         done[CAPABILITY_RESUMED] += 1
     for action, n in done.items():
         RECONCILE_ACTIONS.labels(action).inc(n)
@@ -283,5 +287,19 @@ def tick(
 
     stage("schedules_checked", schedules_stage)
     stage("ready_checked", ready_stage)
+
+    def digest_stage() -> int:
+        with engine.begin() as conn:
+            prefs = {**app_settings.NOTIFY_DEFAULTS, **app_settings.stored(conn)}
+            return sum(
+                digests.schedule(
+                    conn, now, prefs, digests.destination(notify_settings.environment, s.chat_id)
+                )
+                for s in senders
+                if isinstance(s, notifications.TelegramSender)
+            )
+
+    if any(isinstance(s, notifications.TelegramSender) for s in senders):
+        stage("digests", digest_stage)
     stage("notified", notify_stage)
     return result

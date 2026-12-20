@@ -1019,6 +1019,25 @@ describe("settings tabs", () => {
     effective: stored ?? "env-value",
   });
 
+  it.each([
+    ["en", "Send daily digest", "Daily delivery time", "Monday"],
+    ["id", "Kirim ringkasan harian", "Waktu ringkasan harian", "Senin"],
+  ])("shows notification preferences in %s", async (locale, label, time, day) => {
+    replies["GET /api/v1/owner/preferences"] = {
+      locale, default: "en", options: ["en", "id"], updated_at: null,
+    };
+    replies["GET /api/v1/owner/managed-settings"] = [
+      { ...setting("notify.daily", "Notifikasi", "true"), allowed_values: ["true", "false"] },
+      { ...setting("notify.weekday", "Notifikasi", "Monday"), allowed_values: ["Monday"] },
+      { ...setting("notify.daily_at", "Notifikasi", "07:00"), hint: "HH:MM" },
+    ];
+    window.location.hash = "#/pengaturan/notifikasi";
+    render(<App />);
+    expect(await screen.findByRole("combobox", { name: label })).toHaveProperty("value", "true");
+    expect(screen.getByLabelText(time)).toHaveProperty("type", "time");
+    expect(screen.getByRole("option", { name: day })).toBeTruthy();
+  });
+
   it("keeps edits across tabs and sends them only from the save bar", async () => {
     replies["GET /api/v1/owner/managed-settings"] = [
       setting("notify.telegram_chat_id", "Notifikasi", "100000"),

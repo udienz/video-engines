@@ -20,6 +20,8 @@ from typing import Any
 from sqlalchemy import Connection, text
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
+from ve_orchestrator.current_tasks import SUPERSEDED_SQL
+from ve_orchestrator.supersession import stale_sql
 from ve_persistence.schema import telegram_action
 
 ACTION_STUDIO_RETRY = "studio.task.retry"
@@ -52,17 +54,34 @@ def _catalog(kind: str, payload: dict[str, Any]) -> ScopedAction | None:
     return None
 
 
-def _generation(conn: Connection, spec: ScopedAction) -> int | None:
+def current_generation(conn: Connection, spec: ScopedAction) -> int | None:
     """The target's fencing value now, or None when the target can no longer be acted on."""
     if spec.entity_type == "studio_task":
         return conn.execute(
-            text("SELECT attempts FROM studio_task WHERE task_id = :id AND status = 'hold'"),
+            text(
+                "SELECT attempts FROM studio_task t WHERE task_id = :id AND "  # noqa: S608
+                f"status = 'hold' AND NOT {SUPERSEDED_SQL}"
+            ),
             {"id": spec.entity_id},
         ).scalar_one_or_none()
     return conn.execute(
-        text("SELECT generation FROM task_instance WHERE id = :id AND state = 'HOLD'"),
+        text(
+            "SELECT t.generation FROM task_instance t "  # noqa: S608
+            "JOIN workflow_instance w ON w.id=t.workflow_instance_id "
+            "LEFT JOIN intake_record r ON r.workflow_instance_id=w.id WHERE t.id = :id "
+            f"AND t.state = 'HOLD' AND NOT {stale_sql('w', 'r')}"
+        ),
         {"id": spec.entity_id},
     ).scalar_one_or_none()
+
+
+def is_current(conn: Connection, kind: str, payload: dict[str, Any]) -> bool:
+    spec = _catalog(kind, payload)
+    return (
+        spec is not None
+        and "generation" in payload
+        and current_generation(conn, spec) == payload["generation"]
+    )
 
 
 def _digest(token: str) -> str:
@@ -86,8 +105,8 @@ def buttons(
     spec = _catalog(kind, payload)
     if spec is None:
         return []
-    generation = _generation(conn, spec)
-    if generation is None:
+    generation = current_generation(conn, spec)
+    if generation is None or generation != payload.get("generation"):
         return []
     token = secrets.token_urlsafe(16)
     inserted = conn.execute(

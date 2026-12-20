@@ -28,7 +28,7 @@ from test_studio_schedule import schedule
 
 from ve_api.studio import queue
 from ve_api.studio.schedule import fire_due, set_schedule
-from ve_orchestrator import notifications, publishing
+from ve_orchestrator import app_settings, digests, notifications, publishing
 from ve_orchestrator.errors import ConflictError
 from ve_orchestrator.execution.dispatch import dispatch_ready
 from ve_orchestrator.execution.reconcile import tick
@@ -160,6 +160,12 @@ def test_a_task_that_fails_for_good_is_told_once_and_without_the_runners_text(
     assert payload["source"] == "task" and payload["reason_code"] == "runner.crash"
     assert "SECRET-CONTENT" not in json.dumps(payload)
     (message,) = deliver(engine)
+    with engine.begin() as conn:
+        later = utcnow() + timedelta(hours=2)
+        assert notifications.remind_studio(conn, later, 3600) == 1
+        assert notifications.remind_studio(conn, later, 3600) == 0
+        conn.execute(text("UPDATE studio_task SET status='queued' WHERE status='hold'"))
+        assert notifications.remind_studio(conn, later + timedelta(hours=1), 3600) == 0
     assert message.splitlines()[-1].startswith("ID notifikasi: ")
     assert message.splitlines()[:-1] == [
         "Tugas Studio tertahan",
@@ -287,6 +293,16 @@ def test_a_studio_video_that_is_published_is_told_once(engine: Engine, store: Fa
     now = datetime(2026, 12, 2, 12, 0, tzinfo=UTC)
     assert run(engine, adapter, store, now) == 1
     assert kinds(engine) == ["studio.video_published"]
+    with engine.connect() as conn:
+        updated = conn.scalar(text("SELECT updated_at FROM publication_attempt"))
+        report = digests.summary(
+            conn,
+            updated - timedelta(days=1),
+            updated + timedelta(seconds=1),
+            app_settings.NOTIFY_DEFAULTS,
+            False,
+        )
+        assert "Publikasi diperbarui: 1 berhasil" in report
     (message,) = deliver(engine)
     assert message.splitlines() == [
         "Video terbit",

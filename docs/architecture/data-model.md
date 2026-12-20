@@ -224,7 +224,7 @@ Proposed by [MVP Publishing Destinations](../decisions/mvp-publishing-destinatio
 
 | Table | Holds | Database rules |
 |---|---|---|
-| `notification` | A message for the owner (a task entered HOLD, or is still held), its payload, delivery attempts, last error code, and when it was sent | Unique `dedupe_key`, so one episode notifies once; partial index on unsent rows. Written in the same transaction as the event; senders deliver later |
+| `notification` | An owner message or a [scheduled digest](../decisions/apo-05-notifications.md) keyed by environment, chat, cadence and period, its payload, delivery attempts, last error code, and when it was sent | Unique `dedupe_key`, so one episode notifies once; partial index on unsent rows. Written in the same transaction as the event; senders deliver later |
 
 ## Audit
 
