@@ -3,12 +3,12 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { api, unwrap, type Schemas } from "../../api/client";
-import { when } from "../format";
+import { intlLocale } from "../preferences";
 import { useResource } from "../hooks";
 import { translate } from "../i18n";
 import { Failure, Loaded } from "../parts";
 import { Confirm } from "../studioActions";
-import { MODES, MODE_KEYS, modeLabel } from "../studioLabels";
+import { MODES, MODE_KEYS, modeLabel, taskStatusLabel } from "../studioLabels";
 import { useAct } from "../useAct";
 import { SectionCard } from "./SectionCard";
 
@@ -36,57 +36,55 @@ function activateQuestion(item: Schedule): string {
 
 function Row({
   item,
-  skills,
-  reload,
+  reload, edit, defaultLanguage,
 }: {
+  defaultLanguage: string;
+  edit: (duplicate: boolean) => void;
   item: Schedule;
-  skills: ProductionSkill[];
   reload: () => void;
 }) {
   const { busy, error, run } = useAct(reload);
   const key = { params: { path: { key: item.schedule_key } } };
-  const skillId = useId();
-  const chosen = item.production_skill ?? "auto";
-  const selectedSkill = skills.find((skill) => skill.name === chosen);
-  const setSkill = (value: string) =>
-    void run(() =>
-      unwrap(
-        api.POST("/v1/owner/studio/schedules/{key}/production-skill", {
-          ...key,
-          body: { production_skill: value === "auto" ? null : value },
-        }),
-      ),
-    );
+  const [history, setHistory] = useState<Schemas["ScheduleOccurrence"][]>();
+  const [runKey, setRunKey] = useState(() => crypto.randomUUID());
+  const showHistory = () => void run(async () => {
+    setHistory(await unwrap(api.GET("/v1/owner/studio/schedules/{key}/history", key)));
+  });
+  const date = (value: string) => new Date(value).toLocaleString(intlLocale(), {
+    timeZone: item.configuration?.timezone ?? "Asia/Jakarta", timeZoneName: "short",
+  });
   return (
     <li className="grid gap-1 border-b py-3 last:border-b-0">
       <div className="flex flex-wrap items-baseline gap-x-3">
-        <strong>{item.schedule_key}</strong>
+        <strong>{item.configuration?.display_name ?? item.schedule_key}</strong>
+        <span>{item.configuration?.category} {item.configuration?.language ?? defaultLanguage}</span>
         <code>{item.cron}</code>
         <span className="muted">
           {item.preset_key}, {translate("mode")} {modeLabel(item.mode)}
           {item.active ? "" : translate(", tidak aktif")}
         </span>
       </div>
-      <p className="m-0">{scheduleEffect(item)}</p>
-      <div className="field">
-        <label htmlFor={skillId}>{translate("Skill produksi")}</label>
-        <NativeSelect id={skillId} value={chosen} onChange={(e) => setSkill(e.target.value)}>
-          <option value="auto">{translate("Otomatis")}</option>
-          {skills.map((skill) => (
-            <option key={skill.name} value={skill.name} disabled={!skill.available}>
-              {skill.name}
-              {skill.available ? "" : translate(" (tidak tersedia)")}
-            </option>
-          ))}
-        </NativeSelect>
-        <span className="muted">
-          {selectedSkill
-            ? `${selectedSkill.description} ${translate("Gaya yang cocok:")} ${selectedSkill.compatible_styles.join(", ")}`
-            : translate("Ikuti alur bawaan Studio (video-write).")}
-        </span>
+      <p className="m-0">{item.archived_at ? translate("Diarsipkan") : scheduleEffect(item)}</p>
+      <p>{translate("Eksekusi terakhir")} {item.last_fired_at ? date(item.last_fired_at) : "—"} {item.last_result && taskStatusLabel(item.last_result)}</p>
+      <div className="actions">
+        {!item.archived_at && <>
+          <Button variant="outline" onClick={() => edit(false)}>{translate("Edit jadwal")}</Button>
+          <Button variant="outline" disabled={busy} onClick={() => void run(async () => {
+            await unwrap(api.POST("/v1/owner/studio/schedules/{key}/run", {...key, body: {operation_id: runKey}}));
+            setRunKey(crypto.randomUUID());
+          })}>{translate("Jalankan sekarang")}</Button>
+          <Button variant="outline" disabled={busy} onClick={() => void run(() => unwrap(api.POST("/v1/owner/studio/schedules/{key}/state", {...key, body: {active: !item.active}})))}>{item.active ? translate("Jeda") : translate("Lanjutkan")}</Button>
+          <Button variant="outline" disabled={busy} onClick={() => void run(() => unwrap(api.POST("/v1/owner/studio/schedules/{key}/archive", key)))}>{translate("Arsipkan")}</Button>
+        </>}
+        <Button variant="outline" onClick={() => edit(true)}>{translate("Duplikat")}</Button>
+        <Button variant="outline" disabled={busy} onClick={showHistory}>{translate("Riwayat")}</Button>
       </div>
+      {history && (history.length ? <ul>{history.map(h => <li key={h.task_id}>
+        {date(h.created_at)} · {taskStatusLabel(h.status)} {h.request_id} {h.video_id && <a href={`#/studio/${h.video_id}`}>{h.video_id}</a>}
+      </li>)}</ul> : <p>{translate("Belum ada eksekusi.")}</p>)}
+      {!item.archived_at && <>
       <p className="muted m-0 text-sm">
-        {translate("Berikutnya:")} {item.next_fire_at ? when(item.next_fire_at) : translate("belum dihitung")}
+        {translate("Berikutnya:")} {item.active && item.next_fire_at ? date(item.next_fire_at) : translate("belum dihitung")}
       </p>
       <div className="actions">
         {item.shadow ? (
@@ -116,40 +114,57 @@ function Row({
           </span>
         )}
       </div>
+      </>}
       {error && <Failure error={error} />}
     </li>
   );
 }
 
 /** Make or replace a schedule: the same save calls the schedule endpoint the CLI used. */
-function ScheduleForm({
-  presets,
-  skills,
-  reload,
-}: {
-  presets: Preset[];
-  skills: ProductionSkill[];
-  reload: () => void;
+function ScheduleForm({ presets, skills, reload, item, duplicate, languages, platforms }: {
+  presets: Preset[]; skills: ProductionSkill[]; reload: () => void; item?: Schedule; duplicate?: boolean; languages: string[]; platforms: string[];
 }) {
+  const cfg = item?.configuration;
+  const destinations = useResource(useCallback(() => unwrap(api.GET("/v1/owner/destinations")), []), false);
   const ids = [useId(), useId(), useId(), useId(), useId()];
   const { busy, error, run } = useAct(reload);
-  const [key, setKey] = useState("");
-  const [cron, setCron] = useState("");
-  const [presetKey, setPresetKey] = useState(presets[0]?.preset_key ?? "");
-  const [mode, setMode] = useState("automatic");
-  const [shadow, setShadow] = useState(true);
-  const [active, setActive] = useState(true);
-  const [skill, setSkill] = useState("auto");
+  const [key] = useState(() => item && !duplicate ? item.schedule_key : `schedule-${crypto.randomUUID()}`);
+  const [expression, setCron] = useState(item?.cron ?? "");
+  const simple = item?.cron.match(/^(\d+) (\d+) \* \* (\*|[0-6])$/);
+  const [frequency, setFrequency] = useState(!item || simple?.[3] === "*" ? "daily" : simple ? "weekly" : "custom");
+  const [time, setTime] = useState(simple ? simple[2].padStart(2, "0") + ":" + simple[1].padStart(2, "0") : "04:00");
+  const [weekday, setWeekday] = useState(simple && simple[3] !== "*" ? simple[3] : "6");
+  const [hour, minute] = time.split(":").map(Number);
+  const cron = frequency === "custom" ? expression : `${minute} ${hour} * * ${frequency === "weekly" ? weekday : "*"}`;
+  const [topicMode, setTopicMode] = useState(cfg?.specific_topic ? "specific" : "auto");
+  const [presetKey, setPresetKey] = useState(item?.preset_key ?? presets[0]?.preset_key ?? "");
+  const [mode, setMode] = useState(item?.mode ?? "automatic");
+  const [shadow, setShadow] = useState(item?.shadow ?? true);
+  const [active, setActive] = useState(duplicate ? false : item?.active ?? true);
+  const [skill, setSkill] = useState(item?.production_skill ?? "auto");
   const chosenPreset = presetKey || presets[0]?.preset_key || "";
+  const preset = presets.find(p => p.preset_key === chosenPreset);
+  const channels = (destinations.data ?? []).filter(d => d.brand_id === preset?.brand_id &&
+    d.readiness === "ready" && platforms.includes(d.platform));
   const valid = /^[a-z][a-z0-9_-]{0,62}$/.test(key) && cron.trim() !== "" && chosenPreset !== "";
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!valid || busy) return;
+    const form = new FormData(event.currentTarget);
+    const value = (name: string) => String(form.get(name) ?? "").trim() || null;
     void run(async () => {
       await unwrap(
         api.PUT("/v1/owner/studio/schedules/{key}", {
           params: { path: { key } },
           body: {
+            create_only: !item || Boolean(duplicate),
+            configuration: {
+              destination_id: value("destination"), visual_style: value("style"),
+              display_name: value("display_name"), category: value("category"),
+              editorial_instructions: value("instructions"), specific_topic: value("topic"),
+              timezone: value("timezone") ?? "Asia/Jakarta", language: value("language"),
+              target_duration_seconds: value("duration") ? Number(value("duration")) : null,
+            },
             cron: cron.trim(),
             preset_key: chosenPreset,
             mode: mode as "automatic" | "assisted" | "manual",
@@ -159,36 +174,26 @@ function ScheduleForm({
           },
         }),
       );
-      setKey("");
+
     });
   };
   return (
     <form className="mt-4 grid gap-2 border-t pt-4" onSubmit={submit} aria-busy={busy}>
-      <h3>{translate("Jadwal baru")}</h3>
-      <p className="muted m-0">
-        {translate("Simpan dengan kunci yang sudah ada untuk mengubah jadwal itu.")}
-      </p>
+      <h3>{item && !duplicate ? translate("Edit jadwal") : translate("Jadwal baru")}</h3>
       <div className="fields">
-        <div className="field">
-          <label htmlFor={ids[0]}>{translate("Kunci jadwal")}</label>
-          <Input
-            id={ids[0]}
-            value={key}
-            onChange={(e) => setKey(e.target.value)}
-            placeholder="daily"
-            required
-          />
-        </div>
-        <div className="field">
-          <label htmlFor={ids[1]}>{translate("Jadwal (cron, Asia/Jakarta)")}</label>
-          <Input
-            id={ids[1]}
-            value={cron}
-            onChange={(e) => setCron(e.target.value)}
-            placeholder="0 3 * * *"
-            required
-          />
-        </div>
+        <label>{translate("Nama jadwal")}<Input name="display_name" defaultValue={cfg?.display_name ?? item?.schedule_key} required /></label>
+        <label>{translate("Kategori")}<Input name="category" defaultValue={cfg?.category ?? ""} /></label>
+        <label>{translate("Instruksi editorial")}<textarea name="instructions" defaultValue={cfg?.editorial_instructions ?? ""} /></label>
+        <label>{translate("Topik")}<NativeSelect value={topicMode} onChange={e => setTopicMode(e.target.value)}>
+          <option value="auto">{translate("Otomatis")}</option><option value="specific">{translate("Topik tertentu")}</option>
+        </NativeSelect></label>
+        {topicMode === "specific" && <label>{translate("Topik tertentu")}<Input required name="topic" defaultValue={cfg?.specific_topic ?? ""}/></label>}
+        <label>{translate("Frekuensi")}<NativeSelect value={frequency} onChange={e => setFrequency(e.target.value)}>
+          <option value="daily">{translate("Harian")}</option><option value="weekly">{translate("Mingguan")}</option><option value="custom">{translate("Kustom")}</option>
+        </NativeSelect></label>
+        {frequency === "custom" ? <label>{translate("Ekspresi cron")}<Input required value={expression} onChange={e => setCron(e.target.value)} /></label> :
+          <label>{translate("Waktu")}<Input required type="time" value={time} onChange={e => setTime(e.target.value)} /></label>}
+        {frequency === "weekly" && <label>{translate("Hari")}<NativeSelect value={weekday} onChange={e => setWeekday(e.target.value)}>{["Minggu","Senin","Selasa","Rabu","Kamis","Jumat","Sabtu"].map((day,index) => <option key={day} value={index}>{translate(day)}</option>)}</NativeSelect></label>}
         <div className="field">
           <label htmlFor={ids[2]}>{translate("Preset")}</label>
           <NativeSelect
@@ -203,6 +208,17 @@ function ScheduleForm({
             ))}
           </NativeSelect>
         </div>
+      </div><details><summary>{translate("Lanjutan")}</summary><div className="fields">
+        {preset && <p>{preset.format} · {String(preset.defaults.width)} × {String(preset.defaults.height)}</p>}
+        {(channels.length > 0 || cfg?.destination_id) && <label>{translate("Tujuan")}<NativeSelect key={chosenPreset} name="destination" defaultValue={cfg?.destination_id ?? ""}>
+          <option value="">{translate("Ikuti preset")}</option>{cfg?.destination_id && !channels.some(d => d.id === cfg.destination_id) && <option disabled value={cfg.destination_id}>{cfg.destination_id}</option>}{channels.map(d => <option key={d.id} value={d.id}>{d.label}</option>)}
+        </NativeSelect></label>}
+        {preset?.visual_styles && <label>{translate("Gaya visual")}<NativeSelect name="style" defaultValue={cfg?.visual_style ?? ""}>
+          <option value="">{translate("Otomatis")}</option>{Object.entries(preset.visual_styles).filter(([key]) => key !== "auto").map(([key,label]) => <option key={key} value={key} disabled={label.includes("belum tersedia")}>{translate(label)}</option>)}
+        </NativeSelect></label>}
+        <label>{translate("Zona waktu")}<Input required name="timezone" defaultValue={cfg?.timezone ?? "Asia/Jakarta"}/></label>
+        <label>{translate("Bahasa")}<NativeSelect name="language" defaultValue={cfg?.language ?? ""}><option value="">{translate("Ikuti preset")}</option>{languages.map(code => <option key={code}>{code}</option>)}</NativeSelect></label>
+        <label>{translate("Durasi target (detik)")}<Input type="number" name="duration" defaultValue={cfg?.target_duration_seconds ?? ""}/></label>
         <div className="field">
           <label htmlFor={ids[3]}>{translate("Mode")}</label>
           <NativeSelect id={ids[3]} value={mode} onChange={(e) => setMode(e.target.value)}>
@@ -226,6 +242,7 @@ function ScheduleForm({
           </NativeSelect>
         </div>
       </div>
+      </details>
       <div className="flex flex-wrap items-center gap-4">
         <label className="flex items-center gap-2">
           <input type="checkbox" checked={shadow} onChange={(e) => setShadow(e.target.checked)} />
@@ -248,6 +265,8 @@ function ScheduleForm({
 
 /** The owner's switch between a shadow schedule and a real one. */
 export function StudioSchedules() {
+  const [editor, setEditor] = useState<{item?: Schedule; duplicate?: boolean}>();
+  const options = useResource(useCallback(() => unwrap(api.GET("/v1/owner/production-options")), []), false);
   const schedules = useResource(
     useCallback(() => unwrap(api.GET("/v1/owner/studio/schedules")).then((r) => r.items), []),
     false,
@@ -278,8 +297,9 @@ export function StudioSchedules() {
               {items.map((item) => (
                 <Row
                   key={item.schedule_key}
+                  defaultLanguage={String(presets.data?.find(p => p.preset_key === item.preset_key)?.defaults.language ?? "")}
+                  edit={duplicate => setEditor({item, duplicate})}
                   item={item}
-                  skills={skillItems}
                   reload={schedules.reload}
                 />
               ))}
@@ -287,11 +307,15 @@ export function StudioSchedules() {
           )
         }
       </Loaded>
-      <ScheduleForm
+      <Button variant="outline" onClick={() => setEditor({})}>{translate("Jadwal baru")}</Button>
+      {editor && <Button variant="outline" onClick={() => setEditor(undefined)}>{translate("Batal")}</Button>}
+      {editor && <ScheduleForm key={`${editor.item?.schedule_key}-${editor.duplicate}`} {...editor}
+        platforms={options.data?.publishing_platforms ?? []}
+        languages={options.data?.languages ?? []}
         presets={presets.data ?? []}
         skills={skillItems}
-        reload={schedules.reload}
-      />
+        reload={() => { schedules.reload(); setEditor(undefined); }}
+      />}
     </SectionCard>
   );
 }

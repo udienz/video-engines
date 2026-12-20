@@ -403,3 +403,54 @@ def test_the_owner_sets_a_production_skill_on_a_schedule(flow: Flow) -> None:
         owner_post(flow, "/schedules/nope/production-skill", {"production_skill": None}).status_code
         == 404
     )
+
+
+def test_schedule_occurrence_snapshot_archive_and_replay(flow: Flow) -> None:
+    headers = {"Origin": ORIGIN, "X-CSRF-Token": "owner-csrf"}
+    base = f"{PREFIX}/schedules/geology"
+    configuration = {
+        "category": "Geology",
+        "editorial_instructions": "Research rock formations",
+        "specific_topic": "Mount Ijen",
+        "language": "id",
+        "target_duration_seconds": 60,
+    }
+    body = {
+        "cron": "0 4 * * *",
+        "preset_key": "science-short",
+        "shadow": True,
+        "configuration": configuration,
+    }
+    made = flow.api.put(base, json={**body, "create_only": True}, headers=headers)
+    assert made.status_code == 200, made.text
+    assert (
+        flow.api.put(base, json={**body, "create_only": True}, headers=headers).status_code == 409
+    )
+    operation = {"operation_id": "4af6a01c-6650-488e-8f0d-c145e60e41bf"}
+    started = flow.api.post(base + "/run", json=operation, headers=headers)
+    assert started.status_code == 200, started.text
+    assert flow.api.post(base + "/run", json=operation, headers=headers).json() == started.json()
+    for active in [False, True, False]:
+        state = flow.api.post(base + "/state", json={"active": active}, headers=headers)
+        assert state.status_code == 200 and state.json()["active"] == active
+    changed = flow.api.put(
+        base,
+        json={**body, "active": False, "configuration": {**configuration, "language": "en"}},
+        headers=headers,
+    )
+    assert changed.status_code == 200
+    claimed = flow.claim("discover")
+    assert claimed["input"]["configuration"]["language"] == "id"
+    assert flow.api.post(base + "/archive", headers=headers).status_code == 200
+    completed = flow.complete(claimed, brief("Ijen rocks"))
+    assert completed.status_code == 200, completed.text
+    history = flow.api.get(base + "/history").json()
+    assert len(history) == 1 and history[0]["task_id"] == started.json()
+    assert history[0]["request_id"] and history[0]["status"] == "succeeded"
+    assert flow.one("SELECT language FROM studio_request") == "id"
+    assert (
+        flow.one("SELECT overrides->>'editorial_direction' FROM studio_request")
+        == configuration["editorial_instructions"]
+    )
+    assert flow.api.put(base, json=body, headers=headers).status_code == 409
+    assert flow.one("SELECT count(*) FROM studio_task WHERE kind='discover'") == 1

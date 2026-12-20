@@ -14,7 +14,9 @@ from ve_api.studio.materialize import mentioned_skills
 from ve_api.studio.models import StudioRequestV1
 from ve_api.visual_assets.skills import SkillMeta
 from ve_contracts.narration import LIBRA_LANGUAGES
+from ve_orchestrator import destinations
 from ve_orchestrator.errors import NotFoundError, UnprocessableError
+from ve_orchestrator.publication import UPLOAD_PLATFORMS
 
 # What a format may run for. The renderer still enforces its own limit; this stops the obvious
 # mistake before a runner spends an hour on a video that cannot be made.
@@ -107,11 +109,32 @@ def visual_styles(available_2d: bool, available_2_5d: bool, available_3d: bool) 
 
 def preset_defaults(conn: Connection, body: StudioRequestV1) -> dict[str, Any]:
     row = conn.execute(
-        text("SELECT defaults, format FROM studio_preset WHERE preset_key = :p AND active"),
+        text(
+            "SELECT defaults, format, brand_id FROM studio_preset WHERE preset_key = :p AND active"
+        ),
         {"p": body.preset_key},
     ).one_or_none()
     if row is None:
         raise NotFoundError("No active preset with this key", code="studio.preset_not_found")
+    destination_id = (body.overrides or {}).get("destination_id")
+    if destination_id is not None:
+        destination = next(
+            (
+                item
+                for item in destinations.list_all(conn)
+                if item.id == destination_id
+                and item.brand_id == row.brand_id
+                and item.platform in UPLOAD_PLATFORMS
+                and item.readiness == "ready"
+            ),
+            None,
+        )
+        if not destination:
+            raise UnprocessableError(
+                "Select a ready destination for this preset's brand",
+                code="studio.destination_unavailable",
+            )
+        return {**row.defaults, "_format": row.format, "_target_platform": destination.platform}
     # The format bounds the duration; the rest is what the preset asks for.
     return {**cast(dict[str, Any], row.defaults), "_format": row.format}
 

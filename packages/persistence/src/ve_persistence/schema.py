@@ -1940,6 +1940,8 @@ studio_schedule = Table(
     metadata,
     Column("schedule_key", Text, primary_key=True),
     Column("cron", Text, nullable=False, comment="Asia/Jakarta"),
+    Column("configuration", JSONB, nullable=False, server_default=text("'{}'::jsonb")),
+    Column("archived_at", DateTime(timezone=True)),
     Column("preset_key", Text, ForeignKey("studio_preset.preset_key"), nullable=False),
     Column("mode", Text, nullable=False),
     Column("last_fired_at", DateTime(timezone=True)),
