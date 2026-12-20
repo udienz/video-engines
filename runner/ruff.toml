@@ -1,0 +1,12 @@
+# The runner tree ships to Studio nodes as one release bundle and is vendored from
+# video-editorial (runner/provenance.json). Check it for defects that stop execution;
+# style rules stay with the upstream repository so a sync does not re-open formatting.
+line-length = 100
+target-version = "py313"
+
+[lint]
+select = ["E9", "F4", "F6", "F7", "F82", "B0", "ASYNC"]
+
+[format]
+# Vendored files are formatted upstream; a re-sync would undo any local formatting.
+exclude = ["**"]

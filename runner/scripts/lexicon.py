@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 import re
 from pathlib import Path
+from typing import cast
 
 LANGUAGE = re.compile(r"[a-z]{2,3}(-[A-Za-z0-9]{2,8})*")
 SLUG = re.compile(r"[a-z0-9][a-z0-9_-]{0,127}")
@@ -84,4 +85,4 @@ def apply(text: str, entries: list[dict]) -> str:
     pattern = re.compile(
         "|".join(f"(?P<g{i}>{('(?i:' + p + ')') if flag else p})" for i, (p, _, flag) in enumerate(parts))
     )
-    return pattern.sub(lambda m: parts[int(m.lastgroup[1:])][1], text)
+    return pattern.sub(lambda m: parts[int(cast(str, m.lastgroup)[1:])][1], text)

@@ -39,9 +39,8 @@ line-length = 100
 target-version = "py313"
 extend-exclude = [
     ".venv",
-    # The runner bundle is vendored byte-identical from another repository; runner/README.md explains why.
-    "runner",
 ]
+# The runner bundle is vendored from video-editorial; runner/ruff.toml checks it for defects only.
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "S", "ASYNC", "RUF", "N", "SIM"]
@@ -72,15 +71,72 @@ files = [
     "services/orchestrator/src",
     "services/worker-gateway/src",
     "workers/dev/src",
+    "workers/footage/src",
     "workers/media/src",
     "workers/render/src",
+    "runner/scripts/build_bundle.py",
+    "runner/scripts/check_intake_status.py",
+    "runner/scripts/compose_scene.py",
+    "runner/scripts/evaluate_gates.py",
+    "runner/scripts/generate_image.py",
+    "runner/scripts/lexicon.py",
+    "runner/scripts/scene_images.py",
+    "runner/scripts/send_handoff.py",
+    "runner/scripts/studio_client.py",
+    "runner/scripts/studio_package.py",
+    "runner/scripts/template_catalog.py",
+    "runner/scripts/video_manifest.py",
+    "runner/scripts/visual_plan.py",
     "scripts",
 ]
+# The runner loads its scripts as one directory tree, not a package: compose_scene_v2.py uses a
+# relative import that mypy cannot resolve for a target. Its copy in ve_contracts is byte-identical
+# and type-checked there, so this copy is skipped; its callers are checked against that contract.
+exclude = "^runner/scripts/compose_scene_v2\\.py$"
 plugins = ["pydantic.mypy"]
 
 [[tool.mypy.overrides]]
 module = ["piper", "torch", "f5_tts", "f5_tts.*", "libra_tts"]  # installed only in the render image (extra "voice", build argument WITH_F5)
 ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+# Runner scripts are vendored from video-editorial without type annotations. Check their bodies
+# for contradicting types (a real defect) without demanding annotations the upstream does not have.
+module = [
+    "build_bundle",
+    "check_intake_status",
+    "evaluate_gates",
+    "generate_image",
+    "lexicon",
+    "music",
+    "scene_images",
+    "send_handoff",
+    "studio_client",
+    "studio_package",
+    "submit_handoff",
+    "template_catalog",
+    "video_manifest",
+    "visual_plan",
+]
+disallow_any_generics = false
+disallow_untyped_calls = false
+disallow_untyped_defs = false
+disallow_incomplete_defs = false
+disallow_untyped_decorators = false
+warn_return_any = false
+warn_unused_ignores = false
+no_implicit_reexport = false
+extra_checks = false
+
+[[tool.mypy.overrides]]
+module = ["compose_scene_v2"]
+follow_imports = "skip"
+
+[[tool.mypy.overrides]]
+# The runner adds ``compose_scene`` as a top-level module, so the fallback import in the contract
+# package always resolves; the ignore that makes it importable elsewhere reads as unused here.
+module = ["ve_contracts.compose_scene_v2"]
+disable_error_code = ["unused-ignore"]
 
 [tool.pydantic-mypy]
 init_forbid_extra = true

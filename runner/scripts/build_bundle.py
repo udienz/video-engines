@@ -13,9 +13,10 @@ import re
 import sys
 import zipfile
 from pathlib import Path
+from typing import Any
 
-import yaml
-from jsonschema import Draft202012Validator
+import yaml  # type: ignore[import-untyped]
+from jsonschema import Draft202012Validator  # type: ignore[import-untyped]
 
 import compose_scene
 import compose_scene_v2
@@ -526,11 +527,14 @@ def studio_story_document(
         if size not in ((1080, 1920), (1920, 1080)) or scenes.get("fps") != 30:
             raise BundleError("compose@1 bundles require 1080x1920 or 1920x1080 at 30 fps")
         visual_settings = task_input.get("visual_plan") or {}
-        expected_size = visual_settings.get("width"), visual_settings.get("height")
-        if expected_size == (None, None):
+        expected: tuple[object, object] | None = (
+            visual_settings.get("width"),
+            visual_settings.get("height"),
+        )
+        if expected == (None, None):
             video_format = task_input.get("format") or task.get("format")
-            expected_size = {"short": (1080, 1920), "long": (1920, 1080)}.get(video_format)
-        if expected_size is not None and size != expected_size:
+            expected = {"short": (1080, 1920), "long": (1920, 1080)}.get(str(video_format))
+        if expected is not None and size != expected:
             raise BundleError("compose@1 bundle orientation must match the Studio task format")
     elif size != (1080, 1920) or scenes.get("fps") != 30:
         raise BundleError(f"{style} story bundles require 1080x1920 at 30 fps")
@@ -970,7 +974,8 @@ def build(
             data = path.read_bytes()
             if len(data) > MAX_CLIP_BYTES:
                 raise BundleError(f"{ref}: klip lebih besar dari {MAX_CLIP_BYTES} byte")
-            if not hashlib.sha256(data).hexdigest().startswith(CLIP_REF.fullmatch(ref)[2].lower()):
+            match = CLIP_REF.fullmatch(ref)
+            if match is None or not hashlib.sha256(data).hexdigest().startswith(match[2].lower()):
                 raise BundleError(f"{ref}: isi klip tidak cocok dengan hash di namanya")
             used[ref] = f"assets/{path.name}"
             files[used[ref]] = data
@@ -1077,7 +1082,8 @@ def topic_taxonomy(root: Path, topic_id: str) -> dict:
 
 
 def _document_v2(
-    scenes: dict, front: dict, plan: dict, used: dict, clips: set[str] = frozenset(), three_d: bool = False
+    scenes: dict, front: dict, plan: dict, used: dict,
+    clips: set[str] | frozenset[str] = frozenset(), three_d: bool = False,
 ) -> dict:
     """Bundle v2, v3 for clips, v4 for music, or v6 for versioned 3D template shots.
     (docs/architecture/render-bundle di video-engines)."""

@@ -431,10 +431,11 @@ def cmd_collect(args: argparse.Namespace) -> int:
         result = json.loads(raw) if raw is not None else None
     except ValueError:
         result = None
-    outcome = result.get("outcome") if isinstance(result, dict) else None
-    if outcome == "needs_human":
+    payload = result if isinstance(result, dict) else None
+    outcome = payload.get("outcome") if payload is not None else None
+    if payload is not None and outcome == "needs_human":
         args.failure_class, args.reason = "input", "needs_human"
-        args.detail = str(result.get("reason", "The session requested editorial input"))
+        args.detail = str(payload.get("reason", "The session requested editorial input"))
         return cmd_fail(args)
     recovery = None
     if outcome != "done":
@@ -499,7 +500,7 @@ def cmd_collect(args: argparse.Namespace) -> int:
     if claim["kind"] == "package":
         body["reports"] = package_reports(workdir, claim)
     else:
-        reports = {}
+        reports: dict[str, object] = {}
         if images := image_provenance_from(workdir):
             reports["images"] = images
         if recovery:

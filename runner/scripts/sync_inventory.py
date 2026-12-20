@@ -156,7 +156,7 @@ def main(argv=None) -> int:
                 "POST",
                 f"{args.url.rstrip('/')}/v1/inventory",
                 token,
-                lambda: json.dumps(body).encode(),
+                lambda body=body: json.dumps(body).encode(),
                 {"Content-Type": "application/json"},
                 context,
             )

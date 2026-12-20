@@ -42,7 +42,13 @@ def manifest_problems(manifest: dict) -> list[str]:
         if not isinstance(value, list) or not value or not all(isinstance(v, str) for v in value):
             out.append(f"{key} must be a non-empty list of text")
     lo, hi = manifest.get("min_ms"), manifest.get("max_ms")
-    if not all(isinstance(v, int) and not isinstance(v, bool) for v in (lo, hi)) or not 0 < lo < hi:
+    if (
+        not isinstance(lo, int)
+        or isinstance(lo, bool)
+        or not isinstance(hi, int)
+        or isinstance(hi, bool)
+        or not 0 < lo < hi
+    ):
         out.append("min_ms and max_ms must be integers with 0 < min_ms < max_ms")
     priority = manifest.get("priority", 0)
     if not isinstance(priority, int) or isinstance(priority, bool):
@@ -171,7 +177,7 @@ def pick(concept: str, emphasis: list[str], kind: str, duration_ms: int, shot_id
     fits = {f"{m['id']}@{m['version']}": m for m in catalog.values()
             if kind in m["kinds"] and duration_ms <= m["max_ms"]}
     scene_choice = select(scene_text, [], kind, fits, tie_break=True)
-    if fits_duration:
+    if fits_duration and chosen is not None:
         # One stray keyword ("putaran" contains "putar") must not beat a scene that clearly names another template.
         weak = score(" ".join([concept, *emphasis]), chosen) == 1
         if weak and scene_choice is not None and scene_choice is not chosen and \
