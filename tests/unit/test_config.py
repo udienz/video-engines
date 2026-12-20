@@ -7,6 +7,7 @@ import pytest
 
 from ve_api.config import ApiSettings
 from ve_orchestrator.config import OrchestratorSettings
+from ve_orchestrator.notifications import NotificationSettings
 from ve_shared.config import DatabaseSettings, load_settings
 from ve_shared.errors import ConfigurationError
 
@@ -180,3 +181,10 @@ def test_half_a_cloudflare_access_configuration_is_rejected(
         load_settings(ApiSettings)
 
     assert "must be set together" in str(caught.value.details)
+
+
+def test_notification_environment_is_the_deployment_environment(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("VE_ENVIRONMENT", "prod")
+    assert NotificationSettings().environment == "prod"
