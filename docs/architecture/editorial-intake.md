@@ -112,6 +112,14 @@ A refused package writes no family, video, or package row.
 
 A broken reference on an optional asset does not refuse the package: it is left out with the warning `intake.optional_asset_omitted`. A new revision of an accepted package carries the warning `intake.earlier_revision_exists`, and `intake.render_input_unchanged` when its render inputs are those of an earlier revision of the same package ID ([render fingerprint](#render-fingerprint)).
 
+## Latest active revision per Video
+
+Accepting a package revision of a Video makes that revision the active one. Earlier productions of the same Video keep their state (`SUCCEEDED` stays `SUCCEEDED`), artifacts, audit events, and published versions, and are marked superseded: `workflow_instance.superseded_at` and `superseded_by_instance_id` (migration `0033`), with the audit event `workflow_instance.superseded`. An unfinished earlier production is cancelled through the normal owner-cancel path. Only the latest accepted revision of a Video is reviewable, approvable, and publishable; the owner views count each Video once.
+
+The order is explicit: `video_package.video_revision`, then the numeric package sequence (`1.10` after `1.2`), then acceptance time and record ID. Videos are identified by `video_id` only: two Videos of one family, or two Videos with the same title, never supersede each other. A package without a Video (contract v1) is not superseded.
+
+Reads derive the winner from this order as well, so a database that predates the marker already shows one production per Video; `scripts/reconcile_superseded_instances.py` writes the marker and cancels obsolete unfinished work, dry-run first (`--apply` to write), idempotent, and reports a conflict instead of guessing when the active revision cannot be determined.
+
 An asset may state a `role` (an identifier such as `master`), which a workflow can select by. The `artifact_type` chosen at upload must match the declaration that reads the asset, for example `media.video`.
 
 The engine does not run the editorial policy again. Scores, reviewer independence, and human review for religious content belong to `video-editorial`, which states the result in the decision record.
@@ -184,7 +192,7 @@ The engine gives every request an `X-Request-ID` (or keeps the caller's) and rec
 
 Since migration `0012` each accepted package records `intake_record.render_fingerprint` (`ve_api.render_fingerprint`): the SHA-256 of the canonical form of the workflow key, `language`, `audio_language`, and every verified asset as (role, content hash), without the thumbnail (the platform takes it after the upload). The asset ID, the title, description, tags, license, flags, taxonomy, and the revision numbers are not inputs, so a revision that only changes them has the same fingerprint as the one before. A package accepted before the column exists has none and is never matched.
 
-When a revision has the fingerprint of an earlier revision of the same package ID, the answer carries the warning `intake.render_input_unchanged` naming the latest such revision. **That is all it does for now: the revision is still accepted as its own workflow instance and rendered again.** Reusing the earlier render and QC (DM8) is not built, because `intake_record` and `workflow_instance` are one to one and the publication, approval, status, and inventory reads find a package's metadata through the artifact, its instance, and that instance's intake record. A revision that shares an instance would need those joins and a mapping from revision to source instance, which is a decision record of its own (owner's choice 2026-12-09: record and show first).
+When a revision has the fingerprint of an earlier revision of the same package ID, the answer carries the warning `intake.render_input_unchanged` naming the latest such revision. **That is all it does for now: the revision is still accepted as its own workflow instance and rendered again, while the earlier production is superseded by the [latest active revision rule](#latest-active-revision-per-video).** Reusing the earlier render and QC (DM8) is not built, because `intake_record` and `workflow_instance` are one to one and the publication, approval, status, and inventory reads find a package's metadata through the artifact, its instance, and that instance's intake record. A revision that shares an instance would need those joins and a mapping from revision to source instance, which is a decision record of its own (owner's choice 2026-12-09: record and show first).
 
 `GET /v1/videos/{video_id}` lists `same_render_input_as` (the latest earlier revision with the same fingerprint) per package, but not the hash itself: any submitter reads that reply, and a plain hash of asset hashes would let one confirm a guess about another's assets. The hash is in the owner's inventory detail, where the dashboard shows it.
 
@@ -192,3 +200,7 @@ When a revision has the fingerprint of an earlier revision of the same package I
 
 Intake starts the workflow named by `intake.workflow_key`. A package with an asset whose role is `render-bundle` starts `intake.render_workflow_key` instead when it is set (dashboard setting or `VE_INTAKE_RENDER_WORKFLOW_KEY`); the render fingerprint uses the key that was started. With the second key unset, nothing changes: every package starts the first workflow, and a package whose assets the workflow cannot fill is refused with 422. This lets one engine take finished videos (`production-master`) and render bundles (`production-render`, where the engine renders and makes the voice) side by side.
 
+
+## Changelog
+
+- 2026-12-20: accepting a revision supersedes earlier productions of the same Video; the earlier `intake.earlier_revision_exists` warning now says the earlier revision was superseded instead of left as it is.

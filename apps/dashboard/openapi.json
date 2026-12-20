@@ -4240,6 +4240,11 @@
             ],
             "title": "State Reason Code"
           },
+          "superseded": {
+            "default": false,
+            "title": "Superseded",
+            "type": "boolean"
+          },
           "task_counts": {
             "additionalProperties": {
               "type": "integer"

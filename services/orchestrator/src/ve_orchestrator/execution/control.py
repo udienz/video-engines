@@ -13,6 +13,7 @@ from uuid import UUID
 
 from sqlalchemy import Connection, select, update
 
+from ve_orchestrator import supersession
 from ve_orchestrator.errors import ConflictError, NotFoundError, UnprocessableError
 from ve_orchestrator.execution.attempts import fence_attempt
 from ve_orchestrator.execution.states import (
@@ -151,6 +152,19 @@ def cancel_workflow(
     return refresh_workflow_state(conn, instance_id, actor=actor, now=now)
 
 
+def _refuse_superseded(conn: Connection, task_id: UUID) -> None:
+    """A task of a superseded production never runs again: the later revision is the active one."""
+    instance_id = conn.scalar(
+        select(task_instance.c.workflow_instance_id).where(task_instance.c.id == task_id)
+    )
+    if instance_id is not None and supersession.is_superseded(conn, instance_id):
+        raise ConflictError(
+            "A later package revision of this Video is the active one",
+            code="task.superseded_revision",
+            details={"workflow_instance_id": str(instance_id)},
+        )
+
+
 def retry_held_task(
     conn: Connection,
     task_id: UUID,
@@ -161,6 +175,7 @@ def retry_held_task(
     reason_code: str = "owner.retry",
 ) -> State:
     """After the cause is gone, run a held task again with a fresh retry budget."""
+    _refuse_superseded(conn, task_id)
     now = now or utcnow()
     transition_task(
         conn,
@@ -193,6 +208,7 @@ def restart_cancelled_task(
     """Restart only an individually cancelled task, after all its dependencies succeeded."""
     if not reason.strip():
         raise UnprocessableError("Provide a restart reason", code="task.reason_required")
+    _refuse_superseded(conn, task_id)
     # Lock the parent first, in the same order as cancel_workflow.
     workflow = conn.execute(
         select(workflow_instance.c.state)
