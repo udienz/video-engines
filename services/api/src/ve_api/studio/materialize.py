@@ -50,7 +50,8 @@ def build_manifest(conn: Connection, task_id: UUID) -> list[MaterialFile]:
     task = conn.execute(
         text(
             "SELECT t.kind, t.video_id, t.input, r.input_text, r.preset_key, r.mode, "
-            "r.language, r.overrides, v.production_skill, v.production_skill_digest "
+            "r.language, r.overrides, v.production_skill, v.production_skill_digest, "
+            "v.production_skill_version "
             "FROM studio_task t "
             "LEFT JOIN studio_request r ON r.request_id = t.request_id "
             "LEFT JOIN studio_video v ON v.video_id = t.video_id WHERE t.task_id = :t"
