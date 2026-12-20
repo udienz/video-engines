@@ -172,8 +172,8 @@ COPY assets/3d-library/asset-manifest.json /opt/video-engines/assets/3d-library/
 USER ve
 CMD ["python", "-m", "ve_worker_render"]
 
-# Built only for the dedicated production animation worker; normal render and TTS builds keep the
-# default runtime target and do not gain the prototype sources or their Three.js dependencies.
+# The isolated animation target remains for older deployments that still start it. The node's
+# universal target below is the supported production role.
 FROM runtime AS animation
 USER root
 COPY --from=animation-remotion /opt/remotion-animation /opt/remotion-animation
@@ -194,5 +194,7 @@ RUN chmod -R a+rX /opt/remotion/src
 USER ve
 CMD ["python", "-m", "ve_worker_render"]
 
-# Keep the default image target unchanged for existing services.
-FROM runtime AS default
+# Make universal the default target: a plain `docker build`, a Compose build without `target:`,
+# or a release script that forgets `--target universal` now still carries the animation templates.
+# The TTS worker uses this same image and ignores the prototype.
+FROM universal AS default

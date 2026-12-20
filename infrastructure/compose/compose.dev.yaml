@@ -522,6 +522,7 @@ services:
     build:
       context: ../..
       dockerfile: infrastructure/docker/worker-render.Dockerfile
+      target: universal
       args:
         WITH_HYPERFRAMES: ${VE_RENDER_WITH_HYPERFRAMES:-0}
         # One image for both workers, so both services build it with the same arguments.
@@ -614,6 +615,7 @@ services:
     build:
       context: ../..
       dockerfile: infrastructure/docker/worker-render.Dockerfile
+      target: universal
       args:
         WITH_HYPERFRAMES: ${VE_RENDER_WITH_HYPERFRAMES:-0}
         WITH_F5: ${VE_RENDER_WITH_F5:-1}

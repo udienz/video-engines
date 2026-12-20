@@ -61,8 +61,8 @@ The session runs `claude` with `bypassPermissions`, so two users keep the Studio
 
 The node runs two permanent roles: a universal render worker that also transcodes and checks
 media, and the Libra TTS worker. The universal worker sets `VE_RENDER_UNIVERSAL=1` and is built
-from the Docker target `universal`; the Dell Compose service `worker-render` in
-`infrastructure/compose/compose.dell-node.yaml` is that role. It advertises `media.render`,
+from the Docker target `universal`, which is also the Dockerfile's default target; the Dell
+Compose service `worker-render` in `infrastructure/compose/compose.dell-node.yaml` is that role. It advertises `media.render`,
 `media.render.3d` and `media.render.animation` with their template capabilities, plus `media.qc`
 and `media.transcode`, and draws each bundle with the composition its schema version names. The
 `worker-media`, `worker-render-3d` and `worker-render-animation` services are retired; their

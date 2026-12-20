@@ -91,6 +91,8 @@ F5 and Piper values in older workflow records and artifacts are historical. New 
 
 [`worker-render.Dockerfile`](../../infrastructure/docker/worker-render.Dockerfile) holds everything a render needs, so the worker runs without a route outside. Python packages come from `uv.lock` (extra `voice`), and Node packages from `remotion/package-lock.json`. Production TTS model files are Libra and are fetched at their pinned revision with checksums.
 
+The default image target is `universal`, which adds the animation prototype and caption to the standard Remotion project. A plain `docker build` or a Compose build without `target:` therefore cannot produce a render image that silently lacks the 2D/2.5D templates. The TTS worker uses the same default image and ignores the prototype.
+
 Licences to keep in mind:
 
 - Remotion has its own licence terms for companies; read them before using it beyond our own use.
