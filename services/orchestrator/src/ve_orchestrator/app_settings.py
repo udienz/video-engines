@@ -84,6 +84,11 @@ def _one_of(*allowed: str) -> Callable[[Any], bool]:
     return lambda value: value in allowed
 
 
+def _blank_or(valid: Callable[[Any], bool]) -> Callable[[Any], bool]:
+    """An optional setting: an empty value means it is not set."""
+    return lambda value: value == "" or valid(value)
+
+
 def _positive(value: Any) -> bool:
     return bool(value > 0)
 
@@ -137,6 +142,9 @@ CATEGORY_DEFAULT = "27"  # Education on YouTube
 # first, stock footage as the fallback, and HyperFrames for bundles it can draw.
 IMAGE_STRATEGIES = ("ai_first", "stock_first")
 IMAGE_STRATEGY_DEFAULT = "ai_first"
+# The optional second image provider (docs/runbooks/image-generation-local.md); empty is off.
+FALLBACK_URL_KEY = "studio.image.fallback_base_url"
+FALLBACK_MODEL_KEY = "studio.image.fallback_model"
 RENDERERS = ("hyperframes", "remotion", "auto")
 RENDERER_DEFAULT = "hyperframes"
 ANIMATION_2D_KEY = "studio.animation.2d_enabled"
@@ -257,6 +265,22 @@ def _definitions() -> dict[str, Definition]:
             "Where a scene picture comes from first: an AI image, or stock footage",
             _one_of(*IMAGE_STRATEGIES),
             "ai_first or stock_first",
+            PRODUCTION_GROUP,
+        ),
+        Definition(
+            FALLBACK_URL_KEY,
+            "Second image provider the runner may call when the first one fails: a local GPU when "
+            "the cloud is out of quota, or the cloud when the local engine is busy; empty disables "
+            "it; its key is the credential studio.image_fallback_api_key",
+            _blank_or(_web_url),
+            "an http or https address ending in /v1, or empty for no fallback",
+            PRODUCTION_GROUP,
+        ),
+        Definition(
+            FALLBACK_MODEL_KEY,
+            "Image model of the second provider; empty when no fallback is configured",
+            _blank_or(_model),
+            "a model name the second provider lists, or empty",
             PRODUCTION_GROUP,
         ),
         Definition(

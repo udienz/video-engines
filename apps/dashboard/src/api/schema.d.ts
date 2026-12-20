@@ -488,7 +488,9 @@ export interface paths {
     };
     "/v1/owner/image-router/test": {
         parameters: {
-            query?: never;
+            query?: {
+                source?: "primary" | "fallback";
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -8539,7 +8541,9 @@ export interface operations {
     };
     test_image_router_v1_owner_image_router_test_post: {
         parameters: {
-            query?: never;
+            query?: {
+                source?: "primary" | "fallback";
+            };
             header?: {
                 origin?: string | null;
                 "X-CSRF-Token"?: string | null;

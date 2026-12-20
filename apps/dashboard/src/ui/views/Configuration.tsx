@@ -637,6 +637,11 @@ const CREDENTIALS: Record<string, [ReactNode, string, string]> = {
     "Dikirim hanya ke runner Studio di dalam klaim task yang membuat gambar.",
     "Task Studio membuat gambar dengan variabel lama di host runner, atau tanpa gambar AI.",
   ],
+  "studio.image_fallback_api_key": [
+    <Icon name="key" />,
+    "Kunci penyedia gambar cadangan, dipakai hanya bila penyedia utama gagal.",
+    "Runner tidak punya cadangan: adegan yang gagal pada penyedia utama tetap digambar dengan kode.",
+  ],
   "youtube.client_id": [
     <YouTubeMark />,
     "Pengenal aplikasi untuk login Google.",

@@ -50,6 +50,7 @@ IMAGE_COST_LOG = ".studio/image-costs.jsonl"
 IMAGE_PROVENANCE_LOG = ".studio/image-provenance.jsonl"
 PRODUCTION = ".studio/production.json"
 IMAGE_KEY_FILE = "image-key"
+FALLBACK_IMAGE_KEY_FILE = "image-fallback-key"
 SHA256_HEX = re.compile(r"^[0-9a-f]{64}$")
 USAGE_KEYS = ("total_cost_usd", "duration_ms", "num_turns", "usage", "modelUsage")
 
@@ -72,8 +73,14 @@ def settings() -> tuple[str, str, ssl.SSLContext | None]:
     return url, token, ssl.create_default_context(cafile=ca) if ca else None
 
 
-def call(method: str, path: str, *, body: bytes | None = None, headers: dict | None = None,
-         query: dict | None = None) -> tuple[int, bytes]:
+def call(
+    method: str,
+    path: str,
+    *,
+    body: bytes | None = None,
+    headers: dict | None = None,
+    query: dict | None = None,
+) -> tuple[int, bytes]:
     """One request to the runner API, repeating 502, 503, 504 and network errors."""
     url, token, context = settings()
     full = f"{url}/v1/studio/runner{path}"
@@ -82,8 +89,14 @@ def call(method: str, path: str, *, body: bytes | None = None, headers: dict | N
     problem = ""
     for attempt in range(1, ATTEMPTS + 1):
         req = urllib.request.Request(
-            full, data=body, method=method,
-            headers={"Authorization": f"Bearer {token}", "User-Agent": USER_AGENT, **(headers or {})},
+            full,
+            data=body,
+            method=method,
+            headers={
+                "Authorization": f"Bearer {token}",
+                "User-Agent": USER_AGENT,
+                **(headers or {}),
+            },
         )
         try:
             with urllib.request.urlopen(req, timeout=120, context=context) as reply:
@@ -199,7 +212,8 @@ def cmd_materialize(args: argparse.Namespace) -> int:
     snapshot = {}
     for item in claim["materialize"]:
         status, data = call(
-            "GET", f"/attempts/{claim['attempt_id']}/files/{item['sha256']}",
+            "GET",
+            f"/attempts/{claim['attempt_id']}/files/{item['sha256']}",
             query={"generation": claim["generation"]},
         )
         if status != 200 or sha256(data) != item["sha256"]:
@@ -259,6 +273,16 @@ def cmd_image_env(args: argparse.Namespace) -> int:
     price = image.get("price_usd")
     if isinstance(price, int | float) and not isinstance(price, bool):
         values["VE_IMAGE_COST_USD"] = str(price)
+    fallback = image.get("fallback")
+    if isinstance(fallback, dict) and fallback.get("base_url") and fallback.get("model"):
+        fallback_file = scratch / FALLBACK_IMAGE_KEY_FILE
+        fd = os.open(fallback_file, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
+        with os.fdopen(fd, "w") as handle:
+            os.fchmod(handle.fileno(), 0o600)
+            handle.write(str(fallback.get("api_key", "")))
+        values["VE_IMAGE_FALLBACK_URL"] = fallback["base_url"]
+        values["VE_IMAGE_FALLBACK_MODEL"] = fallback["model"]
+        values["VE_IMAGE_FALLBACK_KEY_FILE"] = str(fallback_file)
     lines = []
     for name, value in values.items():
         if not isinstance(value, str) or not value or any(c in value for c in "\n\r\0"):
@@ -270,8 +294,9 @@ def cmd_image_env(args: argparse.Namespace) -> int:
 
 def cmd_heartbeat(args: argparse.Namespace) -> int:
     claim = load_claim(args.claim)
-    reply = call_json("POST", f"/attempts/{claim['attempt_id']}/heartbeat",
-                      {"generation": claim["generation"]})
+    reply = call_json(
+        "POST", f"/attempts/{claim['attempt_id']}/heartbeat", {"generation": claim["generation"]}
+    )
     print(json.dumps(reply))
     return 0
 
@@ -305,7 +330,8 @@ def changed_files(workdir: Path, snapshot_path: Path) -> list[tuple[Path, bytes]
         (path, data)
         for path, data in regular_files(workdir)
         # Engines skips directory markers in completion; never upload them as assets.
-        if path.name != ".gitkeep" and snapshot.get(path.relative_to(workdir).as_posix()) != sha256(data)
+        if path.name != ".gitkeep"
+        and snapshot.get(path.relative_to(workdir).as_posix()) != sha256(data)
     ]
 
 
@@ -355,9 +381,12 @@ def image_provenance_from(workdir: Path) -> list[dict]:
                 continue
             if (
                 isinstance(item, dict)
-                and isinstance(item.get("sha256"), str) and SHA256_HEX.match(item["sha256"])
-                and isinstance(item.get("model"), str) and 0 < len(item["model"]) <= 100
-                and isinstance(item.get("prompt"), str) and len(item["prompt"]) <= 2000
+                and isinstance(item.get("sha256"), str)
+                and SHA256_HEX.match(item["sha256"])
+                and isinstance(item.get("model"), str)
+                and 0 < len(item["model"]) <= 100
+                and isinstance(item.get("prompt"), str)
+                and len(item["prompt"]) <= 2000
             ):
                 found.append({k: item[k] for k in ("sha256", "model", "prompt")})
     return found[:100]
@@ -367,7 +396,11 @@ def package_reports(workdir: Path, claim: dict) -> dict:
     """gates, package, and decision of ``studio_package.py``, for the pre-handoff gate."""
     folder = workdir / "videos" / claim["video_id"] / "package"
     reports = {}
-    for key, name in (("gates", "gates.json"), ("package", "package.json"), ("decision", "decision.json")):
+    for key, name in (
+        ("gates", "gates.json"),
+        ("package", "package.json"),
+        ("decision", "decision.json"),
+    ):
         data = read_regular(folder / name)
         if data is not None:
             reports[key] = json.loads(data)
@@ -376,10 +409,16 @@ def package_reports(workdir: Path, claim: dict) -> dict:
 
 def cmd_fail(args: argparse.Namespace) -> int:
     claim = load_claim(args.claim)
-    reply = call_json("POST", f"/attempts/{claim['attempt_id']}/fail", {
-        "generation": claim["generation"], "failure_class": args.failure_class,
-        "reason_code": args.reason, **({"detail": args.detail[:2000]} if args.detail else {}),
-    })
+    reply = call_json(
+        "POST",
+        f"/attempts/{claim['attempt_id']}/fail",
+        {
+            "generation": claim["generation"],
+            "failure_class": args.failure_class,
+            "reason_code": args.reason,
+            **({"detail": args.detail[:2000]} if args.detail else {}),
+        },
+    )
     print(f"failed: task is now {reply.get('status')}")
     return 0
 
@@ -416,10 +455,14 @@ def cmd_collect(args: argparse.Namespace) -> int:
         args.failure_class, args.reason, args.detail = "input", "scenes.invalid", str(exc)
         return cmd_fail(args)
     if claim.get("kind") != "package":
-        stray = next((p for p, _ in files if PACKAGE_FILE.match(p.relative_to(workdir).as_posix())), None)
+        stray = next(
+            (p for p, _ in files if PACKAGE_FILE.match(p.relative_to(workdir).as_posix())), None
+        )
         if stray is not None:  # refuse before anything is uploaded
             args.failure_class, args.reason = "input", "package.not_allowed"
-            args.detail = f"{stray.relative_to(workdir).as_posix()}: only a package task writes package files"
+            args.detail = (
+                f"{stray.relative_to(workdir).as_posix()}: only a package task writes package files"
+            )
             return cmd_fail(args)
     entries = []
     for path, data in files:
@@ -427,12 +470,19 @@ def cmd_collect(args: argparse.Namespace) -> int:
         entry = {"path": rel, "sha256": sha256(data)}
         if ASSET.match(rel):
             status, text = call(
-                "PUT", f"{base}/assets/{entry['sha256']}", body=data,
-                headers={"X-VE-Generation": str(claim["generation"]), "X-VE-Path": rel,
-                         "Content-Type": "application/octet-stream"},
+                "PUT",
+                f"{base}/assets/{entry['sha256']}",
+                body=data,
+                headers={
+                    "X-VE-Generation": str(claim["generation"]),
+                    "X-VE-Path": rel,
+                    "Content-Type": "application/octet-stream",
+                },
             )
             if status >= 300:
-                raise StudioError(f"upload {rel}: HTTP {status}: {text.decode(errors='replace')[:300]}")
+                raise StudioError(
+                    f"upload {rel}: HTTP {status}: {text.decode(errors='replace')[:300]}"
+                )
             entry["media_type"] = "application/octet-stream"
         else:
             try:
@@ -457,7 +507,9 @@ def cmd_collect(args: argparse.Namespace) -> int:
         if reports:
             body["reports"] = reports
     status, data = call(
-        "POST", f"{base}/complete", body=json.dumps(body).encode(),
+        "POST",
+        f"{base}/complete",
+        body=json.dumps(body).encode(),
         headers={"Content-Type": "application/json"},
     )
     if status in (409, 422):
@@ -494,22 +546,32 @@ def cmd_request(args: argparse.Namespace) -> int:
     url, token, context = settings()
     key = args.key or "cli-" + sha256(body)[:32]  # the same request twice is one request
     req = urllib.request.Request(
-        f"{url}/v1/studio/requests", data=body, method="POST",
-        headers={"Authorization": f"Bearer {token}", "User-Agent": USER_AGENT,
-                 "Content-Type": "application/json", "Idempotency-Key": key},
+        f"{url}/v1/studio/requests",
+        data=body,
+        method="POST",
+        headers={
+            "Authorization": f"Bearer {token}",
+            "User-Agent": USER_AGENT,
+            "Content-Type": "application/json",
+            "Idempotency-Key": key,
+        },
     )
     try:
         with urllib.request.urlopen(req, timeout=120, context=context) as reply:
             print(reply.read().decode())
         return 0
     except urllib.error.HTTPError as exc:
-        raise StudioError(f"request: HTTP {exc.code}: {exc.read().decode(errors='replace')[:500]}") from exc
+        raise StudioError(
+            f"request: HTTP {exc.code}: {exc.read().decode(errors='replace')[:500]}"
+        ) from exc
     except OSError as exc:
         raise StudioError(f"request failed: {exc}") from exc
 
 
 def parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     sub = p.add_subparsers(dest="cmd", required=True)
     c = sub.add_parser("claim")
     c.add_argument("--kinds")
@@ -530,16 +592,21 @@ def parser() -> argparse.ArgumentParser:
     k.set_defaults(run=cmd_collect)
     f = sub.add_parser("fail")
     f.add_argument("claim")
-    f.add_argument("--class", dest="failure_class", required=True,
-                   choices=["retryable", "input", "fatal"])
+    f.add_argument(
+        "--class", dest="failure_class", required=True, choices=["retryable", "input", "fatal"]
+    )
     f.add_argument("--reason", required=True)
     f.add_argument("--detail")
     f.set_defaults(run=cmd_fail)
-    e = sub.add_parser("image-env", help="image settings of the claim for the session (runner only)")
+    e = sub.add_parser(
+        "image-env", help="image settings of the claim for the session (runner only)"
+    )
     e.add_argument("claim")
     e.add_argument("scratch")
     e.set_defaults(run=cmd_image_env)
-    r = sub.add_parser("request", help="ask Studio for a new Video (a request token, not a runner token)")
+    r = sub.add_parser(
+        "request", help="ask Studio for a new Video (a request token, not a runner token)"
+    )
     r.add_argument("--preset", required=True)
     r.add_argument("--input-type", choices=["brief", "raw_script"], default="brief")
     r.add_argument("--text")

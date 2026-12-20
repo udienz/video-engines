@@ -247,6 +247,8 @@ export function Settings() {
   );
   // The models the image router listed in the last connection test, for the model field.
   const [imageModels, setImageModels] = useState<string[]>();
+  // The models the second provider listed, for the fallback model field.
+  const [fallbackImageModels, setFallbackImageModels] = useState<string[]>();
   // Edits wait here, across tabs, until the save bar sends them.
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [errors, setErrors] = useState<Record<string, Error>>({});
@@ -349,6 +351,11 @@ export function Settings() {
         return {
           values: imageModels ?? (item.stored ? [item.stored] : []),
           emptyLabel: imageModels ? t("Pilih model") : t("Pilih setelah Uji koneksi"),
+        };
+      case "studio.image.fallback_model":
+        return {
+          values: fallbackImageModels ?? (item.stored ? [item.stored] : []),
+          emptyLabel: fallbackImageModels ? t("Pilih model") : t("Pilih setelah Uji koneksi"),
         };
       default:
         return undefined;
@@ -480,6 +487,7 @@ export function Settings() {
         <>
           {cards}
           <ImageRouterTest onModels={setImageModels} />
+          <ImageRouterTest source="fallback" onModels={setFallbackImageModels} />
           <RendererCapabilities />
         </>
       )}

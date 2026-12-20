@@ -57,10 +57,16 @@ def router(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> list[str]:
     monkeypatch.setenv("VE_IMAGE_KEY_FILE", str(key))
     prompts: list[str] = []
 
-    def fake_request(url: str, model: str, k: str, prompt: str, width: int, height: int) -> bytes:
+    def fake_sizes(url: str, model: str, k: str, timeout: int = 30) -> tuple:
+        return ((512, 512), (512, 896), (576, 1024))
+
+    def fake_request(
+        url: str, model: str, k: str, prompt: str, width: int, height: int, size: str | None = None
+    ) -> bytes:
         prompts.append(prompt)
         return b"\x89PNG fake"
 
+    monkeypatch.setattr(gi, "sizes_for", fake_sizes)
     monkeypatch.setattr(gi, "request_image", fake_request)
     monkeypatch.setattr(gi, "to_jpeg", lambda data, width, height: b"jpeg-" + data[:4])
     return prompts
@@ -82,10 +88,38 @@ def test_each_scene_without_a_picture_gets_one(tmp_path: Path, router: list[str]
     assert "compose" in storyboard[2]  # a scene it did not touch keeps its drawing
 
 
+def test_portrait_scene_asks_for_a_portrait_size(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folder = video_folder(tmp_path)
+    key = tmp_path / "key"
+    key.write_text("secret\n", encoding="utf-8")
+    monkeypatch.setenv("VE_IMAGE_URL", "https://router.example/v1")
+    monkeypatch.setenv("VE_IMAGE_MODEL", "image")
+    monkeypatch.setenv("VE_IMAGE_KEY_FILE", str(key))
+    sizes: list[str | None] = []
+    monkeypatch.setattr(
+        gi, "sizes_for", lambda url, model, k, timeout=30: ((512, 512), (512, 768), (768, 512))
+    )
+
+    def fake_request(url, model, k, prompt, width, height, size=None):
+        sizes.append(size)
+        return b"\x89PNG fake"
+
+    monkeypatch.setattr(gi, "request_image", fake_request)
+    monkeypatch.setattr(gi, "to_jpeg", lambda data, width, height: b"jpeg")
+    assert scene_images.main([str(folder)]) == 0
+    # 1080x1920 is 9:16: the 512x768 portrait size, not a square to crop later.
+    assert set(sizes) == {"512x768"}
+
+
 def test_without_a_router_nothing_changes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("VE_IMAGE_URL", raising=False)
     monkeypatch.delenv("VE_IMAGE_MODEL", raising=False)
     monkeypatch.delenv("VE_IMAGE_KEY_FILE", raising=False)
+    monkeypatch.delenv("VE_IMAGE_FALLBACK_URL", raising=False)
+    monkeypatch.delenv("VE_IMAGE_FALLBACK_MODEL", raising=False)
+    monkeypatch.delenv("VE_IMAGE_FALLBACK_KEY_FILE", raising=False)
     folder = video_folder(tmp_path)
     before = (folder / "scenes.json").read_bytes()
     assert scene_images.main([str(folder)]) == 0
@@ -103,8 +137,9 @@ def test_quota_failure_keeps_code_drawing_and_succeeds(
     monkeypatch.setenv("VE_IMAGE_MODEL", "image")
     monkeypatch.setenv("VE_IMAGE_KEY_FILE", str(key))
     calls = []
+    monkeypatch.setattr(gi, "sizes_for", lambda url, model, k, timeout=30: ())
 
-    def quota(url: str, model: str, k: str, prompt: str, width: int, height: int) -> bytes:
+    def quota(url, model, k, prompt, width, height, size=None):
         calls.append(prompt)
         raise gi.ImageError("HTTP 502: 429 you have used up your daily free allocation")
 
@@ -115,3 +150,95 @@ def test_quota_failure_keeps_code_drawing_and_succeeds(
     assert "assets" not in scenes[0]
     storyboard = json.loads((folder / "storyboard.json").read_text(encoding="utf-8"))
     assert "compose" in storyboard[0]
+
+
+def test_fallback_provider_is_used_when_the_first_fails(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folder = video_folder(tmp_path)
+    key = tmp_path / "key"
+    key.write_text("secret\n", encoding="utf-8")
+    fallback_key = tmp_path / "fallback-key"
+    fallback_key.write_text("other\n", encoding="utf-8")
+    monkeypatch.setenv("VE_IMAGE_URL", "http://image-local:20129/v1")
+    monkeypatch.setenv("VE_IMAGE_MODEL", "sd15-local")
+    monkeypatch.setenv("VE_IMAGE_KEY_FILE", str(key))
+    monkeypatch.setenv("VE_IMAGE_FALLBACK_URL", "https://router.example/v1")
+    monkeypatch.setenv("VE_IMAGE_FALLBACK_MODEL", "gpt-image-1")
+    monkeypatch.setenv("VE_IMAGE_FALLBACK_KEY_FILE", str(fallback_key))
+    monkeypatch.setattr(gi, "sizes_for", lambda url, model, k, timeout=30: ())
+    used: list[str] = []
+
+    def fake_request(url, model, k, prompt, width, height, size=None):
+        used.append(url)
+        if "image-local" in url:
+            raise gi.ImageError("penyedia gambar menjawab HTTP 500", 500)
+        return b"\x89PNG fake"
+
+    monkeypatch.setattr(gi, "request_image", fake_request)
+    monkeypatch.setattr(gi, "to_jpeg", lambda data, width, height: b"jpeg")
+    assert scene_images.main([str(folder)]) == 0
+    assert used == ["http://image-local:20129/v1", "https://router.example/v1"] * 2
+    provenance = (folder / "assets" / "ai-s1.prompt.json").read_text(encoding="utf-8")
+    assert json.loads(provenance)["provider"] == "fallback"
+    scenes = json.loads((folder / "scenes.json").read_text(encoding="utf-8"))["scenes"]
+    assert scenes[0]["assets"] == ["AST-AI-S1"]
+
+
+def test_retry_after_is_honoured_on_busy(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """A 503 busy from the serialized local engine is transient, not a permanent failure."""
+    waits: list[float] = []
+    monkeypatch.setattr(gi.time, "sleep", lambda seconds: waits.append(seconds))
+    attempts = []
+
+    def urlopen(request, timeout=0):
+        attempts.append(request.full_url)
+        if len(attempts) == 1:
+            raise _http_error(503, {"Retry-After": "7"})
+        return _Reply({"data": [{"b64_json": "aGk="}]})
+
+    monkeypatch.setattr(gi.urllib.request, "urlopen", urlopen)
+    image = gi.request_image("http://image-local:20129/v1", "m", "k", "p", 512, 768, "576x1024")
+    assert image == b"hi"
+    assert len(attempts) == 2
+    assert waits and 7 <= waits[0] <= 8.01
+
+
+def test_size_is_dropped_when_the_provider_refuses_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A cloud provider that rejects the size (HTTP 400) is asked again without it."""
+    bodies: list[dict] = []
+
+    def urlopen(request, timeout=0):
+        bodies.append(json.loads(request.data))
+        if len(bodies) == 1:
+            raise _http_error(400, {})
+        return _Reply({"data": [{"b64_json": "aGk="}]})
+
+    monkeypatch.setattr(gi.urllib.request, "urlopen", urlopen)
+    assert (
+        gi.request_image("https://api/v1", "dall-e-3", "k", "p", 1080, 1920, "1024x1792") == b"hi"
+    )
+    assert bodies[0]["size"] == "1024x1792"
+    assert "size" not in bodies[1]
+
+
+def _http_error(code: int, headers: dict[str, str]) -> Exception:
+    import urllib.error
+
+    return urllib.error.HTTPError("http://x", code, "err", headers, None)  # type: ignore[arg-type]
+
+
+class _Reply:
+    def __init__(self, payload: dict) -> None:
+        self._data = json.dumps(payload).encode()
+
+    def read(self, size: int = -1) -> bytes:
+        return self._data
+
+    def __enter__(self) -> _Reply:
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        return None

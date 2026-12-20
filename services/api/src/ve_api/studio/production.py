@@ -40,6 +40,7 @@ log = logging.getLogger(__name__)
 # Task kinds whose session may make an AI picture (generate_image.py).
 PICTURE_KINDS = frozenset({"develop", "revise", "translate", "scene_visual"})
 IMAGE_KEY = "studio.image_api_key"
+FALLBACK_KEY = "studio.image_fallback_api_key"
 DERIVED_PREFIX = "studio-render-"
 SHA256_HEX = re.compile(r"^[0-9a-f]{64}$")
 MAX_IMAGES = 100
@@ -68,6 +69,25 @@ def _image_key(conn: Connection, vault: Vault | None) -> str | None:
         return None
 
 
+def image_fallback(conn: Connection, vault: Vault | None, stored: dict[str, Any]) -> dict[str, Any]:
+    """The optional second provider a runner may fall back to; an empty dict when it is off.
+
+    Off is any of the three missing: an address and a model without a key (or the other way
+    round) would only fail in the runner, so the claim carries nothing and the run stays on the
+    primary provider, exactly as before this setting existed.
+    """
+    base_url = stored.get(app_settings.FALLBACK_URL_KEY)
+    model = stored.get(app_settings.FALLBACK_MODEL_KEY)
+    if not (base_url and model):
+        return {}
+    try:
+        key = credentials.read(conn, vault, FALLBACK_KEY)
+    except (VaultUnavailableError, VaultOpenError):
+        log.warning("the fallback image key cannot be opened; the claim carries no fallback")
+        return {}
+    return {"base_url": base_url, "model": model, "api_key": key} if key else {}
+
+
 def image_settings(conn: Connection, vault: Vault | None) -> dict[str, Any] | None:
     """What a runner needs to call the image router, key included; None until all are set."""
     stored = app_settings.stored(conn)
@@ -85,6 +105,9 @@ def image_settings(conn: Connection, vault: Vault | None) -> dict[str, Any] | No
     }
     if isinstance(stored.get("studio.image.price_usd"), int | float):
         image["price_usd"] = stored["studio.image.price_usd"]
+    fallback = image_fallback(conn, vault, stored)
+    if fallback:
+        image["fallback"] = fallback
     return image
 
 

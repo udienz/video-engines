@@ -26,8 +26,7 @@ import generate_image as gi  # noqa: E402
 
 PICTURE_KEYS = ("compose", "compose2", "scene_deck", "environment", "actors")
 MANIFEST_HEADER = (
-    "| Ref | File | Bytes | SHA-256 | Kredit | Jenis | Adegan |\n"
-    "|---|---|---|---|---|---|---|\n"
+    "| Ref | File | Bytes | SHA-256 | Kredit | Jenis | Adegan |\n|---|---|---|---|---|---|---|\n"
 )
 
 
@@ -60,14 +59,36 @@ def rewrite_storyboard(path: Path, refs: dict[str, str]) -> bool:
     return changed
 
 
+def image_sources(env: dict) -> list[dict]:
+    """The configured image providers in order: primary first, then the fallback if set."""
+    sources = []
+    for label, names in (("primary", gi.ENV), ("fallback", gi.FALLBACK_ENV)):
+        url, model, key_file = (env.get(name) for name in names)
+        if url and model and key_file:
+            sources.append({"provider": label, "url": url, "model": model, "key_file": key_file})
+    return sources
+
+
+def prepare_source(source: dict) -> dict:
+    """Resolve the key file and the provider's advertised sizes once per provider."""
+    key = Path(source["key_file"]).expanduser().read_text().strip()
+    sizes = gi.sizes_for(source["url"], source["model"], key)
+    return {**source, "key": key, "sizes": sizes}
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("video_dir", type=Path, help="videos/<video_id>")
     parser.add_argument("--factuality", choices=("konseptual", "ilustratif"), default="ilustratif")
     args = parser.parse_args(argv)
-    url, model, key_file = (os.environ.get(name) for name in gi.ENV)
-    if not (url and model and key_file):
+    configured = image_sources(os.environ)
+    if not configured:
         print("router gambar belum dikonfigurasi; tidak ada gambar dibuat", file=sys.stderr)
+        return 0
+    try:
+        sources = [prepare_source(source) for source in configured]
+    except OSError as exc:
+        print(f"berkas kunci router gambar tidak terbaca: {exc}", file=sys.stderr)
         return 0
     folder = args.video_dir
     scenes_path = folder / "scenes.json"
@@ -82,7 +103,6 @@ def main(argv: list[str] | None = None) -> int:
         if "| Ref | File |" not in text:
             text = text.rstrip("\n") + "\n\n" + MANIFEST_HEADER
         manifest.write_text(text, encoding="utf-8")
-    key = Path(key_file).expanduser().read_text().strip()
     width, height = int(document.get("width", 1080)), int(document.get("height", 1920))
     refs: dict[str, str] = {}
     failed: list[str] = []
@@ -92,23 +112,42 @@ def main(argv: list[str] | None = None) -> int:
             continue
         scene_id = scene["id"]
         name = scene_id.lower()
-        try:
-            prompt = prompt_for(scene) + gi.STYLE
-            raw = gi.request_image(url, model, key, prompt, width, height)
-            data = gi.to_jpeg(raw, width, height)
-            provenance = {
-                "model": model,
-                "tanggal": gi.datetime.date.today().isoformat(),
-                "prompt": prompt,
-            }
-            refs[scene_id] = gi.record(manifest, name, data, args.factuality, scene_id, provenance)
-            gi.log_cost(os.environ.get("VE_IMAGE_COST_USD"), refs[scene_id])
-            gi.log_provenance(data, model, prompt)
-            scene["assets"] = [refs[scene_id]]
-        except (OSError, KeyError, IndexError, ValueError) as exc:
-            print(f"{scene_id}: gambar tidak dibuat: {exc}", file=sys.stderr)
+        prompt = prompt_for(scene) + gi.STYLE
+        errors: list[str] = []
+        quota = False
+        for source in sources:
+            try:
+                size = gi.choose_size(width, height, source["sizes"])
+                raw = gi.request_image(
+                    source["url"], source["model"], source["key"], prompt, width, height, size
+                )
+                data = gi.to_jpeg(raw, width, height)
+                provenance = {
+                    "model": source["model"],
+                    "tanggal": gi.datetime.date.today().isoformat(),
+                    "prompt": prompt,
+                }
+                if size:
+                    provenance["size"] = size
+                if source["provider"] != "primary":
+                    provenance["provider"] = source["provider"]
+                refs[scene_id] = gi.record(
+                    manifest, name, data, args.factuality, scene_id, provenance
+                )
+                if source["provider"] == "primary":
+                    gi.log_cost(os.environ.get("VE_IMAGE_COST_USD"), refs[scene_id])
+                gi.log_provenance(data, source["model"], prompt, source["provider"])
+                scene["assets"] = [refs[scene_id]]
+                errors = []
+                break
+            except (OSError, KeyError, IndexError, ValueError) as exc:
+                errors.append(f"{source['provider']}: {exc}")
+                if "429" in str(exc) or "quota" in str(exc).lower():
+                    quota = True
+        if errors:
+            print(f"{scene_id}: gambar tidak dibuat: " + "; ".join(errors), file=sys.stderr)
             failed.append(scene_id)
-            if "429" in str(exc) or "quota" in str(exc).lower():
+            if quota:
                 skipped = [late["id"] for late in scenes[index + 1 :] if not late.get("assets")]
                 failed.extend(skipped)
                 print(

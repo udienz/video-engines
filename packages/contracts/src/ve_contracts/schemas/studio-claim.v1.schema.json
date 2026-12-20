@@ -43,7 +43,17 @@
             "model": {"type": "string", "minLength": 1, "maxLength": 100},
             "api_key": {"type": "string", "minLength": 1, "maxLength": 8000},
             "strategy": {"enum": ["ai_first", "stock_first"]},
-            "price_usd": {"type": "number", "minimum": 0, "maximum": 100}
+            "price_usd": {"type": "number", "minimum": 0, "maximum": 100},
+            "fallback": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["base_url", "model", "api_key"],
+              "properties": {
+                "base_url": {"type": "string", "minLength": 1, "maxLength": 200},
+                "model": {"type": "string", "minLength": 1, "maxLength": 100},
+                "api_key": {"type": "string", "minLength": 1, "maxLength": 8000}
+              }
+            }
           }
         },
         "renderer": {"enum": ["hyperframes", "remotion"]}

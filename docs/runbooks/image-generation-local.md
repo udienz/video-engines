@@ -40,6 +40,27 @@ docker compose -f compose.dev.yaml -f compose.production.yaml \
 Default mati: tanpa `--profile image-local` layanan tidak dibuat, sehingga rilis lain tidak
 terpengaruh. Port hanya diikat ke `127.0.0.1`, tidak pernah terbuka ke internet.
 
+### Alamat yang benar untuk API dan runner host
+
+Satu alamat harus terjangkau dari dua tempat: container API (jaringan Compose `control`) dan
+runner di host. Alamat loopback host (`127.0.0.1`) adalah container API itu sendiri, jadi tidak
+pernah benar. Yang dipakai:
+
+| Tempat | Bagaimana `image-local:20129` dijawab |
+|---|---|
+| Container API / orchestrator | DNS Docker pada jaringan `control` → container `image-local`, port 20129 (server mendengarkan di port yang sama di dalam container) |
+| Runner di host | satu baris `/etc/hosts`: `127.0.0.1 image-local` → port loopback yang dipublikasikan `127.0.0.1:20129:20129` |
+
+Jadi `studio.image.base_url` = `http://image-local:20129/v1` untuk keduanya.
+Baris host (sekali, tetap setelah reboot):
+
+```bash
+echo '127.0.0.1 image-local' | sudo tee -a /etc/hosts && getent hosts image-local
+```
+
+Tanpa baris itu runner host jatuh dengan `Name or service not known`; uji koneksi di dashboard
+tetap berhasil karena dijalankan dari container API, jadi keduanya harus dibuktikan terpisah.
+
 ## 3. Verifikasi
 
 ```bash
@@ -65,33 +86,69 @@ sudo intel_gpu_top -J -s 1000 > /tmp/gpu.json   # selama satu permintaan
 
 | Pengaturan | Nilai |
 |---|---|
-| `studio.image.base_url` (`Studio: Produksi`) | `http://127.0.0.1:20129/v1` |
+| `studio.image.base_url` (`Studio: Produksi`) | `http://image-local:20129/v1` |
 | `studio.image.model` | `sd15-local` (atau isi yang dilaporkan `/v1/models`) |
 | credential `studio.image_api_key` | isi `VE_LOCAL_IMAGE_TOKEN` |
 | `studio.image.price_usd` | `0` (listrik dan perangkat sendiri, tidak ada tagihan per gambar) |
 | `studio.image.strategy` | `ai_first` atau `stock_first`, sesuai kebijakan |
 
 "Uji koneksi" di tab itu memanggil `GET /v1/models` lewat API, jadi alamat harus terjangkau
-dari container API **dan** host runner. Alamat loopback hanya terjangkau dari host; bila API
-berjalan di container jaringan Compose, pakai nama layanan `http://image-local:8080/v1` untuk
-pengujian dari sisi API, sementara runner host tetap memakai alamat loopback. Pilih satu
-alamat yang bisa dijangkau keduanya sebelum mengganti pengaturan production.
+dari container API **dan** host runner (lihat bagian alamat di atas).
+
+### Penyedia kedua (cadangan lokal ↔ awan)
+
+Owner bisa mengisi penyedia kedua supaya satu kegagalan tidak langsung berubah menjadi gambar
+kode:
+
+| Pengaturan | Nilai |
+|---|---|
+| `studio.image.fallback_base_url` | alamat penyedia kedua (mis. `https://9router.udienz.web.id/v1` bila yang utama lokal), atau kosong |
+| `studio.image.fallback_model` | model penyedia kedua; diisi dari daftar setelah uji koneksi berhasil |
+| credential `studio.image_fallback_api_key` | kunci penyedia kedua |
+
+Cadangan aktif hanya bila ketiganya terisi. Runner mencoba penyedia utama untuk satu adegan,
+dan bila gagal (galat HTTP, kunci ditolak, atau 5xx) mencoba penyedia kedua untuk adegan itu
+saja; adegan yang tetap gagal memakai gambar kode dan dicatat di QA, bukan menggagalkan task.
+Tombol "Uji koneksi penyedia gambar cadangan" menjalankan `POST
+/v1/owner/image-router/test?source=fallback`, jadi kedua penyedia dibuktikan terpisah.
 
 ## 5. Perilaku dan kegagalan
 
 - Sinkron, satu gambar sekaligus (GPU dipakai bersama render dan TTS). Permintaan kedua saat
   satu generasi berjalan menerima `503 busy` dengan `Retry-After`; `generate_image.py`
-  memperlakukannya sebagai galat per adegan, bukan kegagalan task.
-- Tidak ada fallback otomatis ke CPU atau ke penyedia berbayar. Yang menentukan adalah
-  `studio.image.strategy` dan perilaku runner yang sudah ada.
+  menganggap 503 dan 429 sementara: ia menunggu sesuai `Retry-After` (dibatasi 120 detik) lalu
+  mengulang sampai tiga kali, jadi generasi yang sedang antre bukan HOLD permanen.
+- Tidak ada fallback otomatis ke CPU. Fallback ke penyedia kedua hanya bila owner mengisinya
+  (bagian di atas); selain itu kegagalan tetap menjadi gambar kode untuk adegan itu.
 - Tidak ada pelaporan progres: `sdapi`-style progress tidak disediakan, permintaan selesai saat
   gambar siap (≈ 60-130 detik).
-- Aspek gambar: server menerima `size` `WxH` (64..1024, kelipatan 8). Runner saat ini tidak
-  mengirim `size`, jadi gambar dibuat 512×512 lalu dipotong ke ukuran adegan oleh
-  `to_jpeg()`. Untuk komposisi portrait penuh, kirim `size` sendiri (mis. `512x896`).
+- Aspek gambar: `GET /v1/models` mengumumkan `capabilities.sizes` (portrait dan landscape,
+  kelipatan 8, 64..1024). `generate_image.py` memilih ukuran berasio terdekat dengan ukuran
+  adegan, jadi adegan 1080×1920 meminta ukuran portrait lebih dulu, bukan persegi. Penyedia yang
+  menolak `size` (HTTP 400, mis. sebagian model awan) dicoba ulang sekali tanpa `size`.
 - Kode galat stabil: `unauthorized`, `invalid_prompt`, `invalid_size`, `invalid_parameter`,
   `unsupported_n`, `unsupported_response_format`, `busy`, `not_ready`, `generation_failed`,
   `out_of_memory`.
+- Pemulihan: setelah dua kegagalan berturut-turut pipeline OpenVINO dibuang dan dibuat baru pada
+  permintaan berikutnya. Satu generasi yang berjalan lebih lama dari `VE_LOCAL_IMAGE_STUCK_SECONDS`
+  (default 900 s) membuat `/readyz` menjawab 503 dan proses keluar sendiri; `restart:
+  unless-stopped` menyalakan ulang container dengan konteks GPU yang bersih.
+- `/healthz` menjawab selama proses hidup; `/readyz` menjawab 503 saat model belum dimuat atau
+  macet. Keduanya tidak pernah membuat gambar.
+
+## 5a. Pemantauan (Gatus)
+
+Gatus di VPS memantau lewat WireGuard; layanan ini hanya loopback, jadi pemeriksaan berjalan
+lewat kunci SSH yang sudah dibatasi ke `/usr/local/bin/ve-monitor-stats` di Dell (perintah
+`image`, mengembalikan JSON dari `/readyz` dan `docker ps`; tidak membuat gambar):
+
+```json
+{"enabled": true, "ready": true, "busy": false, "loaded": true}
+```
+
+Endpoint `dell-image-local` di `docs/vps-monitoring/config/config.yaml` lulus selama
+`[BODY].ok == true` (layanan mati karena profil tidak diaktifkan tidak menghasilkan alert;
+layanan aktif tetapi tidak siap menghasilkan alert).
 
 ## 6. Rollback
 
@@ -123,3 +180,20 @@ Vulkan (ggml) hang di Gen9.5 apa pun versi rilis dan Mesa-nya, jadi tidak dipaka
 Uji ujung-ke-ujung: `generate_image.py` dari runner memanggil layanan ini, 20 langkah,
 512×512 dipotong ke 1080×1920, selesai 128 s, GPU busy rata-rata 85,7%, JPEG 54 KB masuk
 manifest aset.
+
+### Ukuran non-persegi (orientasi adegan)
+
+Host yang sama, 20 langkah, seed 42, prompt ilustrasi editorial, satu permintaan pada satu
+waktu, `memory.peak` cgroup termasuk page cache model (2026-12-20):
+
+| Ukuran | Waktu | Respons | MemUsage puncak | Catatan |
+|---|---|---|---|---|
+| 512×512 | 128 s | 193 KB | — | dasar |
+| 512×640 | 163 s | 540 KB | 8,9 GiB | portrait ringan |
+| 512×768 | 210 s | 532 KB | 8,4 GiB | portrait yang dipakai runner untuk adegan 9:16 |
+| 512×896 | 284 s | 741 KB | 8,9 GiB | ditolak: OOM saat `mem_limit` 8g |
+| 576×1024 | — | — | — | tidak diumumkan: terlalu lambat dan di atas batas memori |
+
+Karena itu `capabilities.sizes` hanya mengumumkan 512×512, 512×640, 640×512, 512×768, 768×512,
+dan `mem_limit` default dinaikkan ke 10g (`VE_LOCAL_IMAGE_MEMORY_LIMIT`). Waktu tumbuh lebih
+cepat dari jumlah piksel: 1,5× piksel 512×768 menjadi 1,64× waktu 512×512.
