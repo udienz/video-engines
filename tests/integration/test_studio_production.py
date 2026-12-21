@@ -1,0 +1,118 @@
+"""The owner's per-Video production evidence: nothing counted twice, nothing unknown as zero."""
+
+from __future__ import annotations
+
+import json
+from typing import Any
+
+import pytest
+from sqlalchemy import text
+from test_studio_handoff import VIDEO, Flow, _doc, api, develop_files  # noqa: F401
+from test_studio_owner import PREFIX, flow, owner_post  # noqa: F401
+from test_studio_requests import BODY
+
+pytestmark = pytest.mark.integration
+
+MODEL = "ninerouter/combo"
+USAGE: dict[str, Any] = {
+    "total_cost_usd": 0.5,
+    "image_cost_usd": 0.2,
+    "engine": "opencode",
+    "cost_basis": "actual",
+    "duration_ms": 4000,
+    "modelUsage": {MODEL: {"inputTokens": 999}},
+    # The runner repeats the last session's tokens beside the history: count the history only.
+    "usage": {
+        "input_tokens": 100,
+        "output_tokens": 10,
+        "agents": [
+            {
+                "engine": "opencode",
+                "model": MODEL,
+                "outcome": "completed",
+                "tokens": {"input_tokens": 100, "output_tokens": 10},
+            }
+        ],
+    },
+}
+
+
+def _get(flow: Flow, path: str) -> dict[str, Any]:  # noqa: F811
+    r = flow.api.get(f"{PREFIX}{path}")
+    assert r.status_code == 200, r.text
+    return dict(r.json())
+
+
+def test_production_reports_only_what_was_recorded(flow: Flow) -> None:  # noqa: F811
+    empty = _get(flow, "/production")
+    assert (empty["items"], empty["total"], empty["models"]) == ([], 0, [])
+
+    made = owner_post(flow, "/requests", {**BODY, "mode": "automatic"}, key="p-1")
+    assert made.status_code == 201, made.text
+    first = flow.claim("develop")
+    failed = flow.api.post(
+        f"/v1/studio/runner/attempts/{first['attempt_id']}/fail",
+        headers=flow.runner,
+        json={
+            "generation": first["generation"],
+            "failure_class": "retryable",
+            "reason_code": "agent.timeout",
+            "detail": "token=hunter2",
+        },
+    )
+    assert failed.status_code == 200, failed.text
+    with flow.engine.begin() as conn:
+        conn.execute(text("UPDATE studio_task SET not_before = NULL"))
+    done = flow.complete(flow.claim("develop"), develop_files(), usage=USAGE)
+    assert done.status_code == 200, done.text
+
+    found = _get(flow, "/production")
+    (row,) = found["items"]
+    assert row["video_id"] == VIDEO
+    # The failed attempt reported nothing: it is unknown, and the sums do not invent it.
+    assert row["spend"] == {"actual_usd": 0.7, "estimated_usd": None, "unknown_attempts": 1}
+    assert row["tokens"] == {"input_tokens": 100, "output_tokens": 10, "unknown_attempts": 1}
+    assert (row["attempts"], row["retries"], row["recoveries"]) == (2, 1, 1)
+    assert (row["production_seconds"], row["workflow_state"]) == (None, None)
+    assert row["models"] == [
+        {"source": "session", "engine": "opencode", "model": MODEL, "router": "ninerouter"}
+    ]
+    assert found["models"] == [MODEL]
+
+    assert _get(flow, f"/production?model={MODEL}")["total"] == 1
+    assert _get(flow, "/production?model=other")["total"] == 0
+    assert _get(flow, "/production?video=lilin")["total"] == 1
+    assert _get(flow, "/production?schedule_key=nightly")["total"] == 0
+    today = row["started_at"][:10]
+    assert _get(flow, f"/production?from_date={today}&to_date={today}")["total"] == 1
+    assert _get(flow, "/production?to_date=2000-01-01")["total"] == 0
+    bad = flow.api.get(f"{PREFIX}/production?from_date=2027-01-02&to_date=2027-01-01")
+    assert bad.status_code == 422 and bad.json()["error"]["code"] == "studio.production_period"
+
+    detail = _get(flow, f"/production/{VIDEO}")
+    (stage,) = [s for s in detail["stages"] if s["stage"] == "develop"]
+    assert (stage["attempts"], stage["retries"], stage["untimed_attempts"]) == (2, 1, 0)
+    assert stage["seconds"] >= 4
+    assert [a["outcome"] for a in detail["attempts"]] == ["failed", "succeeded"]
+    assert [e["action"] for e in detail["recovery"]] == ["studio.task.failed"]
+    assert "hunter2" not in json.dumps(detail)
+
+    # A newer revision replaces this work: it stays in the history, not in the current stages.
+    with flow.engine.begin() as conn:
+        conn.execute(
+            text(
+                "UPDATE studio_task SET input = input || '{\"video_revision\": 1}' "
+                "WHERE kind = 'develop'"
+            )
+        )
+        conn.execute(text("UPDATE studio_video SET video_revision = 2"))
+    replaced = _get(flow, f"/production/{VIDEO}")
+    assert replaced["stages"] == [] and [a["superseded"] for a in replaced["attempts"]] == [
+        True,
+        True,
+    ]
+    assert replaced["video"]["spend"]["actual_usd"] == 0.7  # spent money does not disappear
+
+    assert flow.api.get(f"{PREFIX}/production/nope").status_code == 404
+    flow.api.cookies.clear()
+    assert flow.api.get(f"{PREFIX}/production").status_code == 401

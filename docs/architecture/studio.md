@@ -595,6 +595,26 @@ Review decisions apply to the reviewed Video. They give context for another angl
 not a Topic ban. Task failures, cancellations and superseded revisions do not create decisions.
 The live title check still covers other schedules even when their records fall outside the snapshot.
 
+## K01: production evidence per Video
+
+The Studio list shows, under AI cost, what each Video's production took
+(`ve_api.studio.production_view`, read-only, no new table). Editorial stages come from
+`studio_task` and its attempts, media stages from the task attempts of the workflows that intake
+started for the Video's packages, money from `studio_cost` only, and recovery from
+`audit_event`. Failure detail and audit `reason` text are not returned, only reason codes.
+
+- A value nobody reported is shown as unknown, not zero. Sessions that failed report no cost, so
+  they count as attempts without a recorded cost. Media workers report no model or price.
+- Cost is `actual` or `estimated` as stored; the budget limits still sum every ledger row.
+- Tokens come from the runner's per-session history, so the last session is not counted twice.
+- Work of an older `video_revision`, or of a replaced workflow, stays in the attempt history and
+  is left out of the stage totals. Money spent on it stays in the Video's cost.
+- Production time runs from the first request to the completion of the current workflow,
+  waiting included. A discovery that made no Video has no row here; its cost is in the daily total.
+
+The runner client also forwards `engine` and `cost_basis` with an attempt's usage, so the ledger
+names the engine for attempts finished by the updated runner bundle.
+
 ## Autonomy: stop_at and the schedule switch
 
 No human gate blocks a step that a machine can take, except the last one: every Studio Video waits for the owner before any publication, including a private upload ([decision](../decisions/studio-manual-publication-20261216.md)). A Video records where it stops in `gate_policy.stop_at`, set when development or translation creates it (`workflow.stop_at_for`, always `ready` now); a Video made earlier keeps its stored value, and publication reads it only to explain itself.

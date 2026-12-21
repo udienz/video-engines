@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from execsupport import chain_definition, publish
+from execsupport import FakeWorker, chain_definition, publish, settings, task_ids
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine, text
 from test_owner_api import _register_owner_session, _settings
@@ -24,6 +24,8 @@ from ve_api.studio.credentials import enroll
 from ve_api.studio.presets import sync_presets
 from ve_artifacts import FilesystemStore
 from ve_orchestrator.artifacts import StorageSettings
+from ve_orchestrator.execution.dispatch import dispatch_ready
+from ve_orchestrator.execution.transitions import utcnow
 
 pytestmark = pytest.mark.integration
 
@@ -371,6 +373,24 @@ def test_a_passing_package_is_sent_to_intake_and_a_hold_is_not(flow: Flow) -> No
     shown = flow.api.get(f"/v1/owner/studio/videos/{VIDEO}")
     assert shown.status_code == 200
     assert shown.json()["production"]["video_id"] == VIDEO
+    # The media stages of the same Video: the workflow intake started, once it has run.
+    now = utcnow()
+    worker = FakeWorker.register(flow.engine, settings())
+    worker.beat(now)
+    with flow.engine.begin() as conn:
+        dispatch_ready(conn, settings(), now=now)
+    (instance,) = [flow.one("SELECT workflow_instance_id FROM intake_record")]
+    ((_, task_id),) = task_ids(flow.engine, instance).items()
+    worker.run(task_id, now)
+    with flow.engine.begin() as conn:
+        conn.execute(text("UPDATE workflow_instance SET completed_at = now()"))
+    made = flow.api.get(f"/v1/owner/studio/production/{VIDEO}").json()
+    (media,) = [s for s in made["stages"] if s["area"] == "media"]
+    assert (media["attempts"], media["retries"], media["untimed_attempts"]) == (1, 0, 0)
+    assert made["video"]["production_seconds"] >= 0 and made["video"]["workflow_state"]
+    # A package takes no AI, so it is not an attempt with an unknown cost or unknown tokens.
+    assert made["video"]["spend"]["unknown_attempts"] == 1
+    assert made["video"]["tokens"]["unknown_attempts"] == 1
 
 
 def test_a_failed_gate_holds_the_video_and_sends_nothing(flow: Flow) -> None:

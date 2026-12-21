@@ -86,7 +86,11 @@ def record(
                 "k": task.kind,
                 "s": source,
                 "e": engine if source == "session" else None,
-                "b": _basis(usage) if usd is not None else "unknown",
+                # An amount that was reported is not "unknown": an image keeps its price when
+                # the session beside it reported none.
+                "b": "unknown"
+                if usd is None
+                else ("estimated" if _basis(usage) == "estimated" else "actual"),
                 "u": usd if usd is not None else 0,
                 "n": now,
             },
