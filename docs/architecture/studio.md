@@ -68,17 +68,49 @@ disables the skill instead of leaving the old version active. Removal sets
 the version still materializes it. Creating the same name again revives it, keeping its
 versions and continuing the numbering. Custom names cannot collide with a system skill.
 
+### Readiness
+
+A package that merely parses is not ready. Validation also proves the bytes it will
+later deliver and the requirements it declares, in this order, and stores the result as
+`validation.readiness` beside the findings:
+
+| Check | How it is answered |
+|---|---|
+| `package` | Every file is read back from the artifact store and its size and SHA-256 are compared with the version manifest |
+| `loader` | The package is materialized into a scratch folder and read by the runner's skill loader, which is the only reader a session uses |
+| `assets` | Every `asset:<slug>` is pinned to the newest approved, licensed, verified version, its stored bytes are re-measured and re-inspected, and a package file that would shadow the pin is refused |
+| `capabilities` | Every other declared name is proven by an `ONLINE` worker whose capability row is `validated` and whose heartbeat is inside the lease |
+| `templates` | Every `template:<name>` is advertised by a live render worker, read from the `templates` and `renderer_templates` details the render adapter reports |
+
+Dependencies are resolved before they are reported, so a resolvable one never blocks an
+import: an asset requirement is pinned automatically to the approved version that
+already exists, and a capability that the installed workers already prove counts as
+available. The pin is written into the version metadata (`asset_versions`), so the same
+bytes travel with the version and a later revocation is visible rather than silently
+replaced.
+
+Readiness is a statement about the running system, not only about the stored package, so
+`GET /v1/owner/skills/{name}` asks the registries again: a worker that stops proving a
+capability makes the skill unready without its stored version changing, and the detail
+names the worker and adapter version that answers each requirement (`renderer (render
+v1)`). The stored record keeps what was true when the version was checked, and the
+history shows it per version. Validating a package whose requirements now answer yes
+activates it (unless the owner disabled it), because importing a skill and having it
+ready to use is one action. Enabling or rolling back re-checks readiness and refuses with
+`skill.not_validated` while a declared requirement is still missing, so a skill cannot be
+selected on the strength of an old answer.
+
 | Endpoint (`/v1/owner/skills`) | Does |
 |---|---|
-| `GET /` | System skills (protected) and the custom library with status, origin, version |
-| `GET /{name}` | One skill: files of the current version with content, and all versions |
+| `GET /` | System skills (protected) and the custom library with status, origin, version and readiness |
+| `GET /{name}` | One skill: files of the current version with content, all versions, and live readiness |
 | `POST /` | Create from `SKILL.md` and supporting text files; audit `skill.version.created` |
 | `POST /import` | Import from a GitHub URL, ZIP (base64) or `SKILL.md`; refuses a URL that resolves inside the network |
 | `PUT /{name}` | Edit: a new version, audit `skill.version.created` |
 | `POST /{name}/update` | Fetch the stored URL source again; a changed package becomes a new version |
-| `POST /{name}/validate` | Re-run validation on the current version; audit `skill.validated` |
-| `POST /{name}/enable`, `/{name}/disable` | Toggle selection; 422 `skill.not_validated` until validated; audit `skill.enabled`/`skill.disabled` |
-| `POST /{name}/rollback` | Move the current pointer to a validated version; audit `skill.rolled_back` |
+| `POST /{name}/validate` | Re-run validation and readiness on the current version; audit `skill.validated` |
+| `POST /{name}/enable`, `/{name}/disable` | Toggle selection; 422 `skill.not_validated` until validated and every requirement answers yes; audit `skill.enabled`/`skill.disabled` |
+| `POST /{name}/rollback` | Move the current pointer to a validated version that is ready now; audit `skill.rolled_back` |
 | `DELETE /{name}` | Remove (disable and set `removed_at`, keep versions); audit `skill.removed` |
 
 A system skill refuses every mutation with 409 `skill.system_protected`.

@@ -333,21 +333,23 @@ def _detail(request: Request, name: str) -> SkillDetail:
         manifest = []
         if row.current_version is not None:
             manifest = lifecycle.manifest_for(conn, name, row.current_version)
-        readiness = (
-            skill_readiness.live(
-                conn,
-                row.metadata or {},
-                validation,
-                lease_seconds=request.app.state.execution.lease_seconds,
+        fields = summary.model_dump()
+        fields["readiness"] = (
+            ReadinessView(
+                **skill_readiness.live(
+                    conn,
+                    row.metadata or {},
+                    validation,
+                    lease_seconds=request.app.state.execution.lease_seconds,
+                )
             )
             if row.current_version is not None
             else None
         )
         return SkillDetail(
-            **summary.model_dump(),
+            **fields,
             files=_files(request, conn, manifest),
             versions=_version_views(conn, name),
-            readiness=ReadinessView(**readiness) if readiness else None,
         )
 
 
@@ -667,6 +669,14 @@ def validate_skill(request: Request, name: str, who: CurrentOwner) -> SkillDetai
         metadata, validation = _recheck(request, conn, name, row.current_version)
         if validation["status"] != "validated":
             conn.execute(text("UPDATE studio_skill SET enabled=false WHERE name=:n"), {"n": name})
+        else:
+            # A skill whose requirements now answer yes is ready to use: validating an imported
+            # package activates it, so the owner never needs a separate Enable step.
+            owner_disabled = bool((row.source or {}).get("owner_disabled", False))
+            conn.execute(
+                text("UPDATE studio_skill SET enabled = :e, updated_at = now() WHERE name = :n"),
+                {"e": not owner_disabled, "n": name},
+            )
         conn.execute(
             text(
                 "UPDATE studio_skill_version SET metadata = CAST(:m AS jsonb), "

@@ -25,7 +25,6 @@ from fastapi import Request
 from sqlalchemy import Connection, text
 
 from ve_api import skill_lifecycle
-from ve_api.studio.preflight import worker_available
 from ve_api.visual_assets import registry, skills, storage, validation
 from ve_orchestrator.errors import NotFoundError, UnprocessableError
 
@@ -65,26 +64,62 @@ def requirement(name: str) -> tuple[str, str]:
     return "capability", name
 
 
-def drawn_templates(conn: Connection, lease_seconds: float) -> set[str]:
-    """Every template the live render workers say they can draw, across backends."""
-    rows = conn.execute(
+def _render_workers(conn: Connection, lease_seconds: float) -> Any:
+    """Live render workers and the details they advertised, across render capabilities."""
+    return conn.execute(
         text(
-            "SELECT c.details FROM worker_capability c JOIN worker w ON w.id = c.worker_id "
+            "SELECT w.name, c.capability, c.details FROM worker_capability c "
+            "JOIN worker w ON w.id = c.worker_id "
             "WHERE c.capability LIKE 'media.render%' AND c.status = 'validated' "
             "AND w.state IN ('ONLINE', 'DRAINING') "
-            "AND w.last_heartbeat_at > now() - make_interval(secs => :lease)"
+            "AND w.last_heartbeat_at > now() - make_interval(secs => :lease) ORDER BY w.name"
         ),
         {"lease": lease_seconds},
-    ).scalars()
+    ).all()
+
+
+def drawn_templates(conn: Connection, lease_seconds: float) -> set[str]:
+    """Every template the live render workers say they can draw, across backends."""
     found: set[str] = set()
-    for details in rows:
-        if not isinstance(details, dict):
-            continue
+    for row in _render_workers(conn, lease_seconds):
+        details = row.details if isinstance(row.details, dict) else {}
         for value in details.get("templates") or ():
             found.add(str(value))
         for values in (details.get("renderer_templates") or {}).values():
             found.update(str(value) for value in values or ())
     return found
+
+
+def _drawers(conn: Connection, lease_seconds: float, template: str) -> list[str]:
+    """Workers that say they can draw one template."""
+    names: list[str] = []
+    for row in _render_workers(conn, lease_seconds):
+        details = row.details if isinstance(row.details, dict) else {}
+        drawn = {str(value) for value in details.get("templates") or ()}
+        for values in (details.get("renderer_templates") or {}).values():
+            drawn.update(str(value) for value in values or ())
+        if template in drawn:
+            names.append(str(row.name))
+    return names
+
+
+def _proof(conn: Connection, lease_seconds: float, capability: str) -> list[str]:
+    """Online workers that report a capability as validated, with the adapter they run."""
+    rows = conn.execute(
+        text(
+            "SELECT w.name, w.runtime FROM worker_capability c JOIN worker w ON w.id = c.worker_id "
+            "WHERE c.capability = :capability AND c.status = 'validated' AND w.state = 'ONLINE' "
+            "AND w.last_heartbeat_at > now() - make_interval(secs => :lease) ORDER BY w.name"
+        ),
+        {"capability": capability, "lease": lease_seconds},
+    ).all()
+    shown: list[str] = []
+    for row in rows:
+        runtime = row.runtime if isinstance(row.runtime, dict) else {}
+        adapter = str(runtime.get("adapter") or "") or "worker"
+        version = runtime.get("adapter_version")
+        shown.append(f"{row.name} ({adapter}{f' v{version}' if version else ''})")
+    return shown
 
 
 def _pinned(conn: Connection, slug: str, pin: dict[str, Any]) -> tuple[bool, str]:
@@ -101,7 +136,6 @@ def _requirements(
 ) -> list[dict[str, Any]]:
     """One entry per declared requirement with the live answer from the registries."""
     pins = metadata.get("asset_versions") or {}
-    templates = drawn_templates(conn, lease_seconds)
     out: list[dict[str, Any]] = []
     for name in dict.fromkeys(metadata["dependencies"] + metadata["capabilities"]):
         kind, target = requirement(name)
@@ -114,14 +148,18 @@ def _requirements(
                 else ""
             )
         elif kind == "template":
-            ok = target in templates
+            drawers = _drawers(conn, lease_seconds, target)
+            ok = bool(drawers)
             detail = (
-                "advertised by a live render worker" if ok else "no live render worker draws it"
+                f"drawn by {', '.join(drawers)}"
+                if ok
+                else "no live render worker advertises this template"
             )
             recovery = "" if ok else f"Start a render worker whose image carries {target}."
         else:
-            ok = worker_available(conn, lease_seconds, target, online_only=True)
-            detail = "proven by a live worker" if ok else "no online worker proves it"
+            proofs = _proof(conn, lease_seconds, target)
+            ok = bool(proofs)
+            detail = f"proven by {', '.join(proofs)}" if ok else "no online worker proves it"
             recovery = "" if ok else f"Start a trusted worker that proves {target}."
         out.append(
             {

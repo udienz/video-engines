@@ -581,3 +581,98 @@ def test_import_from_zip_and_update_from_url(
         headers=HEADERS,
     )
     assert bad.status_code == 422
+
+
+def _worker(
+    engine: Engine,
+    name: str,
+    capabilities: list[tuple[str, dict[str, Any]]],
+    *,
+    runtime: dict[str, Any] | None = None,
+) -> None:
+    with engine.begin() as conn:
+        node_id = conn.execute(
+            text(
+                "INSERT INTO node (name, state) VALUES (:n, 'ONLINE') "
+                "ON CONFLICT (name) DO UPDATE SET state='ONLINE' RETURNING id"
+            ),
+            {"n": name},
+        ).scalar_one()
+        worker_id = conn.execute(
+            text(
+                "INSERT INTO worker (node_id, name, state, max_concurrency, last_heartbeat_at, "
+                "runtime) VALUES (:node, :n, 'ONLINE', 1, now(), CAST(:r AS jsonb)) RETURNING id"
+            ),
+            {"node": node_id, "n": name, "r": json.dumps(runtime or {})},
+        ).scalar_one()
+        for capability, details in capabilities:
+            conn.execute(
+                text(
+                    "INSERT INTO worker_capability (worker_id, capability, status, validated_at, "
+                    "details) VALUES (:w, :c, 'validated', now(), CAST(:d AS jsonb))"
+                ),
+                {"w": worker_id, "c": capability, "d": json.dumps(details)},
+            )
+
+
+def test_skill_readiness_reports_live_worker_evidence_and_recovers(
+    skill_api: tuple[TestClient, Engine],
+) -> None:
+    client, engine = skill_api
+    body = (
+        "---\nname: globe\ndescription: Turns a globe.\n"
+        "capabilities: [media.render.3d, template:earth_globe@1]\n---\n# Body\n\nTurn it.\n"
+    )
+    made = client.post(PREFIX, json={"skill_md": body}, headers=HEADERS)
+    assert made.status_code == 201, made.text
+    detail = made.json()
+    assert detail["status"] == "failed" and not detail["enabled"]
+    assert detail["readiness"]["ready"] is False
+    by_name = {item["name"]: item for item in detail["readiness"]["requirements"]}
+    assert by_name["media.render.3d"]["status"] == "missing"
+    assert "trusted worker" in by_name["media.render.3d"]["recovery"]
+    assert by_name["template:earth_globe@1"]["status"] == "missing"
+    assert detail["readiness"]["checks"]["package"] == "ok"
+    assert detail["readiness"]["checks"]["capabilities"] == "failed"
+
+    # A worker that proves the capability and draws the template is enough to become ready.
+    _worker(
+        engine,
+        "renderer",
+        [
+            ("media.render.3d", {"templates": ["earth_globe@1"], "renderers": ["remotion"]}),
+        ],
+        runtime={"adapter": "render", "adapter_version": "1"},
+    )
+    validated = client.post(f"{PREFIX}/globe/validate", headers=HEADERS)
+    assert validated.status_code == 200, validated.text
+    ready = validated.json()
+    assert ready["status"] == "validated" and ready["enabled"] and ready["readiness"]["ready"]
+    requirements = {item["name"]: item for item in ready["readiness"]["requirements"]}
+    assert "renderer (render v1)" in requirements["media.render.3d"]["detail"]
+    assert "renderer" in requirements["template:earth_globe@1"]["detail"]
+
+    # Readiness is asked again on read: a worker that stops proving it makes the skill unready
+    # without the stored version changing.
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "UPDATE worker SET last_heartbeat_at = now() - interval '2 hours' WHERE name='renderer'"
+            )
+        )
+    after = client.get(f"{PREFIX}/globe", headers=HEADERS).json()
+    assert after["status"] == "validated" and after["readiness"]["ready"] is False
+    stale = {item["name"]: item for item in after["readiness"]["requirements"]}
+    assert stale["media.render.3d"]["status"] == "missing"
+    assert stale["template:earth_globe@1"]["status"] == "missing"
+    assert any(
+        item["code"] == "skill.capability_missing" for item in after["readiness"]["recovery"]
+    )
+    # The stored history keeps what was true when the version was checked.
+    checked = next(
+        item for item in after["versions"] if item["version"] == after["current_version"]
+    )
+    assert checked["readiness"]["ready"] is True
+    # Enabling again requires the dependency to be proven right now.
+    assert client.post(f"{PREFIX}/globe/disable", headers=HEADERS).status_code == 200
+    assert client.post(f"{PREFIX}/globe/enable", headers=HEADERS).status_code == 422
