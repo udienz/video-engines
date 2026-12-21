@@ -2,6 +2,7 @@
 
 Decision records with proposed/accepted/rejected/superseded status, context, consequences and date.
 
+- [Studio editorial profiles](studio-editorial-profiles.md) (I02 / VE-FUTURE-020, 2026-12-21)
 - [Telegram categories and production digests](apo-05-notifications.md) (APO-05, 2026-12-20)
 - [Declarative Studio scenes](2026-12-16-compose-scene.md)
 - [Bounded automatic recovery for Studio tasks](studio-automatic-recovery.md): accepted 2026-12-20 (H01 / APO-01): recovery classification from stable reason codes, eligible-only automatic repair with a bounded budget and replay key, lease expiry settled in the API lifecycle, and router transient codes with provider retry hints.
