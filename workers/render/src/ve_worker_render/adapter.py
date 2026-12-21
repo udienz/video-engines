@@ -42,28 +42,8 @@ log = logging.getLogger("ve_worker_render")
 
 CAPABILITY = "media.render"
 
-# Run once at registration. No package name, script or path comes from the skill.
-RUNTIME_PROBE = """
-import {readFileSync} from 'node:fs';
-import {createHash} from 'node:crypto';
-import {BoxGeometry} from 'three';
-import {interpolate} from 'remotion';
-import {createElement} from 'react';
-const raw = readFileSync('package-lock.json');
-const locked = JSON.parse(raw).packages;
-const packages = {};
-for (const name of ['three', 'remotion', 'react', '@remotion/three', '@react-three/fiber']) {
-  const key = 'node_modules/' + name;
-  const installed = JSON.parse(readFileSync(key + '/package.json'));
-  if (!locked[key].integrity || installed.version !== locked[key].version ||
-      locked[''].dependencies[name] !== installed.version) process.exit(1);
-  await import(name);
-  packages[name] = installed.version;
-}
-if (new BoxGeometry().attributes.position.count !== 24 ||
-    interpolate(0.5,[0,1],[0,10]) !== 5 || createElement('div').type !== 'div') process.exit(1);
-console.log(JSON.stringify({packages, lock: createHash('sha256').update(raw).digest('hex')}));
-"""
+# The same image-owned probe runs at build and registration; no skill supplies code.
+RUNTIME_PROBE = bundle.REMOTION_DIR / "verify-runtime.mjs"
 ADAPTER = "remotion-bundle"
 THREE_TEMPLATES = (
     "biological_cell",
@@ -263,7 +243,7 @@ class RenderAdapter:
             if not node:
                 return {}
             probe = subprocess.run(  # noqa: S603 - fixed image probe, no task input
-                [node, "--input-type=module", "-e", RUNTIME_PROBE],
+                [node, str(RUNTIME_PROBE)],
                 cwd=root,
                 stdin=subprocess.DEVNULL,
                 capture_output=True,
