@@ -151,7 +151,7 @@ def inline(text: str) -> str:
     return text
 
 
-def page_footer(canvas: object, doc: object) -> None:  # type: ignore[no-untyped-def]
+def page_footer(canvas, doc):  # type: ignore[no-untyped-def]
     canvas.saveState()
     canvas.setFont("DejaVu", 7.5)
     canvas.setFillColor(colors.HexColor("#627384"))
