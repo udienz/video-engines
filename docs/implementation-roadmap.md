@@ -1,8 +1,18 @@
 # Implementation Roadmap
 
 **Status:** Milestone 0 sampai 4 selesai. Milestone 5 sampai 11 berjalan: perangkat lunaknya ada dan lolos CI, yang tersisa adalah bukti di host target dan kredensial milik pemilik  
-**Last reviewed:** 2026-12-06  
+**Last reviewed:** 2026-12-21
 **Branch reviewed:** `main`
+
+## Rilis produksi terpasang
+
+| Tanggal | Kode | Skema | Runner | Isi |
+|---|---|---|---|---|
+| 2026-12-21 | `64f115f` | `0035` | `g14-64f115f` | I01: jadwal Studio dengan konfigurasi editorial dan arsip; APO-05: preferensi notifikasi dan digest produksi |
+
+Bukti rilis dan rollback: `project/video-engines/HANDOFF.md` (blok "Mulai di sini") dan
+`project/video-engines/acceptance/i01/EVIDENCE.md`. Rilis sebelumnya `li-0d8a93e` (skema `0034`,
+runner `g13-208ccc3`).
 
 Dokumen ini mencatat posisi implementasi berdasarkan isi repositori yang benar-benar diperiksa. Status milestone tidak boleh dinaikkan hanya karena README, TODO, atau rancangan sudah tersedia.
 
