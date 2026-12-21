@@ -706,6 +706,7 @@ def import_bytes(
     actor: audit.Actor,
     now: datetime,
     manifest_extra: dict[str, Any] | None = None,
+    verified_catalog: bool = False,
 ) -> Outcome:
     """Import bytes the caller already fetched and verified, without a batch row.
 
@@ -755,6 +756,7 @@ def import_bytes(
             stored.size_bytes,
             check,
             manifest_extra,
+            verified_catalog=verified_catalog,
         )
 
 
@@ -813,6 +815,7 @@ def _record(
     size: int,
     check: validation.Validation,
     manifest_extra: dict[str, Any] | None = None,
+    verified_catalog: bool = False,
 ) -> Outcome:
     """Write the version, its file, its source and its validation, or reuse what exists."""
     fmt = check.format or (item.format or "bin").lower().lstrip(".")
@@ -847,6 +850,16 @@ def _record(
                 "evidence_artifact_id": item.evidence_artifact_id,
             },
         )
+        # Only the server-side catalogue adapter has re-resolved the licence and
+        # manifest against the downloaded bytes. Never promote a duplicate's source.
+        if verified_catalog and item.license_id and item.commercial_use and item.derivative_allowed:
+            conn.execute(
+                text(
+                    "UPDATE visual_asset_source SET verification_status='verified', "
+                    "checked_by=:actor, checked_at=:now WHERE id=:id"
+                ),
+                {"actor": f"{actor.type}:{actor.id}", "now": now, "id": source_id},
+            )
         asset_id = registry.create_asset(
             conn,
             slug=_free_slug(conn, item.name, sha256),

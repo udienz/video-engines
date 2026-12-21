@@ -1065,7 +1065,13 @@ def _import_step(
             demand_ids=[demand_id] if demand_id else [],
         )
         outcome = imports.import_bytes(
-            deps, item, body, actor=actor, now=now, manifest_extra=provenance
+            deps,
+            item,
+            body,
+            actor=actor,
+            now=now,
+            manifest_extra=provenance,
+            verified_catalog=candidate.get("kind") == "source-entry",
         )
         if not outcome.ok:
             return StepOutcome(

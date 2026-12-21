@@ -135,7 +135,7 @@ def create_request(
                 {
                     "request_id": str(request_id),
                     "input_type": body.input_type,
-                    **({"local_visuals": shortlist} if shortlist else {}),
+                    "local_visuals": shortlist,
                     **(
                         {"target_platform": defaults["_target_platform"]}
                         if "_target_platform" in defaults

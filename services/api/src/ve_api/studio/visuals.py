@@ -546,7 +546,10 @@ def _approved_versions(conn: Connection, category: str) -> list[Any]:
             "s.commercial_use, s.derivative_allowed, s.redistribution, s.verification_status "
             "FROM visual_asset_version v JOIN visual_asset a ON a.id = v.asset_id "
             "LEFT JOIN visual_asset_source s ON s.id = v.source_id "
+            "JOIN artifact b ON b.id=v.artifact_id AND b.state='PROMOTED' AND b.sha256=v.sha256 "
             "WHERE v.status = 'approved' AND lower(a.category) = lower(:category) "
+            "AND s.verification_status='verified' AND s.commercial_use AND s.derivative_allowed "
+            "AND s.license_id IS NOT NULL "
             "ORDER BY a.created_at, a.slug, v.version DESC"
         ),
         {"category": category},
@@ -583,7 +586,7 @@ def planning_assets(conn: Connection, brief: str, style: str) -> list[dict[str, 
         )
         if not features:
             continue
-        formats = ("glb",) if style == "full-3d" else ("png", "jpeg", "webp", "svg")
+        formats = ("glb",) if style == "full-3d" else COMPOSE2_IMAGE_FORMATS
         spec = Spec(
             brief,
             row.category,
@@ -637,11 +640,19 @@ def resolve_requirement(
     ).one()
     spec = spec_of(row)
     if row.resolution in _RESOLVED and row.resolved_version_id is not None:
-        still = conn.execute(
-            text("SELECT status FROM visual_asset_version WHERE id = :v"),
-            {"v": row.resolved_version_id},
-        ).scalar_one_or_none()
-        if still == "approved":
+        still = next(
+            (
+                v
+                for v in _approved_versions(conn, spec.category)
+                if v.version_id == row.resolved_version_id
+            ),
+            None,
+        )
+        if (
+            still is not None
+            and _incompatible(spec, still, still) is None
+            and not _failing_validation(conn, still.version_id)
+        ):
             return str(row.resolution)
     found = find_reusable(conn, spec)
     if found is not None:
@@ -831,16 +842,14 @@ def satisfy(
             details={"status": version.status},
         )
     spec = spec_of(row)
-    needed = conn.execute(
-        text(
-            "SELECT a.category, a.tags, x.manifest, x.format, x.id AS version_id, "
-            "x.asset_id, x.sha256, s.commercial_use, s.derivative_allowed, s.verification_status "
-            "FROM visual_asset_version x JOIN visual_asset a ON a.id = x.asset_id "
-            "LEFT JOIN visual_asset_source s ON s.id = x.source_id WHERE x.id = :v"
+    reason = next(
+        (
+            why
+            for candidate, why in compatible_versions(conn, spec)
+            if candidate.version_id == version_id
         ),
-        {"v": version_id},
-    ).one()
-    reason = _incompatible(spec, needed, needed)
+        "unverified source, artifact or category",
+    )
     if reason is not None:
         raise UnprocessableError(
             f"This asset does not satisfy the demand ({reason})",
@@ -1083,13 +1092,24 @@ def freeze(conn: Connection, video_id: str, revision: int, now: datetime) -> lis
             text(
                 "SELECT v.id, v.asset_id, v.artifact_id, v.sha256, v.format, v.status, "
                 "v.manifest, a.slug FROM visual_asset_version v "
-                "JOIN visual_asset a ON a.id = v.asset_id WHERE v.id = :v"
+                "JOIN visual_asset a ON a.id = v.asset_id "
+                "JOIN visual_asset_source s ON s.id=v.source_id "
+                "JOIN artifact b ON b.id=v.artifact_id AND b.state='PROMOTED' "
+                "AND b.sha256=v.sha256 "
+                "WHERE v.id=:v AND s.verification_status='verified' AND s.commercial_use "
+                "AND s.derivative_allowed AND s.license_id IS NOT NULL"
             ),
             {"v": row.resolved_version_id},
         ).one_or_none()
         if version is None or version.status != "approved":
             raise ConflictError(
                 f"{row.requirement_key} points at a version that is not approved",
+                code="visual.binding_stale",
+                details={"requirement_key": row.requirement_key},
+            )
+        if _failing_validation(conn, version.id):
+            raise ConflictError(
+                f"{row.requirement_key} points at a version whose validation failed",
                 code="visual.binding_stale",
                 details={"requirement_key": row.requirement_key},
             )
@@ -1233,8 +1253,9 @@ def verify(conn: Connection, video_id: str, revision: int) -> list[str]:
         row = conn.execute(
             text(
                 "SELECT v.status, v.sha256, a.state AS artifact_state, a.sha256 AS artifact_sha, "
-                "s.verification_status, s.commercial_use, s.derivative_allowed "
-                "FROM visual_asset_version v LEFT JOIN artifact a ON a.id = :artifact "
+                "s.verification_status, s.license_id, s.commercial_use, s.derivative_allowed "
+                "FROM visual_asset_version v LEFT JOIN artifact a "
+                "ON a.id=:artifact AND a.id=v.artifact_id "
                 "LEFT JOIN visual_asset_source s ON s.id = v.source_id "
                 "WHERE v.id = :v"
             ),
@@ -1244,9 +1265,17 @@ def verify(conn: Connection, video_id: str, revision: int) -> list[str]:
             problems.append(f"{binding.requirement_key}: version or artifact is gone")
         elif row.status != "approved":
             problems.append(f"{binding.requirement_key}: version is {row.status}")
-        elif _rights_refused(row):
+        elif row.verification_status != "verified" or not (
+            row.license_id and row.commercial_use and row.derivative_allowed
+        ):
             problems.append(f"{binding.requirement_key}: licence no longer permits use")
-        elif row.artifact_sha != binding.sha256:
+        elif _failing_validation(conn, binding.version_id):
+            problems.append(f"{binding.requirement_key}: validation failed")
+        elif (
+            row.artifact_state != "PROMOTED"
+            or row.sha256 != binding.sha256
+            or row.artifact_sha != binding.sha256
+        ):
             problems.append(f"{binding.requirement_key}: artifact bytes changed")
         for file in binding.files or []:
             found = conn.execute(

@@ -113,6 +113,13 @@ def asset(
     size: int = 11,
     source_id: UUID | None = None,
 ) -> tuple[UUID, UUID]:
+    if source_id is None:
+        source_id = conn.scalar(
+            text(
+                "INSERT INTO visual_asset_source (license_id, commercial_use, derivative_allowed, verification_status) "
+                "VALUES ('CC0-1.0',true,true,'verified') RETURNING id"
+            )
+        )
     asset_id = conn.execute(
         text(
             "INSERT INTO visual_asset (slug, name, category, tags) "
@@ -123,7 +130,7 @@ def asset(
     artifact_id = conn.execute(
         text(
             "INSERT INTO artifact (artifact_type, storage_provider, object_key, size_bytes, "
-            "sha256) VALUES ('studio.asset', 'primary', :k, :size, :sha) RETURNING id"
+            "sha256,state,promoted_at) VALUES ('studio.asset', 'primary', :k, :size, :sha,'PROMOTED',now()) RETURNING id"
         ),
         {"k": f"visual/{slug}@{size}", "size": size, "sha": f"{size:064d}"},
     ).scalar_one()
@@ -243,6 +250,8 @@ def test_an_approved_exact_version_satisfies_without_a_demand(conn: Connection) 
     assert not visuals.planning_assets(conn, brief, "full-3d")
     assert not visuals.find_reusable(conn, visuals.spec_of(row))
     assert any("licence" in problem for problem in visuals.verify(conn, VIDEO, 1))
+    visuals.resolve_requirement(conn, row.id, utcnow())
+    assert requirements(conn)[0].resolved_version_id is None
 
 
 def test_a_draft_version_is_never_used(conn: Connection) -> None:

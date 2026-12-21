@@ -261,6 +261,7 @@ def test_owner_gets_preset_mode_and_lists_presets(
         files = build_manifest(conn, task_id)
         task = json.loads(next(f.body for f in files if f.path == ".studio/task.json" and f.body))
         assert task["brand_id"] == PRESET["brand_id"]
+        assert task["input"]["local_visuals"] == []
         assert task["input"]["visual_plan"]["seconds"] == 60
         assert task["input"]["input_type"] == "brief"
         assert task["overrides"]["content_category"] == "Legenda"
