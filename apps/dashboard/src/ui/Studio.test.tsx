@@ -834,6 +834,7 @@ describe("Kalender konten", () => {
       fired: [{ ...manual, slot: "manual-3f2a", kind: "manual" }],
     });
     window.location.hash = "#/kalender?date=2027-01-04T03%3A00%3A00.000Z";
+    localStorage.setItem("ve.language", "id");
     render(<App />);
 
     expect(await screen.findByRole("heading", { name: "Kalender konten" })).toBeTruthy();
