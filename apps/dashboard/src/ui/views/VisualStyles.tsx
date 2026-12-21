@@ -19,25 +19,34 @@ const samples: Record<string, { file: string; title: string; detail: string; ren
   },
 };
 
-export function VisualStyles({ styles }: { styles: Record<string, string> }) {
+export function VisualStyles({
+  styles,
+  selected,
+  onChange,
+}: {
+  styles: Record<string, string>;
+  /** Controlled selection; omitted, the first style (``auto``) is chosen. */
+  selected?: string;
+  onChange?: (value: string) => void;
+}) {
   const id = useId();
   return (
     <fieldset className="style-library">
       <legend>{translate("Gaya visual")}</legend>
       <p className="muted">{translate("Pilih gaya lalu periksa produksi. Cuplikan berasal dari uji pengembangan.")}</p>
       <div className="style-grid">
-        {Object.entries(styles).map(([value, rawTitle]) => {
+        {Object.entries(styles).map(([style, rawTitle]) => {
           const unavailable = /belum tersedia/i.test(rawTitle);
           const title = rawTitle.replace(/\s*\((?:belum )?tersedia\)\s*/i, "").trim();
-          const sample = samples[value];
-          const hint = value === "auto" ? translate("Ikuti brief dan preset.") :
-            value === "full-3d" ? translate("Visual sains dibuat dari template 3D prosedural.") : sample?.title;
+          const sample = samples[style];
+          const hint = style === "auto" ? translate("Ikuti brief dan preset.") :
+            style === "full-3d" ? translate("Visual sains dibuat dari template 3D prosedural.") : sample?.title;
           return (
-            <div key={value} className="style-card">
+            <div key={style} className="style-card">
               <label className="visual-option">
                 {sample ? (
                   <img src={`/styles/${sample.file}.jpg`} alt="" width="360" height="245" />
-                ) : value === "auto" ? (
+                ) : style === "auto" ? (
                   <span className="style-symbol style-symbol-text" aria-hidden="true">
                     {translate("Auto")}
                   </span>
@@ -45,8 +54,12 @@ export function VisualStyles({ styles }: { styles: Record<string, string> }) {
                   <span className="style-symbol"><Box aria-hidden="true" size={36} /></span>
                 )}
                 <span className="style-choice">
-                  <input type="radio" name="style" value={value} defaultChecked={value === "auto"}
-                    aria-describedby={hint ? `${id}-${value}` : undefined} />
+                  <input type="radio" name="style" value={style}
+                    {...(onChange
+                      ? { checked: (selected ?? "auto") === style }
+                      : { defaultChecked: style === "auto" })}
+                    onChange={onChange ? () => onChange(style) : undefined}
+                    aria-describedby={hint ? `${id}-${style}` : undefined} />
                   <span>
                     {title}
                     {unavailable && (
@@ -55,7 +68,7 @@ export function VisualStyles({ styles }: { styles: Record<string, string> }) {
                   </span>
                 </span>
               </label>
-              {hint && <span id={`${id}-${value}`} className="muted">{hint}</span>}
+              {hint && <span id={`${id}-${style}`} className="muted">{hint}</span>}
               {sample && (
                 <Sheet>
                   <SheetTrigger asChild>

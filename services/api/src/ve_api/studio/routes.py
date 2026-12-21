@@ -19,6 +19,7 @@ from sqlalchemy import text
 from ve_api import videos
 from ve_api.owner_auth import CurrentOwner
 from ve_api.studio import production as studio_production
+from ve_api.studio import profiles as studio_profiles
 from ve_api.studio import renderers as studio_renderers
 from ve_api.studio import requests as studio_requests
 from ve_api.studio import skills as studio_skills
@@ -62,6 +63,166 @@ class PresetView(BaseModel):
     visual_styles: dict[str, str] = Field(
         description="Visual style labels with availability from live render worker capabilities."
     )
+
+
+class StudioProfileIn(BaseModel):
+    """A profile the owner saves: the name and the settings, validated against its preset."""
+
+    title: Annotated[str, Field(min_length=1, max_length=200)]
+    preset_key: Annotated[str, Field(pattern=r"^[a-z][a-z0-9_-]{0,62}$")]
+    configuration: studio_profiles.StudioProfileConfig = Field(
+        default_factory=studio_profiles.StudioProfileConfig
+    )
+
+
+class StudioProfileView(BaseModel):
+    """A profile as the dashboard shows it: chosen settings over the preset's own defaults."""
+
+    profile_key: str
+    title: str
+    preset_key: str
+    preset_title: str
+    brand_id: str
+    format: str
+    # False when the preset sync deactivated the base preset; the profile stays, but cannot run.
+    preset_active: bool
+    width: int
+    height: int
+    category: str | None
+    editorial_instructions: str | None
+    target_duration_seconds: int
+    visual_style: str
+    language: str
+    production_skill: str | None
+    destination_id: str | None
+    mode: str
+    archived_at: datetime | None
+
+
+class StudioProfileCopy(BaseModel):
+    title: Annotated[str, Field(min_length=1, max_length=200)] | None = None
+
+
+def _profile_view(row: dict[str, Any]) -> StudioProfileView:
+    defaults = row["preset_defaults"]
+    configuration = row["configuration"] or {}
+    return StudioProfileView(
+        profile_key=row["profile_key"],
+        title=row["title"],
+        preset_key=row["preset_key"],
+        preset_title=row["preset_title"],
+        brand_id=row["brand_id"],
+        format=row["format"],
+        preset_active=bool(row["preset_active"]),
+        width=int(defaults["width"]),
+        height=int(defaults["height"]),
+        category=configuration.get("category"),
+        editorial_instructions=configuration.get("editorial_instructions"),
+        target_duration_seconds=int(
+            configuration.get("target_duration_seconds", defaults["target_seconds"])
+        ),
+        visual_style=configuration.get("visual_style") or "auto",
+        language=configuration.get("language") or defaults["language"],
+        production_skill=configuration.get("production_skill"),
+        destination_id=configuration.get("destination_id"),
+        mode=configuration.get("mode") or defaults["gate_policy"],
+        archived_at=row["archived_at"],
+    )
+
+
+def _profile_preset(conn: Any, preset_key: str) -> dict[str, Any]:
+    row = (
+        conn.execute(
+            text(
+                "SELECT preset_key, title, brand_id, format, defaults, active FROM studio_preset "
+                "WHERE preset_key = :p AND active"
+            ),
+            {"p": preset_key},
+        )
+        .mappings()
+        .one_or_none()
+    )
+    if row is None:
+        raise UnprocessableError("No active preset with this key", code="studio.preset_not_found")
+    return dict(row)
+
+
+@owner_router.get("/profiles")
+def list_profiles(request: Request, who: CurrentOwner) -> list[StudioProfileView]:
+    """Every profile, active ones first; archived ones stay visible so they can be restored."""
+    with request.app.state.engine.connect() as conn:
+        return [_profile_view(row) for row in studio_profiles.list_all(conn)]
+
+
+@owner_router.post("/profiles", status_code=201)
+def create_profile(request: Request, body: StudioProfileIn, who: CurrentOwner) -> StudioProfileView:
+    with request.app.state.engine.begin() as conn:
+        preset = _profile_preset(conn, body.preset_key)
+        values = studio_profiles.validate(
+            conn,
+            preset=preset,
+            config=body.configuration,
+            skills=studio_skills.catalogue(request.app.state.settings, conn),
+        )
+        row = studio_profiles.create(
+            conn,
+            actor=who.actor,
+            title=body.title,
+            preset_key=body.preset_key,
+            values=values,
+        )
+        return _profile_view(row)
+
+
+@owner_router.put("/profiles/{profile_key}")
+def update_profile(
+    request: Request, profile_key: str, body: StudioProfileIn, who: CurrentOwner
+) -> StudioProfileView:
+    """Edit a profile. Earlier schedules and requests keep the snapshot they were saved with."""
+    with request.app.state.engine.begin() as conn:
+        preset = _profile_preset(conn, body.preset_key)
+        values = studio_profiles.validate(
+            conn,
+            preset=preset,
+            config=body.configuration,
+            skills=studio_skills.catalogue(request.app.state.settings, conn),
+        )
+        row = studio_profiles.update(
+            conn,
+            actor=who.actor,
+            profile_key=profile_key,
+            title=body.title,
+            preset_key=body.preset_key,
+            values=values,
+        )
+        return _profile_view(row)
+
+
+@owner_router.post("/profiles/{profile_key}/duplicate", status_code=201)
+def duplicate_profile(
+    request: Request, profile_key: str, body: StudioProfileCopy, who: CurrentOwner
+) -> StudioProfileView:
+    with request.app.state.engine.begin() as conn:
+        row = studio_profiles.duplicate(
+            conn, actor=who.actor, profile_key=profile_key, title=body.title
+        )
+        return _profile_view(row)
+
+
+@owner_router.post("/profiles/{profile_key}/archive")
+def archive_profile(request: Request, profile_key: str, who: CurrentOwner) -> StudioProfileView:
+    with request.app.state.engine.begin() as conn:
+        return _profile_view(
+            studio_profiles.archive(conn, actor=who.actor, profile_key=profile_key)
+        )
+
+
+@owner_router.post("/profiles/{profile_key}/restore")
+def restore_profile(request: Request, profile_key: str, who: CurrentOwner) -> StudioProfileView:
+    with request.app.state.engine.begin() as conn:
+        return _profile_view(
+            studio_profiles.restore(conn, actor=who.actor, profile_key=profile_key)
+        )
 
 
 class ProductionSkillView(BaseModel):
@@ -126,6 +287,7 @@ def _create(
     key: str | None,
     actor: audit.Actor,
     forced_mode: str | None,
+    profile_key: str | None = None,
 ) -> RequestView:
     with request.app.state.engine.begin() as conn:
         availability = _availability(conn, request)
@@ -135,6 +297,7 @@ def _create(
             key=_key(key),
             body=body,
             forced_mode=forced_mode,
+            profile_key=profile_key,
             animation_2d_available=availability["animation_2d_available"],
             animation_2_5d_available=availability["animation_2_5d_available"],
             three_d_available=availability["three_d_available"],
@@ -177,9 +340,13 @@ def list_presets(request: Request, who: CurrentOwner) -> list[PresetView]:
 
 
 @owner_router.post("/preflight")
-def preflight(request: Request, body: StudioRequestV1, who: CurrentOwner) -> VisualPlan:
+def preflight(
+    request: Request, body: StudioRequestV1, who: CurrentOwner, profile_key: str | None = None
+) -> VisualPlan:
     with request.app.state.engine.connect() as conn:
         availability = _availability(conn, request)
+        if profile_key:
+            body, _profile = studio_profiles.apply_to_request(conn, body, profile_key)
         return inspect_request(
             preset_defaults(conn, body),
             body,
@@ -204,8 +371,9 @@ def owner_create_request(
     body: StudioRequestV1,
     who: CurrentOwner,
     idempotency_key: Annotated[str | None, Header()] = None,
+    profile_key: str | None = None,
 ) -> RequestView:
-    return _create(request, response, body, idempotency_key, who.actor, None)
+    return _create(request, response, body, idempotency_key, who.actor, None, profile_key)
 
 
 @owner_router.get("/requests/{request_id}")

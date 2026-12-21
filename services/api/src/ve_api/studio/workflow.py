@@ -419,6 +419,7 @@ def after_discover(
         body=StudioRequestV1(**fields),
         schedule_key=task["schedule_key"],
         shadow=bool(task.get("shadow")),
+        profile_key=task.get("profile_key"),
         animation_2d_available=animation_2d_available,
         animation_2_5d_available=animation_2_5d_available,
         three_d_available=three_d_available,

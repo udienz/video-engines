@@ -248,6 +248,63 @@ Migration `0035` adds optional schedule configuration and an archive timestamp.
 The CLI remains available for existing installations.
 
 
+## Built in I02: editorial profiles
+
+An editorial profile is a reusable set of choices the owner applies to a manual Video or a
+schedule: category, editorial instructions, target duration, visual style, production skill,
+destination, language, and mode. It stands on one active preset, which supplies the brand, the
+format, and the frame; the profile never replaces the preset contract.
+
+`studio_profile` holds `profile_key` (a server-generated `p_` key, never derived from the title),
+`title`, `preset_key`, `configuration` (`{}` when empty), `archived_at`, and the timestamps. A
+request and a schedule may record the `profile_key` they were made from; the column is nullable,
+so nothing made before I02 changes appearance.
+
+| Endpoint | What it does |
+|---|---|
+| `GET /v1/owner/studio/profiles` | Every profile, archived last, with `preset_active` |
+| `POST /v1/owner/studio/profiles` | Create one; the key is generated here |
+| `PUT /v1/owner/studio/profiles/{key}` | Edit one; a rejected edit changes nothing |
+| `POST /v1/owner/studio/profiles/{key}/duplicate` | Copy it under a new key and the title `… (salinan)` |
+| `POST /v1/owner/studio/profiles/{key}/archive` | Keep the row, refuse new work, audit `studio.profile.archived` |
+| `POST /v1/owner/studio/profiles/{key}/restore` | Clear `archived_at`, audit `studio.profile.restored` |
+
+One resolver serves both admission paths. The owner create and preflight endpoints take an
+optional `profile_key` query parameter; a schedule carries its `profile_key` in its body. The
+effective settings are the preset defaults, then the profile configuration, then the explicit
+request or schedule values, and they are validated by the same preflight contracts as a request
+without a profile. A profile is refused with 404 `studio.profile_not_found`, 422
+`studio.profile_archived`, 422 `studio.profile_preset_inactive` (the preset sync deactivated the
+base), or 422 `studio.profile_preset_mismatch` when the body names another preset. A value in a
+profile is checked before it is stored: unknown keys are rejected by the strict contract,
+`target_duration_seconds` outside the format's bounds with `studio.duration_out_of_bounds`, an
+unsupported language with `studio.language_unsupported`, a destination that is not ready for the
+profile's brand with `studio.destination_unavailable`, and a skill that is not installed or not
+verified with `studio.production_skill_unknown` or `studio.production_skill_unverified`.
+Archiving is preferred over deleting because schedules and requests may still point at the row.
+
+A profile snapshots work, never rewrites it. The request stores the effective settings in its
+`overrides` and the `profile_key` it came from; a schedule stores the resolved configuration in
+its own row. Editing, archiving, or duplicating a profile changes neither, and
+`POST /v1/owner/studio/schedules/{key}/profile` is the explicit reapply: it keeps the values only
+the schedule owns (`display_name`, `specific_topic`, `timezone`), revalidates, audits
+`studio.schedule.profile_applied`, and never activates a paused schedule. A schedule without a
+profile answers 409 `studio.schedule_no_profile`.
+
+`sync_presets` reads and writes only `studio_preset`. A profile whose base preset the editor's
+file set no longer carries stays exactly as it is and refuses new work until the preset returns or
+the owner moves it; the sync never deactivates, rewrites, or deletes a profile.
+
+The Dashboard manages profiles in Settings → Produksi. Create Video and Studio Schedules offer the
+active profiles as an optional selector: choosing one fills the fields the form still lets the
+owner change, sends `profile_key`, and never submits by itself. A profile that names voice,
+caption style, or renderer is refused: those have per-Video owners (the voice profile, the
+workflow's caption style, and the renderer the bundle picks), so this contract waits for a
+downstream consumer rather than storing a value nothing reads.
+
+Migration `0036` adds `studio_profile` and the nullable `profile_key` columns; both are additive
+and leave existing rows unchanged.
+
 ## Built in S7: read-only import and adoption of Git Videos
 
 Studio links to the editorial source and opens a GitHub issue form to request adoption. Opening the form leaves ownership unchanged. Studio checks ownership under a row lock before editing the Video and returns 409 `studio.git_owned` for Git records.

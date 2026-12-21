@@ -28,6 +28,7 @@ from ve_api.studio import (
     ingest,
     inventory,
     production,
+    profiles,
     schedule,
     suggest,
     workflow,
@@ -43,7 +44,7 @@ from ve_api.studio.preflight import (
     visual_styles,
 )
 from ve_api.studio.queue import SUPERSEDED_SQL
-from ve_contracts.models import StudioLanguage
+from ve_contracts.models import StudioLanguage, StudioMode
 from ve_orchestrator import app_settings, destinations
 from ve_orchestrator.errors import ConflictError, NotFoundError, UnprocessableError
 from ve_orchestrator.execution import control
@@ -1484,6 +1485,8 @@ class StudioScheduleView(BaseModel):
     stop_at: Literal["ready", "publish"] | None
     # The verified production skill the schedule's next Videos request; null means Automatic.
     production_skill: str | None = None
+    # The profile the schedule was saved from; its resolved settings are the configuration here.
+    profile_key: str | None = None
 
 
 class StudioScheduleList(BaseModel):
@@ -1542,10 +1545,12 @@ class StudioScheduleIn(BaseModel):
     configuration: ScheduleConfiguration | None = None
     cron: Annotated[str, Field(min_length=1, max_length=120)]
     preset_key: Annotated[str, Field(min_length=1, max_length=100)]
-    mode: Literal["automatic", "assisted", "manual"] = "automatic"
+    mode: Literal["automatic", "assisted", "manual"] | None = None
     shadow: bool = True
     active: bool = True
     production_skill: str | None = None
+    # The profile whose settings fill this schedule; explicit fields in this body win over it.
+    profile_key: str | None = None
 
 
 ScheduleKey = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_-]{0,62}$")]
@@ -1571,11 +1576,55 @@ def _schedule_skill(request: Request, conn: Connection, production_skill: str | 
     return name
 
 
+def _validated_schedule(
+    request: Request,
+    conn: Connection,
+    *,
+    preset_key: str,
+    mode: StudioMode,
+    configuration: dict[str, Any],
+    skill: str | None,
+) -> None:
+    """Refuse a schedule whose stored settings the same preflight would refuse at request time."""
+    validation = StudioRequestV1(
+        input_type="brief",
+        input_text=configuration.get("specific_topic")
+        or configuration.get("category")
+        or preset_key,
+        preset_key=preset_key,
+        mode=mode,
+        **({"language": configuration["language"]} if configuration.get("language") else {}),
+        overrides=schedule.request_overrides(configuration, skill),
+    )
+    available = studio_availability(
+        conn,
+        animation_2d_enabled=app_settings.animation_2d_enabled(
+            conn, request.app.state.settings.studio_animation_2d_enabled
+        ),
+        lease_seconds=request.app.state.execution.lease_seconds,
+    )
+    plan = inspect_request(
+        preset_defaults(conn, validation),
+        validation,
+        animation_2d_available=available["animation_2d_available"],
+        animation_2_5d_available=available["animation_2_5d_available"],
+        three_d_available=available["three_d_available"],
+        skills=studio_skills.catalogue(request.app.state.settings, conn),
+    )
+    if plan.blockers:
+        raise UnprocessableError(" ".join(plan.blockers), code="studio.visual_conflict")
+
+
 @router.put("/schedules/{key}")
 def put_schedule(
     request: Request, key: ScheduleKey, body: StudioScheduleIn, who: CurrentOwner
 ) -> StudioScheduleView:
-    """Create or replace a schedule. The same form edits one, so a change is one save."""
+    """Create or replace a schedule. The same form edits one, so a change is one save.
+
+    A ``profile_key`` fills the settings the body leaves out; the effective values are stored in
+    the schedule's configuration, so a later profile edit does not change this schedule until the
+    owner reapplies it.
+    """
     with request.app.state.engine.begin() as conn:
         try:
             config = body.configuration
@@ -1595,7 +1644,21 @@ def put_schedule(
             raise UnprocessableError(
                 "No active preset with this key", code="studio.preset_not_found"
             )
-        skill = _schedule_skill(request, conn, body.production_skill)
+        profile = profiles.load(conn, body.profile_key) if body.profile_key else None
+        if profile is not None and profile["preset_key"] != body.preset_key:
+            raise UnprocessableError(
+                f"Profile {profile['title']} belongs to preset {profile['preset_key']}, "
+                f"not {body.preset_key}",
+                code="studio.profile_preset_mismatch",
+            )
+        profile_config = dict(profile["configuration"] or {}) if profile else {}
+        wanted_skill = (
+            body.production_skill
+            if body.production_skill is not None
+            else profile_config.get("production_skill")
+        )
+        skill = _schedule_skill(request, conn, wanted_skill)
+        mode = body.mode or profile_config.get("mode") or "automatic"
         conn.execute(
             text("SELECT pg_advisory_xact_lock(hashtextextended(:name,0))"),
             {"name": f"studio.schedule:{key}"},
@@ -1614,48 +1677,117 @@ def put_schedule(
         configuration = (
             config or ScheduleConfiguration(**(existing.configuration if existing else {}))
         ).model_dump(exclude_none=True)
-        validation = StudioRequestV1(
-            input_type="brief",
-            input_text=configuration.get("specific_topic")
-            or configuration.get("category")
-            or body.preset_key,
-            preset_key=body.preset_key,
-            mode=body.mode,
-            **({"language": configuration["language"]} if configuration.get("language") else {}),
-            overrides=schedule.request_overrides(configuration, skill),
-        )
-        available = studio_availability(
+        if profile:
+            # Explicit fields in the body win over the profile, the profile over the old values.
+            configuration = {**profiles.schedule_configuration(profile_config), **configuration}
+        _validated_schedule(
+            request,
             conn,
-            animation_2d_enabled=app_settings.animation_2d_enabled(
-                conn, request.app.state.settings.studio_animation_2d_enabled
-            ),
-            lease_seconds=request.app.state.execution.lease_seconds,
+            preset_key=body.preset_key,
+            mode=mode,
+            configuration=configuration,
+            skill=skill,
         )
-        plan = inspect_request(
-            preset_defaults(conn, validation),
-            validation,
-            animation_2d_available=available["animation_2d_available"],
-            animation_2_5d_available=available["animation_2_5d_available"],
-            three_d_available=available["three_d_available"],
-            skills=studio_skills.catalogue(request.app.state.settings, conn),
-        )
-        if plan.blockers:
-            raise UnprocessableError(" ".join(plan.blockers), code="studio.visual_conflict")
         schedule.set_schedule(
             conn,
             key=key,
             expression=body.cron,
             preset_key=body.preset_key,
-            mode=body.mode,
+            mode=mode,
             shadow=body.shadow,
             active=body.active,
             now=utcnow(),
             production_skill=skill,
+            profile_key=body.profile_key,
             configuration=configuration,
             actor=who.actor,
         )
         row = next(r for r in schedule.list_schedules(conn) if r["schedule_key"] == key)
         return _schedule_view(row)
+
+
+@router.post("/schedules/{key}/profile")
+def reapply_schedule_profile(
+    request: Request, key: ScheduleKey, who: CurrentOwner
+) -> StudioScheduleView:
+    """Re-read the schedule's profile: its current settings go into the configuration.
+
+    Only an explicit click does this. Earlier Videos keep their own snapshot; the next occurrence
+    fires with the new one. Timezone, display name and specific topic belong to the schedule and
+    are kept.
+    """
+    with request.app.state.engine.begin() as conn:
+        conn.execute(
+            text("SELECT pg_advisory_xact_lock(hashtextextended(:name,0))"),
+            {"name": f"studio.schedule:{key}"},
+        )
+        row = (
+            conn.execute(
+                text("SELECT * FROM studio_schedule WHERE schedule_key=:k FOR UPDATE"),
+                {"k": key},
+            )
+            .mappings()
+            .one_or_none()
+        )
+        if row is None or row["archived_at"] is not None:
+            raise NotFoundError(
+                "No current schedule with this key", code="studio.schedule_not_found"
+            )
+        if not row["profile_key"]:
+            raise ConflictError(
+                "This schedule was not saved from a profile", code="studio.schedule_no_profile"
+            )
+        profile = profiles.load(conn, row["profile_key"])
+        if profile["preset_key"] != row["preset_key"]:
+            raise UnprocessableError(
+                f"Profile {profile['title']} now belongs to preset {profile['preset_key']}. "
+                "Save the schedule again to change its preset.",
+                code="studio.profile_preset_mismatch",
+            )
+        profile_config = dict(profile["configuration"] or {})
+        kept = {
+            name: value
+            for name, value in row["configuration"].items()
+            if name in ("display_name", "specific_topic", "timezone")
+        }
+        configuration = {**kept, **profiles.schedule_configuration(profile_config)}
+        skill = _schedule_skill(request, conn, profile_config.get("production_skill"))
+        mode = profile_config.get("mode") or row["mode"]
+        _validated_schedule(
+            request,
+            conn,
+            preset_key=row["preset_key"],
+            mode=mode,
+            configuration=configuration,
+            skill=skill,
+        )
+        conn.execute(
+            text(
+                "UPDATE studio_schedule SET configuration=CAST(:c AS jsonb), "
+                "production_skill=:sk, mode=:m WHERE schedule_key=:k"
+            ),
+            {"k": key, "c": json.dumps(configuration), "sk": skill, "m": mode},
+        )
+        audit.record(
+            conn,
+            actor=who.actor,
+            action="studio.schedule.profile_applied",
+            entity_type="studio_schedule",
+            entity_id=key,
+            before={
+                "configuration": row["configuration"],
+                "production_skill": row["production_skill"],
+                "mode": row["mode"],
+            },
+            after={
+                "profile_key": row["profile_key"],
+                "configuration": configuration,
+                "production_skill": skill,
+                "mode": mode,
+            },
+        )
+        found = next(r for r in schedule.list_schedules(conn) if r["schedule_key"] == key)
+        return _schedule_view(found)
 
 
 class ScheduleRun(BaseModel):

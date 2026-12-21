@@ -1615,6 +1615,33 @@ studio_preset = Table(
     comment="Synced from video-editorial config/presets by python -m ve_api.studio.presets",
 )
 
+studio_profile = Table(
+    "studio_profile",
+    metadata,
+    Column("profile_key", Text, primary_key=True),
+    Column(
+        "title",
+        Text,
+        nullable=False,
+        comment="The owner's name for the profile; stable ids are profile_key, never the title",
+    ),
+    Column("preset_key", Text, ForeignKey("studio_preset.preset_key"), nullable=False),
+    Column(
+        "configuration",
+        JSONB,
+        nullable=False,
+        server_default=text("'{}'::jsonb"),
+        comment="Editorial and production settings validated against the base preset; the "
+        "request override keys and schedule configuration keys share these names",
+    ),
+    Column("archived_at", DateTime(timezone=True)),
+    _created_at(),
+    _updated_at(),
+    CheckConstraint(f"profile_key {IDENTIFIER_CHECK}", name="profile_key_format"),
+    Index(None, "preset_key"),
+    comment="Owner-managed editorial profiles (VE-FUTURE-020); never touched by preset sync",
+)
+
 studio_topic = Table(
     "studio_topic",
     metadata,
@@ -1724,6 +1751,13 @@ studio_request = Table(
     Column("status", Text, nullable=False, server_default=text("'accepted'")),
     Column("video_id", Text, ForeignKey("studio_video.video_id")),
     Column("schedule_key", Text, ForeignKey("studio_schedule.schedule_key")),
+    Column(
+        "profile_key",
+        Text,
+        ForeignKey("studio_profile.profile_key"),
+        comment="The profile whose settings the request was created with; effective values are "
+        "snapshotted in overrides, so editing the profile never rewrites this request",
+    ),
     Column("shadow", Boolean, nullable=False, server_default=text("false")),
     _created_at(),
     UniqueConstraint("actor", "idempotency_key"),
@@ -1943,6 +1977,13 @@ studio_schedule = Table(
     Column("configuration", JSONB, nullable=False, server_default=text("'{}'::jsonb")),
     Column("archived_at", DateTime(timezone=True)),
     Column("preset_key", Text, ForeignKey("studio_preset.preset_key"), nullable=False),
+    Column(
+        "profile_key",
+        Text,
+        ForeignKey("studio_profile.profile_key"),
+        comment="The profile the schedule was last saved from; the resolved settings live in "
+        "configuration and are only refreshed by an explicit reapply",
+    ),
     Column("mode", Text, nullable=False),
     Column("last_fired_at", DateTime(timezone=True)),
     Column("active", Boolean, nullable=False, server_default=text("true")),

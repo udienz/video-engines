@@ -4,6 +4,11 @@
 
 Every file must satisfy ``studio-preset.v1``. Repeating the sync with the same files changes
 nothing. A preset whose file is gone becomes inactive; it is never deleted.
+
+This module owns only the presets that come from Git. Owner-created editorial profiles live in
+``studio_profile`` (see ``ve_api.studio.profiles``) and are never read, rewritten, deactivated or
+deleted here; a profile that refers to a preset the sync deactivates stays as it is and refuses
+new work until the owner picks another preset or the preset comes back.
 """
 
 from __future__ import annotations
@@ -85,6 +90,7 @@ def sync_presets(conn: Connection, directory: Path, source_sha: str) -> dict[str
             after={"source_sha": source_sha},
         )
     keep = [p.preset_key for p in presets]
+    # Only synced presets are deactivated. Profiles, requests and schedules keep their own rows.
     gone = conn.execute(
         text(
             "UPDATE studio_preset SET active = false, updated_at = :now "

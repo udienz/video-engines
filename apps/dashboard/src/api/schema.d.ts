@@ -1189,6 +1189,98 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/owner/studio/profiles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Profiles
+         * @description Every profile, active ones first; archived ones stay visible so they can be restored.
+         */
+        get: operations["list_profiles_v1_owner_studio_profiles_get"];
+        put?: never;
+        /** Create Profile */
+        post: operations["create_profile_v1_owner_studio_profiles_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/studio/profiles/{profile_key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Update Profile
+         * @description Edit a profile. Earlier schedules and requests keep the snapshot they were saved with.
+         */
+        put: operations["update_profile_v1_owner_studio_profiles__profile_key__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/studio/profiles/{profile_key}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Archive Profile */
+        post: operations["archive_profile_v1_owner_studio_profiles__profile_key__archive_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/studio/profiles/{profile_key}/duplicate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Duplicate Profile */
+        post: operations["duplicate_profile_v1_owner_studio_profiles__profile_key__duplicate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/studio/profiles/{profile_key}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Restore Profile */
+        post: operations["restore_profile_v1_owner_studio_profiles__profile_key__restore_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/owner/studio/renderers": {
         parameters: {
             query?: never;
@@ -1274,6 +1366,10 @@ export interface paths {
         /**
          * Put Schedule
          * @description Create or replace a schedule. The same form edits one, so a change is one save.
+         *
+         *     A ``profile_key`` fills the settings the body leaves out; the effective values are stored in
+         *     the schedule's configuration, so a later profile edit does not change this schedule until the
+         *     owner reapplies it.
          */
         put: operations["put_schedule_v1_owner_studio_schedules__key__put"];
         post?: never;
@@ -1354,6 +1450,30 @@ export interface paths {
          *     so a fired schedule never asks for a skill the runner cannot prove it has.
          */
         post: operations["set_schedule_production_skill_v1_owner_studio_schedules__key__production_skill_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/studio/schedules/{key}/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reapply Schedule Profile
+         * @description Re-read the schedule's profile: its current settings go into the configuration.
+         *
+         *     Only an explicit click does this. Earlier Videos keep their own snapshot; the next occurrence
+         *     fires with the new one. Timezone, display name and specific topic belong to the schedule and
+         *     are kept.
+         */
+        post: operations["reapply_schedule_profile_v1_owner_studio_schedules__key__profile_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6761,6 +6881,86 @@ export interface components {
             /** Video Id */
             video_id: string | null;
         };
+        /**
+         * StudioProfileConfig
+         * @description The settings a profile may carry. Unknown keys are refused, never stored and ignored.
+         */
+        StudioProfileConfig: {
+            /** Category */
+            category?: string | null;
+            /** Destination Id */
+            destination_id?: string | null;
+            /** Editorial Instructions */
+            editorial_instructions?: string | null;
+            /** Language */
+            language?: string | null;
+            /** Mode */
+            mode?: ("automatic" | "assisted" | "manual") | null;
+            /** Production Skill */
+            production_skill?: string | null;
+            /** Target Duration Seconds */
+            target_duration_seconds?: number | null;
+            /** Visual Style */
+            visual_style?: ("auto" | "cartoon-2d" | "cartoon-2.5d" | "full-3d") | null;
+        };
+        /** StudioProfileCopy */
+        StudioProfileCopy: {
+            /** Title */
+            title?: string | null;
+        };
+        /**
+         * StudioProfileIn
+         * @description A profile the owner saves: the name and the settings, validated against its preset.
+         */
+        StudioProfileIn: {
+            configuration?: components["schemas"]["StudioProfileConfig"];
+            /** Preset Key */
+            preset_key: string;
+            /** Title */
+            title: string;
+        };
+        /**
+         * StudioProfileView
+         * @description A profile as the dashboard shows it: chosen settings over the preset's own defaults.
+         */
+        StudioProfileView: {
+            /** Archived At */
+            archived_at: string | null;
+            /** Brand Id */
+            brand_id: string;
+            /** Category */
+            category: string | null;
+            /** Destination Id */
+            destination_id: string | null;
+            /** Editorial Instructions */
+            editorial_instructions: string | null;
+            /** Format */
+            format: string;
+            /** Height */
+            height: number;
+            /** Language */
+            language: string;
+            /** Mode */
+            mode: string;
+            /** Preset Active */
+            preset_active: boolean;
+            /** Preset Key */
+            preset_key: string;
+            /** Preset Title */
+            preset_title: string;
+            /** Production Skill */
+            production_skill: string | null;
+            /** Profile Key */
+            profile_key: string;
+            /** Target Duration Seconds */
+            target_duration_seconds: number;
+            /** Title */
+            title: string;
+            /** Visual Style */
+            visual_style: string;
+            /** Width */
+            width: number;
+        };
         /** StudioRequestV1 */
         StudioRequestV1: {
             /** Input Text */
@@ -6799,16 +6999,14 @@ export interface components {
             create_only: boolean;
             /** Cron */
             cron: string;
-            /**
-             * Mode
-             * @default automatic
-             * @enum {string}
-             */
-            mode: "automatic" | "assisted" | "manual";
+            /** Mode */
+            mode?: ("automatic" | "assisted" | "manual") | null;
             /** Preset Key */
             preset_key: string;
             /** Production Skill */
             production_skill?: string | null;
+            /** Profile Key */
+            profile_key?: string | null;
             /**
              * Shadow
              * @default true
@@ -6841,6 +7039,8 @@ export interface components {
             preset_key: string;
             /** Production Skill */
             production_skill?: string | null;
+            /** Profile Key */
+            profile_key?: string | null;
             /** Schedule Key */
             schedule_key: string;
             /** Shadow */
@@ -10265,7 +10465,9 @@ export interface operations {
     };
     preflight_v1_owner_studio_preflight_post: {
         parameters: {
-            query?: never;
+            query?: {
+                profile_key?: string | null;
+            };
             header?: {
                 origin?: string | null;
                 "X-CSRF-Token"?: string | null;
@@ -10366,6 +10568,224 @@ export interface operations {
             };
         };
     };
+    list_profiles_v1_owner_studio_profiles_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioProfileView"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_profile_v1_owner_studio_profiles_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StudioProfileIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioProfileView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_profile_v1_owner_studio_profiles__profile_key__put: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                profile_key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StudioProfileIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioProfileView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    archive_profile_v1_owner_studio_profiles__profile_key__archive_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                profile_key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioProfileView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    duplicate_profile_v1_owner_studio_profiles__profile_key__duplicate_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                profile_key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StudioProfileCopy"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioProfileView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    restore_profile_v1_owner_studio_profiles__profile_key__restore_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                profile_key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioProfileView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     owner_renderers_v1_owner_studio_renderers_get: {
         parameters: {
             query?: never;
@@ -10401,7 +10821,9 @@ export interface operations {
     };
     owner_create_request_v1_owner_studio_requests_post: {
         parameters: {
-            query?: never;
+            query?: {
+                profile_key?: string | null;
+            };
             header?: {
                 "idempotency-key"?: string | null;
                 origin?: string | null;
@@ -10667,6 +11089,41 @@ export interface operations {
                 "application/json": components["schemas"]["ProductionSkillChoice"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioScheduleView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reapply_schedule_profile_v1_owner_studio_schedules__key__profile_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {

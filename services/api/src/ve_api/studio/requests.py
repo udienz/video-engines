@@ -11,6 +11,7 @@ from uuid import UUID
 
 from sqlalchemy import Connection, text
 
+from ve_api.studio import profiles as studio_profiles
 from ve_api.studio.models import RequestOutcome, StudioRequestV1
 from ve_api.studio.preflight import inspect_request, preset_defaults
 from ve_api.visual_assets.skills import SkillMeta
@@ -21,9 +22,12 @@ from ve_shared.tokens import hash_token
 AGENT_MODE = "automatic"
 
 
-def _digest(body: StudioRequestV1) -> str:
+def _digest(body: StudioRequestV1, profile_key: str | None = None) -> str:
+    payload = body.model_dump(exclude_none=True)
+    if profile_key:  # the same key with another profile is another request, not a replay
+        payload = {**payload, "profile_key": profile_key}
     canonical = json.dumps(
-        body.model_dump(exclude_none=True),
+        payload,
         sort_keys=True,
         separators=(",", ":"),
         ensure_ascii=False,
@@ -40,14 +44,20 @@ def create_request(
     forced_mode: str | None = None,
     schedule_key: str | None = None,
     shadow: bool = False,
+    profile_key: str | None = None,
     animation_2d_available: bool = False,
     animation_2_5d_available: bool = False,
     three_d_available: bool = False,
     skills: Sequence[SkillMeta] | None = None,
 ) -> RequestOutcome:
-    """``forced_mode`` is set for agents: they run automatic only."""
+    """``forced_mode`` is set for agents: they run automatic only.
+
+    A profile is resolved once, here: its settings are merged under the explicit overrides and
+    stored on the request. ``profile_key`` is provenance only, so a later profile edit never
+    changes a request that was already made.
+    """
     actor_id = f"{actor.type}:{actor.id}"
-    digest = _digest(body)
+    digest = _digest(body, profile_key)
     existing = conn.execute(
         text(
             "SELECT request_id, status, video_id, request_sha256 FROM studio_request "
@@ -57,6 +67,9 @@ def create_request(
     ).one_or_none()
     if existing is not None:
         return _replay(existing, digest)
+
+    if profile_key:
+        body, _profile = studio_profiles.apply_to_request(conn, body, profile_key)
 
     defaults = preset_defaults(conn, body)
     plan = inspect_request(
@@ -77,8 +90,9 @@ def create_request(
         text(
             "INSERT INTO studio_request (actor_type, actor, idempotency_key, input_type, "
             "input_text, preset_key, mode, language, overrides, request_sha256, schedule_key, "
-            "shadow) VALUES (:t, :a, :k, :it, :text, :p, :m, :l, CAST(:o AS jsonb), :h, :sk, :sh) "
-            "ON CONFLICT (actor, idempotency_key) DO NOTHING RETURNING request_id"
+            "profile_key, shadow) VALUES (:t, :a, :k, :it, :text, :p, :m, :l, CAST(:o AS jsonb), "
+            ":h, :sk, :pf, :sh) ON CONFLICT (actor, idempotency_key) DO NOTHING "
+            "RETURNING request_id"
         ),
         {
             "t": actor.type,
@@ -92,6 +106,7 @@ def create_request(
             "o": json.dumps(body.overrides or {}),
             "h": digest,
             "sk": schedule_key,
+            "pf": profile_key,
             "sh": shadow,
         },
     ).one_or_none()
@@ -135,6 +150,7 @@ def create_request(
         entity_id=request_id,
         after={
             "preset_key": body.preset_key,
+            "profile_key": profile_key,
             "mode": mode,
             "input_type": body.input_type,
             "visual_style": plan.style,

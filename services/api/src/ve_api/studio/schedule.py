@@ -85,7 +85,7 @@ def fire_due(conn: Connection, now: datetime) -> int:
     """Queue a ``discover`` task for every schedule whose occurrence has come. Returns how many."""
     rows = conn.execute(
         text(
-            "SELECT schedule_key, cron, preset_key, mode, shadow, production_skill, "
+            "SELECT schedule_key, cron, preset_key, profile_key, mode, shadow, production_skill, "
             "configuration, next_fire_at FROM studio_schedule "
             "WHERE active AND archived_at IS NULL "
             "AND (next_fire_at IS NULL OR next_fire_at <= :now) "
@@ -170,6 +170,7 @@ def _queue_discovery(conn: Connection, row: Any, slot: str, now: datetime) -> UU
         "schedule_key": row.schedule_key,
         "slot": slot,
         "preset_key": row.preset_key,
+        "profile_key": row.profile_key,
         "mode": row.mode,
         "shadow": row.shadow,
         "production_skill": row.production_skill,
@@ -317,6 +318,7 @@ def set_schedule(
     active: bool,
     now: datetime,
     production_skill: str | None = None,
+    profile_key: str | None = None,
     actor: audit.Actor | None = None,
     configuration: dict[str, Any] | None = None,
 ) -> None:
@@ -326,10 +328,11 @@ def set_schedule(
     conn.execute(
         text(
             "INSERT INTO studio_schedule (schedule_key, cron, preset_key, mode, shadow, active, "
-            "next_fire_at, production_skill, configuration) VALUES (:k, :c, :p, :m, :s, :a, "
-            ":n, :sk, coalesce(CAST(:cfg AS jsonb), '{}'::jsonb)) "
+            "next_fire_at, production_skill, profile_key, configuration) VALUES (:k, :c, :p, :m, "
+            ":s, :a, :n, :sk, :pf, coalesce(CAST(:cfg AS jsonb), '{}'::jsonb)) "
             "ON CONFLICT (schedule_key) DO UPDATE SET cron = :c, preset_key = :p, mode = :m, "
             "shadow = :s, active = :a, next_fire_at = :n, production_skill = :sk, "
+            "profile_key = :pf, "
             "configuration = coalesce(CAST(:cfg AS jsonb), studio_schedule.configuration)"
         ),
         {
@@ -341,6 +344,7 @@ def set_schedule(
             "a": active,
             "n": following,
             "sk": production_skill,
+            "pf": profile_key,
             "cfg": json.dumps(configuration) if configuration is not None else None,
         },
     )
@@ -353,6 +357,7 @@ def set_schedule(
         after={
             "cron": expression,
             "preset_key": preset_key,
+            "profile_key": profile_key,
             "mode": mode,
             "shadow": shadow,
             "active": active,
@@ -364,7 +369,8 @@ def set_schedule(
 def list_schedules(conn: Connection) -> list[dict[str, object]]:
     rows = conn.execute(
         text(
-            "SELECT schedule_key, cron, preset_key, mode, shadow, active, next_fire_at, "
+            "SELECT schedule_key, cron, preset_key, profile_key, mode, shadow, active, "
+            "next_fire_at, "
             "last_fired_at, production_skill, configuration, archived_at, "
             "(SELECT status FROM studio_task WHERE kind='discover' AND input->>'schedule_key'="
             "s.schedule_key ORDER BY created_at DESC, task_id DESC LIMIT 1) AS last_result "
