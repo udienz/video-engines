@@ -482,9 +482,9 @@ def test_skill_requires_a_verified_asset_and_honors_revocation(skill_api):
     shared = client.get(PREFIX + "/forest", headers=HEADERS).json()["readiness"]["assets"][0]
     assert shared["used_by"] == ["forest", "woodland"]
     # Stored history keeps the snapshot written when that version was checked.
-    history = next(
-        item for item in woodland.json()["versions"] if item["version"] == 1
-    )["readiness"]["assets"]
+    history = next(item for item in woodland.json()["versions"] if item["version"] == 1)[
+        "readiness"
+    ]["assets"]
     assert history[0]["used_by"] == ["forest"]
     with engine.connect() as conn:
         files = {f.path: f.sha256 for f in _skill_files(conn, "forest", digest, 2)}

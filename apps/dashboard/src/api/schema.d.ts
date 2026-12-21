@@ -6055,6 +6055,28 @@ export interface components {
             /** Password */
             password: string;
         };
+        /**
+         * PinnedAssetView
+         * @description One registry asset a skill version pins, and the other skills that reuse it.
+         */
+        PinnedAssetView: {
+            /** Format */
+            format?: string | null;
+            /** License */
+            license?: string | null;
+            /** Sha256 */
+            sha256: string;
+            /** Slug */
+            slug: string;
+            /** Status */
+            status: string;
+            /** Used By */
+            used_by?: string[];
+            /** Version */
+            version?: number | null;
+            /** Version Id */
+            version_id: string;
+        };
         /** PreferenceIn */
         PreferenceIn: {
             /**
@@ -6422,6 +6444,8 @@ export interface components {
          * @description What the engine checked, and what still stands between this version and use.
          */
         ReadinessView: {
+            /** Assets */
+            assets?: components["schemas"]["PinnedAssetView"][];
             /** Checks */
             checks: {
                 [key: string]: string;

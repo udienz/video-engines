@@ -6734,6 +6734,75 @@
         "title": "PasswordReset",
         "type": "object"
       },
+      "PinnedAssetView": {
+        "description": "One registry asset a skill version pins, and the other skills that reuse it.",
+        "properties": {
+          "format": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Format"
+          },
+          "license": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "License"
+          },
+          "sha256": {
+            "title": "Sha256",
+            "type": "string"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "used_by": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Used By",
+            "type": "array"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          },
+          "version_id": {
+            "title": "Version Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "slug",
+          "status",
+          "version_id",
+          "sha256"
+        ],
+        "title": "PinnedAssetView",
+        "type": "object"
+      },
       "PreferenceIn": {
         "properties": {
           "locale": {
@@ -7756,6 +7825,13 @@
       "ReadinessView": {
         "description": "What the engine checked, and what still stands between this version and use.",
         "properties": {
+          "assets": {
+            "items": {
+              "$ref": "#/components/schemas/PinnedAssetView"
+            },
+            "title": "Assets",
+            "type": "array"
+          },
           "checks": {
             "additionalProperties": {
               "type": "string"
