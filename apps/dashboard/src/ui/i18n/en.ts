@@ -1946,4 +1946,30 @@ export const en: Record<string, string> = {
   "sistem": "system",
   "kustom": "custom",
   "skill": "skill",
+  "Profil editorial": "Editorial profiles",
+  "Profil editorial (opsional)": "Editorial profile (optional)",
+  "Tanpa profil": "No profile",
+  " (preset tidak aktif)": " (preset inactive)",
+  "{title} mengisi kolom di bawah; semuanya masih bisa Anda ubah.":
+    "{title} fills the fields below; you can still change any of them.",
+  "Mengisi kategori, gaya, durasi, bahasa, dan skill sekaligus.":
+    "Fills the category, style, duration, language and skill at once.",
+  "Sekumpulan pilihan editorial dan produksi yang bisa dipakai ulang di Create Video dan jadwal. Mengubah profil tidak mengubah Video atau jadwal yang sudah dibuat darinya.":
+    "Reusable editorial and production choices for Create Video and schedules. Editing a profile never changes a Video or schedule already made from it.",
+  "Belum ada profil. Buat yang pertama di bawah.": "No profiles yet. Make the first one below.",
+  "Profil baru": "New profile",
+  "Nama profil": "Profile name",
+  "Menentukan brand, format, dan durasi bawaan.":
+    "Sets the brand, format, and default duration.",
+  "Simpan profil": "Save profile",
+  "Edit profil": "Edit profile",
+  "Pulihkan": "Restore",
+  "Skill otomatis": "Automatic skill",
+  " · diarsipkan": " · archived",
+  "Duplikat {title}?": "Duplicate {title}?",
+  "Buat duplikat": "Create duplicate",
+  "profil": "profile",
+  "Terapkan ulang profil": "Reapply profile",
+  "Mengisi kategori, instruksi, gaya, durasi, bahasa, tujuan, mode, dan skill. Mengubah profil tidak mengubah jadwal ini sampai Anda menekan terapkan ulang.":
+    "Fills the category, instructions, style, duration, language, destination, mode and skill. Editing the profile never changes this schedule until you press reapply.",
 };

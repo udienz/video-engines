@@ -15,6 +15,7 @@ import { SectionCard } from "./SectionCard";
 type Schedule = Schemas["StudioScheduleView"];
 type ProductionSkill = Schemas["ProductionSkillView"];
 type Preset = Schemas["PresetView"];
+type Profile = Schemas["StudioProfileView"];
 
 /** What the schedule does with its next Video, in one sentence. */
 function scheduleEffect(item: Schedule): string {
@@ -63,12 +64,30 @@ function Row({
           {item.preset_key}, {translate("mode")} {modeLabel(item.mode)}
           {item.active ? "" : translate(", tidak aktif")}
         </span>
+        {item.profile_key && (
+          <span className="muted">
+            {translate("profil")} <code>{item.profile_key}</code>
+          </span>
+        )}
       </div>
       <p className="m-0">{item.archived_at ? translate("Diarsipkan") : scheduleEffect(item)}</p>
       <p>{translate("Eksekusi terakhir")} {item.last_fired_at ? date(item.last_fired_at) : "—"} {item.last_result && taskStatusLabel(item.last_result)}</p>
       <div className="actions">
         {!item.archived_at && <>
           <Button variant="outline" onClick={() => edit(false)}>{translate("Edit jadwal")}</Button>
+          {item.profile_key && (
+            <Button
+              variant="outline"
+              disabled={busy}
+              onClick={() =>
+                void run(() =>
+                  unwrap(api.POST("/v1/owner/studio/schedules/{key}/profile", key)),
+                )
+              }
+            >
+              {translate("Terapkan ulang profil")}
+            </Button>
+          )}
           <Button variant="outline" disabled={busy} onClick={() => void run(async () => {
             await unwrap(api.POST("/v1/owner/studio/schedules/{key}/run", {...key, body: {operation_id: runKey}}));
             setRunKey(crypto.randomUUID());
@@ -121,12 +140,12 @@ function Row({
 }
 
 /** Make or replace a schedule: the same save calls the schedule endpoint the CLI used. */
-function ScheduleForm({ presets, skills, reload, item, duplicate, languages, platforms }: {
-  presets: Preset[]; skills: ProductionSkill[]; reload: () => void; item?: Schedule; duplicate?: boolean; languages: string[]; platforms: string[];
+function ScheduleForm({ presets, skills, profiles, reload, item, duplicate, languages, platforms }: {
+  presets: Preset[]; skills: ProductionSkill[]; profiles: Profile[]; reload: () => void; item?: Schedule; duplicate?: boolean; languages: string[]; platforms: string[];
 }) {
   const cfg = item?.configuration;
   const destinations = useResource(useCallback(() => unwrap(api.GET("/v1/owner/destinations")), []), false);
-  const ids = [useId(), useId(), useId(), useId(), useId()];
+  const ids = [useId(), useId(), useId(), useId(), useId(), useId()];
   const { busy, error, run } = useAct(reload);
   const [key] = useState(() => item && !duplicate ? item.schedule_key : `schedule-${crypto.randomUUID()}`);
   const [expression, setCron] = useState(item?.cron ?? "");
@@ -142,6 +161,40 @@ function ScheduleForm({ presets, skills, reload, item, duplicate, languages, pla
   const [shadow, setShadow] = useState(item?.shadow ?? true);
   const [active, setActive] = useState(duplicate ? false : item?.active ?? true);
   const [skill, setSkill] = useState(item?.production_skill ?? "auto");
+  const [profileKey, setProfileKey] = useState(item?.profile_key ?? "");
+  const activeProfiles = profiles.filter(p => !p.archived_at);
+  const selectedProfile = activeProfiles.find(p => p.profile_key === profileKey);
+  /** A profile fills the fields it owns; the schedule keeps its name, cron, topic and switches. */
+  const applyProfile = (key: string) => {
+    setProfileKey(key);
+    const profile = activeProfiles.find(p => p.profile_key === key);
+    if (!profile) return;
+    setPresetKey(profile.preset_key);
+    setSkill(profile.production_skill ?? "auto");
+    setMode(profile.mode);
+  };
+  const choosePreset = (key: string) => {
+    setPresetKey(key);
+    if (selectedProfile && selectedProfile.preset_key !== key) setProfileKey("");
+  };
+  const profileConfig = selectedProfile
+    ? {
+        category: selectedProfile.category ?? "",
+        instructions: selectedProfile.editorial_instructions ?? "",
+        style: selectedProfile.visual_style === "auto" ? "" : selectedProfile.visual_style,
+        duration: String(selectedProfile.target_duration_seconds),
+        language: selectedProfile.language,
+        destination: selectedProfile.destination_id ?? "",
+      }
+    : {
+        category: cfg?.category ?? "",
+        instructions: cfg?.editorial_instructions ?? "",
+        style: cfg?.visual_style ?? "",
+        duration: String(cfg?.target_duration_seconds ?? ""),
+        language: cfg?.language ?? "",
+        destination: cfg?.destination_id ?? "",
+      };
+  const profileFormKey = `${profileKey}-${selectedProfile?.profile_key ?? ""}`;
   const chosenPreset = presetKey || presets[0]?.preset_key || "";
   const preset = presets.find(p => p.preset_key === chosenPreset);
   const channels = (destinations.data ?? []).filter(d => d.brand_id === preset?.brand_id &&
@@ -171,6 +224,7 @@ function ScheduleForm({ presets, skills, reload, item, duplicate, languages, pla
             shadow,
             active,
             production_skill: skill === "auto" ? null : skill,
+            profile_key: profileKey || null,
           },
         }),
       );
@@ -182,8 +236,25 @@ function ScheduleForm({ presets, skills, reload, item, duplicate, languages, pla
       <h3>{item && !duplicate ? translate("Edit jadwal") : translate("Jadwal baru")}</h3>
       <div className="fields">
         <label>{translate("Nama jadwal")}<Input name="display_name" defaultValue={cfg?.display_name ?? item?.schedule_key} required /></label>
-        <label>{translate("Kategori")}<Input name="category" defaultValue={cfg?.category ?? ""} /></label>
-        <label>{translate("Instruksi editorial")}<textarea name="instructions" defaultValue={cfg?.editorial_instructions ?? ""} /></label>
+        <div className="field">
+          <label htmlFor={ids[5]}>{translate("Profil editorial (opsional)")}</label>
+          <NativeSelect id={ids[5]} value={profileKey} onChange={e => applyProfile(e.target.value)}>
+            <option value="">{translate("Tanpa profil")}</option>
+            {activeProfiles.map(p => (
+              <option key={p.profile_key} value={p.profile_key} disabled={!p.preset_active}>
+                {p.title}{p.preset_active ? "" : translate(" (preset tidak aktif)")}
+              </option>
+            ))}
+            {item?.profile_key && !activeProfiles.some(p => p.profile_key === item.profile_key) && (
+              <option disabled value={item.profile_key}>{item.profile_key}</option>
+            )}
+          </NativeSelect>
+          <span className="muted">
+            {translate("Mengisi kategori, instruksi, gaya, durasi, bahasa, tujuan, mode, dan skill. Mengubah profil tidak mengubah jadwal ini sampai Anda menekan terapkan ulang.")}
+          </span>
+        </div>
+        <label>{translate("Kategori")}<Input key={profileFormKey + "-category"} name="category" defaultValue={profileConfig.category} /></label>
+        <label>{translate("Instruksi editorial")}<textarea key={profileFormKey + "-instructions"} name="instructions" defaultValue={profileConfig.instructions} /></label>
         <label>{translate("Topik")}<NativeSelect value={topicMode} onChange={e => setTopicMode(e.target.value)}>
           <option value="auto">{translate("Otomatis")}</option><option value="specific">{translate("Topik tertentu")}</option>
         </NativeSelect></label>
@@ -199,7 +270,7 @@ function ScheduleForm({ presets, skills, reload, item, duplicate, languages, pla
           <NativeSelect
             id={ids[2]}
             value={chosenPreset}
-            onChange={(e) => setPresetKey(e.target.value)}
+            onChange={(e) => choosePreset(e.target.value)}
           >
             {presets.map((item) => (
               <option key={item.preset_key} value={item.preset_key}>
@@ -210,15 +281,15 @@ function ScheduleForm({ presets, skills, reload, item, duplicate, languages, pla
         </div>
       </div><details><summary>{translate("Lanjutan")}</summary><div className="fields">
         {preset && <p>{preset.format} · {String(preset.defaults.width)} × {String(preset.defaults.height)}</p>}
-        {(channels.length > 0 || cfg?.destination_id) && <label>{translate("Tujuan")}<NativeSelect key={chosenPreset} name="destination" defaultValue={cfg?.destination_id ?? ""}>
-          <option value="">{translate("Ikuti preset")}</option>{cfg?.destination_id && !channels.some(d => d.id === cfg.destination_id) && <option disabled value={cfg.destination_id}>{cfg.destination_id}</option>}{channels.map(d => <option key={d.id} value={d.id}>{d.label}</option>)}
+        {(channels.length > 0 || profileConfig.destination) && <label>{translate("Tujuan")}<NativeSelect key={chosenPreset + profileFormKey} name="destination" defaultValue={profileConfig.destination}>
+          <option value="">{translate("Ikuti preset")}</option>{profileConfig.destination && !channels.some(d => d.id === profileConfig.destination) && <option disabled value={profileConfig.destination}>{profileConfig.destination}</option>}{channels.map(d => <option key={d.id} value={d.id}>{d.label}</option>)}
         </NativeSelect></label>}
-        {preset?.visual_styles && <label>{translate("Gaya visual")}<NativeSelect name="style" defaultValue={cfg?.visual_style ?? ""}>
+        {preset?.visual_styles && <label>{translate("Gaya visual")}<NativeSelect key={profileFormKey + "-style"} name="style" defaultValue={profileConfig.style}>
           <option value="">{translate("Otomatis")}</option>{Object.entries(preset.visual_styles).filter(([key]) => key !== "auto").map(([key,label]) => <option key={key} value={key} disabled={label.includes("belum tersedia")}>{translate(label)}</option>)}
         </NativeSelect></label>}
         <label>{translate("Zona waktu")}<Input required name="timezone" defaultValue={cfg?.timezone ?? "Asia/Jakarta"}/></label>
-        <label>{translate("Bahasa")}<NativeSelect name="language" defaultValue={cfg?.language ?? ""}><option value="">{translate("Ikuti preset")}</option>{languages.map(code => <option key={code}>{code}</option>)}</NativeSelect></label>
-        <label>{translate("Durasi target (detik)")}<Input type="number" name="duration" defaultValue={cfg?.target_duration_seconds ?? ""}/></label>
+        <label>{translate("Bahasa")}<NativeSelect key={profileFormKey + "-language"} name="language" defaultValue={profileConfig.language}><option value="">{translate("Ikuti preset")}</option>{languages.map(code => <option key={code}>{code}</option>)}</NativeSelect></label>
+        <label>{translate("Durasi target (detik)")}<Input key={profileFormKey + "-duration"} type="number" name="duration" defaultValue={profileConfig.duration}/></label>
         <div className="field">
           <label htmlFor={ids[3]}>{translate("Mode")}</label>
           <NativeSelect id={ids[3]} value={mode} onChange={(e) => setMode(e.target.value)}>
@@ -279,6 +350,10 @@ export function StudioSchedules() {
     useCallback(() => unwrap(api.GET("/v1/owner/studio/presets")), []),
     false,
   );
+  const profiles = useResource(
+    useCallback(() => unwrap(api.GET("/v1/owner/studio/profiles")), []),
+    false,
+  );
   const skillItems: ProductionSkill[] = skills.data ?? [];
   return (
     <SectionCard
@@ -313,6 +388,7 @@ export function StudioSchedules() {
         platforms={options.data?.publishing_platforms ?? []}
         languages={options.data?.languages ?? []}
         presets={presets.data ?? []}
+        profiles={profiles.data ?? []}
         skills={skillItems}
         reload={() => { schedules.reload(); setEditor(undefined); }}
       />}

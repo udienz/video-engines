@@ -1,4 +1,4 @@
-import { useCallback, useId, useRef, useState, type FormEvent, type MouseEvent } from "react";
+import { useCallback, useId, useRef, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -12,11 +12,7 @@ import { VisualStyles } from "./VisualStyles";
 
 type Preset = Schemas["PresetView"];
 type ProductionSkill = Schemas["ProductionSkillView"];
-
-const ADVANCED = [
-  ["target_duration_seconds", "Durasi target (detik)", "number"],
-  ["editorial_direction", "Arahan editorial", "textarea"],
-] as const;
+type Profile = Schemas["StudioProfileView"];
 
 /** What a format may run for, the same bounds the preflight checks. */
 function durationBounds(format: string | undefined): [number, number] {
@@ -29,10 +25,17 @@ function durationBounds(format: string | undefined): [number, number] {
 const newKey = () => `ui-${crypto.randomUUID()}`;
 
 function Form({ presets }: { presets: Preset[] }) {
-  const ids = [useId(), useId(), useId(), useId(), useId()];
+  const ids = [useId(), useId(), useId(), useId(), useId(), useId()];
   const [inputType, setInputType] = useState<"brief" | "raw_script">("brief");
+  const [inputText, setInputText] = useState("");
   const [presetKey, setPresetKey] = useState(presets[0]?.preset_key ?? "");
+  const [profileKey, setProfileKey] = useState("");
   const [mode, setMode] = useState<string | null>(null);
+  const [category, setCategory] = useState("");
+  const [language, setLanguage] = useState("");
+  const [style, setStyle] = useState("auto");
+  const [duration, setDuration] = useState("");
+  const [editorial, setEditorial] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<Error>();
   const [accepted, setAccepted] = useState<Schemas["RequestView"]>();
@@ -47,6 +50,10 @@ function Form({ presets }: { presets: Preset[] }) {
     useCallback(() => unwrap(api.GET("/v1/owner/studio/production-skills")), []),
     false,
   );
+  const profiles = useResource(
+    useCallback(() => unwrap(api.GET("/v1/owner/studio/profiles")), []),
+    false,
+  );
   const options = useResource(
     useCallback(() => unwrap(api.GET("/v1/owner/production-options")), []),
     false,
@@ -54,29 +61,47 @@ function Form({ presets }: { presets: Preset[] }) {
   const languages = options.data?.languages ?? [];
   const skillItems: ProductionSkill[] = skills.data ?? [];
   const selectedSkill = skillItems.find((item) => item.name === skill);
+  const profileItems: Profile[] = (profiles.data ?? []).filter((item) => !item.archived_at);
+  const selectedProfile = profileItems.find((item) => item.profile_key === profileKey);
 
   const chosenMode = mode ?? "automatic";
 
+  /** A profile fills the form; every filled field stays editable and is still sent explicitly. */
+  const applyProfile = (key: string) => {
+    setProfileKey(key);
+    setPlan(undefined);
+    const profile = profileItems.find((item) => item.profile_key === key);
+    if (!profile) return;
+    setPresetKey(profile.preset_key);
+    setSkill(profile.production_skill ?? "auto");
+    setMode(profile.mode);
+    setCategory(profile.category ?? "");
+    setLanguage(profile.language);
+    setStyle(profile.visual_style);
+    setDuration(String(profile.target_duration_seconds));
+    setEditorial(profile.editorial_instructions ?? "");
+  };
+
+  /** The profile names one preset; another preset means the profile no longer applies. */
+  const choosePreset = (key: string) => {
+    setPresetKey(key);
+    if (selectedProfile && selectedProfile.preset_key !== key) setProfileKey("");
+  };
+
   /** The request the form describes, so creating and checking send the same thing. */
-  const bodyOf = (form: HTMLFormElement): Schemas["StudioRequestV1"] => {
-    const data = new FormData(form);
+  const bodyOf = (): Schemas["StudioRequestV1"] => {
     const overrides: Record<string, unknown> = {};
-    for (const [name, , kind] of ADVANCED) {
-      const value = data.get(name);
-      if (typeof value === "string" && value.trim()) overrides[name] = kind === "number" ? Number(value) : value.trim();
-    }
-    const category = String(data.get("category") ?? "").trim();
-    if (category) overrides.content_category = category;
-    const style = data.get("style");
-    if (style && style !== "auto") overrides.visual_style = style;
+    if (duration.trim()) overrides.target_duration_seconds = Number(duration);
+    if (editorial.trim()) overrides.editorial_direction = editorial.trim();
+    if (category.trim()) overrides.content_category = category.trim();
+    if (style !== "auto") overrides.visual_style = style;
     if (skill !== "auto") overrides.production_skill = skill;
-    const language = data.get("language");
     return {
       input_type: inputType,
-      input_text: String(data.get("input_text") ?? "").trim(),
+      input_text: inputText.trim(),
       preset_key: presetKey,
       // Optional fields are omitted, never null: the contract rejects an explicit null.
-      ...(typeof language === "string" && language ? { language } : {}),
+      ...(language ? { language } : {}),
       mode: chosenMode as "automatic" | "assisted" | "manual",
       ...(Object.keys(overrides).length ? { overrides } : {}),
     };
@@ -99,11 +124,14 @@ function Form({ presets }: { presets: Preset[] }) {
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (sending) return;
-    const body = bodyOf(event.currentTarget);
+    const body = bodyOf();
     void send(async () => {
       const reply = await unwrap(
         api.POST("/v1/owner/studio/requests", {
-          params: { header: { "idempotency-key": key.current } },
+          params: {
+            header: { "idempotency-key": key.current },
+            ...(profileKey ? { query: { profile_key: profileKey } } : {}),
+          },
           body,
         }),
       );
@@ -113,12 +141,18 @@ function Form({ presets }: { presets: Preset[] }) {
     });
   };
 
-  const check = (event: MouseEvent<HTMLButtonElement>) => {
-    const form = event.currentTarget.form;
-    if (!form || sending) return;
-    const body = bodyOf(form);
+  const check = () => {
+    if (sending) return;
+    const body = bodyOf();
     void send(async () => {
-      setPlan(await unwrap(api.POST("/v1/owner/studio/preflight", { body })));
+      setPlan(
+        await unwrap(
+          api.POST("/v1/owner/studio/preflight", {
+            params: profileKey ? { query: { profile_key: profileKey } } : {},
+            body,
+          }),
+        ),
+      );
     });
   };
 
@@ -173,13 +207,35 @@ function Form({ presets }: { presets: Preset[] }) {
               required
               minLength={3}
               rows={8}
+              value={inputText}
+              onChange={(e) => setInputText(e.target.value)}
               placeholder={translate(placeholder)}
               aria-describedby={`${ids[1]}-help`}
             />
           </div>
           <div className="field">
+            <label htmlFor={ids[5]}>{translate("Profil editorial (opsional)")}</label>
+            <NativeSelect id={ids[5]} value={profileKey} onChange={(e) => applyProfile(e.target.value)}>
+              <option value="">{translate("Tanpa profil")}</option>
+              {profileItems.map((item) => (
+                <option key={item.profile_key} value={item.profile_key} disabled={!item.preset_active}>
+                  {item.title}
+                  {item.preset_active ? "" : translate(" (preset tidak aktif)")}
+                </option>
+              ))}
+            </NativeSelect>
+            <span className="muted">
+              {selectedProfile
+                ? translate("{title} mengisi kolom di bawah; semuanya masih bisa Anda ubah.", {
+                    title: selectedProfile.title,
+                  })
+                : translate("Mengisi kategori, gaya, durasi, bahasa, dan skill sekaligus.")}
+            </span>
+            {profiles.error && <Failure error={profiles.error} />}
+          </div>
+          <div className="field">
             <label htmlFor={ids[2]}>{translate("Preset")}</label>
-            <NativeSelect id={ids[2]} value={presetKey} onChange={(e) => setPresetKey(e.target.value)}>
+            <NativeSelect id={ids[2]} value={presetKey} onChange={(e) => choosePreset(e.target.value)}>
               {presets.map((item) => (
                 <option key={item.preset_key} value={item.preset_key}>
                   {item.title}
@@ -190,7 +246,11 @@ function Form({ presets }: { presets: Preset[] }) {
           </div>
           <div className="field">
             <label htmlFor={ids[3]}>{translate("Bahasa")}</label>
-            <NativeSelect id={ids[3]} name="language" defaultValue="">
+            <NativeSelect
+              id={ids[3]}
+              value={language}
+              onChange={(e) => setLanguage(e.target.value)}
+            >
               <option value="">{translate("Ikuti preset")}</option>
               {languages.map((code) => (
                 <option key={code} value={code}>
@@ -216,7 +276,8 @@ function Form({ presets }: { presets: Preset[] }) {
           <label htmlFor={ids[0] + "-category"}>{translate("Kategori konten (opsional)")}</label>
           <Input
             id={ids[0] + "-category"}
-            name="category"
+            value={category}
+            onChange={(e) => setCategory(e.target.value)}
             placeholder={translate("Misalnya legenda Indonesia atau sains")}
           />
         </div>
@@ -242,27 +303,31 @@ function Form({ presets }: { presets: Preset[] }) {
           </span>
           {skills.error && <Failure error={skills.error} />}
         </div>
-        <VisualStyles key={presetKey} styles={styles} />
+        <VisualStyles styles={styles} selected={style} onChange={setStyle} />
         <details className="advanced rounded-lg border border-input px-4">
           <summary>{translate("Pengaturan lanjutan")}</summary>
           <p className="muted">{translate("Kosongkan kolom yang tidak ingin diubah.")}</p>
           <div className="fields">
-            {ADVANCED.map(([name, text, kind]) => (
-              <div className={kind === "textarea" ? "field wide" : "field"} key={name}>
-                <label htmlFor={`${ids[0]}-${name}`}>{translate(text)}</label>
-                {kind === "textarea" ? (
-                  <Textarea id={`${ids[0]}-${name}`} name={name} rows={3} />
-                ) : (
-                  <Input
-                    id={`${ids[0]}-${name}`}
-                    name={name}
-                    type={kind}
-                    min={kind === "number" ? minSeconds : undefined}
-                    max={kind === "number" ? maxSeconds : undefined}
-                  />
-                )}
-              </div>
-            ))}
+            <div className="field">
+              <label htmlFor={`${ids[0]}-duration`}>{translate("Durasi target (detik)")}</label>
+              <Input
+                id={`${ids[0]}-duration`}
+                type="number"
+                min={minSeconds}
+                max={maxSeconds}
+                value={duration}
+                onChange={(e) => setDuration(e.target.value)}
+              />
+            </div>
+            <div className="field wide">
+              <label htmlFor={`${ids[0]}-editorial`}>{translate("Arahan editorial")}</label>
+              <Textarea
+                id={`${ids[0]}-editorial`}
+                rows={3}
+                value={editorial}
+                onChange={(e) => setEditorial(e.target.value)}
+              />
+            </div>
           </div>
         </details>
       </fieldset>

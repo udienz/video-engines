@@ -18,6 +18,7 @@ import { Users } from "./Users";
 import { RendererCapabilities } from "./RendererCapabilities";
 import { Skills } from "./Skills";
 import { SectionCard } from "./SectionCard";
+import { StudioProfiles } from "./StudioProfiles";
 import { StudioSchedules } from "./StudioSchedules";
 import { TelegramLink } from "./TelegramLink";
 
@@ -487,6 +488,7 @@ export function Settings() {
       {tab === "produksi" && (
         <>
           {cards}
+          <StudioProfiles />
           <ImageRouterTest onModels={setImageModels} />
           <ImageRouterTest source="fallback" onModels={setFallbackImageModels} />
           <RendererCapabilities />
