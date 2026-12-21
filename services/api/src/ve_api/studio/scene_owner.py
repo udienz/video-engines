@@ -30,7 +30,7 @@ from sqlalchemy import Connection, text
 
 from ve_api.owner_auth import CurrentOwner
 from ve_api.studio import ingest, scene_models, scenes, sculta, workflow
-from ve_api.studio.owner import _refuse, _studio_owned
+from ve_api.studio.owner import _refuse, _require_unpublished, _studio_owned
 from ve_artifacts import Measured, StorageError, object_key
 from ve_contracts.model import validate as validate_model
 from ve_orchestrator import artifacts
@@ -338,6 +338,12 @@ def reencode(data: bytes) -> bytes:
     return out.getvalue()
 
 
+def _editable_scene_video(conn: Connection, video_id: str) -> Any:
+    video = _studio_owned(conn, video_id)
+    _require_unpublished(conn, video_id)
+    return video
+
+
 def _current_for(conn: Connection, video_id: str, scene_id: str, asset_id: UUID | None) -> Any:
     rows = conn.execute(
         text(
@@ -407,12 +413,12 @@ def _register_model(
     except ValueError as exc:
         raise UnprocessableError(str(exc), code="model.invalid") from exc
     with state.engine.begin() as conn:
-        _studio_owned(conn, video_id)
+        _editable_scene_video(conn, video_id)
         current = _current_for(conn, video_id, scene_id, replaces)
     ref = sculta.publish(state, who.actor, "model.glb", data)
     ref["label"] = "GLB " + ref["sha256"][:12]
     with state.engine.begin() as conn:
-        _studio_owned(conn, video_id)
+        _editable_scene_video(conn, video_id)
         _current_for(conn, video_id, scene_id, current.id)
         if ref["sha256"] not in scene_models.available(
             conn, video_id, request.app.state.storage.provider
@@ -446,7 +452,7 @@ def visual(
             "Enable the compatible Editorial packager before using 3D selection", "model.disabled"
         )
     with request.app.state.engine.begin() as conn:
-        video = _studio_owned(conn, video_id)
+        video = _editable_scene_video(conn, video_id)
         current = _current_for(conn, video_id, scene_id, body.asset_id)
         if (
             body.template
@@ -522,7 +528,7 @@ def _sculta_option(
     state = request.app.state
     meta = sculta.identity(source, 1080)
     with state.engine.begin() as conn:
-        _studio_owned(conn, video_id)
+        _editable_scene_video(conn, video_id)
         current = _current_for(conn, video_id, scene_id, replaces)
     with state.engine.begin() as conn:
         # Bound generation across replicas without queuing requests on the API pool.
@@ -539,7 +545,7 @@ def _sculta_option(
         ).scalar_one_or_none()
         result = sculta.resolve(state, who.actor, source, meta, cached)
         image = result["outputs"]["alpha.png"]
-        _studio_owned(conn, video_id)
+        _editable_scene_video(conn, video_id)
         _current_for(conn, video_id, scene_id, current.id)
         path = f"{scenes.candidate_prefix(video_id, scene_id)}sculta-{meta['cache_key'][:20]}.png"
         return _option(
@@ -556,7 +562,7 @@ def _store_upload(
         request.app.state.storage,
     )
     with engine.begin() as conn:
-        _studio_owned(conn, video_id)
+        _editable_scene_video(conn, video_id)
         current = _current_for(conn, video_id, scene_id, replaces)
     sha = hashlib.sha256(png).hexdigest()
     upload = store.upload(settings.max_artifact_bytes)
@@ -576,7 +582,7 @@ def _store_upload(
         upload.abort()
     path = f"{scenes.candidate_prefix(video_id, scene_id)}upload-{sha[:12]}.png"
     with engine.begin() as conn:
-        _studio_owned(conn, video_id)
+        _editable_scene_video(conn, video_id)
         return _option(
             conn,
             video_id,
@@ -655,7 +661,7 @@ def choose(
 ) -> SceneResult:
     now = utcnow()
     with request.app.state.engine.begin() as conn:
-        video = _studio_owned(conn, video_id)
+        video = _editable_scene_video(conn, video_id)
         option = conn.execute(
             text(
                 "SELECT a.id, a.artifact_id, a.path, a.candidate_of, a.provenance, x.sha256, "
@@ -801,7 +807,7 @@ def lock(request: Request, asset_id: UUID, body: LockBody, who: CurrentOwner) ->
         ).one_or_none()
         if row is None:
             raise NotFoundError("No picture in use with this id", code="studio.asset_not_found")
-        _studio_owned(conn, row.scope_id)
+        _editable_scene_video(conn, row.scope_id)
         conn.execute(
             text(
                 "UPDATE studio_asset SET locked = :l, chosen_by = :by, "
@@ -825,7 +831,7 @@ def regenerate(
     request: Request, video_id: str, scene_id: str, body: RegenerateBody, who: CurrentOwner
 ) -> SceneResult:
     with request.app.state.engine.begin() as conn:
-        _studio_owned(conn, video_id)
+        _editable_scene_video(conn, video_id)
         current = _current_for(conn, video_id, scene_id, body.asset_id)
         open_task = conn.execute(
             text(

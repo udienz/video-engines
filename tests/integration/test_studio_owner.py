@@ -245,6 +245,14 @@ def test_changes_after_an_automatic_script_make_a_new_package_revision(flow: Flo
         )
     final = owner_post(flow, gate, {"decision": "request_changes", "notes": "x"})
     assert final.status_code == 409 and final.json()["error"]["code"] == "studio.video_final"
+    for action, body in (
+        ("regenerate", {}),
+        ("choose", {"asset_id": "00000000-0000-0000-0000-000000000001"}),
+    ):
+        denied = owner_post(flow, f"/videos/{VIDEO}/scenes/S1/{action}", body)
+        assert denied.status_code == 409, denied.text
+        assert denied.json()["error"]["code"] == "studio.video_final"
+    assert flow.one("SELECT count(*) FROM studio_task WHERE kind='scene_visual'") == 0
     # A Video under revision (as after the changes above) that is abandoned: its engine
     # productions still running are cancelled, so nothing of it is uploaded later.
     with flow.engine.begin() as conn:

@@ -647,17 +647,21 @@ def _passed_by_itself(conn: Connection, video: Any) -> bool:
     return gate == "auto"
 
 
+def _require_unpublished(conn: Connection, video_id: str) -> None:
+    final = conn.execute(
+        text("SELECT finalized_at FROM video WHERE video_id = :v FOR SHARE"), {"v": video_id}
+    ).scalar_one_or_none()
+    if final is not None:
+        raise _refuse(
+            "This Video is already published. Create a new Video for changes.", "studio.video_final"
+        )
+
+
 def _request_revision(
     conn: Connection, video: Any, notes: str, who: audit.Actor, now: datetime
 ) -> None:
     """Queue a correction after automatic approval or explicit rejection."""
-    final = conn.execute(
-        text("SELECT finalized_at FROM video WHERE video_id = :v"), {"v": video.video_id}
-    ).scalar_one_or_none()
-    if final is not None:
-        raise _refuse(
-            "This Video is already published and takes no new package", "studio.video_final"
-        )
+    _require_unpublished(conn, video.video_id)
     revising = conn.execute(
         text(
             "SELECT 1 FROM studio_task WHERE video_id = :v AND kind = 'revise' "
