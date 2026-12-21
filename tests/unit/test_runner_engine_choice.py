@@ -70,7 +70,9 @@ import json, os, sys
 from pathlib import Path
 assert "VE_STUDIO_TOKEN" not in os.environ
 assert "synthetic-only" not in str(sys.argv)
-provider = json.loads(os.environ["OPENCODE_CONFIG_CONTENT"])["provider"]["ninerouter"]
+config = json.loads(os.environ["OPENCODE_CONFIG_CONTENT"])
+assert config["permission"]["websearch"] == config["permission"]["question"] == "deny"
+provider = config["provider"]["ninerouter"]
 assert provider["options"]["apiKey"].startswith("{file:")
 if provider["options"]["baseURL"] == "https://first.invalid/v1":
     print(json.dumps({"type":"error", "error":{"data":{"statusCode":503}}}))
