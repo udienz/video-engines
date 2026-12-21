@@ -349,6 +349,9 @@ Studio links to the editorial source and opens a GitHub issue form to request ad
 
 ## Built in S8: scene-level pictures
 
+After final publication, scene reads remain available. Upload, selection, locking and regeneration
+return `409 studio.video_final` for a finalized Video. Create a new Video to change the visuals.
+
 `studio_scene` keeps one row per scene of a Family (brief, strategy, position). `sync_scenes` fills it from `scenes.json` and `ASSET-MANIFEST.md` after every develop, revise, and import: the brief is the scene's `visual_brief`, or the role text of its first manifest row; the strategy is the first shot kind of `video.visual_plan`. A changed brief marks a locked picture `stale_upstream`; the picture stays and the owner decides.
 
 A `studio_asset` row with `candidate_of` set is an option for the picture in use, not part of the Video. Materialize and the package skip options. Two things add options: a `scene_visual` task (the owner's "regenerate", with optional notes) and an upload. A `scene_visual` task may write only plain PNG, JPEG, or WebP files directly under `videos/<id>/assets/candidates/<scene>/`; anything else fails the task (`studio.scope_not_allowed`).
