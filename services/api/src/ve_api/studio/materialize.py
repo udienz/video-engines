@@ -16,7 +16,7 @@ from uuid import UUID
 
 from sqlalchemy import Connection, text
 
-from ve_api.studio import visuals
+from ve_api.studio import animation, visuals
 from ve_artifacts import object_key
 
 ORIGINAL_INPUT_PATH = "original-input.md"
@@ -84,6 +84,12 @@ def build_manifest(conn: Connection, task_id: UUID) -> list[MaterialFile]:
             else None
         ),
     }
+    if task.video_id and task.kind in ("revise", "scene_visual"):
+        # These tasks can have no request attached. Preserve the owner's effective style.
+        info["input"] = {
+            **(task.input or {}),
+            "visual_style": animation.visual_style(conn, task.video_id),
+        }
     files.append(_generated(TASK_PATH, "task", json.dumps(info, sort_keys=True, indent=2).encode()))
     skill_name, skill_digest, skill_version = _chosen_skill(task)
     if skill_name and skill_digest and skill_version:

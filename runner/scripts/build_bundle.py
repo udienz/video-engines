@@ -24,6 +24,7 @@ import music
 import template_catalog
 import video_manifest
 import visual_plan
+from full_3d import studio_style, template_only
 from lexicon import apply as lexicon_apply
 from lexicon import load as load_lexicon
 
@@ -443,12 +444,60 @@ def story_kind(entry: Any) -> str | None:
     if not isinstance(entry, dict):
         return None
     keys = set(entry) - {"id"}
+    if keys == {"narration", "compose", "model_sizes"}:
+        return "compose"
     for kind in ("compose", "compose2", "scene_deck"):
         if keys == {"narration", kind}:
             return kind
     if keys == {"environment", "narration", "actors"}:
         return "actors"
     return None
+
+
+def prefer_models(root, scene, sizes, files, frozen):
+    """Upgrade rigid objects only. The complete procedural scene has already validated."""
+    shot = scene["shots"][0]
+    if not isinstance(sizes, dict) or not sizes or shot["template"] != "compose@1":
+        return
+    sentence_count = len(re.split(r"(?<=[.!?])\s+", scene["narration"].strip()))
+    params = shot["params"]
+    models: set[str] = set()
+    for index, obj in enumerate(params["objects"]):
+        key = obj["id"]
+        binding = frozen.get(key)
+        if key not in sizes or not binding or binding.get("format") != "glb":
+            continue
+        if scene["id"] not in (binding.get("scene_ids") or []):
+            continue
+        if obj["kind"] in ("label", "figure") or any(
+            m["type"] == "bend" and m["target"] == key for m in params.get("motions", [])
+        ):
+            continue
+        candidates = [f for f in binding.get("files", []) if str(f.get("path", "")).lower().endswith(".glb")]
+        if len(candidates) != 1 or not (root / ASSET_DIR / key / candidates[0]["path"]).is_file():
+            continue
+        digest, name, data = bound_model(root, key, binding)
+        # The render worker permits twelve models across the whole bundle.
+        if name not in files and sum(k.startswith("models/") for k in files) >= 12:
+            continue
+        model = {k: obj[k] for k in ("id", "parent", "position", "rotation", "scale", "opacity") if k in obj}
+        model.update(kind="model", model=digest, size=sizes[key])
+        objects = list(params["objects"])
+        objects[index] = model
+        hashes = sorted(models | {digest})
+        try:
+            candidate = compose_scene.validate(
+                {**params, "objects": objects}, projections={"perspective"},
+                sentence_count=sentence_count, models=hashes,
+            )
+        except ValueError:
+            # A model incompatible with a motion, size or scene limit cannot replace geometry.
+            continue
+        models.add(digest)
+        files[name] = data
+        shot["models"] = hashes
+        shot["params"] = params = candidate
+
 
 def studio_story_document(
     root: Path,
@@ -470,13 +519,11 @@ def studio_story_document(
     task_input = task.get("input") or {}
     if not isinstance(task_input, dict):
         raise BundleError("Studio task input must be an object")
-    if "visual_style" in task_input:
-        style = task_input["visual_style"]
-    else:
-        overrides = task.get("overrides") or {}
-        if not isinstance(overrides, dict):
-            raise BundleError("Studio task overrides must be an object")
-        style = overrides.get("visual_style", "auto")
+    if not isinstance(task_input.get("visual_plan") or {}, dict):
+        raise BundleError("Studio visual plan must be an object")
+    if not isinstance(task.get("overrides") or {}, dict):
+        raise BundleError("Studio task overrides must be an object")
+    style = studio_style(task)
     if style not in ("auto", "cartoon-2d", "cartoon-2.5d", "full-3d"):
         raise BundleError(f"unsupported Studio visual style: {style!r}")
     if style == "full-3d" and video_dir is None:
@@ -695,6 +742,12 @@ def studio_story_document(
         "renderer": renderer or "remotion",
         "scenes": output_scenes,
     }
+    if style == "full-3d" and files is not None:
+        studio_visuals(root, document, files)
+        if (root / BINDINGS_PATH).is_file():
+            frozen = bound_images(root)
+            for scene, entry in zip(output_scenes, storyboard, strict=True):
+                prefer_models(root, scene, entry.get("model_sizes"), files, frozen)
     return document
 
 
@@ -949,13 +1002,17 @@ def build(
             story_document["music"], files[track[1]] = track[0], track[2]
         _write_bundle(target, story_document, files)
         return _bundle_result(root, scenes, front, passed, where, brief)
-    manifest = asset_manifest(root, scenes, where)
-    assets = {row[0]: row[1:] for row in ROW.findall(manifest.read_text())}
+    visual = visual_plan.plan_of(scenes)
+    assets = {}
+    if (not visual or visual_plan.validate(visual) or not template_only(visual)
+            or any(scene.get("assets") for scene in scenes["scenes"])):
+        manifest = asset_manifest(root, scenes, where)
+        assets = {row[0]: row[1:] for row in ROW.findall(manifest.read_text())}
     used: dict[str, str] = {}
     for scene in scenes["scenes"]:
         if f"“{scene['narration']}”" not in brief:
             raise BundleError(f"{scene['id']}: narasi berbeda dari Deliverable Brief")
-        for asset_id in scene["assets"]:
+        for asset_id in scene.get("assets", []):
             if asset_id not in assets:
                 raise BundleError(f"{asset_id} tidak ada di manifest")
             name, size, sha = assets[asset_id]
@@ -964,7 +1021,7 @@ def build(
                 raise BundleError(f"{asset_id}: berkas tidak cocok dengan checksum manifest")
             used[asset_id] = f"assets/{Path(name).name}"
             files[used[asset_id]] = data
-    clips = clip_files(visual_plan.plan_of(scenes) or {"scenes": []}, assets, media_dir)
+    clips = clip_files(visual or {"scenes": []}, assets, media_dir)
     plan = plan_for_bundle(scenes, assets, clips)
     if plan is not None:
         used, files = {}, {}  # versi 2 dan 3: hanya gambar dan klip yang dipakai shot
