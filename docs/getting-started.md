@@ -4,11 +4,11 @@ Panduan ini ditujukan untuk pembaca yang belum mengenal Video Engines maupun ars
 
 ## 1. Apa itu Video Engines?
 
-Video Engines adalah platform yang mengatur pekerjaan teknis produksi video. Ia bukan aplikasi untuk menulis ide atau naskah, dan bukan satu program render tunggal.
+Video Engines adalah platform untuk mengelola produksi video dari permintaan sampai hasil. Studio di dalamnya dapat menyimpan definisi editorial sekaligus mengatur pekerjaan teknis; jalur lain dapat memakai katalog Git Video Editorial. Platform ini bukan satu program render tunggal.
 
 Bayangkan sebuah studio produksi:
 
-- Tim editorial menyiapkan konsep, riset, naskah, storyboard, dan paket materi.
+- Pemilik Video menyiapkan materi melalui Studio, atau melalui katalog Git untuk Video yang dimiliki Video Editorial.
 - Manajer produksi menerima pekerjaan, memecahnya menjadi tahapan, menentukan urutan, dan memilih perangkat yang tersedia.
 - Operator menjalankan pekerjaan khusus seperti membuat suara, mengolah gambar, merender video, atau memeriksa hasil.
 - Gudang menyimpan file hasil dan versi yang sudah tervalidasi.
@@ -20,15 +20,9 @@ Platform tidak dibatasi untuk video pendek. Setiap pekerjaan dapat menentukan du
 
 ## 2. Apa yang bukan tanggung jawabnya?
 
-Repositori [Video Editorial](https://github.com/udienz/video-editorial) tetap menjadi sumber kebenaran untuk:
+Video Engines menyediakan Studio sebagai katalog editorial sekaligus jalur produksi untuk Video dengan `owner = studio`. Studio tidak memerlukan checkout atau layanan repositori eksternal untuk membuat dan menjalankan produksi.
 
-- Identitas dan aturan merek.
-- Katalog topik dan konsep.
-- Riset, klaim, sumber, dan catatan verifikasi.
-- Story treatment, naskah, storyboard, dan brief editorial.
-- Kebijakan editorial serta keputusan handoff.
-
-Video Engines menerima paket editorial melalui kontrak yang disepakati, memvalidasi paket itu, lalu mengelola pekerjaan produksinya. Jangan menyalin katalog editorial ke repositori ini.
+Untuk Video dengan `owner = git`, repositori [Video Editorial](https://github.com/udienz/video-editorial) menjadi katalog sumber. Video Engines dapat menerima paketnya melalui kontrak intake. Satu Video hanya dimiliki salah satu katalog; jangan membuat duplikat lintas jalur.
 
 ## 3. Istilah dasar
 

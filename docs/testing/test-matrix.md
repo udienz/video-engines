@@ -1,7 +1,7 @@
 # Test Matrix
 
-- Status: 2026-12-06. Maps each kind of test to where it lives, where it runs, and what it does **not** prove.
-- Scope: this repository and its counterpart `video-editorial`. Fault scenarios have their own table: [Fault scenarios](fault-scenarios.md).
+- Status: 2026-12-21. Maps each kind of test to where it lives, where it runs, and what it does **not** prove.
+- Scope: tests run from Video Engines. Fixture parity across producer and consumer repositories is a separate workspace check, not part of this matrix. Fault scenarios have their own table: [Fault scenarios](fault-scenarios.md).
 
 "Real" means the component is the real one; "mock" means a stand-in. A run with any mock is not a production end-to-end run and is never reported as one.
 
@@ -9,10 +9,10 @@
 
 | Kind | Tests | Runs in | Real | Mock or absent |
 |---|---|---|---|---|
-| Unit | `tests/unit/` (engine), `tests/` with `unittest` (editorial) | `make test`; CI job `lint, types, tests`; editorial CI | Logic | Everything outside the unit |
+| Unit | `tests/unit/` | `make test`; CI job `lint, types, tests` | Engine logic | Everything outside the unit |
 | Contract | `tests/contract/test_contracts.py` and fixtures per contract (`artifact-ref`, `dispatch-message`, `footage-request`, `footage-result`, `intake-request`, `intake-result`, `qc-report`, `render-bundle`, `studio-claim`, `studio-complete`, `studio-preset`, `studio-request`, `workflow-definition`) | `make test`, CI | JSON Schema and Pydantic give the same verdict on every fixture | Peer repository's code |
-| Bundle compatibility | Engine `tests/unit/test_render_bundle.py`, `tests/contract/fixtures/render-bundle/v3-clip.json`; editorial `tests/test_build_bundle_v2.py`, `tests/test_build_bundle_v3.py`, `tests/fixtures/render-bundle/v3-clip.json` | Both CIs | v1, v2, v3 accepted side by side; the editorial producer builds what the engine validator accepts | The two copies of `v3-clip.json` are compared by hand today; `scripts/check_contract_fixtures.py` in the workspace root (`claude-project`) compares them |
-| Provider (mock) | `tests/unit/test_footage_providers.py`, `tests/integration/test_footage.py`; editorial `test_footage_providers.py`, `test_footage_engine.py`, `test_discover_footage.py`, `test_judge_footage.py` | CI | Request building, parsing, limits, host allowlist, redaction, rate limiting, cache | **The live Pexels and Pixabay APIs.** No test has called them |
+| Bundle compatibility | `tests/unit/test_render_bundle.py`, `tests/contract/fixtures/render-bundle/v3-clip.json` | Video Engines CI | v1, v2, v3 accepted side by side by the engine consumer | Producer compatibility and byte parity with Video Editorial CI are outside this repository's test run |
+| Provider (mock) | `tests/unit/test_footage_providers.py`, `tests/integration/test_footage.py` | CI | Request building, parsing, limits, host allowlist, redaction, rate limiting, cache | **The live Pexels and Pixabay APIs.** No test has called them |
 | Credits and provenance | `tests/unit/test_footage_credits.py`, `tests/integration/test_footage.py` | CI | Join by SHA-256, "Video by" and "Photo by" text | Real approval page in a browser |
 | Storage | Filesystem: `tests/integration/test_artifacts.py`; S3: `tests/unit/test_s3_store.py` | CI | Promotion, hash, marker, recovery; S3 signing, upload, integrity, pagination, and unavailable-server behavior against a fake S3 server | Live object-store operations and infrastructure backup policy |
 | Worker recovery | `tests/integration/test_dispatch_recovery.py`, `test_dispatch_agent.py`, `test_worker_gateway.py`, `conformance/test_worker_conformance.py` | CI | Lease, fencing, duplicate and stale results, broker loss | Separate hosts: everything ran on one |
@@ -43,8 +43,6 @@ Each of these needs the owner's host or credentials; the open box is in the [MVP
 ```bash
 make check                 # lint, types, unit, contract, docs, as CI does
 make test-integration      # needs Docker, PostgreSQL, Redis, FFmpeg; run once before opening a pull request
-python3 -m unittest discover -s tests      # in video-editorial
-python3 scripts/check_contract_fixtures.py # in the workspace root
 python3 scripts/preflight.py               # on a host, before make up
 ```
 

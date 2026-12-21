@@ -2,7 +2,7 @@
 
 **Tujuan:** memberi gambaran satu halaman tentang batas sistem, aliran kendali, eksekusi, dan penyimpanan tanpa masuk ke detail internal setiap layanan.
 
-Diagram ini adalah peta arsitektur target MVP dengan status implementasi per 1 Desember 2026. Komponen yang sudah tersedia dibedakan dari komponen yang masih menjadi target milestone berikutnya.
+Diagram ini adalah peta arsitektur MVP dengan status implementasi terakhir yang tercatat pada 1 Desember 2026. Status milestone lama di bawah dipertahankan sebagai catatan historis; untuk keadaan terkini, lihat [Implementation Roadmap](../implementation-roadmap.md) dan dokumentasi Studio.
 
 ## Diagram utama
 
@@ -10,7 +10,7 @@ Diagram ini adalah peta arsitektur target MVP dengan status implementasi per 1 D
 
 ## Cara membaca
 
-- **Sumber dan pengguna**: Video Editorial tetap menjadi pemilik materi editorial. Video Engines menerima paket deliverable, bukan mengambil alih katalog topik atau naskah.
+- **Sumber dan pengguna**: Video dapat dimiliki Studio (`owner = studio`) atau katalog Git Video Editorial (`owner = git`). Jalur Studio mandiri; jalur Git dapat mengirim paket deliverable lewat intake.
 - **Akses dan identitas**: pengguna masuk melalui HTTPS. authentik menangani identitas OIDC; Cloudflare Access/Tunnel menjadi jalur tambahan untuk akses remote.
 - **Control Plane**: mengelola definisi workflow, status pekerjaan, penjadwalan, dan sinyal dispatch. PostgreSQL adalah sumber kebenaran; Redis hanya broker pesan.
 - **Execution Plane**: Dispatch Agent menerima sinyal antrean pada setiap node. Worker berkomunikasi dengan sistem melalui Worker Gateway, bukan mengakses PostgreSQL atau Redis secara langsung.
@@ -18,19 +18,17 @@ Diagram ini adalah peta arsitektur target MVP dengan status implementasi per 1 D
 
 ## Status implementasi
 
-| Area | Status per 1 Desember 2026 |
+| Area | Sumber status saat ini |
 |---|---|
-| Fondasi Control Plane, Workflow Engine, Orchestrator, PostgreSQL, Redis dispatch | Selesai sampai M4 |
-| Worker Gateway, Dispatch Agent, SDK worker, ingress HTTPS, autentikasi worker | Selesai sampai M5 |
-| Dashboard | Target M7 |
-| Storage Manager (di sebuah direktori), promosi artefak, adaptor FFmpeg, API intake editorial | Selesai di M6 |
-| NAS dan backup off-site | Belum (sisa M6) |
-| QC, approval, publishing handoff | Target M7 |
-| Validasi end-to-end dan rilis MVP | Target M8 |
+| Control Plane, Workflow Engine, Orchestrator, dan dispatch | [Implementation Roadmap](../implementation-roadmap.md) dan dokumen arsitektur terkait |
+| Worker Gateway, Dispatch Agent, dan SDK worker | [Implementation Roadmap](../implementation-roadmap.md) dan dokumentasi komponen terkait |
+| Dashboard, QC, approval, dan publishing handoff | [Implementation Roadmap](../implementation-roadmap.md) dan [publishing adapters](../architecture/publishing-adapters.md) |
+| Artifact Storage, provider, dan backup | [Implementation Roadmap](../implementation-roadmap.md) dan dokumentasi storage terkait |
+| Validasi end-to-end dan rilis MVP | [Implementation Roadmap](../implementation-roadmap.md) dan bukti acceptance terkait |
 
-Warna hijau menunjukkan fondasi/kemampuan yang sudah diimplementasikan. Biru menunjukkan layanan dasar yang tersedia tetapi belum mencakup seluruh fungsi produk. Kuning menunjukkan komponen target yang belum selesai. Garis putus-putus menandai integrasi target atau jalur yang belum menjadi alur produksi lengkap.
+Warna dan garis pada diagram berasal dari snapshot desain awal, bukan indikator status terkini. Gunakan dokumentasi modul dan Implementation Roadmap untuk membedakan implementasi, validasi pengembangan, dan penerimaan host/produksi.
 
-**Catatan penting:** pipeline video produksi belum berjalan end-to-end. Gambar di atas dibuat sebelum M6, jadi masih mewarnai Storage Manager, adaptor media, dan intake sebagai target; tabel status ini yang terbaru. Task belum bisa membaca aset paket editorial (issue #84), dan dashboard, QC, approval, serta publishing handoff berada di M7.
+**Catatan status:** diagram dan tabel ini berasal dari tahap awal pengembangan dan tidak menggambarkan kemampuan terkini. Gunakan dokumentasi per modul dan [Implementation Roadmap](../implementation-roadmap.md) untuk status implementasi. Diagram tetap berguna untuk melihat relasi logis; jangan memakai warna/status lama sebagai status produk saat ini.
 
 ## Lihat lebih detail
 
