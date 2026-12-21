@@ -66,7 +66,7 @@ def flags() -> tuple[bool, bool]:
     """Whether the visual gate and its demands are on.
 
     ``VE_VISUAL_ASSETS_ENABLED`` turns the gate itself on, ``VE_VISUAL_ASSET_DEMANDS_ENABLED`` the
-    persistent demands it raises; both default off, so a deployment keeps the workflows it had.
+    persistent demands it raises; both default off. Registry lookup does not need either switch.
     """
     settings = load_settings(VisualAssetSettings)
     return settings.assets_enabled, settings.asset_demands_enabled
@@ -368,10 +368,7 @@ def sync_requirements(conn: Connection, video_id: str, now: datetime) -> dict[st
     requirements; without one, the scene assets are the optional set. A requirement the session
     dropped is deleted, and its demand is reconciled rather than resumed.
     """
-    assets, _ = flags()
-    if not assets:
-        # The gate is off: a Video keeps the workflow it had, and no requirement is recorded.
-        return {"requirements": 0, "resolved": 0, "demands": 0}
+    # Reuse is useful even when the optional demand/wait workflow is disabled.
     video = conn.execute(
         text("SELECT video_revision FROM studio_video WHERE video_id = :v"), {"v": video_id}
     ).one_or_none()
@@ -617,10 +614,10 @@ def resolve_requirement(
         )
         return "optional_missing"
     gap = gap_reason(conn, spec)
-    _, demands = flags()
-    if not demands:
-        # Demands are off, so the requirement waits with the reason it cannot be met: the owner
-        # can still attach an approved asset, and the gate says what is missing.
+    assets, demands = flags()
+    if not assets or not demands:
+        # Record the unresolved requirement without creating an administrative demand.
+        # Only an enabled gate may wait for it.
         conn.execute(
             text(
                 "UPDATE visual_requirement SET resolution = 'capability_gap', "
@@ -968,9 +965,9 @@ def busy_package_task(conn: Connection, video_id: str) -> bool:
 def gate(conn: Connection, video_id: str, revision: int) -> tuple[bool, list[dict[str, Any]]]:
     """Whether required visuals are all in place, and what is still waiting.
 
-    Off by default (``VE_VISUAL_ASSETS_ENABLED``): a deployment that has not opted in keeps the
-    workflows it had. On, every waiting requirement carries the capability it lacks and the action
-    that unblocks it, so a block is never a dead end.
+    Off by default (``VE_VISUAL_ASSETS_ENABLED``): lookup still reuses compatible assets, but
+    missing assets do not hold the Video. On, every waiting requirement carries the capability
+    it lacks and the action that unblocks it, so a block is never a dead end.
     """
     assets, _ = flags()
     if not assets:
