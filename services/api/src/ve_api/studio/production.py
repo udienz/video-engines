@@ -415,11 +415,16 @@ def list_models(http: httpx.Client, base_url: str, key: str) -> list[str]:
         raise RouterTestError("image.bad_response") from None
     if not isinstance(data, list):
         raise RouterTestError("image.bad_response")
-    names = {
-        item["id"]
+    items = [
+        item
         for item in data
         if isinstance(item, dict)
         and isinstance(item.get("id"), str)
         and MODEL_NAME.match(item["id"])
-    }
-    return sorted(names)[:MAX_MODELS]
+    ]
+    # Routers list combos next to provider models; the owners' aliases must survive the cap even
+    # when the provider catalog alone is larger than MAX_MODELS.
+    combos = {item["id"] for item in items if item.get("owned_by") == "combo"}
+    return sorted({item["id"] for item in items}, key=lambda name: (name not in combos, name))[
+        :MAX_MODELS
+    ]
