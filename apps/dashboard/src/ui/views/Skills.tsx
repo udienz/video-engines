@@ -179,7 +179,7 @@ function Detail({ name }: { name: string }) {
             {!item.protected && item.status === "validated" && !item.user_invocable && (
               <p className="muted m-0 text-sm">
                 {t(
-                  "Skill internal: tidak tampil di pemilih Studio. Bila SKILL.md tidak menyetel user-invocable, tekan Validasi untuk menerapkan aturan terbaru.",
+                  "Skill internal tidak muncul di daftar pilihan Studio.",
                 )}
               </p>
             )}

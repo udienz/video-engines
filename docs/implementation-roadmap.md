@@ -21,7 +21,7 @@ dan bundle runner dengan prompt discovery baru. Lihat [kontrak memori](architect
 2. J-B: analisis impor, selesaikan dependensi tepercaya, perbaiki secara deterministik sebelum meminta bantuan model, lalu uji dan aktifkan versi siap pakai secara atomik. Pertahankan versi sehat bila pembaruan gagal.
 3. J-C: cari aset yang kompatibel dan berizin di Visual Asset Studio sebelum membuat atau mengunduh. Pertahankan pilihan eksplisit, geometri prosedural #542, WAV Libra dan perlindungan Video final #551. Jangan aktifkan gerbang tunggu. Prioritas sumber: Poly Haven, ambientCG, paket Kenney dan KayKit, kemudian Smithsonian Open Access dan sumber sains NASA. Periksa hak media per aset, simpan dependensi di RustFS dan render tanpa unduhan.
 
-Bukti akhir memerlukan kedua skill, OpenCode dan worker nyata di PREPROD terisolasi, dari permintaan manual dan jadwal sampai MP4 dan QC. Tidak ada publikasi atau perubahan PROD tanpa izin. Wave K tetap terpisah.
+J-A sudah masuk lewat [#555](https://github.com/udienz/video-engines/pull/555). Di PREPROD terisolasi, dua skill adaptasi aktif setelah impor. OpenCode dan worker menghasilkan MP4 dengan QC 9/9 untuk T01 (manual, `story-run@1`), T04 (jadwal, `compose@1` berlapis) dan T06 (geometri prosedural). Migrasi JC06 dari mount baca-saja menghasilkan 33 model draf. Pengulangan memakai ulang seluruhnya; status draf bukan persetujuan hak. Bukti keenam kasus dan pemulihan masih dilacak di #553. Tidak ada publikasi atau perubahan PROD tanpa izin. Wave K tetap terpisah.
 
 ## Rilis produksi terpasang
 

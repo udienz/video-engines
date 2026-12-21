@@ -112,9 +112,7 @@ const REQUIREMENT_STEP: Record<string, string> = {
   capability: "Jalankan worker tepercaya yang membuktikan {name}.",
 };
 
-export const REQUIREMENT_KINDS = Object.keys(REQUIREMENT_STEP);
-
-/** The source sentences themselves, so a test can pin them to the English catalog. */
+/** Dynamic labels are not visible to the catalog scanner. */
 export const REQUIREMENT_SOURCES = Object.values(REQUIREMENT_STEP);
 
 export const requirementRecovery = (kind: string, name: string) =>
@@ -127,13 +125,11 @@ export const SKILL_FINDINGS: Record<string, string> = {
   "skill.asset_unavailable": "Setujui versi aset yang terverifikasi dan berlisensi, lalu periksa lagi.",
   "skill.asset_conflict": "Hapus berkas aset duplikat dari paket supaya versi registry yang dipakai.",
   "skill.asset_invalid": "Karantina aset itu, lalu impor ulang di Visual Asset Studio.",
-  "skill.capability_missing": "Penuhi dependensi di atas, lalu validasi lagi.",
+  "skill.capability_missing": "Studio memeriksa ulang secara otomatis saat worker yang sesuai tersedia.",
 };
 
-export const SKILL_FINDING_CODES = Object.keys(SKILL_FINDINGS);
-
 export const skillFindingText = (code: string, message: string) =>
-  code in SKILL_FINDINGS ? translate(SKILL_FINDINGS[code]) : message;
+  Object.hasOwn(SKILL_FINDINGS, code) ? translate(SKILL_FINDINGS[code]) : message;
 
 export function nodeLabel(nodeId: string): string {
   if (nodeId === "qc" || nodeId === "tts") return nodeId.toUpperCase();

@@ -25,7 +25,7 @@ export const en: Record<string, string> = {
     "Delete the duplicate asset file from the package so the registry version is used.",
   "Karantina aset itu, lalu impor ulang di Visual Asset Studio.":
     "Quarantine that asset, then import it again in Visual Asset Studio.",
-  "Penuhi dependensi di atas, lalu validasi lagi.": "Satisfy the dependencies above, then validate again.",
+  "Studio memeriksa ulang secara otomatis saat worker yang sesuai tersedia.": "Studio checks again automatically when a compatible worker is available.",
   "tersedia": "available",
   "Batas percobaan perbaikan skill dengan AI": "AI skill repair attempt limit",
   "Pilih nol untuk memakai perbaikan otomatis tanpa AI saja": "Select zero to use only automatic repairs without AI",
@@ -1959,7 +1959,7 @@ export const en: Record<string, string> = {
   "Skill kustom yang dipilih di Studio dan Scheduler diambil dari daftar ini. Skill sistem dari bundel runner tidak bisa diubah atau dihapus.":
     "Custom skills selectable in Studio and the Scheduler come from this list. System skills from the runner bundle cannot be edited or deleted.",
   "Skill sistem, dikelola bundel runner.": "System skill, managed by the runner bundle.",
-  "Skill internal: tidak tampil di pemilih Studio. Bila SKILL.md tidak menyetel user-invocable, tekan Validasi untuk menerapkan aturan terbaru.": "Internal skill: not shown in the Studio selector. If SKILL.md does not set user-invocable, press Validate to apply the latest rule.",
+  "Skill internal tidak muncul di daftar pilihan Studio.": "Internal skills do not appear in the Studio selector.",
   "Tambah skill": "Add a skill",
   "Setiap perubahan menyimpan versi baru. Skill divalidasi otomatis saat disimpan, dan versi yang lolos langsung aktif.":
     "Every change saves a new version. A skill is validated automatically when saved, and a version that passes is enabled right away.",
