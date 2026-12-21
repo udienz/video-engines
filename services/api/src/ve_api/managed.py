@@ -14,6 +14,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Request
 from pydantic import BaseModel, Field, SecretStr, StringConstraints, field_validator
 
+from ve_api import chat_routes
 from ve_api.owner_auth import CurrentOwner
 from ve_api.studio import production
 from ve_contracts.narration import (
@@ -438,6 +439,42 @@ class ImageRouterTestResult(BaseModel):
     error_code: str | None
     # The model ids the router lists, for the model field; empty when the test failed.
     models: list[str]
+
+
+@router.get("/chat-routes")
+def read_chat_routes(request: Request, who: CurrentOwner) -> chat_routes.ChatSettings:
+    who.require_owner()
+    state = request.app.state
+    with state.engine.connect() as conn:
+        return chat_routes.view(conn, state.vault, state.visual)
+
+
+@router.put("/chat-routes", status_code=204)
+def save_chat_routes(request: Request, body: chat_routes.Routes, who: CurrentOwner) -> None:
+    who.require_owner()
+    state = request.app.state
+    with state.engine.begin() as conn:
+        chat_routes.save(conn, state.vault, state.visual, body, who.actor)
+
+
+@router.post("/chat-routes/test")
+def verify_chat_route(
+    request: Request, body: chat_routes.RouteProbe, who: CurrentOwner
+) -> ImageRouterTestResult:
+    who.require_owner()
+    state = request.app.state
+    with state.engine.connect() as conn:
+        row = chat_routes.materialize(conn, state.vault, state.visual, [body])[0]
+    try:
+        with state.http_factory() as http:
+            models = production.list_models(http, row["base_url"], row["api_key"])
+    except production.RouterTestError as exc:
+        return ImageRouterTestResult(
+            outcome="failed", error_code=exc.code.replace("image.", "chat."), models=[]
+        )
+    return ImageRouterTestResult(
+        outcome="ok", error_code=None, models=[m for m in models if row["api_key"] not in m]
+    )
 
 
 @router.post("/image-router/test")

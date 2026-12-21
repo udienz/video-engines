@@ -254,7 +254,15 @@ def cmd_image_env(args: argparse.Namespace) -> int:
     Prints nothing when the claim carries no image settings, so the session keeps the old
     environment variables of its user. The runner deletes SCRATCH when the task ends.
     """
-    image = (load_claim(args.claim).get("production") or {}).get("image")
+    production = load_claim(args.claim).get("production") or {}
+    for index, route in enumerate(production.get("chat", [])):
+        scratch = Path(args.scratch)
+        scratch.mkdir(mode=0o700, parents=True, exist_ok=True)
+        path = scratch / f"chat-key-{index}"
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "w") as handle:
+            handle.write(route["api_key"])
+    image = production.get("image")
     if not image:
         return 0
     scratch = Path(args.scratch)

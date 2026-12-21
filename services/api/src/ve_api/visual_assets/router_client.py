@@ -1,6 +1,6 @@
 """The single bounded HTTP client for the engine's main AI router (9router) in acquisition.
 
-One OpenAI-compatible endpoint, one strict JSON-schema answer per request, at most one retry, and
+Ordered OpenAI-compatible endpoints, one strict JSON-schema answer per request, bounded retries and
 a conservative token reservation made before each call. No provider SDK, no subprocess, no CLI
 (plan section 26, F-A1/F-A7; VR5). The API key is never logged and never put in an error string.
 """
@@ -11,6 +11,7 @@ import json
 import logging
 import re
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
@@ -89,6 +90,7 @@ class RouterTarget:
     base_url: str
     model: str
     api_key: str = field(repr=False)
+    fallbacks: tuple[RouterTarget, ...] = ()
 
     def validated(self) -> RouterTarget:
         if not self.base_url.startswith(("http://", "https://")):
@@ -138,8 +140,9 @@ def complete_json(
     max_output_tokens: int = 768,
     transport: httpx.BaseTransport | None = None,
     max_attempts: int = 2,
+    can_retry: Callable[[], bool] | None = None,
 ) -> ModelReply:
-    """One strict structured call, retried at most once on a transient or malformed answer."""
+    """Share one attempt budget across transient failover and one same-route schema retry."""
     target = target.validated()
     started = time.monotonic()
     body = {
@@ -161,8 +164,17 @@ def complete_json(
     }
     headers = {"Authorization": f"Bearer {target.api_key}", "Content-Type": "application/json"}
     last: RouterError | None = None
-    attempts = max(1, max_attempts)
+    remaining = iter(target.fallbacks)
+    attempts = min(max(1, max_attempts), max(2, 1 + len(target.fallbacks)))
     for attempt in range(1, attempts + 1):
+        if last and can_retry is not None and not can_retry():
+            raise RouterError("acquire.lease_lost", "Acquisition lease lost", attempts=attempt - 1)
+        if last and last.code != "acquire.output_schema":
+            alternate = next(remaining, None)
+            if alternate is not None:
+                target = alternate.validated()
+                body["model"] = target.model
+                headers["Authorization"] = f"Bearer {target.api_key}"
         try:
             with httpx.Client(timeout=timeout_seconds, transport=transport) as client:
                 response = client.post(_endpoint(target.base_url), json=body, headers=headers)
@@ -217,6 +229,12 @@ def complete_json(
             data = json.loads(content)
             parsed = schema.model_validate(data).model_dump(mode="json")
         except (KeyError, IndexError, TypeError, ValueError, ValidationError):
+            if attempt > 1:
+                raise RouterError(
+                    "acquire.output_schema",
+                    "The model answer does not match the step schema",
+                    attempts=attempt,
+                ) from None
             last = RouterError(
                 "acquire.output_schema",
                 "The model answer does not match the step schema",

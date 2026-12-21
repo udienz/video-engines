@@ -465,12 +465,15 @@ def advance(
                 )
             # Reserve before the call and persist it so a restart cannot overspend.
             budget["turns"] += 1
-            budget["token_reservation"] = reserved
-            budget["reserved_remaining"] = max(
-                0, limits.max_tokens - int(budget["tokens_used"]) - reserved
+            # Endpoint failover consumes the same correction and token allowance as retries.
+            remaining = limits.max_tokens - int(budget["tokens_used"])
+            available = max(0, limits.max_corrections - budget["corrections"])
+            budget["max_attempts"] = min(
+                remaining // reserved,
+                1 + min(available, max(1, getattr(deps, "fallback_count", 0))),
             )
-            # One attempt per step plus at most one retry, bounded by the remaining corrections.
-            budget["max_attempts"] = 2 if budget["corrections"] < limits.max_corrections else 1
+            budget["token_reservation"] = reserved * budget["max_attempts"]
+            budget["reserved_remaining"] = remaining - budget["token_reservation"]
             arg_hash = _argument_hash(step, payload)
             attempt_key = f"{claim.id}:{claim.generation}:{step}:{arg_hash[:16]}"
             if not _fenced_write(conn, claim.id, claim.generation, checked_at, result=result):
@@ -486,7 +489,7 @@ def advance(
                     "attempt": claim.generation,
                     "argument_hash": arg_hash,
                     "idempotency_key": attempt_key,
-                    "reserved_tokens": reserved,
+                    "reserved_tokens": budget["token_reservation"],
                     "turns": budget["turns"],
                 },
             )
@@ -550,6 +553,11 @@ def advance(
                     },
                 )
             return StepOutcome("failed", exc.code, {"step": step, **exc.detail})
+        retries = max(0, reply.attempts - 1)
+        budget["corrections"] += retries
+        if retries:
+            budget["tokens_used"] += reserved * retries
+            budget["tokens_estimated"] = True
         _spend(budget, reply, reserved)
         budget["token_reservation"] = 0
         steps[step] = {
@@ -1127,18 +1135,6 @@ def acquire_enabled(conn: Connection, settings: Any) -> bool:
 
 def default_router(conn: Connection, vault: Any, settings: Any) -> router_client.RouterTarget:
     """Build the router target from the managed settings and the encrypted credential store."""
-    from ve_orchestrator import app_settings, credentials
+    from ve_api import chat_routes
 
-    stored = app_settings.stored(conn)
-    key = credentials.read(conn, vault, "visual.acquire_router_api_key")
-    base_url = (
-        stored.get("visual.acquire.router_base_url")
-        or getattr(settings, "acquire_router_base_url", None)
-        or ""
-    )
-    model = (
-        stored.get("visual.acquire.router_model")
-        or getattr(settings, "acquire_router_model", None)
-        or ""
-    )
-    return router_client.RouterTarget(base_url=str(base_url), model=str(model), api_key=key or "")
+    return chat_routes.resolve(conn, vault, settings)

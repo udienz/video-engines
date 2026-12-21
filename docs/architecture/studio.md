@@ -316,8 +316,10 @@ production each one reached — and it adds no table of its own.
 |---|---|
 | `schedules` | Every schedule, active or paused, with its cron, timezone, mode, shadow, archive time, planned topic and `next_fire_at` |
 | `upcoming` | Each active schedule's next occurrences, from `cron.next_after`, bounded by `upcoming_days` (1–90) |
-| `fired` | The `discover` tasks the scheduler queued inside `history_days` (1–365), joined to the request and Video they produced |
-| `horizon` | The window the answer covers, so the screen can say what it looked at |
+| `fired` | Schedule `discover` tasks inside the bounded date range, joined to the request and Video they produced |
+| `manual_actuals` | Independent requests at their real `created_at`, with request and linked Video language/format distinguished |
+| `publications` | Publication records with the actual `publication.published` audit timestamp |
+| `horizon` | The explicit range (at most 365 days) or default `upcoming_days`/`history_days` window |
 
 An occurrence is joined to the task that fired it by the scheduler's own idempotency identity,
 `schedule:<key>:<slot>` with the slot in the schedule's local time, so a fired occurrence can never
@@ -332,9 +334,10 @@ made no request is reported as `missing_request`. Both come from stored rows, no
 
 A paused or archived schedule contributes no upcoming occurrences but stays in `schedules`. A cron
 that does not parse or a timezone that does not load is logged and read as Asia/Jakarta rather than
-failing the response. The Dashboard's Kalender page shows the calendar: upcoming occurrences with
-their topic or `belum ditentukan`, and the fired occurrences with their task status, Video and any
-conflict.
+failing the response. The Dashboard's Kalender page shows month, week and agenda periods with
+previous/next/today navigation and server-backed schedule, category, language, format, status and
+profile filters. Manual requests remain actual-only; publication time is taken from the actual
+publication event, never from a planned date. Owner navigation is GET-only.
 
 ## Built in S7: read-only import and adoption of Git Videos
 
@@ -345,6 +348,9 @@ Studio links to the editorial source and opens a GitHub issue form to request ad
 `python -m ve_api.studio.legacy adopt --repo <checkout> --sha <commit> --video <id>` imports that Video once more (no Git edit is lost) and hands it to Studio: `owner = studio`, mode `assisted`, status `in_review` with the script gate pending. From there the owner can ask for changes (a revise task) and approve. The id is then added to video-editorial's `config/studio-owned.txt`; `scripts/check_studio_owned.py` refuses a change there to anything under `videos/<id>/` (the list is read from the base branch and from the change, so a change cannot unlock what it edits). The adoption is a command run next to the checkout, not an endpoint, because the checkout is not in the API container.
 
 ## Built in S8: scene-level pictures
+
+After final publication, scene reads remain available. Upload, selection, locking and regeneration
+return `409 studio.video_final` for a finalized Video. Create a new Video to change the visuals.
 
 `studio_scene` keeps one row per scene of a Family (brief, strategy, position). `sync_scenes` fills it from `scenes.json` and `ASSET-MANIFEST.md` after every develop, revise, and import: the brief is the scene's `visual_brief`, or the role text of its first manifest row; the strategy is the first shot kind of `video.visual_plan`. A changed brief marks a locked picture `stale_upstream`; the picture stays and the owner decides.
 
@@ -495,11 +501,11 @@ tab, instead of reporting that nothing is happening.
 
 ### The gate is a feature flag, and it does not downgrade silently
 
-Nothing of this runs in a deployment that has not opted in. `VE_VISUAL_ASSETS_ENABLED` turns the
-gate on and `VE_VISUAL_ASSET_DEMANDS_ENABLED` the persistent demands it raises; both default to off,
-so a stack that has not opted in keeps the workflows it had and no Video waits for an asset. The same
-rules serve the Studio and the Scheduler: both read `visuals.gate`, so a demand raised from a
-Scheduler claim is the same demand the Studio shows.
+Registry lookup runs regardless of the visual gate switches. `VE_VISUAL_ASSETS_ENABLED` turns the
+waiting gate on and `VE_VISUAL_ASSET_DEMANDS_ENABLED` enables persistent demands when the gate is
+also on. Both default to off, so a default deployment reuses compatible approved assets without
+waiting for missing assets or creating demands. The same rules serve Studio and Scheduler through
+`visuals.sync_requirements` and `visuals.gate`. Frozen bindings still undergo integrity validation.
 
 A requirement is only satisfied by a version that has what the requirement asks for — the actions,
 features, projection, format, style, factuality and category of the scene it serves. When an approved
@@ -574,6 +580,20 @@ The `notification` table and the senders of [HOLD notifications](../decisions/mv
 `POST /v1/owner/notifications/test` (owner session and CSRF) builds the senders from the saved settings, writes a `notify.test` row, and delivers that row at once, so the owner sees the outcome (`sent`, `failed` with the error code, or `no_channel`, which writes no row). A failed test is not retried by the orchestrator. The audit event `notification.test` records the outcome and the channel names only, never the token or the chat id.
 
 Defaults we chose, not confirmed yet: one message per event for failures, publications, and schedules. A daily summary that replaces the per-event schedule messages is not built.
+
+## I04: editorial memory for discovery
+
+A new discovery task carries a read-only `input.editorial_memory` snapshot in `.studio/task.json`.
+The discovery prompt reads it in the existing session. Older tasks without the field still work.
+Version 1 includes up to 40 Videos with current status, Topic, Family, taxonomy, series and episode,
+20 accepted requests still awaiting development, and 20 explicit owner review decisions with reasons.
+The query matches the preset brand, base language and format across schedules. It ranks the same
+schedule first, then matching category and recent activity. Text excerpts stop at 512 characters
+and string IDs at 200. Empty histories produce empty lists.
+
+Review decisions apply to the reviewed Video. They give context for another angle on the same Topic,
+not a Topic ban. Task failures, cancellations and superseded revisions do not create decisions.
+The live title check still covers other schedules even when their records fall outside the snapshot.
 
 ## Autonomy: stop_at and the schedule switch
 

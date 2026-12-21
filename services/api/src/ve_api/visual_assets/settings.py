@@ -32,8 +32,8 @@ class VisualAssetSettings(CommonSettings):
     download_timeout_seconds: float = Field(default=30, gt=0, le=120)
     download_max_redirects: int = Field(default=3, ge=0, le=10)
 
-    # The visual gate (runbook X11). Both default off: a deployment that has not opted into the
-    # Visual Asset Studio keeps the workflows it had, and nothing waits for an asset.
+    # The optional visual gate (runbook X11). Both default off: registry lookup still runs,
+    # but no Video waits for an asset and no production demand is created.
     assets_enabled: bool = False
     asset_demands_enabled: bool = False
 

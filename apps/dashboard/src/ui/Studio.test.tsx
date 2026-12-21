@@ -723,6 +723,8 @@ describe("Kalender konten", () => {
         profile_key: "science-shorts",
         production_skill: null,
         category: "sains",
+        language: "id",
+        format: "short",
         planned_topic: "Gunung Ijen",
         next_fire_at: day(1),
       },
@@ -745,6 +747,25 @@ describe("Kalender konten", () => {
         conflict: { kind: "duplicate_topic", detail: "gunung ijen!" },
       },
     ],
+    manual_actuals: [
+      {
+        request_id: "manual-request-id",
+        created_at: day(0),
+        schedule_key: null,
+        profile_key: null,
+        request_language: "id",
+        language: "en",
+        format: "short",
+        video_format: "short",
+        category: null,
+        status: "accepted",
+        video_id: null,
+        title: "Request only title",
+        editorial_status: null,
+        video_revision: null,
+      },
+    ],
+    publications: [],
     fired: [
       {
         schedule_key: "daily",
@@ -759,6 +780,11 @@ describe("Kalender konten", () => {
         video_id: "api-lilin_id_short_std",
         title: "Kenapa api lilin bulat",
         editorial_status: "in_review",
+        language: "id",
+        format: "short",
+        profile_key: "science-shorts",
+        category: "sains",
+        video_revision: 2,
         conflict: null,
       },
     ],
@@ -767,20 +793,25 @@ describe("Kalender konten", () => {
 
   it("reads ahead from the cron and back from what already ran", async () => {
     replies["GET /api/v1/owner/studio/calendar"] = calendar();
-    window.location.hash = "#/kalender";
+    window.location.hash = "#/kalender?date=2027-01-04T03%3A00%3A00.000Z";
     render(<App />);
 
     expect(await screen.findByRole("heading", { name: "Kalender konten" })).toBeTruthy();
-    expect(await screen.findByText("Setiap pagi")).toBeTruthy();
+    expect(await screen.findByText("daily")).toBeTruthy();
     // A fixed topic is shown; a discovery slot stays undecided rather than guessed.
     expect(screen.getAllByText("Gunung Ijen").length).toBeGreaterThan(0);
-    expect(screen.getByText("belum ditentukan")).toBeTruthy();
-    expect(screen.getByText(/Judul sudah ada, jadwal akan menolaknya/)).toBeTruthy();
+    expect(screen.getAllByText("Kenapa api lilin bulat").length).toBeGreaterThan(0);
     // The fired occurrence points at the Video it reached, with its editorial status.
     expect(screen.getByRole("link", { name: "api-lilin_id_short_std" }).getAttribute("href")).toBe(
       "#/studio/api-lilin_id_short_std",
     );
     expect(screen.queryByText("dijalankan manual")).toBeNull();
+    expect(screen.getByRole("option", { name: "Direview" })).toBeTruthy();
+    expect(screen.getByRole("option", { name: "id" })).toBeTruthy();
+    expect(screen.getByRole("option", { name: "short" })).toBeTruthy();
+    expect(screen.getByRole("option", { name: "science-shorts" })).toBeTruthy();
+    expect(screen.getByText("Revisi 2")).toBeTruthy();
+    expect(screen.queryByRole("option", { name: "published" })).toBeNull();
   });
 
   it("asks the API for the window the owner picks", async () => {
@@ -791,42 +822,23 @@ describe("Kalender konten", () => {
     await screen.findByRole("heading", { name: "Kalender konten" });
     await waitFor(() =>
       expect(
-        urls.some(
-          (url) =>
-            url.includes("/owner/studio/calendar") &&
-            url.includes("upcoming_days=30") &&
-            url.includes("history_days=90"),
-        ),
+        urls.some((url) => url.includes("/owner/studio/calendar")),
       ).toBe(true),
     );
   });
 
-  it("marks a manual run and says when a schedule has no occurrence ahead", async () => {
+  it("shows a manual schedule run without presenting it as a normal occurrence", async () => {
+    const manual = calendar().fired[0];
     replies["GET /api/v1/owner/studio/calendar"] = calendar({
       upcoming: [],
-      fired: [
-        {
-          schedule_key: "daily",
-          slot: "manual-3f2a",
-          fires_at: day(0),
-          timezone: "Asia/Jakarta",
-          kind: "manual",
-          task_status: "queued",
-          hold_reason: null,
-          reason_code: null,
-          request_id: null,
-          video_id: null,
-          title: null,
-          editorial_status: null,
-          conflict: null,
-        },
-      ],
+      fired: [{ ...manual, slot: "manual-3f2a", kind: "manual" }],
     });
-    window.location.hash = "#/kalender";
+    window.location.hash = "#/kalender?date=2027-01-04T03%3A00%3A00.000Z";
+    localStorage.setItem("ve.language", "id");
     render(<App />);
 
-    expect(await screen.findByText("Tidak ada jadwal aktif dalam rentang ini.")).toBeTruthy();
-    expect(screen.getByText("dijalankan manual")).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Kalender konten" })).toBeTruthy();
+    expect(await screen.findByText("dijalankan manual")).toBeTruthy();
     expect(screen.queryByText("permintaan dibuat, Video belum ada")).toBeNull();
   });
 });

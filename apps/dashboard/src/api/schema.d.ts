@@ -338,6 +338,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/owner/chat-routes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Chat Routes */
+        get: operations["read_chat_routes_v1_owner_chat_routes_get"];
+        /** Save Chat Routes */
+        put: operations["save_chat_routes_v1_owner_chat_routes_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/chat-routes/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Verify Chat Route */
+        post: operations["verify_chat_route_v1_owner_chat_routes_test_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/owner/credentials": {
         parameters: {
             query?: never;
@@ -1089,12 +1124,10 @@ export interface paths {
         };
         /**
          * Studio Calendar
-         * @description What every schedule will do next and what it already did, read-only.
+         * @description Read-only calendar of schedule occurrences, actual requests and publications.
          *
-         *     Upcoming occurrences come from the cron itself, so a discovery topic that no
-         *     brief has chosen yet stays unknown. Fired occurrences come from the
-         *     ``discover`` tasks the scheduler queued, joined to the request and Video each
-         *     one reached; conflicts are the ones the stored rows already record.
+         *     Future occurrences come only from active schedule cron definitions. Independent
+         *     manual requests appear at their actual creation time, never as planned work.
          */
         get: operations["studio_calendar_v1_owner_studio_calendar_get"];
         put?: never;
@@ -4319,9 +4352,11 @@ export interface components {
         };
         /**
          * CalendarFired
-         * @description One occurrence that fired, and how far its production got.
+         * @description One schedule occurrence that fired, and how far its production got.
          */
         CalendarFired: {
+            /** Category */
+            category?: string | null;
             conflict: components["schemas"]["CalendarConflict"] | null;
             /** Editorial Status */
             editorial_status: string | null;
@@ -4330,6 +4365,8 @@ export interface components {
              * Format: date-time
              */
             fires_at: string;
+            /** Format */
+            format?: string | null;
             /** Hold Reason */
             hold_reason: string | null;
             /**
@@ -4337,6 +4374,10 @@ export interface components {
              * @enum {string}
              */
             kind: "fired" | "manual";
+            /** Language */
+            language?: string | null;
+            /** Profile Key */
+            profile_key?: string | null;
             /** Reason Code */
             reason_code: string | null;
             /** Request Id */
@@ -4353,6 +4394,8 @@ export interface components {
             title: string | null;
             /** Video Id */
             video_id: string | null;
+            /** Video Revision */
+            video_revision?: number | null;
         };
         /**
          * CalendarHorizon
@@ -4375,6 +4418,46 @@ export interface components {
             upcoming_days: number;
         };
         /**
+         * CalendarManualActual
+         * @description An independently created request, shown at its actual creation time.
+         */
+        CalendarManualActual: {
+            /** Category */
+            category: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Editorial Status */
+            editorial_status: string | null;
+            /** Format */
+            format: string | null;
+            /** Language */
+            language: string | null;
+            /** Profile Key */
+            profile_key: string | null;
+            /**
+             * Request Id
+             * Format: uuid
+             */
+            request_id: string;
+            /** Request Language */
+            request_language: string;
+            /** Schedule Key */
+            schedule_key: string | null;
+            /** Status */
+            status: string;
+            /** Title */
+            title: string | null;
+            /** Video Format */
+            video_format: string | null;
+            /** Video Id */
+            video_id: string | null;
+            /** Video Revision */
+            video_revision: number | null;
+        };
+        /**
          * CalendarOccurrence
          * @description One occurrence the cron has not reached yet.
          */
@@ -4394,6 +4477,28 @@ export interface components {
             /** Timezone */
             timezone: string;
         };
+        /**
+         * CalendarPublication
+         * @description An actual publication event recorded by the publication audit trail.
+         */
+        CalendarPublication: {
+            /** Destination */
+            destination: string;
+            /**
+             * Publication Id
+             * Format: uuid
+             */
+            publication_id: string;
+            /**
+             * Published At
+             * Format: date-time
+             */
+            published_at: string;
+            /** Remote Url */
+            remote_url: string | null;
+            /** Video Id */
+            video_id: string;
+        };
         /** CalendarSchedule */
         CalendarSchedule: {
             /** Active */
@@ -4406,6 +4511,10 @@ export interface components {
             cron: string;
             /** Display Name */
             display_name: string | null;
+            /** Format */
+            format: string | null;
+            /** Language */
+            language: string | null;
             /** Mode */
             mode: string;
             /** Next Fire At */
@@ -4457,6 +4566,20 @@ export interface components {
             reason?: string | null;
             /** State */
             state?: string | null;
+        };
+        /** ChatSettings */
+        ChatSettings: {
+            /** Key Limit */
+            key_limit: number;
+            legacy: components["schemas"]["Endpoint"] | null;
+            /** Max Routes */
+            max_routes: number;
+            /** Model Pattern */
+            model_pattern: string;
+            /** Routes */
+            routes: components["schemas"]["Endpoint"][];
+            /** Url Limit */
+            url_limit: number;
         };
         /** ChecksumResult */
         ChecksumResult: {
@@ -4993,6 +5116,13 @@ export interface components {
         DraftSaved: {
             /** Revision */
             revision: number;
+        };
+        /** Endpoint */
+        Endpoint: {
+            /** Base Url */
+            base_url: string;
+            /** Model */
+            model: string;
         };
         /**
          * EngineStatus
@@ -6549,6 +6679,27 @@ export interface components {
             /** Changed */
             changed: boolean;
         };
+        /** RouteInput */
+        RouteInput: {
+            /** Api Key */
+            api_key?: string | null;
+            /** Base Url */
+            base_url: string;
+            /** Model */
+            model: string;
+        };
+        /** RouteProbe */
+        RouteProbe: {
+            /** Api Key */
+            api_key?: string | null;
+            /** Base Url */
+            base_url: string;
+            /**
+             * Model
+             * @default
+             */
+            model: string;
+        };
         /** SatisfyInput */
         SatisfyInput: {
             /** Note */
@@ -6979,6 +7130,10 @@ export interface components {
              */
             generated_at: string;
             horizon: components["schemas"]["CalendarHorizon"];
+            /** Manual Actuals */
+            manual_actuals: components["schemas"]["CalendarManualActual"][];
+            /** Publications */
+            publications: components["schemas"]["CalendarPublication"][];
             /** Schedules */
             schedules: components["schemas"]["CalendarSchedule"][];
             /** Upcoming */
@@ -8801,6 +8956,111 @@ export interface operations {
             };
         };
     };
+    read_chat_routes_v1_owner_chat_routes_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatSettings"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_chat_routes_v1_owner_chat_routes_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RouteInput"][];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    verify_chat_route_v1_owner_chat_routes_test_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RouteProbe"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImageRouterTestResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_credentials_v1_owner_credentials_get: {
         parameters: {
             query?: never;
@@ -10496,6 +10756,14 @@ export interface operations {
             query?: {
                 upcoming_days?: number;
                 history_days?: number;
+                schedule_key?: string | null;
+                category?: string | null;
+                language?: string | null;
+                video_format?: string | null;
+                status?: string | null;
+                profile_key?: string | null;
+                from_time?: string | null;
+                to_time?: string | null;
             };
             header?: {
                 origin?: string | null;

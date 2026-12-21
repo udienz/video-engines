@@ -56,7 +56,20 @@ def test_a_due_schedule_queues_one_discover_task_and_waits_for_the_next_occurren
         claimed["input"]["preset_key"] == "science-short"
         and claimed["input"]["existing_titles"] == []
     )
+    memory = claimed["input"]["editorial_memory"]
+    assert memory == {
+        "version": 1,
+        "advisory": True,
+        "videos": [],
+        "pending_requests": [],
+        "decisions": [],
+    }
+    from ve_api.studio.materialize import build_manifest
+
     with flow.engine.begin() as conn:
+        manifest = build_manifest(conn, claimed["task_id"])
+        task_file = next(item for item in manifest if item.path == ".studio/task.json")
+        assert json.loads(task_file.body)["input"]["editorial_memory"] == memory
         assert fire_due(conn, utcnow()) == 0  # not due again, and one discover is still open
     assert flow.one("SELECT count(*) FROM studio_task WHERE kind = 'discover'") == 1
     assert flow.one("SELECT next_fire_at > now() FROM studio_schedule") is True
@@ -224,6 +237,162 @@ def test_a_title_that_exists_is_run_once_more_without_it_then_held(flow: Flow) -
     )
     assert retried.json()["status"] == "hold"  # two attempts, both repeats
     assert flow.one("SELECT hold_reason FROM studio_task WHERE kind = 'discover'") == "Api lilin"
+
+
+def test_memory_preserves_owner_decisions_without_blacklisting_a_topic(flow: Flow) -> None:
+    schedule(flow, mode="assisted")
+    done = flow.complete(flow.claim("discover"), brief("Api lilin"))
+    assert done.status_code == 200, done.text
+    done = flow.complete(flow.claim("develop"), develop_files())
+    assert done.status_code == 200, done.text
+    rejected = owner_post(
+        flow,
+        f"/videos/{VIDEO}/gates/script_review",
+        {
+            "decision": "reject",
+            "notes": "Use a different angle; this explanation repeats the script.",
+        },
+    )
+    assert rejected.status_code == 200, rejected.text
+    with flow.engine.begin() as conn:
+        conn.execute(text("UPDATE studio_schedule SET next_fire_at=now()-interval '1 minute'"))
+    claimed = flow.claim("discover")
+    memory = claimed["input"]["editorial_memory"]
+    assert memory["videos"][0]["topic_id"] == "TOP-API-001"
+    assert memory["decisions"][0]["action"] == "studio.script_review.reject"
+    assert "different angle" in memory["decisions"][0]["reason"]
+    # A different title/angle is not a duplicate merely because the topic is related.
+    done = flow.complete(
+        claimed,
+        [
+            _doc(
+                "research/briefs/2026-12-21-candle-colour.md",
+                "# Mengapa warna api lilin berbeda?\n\nAngle: colour instead of flame shape.\n",
+            )
+        ],
+    )
+    assert done.status_code == 200, done.text
+    assert flow.one("SELECT count(*) FROM studio_request WHERE schedule_key='daily'") == 2
+    # Snapshot is immutable; later decisions do not rewrite the originating context.
+    with flow.engine.begin() as conn:
+        audit.record(
+            conn,
+            actor=audit.Actor("user", "owner"),
+            action="studio.script_review.approve",
+            entity_type="studio_video",
+            entity_id=VIDEO,
+        )
+    assert (
+        flow.one(
+            "SELECT input->'editorial_memory' FROM studio_task WHERE task_id='"
+            + claimed["task_id"]
+            + "'"
+        )
+        == memory
+    )
+
+
+def test_accepted_titles_still_block_other_schedules(flow: Flow) -> None:
+    schedule(flow, key="morning", mode="assisted")
+    done = flow.complete(flow.claim("discover"), brief("Api lilin"))
+    assert done.status_code == 200, done.text
+    schedule(flow, key="evening", mode="assisted")
+    claimed = flow.claim("discover")
+    assert "Api lilin" in claimed["input"]["existing_titles"]
+    assert claimed["input"]["editorial_memory"]["pending_requests"][0]["schedule_key"] == "morning"
+    done = flow.complete(
+        claimed, [_doc("research/briefs/2026-12-21-duplicate.md", "# API LILIN!\n")]
+    )
+    assert done.status_code == 200, done.text
+    assert done.json()["status"] == "queued"
+    assert flow.one("SELECT count(*) FROM studio_request") == 1
+
+
+def test_concurrent_discoveries_with_empty_memory_accept_one_title(flow: Flow) -> None:
+    from concurrent.futures import ThreadPoolExecutor
+
+    for key in ("morning", "evening"):
+        schedule(flow, key=key, mode="assisted")
+    claims = [flow.claim("discover") for _ in range(2)]
+    assert all(not c["input"]["existing_titles"] for c in claims)
+    barrier = threading.Barrier(2, timeout=10)
+
+    def finish(index: int) -> str:
+        barrier.wait()
+        title = ("Api lilin", "API LILIN!")[index]
+        result = flow.complete(
+            claims[index], [_doc(f"research/briefs/2026-12-21-candle-{index}.md", f"# {title}\n")]
+        )
+        assert result.status_code == 200, result.text
+        return str(result.json()["status"])
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        assert sorted(pool.map(finish, range(2))) == ["queued", "succeeded"]
+    assert flow.one("SELECT count(*) FROM studio_request") == 1
+    assert flow.one("SELECT count(*) FROM studio_task WHERE kind='develop'") == 1
+
+
+def test_memory_is_bounded_relevant_and_does_not_infer_rejection(flow: Flow) -> None:
+    from ve_api.studio.editorial_memory import DECISION_LIMIT, TEXT_LIMIT, VIDEO_LIMIT, snapshot
+
+    flow.request()
+    done = flow.complete(flow.claim("develop"), develop_files())
+    assert done.status_code == 200, done.text
+    with flow.engine.begin() as conn:
+        conn.execute(text("UPDATE studio_family SET series_id='SER-CANDLE', episode_number=1"))
+        conn.execute(
+            text("UPDATE studio_topic SET taxonomy=CAST(:t AS jsonb)"),
+            {"t": json.dumps({"category": "science", "context": "x" * 2000})},
+        )
+        # Terminal technical states do not imply any owner editorial decision.
+        conn.execute(text("UPDATE studio_task SET status='cancelled' WHERE kind='package'"))
+        conn.execute(text("UPDATE studio_video SET editorial_status='superseded'"))
+        for action in ("studio.task.failed", "studio.task.cancelled", "studio.video.abandoned"):
+            audit.record(
+                conn,
+                actor=audit.Actor("user", "owner"),
+                action=action,
+                entity_type="studio_video",
+                entity_id=VIDEO,
+                reason="Provider failure",
+            )
+        audit.record(
+            conn,
+            actor=audit.Actor("system", "policy"),
+            action="studio.pre_handoff.reject",
+            entity_type="studio_video",
+            entity_id=VIDEO,
+            reason="Invalid package",
+        )
+        memory = snapshot(conn, "evening", "science-short", "id-ID", "short", None)
+        assert memory["decisions"] == []
+        assert memory["videos"][0]["series_id"] == "SER-CANDLE"
+        assert memory["videos"][0]["episode_number"] == 1
+        assert len(memory["videos"][0]["taxonomy_excerpt"]) == TEXT_LIMIT
+        assert snapshot(conn, "evening", "science-short", "en-US", "short", None)["videos"] == []
+        assert snapshot(conn, "evening", "science-short", "id-ID", "long", None)["videos"] == []
+        for _ in range(DECISION_LIMIT + 3):
+            audit.record(
+                conn,
+                actor=audit.Actor("user", "owner"),
+                action="studio.script_review.reject",
+                entity_type="studio_video",
+                entity_id=VIDEO,
+                reason="x" * 2000,
+            )
+        conn.execute(
+            text(
+                "INSERT INTO studio_video (video_id,family_id,language,format,edition,preset_key,mode) "
+                "SELECT 'memory-'||n, family_id,'id-ID','short','std','science-short','assisted' "
+                "FROM studio_family CROSS JOIN generate_series(1,:n) n"
+            ),
+            {"n": VIDEO_LIMIT + 5},
+        )
+        memory = snapshot(conn, "evening", "science-short", "id-ID", "short", None)
+        assert len(memory["videos"]) == VIDEO_LIMIT
+        assert len(memory["decisions"]) == DECISION_LIMIT
+        assert all(len(item["reason"]) == TEXT_LIMIT for item in memory["decisions"])
+        assert memory == snapshot(conn, "evening", "science-short", "id-ID", "short", None)
 
 
 def test_a_brief_is_required(flow: Flow) -> None:

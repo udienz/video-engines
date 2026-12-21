@@ -101,6 +101,34 @@ def test_an_auth_refusal_is_not_retried_and_does_not_leak_the_key() -> None:
     assert "secret-key" not in json.dumps(caught.value.detail)
 
 
+@pytest.mark.parametrize("status,expected", [(503, 3), (429, 3), (403, 1), (422, 1), (401, 1)])
+def test_only_transient_errors_advance_configured_endpoints(status: int, expected: int) -> None:
+    seen = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(
+            (
+                request.url.host,
+                request.headers["authorization"],
+                json.loads(request.content)["model"],
+            )
+        )
+        return httpx.Response(status)
+
+    routes = [RouterTarget(f"https://r{i}/v1", f"model{i}", f"key{i}") for i in (2, 3)]
+    with pytest.raises(RouterError):
+        router_client.complete_json(
+            RouterTarget("https://r1/v1", "model1", "key1", tuple(routes)),
+            step="pick_resource",
+            system="pick",
+            payload={},
+            schema=Pick,
+            transport=httpx.MockTransport(handler),
+            max_attempts=3,
+        )
+    assert seen == [(f"r{i}", f"Bearer key{i}", f"model{i}") for i in range(1, expected + 1)]
+
+
 def test_a_missing_router_setting_refuses_before_any_call() -> None:
     with pytest.raises(RouterError) as caught:
         router_client.complete_json(

@@ -1730,8 +1730,19 @@
         "type": "object"
       },
       "CalendarFired": {
-        "description": "One occurrence that fired, and how far its production got.",
+        "description": "One schedule occurrence that fired, and how far its production got.",
         "properties": {
+          "category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          },
           "conflict": {
             "anyOf": [
               {
@@ -1758,6 +1769,17 @@
             "title": "Fires At",
             "type": "string"
           },
+          "format": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Format"
+          },
           "hold_reason": {
             "anyOf": [
               {
@@ -1776,6 +1798,28 @@
             ],
             "title": "Kind",
             "type": "string"
+          },
+          "language": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language"
+          },
+          "profile_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profile Key"
           },
           "reason_code": {
             "anyOf": [
@@ -1837,6 +1881,17 @@
               }
             ],
             "title": "Video Id"
+          },
+          "video_revision": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Video Revision"
           }
         },
         "required": [
@@ -1886,6 +1941,157 @@
           "history_days"
         ],
         "title": "CalendarHorizon",
+        "type": "object"
+      },
+      "CalendarManualActual": {
+        "description": "An independently created request, shown at its actual creation time.",
+        "properties": {
+          "category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "editorial_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Editorial Status"
+          },
+          "format": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Format"
+          },
+          "language": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language"
+          },
+          "profile_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profile Key"
+          },
+          "request_id": {
+            "format": "uuid",
+            "title": "Request Id",
+            "type": "string"
+          },
+          "request_language": {
+            "title": "Request Language",
+            "type": "string"
+          },
+          "schedule_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Schedule Key"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "video_format": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Video Format"
+          },
+          "video_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Video Id"
+          },
+          "video_revision": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Video Revision"
+          }
+        },
+        "required": [
+          "request_id",
+          "created_at",
+          "schedule_key",
+          "profile_key",
+          "request_language",
+          "language",
+          "format",
+          "video_format",
+          "category",
+          "status",
+          "video_id",
+          "title",
+          "editorial_status",
+          "video_revision"
+        ],
+        "title": "CalendarManualActual",
         "type": "object"
       },
       "CalendarOccurrence": {
@@ -1941,6 +2147,49 @@
         "title": "CalendarOccurrence",
         "type": "object"
       },
+      "CalendarPublication": {
+        "description": "An actual publication event recorded by the publication audit trail.",
+        "properties": {
+          "destination": {
+            "title": "Destination",
+            "type": "string"
+          },
+          "publication_id": {
+            "format": "uuid",
+            "title": "Publication Id",
+            "type": "string"
+          },
+          "published_at": {
+            "format": "date-time",
+            "title": "Published At",
+            "type": "string"
+          },
+          "remote_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remote Url"
+          },
+          "video_id": {
+            "title": "Video Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "publication_id",
+          "video_id",
+          "published_at",
+          "destination",
+          "remote_url"
+        ],
+        "title": "CalendarPublication",
+        "type": "object"
+      },
       "CalendarSchedule": {
         "properties": {
           "active": {
@@ -1984,6 +2233,28 @@
               }
             ],
             "title": "Display Name"
+          },
+          "format": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Format"
+          },
+          "language": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language"
           },
           "mode": {
             "title": "Mode",
@@ -2059,6 +2330,8 @@
           "profile_key",
           "production_skill",
           "category",
+          "language",
+          "format",
           "planned_topic",
           "next_fire_at"
         ],
@@ -2171,6 +2444,53 @@
           "enabled"
         ],
         "title": "ChasePreview",
+        "type": "object"
+      },
+      "ChatSettings": {
+        "properties": {
+          "key_limit": {
+            "title": "Key Limit",
+            "type": "integer"
+          },
+          "legacy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Endpoint"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "max_routes": {
+            "title": "Max Routes",
+            "type": "integer"
+          },
+          "model_pattern": {
+            "title": "Model Pattern",
+            "type": "string"
+          },
+          "routes": {
+            "items": {
+              "$ref": "#/components/schemas/Endpoint"
+            },
+            "title": "Routes",
+            "type": "array"
+          },
+          "url_limit": {
+            "title": "Url Limit",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "routes",
+          "legacy",
+          "max_routes",
+          "url_limit",
+          "model_pattern",
+          "key_limit"
+        ],
+        "title": "ChatSettings",
         "type": "object"
       },
       "ChecksumResult": {
@@ -3681,6 +4001,27 @@
           "revision"
         ],
         "title": "DraftSaved",
+        "type": "object"
+      },
+      "Endpoint": {
+        "additionalProperties": false,
+        "properties": {
+          "base_url": {
+            "maxLength": 200,
+            "title": "Base Url",
+            "type": "string"
+          },
+          "model": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,99}$",
+            "title": "Model",
+            "type": "string"
+          }
+        },
+        "required": [
+          "base_url",
+          "model"
+        ],
+        "title": "Endpoint",
         "type": "object"
       },
       "EngineStatus": {
@@ -8249,6 +8590,73 @@
         "title": "RolledBack",
         "type": "object"
       },
+      "RouteInput": {
+        "additionalProperties": false,
+        "properties": {
+          "api_key": {
+            "anyOf": [
+              {
+                "format": "password",
+                "type": "string",
+                "writeOnly": true
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Api Key"
+          },
+          "base_url": {
+            "maxLength": 200,
+            "title": "Base Url",
+            "type": "string"
+          },
+          "model": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,99}$",
+            "title": "Model",
+            "type": "string"
+          }
+        },
+        "required": [
+          "base_url",
+          "model"
+        ],
+        "title": "RouteInput",
+        "type": "object"
+      },
+      "RouteProbe": {
+        "additionalProperties": false,
+        "properties": {
+          "api_key": {
+            "anyOf": [
+              {
+                "format": "password",
+                "type": "string",
+                "writeOnly": true
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Api Key"
+          },
+          "base_url": {
+            "maxLength": 200,
+            "title": "Base Url",
+            "type": "string"
+          },
+          "model": {
+            "default": "",
+            "title": "Model",
+            "type": "string"
+          }
+        },
+        "required": [
+          "base_url"
+        ],
+        "title": "RouteProbe",
+        "type": "object"
+      },
       "SatisfyInput": {
         "properties": {
           "note": {
@@ -9608,6 +10016,20 @@
           "horizon": {
             "$ref": "#/components/schemas/CalendarHorizon"
           },
+          "manual_actuals": {
+            "items": {
+              "$ref": "#/components/schemas/CalendarManualActual"
+            },
+            "title": "Manual Actuals",
+            "type": "array"
+          },
+          "publications": {
+            "items": {
+              "$ref": "#/components/schemas/CalendarPublication"
+            },
+            "title": "Publications",
+            "type": "array"
+          },
           "schedules": {
             "items": {
               "$ref": "#/components/schemas/CalendarSchedule"
@@ -9628,7 +10050,9 @@
           "horizon",
           "schedules",
           "upcoming",
-          "fired"
+          "fired",
+          "manual_actuals",
+          "publications"
         ],
         "title": "StudioCalendarView",
         "type": "object"
@@ -14629,6 +15053,265 @@
         ]
       }
     },
+    "/v1/owner/chat-routes": {
+      "get": {
+        "operationId": "read_chat_routes_v1_owner_chat_routes_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Origin"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Csrf-Token"
+            }
+          },
+          {
+            "in": "header",
+            "name": "cf-access-jwt-assertion",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cf-Access-Jwt-Assertion"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatSettings"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Read Chat Routes",
+        "tags": [
+          "owner-configuration"
+        ]
+      },
+      "put": {
+        "operationId": "save_chat_routes_v1_owner_chat_routes_put",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Origin"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Csrf-Token"
+            }
+          },
+          {
+            "in": "header",
+            "name": "cf-access-jwt-assertion",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cf-Access-Jwt-Assertion"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "items": {
+                  "$ref": "#/components/schemas/RouteInput"
+                },
+                "maxItems": 3,
+                "title": "Body",
+                "type": "array"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Save Chat Routes",
+        "tags": [
+          "owner-configuration"
+        ]
+      }
+    },
+    "/v1/owner/chat-routes/test": {
+      "post": {
+        "operationId": "verify_chat_route_v1_owner_chat_routes_test_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Origin"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Csrf-Token"
+            }
+          },
+          {
+            "in": "header",
+            "name": "cf-access-jwt-assertion",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cf-Access-Jwt-Assertion"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RouteProbe"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImageRouterTestResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Verify Chat Route",
+        "tags": [
+          "owner-configuration"
+        ]
+      }
+    },
     "/v1/owner/credentials": {
       "get": {
         "operationId": "list_credentials_v1_owner_credentials_get",
@@ -19082,7 +19765,7 @@
     },
     "/v1/owner/studio/calendar": {
       "get": {
-        "description": "What every schedule will do next and what it already did, read-only.\n\nUpcoming occurrences come from the cron itself, so a discovery topic that no\nbrief has chosen yet stays unknown. Fired occurrences come from the\n``discover`` tasks the scheduler queued, joined to the request and Video each\none reached; conflicts are the ones the stored rows already record.",
+        "description": "Read-only calendar of schedule occurrences, actual requests and publications.\n\nFuture occurrences come only from active schedule cron definitions. Independent\nmanual requests appear at their actual creation time, never as planned work.",
         "operationId": "studio_calendar_v1_owner_studio_calendar_get",
         "parameters": [
           {
@@ -19107,6 +19790,136 @@
               "minimum": 1,
               "title": "History Days",
               "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "schedule_key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Schedule Key"
+            }
+          },
+          {
+            "in": "query",
+            "name": "category",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Category"
+            }
+          },
+          {
+            "in": "query",
+            "name": "language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Language"
+            }
+          },
+          {
+            "in": "query",
+            "name": "video_format",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Video Format"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "profile_key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Profile Key"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from_time",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "From Time"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to_time",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "To Time"
             }
           },
           {

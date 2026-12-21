@@ -30,7 +30,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import Connection, text
 
 from ve_api import SERVICE_NAME
-from ve_api.studio import cron
+from ve_api.studio import cron, editorial_memory
 from ve_orchestrator import app_settings, notifications
 from ve_orchestrator.errors import ConflictError, NotFoundError
 from ve_orchestrator.execution.transitions import utcnow
@@ -179,6 +179,14 @@ def _queue_discovery(conn: Connection, row: Any, slot: str, now: datetime) -> UU
         ),
         "configuration": configuration,
         "format": preset.format,
+        "editorial_memory": editorial_memory.snapshot(
+            conn,
+            row.schedule_key,
+            row.preset_key,
+            configuration["language"],
+            preset.format,
+            configuration.get("category"),
+        ),
     }
     task_id: UUID = conn.execute(
         text(
