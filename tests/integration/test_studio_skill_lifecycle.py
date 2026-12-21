@@ -665,6 +665,25 @@ def test_skill_readiness_reports_live_worker_evidence_and_recovers(
         ],
         runtime={"adapter": "render", "adapter_version": "1"},
     )
+    package = {
+        "skill_md": skill_md("locked-runtime"),
+        "files": [{"path": "package.json", "content": '{"dependencies":{"three":"0.187.0"}}'}],
+    }
+    unavailable = client.post(PREFIX, json=package, headers=HEADERS).json()
+    assert not unavailable["enabled"]
+    assert unavailable["readiness"]["requirements"][0]["name"] == "npm:three@0.187.0"
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "UPDATE worker_capability SET details = details || jsonb_build_object("
+                "'runtime_smoke',jsonb_build_object('lock',repeat('a',64),'packages',"
+                "jsonb_build_object('three','0.187.0'))) WHERE worker_id IN "
+                "(SELECT id FROM worker WHERE name='renderer')"
+            )
+        )
+    package["skill_md"] = skill_md("compatible-runtime")
+    installed = client.post(PREFIX, json=package, headers=HEADERS).json()
+    assert installed["enabled"] and installed["readiness"]["ready"]
     validated = client.post(f"{PREFIX}/globe/validate", headers=HEADERS)
     assert validated.status_code == 200, validated.text
     ready = validated.json()

@@ -41,6 +41,29 @@ from ve_worker_render import audio_archive, bundle, hyperframes, music, output
 log = logging.getLogger("ve_worker_render")
 
 CAPABILITY = "media.render"
+
+# Run once at registration. No package name, script or path comes from the skill.
+RUNTIME_PROBE = """
+import {readFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+import {BoxGeometry} from 'three';
+import {interpolate} from 'remotion';
+import {createElement} from 'react';
+const raw = readFileSync('package-lock.json');
+const locked = JSON.parse(raw).packages;
+const packages = {};
+for (const name of ['three', 'remotion', 'react', '@remotion/three', '@react-three/fiber']) {
+  const key = 'node_modules/' + name;
+  const installed = JSON.parse(readFileSync(key + '/package.json'));
+  if (!locked[key].integrity || installed.version !== locked[key].version ||
+      locked[''].dependencies[name] !== installed.version) process.exit(1);
+  await import(name);
+  packages[name] = installed.version;
+}
+if (new BoxGeometry().attributes.position.count !== 24 ||
+    interpolate(0.5,[0,1],[0,10]) !== 5 || createElement('div').type !== 'div') process.exit(1);
+console.log(JSON.stringify({packages, lock: createHash('sha256').update(raw).digest('hex')}));
+"""
 ADAPTER = "remotion-bundle"
 THREE_TEMPLATES = (
     "biological_cell",
@@ -225,9 +248,32 @@ class RenderAdapter:
         self._universal = universal
         self._render = render or RenderSettings()
         self._inspect = inspector
+        self._smoke = self._runtime_proof()
         self._profiler = Profiler(
             settings.local_store, scratch_dir=settings.scratch_dir, media=False
         )
+
+    def _runtime_proof(self) -> dict[str, Any]:
+        """Only probe the image's npm-ci tree, never a task or uploaded package."""
+        root = self._render.node_modules.parent
+        if "remotion" not in self._render.enabled or not (root / "package-lock.json").is_file():
+            return {}
+        try:
+            node = shutil.which("node")
+            if not node:
+                return {}
+            probe = subprocess.run(  # noqa: S603 - fixed image probe, no task input
+                [node, "--input-type=module", "-e", RUNTIME_PROBE],
+                cwd=root,
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                check=True,
+                timeout=12,
+                env={"PATH": os.environ.get("PATH", os.defpath)},
+            )
+            return dict(json.loads(probe.stdout))
+        except (OSError, ValueError, subprocess.SubprocessError):
+            return {}
 
     def _missing(self) -> list[str]:
         missing = []
@@ -289,6 +335,7 @@ class RenderAdapter:
                 "path": "cpu",
                 "missing": missing,
                 "renderers": list(self._render.enabled),
+                **({"runtime_smoke": self._smoke} if self._smoke else {}),
                 "renderer_features": renderer_features(self._render.enabled),
                 "renderer_templates": renderer_templates(self._render.enabled),
             },
@@ -307,6 +354,7 @@ class RenderAdapter:
                 "path": "cpu",
                 "missing": [*missing, *three_missing],
                 "renderers": list(self._render.enabled),
+                **({"runtime_smoke": self._smoke} if self._smoke else {}),
                 "templates": [f"{name}@1" for name in THREE_TEMPLATES],
             },
         }
@@ -333,6 +381,7 @@ class RenderAdapter:
                 "path": "cpu",
                 "missing": [*missing, *animation_missing],
                 "renderers": list(self._render.enabled),
+                **({"runtime_smoke": self._smoke} if self._smoke else {}),
                 "templates": templates,
             },
         }

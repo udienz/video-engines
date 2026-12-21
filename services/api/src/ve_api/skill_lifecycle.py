@@ -268,9 +268,34 @@ def validate(
             finding(
                 "error", "skill.script", f"Replace {path} with a trusted worker capability", path
             )
+        if PurePosixPath(lower).name == "package.json":
+            # Read declarations as data. The worker image, never this manifest, supplies code.
+            try:
+                package = json.loads(data)
+                if not isinstance(package, dict) or set(package) - {
+                    "name",
+                    "private",
+                    "version",
+                    "description",
+                    "type",
+                    "dependencies",
+                }:
+                    raise ValueError
+                deps = package.get("dependencies")
+                if not isinstance(deps, dict) or not deps or len(deps) > MAX_FILES:
+                    raise ValueError
+                for module, version in deps.items():
+                    if not re.fullmatch(r"(?:@[a-z0-9-]+/)?[a-z0-9.-]{1,80}", module) or not (
+                        isinstance(version, str) and re.fullmatch(r"\d+\.\d+\.\d+", version)
+                    ):
+                        raise ValueError
+                    front.setdefault("dependencies", []).append(f"npm:{module}@{version}")
+            except (ValueError, RecursionError):
+                finding(
+                    "error", "skill.dependency_file", "Use exact versions without scripts", path
+                )
         if PurePosixPath(lower).name in (
             "requirements.txt",
-            "package.json",
             "pyproject.toml",
             "gemfile",
         ):

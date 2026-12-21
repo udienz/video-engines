@@ -57,6 +57,8 @@ def requirement(name: str) -> tuple[str, str]:
     ``asset:<slug>`` names a registered asset, ``template:<name>`` names a Studio animation
     template a render worker must draw, and anything else is a worker capability name.
     """
+    if name.startswith("npm:"):
+        return "runtime", name.removeprefix("npm:")
     if name.startswith(ASSET_PREFIX):
         return "asset", name.removeprefix(ASSET_PREFIX)
     if name.startswith(TEMPLATE_PREFIX):
@@ -137,7 +139,18 @@ def _requirements(
     """One entry per declared requirement with the live answer from the registries."""
     pins = metadata.get("asset_versions") or {}
     out: list[dict[str, Any]] = []
-    for name in dict.fromkeys(metadata["dependencies"] + metadata["capabilities"]):
+    names = dict.fromkeys(metadata["dependencies"] + metadata["capabilities"])
+    packages = [name[4:] for name in names if name.startswith("npm:")]
+    workers: list[str] = []
+    if packages:
+        # All imports must work in the same image, not on unrelated workers.
+        for row in _render_workers(conn, lease_seconds):
+            proof = (row.details or {}).get("runtime_smoke") or {}
+            installed = proof.get("packages") or {}
+            available = {f"{key}@{value}" for key, value in installed.items()}
+            if proof.get("lock") and set(packages) <= available:
+                workers.append(f"{row.name} ({proof['lock']})")
+    for name in names:
         kind, target = requirement(name)
         if kind == "asset":
             ok, detail = _pinned(conn, target, pins.get(target, {}))
@@ -147,6 +160,10 @@ def _requirements(
                 if not ok
                 else ""
             )
+        elif kind == "runtime":
+            ok = bool(workers)
+            detail = ", ".join(workers) or "No compatible verified runtime"
+            recovery = "" if ok else f"Restore a worker image with the locked dependency {target}."
         elif kind == "template":
             drawers = _drawers(conn, lease_seconds, target)
             ok = bool(drawers)
