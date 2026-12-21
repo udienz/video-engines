@@ -344,7 +344,9 @@ function Detail({ name }: { name: string }) {
                   version: rejected.version, current: item.current_version,
                 })}</p>
                 {rejected.findings.map((finding, index) => (
-                  <p key={index}><Code>{finding.code}</Code> {finding.message}</p>
+                  <p key={index}>
+                    <Code>{finding.code}</Code> {skillFindingText(finding.code, finding.message)}
+                  </p>
                 ))}
               </div>
             )}
@@ -389,7 +391,7 @@ function Detail({ name }: { name: string }) {
               .find((version) => version.version === item.current_version)
               ?.findings.map((finding, index) => (
                 <p key={index} className="m-0 text-sm">
-                  <Code>{finding.code}</Code> {finding.message}
+                  <Code>{finding.code}</Code> {skillFindingText(finding.code, finding.message)}
                 </p>
               ))}
           </>
