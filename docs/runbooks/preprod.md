@@ -129,6 +129,16 @@ promotion, with the owner's own session, or on PREPROD if a client for its redir
 registered and `secrets-preprod/oidc_client_secret` exists — then `preprod-up` adds
 `compose.oidc.yaml` automatically.
 
+An acceptance that reaches `handoff` with a render bundle needs an owner identity, not only a
+password owner: `handoff` publishes the derived render workflow (`studio-render-<hash>`) under
+`VE_OWNER_SUBJECT`, so its render task asks for exactly the template capability the bundle pins.
+Without a subject the base workflow is used instead, its render task asks for the broader
+capability, intake answers `workflow.render_capability_mismatch`, and the package holds with
+`studio.animation_workflow_unavailable`. Set `VE_OWNER_SUBJECT` to the identity
+`preprod-bootstrap` publishes under plus placeholder `VE_OIDC_*` values, and create
+`secrets-preprod/oidc_client_secret` readable by the api user (mode 644): mode 600 makes it
+restart with `PermissionError` while it reads `/run/secrets/ve_oidc_client_secret`.
+
 PREPROD can also run a **password-only** owner, which is what the test accounts use
 ([Authentication](authentication.md)). Run `python -m ve_api.bootstrap init` inside the preprod
 api container with a throwaway passphrase; that is PREPROD-local data and is never copied to
