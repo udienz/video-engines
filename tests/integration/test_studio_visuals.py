@@ -541,16 +541,19 @@ def test_a_superseded_video_is_never_resumed_by_a_late_approval(conn: Connection
 def test_the_gate_is_inert_when_the_switch_is_off(
     conn: Connection, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """An opted-out deployment keeps the workflow it had: no requirement, no gate, no block."""
+    """A disabled gate still resolves needs, without a demand or block."""
     monkeypatch.setenv("VE_VISUAL_ASSETS_ENABLED", "0")
     asset(conn, "timun-still", tags=["green dress"], manifest={"actions": ["stand"]})
     sidecar(conn, VIDEO, [timun()])
     assert visuals.sync_requirements(conn, VIDEO, utcnow()) == {
-        "requirements": 0,
-        "resolved": 0,
+        "requirements": 1,
+        "resolved": 1,
         "demands": 0,
     }
-    assert conn.execute(text("SELECT count(*) FROM visual_requirement")).scalar_one() == 0
+    (row,) = requirements(conn)
+    assert row.resolved_version_id is None
+    assert row.demand_id is None
+    assert demands(conn) == []
     assert visuals.gate(conn, VIDEO, 1) == (True, [])
 
 
@@ -699,10 +702,13 @@ def test_a_requirement_a_shot_binds_stays_required_and_holds_the_package(
 
 
 @pytest.mark.parametrize("available", [True, False])
+@pytest.mark.parametrize("gate_enabled", [True, False])
 def test_full_3d_packages_a_procedural_subject_with_or_without_an_approved_model(
-    conn: Connection, available: bool
+    conn: Connection, available: bool, gate_enabled: bool, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from ve_api.studio import materialize, workflow
+
+    monkeypatch.setenv("VE_VISUAL_ASSETS_ENABLED", "1" if gate_enabled else "0")
 
     conn.execute(
         text("UPDATE studio_video SET visual_style = 'full-3d' WHERE video_id = :v"), {"v": VIDEO}

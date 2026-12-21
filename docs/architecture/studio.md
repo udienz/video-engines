@@ -501,11 +501,11 @@ tab, instead of reporting that nothing is happening.
 
 ### The gate is a feature flag, and it does not downgrade silently
 
-Nothing of this runs in a deployment that has not opted in. `VE_VISUAL_ASSETS_ENABLED` turns the
-gate on and `VE_VISUAL_ASSET_DEMANDS_ENABLED` the persistent demands it raises; both default to off,
-so a stack that has not opted in keeps the workflows it had and no Video waits for an asset. The same
-rules serve the Studio and the Scheduler: both read `visuals.gate`, so a demand raised from a
-Scheduler claim is the same demand the Studio shows.
+Registry lookup runs regardless of the visual gate switches. `VE_VISUAL_ASSETS_ENABLED` turns the
+waiting gate on and `VE_VISUAL_ASSET_DEMANDS_ENABLED` enables persistent demands when the gate is
+also on. Both default to off, so a default deployment reuses compatible approved assets without
+waiting for missing assets or creating demands. The same rules serve Studio and Scheduler through
+`visuals.sync_requirements` and `visuals.gate`. Frozen bindings still undergo integrity validation.
 
 A requirement is only satisfied by a version that has what the requirement asks for — the actions,
 features, projection, format, style, factuality and category of the scene it serves. When an approved
