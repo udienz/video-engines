@@ -235,6 +235,14 @@ def test_an_approved_exact_version_satisfies_without_a_demand(conn: Connection) 
     assert row.resolution == "reusable" and row.resolved_version_id is not None
     assert demands(conn) == []
     assert visuals.gate(conn, VIDEO, 1)[0] is True
+    visuals.freeze(conn, VIDEO, 1, utcnow())
+    conn.execute(
+        text("UPDATE visual_asset_source SET verification_status='rejected' WHERE id=:s"),
+        {"s": source_id},
+    )
+    assert not visuals.planning_assets(conn, brief, "full-3d")
+    assert not visuals.find_reusable(conn, visuals.spec_of(row))
+    assert any("licence" in problem for problem in visuals.verify(conn, VIDEO, 1))
 
 
 def test_a_draft_version_is_never_used(conn: Connection) -> None:

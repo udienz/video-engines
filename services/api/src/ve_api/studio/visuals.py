@@ -481,8 +481,18 @@ class Candidate:
     exact: bool
 
 
+def _rights_refused(row: Any) -> bool:
+    return (
+        getattr(row, "verification_status", None) == "rejected"
+        or getattr(row, "commercial_use", None) is False
+        or getattr(row, "derivative_allowed", None) is False
+    )
+
+
 def _incompatible(spec: Spec, asset: Any, version: Any) -> str | None:
     """Why this version cannot satisfy the spec, or None when it can."""
+    if _rights_refused(version):
+        return "licence"
     if normal(asset.category) != normal(spec.category):
         return f"category:{spec.category}"
     vocabulary = _vocabulary(asset, version)
@@ -533,7 +543,7 @@ def _approved_versions(conn: Connection, category: str) -> list[Any]:
         text(
             "SELECT v.id AS version_id, v.asset_id, v.sha256, v.format, v.artifact_id, "
             "v.manifest, v.version, a.slug, a.name, a.category, a.tags, a.created_at, "
-            "s.commercial_use, s.derivative_allowed, s.redistribution "
+            "s.commercial_use, s.derivative_allowed, s.redistribution, s.verification_status "
             "FROM visual_asset_version v JOIN visual_asset a ON a.id = v.asset_id "
             "LEFT JOIN visual_asset_source s ON s.id = v.source_id "
             "WHERE v.status = 'approved' AND lower(a.category) = lower(:category) "
@@ -602,8 +612,6 @@ def find_reusable(conn: Connection, spec: Spec) -> Candidate | None:
     for position, row in enumerate(_approved_versions(conn, spec.category)):
         if _incompatible(spec, row, row) is not None:
             continue
-        if row.commercial_use is False or row.derivative_allowed is False:
-            continue  # a licence that forbids the use is incompatibility, not a lower score
         if _failing_validation(conn, row.version_id):
             continue
         candidate = _score(spec, row, row, position)
@@ -826,7 +834,7 @@ def satisfy(
     needed = conn.execute(
         text(
             "SELECT a.category, a.tags, x.manifest, x.format, x.id AS version_id, "
-            "x.asset_id, x.sha256, s.commercial_use, s.derivative_allowed "
+            "x.asset_id, x.sha256, s.commercial_use, s.derivative_allowed, s.verification_status "
             "FROM visual_asset_version x JOIN visual_asset a ON a.id = x.asset_id "
             "LEFT JOIN visual_asset_source s ON s.id = x.source_id WHERE x.id = :v"
         ),
@@ -1224,8 +1232,10 @@ def verify(conn: Connection, video_id: str, revision: int) -> list[str]:
     for binding in bindings(conn, video_id, revision):
         row = conn.execute(
             text(
-                "SELECT v.status, v.sha256, a.state AS artifact_state, a.sha256 AS artifact_sha "
+                "SELECT v.status, v.sha256, a.state AS artifact_state, a.sha256 AS artifact_sha, "
+                "s.verification_status, s.commercial_use, s.derivative_allowed "
                 "FROM visual_asset_version v LEFT JOIN artifact a ON a.id = :artifact "
+                "LEFT JOIN visual_asset_source s ON s.id = v.source_id "
                 "WHERE v.id = :v"
             ),
             {"v": binding.version_id, "artifact": binding.artifact_id},
@@ -1234,6 +1244,8 @@ def verify(conn: Connection, video_id: str, revision: int) -> list[str]:
             problems.append(f"{binding.requirement_key}: version or artifact is gone")
         elif row.status != "approved":
             problems.append(f"{binding.requirement_key}: version is {row.status}")
+        elif _rights_refused(row):
+            problems.append(f"{binding.requirement_key}: licence no longer permits use")
         elif row.artifact_sha != binding.sha256:
             problems.append(f"{binding.requirement_key}: artifact bytes changed")
         for file in binding.files or []:
@@ -1263,7 +1275,7 @@ def attach_candidate(
     version = conn.execute(
         text(
             "SELECT x.id, x.asset_id, a.category, a.tags, x.manifest, x.format, "
-            "s.commercial_use, s.derivative_allowed "
+            "s.commercial_use, s.derivative_allowed, s.verification_status "
             "FROM visual_asset_version x JOIN visual_asset a ON a.id = x.asset_id "
             "LEFT JOIN visual_asset_source s ON s.id = x.source_id WHERE x.id = :v"
         ),
@@ -1454,8 +1466,6 @@ def compatible_versions(conn: Connection, spec: Spec) -> list[tuple[Any, str | N
     rows: list[tuple[Any, str | None]] = []
     for row in _approved_versions(conn, spec.category):
         reason = _incompatible(spec, row, row)
-        if reason is None and (row.commercial_use is False or row.derivative_allowed is False):
-            reason = "licence"
         if reason is None and _failing_validation(conn, row.version_id):
             reason = "validation_failed"
         rows.append((row, reason))

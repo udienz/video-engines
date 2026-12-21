@@ -799,7 +799,9 @@ def _discover_step(
                 "message": exc.message,
                 **exc.detail,
                 "next_action": (
-                    "open the URL in a browser, then pass a page or archive that "
+                    exc.message
+                    if exc.code == "source.smithsonian_key_missing"
+                    else "open the URL in a browser, then pass a page or archive that "
                     "serves the files directly"
                 ),
             },
