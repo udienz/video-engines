@@ -702,3 +702,131 @@ describe("Musik latar", () => {
     expect(screen.getByRole("button", { name: "Hapus musik" })).toBeTruthy();
   });
 });
+
+describe("Kalender konten", () => {
+  const day = (offset: number) =>
+    new Date(Date.UTC(2027, 0, 4, 3, 0, 0) + offset * 86_400_000).toISOString();
+
+  const calendar = (over: Record<string, unknown> = {}) => ({
+    generated_at: day(0),
+    horizon: { from_time: day(-30), to_time: day(7), upcoming_days: 7, history_days: 30 },
+    schedules: [
+      {
+        schedule_key: "daily",
+        display_name: "Setiap pagi",
+        cron: "0 3 * * *",
+        timezone: "Asia/Jakarta",
+        mode: "assisted",
+        shadow: false,
+        active: true,
+        archived_at: null,
+        profile_key: "science-shorts",
+        production_skill: null,
+        category: "sains",
+        planned_topic: "Gunung Ijen",
+        next_fire_at: day(1),
+      },
+    ],
+    upcoming: [
+      {
+        schedule_key: "daily",
+        slot: "2027-01-05T03:00",
+        fires_at: day(1),
+        timezone: "Asia/Jakarta",
+        planned_topic: "Gunung Ijen",
+        conflict: null,
+      },
+      {
+        schedule_key: "daily",
+        slot: "2027-01-06T03:00",
+        fires_at: day(2),
+        timezone: "Asia/Jakarta",
+        planned_topic: null,
+        conflict: { kind: "duplicate_topic", detail: "gunung ijen!" },
+      },
+    ],
+    fired: [
+      {
+        schedule_key: "daily",
+        slot: "2027-01-04T03:00",
+        fires_at: day(0),
+        timezone: "Asia/Jakarta",
+        kind: "fired",
+        task_status: "succeeded",
+        hold_reason: null,
+        reason_code: null,
+        request_id: "r1",
+        video_id: "api-lilin_id_short_std",
+        title: "Kenapa api lilin bulat",
+        editorial_status: "in_review",
+        conflict: null,
+      },
+    ],
+    ...over,
+  });
+
+  it("reads ahead from the cron and back from what already ran", async () => {
+    replies["GET /api/v1/owner/studio/calendar"] = calendar();
+    window.location.hash = "#/kalender";
+    render(<App />);
+
+    expect(await screen.findByRole("heading", { name: "Kalender konten" })).toBeTruthy();
+    expect(await screen.findByText("Setiap pagi")).toBeTruthy();
+    // A fixed topic is shown; a discovery slot stays undecided rather than guessed.
+    expect(screen.getAllByText("Gunung Ijen").length).toBeGreaterThan(0);
+    expect(screen.getByText("belum ditentukan")).toBeTruthy();
+    expect(screen.getByText(/Judul sudah ada, jadwal akan menolaknya/)).toBeTruthy();
+    // The fired occurrence points at the Video it reached, with its editorial status.
+    expect(screen.getByRole("link", { name: "api-lilin_id_short_std" }).getAttribute("href")).toBe(
+      "#/studio/api-lilin_id_short_std",
+    );
+    expect(screen.queryByText("dijalankan manual")).toBeNull();
+  });
+
+  it("asks the API for the window the owner picks", async () => {
+    replies["GET /api/v1/owner/studio/calendar"] = calendar();
+    window.location.hash = "#/kalender?days=30&back=90";
+    render(<App />);
+
+    await screen.findByRole("heading", { name: "Kalender konten" });
+    await waitFor(() =>
+      expect(
+        urls.some(
+          (url) =>
+            url.includes("/owner/studio/calendar") &&
+            url.includes("upcoming_days=30") &&
+            url.includes("history_days=90"),
+        ),
+      ).toBe(true),
+    );
+  });
+
+  it("marks a manual run and says when a schedule has no occurrence ahead", async () => {
+    replies["GET /api/v1/owner/studio/calendar"] = calendar({
+      upcoming: [],
+      fired: [
+        {
+          schedule_key: "daily",
+          slot: "manual-3f2a",
+          fires_at: day(0),
+          timezone: "Asia/Jakarta",
+          kind: "manual",
+          task_status: "queued",
+          hold_reason: null,
+          reason_code: null,
+          request_id: null,
+          video_id: null,
+          title: null,
+          editorial_status: null,
+          conflict: null,
+        },
+      ],
+    });
+    window.location.hash = "#/kalender";
+    render(<App />);
+
+    expect(await screen.findByText("Tidak ada jadwal aktif dalam rentang ini.")).toBeTruthy();
+    expect(screen.getByText("dijalankan manual")).toBeTruthy();
+    expect(screen.queryByText("permintaan dibuat, Video belum ada")).toBeNull();
+  });
+});

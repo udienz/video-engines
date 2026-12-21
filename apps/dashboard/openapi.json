@@ -1706,6 +1706,365 @@
         "title": "Blocker",
         "type": "object"
       },
+      "CalendarConflict": {
+        "description": "A disagreement the stored rows already carry, named rather than guessed.\n\n``duplicate_topic``: the topic repeats a title that exists, so the\noccurrence fails ``studio.duplicate_topic`` when it fires.\n``missing_request``: the occurrence succeeded but made no request.",
+        "properties": {
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "duplicate_topic",
+              "missing_request"
+            ],
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "detail"
+        ],
+        "title": "CalendarConflict",
+        "type": "object"
+      },
+      "CalendarFired": {
+        "description": "One occurrence that fired, and how far its production got.",
+        "properties": {
+          "conflict": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CalendarConflict"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "editorial_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Editorial Status"
+          },
+          "fires_at": {
+            "format": "date-time",
+            "title": "Fires At",
+            "type": "string"
+          },
+          "hold_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hold Reason"
+          },
+          "kind": {
+            "enum": [
+              "fired",
+              "manual"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "reason_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason Code"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id"
+          },
+          "schedule_key": {
+            "title": "Schedule Key",
+            "type": "string"
+          },
+          "slot": {
+            "title": "Slot",
+            "type": "string"
+          },
+          "task_status": {
+            "title": "Task Status",
+            "type": "string"
+          },
+          "timezone": {
+            "title": "Timezone",
+            "type": "string"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "video_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Video Id"
+          }
+        },
+        "required": [
+          "schedule_key",
+          "slot",
+          "fires_at",
+          "timezone",
+          "kind",
+          "task_status",
+          "hold_reason",
+          "reason_code",
+          "request_id",
+          "video_id",
+          "title",
+          "editorial_status",
+          "conflict"
+        ],
+        "title": "CalendarFired",
+        "type": "object"
+      },
+      "CalendarHorizon": {
+        "description": "The window this answer covers. Bounds are UTC; slots are schedule-local.",
+        "properties": {
+          "from_time": {
+            "format": "date-time",
+            "title": "From Time",
+            "type": "string"
+          },
+          "history_days": {
+            "title": "History Days",
+            "type": "integer"
+          },
+          "to_time": {
+            "format": "date-time",
+            "title": "To Time",
+            "type": "string"
+          },
+          "upcoming_days": {
+            "title": "Upcoming Days",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "from_time",
+          "to_time",
+          "upcoming_days",
+          "history_days"
+        ],
+        "title": "CalendarHorizon",
+        "type": "object"
+      },
+      "CalendarOccurrence": {
+        "description": "One occurrence the cron has not reached yet.",
+        "properties": {
+          "conflict": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CalendarConflict"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "fires_at": {
+            "format": "date-time",
+            "title": "Fires At",
+            "type": "string"
+          },
+          "planned_topic": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Planned Topic"
+          },
+          "schedule_key": {
+            "title": "Schedule Key",
+            "type": "string"
+          },
+          "slot": {
+            "title": "Slot",
+            "type": "string"
+          },
+          "timezone": {
+            "title": "Timezone",
+            "type": "string"
+          }
+        },
+        "required": [
+          "schedule_key",
+          "slot",
+          "fires_at",
+          "timezone",
+          "planned_topic",
+          "conflict"
+        ],
+        "title": "CalendarOccurrence",
+        "type": "object"
+      },
+      "CalendarSchedule": {
+        "properties": {
+          "active": {
+            "title": "Active",
+            "type": "boolean"
+          },
+          "archived_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archived At"
+          },
+          "category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          },
+          "cron": {
+            "title": "Cron",
+            "type": "string"
+          },
+          "display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name"
+          },
+          "mode": {
+            "title": "Mode",
+            "type": "string"
+          },
+          "next_fire_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Fire At"
+          },
+          "planned_topic": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Planned Topic"
+          },
+          "production_skill": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Production Skill"
+          },
+          "profile_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profile Key"
+          },
+          "schedule_key": {
+            "title": "Schedule Key",
+            "type": "string"
+          },
+          "shadow": {
+            "title": "Shadow",
+            "type": "boolean"
+          },
+          "timezone": {
+            "title": "Timezone",
+            "type": "string"
+          }
+        },
+        "required": [
+          "schedule_key",
+          "display_name",
+          "cron",
+          "timezone",
+          "mode",
+          "shadow",
+          "active",
+          "archived_at",
+          "profile_key",
+          "production_skill",
+          "category",
+          "planned_topic",
+          "next_fire_at"
+        ],
+        "title": "CalendarSchedule",
+        "type": "object"
+      },
       "CandidateInput": {
         "properties": {
           "note": {
@@ -9230,6 +9589,48 @@
           "reason"
         ],
         "title": "StateInput",
+        "type": "object"
+      },
+      "StudioCalendarView": {
+        "properties": {
+          "fired": {
+            "items": {
+              "$ref": "#/components/schemas/CalendarFired"
+            },
+            "title": "Fired",
+            "type": "array"
+          },
+          "generated_at": {
+            "format": "date-time",
+            "title": "Generated At",
+            "type": "string"
+          },
+          "horizon": {
+            "$ref": "#/components/schemas/CalendarHorizon"
+          },
+          "schedules": {
+            "items": {
+              "$ref": "#/components/schemas/CalendarSchedule"
+            },
+            "title": "Schedules",
+            "type": "array"
+          },
+          "upcoming": {
+            "items": {
+              "$ref": "#/components/schemas/CalendarOccurrence"
+            },
+            "title": "Upcoming",
+            "type": "array"
+          }
+        },
+        "required": [
+          "generated_at",
+          "horizon",
+          "schedules",
+          "upcoming",
+          "fired"
+        ],
+        "title": "StudioCalendarView",
         "type": "object"
       },
       "StudioCompleteFile": {
@@ -18676,6 +19077,112 @@
         "summary": "Lock",
         "tags": [
           "owner-studio-scenes"
+        ]
+      }
+    },
+    "/v1/owner/studio/calendar": {
+      "get": {
+        "description": "What every schedule will do next and what it already did, read-only.\n\nUpcoming occurrences come from the cron itself, so a discovery topic that no\nbrief has chosen yet stays unknown. Fired occurrences come from the\n``discover`` tasks the scheduler queued, joined to the request and Video each\none reached; conflicts are the ones the stored rows already record.",
+        "operationId": "studio_calendar_v1_owner_studio_calendar_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "upcoming_days",
+            "required": false,
+            "schema": {
+              "default": 7,
+              "maximum": 90,
+              "minimum": 1,
+              "title": "Upcoming Days",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "history_days",
+            "required": false,
+            "schema": {
+              "default": 30,
+              "maximum": 365,
+              "minimum": 1,
+              "title": "History Days",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Origin"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Csrf-Token"
+            }
+          },
+          {
+            "in": "header",
+            "name": "cf-access-jwt-assertion",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cf-Access-Jwt-Assertion"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioCalendarView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Studio Calendar",
+        "tags": [
+          "owner-studio"
         ]
       }
     },

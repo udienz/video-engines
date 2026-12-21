@@ -1080,6 +1080,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/owner/studio/calendar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Studio Calendar
+         * @description What every schedule will do next and what it already did, read-only.
+         *
+         *     Upcoming occurrences come from the cron itself, so a discovery topic that no
+         *     brief has chosen yet stays unknown. Fired occurrences come from the
+         *     ``discover`` tasks the scheduler queued, joined to the request and Video each
+         *     one reached; conflicts are the ones the stored rows already record.
+         */
+        get: operations["studio_calendar_v1_owner_studio_calendar_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/owner/studio/chase-preview": {
         parameters: {
             query?: never;
@@ -4275,6 +4300,129 @@ export interface components {
                 [key: string]: unknown;
             };
         };
+        /**
+         * CalendarConflict
+         * @description A disagreement the stored rows already carry, named rather than guessed.
+         *
+         *     ``duplicate_topic``: the topic repeats a title that exists, so the
+         *     occurrence fails ``studio.duplicate_topic`` when it fires.
+         *     ``missing_request``: the occurrence succeeded but made no request.
+         */
+        CalendarConflict: {
+            /** Detail */
+            detail: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "duplicate_topic" | "missing_request";
+        };
+        /**
+         * CalendarFired
+         * @description One occurrence that fired, and how far its production got.
+         */
+        CalendarFired: {
+            conflict: components["schemas"]["CalendarConflict"] | null;
+            /** Editorial Status */
+            editorial_status: string | null;
+            /**
+             * Fires At
+             * Format: date-time
+             */
+            fires_at: string;
+            /** Hold Reason */
+            hold_reason: string | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "fired" | "manual";
+            /** Reason Code */
+            reason_code: string | null;
+            /** Request Id */
+            request_id: string | null;
+            /** Schedule Key */
+            schedule_key: string;
+            /** Slot */
+            slot: string;
+            /** Task Status */
+            task_status: string;
+            /** Timezone */
+            timezone: string;
+            /** Title */
+            title: string | null;
+            /** Video Id */
+            video_id: string | null;
+        };
+        /**
+         * CalendarHorizon
+         * @description The window this answer covers. Bounds are UTC; slots are schedule-local.
+         */
+        CalendarHorizon: {
+            /**
+             * From Time
+             * Format: date-time
+             */
+            from_time: string;
+            /** History Days */
+            history_days: number;
+            /**
+             * To Time
+             * Format: date-time
+             */
+            to_time: string;
+            /** Upcoming Days */
+            upcoming_days: number;
+        };
+        /**
+         * CalendarOccurrence
+         * @description One occurrence the cron has not reached yet.
+         */
+        CalendarOccurrence: {
+            conflict: components["schemas"]["CalendarConflict"] | null;
+            /**
+             * Fires At
+             * Format: date-time
+             */
+            fires_at: string;
+            /** Planned Topic */
+            planned_topic: string | null;
+            /** Schedule Key */
+            schedule_key: string;
+            /** Slot */
+            slot: string;
+            /** Timezone */
+            timezone: string;
+        };
+        /** CalendarSchedule */
+        CalendarSchedule: {
+            /** Active */
+            active: boolean;
+            /** Archived At */
+            archived_at: string | null;
+            /** Category */
+            category: string | null;
+            /** Cron */
+            cron: string;
+            /** Display Name */
+            display_name: string | null;
+            /** Mode */
+            mode: string;
+            /** Next Fire At */
+            next_fire_at: string | null;
+            /** Planned Topic */
+            planned_topic: string | null;
+            /** Production Skill */
+            production_skill: string | null;
+            /** Profile Key */
+            profile_key: string | null;
+            /** Schedule Key */
+            schedule_key: string;
+            /** Shadow */
+            shadow: boolean;
+            /** Timezone */
+            timezone: string;
+        };
         /** CandidateInput */
         CandidateInput: {
             /** Note */
@@ -6820,6 +6968,21 @@ export interface components {
         StateInput: {
             /** Reason */
             reason: string;
+        };
+        /** StudioCalendarView */
+        StudioCalendarView: {
+            /** Fired */
+            fired: components["schemas"]["CalendarFired"][];
+            /**
+             * Generated At
+             * Format: date-time
+             */
+            generated_at: string;
+            horizon: components["schemas"]["CalendarHorizon"];
+            /** Schedules */
+            schedules: components["schemas"]["CalendarSchedule"][];
+            /** Upcoming */
+            upcoming: components["schemas"]["CalendarOccurrence"][];
         };
         /** StudioCompleteFile */
         StudioCompleteFile: {
@@ -10315,6 +10478,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SceneResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    studio_calendar_v1_owner_studio_calendar_get: {
+        parameters: {
+            query?: {
+                upcoming_days?: number;
+                history_days?: number;
+            };
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioCalendarView"];
                 };
             };
             /** @description Validation Error */

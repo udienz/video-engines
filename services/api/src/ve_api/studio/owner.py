@@ -21,6 +21,7 @@ from sqlalchemy import Connection, text
 from ve_api.owner_auth import CurrentOwner
 from ve_api.studio import (
     autofix,
+    calendar_view,
     costs,
     cron,
     editorial,
@@ -1854,6 +1855,29 @@ def schedule_history(
 
 class ScheduleState(BaseModel):
     active: bool
+
+
+@router.get("/calendar")
+def studio_calendar(
+    request: Request,
+    who: CurrentOwner,
+    upcoming_days: Annotated[int, Query(ge=1, le=90)] = 7,
+    history_days: Annotated[int, Query(ge=1, le=365)] = 30,
+) -> calendar_view.StudioCalendarView:
+    """What every schedule will do next and what it already did, read-only.
+
+    Upcoming occurrences come from the cron itself, so a discovery topic that no
+    brief has chosen yet stays unknown. Fired occurrences come from the
+    ``discover`` tasks the scheduler queued, joined to the request and Video each
+    one reached; conflicts are the ones the stored rows already record.
+    """
+    with request.app.state.engine.connect() as conn:
+        return calendar_view.build_calendar(
+            conn,
+            now=utcnow(),
+            upcoming_days=upcoming_days,
+            history_days=history_days,
+        )
 
 
 @router.post("/schedules/{key}/state")
