@@ -554,8 +554,12 @@ def test_a_schedule_carries_its_production_skill_into_the_discover_task(flow: Fl
     assert claimed["input"]["production_skill"] == "video-write"
 
 
-def test_the_owner_sets_a_production_skill_on_a_schedule(flow: Flow) -> None:
-    schedule(flow)
+def test_the_owner_sets_a_production_skill_on_a_schedule(
+    flow: Flow, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from ve_api.visual_assets.skills import SkillMeta
+
+    schedule(flow, configuration={"visual_style": "cartoon-2d"})
     listed = flow.api.get(f"{PREFIX}/schedules").json()["items"]
     assert listed[0]["production_skill"] is None
     assert flow.api.get(f"{PREFIX}/production-skills").json() == []
@@ -566,6 +570,12 @@ def test_the_owner_sets_a_production_skill_on_a_schedule(flow: Flow) -> None:
     assert refused.status_code == 422
     assert refused.json()["error"]["code"] == "studio.production_skill_unknown"
 
+    meta = SkillMeta("globe", "Earth", (), "a" * 64, "1", True, True, ("full-3d",))
+    monkeypatch.setattr("ve_api.studio.skills.catalogue", lambda *_: [meta])
+    mismatch = owner_post(flow, "/schedules/daily/production-skill", {"production_skill": "globe"})
+    assert mismatch.status_code == 422 and "full-3d" in mismatch.text
+    assert mismatch.json()["error"]["code"] == "studio.visual_conflict"
+    assert flow.api.get(f"{PREFIX}/schedules").json()["items"][0]["production_skill"] is None
     cleared = owner_post(flow, "/schedules/daily/production-skill", {"production_skill": None})
     assert cleared.status_code == 200 and cleared.json()["production_skill"] is None
     assert (

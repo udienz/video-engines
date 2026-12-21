@@ -186,6 +186,11 @@ def main():
         "Never push, commit, publish or call Studio directly. Write .studio/result.json."
     )
     authoring = Path(sys.argv[2]).name in ("studio-develop.md", "studio-revise.md")
+    if authoring:
+        instructions += (
+            '\nWrite visual-requirements.json as {"schema_version":1,"requirements":[...]}. '
+            'The contract name visual-requirements@1 is not a JSON field.'
+        )
     if authoring and (claim.get("input") or {}).get("local_visuals"):
         instructions += (
             "\nBefore generating or downloading visuals, inspect input.local_visuals in "

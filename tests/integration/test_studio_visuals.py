@@ -89,8 +89,11 @@ def _base(conn: Connection, video_id: str, revision: int = 1) -> None:
     )
 
 
-def sidecar(conn: Connection, video_id: str, requirements: list[dict[str, Any]]) -> None:
-    body = json.dumps({"schema_version": 1, "requirements": requirements})
+def sidecar(
+    conn: Connection, video_id: str, requirements: list[dict[str, Any]], *, named: bool = False
+) -> None:
+    version = {"contract": "visual-requirements@1"} if named else {"schema_version": 1}
+    body = json.dumps({**version, "requirements": requirements})
     conn.execute(
         text(
             "INSERT INTO studio_document (scope_type, scope_id, path, version, kind, media_type, "
@@ -206,7 +209,8 @@ def test_two_videos_with_the_same_need_share_one_demand(conn: Connection) -> Non
     assert (ready, blocked[0]["requirement_key"]) == (False, "timun")
 
 
-def test_an_approved_exact_version_satisfies_without_a_demand(conn: Connection) -> None:
+@pytest.mark.parametrize("named", [False, True])
+def test_an_approved_exact_version_satisfies_without_a_demand(conn: Connection, named: bool) -> None:
     source_id = conn.scalar(
         text(
             "INSERT INTO visual_asset_source (license_id, commercial_use, derivative_allowed) "
@@ -236,7 +240,7 @@ def test_an_approved_exact_version_satisfies_without_a_demand(conn: Connection) 
     assert visuals.planning_assets(conn, brief, "full-3d")[0]["features"] == ["green dress"]
     assert not visuals.planning_assets(conn, brief, "cartoon-2d")
     assert not visuals.planning_assets(conn, "timun-mas", "full-3d")
-    sidecar(conn, VIDEO, [timun()])
+    sidecar(conn, VIDEO, [timun()], named=named)
     visuals.sync_requirements(conn, VIDEO, utcnow())
     (row,) = requirements(conn)
     assert row.resolution == "reusable" and row.resolved_version_id is not None

@@ -29,6 +29,7 @@ from ve_api.studio.models import StudioRequestV1
 from ve_api.studio.preflight import DURATION_BOUNDS
 from ve_api.studio.skills import selectable as skill_selectable
 from ve_api.studio.skills import selected as selected_skill
+from ve_api.studio.skills import style_conflict
 from ve_api.visual_assets.skills import SkillMeta
 from ve_contracts.models import StudioLanguage, StudioMode
 from ve_contracts.narration import LIBRA_LANGUAGES
@@ -210,6 +211,8 @@ def validate(
                 f"{skill} is not verified in the runner bundle",
                 code="studio.production_skill_unverified",
             )
+        if conflict := style_conflict(meta, values.get("visual_style")):
+            raise UnprocessableError(conflict, code="studio.visual_conflict")
         values["production_skill"] = skill
     else:
         values.pop("production_skill", None)

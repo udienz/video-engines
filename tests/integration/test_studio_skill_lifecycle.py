@@ -289,6 +289,7 @@ def test_a_mentioned_custom_skill_resolves_from_the_registry(
     assert preview.status_code == 200, preview.text
     plan = preview.json()
     assert plan["skill"] == "paper-print"
+    assert plan["skill_digest"] == made.json()["digest"]
     assert not any("Apakah maksud" in blocker for blocker in plan["blockers"])
 
 
@@ -708,6 +709,16 @@ def test_skill_readiness_reports_live_worker_evidence_and_recovers(
     assert validated.status_code == 200, validated.text
     ready = validated.json()
     assert ready["status"] == "validated" and ready["enabled"] and ready["readiness"]["ready"]
+    listed = client.get("/v1/owner/studio/production-skills", headers=HEADERS).json()
+    assert next(s for s in listed if s["name"] == "globe")["compatible_styles"] == ["full-3d"]
+    refused = client.post(
+        "/v1/owner/studio/requests",
+        json={**BODY, "overrides": {"production_skill": "globe", "visual_style": "cartoon-2d"}},
+        headers={**HEADERS, "Idempotency-Key": "wrong-style"},
+    )
+    assert refused.status_code == 422 and "full-3d" in refused.text, refused.text
+    with engine.connect() as conn:
+        assert not conn.scalar(text("SELECT count(*) FROM studio_task WHERE kind='develop'"))
     requirements = {item["name"]: item for item in ready["readiness"]["requirements"]}
     assert "renderer (render v1)" in requirements["media.render.3d"]["detail"]
     assert "renderer" in requirements["template:earth_globe@1"]["detail"]

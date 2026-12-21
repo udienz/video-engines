@@ -363,7 +363,7 @@ def skill_meta(row: Any) -> SkillMeta:
         contract_version=bundle_skills.SKILL_CONTRACT_VERSION,
         trusted=True,
         user_invocable=bool(metadata.get("user_invocable", True)),
-        styles=tuple(str(style) for style in metadata.get("styles") or ()),
+        styles=bundle_skills.production_styles(metadata),
         version=row.version,
         origin="custom",
     )

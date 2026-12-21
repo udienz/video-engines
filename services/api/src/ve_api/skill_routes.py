@@ -201,7 +201,7 @@ def _summary(row: Any) -> SkillSummary:
         removed=row.removed_at is not None,
         protected=False,
         user_invocable=bool(metadata.get("user_invocable", True)),
-        styles=[str(style) for style in metadata.get("styles") or ()],
+        styles=list(bundle_skills.production_styles(metadata)),
         tags=[str(tag) for tag in metadata.get("tags") or ()],
         current_version=row.current_version,
         digest=row.skill_md_sha256,

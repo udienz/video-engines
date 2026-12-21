@@ -141,7 +141,13 @@ def spec_of(row: Any) -> Spec:
 def _facts(conn: Connection, document: Any) -> list[dict[str, Any]]:
     """The requirements of a sidecar, or of the scene assets an older session declared."""
     try:
-        parsed = VisualRequirementsV1.model_validate_json(document.body)
+        # Older editorial prompts name the contract instead of its numeric version.
+        # Normalize only this exact alias, never overwrite a declared schema version.
+        data = json.loads(document.body)
+        if isinstance(data, dict) and data.get("contract") == "visual-requirements@1":
+            data.pop("contract")
+            data.setdefault("schema_version", 1)
+        parsed = VisualRequirementsV1.model_validate(data)
     except ValueError as exc:  # a broken sidecar never fails a session: it is recorded and skipped
         log.warning("visual requirements of %s are not readable: %s", document.scope_id, exc)
         audit.record(

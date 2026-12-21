@@ -28,7 +28,6 @@ from ve_api.studio import workflow as studio_workflow
 from ve_api.studio.credentials import CurrentStudioAgent
 from ve_api.studio.models import RequestOutcome, StudioRequestV1
 from ve_api.studio.preflight import (
-    STYLES,
     VisualPlan,
     inspect_request,
     preset_defaults,
@@ -253,7 +252,7 @@ def _production_skills(request: Request, conn: Any) -> list[ProductionSkillView]
             available=studio_skills.selectable(meta),
             digest=meta.digest,
             styles=list(meta.styles),
-            compatible_styles=list(meta.styles) or [name for name in STYLES if name != "auto"],
+            compatible_styles=studio_skills.compatible_styles(meta),
             origin=meta.origin,
             version=meta.version,
         )

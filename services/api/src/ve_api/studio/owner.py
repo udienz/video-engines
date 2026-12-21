@@ -1537,7 +1537,13 @@ def set_schedule_production_skill(
     so a fired schedule never asks for a skill the runner cannot prove it has.
     """
     with request.app.state.engine.begin() as conn:
-        name = _schedule_skill(request, conn, body.production_skill)
+        configuration = conn.scalar(
+            text("SELECT configuration FROM studio_schedule WHERE schedule_key=:key FOR UPDATE"),
+            {"key": key},
+        )
+        name = _schedule_skill(
+            request, conn, body.production_skill, (configuration or {}).get("visual_style")
+        )
         return _schedule_view(
             schedule.set_production_skill(conn, key, production_skill=name, actor=who.actor)
         )
@@ -1561,7 +1567,9 @@ class StudioScheduleIn(BaseModel):
 ScheduleKey = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_-]{0,62}$")]
 
 
-def _schedule_skill(request: Request, conn: Connection, production_skill: str | None) -> str | None:
+def _schedule_skill(
+    request: Request, conn: Connection, production_skill: str | None, style: str | None = None
+) -> str | None:
     """The verified production skill a schedule may ask for, or ``None`` for Automatic."""
     name = studio_skills.selected(production_skill)
     if name is None:
@@ -1578,6 +1586,8 @@ def _schedule_skill(request: Request, conn: Connection, production_skill: str | 
             f"{name} is not verified in the runner bundle",
             code="studio.production_skill_unverified",
         )
+    if conflict := studio_skills.style_conflict(meta, style):
+        raise UnprocessableError(conflict, code="studio.visual_conflict")
     return name
 
 

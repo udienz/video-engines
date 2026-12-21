@@ -269,8 +269,18 @@ def test_a_verified_skill_is_stored_and_a_long_preset_takes_long_durations(
         contract_version="1",
         trusted=True,
         user_invocable=True,
+        styles=("full-3d",),
     )
     monkeypatch.setattr("ve_api.studio.skills.catalogue", lambda *args, **kwargs: [meta])
+    refused = _profile(
+        flow,
+        {
+            **PROFILES[2],
+            "configuration": {**PROFILES[2]["configuration"], "production_skill": meta.name},
+        },
+    )
+    assert refused.status_code == 422 and "full-3d" in refused.text
+    assert refused.json()["error"]["code"] == "studio.visual_conflict"
     made = _profile(
         flow,
         {
