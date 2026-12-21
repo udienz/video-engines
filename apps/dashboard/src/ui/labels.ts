@@ -98,6 +98,43 @@ export const reasonLabel = (code: string | null | undefined) =>
 
 export const HOLD_ACTION = "Perbaiki penyebabnya, lalu ulangi atau batalkan task.";
 
+/**
+ * The step that makes one declared skill requirement available, in the owner's language.
+ *
+ * The API answers with a stable `kind` and the exact requirement `name`; the sentence is the
+ * dashboard's, so an English dashboard says what to do in English and an Indonesian one does not
+ * mix languages in the same panel. The API's own wording stays in the technical `detail` line.
+ */
+const REQUIREMENT_STEP: Record<string, string> = {
+  asset: "Setujui versi {name} yang terverifikasi dan berlisensi di Visual Asset Studio.",
+  template: "Jalankan worker render yang membawa {name}.",
+  runtime: "Pulihkan image worker dengan dependensi terkunci {name}.",
+  capability: "Jalankan worker tepercaya yang membuktikan {name}.",
+};
+
+export const REQUIREMENT_KINDS = Object.keys(REQUIREMENT_STEP);
+
+/** The source sentences themselves, so a test can pin them to the English catalog. */
+export const REQUIREMENT_SOURCES = Object.values(REQUIREMENT_STEP);
+
+export const requirementRecovery = (kind: string, name: string) =>
+  translate(REQUIREMENT_STEP[kind] ?? REQUIREMENT_STEP.capability, { name });
+
+/** What an owner does about one readiness finding. A code without words keeps the API message. */
+export const SKILL_FINDINGS: Record<string, string> = {
+  "skill.digest_mismatch": "Impor ulang paket; byte tersimpan tidak lagi cocok dengan manifes.",
+  "skill.materialize_failed": "Impor ulang paket dengan path berkas yang unik dan relatif.",
+  "skill.asset_unavailable": "Setujui versi aset yang terverifikasi dan berlisensi, lalu periksa lagi.",
+  "skill.asset_conflict": "Hapus berkas aset duplikat dari paket supaya versi registry yang dipakai.",
+  "skill.asset_invalid": "Karantina aset itu, lalu impor ulang di Visual Asset Studio.",
+  "skill.capability_missing": "Penuhi dependensi di atas, lalu validasi lagi.",
+};
+
+export const SKILL_FINDING_CODES = Object.keys(SKILL_FINDINGS);
+
+export const skillFindingText = (code: string, message: string) =>
+  code in SKILL_FINDINGS ? translate(SKILL_FINDINGS[code]) : message;
+
 export function nodeLabel(nodeId: string): string {
   if (nodeId === "qc" || nodeId === "tts") return nodeId.toUpperCase();
   const words = nodeId.replaceAll(/[-_]+/g, " ");

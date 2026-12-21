@@ -5,6 +5,7 @@ import { api, unwrap, type Schemas } from "../../api/client";
 import { when } from "../format";
 import { useResource } from "../hooks";
 import { useT } from "../i18n";
+import { requirementRecovery, skillFindingText } from "../labels";
 import { Code, Failure, Loaded } from "../parts";
 import { Confirm } from "../studioActions";
 import { useAct } from "../useAct";
@@ -206,7 +207,10 @@ function Detail({ name }: { name: string }) {
                           — {requirement.detail}
                         </span>
                         {requirement.recovery ? (
-                          <span className="muted"> · {requirement.recovery}</span>
+                          <span className="muted">
+                            {" "}
+                            · {requirementRecovery(requirement.kind, requirement.name)}
+                          </span>
                         ) : null}
                       </li>
                     ))}
@@ -233,7 +237,7 @@ function Detail({ name }: { name: string }) {
                 )}
                 {item.readiness.recovery.map((entry, index) => (
                   <p key={index} className="m-0 text-sm">
-                    <Code>{entry.code}</Code> {entry.message}
+                    <Code>{entry.code}</Code> {skillFindingText(entry.code, entry.message)}
                   </p>
                 ))}
               </div>

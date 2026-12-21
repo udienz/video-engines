@@ -9,6 +9,23 @@ export const en: Record<string, string> = {
   "Siap dipakai": "Ready to use",
   "Belum siap dipakai": "Not ready to use",
   "Dipakai bersama": "Shared with",
+  "Setujui versi {name} yang terverifikasi dan berlisensi di Visual Asset Studio.":
+    "Approve a verified, licensed version of {name} in Visual Asset Studio.",
+  "Jalankan worker render yang membawa {name}.": "Start a render worker whose image carries {name}.",
+  "Pulihkan image worker dengan dependensi terkunci {name}.":
+    "Restore a worker image with the locked dependency {name}.",
+  "Jalankan worker tepercaya yang membuktikan {name}.": "Start a trusted worker that proves {name}.",
+  "Impor ulang paket; byte tersimpan tidak lagi cocok dengan manifes.":
+    "Import the package again; the stored bytes no longer match the manifest.",
+  "Impor ulang paket dengan path berkas yang unik dan relatif.":
+    "Import the package again with unique, relative file paths.",
+  "Setujui versi aset yang terverifikasi dan berlisensi, lalu periksa lagi.":
+    "Approve a verified, licensed asset version, then check again.",
+  "Hapus berkas aset duplikat dari paket supaya versi registry yang dipakai.":
+    "Delete the duplicate asset file from the package so the registry version is used.",
+  "Karantina aset itu, lalu impor ulang di Visual Asset Studio.":
+    "Quarantine that asset, then import it again in Visual Asset Studio.",
+  "Penuhi dependensi di atas, lalu validasi lagi.": "Satisfy the dependencies above, then validate again.",
   "tersedia": "available",
   "Batas percobaan perbaikan skill dengan AI": "AI skill repair attempt limit",
   "Pilih nol untuk memakai perbaikan otomatis tanpa AI saja": "Select zero to use only automatic repairs without AI",
