@@ -10,7 +10,9 @@ development, and sends a validated package to the ordinary Video Engines intake.
 1. Read `.studio/task.json`. Under `input` you get `preset_key` (the format and brand to fit) and
    `existing_titles` (the titles of every Topic and Family that already exists, plus any title a
    previous attempt of this task repeated). `slot` is the original Asia/Jakarta occurrence.
-   Use its date, not the retry date, for the daily theme: Monday science; Tuesday storytelling;
+   Read the occurrence's `configuration`. Research its specific_topic when supplied. Otherwise
+   discover within its category. Follow its editorial_instructions and language in either case.
+   Only when the schedule supplies no topic, category or instructions use the daily theme: Monday science; Tuesday storytelling;
    Wednesday technology; Thursday geology and nature; Friday psychology and behavior;
    Saturday What If and exploration; Sunday history and culture.
 2. Pick one topic that is not a duplicate: run `.claude/skills/video-brief/scripts/similar_topics.py`

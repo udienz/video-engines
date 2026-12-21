@@ -44,3 +44,15 @@ def test_a_bad_cron_is_refused(bad: str) -> None:
 def test_a_cron_that_never_fires_is_refused() -> None:
     with pytest.raises(ValueError, match="never fires"):
         next_after(parse("0 0 31 2 *"), utc(2026, 1, 1, 0, 0))
+
+
+@pytest.mark.parametrize(
+    ("expression", "expected"),
+    [
+        ("0 4 * * *", utc(2026, 12, 20, 21)),
+        ("0 10 * * *", utc(2026, 12, 20, 3)),
+        ("0 20 * * 6", utc(2026, 12, 26, 13)),
+    ],
+)
+def test_editorial_schedule_examples(expression: str, expected: datetime) -> None:
+    assert next_after(parse(expression), utc(2026, 12, 20, 0)) == expected

@@ -117,6 +117,11 @@ def create_request(
                 {
                     "request_id": str(request_id),
                     "input_type": body.input_type,
+                    **(
+                        {"target_platform": defaults["_target_platform"]}
+                        if "_target_platform" in defaults
+                        else {}
+                    ),
                     "visual_plan": plan.model_dump(exclude={"blockers"}, exclude_none=True),
                 }
             ),

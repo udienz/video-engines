@@ -212,7 +212,7 @@ A gate decision only applies to a gate that is still `pending` (409 `studio.gate
 
 ## Built in S6: schedules that make Videos on their own
 
-`studio_schedule` rows fire themselves; there is no timer in the engine. Every claim first calls `schedule.fire_due`: for each active schedule whose `next_fire_at` has come, it queues one `discover` task (with the preset, the mode, the `shadow` flag, the `production_skill`, and `existing_titles`, the titles of every Topic and Family) and moves `next_fire_at` to the next occurrence of its cron (five fields, Asia/Jakarta, `studio/cron.py`). A missed occurrence is not made up.
+`studio_schedule` rows fire themselves; there is no timer in the engine. Every claim first calls `schedule.fire_due`: for each active schedule whose `next_fire_at` has come, it queues one `discover` task (with the preset, the mode, the `shadow` flag, the `production_skill`, and `existing_titles`, the titles of every Topic and Family) and moves `next_fire_at` to the next occurrence of its cron (five fields, in the configured IANA timezone, default Asia/Jakarta, `studio/cron.py`). A missed occurrence is not made up.
 
 Resume-First holds an occurrence back only while the same schedule has work a runner will pick
 up (`queued` or `claimed` of its own requests). The existing queue resumes tasks in priority and
@@ -238,7 +238,15 @@ A title that equals an existing Topic or Family title (case and punctuation igno
 
 A shadow schedule makes Videos that stop at `script_review` even in `automatic` mode (`gate_policy.shadow`), and the owner's approve returns 409 `studio.shadow_video`: they exist to be compared with the old scheduler, never to be sent. The Video page says so in a banner and offers "Jadikan video nyata" instead of the approval: `POST .../promote` removes the shadow flag in one transaction with an audit event, and the owner then approves the script like any other Video, under the same cost limits and gates. The guard on approve stays.
 
-The owner turns a shadow schedule real, and back, in the dashboard ([Autonomy](#autonomy-stop_at-and-the-schedule-switch)). Create or change a schedule with `python -m ve_api.studio.schedule set --key K --cron "35 3,9,15,21 * * *" --preset P --mode M [--shadow] [--production-skill NAME]`; `list` shows them, including the chosen `production_skill`. A fired `discover` task carries it, and the request it produces passes `overrides.production_skill` through the same preflight checks as Studio Create; `null` stays Automatic. Migration `0015` adds `studio_schedule.shadow` and `next_fire_at`, and `studio_request.schedule_key` and `shadow`.
+Studio Schedules manages independent schedules with daily, weekly or five-field cron recurrence.
+The owner can edit or duplicate a schedule, pause and resume future occurrences, run one now, or
+archive it while retaining the occurrence, request and video history. Run Now accepts an operation
+UUID for retries and uses the same discover queue and backlog limit. Each queued occurrence keeps
+its editorial instructions, topic selection, language, skill and production choices. A shadow
+occurrence stops at script review. Publication still requires the existing authorization.
+Migration `0035` adds optional schedule configuration and an archive timestamp.
+The CLI remains available for existing installations.
+
 
 ## Built in S7: read-only import and adoption of Git Videos
 

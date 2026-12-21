@@ -5,6 +5,21 @@
  * the screen. `node scripts/check-i18n.mjs` fails when a `t("...")` call names a missing entry.
  */
 export const en: Record<string, string> = {
+  "Nama jadwal": "Schedule name",
+  "Edit jadwal": "Edit schedule",
+  "Frekuensi": "Frequency",
+  "Harian": "Daily",
+  "Mingguan": "Weekly",
+  "Kustom": "Custom",
+  "Ekspresi cron": "Cron expression",
+  "Topik tertentu": "Specific topic",
+  "Instruksi editorial": "Editorial instructions",
+  "Eksekusi terakhir": "Last run",
+  "Arsipkan": "Archive",
+  "Duplikat": "Duplicate",
+  "Jalankan sekarang": "Run now",
+  "Belum ada eksekusi.": "No runs yet.",
+  "Zona waktu": "Time zone",
   // Navigation and account
   Ringkasan: "Summary",
   Inventaris: "Inventory",

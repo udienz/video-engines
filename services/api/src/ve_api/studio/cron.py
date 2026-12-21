@@ -71,16 +71,17 @@ def parse(expression: str) -> Cron:
     )
 
 
-def next_after(cron: Cron, after: datetime) -> datetime:
+def next_after(cron: Cron, after: datetime, zone: ZoneInfo = ZONE) -> datetime:
     """The first occurrence strictly after ``after``, as an aware UTC time."""
-    local = after.astimezone(ZONE)
+    local = after.astimezone(zone)
     for offset in range(HORIZON_DAYS):
         day = local + timedelta(days=offset)
         if not cron.matches_day(day):
             continue
         for hour in cron.hours:
             for minute in cron.minutes:
-                candidate = day.replace(hour=hour, minute=minute, second=0, microsecond=0)
-                if candidate > local:
-                    return candidate.astimezone(UTC)
+                candidate = day.replace(hour=hour, minute=minute, second=0, microsecond=0, fold=0)
+                instant = candidate.astimezone(UTC)
+                if instant > after and instant.astimezone(zone) == candidate:
+                    return instant
     raise ValueError("this cron never fires")

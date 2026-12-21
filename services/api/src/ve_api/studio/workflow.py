@@ -143,7 +143,7 @@ def after_develop(conn: Connection, attempt: Attempt, now: datetime) -> str:
     request = conn.execute(
         text(
             "SELECT r.request_id, r.preset_key, r.mode, r.shadow, p.brand_id, "
-            "t.input->'visual_plan' AS visual_plan "
+            "t.input->'visual_plan' AS visual_plan, t.input->>'target_platform' AS target_platform "
             "FROM studio_task t "
             "JOIN studio_request r USING (request_id) JOIN studio_preset p USING (preset_key) "
             "WHERE t.task_id = :t"
@@ -185,9 +185,10 @@ def after_develop(conn: Connection, attempt: Attempt, now: datetime) -> str:
             text(
                 "INSERT INTO studio_video (video_id, family_id, language, format, edition, "
                 "preset_key, mode, editorial_status, video_revision, gate_policy, "
-                "production_skill, production_skill_digest, production_skill_version) VALUES "
+                "production_skill, production_skill_digest, production_skill_version, "
+                "target_platforms) VALUES "
                 "(:v, :f, :l, :fmt, :e, :p, :m, 'in_review', :rev, CAST(:g AS jsonb), :sk, :sd, "
-                ":sv)"
+                ":sv, CAST(:targets AS jsonb))"
             ),
             {
                 "v": video_id,
@@ -211,6 +212,9 @@ def after_develop(conn: Connection, attempt: Attempt, now: datetime) -> str:
                 "sk": production_skill,
                 "sd": production_skill_digest,
                 "sv": production_skill_version,
+                "targets": json.dumps([request.target_platform])
+                if request.target_platform
+                else None,
             },
         )
     except Exception as exc:  # unique or foreign key violations are the caller's fault
@@ -385,7 +389,18 @@ def after_discover(
     )
     if not title:
         raise _invalid("The brief has no title", "studio.brief_missing")
-    known = {_normal(t) for t in schedule.existing_titles(conn)}
+    preset = conn.execute(
+        text("SELECT defaults, format FROM studio_preset WHERE preset_key=:p"),
+        {"p": task["preset_key"]},
+    ).one()
+    configuration = task.get("configuration", {})
+    language = configuration.get("language") or preset.defaults["language"]
+    video_format = task.get("format", preset.format)
+    conn.execute(
+        text("SELECT pg_advisory_xact_lock(hashtextextended(:title,0))"),
+        {"title": f"studio.discovery:{_normal(title)}"},
+    )
+    known = {_normal(t) for t in schedule.existing_titles(conn, language, video_format)}
     if _normal(title) in known:
         return title
     fields: dict[str, Any] = {
@@ -394,8 +409,9 @@ def after_discover(
         "preset_key": task["preset_key"],
         "mode": task["mode"],
     }
-    if task.get("production_skill"):
-        fields["overrides"] = {"production_skill": task["production_skill"]}
+    if configuration.get("language"):
+        fields["language"] = configuration["language"]
+    fields["overrides"] = schedule.request_overrides(configuration, task.get("production_skill"))
     requests.create_request(
         conn,
         actor=audit.Actor("system", f"schedule:{task['schedule_key']}"),
@@ -407,6 +423,19 @@ def after_discover(
         animation_2_5d_available=animation_2_5d_available,
         three_d_available=three_d_available,
         skills=skills,
+    )
+    conn.execute(
+        text("UPDATE studio_task SET input=input || CAST(:accepted AS jsonb) WHERE task_id=:id"),
+        {
+            "id": attempt.task_id,
+            "accepted": json.dumps(
+                {
+                    "accepted_title": title,
+                    "accepted_language": language,
+                    "accepted_format": video_format,
+                }
+            ),
+        },
     )
     return None
 

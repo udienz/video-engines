@@ -1303,6 +1303,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/owner/studio/schedules/{key}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Archive Schedule */
+        post: operations["archive_schedule_v1_owner_studio_schedules__key__archive_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/studio/schedules/{key}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Schedule History */
+        get: operations["schedule_history_v1_owner_studio_schedules__key__history_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/owner/studio/schedules/{key}/production-skill": {
         parameters: {
             query?: never;
@@ -1326,6 +1360,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/owner/studio/schedules/{key}/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Run Schedule */
+        post: operations["run_schedule_v1_owner_studio_schedules__key__run_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/owner/studio/schedules/{key}/shadow": {
         parameters: {
             query?: never;
@@ -1340,6 +1391,23 @@ export interface paths {
          * @description Back to shadow: the schedule's next Videos stop at the script gate and are never sent.
          */
         post: operations["shadow_schedule_v1_owner_studio_schedules__key__shadow_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/studio/schedules/{key}/state": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Schedule State */
+        post: operations["schedule_state_v1_owner_studio_schedules__key__state_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6279,6 +6347,30 @@ export interface components {
             /** Visual Brief */
             visual_brief: string | null;
         };
+        /** ScheduleConfiguration */
+        ScheduleConfiguration: {
+            /** Category */
+            category?: string | null;
+            /** Destination Id */
+            destination_id?: string | null;
+            /** Display Name */
+            display_name?: string | null;
+            /** Editorial Instructions */
+            editorial_instructions?: string | null;
+            /** Language */
+            language?: string | null;
+            /** Specific Topic */
+            specific_topic?: string | null;
+            /** Target Duration Seconds */
+            target_duration_seconds?: number | null;
+            /**
+             * Timezone
+             * @default Asia/Jakarta
+             */
+            timezone: string;
+            /** Visual Style */
+            visual_style?: string | null;
+        };
         /** ScheduleCreate */
         ScheduleCreate: {
             /** Cron */
@@ -6299,6 +6391,38 @@ export interface components {
             params?: {
                 [key: string]: unknown;
             };
+        };
+        /** ScheduleOccurrence */
+        ScheduleOccurrence: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Request Id */
+            request_id: string | null;
+            /** Status */
+            status: string;
+            /**
+             * Task Id
+             * Format: uuid
+             */
+            task_id: string;
+            /** Video Id */
+            video_id: string | null;
+        };
+        /** ScheduleRun */
+        ScheduleRun: {
+            /**
+             * Operation Id
+             * Format: uuid
+             */
+            operation_id: string;
+        };
+        /** ScheduleState */
+        ScheduleState: {
+            /** Active */
+            active: boolean;
         };
         /** ScheduleUpdate */
         ScheduleUpdate: {
@@ -6667,6 +6791,12 @@ export interface components {
              * @default true
              */
             active: boolean;
+            configuration?: components["schemas"]["ScheduleConfiguration"] | null;
+            /**
+             * Create Only
+             * @default false
+             */
+            create_only: boolean;
             /** Cron */
             cron: string;
             /**
@@ -6694,10 +6824,15 @@ export interface components {
         StudioScheduleView: {
             /** Active */
             active: boolean;
+            /** Archived At */
+            archived_at?: string | null;
+            configuration?: components["schemas"]["ScheduleConfiguration"];
             /** Cron */
             cron: string;
             /** Last Fired At */
             last_fired_at: string | null;
+            /** Last Result */
+            last_result?: string | null;
             /** Mode */
             mode: string;
             /** Next Fire At */
@@ -10444,6 +10579,76 @@ export interface operations {
             };
         };
     };
+    archive_schedule_v1_owner_studio_schedules__key__archive_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioScheduleView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    schedule_history_v1_owner_studio_schedules__key__history_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScheduleOccurrence"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     set_schedule_production_skill_v1_owner_studio_schedules__key__production_skill_post: {
         parameters: {
             query?: never;
@@ -10483,6 +10688,45 @@ export interface operations {
             };
         };
     };
+    run_schedule_v1_owner_studio_schedules__key__run_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScheduleRun"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     shadow_schedule_v1_owner_studio_schedules__key__shadow_post: {
         parameters: {
             query?: never;
@@ -10497,6 +10741,45 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioScheduleView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    schedule_state_v1_owner_studio_schedules__key__state_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScheduleState"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

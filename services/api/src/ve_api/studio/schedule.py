@@ -23,6 +23,9 @@ import json
 import logging
 import sys
 from datetime import datetime
+from typing import Any
+from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import Connection, text
 
@@ -45,15 +48,37 @@ BACKLOG_LIMIT = "studio.schedule.backlog_limit"
 DEFAULT_BACKLOG = 3
 
 
-def existing_titles(conn: Connection) -> list[str]:
+def request_overrides(configuration: dict[str, Any], skill: str | None) -> dict[str, Any]:
+    values = {
+        "production_skill": skill,
+        "content_category": configuration.get("category"),
+        "visual_style": configuration.get("visual_style"),
+        "destination_id": configuration.get("destination_id"),
+        "editorial_direction": configuration.get("editorial_instructions"),
+        "target_duration_seconds": configuration.get("target_duration_seconds"),
+    }
+    return {key: value for key, value in values.items() if value is not None}
+
+
+def existing_titles(
+    conn: Connection, language: str, video_format: str, *, limit: int | None = None
+) -> list[str]:
     rows = conn.execute(
         text(
-            "SELECT title FROM studio_topic UNION SELECT title FROM studio_family "
-            "ORDER BY title LIMIT :n"
+            "SELECT f.title FROM studio_family f LEFT JOIN studio_video v USING (family_id) "
+            "WHERE v.video_id IS NULL OR "
+            "(split_part(v.language,'-',1)=:lang AND v.format=:fmt) UNION "
+            "SELECT t.title FROM studio_topic t LEFT JOIN studio_family f USING (topic_id) "
+            "LEFT JOIN studio_video v USING (family_id) WHERE v.video_id IS NULL "
+            "OR (split_part(v.language,'-',1)=:lang AND v.format=:fmt) UNION "
+            "SELECT input->>'accepted_title' FROM studio_task WHERE kind='discover' AND "
+            "input->>'accepted_title' IS NOT NULL "
+            "AND split_part(input->>'accepted_language','-',1)=:lang "
+            "AND input->>'accepted_format'=:fmt ORDER BY 1 LIMIT :n"
         ),
-        {"n": TITLE_LIMIT},
-    ).all()
-    return [row.title for row in rows]
+        {"lang": language.split("-")[0], "fmt": video_format, "n": limit},
+    )
+    return list(rows.scalars())
 
 
 def fire_due(conn: Connection, now: datetime) -> int:
@@ -61,8 +86,9 @@ def fire_due(conn: Connection, now: datetime) -> int:
     rows = conn.execute(
         text(
             "SELECT schedule_key, cron, preset_key, mode, shadow, production_skill, "
-            "next_fire_at FROM studio_schedule "
-            "WHERE active AND (next_fire_at IS NULL OR next_fire_at <= :now) "
+            "configuration, next_fire_at FROM studio_schedule "
+            "WHERE active AND archived_at IS NULL "
+            "AND (next_fire_at IS NULL OR next_fire_at <= :now) "
             "FOR UPDATE SKIP LOCKED"
         ),
         {"now": now},
@@ -70,7 +96,8 @@ def fire_due(conn: Connection, now: datetime) -> int:
     fired = 0
     limit = backlog_limit(conn)
     for row in rows:
-        following = cron.next_after(cron.parse(row.cron), now)
+        zone = ZoneInfo(row.configuration.get("timezone", cron.ZONE.key))
+        following = cron.next_after(cron.parse(row.cron), now, zone)
         running = _running(conn, row.schedule_key)
         open_videos = _open_videos(conn, row.schedule_key)
         full = len(open_videos) >= limit
@@ -110,42 +137,8 @@ def fire_due(conn: Connection, now: datetime) -> int:
                 },
             )
         if should_fire:
-            slot = row.next_fire_at.astimezone(cron.ZONE).strftime("%Y-%m-%dT%H:%M")
-            task = {
-                "schedule_key": row.schedule_key,
-                "slot": slot,
-                "preset_key": row.preset_key,
-                "mode": row.mode,
-                "shadow": row.shadow,
-                "production_skill": row.production_skill,
-                "existing_titles": existing_titles(conn),
-            }
-            task_id = conn.execute(
-                text(
-                    "INSERT INTO studio_task (kind, input) VALUES ('discover', CAST(:i AS jsonb)) "
-                    "RETURNING task_id"
-                ),
-                {"i": json.dumps(task)},
-            ).scalar_one()
-            audit.record(
-                conn,
-                actor=SYSTEM,
-                action="studio.schedule.fired",
-                entity_type="studio_schedule",
-                entity_id=row.schedule_key,
-                after={"task_id": str(task_id), "slot": slot, "shadow": row.shadow},
-            )
-            notifications.enqueue_schedule_ran(
-                conn,
-                {
-                    "schedule_key": row.schedule_key,
-                    "preset_key": row.preset_key,
-                    "mode": row.mode,
-                    "shadow": row.shadow,
-                },
-                slot,
-                now=now,
-            )
+            slot = row.next_fire_at.astimezone(zone).strftime("%Y-%m-%dT%H:%M")
+            _queue_discovery(conn, row, slot, now)
             fired += 1
         conn.execute(
             text(
@@ -163,6 +156,90 @@ def fire_due(conn: Connection, now: datetime) -> int:
     return fired
 
 
+def _queue_discovery(conn: Connection, row: Any, slot: str, now: datetime) -> UUID:
+    preset = conn.execute(
+        text("SELECT defaults, format FROM studio_preset WHERE preset_key=:k"),
+        {"k": row.preset_key},
+    ).one()
+    configuration = {
+        "language": preset.defaults["language"],
+        "target_duration_seconds": preset.defaults["target_seconds"],
+        **row.configuration,
+    }
+    task = {
+        "schedule_key": row.schedule_key,
+        "slot": slot,
+        "preset_key": row.preset_key,
+        "mode": row.mode,
+        "shadow": row.shadow,
+        "production_skill": row.production_skill,
+        "existing_titles": existing_titles(
+            conn, configuration["language"], preset.format, limit=TITLE_LIMIT
+        ),
+        "configuration": configuration,
+        "format": preset.format,
+    }
+    task_id: UUID = conn.execute(
+        text(
+            "INSERT INTO studio_task (kind, input) VALUES ('discover', CAST(:i AS jsonb)) "
+            "RETURNING task_id"
+        ),
+        {"i": json.dumps(task)},
+    ).scalar_one()
+    audit.record(
+        conn,
+        actor=SYSTEM,
+        action="studio.schedule.fired",
+        entity_type="studio_schedule",
+        entity_id=row.schedule_key,
+        after={"task_id": str(task_id), "slot": slot, "shadow": row.shadow},
+    )
+    notifications.enqueue_schedule_ran(
+        conn,
+        {
+            "schedule_key": row.schedule_key,
+            "preset_key": row.preset_key,
+            "mode": row.mode,
+            "shadow": row.shadow,
+        },
+        slot,
+        now=now,
+    )
+    return task_id
+
+
+def run_now(conn: Connection, key: str, operation: UUID, now: datetime) -> UUID:
+    row = conn.execute(
+        text("SELECT * FROM studio_schedule WHERE schedule_key=:k FOR UPDATE"), {"k": key}
+    ).one_or_none()
+    if row is None:
+        raise NotFoundError("No such schedule", code="studio.schedule_not_found")
+    slot = f"manual-{operation}"
+    previous: UUID | None = conn.execute(
+        text(
+            "SELECT task_id FROM studio_task WHERE kind='discover' "
+            "AND input->>'schedule_key'=:k AND input->>'slot'=:slot"
+        ),
+        {"k": key, "slot": slot},
+    ).scalar_one_or_none()
+    if previous is not None:
+        return previous
+    if (
+        row.archived_at is not None
+        or _running(conn, key)
+        or len(_open_videos(conn, key)) >= backlog_limit(conn)
+    ):
+        raise ConflictError(
+            "This schedule is archived or has pending work", code="studio.schedule_unavailable"
+        )
+    task_id = _queue_discovery(conn, row, slot, now)
+    conn.execute(
+        text("UPDATE studio_schedule SET last_fired_at=:now WHERE schedule_key=:k"),
+        {"now": now, "k": key},
+    )
+    return task_id
+
+
 def _running(conn: Connection, schedule_key: str) -> bool:
     """Work this schedule already has in a runner's hands: a discover, or any task of its Videos.
 
@@ -170,12 +247,14 @@ def _running(conn: Connection, schedule_key: str) -> bool:
     waits for its owner — a picture to choose, a review, a note, a retry — is reported, never a
     reason to freeze every later occurrence.
     """
+    from ve_api.studio.queue import SUPERSEDED_SQL
+
     return (
         conn.execute(
             text(
-                "SELECT 1 FROM studio_task t "
+                "SELECT 1 FROM studio_task t "  # noqa: S608 (static latest-revision predicate)
                 "LEFT JOIN studio_request r ON r.request_id = t.request_id "
-                "WHERE t.status IN ('queued', 'claimed') "
+                f"WHERE t.status IN ('queued', 'claimed') AND NOT {SUPERSEDED_SQL} "
                 "AND (t.input->>'schedule_key' = :k OR r.schedule_key = :k) LIMIT 1"
             ),
             {"k": schedule_key},
@@ -239,15 +318,19 @@ def set_schedule(
     now: datetime,
     production_skill: str | None = None,
     actor: audit.Actor | None = None,
+    configuration: dict[str, Any] | None = None,
 ) -> None:
     """Create or replace one schedule. A bad cron raises ``ValueError`` here, before any write."""
-    following = cron.next_after(cron.parse(expression), now)
+    zone = ZoneInfo((configuration or {}).get("timezone", cron.ZONE.key))
+    following = cron.next_after(cron.parse(expression), now, zone)
     conn.execute(
         text(
             "INSERT INTO studio_schedule (schedule_key, cron, preset_key, mode, shadow, active, "
-            "next_fire_at, production_skill) VALUES (:k, :c, :p, :m, :s, :a, :n, :sk) "
+            "next_fire_at, production_skill, configuration) VALUES (:k, :c, :p, :m, :s, :a, "
+            ":n, :sk, coalesce(CAST(:cfg AS jsonb), '{}'::jsonb)) "
             "ON CONFLICT (schedule_key) DO UPDATE SET cron = :c, preset_key = :p, mode = :m, "
-            "shadow = :s, active = :a, next_fire_at = :n, production_skill = :sk"
+            "shadow = :s, active = :a, next_fire_at = :n, production_skill = :sk, "
+            "configuration = coalesce(CAST(:cfg AS jsonb), studio_schedule.configuration)"
         ),
         {
             "k": key,
@@ -258,6 +341,7 @@ def set_schedule(
             "a": active,
             "n": following,
             "sk": production_skill,
+            "cfg": json.dumps(configuration) if configuration is not None else None,
         },
     )
     audit.record(
@@ -281,7 +365,10 @@ def list_schedules(conn: Connection) -> list[dict[str, object]]:
     rows = conn.execute(
         text(
             "SELECT schedule_key, cron, preset_key, mode, shadow, active, next_fire_at, "
-            "last_fired_at, production_skill FROM studio_schedule ORDER BY schedule_key"
+            "last_fired_at, production_skill, configuration, archived_at, "
+            "(SELECT status FROM studio_task WHERE kind='discover' AND input->>'schedule_key'="
+            "s.schedule_key ORDER BY created_at DESC, task_id DESC LIMIT 1) AS last_result "
+            "FROM studio_schedule s ORDER BY schedule_key"
         )
     ).all()
     return [dict(row._mapping) for row in rows]

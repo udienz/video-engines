@@ -12,6 +12,7 @@ import logging
 from datetime import datetime
 from typing import Annotated, Any, Literal
 from uuid import UUID
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import APIRouter, Query, Request
 from pydantic import BaseModel, Field
@@ -33,8 +34,16 @@ from ve_api.studio import (
 )
 from ve_api.studio import skills as studio_skills
 from ve_api.studio.animation import visual_style
-from ve_api.studio.preflight import STYLES, studio_availability, visual_styles
+from ve_api.studio.models import StudioRequestV1
+from ve_api.studio.preflight import (
+    STYLES,
+    inspect_request,
+    preset_defaults,
+    studio_availability,
+    visual_styles,
+)
 from ve_api.studio.queue import SUPERSEDED_SQL
+from ve_contracts.models import StudioLanguage
 from ve_orchestrator import app_settings, destinations
 from ve_orchestrator.errors import ConflictError, NotFoundError, UnprocessableError
 from ve_orchestrator.execution import control
@@ -1446,7 +1455,22 @@ def _cancel_productions(conn: Connection, video_id: str, who: audit.Actor) -> li
     return done
 
 
+class ScheduleConfiguration(BaseModel, extra="forbid"):
+    display_name: Annotated[str, Field(min_length=1, max_length=150)] | None = None
+    category: Annotated[str, Field(min_length=1, max_length=150)] | None = None
+    editorial_instructions: Annotated[str, Field(min_length=1, max_length=5000)] | None = None
+    destination_id: str | None = None
+    visual_style: str | None = None
+    specific_topic: Annotated[str, Field(min_length=1, max_length=500)] | None = None
+    timezone: str = cron.ZONE.key
+    language: StudioLanguage | None = None
+    target_duration_seconds: Annotated[int, Field(strict=True)] | None = None
+
+
 class StudioScheduleView(BaseModel):
+    configuration: ScheduleConfiguration = Field(default_factory=ScheduleConfiguration)
+    archived_at: datetime | None = None
+    last_result: str | None = None
     schedule_key: str
     cron: str
     preset_key: str
@@ -1514,6 +1538,8 @@ def set_schedule_production_skill(
 class StudioScheduleIn(BaseModel):
     """What a schedule needs to fire: when, which preset, and how its gates behave."""
 
+    create_only: bool = False
+    configuration: ScheduleConfiguration | None = None
     cron: Annotated[str, Field(min_length=1, max_length=120)]
     preset_key: Annotated[str, Field(min_length=1, max_length=100)]
     mode: Literal["automatic", "assisted", "manual"] = "automatic"
@@ -1552,7 +1578,13 @@ def put_schedule(
     """Create or replace a schedule. The same form edits one, so a change is one save."""
     with request.app.state.engine.begin() as conn:
         try:
-            cron.parse(body.cron)
+            config = body.configuration
+            zone = ZoneInfo(config.timezone) if config else cron.ZONE
+            cron.next_after(cron.parse(body.cron), utcnow(), zone)
+        except ZoneInfoNotFoundError:
+            raise UnprocessableError(
+                "Select an IANA timezone", code="studio.timezone_invalid"
+            ) from None
         except ValueError as exc:
             raise UnprocessableError(str(exc), code="studio.cron_invalid") from None
         preset = conn.execute(
@@ -1564,6 +1596,51 @@ def put_schedule(
                 "No active preset with this key", code="studio.preset_not_found"
             )
         skill = _schedule_skill(request, conn, body.production_skill)
+        conn.execute(
+            text("SELECT pg_advisory_xact_lock(hashtextextended(:name,0))"),
+            {"name": f"studio.schedule:{key}"},
+        )
+        existing = conn.execute(
+            text(
+                "SELECT configuration, archived_at FROM studio_schedule "
+                "WHERE schedule_key=:k FOR UPDATE"
+            ),
+            {"k": key},
+        ).one_or_none()
+        if existing and body.create_only:
+            raise ConflictError("Schedule key already exists", code="studio.schedule_exists")
+        if existing and existing.archived_at is not None:
+            raise ConflictError("Archived schedule", code="studio.schedule_archived")
+        configuration = (
+            config or ScheduleConfiguration(**(existing.configuration if existing else {}))
+        ).model_dump(exclude_none=True)
+        validation = StudioRequestV1(
+            input_type="brief",
+            input_text=configuration.get("specific_topic")
+            or configuration.get("category")
+            or body.preset_key,
+            preset_key=body.preset_key,
+            mode=body.mode,
+            **({"language": configuration["language"]} if configuration.get("language") else {}),
+            overrides=schedule.request_overrides(configuration, skill),
+        )
+        available = studio_availability(
+            conn,
+            animation_2d_enabled=app_settings.animation_2d_enabled(
+                conn, request.app.state.settings.studio_animation_2d_enabled
+            ),
+            lease_seconds=request.app.state.execution.lease_seconds,
+        )
+        plan = inspect_request(
+            preset_defaults(conn, validation),
+            validation,
+            animation_2d_available=available["animation_2d_available"],
+            animation_2_5d_available=available["animation_2_5d_available"],
+            three_d_available=available["three_d_available"],
+            skills=studio_skills.catalogue(request.app.state.settings, conn),
+        )
+        if plan.blockers:
+            raise UnprocessableError(" ".join(plan.blockers), code="studio.visual_conflict")
         schedule.set_schedule(
             conn,
             key=key,
@@ -1574,7 +1651,114 @@ def put_schedule(
             active=body.active,
             now=utcnow(),
             production_skill=skill,
+            configuration=configuration,
             actor=who.actor,
         )
         row = next(r for r in schedule.list_schedules(conn) if r["schedule_key"] == key)
         return _schedule_view(row)
+
+
+class ScheduleRun(BaseModel):
+    operation_id: UUID
+
+
+@router.post("/schedules/{key}/run")
+def run_schedule(request: Request, key: ScheduleKey, body: ScheduleRun, who: CurrentOwner) -> UUID:
+    with request.app.state.engine.begin() as conn:
+        return schedule.run_now(conn, key, body.operation_id, utcnow())
+
+
+@router.post("/schedules/{key}/archive")
+def archive_schedule(request: Request, key: ScheduleKey, who: CurrentOwner) -> StudioScheduleView:
+    with request.app.state.engine.begin() as conn:
+        row = (
+            conn.execute(
+                text(
+                    "UPDATE studio_schedule SET archived_at=coalesce(archived_at, now()), "
+                    "active=false, next_fire_at=NULL WHERE schedule_key=:k RETURNING *"
+                ),
+                {"k": key},
+            )
+            .mappings()
+            .one_or_none()
+        )
+        if row is None:
+            raise NotFoundError("No such schedule", code="studio.schedule_not_found")
+        audit.record(
+            conn,
+            actor=who.actor,
+            action="studio.schedule.archived",
+            entity_type="studio_schedule",
+            entity_id=key,
+        )
+        return _schedule_view(dict(row))
+
+
+class ScheduleOccurrence(BaseModel):
+    task_id: UUID
+    status: str
+    created_at: datetime
+    request_id: UUID | None
+    video_id: str | None
+
+
+@router.get("/schedules/{key}/history")
+def schedule_history(
+    request: Request, key: ScheduleKey, who: CurrentOwner
+) -> list[ScheduleOccurrence]:
+    with request.app.state.engine.connect() as conn:
+        rows = conn.execute(
+            text(
+                "SELECT t.task_id, t.status, t.created_at, r.request_id, r.video_id "
+                "FROM studio_task t LEFT JOIN studio_request r ON r.schedule_key=:k "
+                "AND r.idempotency_key=concat('schedule:', :k, ':', t.input->>'slot') "
+                "WHERE t.kind='discover' AND t.input->>'schedule_key'=:k "
+                "ORDER BY t.created_at DESC, t.task_id DESC"
+            ),
+            {"k": key},
+        )
+        return [ScheduleOccurrence(**row) for row in rows.mappings()]
+
+
+class ScheduleState(BaseModel):
+    active: bool
+
+
+@router.post("/schedules/{key}/state")
+def schedule_state(
+    request: Request, key: ScheduleKey, body: ScheduleState, who: CurrentOwner
+) -> StudioScheduleView:
+    with request.app.state.engine.begin() as conn:
+        row = conn.execute(
+            text("SELECT * FROM studio_schedule WHERE schedule_key=:k FOR UPDATE"), {"k": key}
+        ).one_or_none()
+        if row is None or row.archived_at:
+            raise NotFoundError(
+                "No current schedule with this key", code="studio.schedule_not_found"
+            )
+        if row.active != body.active:
+            following = (
+                cron.next_after(
+                    cron.parse(row.cron),
+                    utcnow(),
+                    ZoneInfo(row.configuration.get("timezone", cron.ZONE.key)),
+                )
+                if body.active
+                else None
+            )
+            row = conn.execute(
+                text(
+                    "UPDATE studio_schedule SET active=:a, next_fire_at=:n WHERE "
+                    "schedule_key=:k RETURNING *"
+                ),
+                {"k": key, "a": body.active, "n": following},
+            ).one()
+            audit.record(
+                conn,
+                actor=who.actor,
+                action="studio.schedule.state",
+                entity_type="studio_schedule",
+                entity_id=key,
+                after={"active": body.active},
+            )
+        return _schedule_view(dict(row._mapping))
