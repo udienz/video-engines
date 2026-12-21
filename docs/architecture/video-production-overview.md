@@ -5,22 +5,22 @@ Dokumen ini adalah peta lintas tahap bagi pengembang Video Engines. Gunakan [dok
 ## Ruang lingkup dan otoritas
 
 ```text
-Video Editorial                         Video Engines
-(topik, brand, riset, naskah,             (Studio/API, workflow, aset operasional,
- storyboard, handoff editorial) ───────→  worker, QC, approval, publikasi)
+Katalog sesuai pemilik Video              Video Engines
+(Studio atau Video Editorial/Git;           (request, workflow, aset operasional,
+ materi/handoff bila diperlukan) ─────────→ worker, QC, approval, publikasi)
                                                │
                     PostgreSQL: state operasional dan referensi
                     Artifact Storage: byte aset dan media tahan lama
                     Redis: sinyal dispatch, bukan status otoritatif
 ```
 
-Video Editorial memiliki definisi dan keputusan editorial. Video Engines mengubah handoff/request menjadi pekerjaan operasional serta mengelola eksekusi dan distribusi. Batas ini mencegah dua katalog berbeda menjadi sumber kebenaran untuk Video yang sama. Handoff editorial, termasuk AUTO_ACCEPT bila digunakan, tidak menggantikan validasi intake atau approval produksi.
+Video Engines dapat menjalankan Video yang dikelola langsung di Studio maupun menerima paket dari katalog Git Video Editorial. Untuk `owner = studio`, Studio menyimpan definisi editorial; untuk `owner = git`, repo Video Editorial menjadi sumber katalog dan dapat mengirim handoff melalui intake. Satu Video hanya dimiliki satu katalog. Bila handoff editorial digunakan, AUTO_ACCEPT tidak menggantikan validasi intake atau approval produksi.
 
 ## Alur end-to-end
 
 ```mermaid
 flowchart TD
-    E[Video Editorial: brief, naskah, storyboard, handoff] --> S[Studio / API: request dan validasi]
+    E[Studio atau katalog Git: materi editorial / handoff bila ada] --> S[Studio / API: request dan validasi]
     S --> DB[(PostgreSQL: request, workflow, task, audit)]
     S --> W[Orchestrator: workflow dan dependensi]
     W --> AR[Asset Resolver: petakan kebutuhan visual scene]
@@ -104,7 +104,7 @@ Request / handoff
 | Invariant | Dampak desain implementasi |
 |---|---|
 | Otoritas server | UI menampilkan dan memvalidasi nilai dari kontrak/config/capability server. Jangan menyalin enum, limit atau default bisnis secara independen. |
-| Batas domain | Video Editorial memiliki kebijakan dan definisi editorial; Video Engines memiliki eksekusi dan operasi. Jangan menyalin katalog atau kebijakan editorial. |
+| Batas domain | Studio memiliki definisi editorial untuk `owner = studio`; Video Editorial memiliki katalog Git untuk `owner = git`. Video Engines menangani operasi produksi untuk keduanya tanpa membuat dua katalog bagi satu Video. |
 | Batas worker | Worker hanya lewat Gateway/contracts; tidak membuat query database/broker sendiri. |
 | State vs delivery | DB menentukan status dan lease; Redis hanya delivery. Rancang outbox/rekonsiliasi agar dispatch dapat diulang. |
 | Durable artifacts | Pakai artifact ID/ref/digest; promosi atomik setelah validasi, bukan path lokal yang dianggap hasil final. |

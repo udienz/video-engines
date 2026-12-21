@@ -8,14 +8,14 @@ Peta arsitektur: [Alur dan modul](video-production-overview.md). Ringkasan pemba
 
 **Tujuan:** mengubah ide/brief yang disetujui menjadi request produksi dengan scope dan parameter jelas.
 
-**Modul:** Video Editorial, Studio/dashboard, API, resolver profil/preset, PostgreSQL.
+**Modul:** Studio/dashboard, API, resolver profil/preset, PostgreSQL; intake menerima paket dari Video Editorial/Git bila jalur itu dipakai.
 
 **Masukan:** konsep dan deliverable; naskah/storyboard atau dokumen sumber; bahasa, audiens, format/durasi/rasio/resolusi/codec; kebutuhan aset; tujuan distribusi; profil konfigurasi yang dipilih.
 
 **Keluaran:** request yang tervalidasi, snapshot konfigurasi efektif, identitas Video/Family/versi yang sesuai, dokumen editorial, dan workflow instance atau state terstruktur yang meminta tindakan.
 
 **Prinsip kode:**
-- Jangan menduplikasi topik, brand, taxonomy, riset, skill dan naskah yang dimiliki Video Editorial.
+- Untuk `owner = studio`, materi editorial disimpan di Studio. Jangan membuat salinan katalog Git untuk Video yang sama; Video dengan `owner = git` tetap mengikuti sumber katalog Git-nya.
 - API memvalidasi identitas/revisi, field wajib, referensi, scope owner dan idempotensi sebelum menerima pekerjaan.
 - Parameter operasional ditetapkan sebelum implementasi: tipe, default aman, required/nullable, range/format, allowed values, validasi lintas-field/capability, UI edit/reset dan recovery.
 - Server adalah otoritas untuk nilai, default, enum dinamis, kapabilitas dan validasi. UI menampilkan error spesifik beserta nilai yang sah dan tindakan berikutnya.

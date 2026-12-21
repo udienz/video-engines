@@ -4,7 +4,7 @@
 
 ## Inti sistem
 
-Produksi video adalah workflow yang tercatat dan dapat dipulihkan, bukan satu perintah render. Studio/API menerima permintaan dan materi editorial, Orchestrator mengatur task sesuai dependensi, worker menjalankan pekerjaan melalui Worker Gateway, dan hasil yang tervalidasi disimpan sebagai artefak tahan lama. QC memberi temuan tentang media; persetujuan produksi tetap keputusan tersendiri. Sesudah gerbang approval terpenuhi, sistem membuat publication handoff record. **Adapter platform belum tersedia**, sehingga handoff ini belum berarti upload telah dilakukan.
+Produksi video adalah workflow yang tercatat dan dapat dipulihkan, bukan satu perintah render. Studio/API menerima permintaan beserta materi editorial, Orchestrator mengatur task sesuai dependensi, worker menjalankan pekerjaan melalui Worker Gateway, dan hasil tervalidasi disimpan sebagai artefak tahan lama. QC melaporkan temuan media; persetujuan produksi merupakan keputusan tersendiri. Sesudah gerbang approval terpenuhi, sistem membuat publication handoff record. **Adapter platform belum tersedia**, sehingga handoff ini belum berarti upload telah dilakukan.
 
 ```text
 Permintaan dan brief
@@ -22,7 +22,7 @@ Publication handoff record (adapter platform belum tersedia)
 
 ## Batas kepemilikan
 
-- **Video Editorial** memiliki definisi editorial: topik, kebijakan merek, taxonomy, riset, naskah, storyboard, dan keputusan handoff editorial.
+- **Materi editorial** seperti topik, kebijakan merek, taxonomy, riset, naskah, storyboard, dan keputusan handoff menjadi input bagi Video Engines. Jalur Git dan integrasi tertentu dapat memakai repo Video Editorial; Studio juga dapat mengelola Video secara mandiri.
 - **Video Engines** memiliki proses operasional: request dan status Studio, workflow, scheduling, worker, Artifact Storage, QC produksi, approval, dan integrasi publikasi.
 - Handoff editorial bukan izin publikasi. Video Engines tetap menjalankan validasi dan gerbang produksi.
 
@@ -45,7 +45,7 @@ Publication handoff record (adapter platform belum tersedia)
 
 ## Prinsip yang tidak boleh hilang saat coding
 
-1. **Satu sumber kebenaran per jenis data.** PostgreSQL untuk state operasional; Artifact Storage untuk byte; Video Editorial untuk definisi editorial. Jangan membuat salinan state yang bisa menyimpang.
+1. **Satu sumber kebenaran per jenis data.** PostgreSQL menyimpan state operasional dan Artifact Storage menyimpan byte. Definisi editorial berada pada katalog pemilik Video: Studio untuk `owner = studio`, atau katalog Git Video Editorial untuk `owner = git`.
 2. **Batas kendali dan eksekusi.** Control Plane memutuskan dan mencatat; worker mengerjakan. Semua komunikasi worker lewat Worker Gateway dan kontrak.
 3. **Identitas tahan lintas mesin.** Pakai ID/referensi artefak berversi, bukan path host atau asumsi bahwa task kembali ke node asal.
 4. **Validasi dengan pemulihan.** Penolakan menyebut sebab dan langkah berikutnya. Default, batas operasional dan validator harus berasal dari kontrak/konfigurasi server yang sama.
