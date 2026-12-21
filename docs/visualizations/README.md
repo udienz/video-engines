@@ -17,7 +17,7 @@ Status di bawah mengikuti [Implementation Roadmap](../implementation-roadmap.md)
 | Workflow definition dan instance engine | Selesai (M3) | Berjalan sebagai lapisan layanan Python |
 | Orchestrator, dispatch, recovery | Selesai (M4) | State machine, penjadwal, outbox, rekonsiliasi, dan notifikasi HOLD |
 | Worker Gateway dan runtime worker | Selesai (M5) | Gateway, dispatch agent, SDK worker, secrets, dan ingress HTTPS; worker produksi masih terbatas |
-| Artifact Storage Manager, adaptor media, intake editorial | Sebagian (M6) | Penyimpanan di sebuah direktori, adaptor FFmpeg, dan API intake sudah ada; NAS dan backup belum. Gambar belum digambar ulang |
+| Artifact Storage Manager, adaptor media, intake editorial | Snapshot historis (M6) | Status aktif mengikuti [Implementation Roadmap](../implementation-roadmap.md) dan dokumentasi per modul. Gambar belum digambar ulang |
 | Dashboard, QC, approval, publishing | Belum dimulai (M7) | Termasuk dashboard dan gerbang persetujuan publikasi |
 | Validasi end-to-end dan rilis MVP | Belum dimulai (M8) | Pipeline produksi menyeluruh belum tersedia |
 
@@ -35,7 +35,7 @@ Status milestone bukan status setiap fungsi. Periksa roadmap dan dokumen sumber 
 1. [Topologi tingkat tinggi](00-high-level-topology.md): peta satu halaman untuk memahami batas sistem dan aliran utamanya.
 2. [Topologi sistem](01-system-topology.md): siapa berkomunikasi dengan siapa.
 3. [Arsitektur komponen](02-component-architecture.md): tanggung jawab tiap service, worker, dan package.
-4. [Pipeline produksi](03-production-pipeline.md): perjalanan deliverable dari editorial sampai publikasi.
+4. [Pipeline produksi](03-production-pipeline.md): perjalanan permintaan Studio atau paket Git sampai publikasi.
 5. [Workflow DAG](04-workflow-dag.md): dependensi task dan eksekusi paralel.
 6. [Lifecycle task](05-task-lifecycle.md): status, retry, HOLD, cancellation, lease, dan fencing.
 7. [Topologi deployment](06-deployment-topology.md): jalur akses, container, node, dan storage.
