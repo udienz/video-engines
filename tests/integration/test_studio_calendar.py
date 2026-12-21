@@ -8,15 +8,22 @@ plainly when a topic is not planned yet or a title already exists.
 
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import datetime, timedelta
+from pathlib import Path
 
 import pytest
 from sqlalchemy import text
-from test_studio_handoff import ORIGIN, Flow, _doc, api, develop_files  # noqa: F401
+from test_managed_configuration import SECRET
+from test_publication_gate import OWNER, ready_destination, running_check
+from test_publishing import VAULT, FakeAdapter, FakeStore
+from test_studio_handoff import ORIGIN, VIDEO, Flow, _doc, api, develop_files  # noqa: F401
 from test_studio_owner import PREFIX, flow, owner_post  # noqa: F401
 from test_studio_schedule import brief, schedule
+from test_video_finality import of_video
 
+from ve_orchestrator import credentials, publishing
 from ve_orchestrator.execution.transitions import utcnow
+from ve_orchestrator.publishing import Remote
 
 pytestmark = pytest.mark.integration
 
@@ -58,6 +65,52 @@ def test_a_schedule_that_fixes_its_topic_shows_it_on_every_occurrence(flow: Flow
     assert all(item["conflict"] is None for item in upcoming)
 
 
+def test_publication_uses_its_audit_timestamp_and_joins_once(flow: Flow, tmp_path: Path) -> None:
+    production = of_video(flow.engine, running_check(flow.engine))
+    ready_destination(flow.engine, "youtube")
+    with flow.engine.begin() as conn:
+        credentials.store(conn, VAULT, "destination:youtube", SECRET, actor=OWNER)
+        credentials.store(conn, VAULT, publishing.YOUTUBE_CLIENT_ID, "client-1", actor=OWNER)
+        credentials.store(conn, VAULT, publishing.YOUTUBE_CLIENT_SECRET, "secret-1", actor=OWNER)
+    production.decide()
+    handoff = production.hand_off()
+    publication_id = handoff.publication_id
+    adapter = FakeAdapter(Remote("calendar-published", "https://youtu.be/calendar-published"))
+    store = FakeStore(tmp_path / "video.mp4")
+    store.path.write_bytes(b"video")
+    publishing.run_pass(
+        flow.engine,
+        VAULT,
+        {"youtube": adapter},
+        store,
+        now=utcnow() + timedelta(days=1),
+    )
+    with flow.engine.begin() as conn:
+        published_at = conn.execute(
+            text(
+                "SELECT occurred_at FROM audit_event WHERE action = 'publication.published' "
+                "AND entity_id = :publication"
+            ),
+            {"publication": str(publication_id)},
+        ).scalar_one()
+        conn.execute(
+            text(
+                "UPDATE publication_attempt SET updated_at = :at WHERE publication_id = :publication"
+            ),
+            {"at": utcnow() + timedelta(days=1), "publication": publication_id},
+        )
+    body = calendar(
+        flow,
+        from_time=(published_at - timedelta(minutes=1)).isoformat(),
+        to_time=(published_at + timedelta(minutes=1)).isoformat(),
+    )
+    found = [item for item in body["publications"] if item["publication_id"] == str(publication_id)]
+    assert len(found) == 1
+    assert found[0]["publication_id"] == str(publication_id)
+    assert datetime.fromisoformat(found[0]["published_at"].replace("Z", "+00:00")) == published_at
+    assert found[0]["remote_url"] == "https://youtu.be/calendar-published"
+
+
 def test_a_fixed_topic_that_already_exists_is_reported_as_a_conflict(flow: Flow) -> None:
     """The scheduler refuses a repeat when it fires; the calendar says so earlier."""
     schedule(flow)
@@ -91,6 +144,20 @@ def test_a_fired_occurrence_shows_its_request_and_video(flow: Flow) -> None:
     assert row["video_id"] is None  # develop has not run yet
     assert row["conflict"] is None
 
+    assert flow.complete(flow.claim("develop"), develop_files()).status_code == 200
+    with flow.engine.begin() as conn:
+        conn.execute(
+            text(
+                "UPDATE studio_video SET video_revision = 2, editorial_status = 'revision_required' "
+                "WHERE video_id = :video"
+            ),
+            {"video": VIDEO},
+        )
+    current = calendar(flow)["fired"]
+    assert len(current) == 1
+    assert current[0]["video_revision"] == 2
+    assert current[0]["editorial_status"] == "revision_required"
+
 
 def test_a_manual_run_is_named_apart_from_a_scheduled_one(flow: Flow) -> None:
     """Run Now is not an occurrence of the cron; the calendar says which is which."""
@@ -122,7 +189,9 @@ def test_independent_manual_requests_are_actuals_at_creation_time(flow: Flow) ->
             text("UPDATE studio_request SET created_at = :created"),
             {"created": created_at},
         )
-    body = calendar(flow, from_time=(utcnow() - timedelta(days=3)).isoformat(), to_time=utcnow().isoformat())
+    body = calendar(
+        flow, from_time=(utcnow() - timedelta(days=3)).isoformat(), to_time=utcnow().isoformat()
+    )
     actuals = body["manual_actuals"]
     assert len(actuals) == 1
     assert actuals[0]["request_id"] is not None
