@@ -270,3 +270,24 @@ class _Reply:
 
     def __exit__(self, *exc: object) -> None:
         return None
+
+
+@pytest.mark.parametrize(
+    "task",
+    [
+        {"input": {"visual_plan": {"style": "full-3d"}}, "overrides": {"visual_style": "auto"}},
+        {"input": {"visual_style": "full-3d"}},
+        {"overrides": {"visual_style": "full-3d"}},
+    ],
+)
+def test_full_3d_keeps_geometry_even_with_an_image_router(
+    tmp_path: Path, router: list[str], task: dict[str, object]
+) -> None:
+    folder = video_folder(tmp_path)
+    (tmp_path / ".studio").mkdir()
+    (tmp_path / ".studio/task.json").write_text(json.dumps(task))
+    originals = {p: p.read_bytes() for p in folder.glob("*.json")}
+    assert scene_images.main([str(folder)]) == 0
+    assert not router
+    assert {p: p.read_bytes() for p in originals} == originals
+    assert not list((folder / "assets").iterdir())

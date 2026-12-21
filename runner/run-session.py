@@ -1,4 +1,4 @@
-"""Run at most two CLIs inside a single Studio claim. Only the runner reads the claim."""
+"""Run the configured editor and at most one Full 3D repair within the claim deadline."""
 
 import json
 import os
@@ -151,7 +151,8 @@ def main():
         "\nRead named skills from .claude/skills/<name>/SKILL.md. Use Studio mode only. "
         "Never push, commit, publish or call Studio directly. Write .studio/result.json."
     )
-    if Path(sys.argv[2]).name in ("studio-develop.md", "studio-revise.md"):
+    authoring = Path(sys.argv[2]).name in ("studio-develop.md", "studio-revise.md")
+    if authoring:
         instructions += (
             "\nBefore reporting done, check the Video's deliverable.md, scenes.json, handoff.md "
             "and the QA note for the revision named in handoff.md. Supply missing material from "
@@ -168,10 +169,12 @@ def main():
     }
     history = []
     cost = None
-    for engine in order:
+    repairing = False
+    while order:
+        engine = order.pop(0)
         binary = os.getenv(engine.upper() + "_BIN") or engine
         model = os.getenv("VE_" + engine.upper() + "_MODEL")
-        if engine == "codex" and history:
+        if engine == "codex" and history and not repairing:
             # A personal login on the host does not authenticate the isolated editor.
             auth = subprocess.run(
                 ["timeout", "10s", *prefix, binary, "login", "status"],
@@ -301,9 +304,33 @@ def main():
         )
         (root / "usage.json").write_text(json.dumps(report))
         if reason == "completed":
-            return
-        if (
-            engine == order[-1]
+            if not authoring:
+                return
+            # Inspect untrusted editorial files as the editor, with no Studio credentials.
+            check = subprocess.run(
+                [*prefix, "env", "-i", "PATH=/usr/bin:/bin", "LC_ALL=C.UTF-8",
+                 sys.executable, str(Path(__file__).resolve().parent / "scripts/full_3d.py")],
+                cwd=work, check=False, timeout=max(1, min(15, deadline - time.monotonic())),
+            )
+            if check.returncode == 0:
+                return
+            if check.returncode != 3:
+                raise SystemExit("agent.geometry_check_failed")
+            if repairing:
+                raise SystemExit("agent.geometry_missing")
+            repairing = True
+            order.insert(0, engine)
+            instructions += (
+                "\nFull 3D repair in this same worktree. Keep all valid work. Complete the "
+                "existing video, creating subject-specific procedural objects and requested motions "
+                "for every uncovered scene in storyboard.json using compose@1 perspective. "
+                "Replace a stale or unresolved video.visual_plan with the validated storyboard. "
+                "Validate with scripts/compose_scene.py. Do not wait for an asset, use stills, "
+                "or invent QA. Preserve any factual, safety or policy hold. Rewrite .studio/result.json."
+            )
+            print("repair=full_3d_geometry", flush=True)
+        elif (
+            not order
             or reason not in ("provider", "missing_cli")
             or any(
                 os.path.lexists(work / ".studio" / name)

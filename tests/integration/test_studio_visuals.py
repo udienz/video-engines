@@ -696,3 +696,63 @@ def test_a_requirement_a_shot_binds_stays_required_and_holds_the_package(
     assert len(demands(conn)) == 1
     blocked, detail = visuals.gate(conn, VIDEO, 1)
     assert blocked is False and detail[0]["requirement_key"] == "timun"
+
+
+@pytest.mark.parametrize("available", [True, False])
+def test_full_3d_packages_a_procedural_subject_with_or_without_an_approved_model(
+    conn: Connection, available: bool
+) -> None:
+    from ve_api.studio import materialize, workflow
+
+    conn.execute(
+        text("UPDATE studio_video SET visual_style = 'full-3d' WHERE video_id = :v"), {"v": VIDEO}
+    )
+    subject = {"id": "planet", "kind": "sphere", "radius": 2, "color": "#0088dd"}
+    storyboard_document(
+        conn,
+        [
+            {
+                "narration": "Bumi berputar.",
+                "compose": {
+                    "projection": "perspective",
+                    "background": "#001122",
+                    "objects": [subject],
+                },
+                "model_sizes": {"planet": 4},
+            }
+        ],
+    )
+    sidecar(
+        conn,
+        VIDEO,
+        [
+            {
+                "requirement_key": "planet",
+                "concept": "Earth",
+                "category": "prop",
+                "projection": "perspective",
+                "preferred_formats": ["glb"],
+                "scene_ids": ["S1"],
+            }
+        ],
+    )
+    if available:
+        asset(
+            conn, "earth", category="prop", tags=["Earth"], manifest={"projection": "perspective"}
+        )
+    visuals.sync_requirements(conn, VIDEO, utcnow())
+    assert not demands(conn)
+    package_id = workflow.enqueue_package(conn, VIDEO, utcnow())
+    assert package_id is not None
+    files = {item.path: item for item in materialize.build_manifest(conn, package_id)}
+    assert (".studio/visual-assets/planet/earth.glb" in files) is available
+    for kind in ("revise", "scene_visual"):
+        task_id = conn.scalar(
+            text("INSERT INTO studio_task (video_id, kind) VALUES (:v, :k) RETURNING task_id"),
+            {"v": VIDEO, "k": kind},
+        )
+        assert task_id
+        task = next(
+            f for f in materialize.build_manifest(conn, task_id) if f.path == ".studio/task.json"
+        )
+        assert task.body and json.loads(task.body)["input"]["visual_style"] == "full-3d"
