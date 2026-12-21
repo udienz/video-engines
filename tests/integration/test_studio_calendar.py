@@ -111,6 +111,52 @@ def test_a_manual_run_is_named_apart_from_a_scheduled_one(flow: Flow) -> None:
     assert manual["fires_at"] is not None
     # The cron's own occurrences stay in the upcoming list, never as fired rows.
     assert all(not item["slot"].startswith("manual-") for item in body["upcoming"])
+    assert body["manual_actuals"] == []  # Run Now has no request yet; it remains a schedule task.
+
+
+def test_independent_manual_requests_are_actuals_at_creation_time(flow: Flow) -> None:
+    flow.request()
+    created_at = utcnow() - timedelta(days=2)
+    with flow.engine.begin() as conn:
+        conn.execute(
+            text("UPDATE studio_request SET created_at = :created"),
+            {"created": created_at},
+        )
+    body = calendar(flow, from_time=(utcnow() - timedelta(days=3)).isoformat(), to_time=utcnow().isoformat())
+    actuals = body["manual_actuals"]
+    assert len(actuals) == 1
+    assert actuals[0]["request_id"] is not None
+    assert actuals[0]["created_at"] == created_at.isoformat().replace("+00:00", "Z")
+    assert actuals[0]["schedule_key"] is None
+    assert actuals[0]["status"] == "accepted"
+    assert body["upcoming"] == []
+
+
+def test_calendar_filters_independent_actuals_by_language_and_status(flow: Flow) -> None:
+    flow.request()
+    assert len(calendar(flow)["manual_actuals"]) == 1
+    assert calendar(flow, language="en")["manual_actuals"] == []
+    assert calendar(flow, status="draft")["manual_actuals"] == []
+    assert calendar(flow, status="rejected")["manual_actuals"] == []
+
+
+def test_calendar_range_and_filters_bound_production_history(flow: Flow) -> None:
+    flow.request()
+    body = calendar(
+        flow,
+        from_time="2026-12-01T00:00:00Z",
+        to_time="2026-12-08T00:00:00Z",
+    )
+    assert body["horizon"]["from_time"].startswith("2026-12-01")
+    assert body["horizon"]["to_time"].startswith("2026-12-08")
+    assert body["manual_actuals"] == []
+    assert calendar(flow, language="id")["manual_actuals"]
+    assert calendar(flow, language="id", status="draft")["manual_actuals"] == []
+    made = flow.api.get(
+        CALENDAR,
+        params={"from_time": "2026-12-10T00:00:00Z", "to_time": "2026-12-01T00:00:00Z"},
+    )
+    assert made.status_code == 422
 
 
 def test_a_repeat_topic_that_held_keeps_its_conflict(flow: Flow) -> None:

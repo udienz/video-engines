@@ -1132,11 +1132,11 @@ describe("settings tabs", () => {
 
     expect(await screen.findByRole("link", { name: "Inventory" })).toBeTruthy();
     expect(screen.getByRole("navigation", { name: "Main menu" })).toBeTruthy();
-    expect(await screen.findByRole("button", { name: "Bahasa Indonesia" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "English" })).toBeTruthy();
     expect(screen.getByText("Dates and numbers follow this choice.")).toBeTruthy();
     expect(screen.queryByRole("link", { name: "Inventaris" })).toBeNull();
 
-    fireEvent.click(screen.getByRole("button", { name: "Bahasa Indonesia" }));
+    fireEvent.click(screen.getByRole("button", { name: "Indonesian" }));
     await waitFor(() => expect(screen.getByRole("link", { name: "Inventaris" })).toBeTruthy());
     expect(window.location.hash).toBe("#/pengaturan/lanjutan");
   });

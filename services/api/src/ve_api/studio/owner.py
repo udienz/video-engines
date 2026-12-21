@@ -9,12 +9,12 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Annotated, Any, Literal
 from uuid import UUID
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from fastapi import APIRouter, Query, Request
+from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import Connection, text
 
@@ -1863,20 +1863,42 @@ def studio_calendar(
     who: CurrentOwner,
     upcoming_days: Annotated[int, Query(ge=1, le=90)] = 7,
     history_days: Annotated[int, Query(ge=1, le=365)] = 30,
+    schedule_key: str | None = None,
+    category: str | None = None,
+    language: str | None = None,
+    video_format: str | None = None,
+    status: str | None = None,
+    profile_key: str | None = None,
+    from_time: Annotated[datetime | None, Query()] = None,
+    to_time: Annotated[datetime | None, Query()] = None,
 ) -> calendar_view.StudioCalendarView:
-    """What every schedule will do next and what it already did, read-only.
+    """Read-only calendar of schedule occurrences, actual requests and publications.
 
-    Upcoming occurrences come from the cron itself, so a discovery topic that no
-    brief has chosen yet stays unknown. Fired occurrences come from the
-    ``discover`` tasks the scheduler queued, joined to the request and Video each
-    one reached; conflicts are the ones the stored rows already record.
+    Future occurrences come only from active schedule cron definitions. Independent
+    manual requests appear at their actual creation time, never as planned work.
     """
+    if (from_time is None) != (to_time is None):
+        raise HTTPException(
+            status_code=422, detail="from_time and to_time must be supplied together"
+        )
+    if from_time is not None and to_time is not None and to_time <= from_time:
+        raise HTTPException(status_code=422, detail="to_time must be after from_time")
+    if from_time is not None and to_time is not None and to_time - from_time > timedelta(days=365):
+        raise HTTPException(status_code=422, detail="Calendar range cannot exceed 365 days")
     with request.app.state.engine.connect() as conn:
         return calendar_view.build_calendar(
             conn,
             now=utcnow(),
             upcoming_days=upcoming_days,
             history_days=history_days,
+            schedule_key=schedule_key,
+            category=category,
+            language=language,
+            video_format=video_format,
+            status=status,
+            profile_key=profile_key,
+            from_time=from_time,
+            to_time=to_time,
         )
 
 

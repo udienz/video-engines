@@ -20,6 +20,7 @@ Dokumentasi untuk memahami, mengembangkan, dan mengoperasikan platform Video Eng
 - [Production Installation Guide](../INSTALL.md): from a fresh Linux host to the production stack and the MVP acceptance checklist.
 - [Lingkungan Developer](development.md): menjalankan layanan, tes, dan Compose di komputer sendiri.
 - [Implementation Roadmap](implementation-roadmap.md): status tiap milestone beserta buktinya.
+- [Studio calendar and roadmap implementation plan](superpowers/plans/2026-12-21-studio-calendar-and-roadmap.md): sequential I03/I04 acceptance and approved follow-on work.
 - [GitHub milestones](https://github.com/udienz/video-engines/milestones) dan [issues](https://github.com/udienz/video-engines/issues): roadmap dan daftar tugas yang sedang berjalan.
 
 ## Referensi arsitektur yang lebih rinci
