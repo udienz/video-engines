@@ -197,7 +197,9 @@ def main():
     if authoring:
         instructions += (
             "\nBefore reporting done, check the Video's deliverable.md, scenes.json, handoff.md "
-            "and the QA note for the revision named in handoff.md. Supply missing material from "
+            "and the QA note for the revision named in handoff.md. Copy the exact brand_id "
+            "from .studio/task.json when present; never infer it from the preset name. "
+            "Supply missing material from "
             "the editorial brief and checks you actually performed. Never invent QA evidence."
         )
     start = time.monotonic()

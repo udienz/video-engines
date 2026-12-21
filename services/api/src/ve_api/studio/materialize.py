@@ -51,10 +51,12 @@ def build_manifest(conn: Connection, task_id: UUID) -> list[MaterialFile]:
         text(
             "SELECT t.kind, t.video_id, t.input, r.input_text, r.preset_key, r.mode, "
             "r.language, r.overrides, v.production_skill, v.production_skill_digest, "
-            "v.production_skill_version "
+            "v.production_skill_version, p.brand_id "
             "FROM studio_task t "
             "LEFT JOIN studio_request r ON r.request_id = t.request_id "
-            "LEFT JOIN studio_video v ON v.video_id = t.video_id WHERE t.task_id = :t"
+            "LEFT JOIN studio_video v ON v.video_id = t.video_id "
+            "LEFT JOIN studio_preset p ON p.preset_key = coalesce(v.preset_key, r.preset_key) "
+            "WHERE t.task_id = :t"
         ),
         {"t": task_id},
     ).one()
@@ -67,6 +69,7 @@ def build_manifest(conn: Connection, task_id: UUID) -> list[MaterialFile]:
         "video_id": task.video_id,
         "input": task.input,
         "preset_key": task.preset_key,
+        "brand_id": task.brand_id,
         "mode": task.mode,
         "language": task.language,
         "overrides": task.overrides,
