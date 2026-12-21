@@ -2,7 +2,7 @@
 
 Dokumen ini adalah panduan implementasi lintas domain. Setiap tahap memakai kontrak dan artefak teridentifikasi, serta menyerahkan hasil durable ke tahap berikutnya. Rincian state aktual harus cocok dengan kode dan decision records; urutan di bawah adalah model konseptual yang merangkum jalur produksi, bukan workflow universal yang wajib identik untuk setiap deliverable.
 
-**Peta pusat:** [Peta Arsitektur Produksi Video](video-production-overview.md). **Ringkasan pembaca:** [Ringkasan Eksekutif](video-production-executive.md).
+Peta arsitektur: [Alur dan modul](video-production-overview.md). Ringkasan pembaca: [Ringkasan Eksekutif](video-production-executive.md).
 
 ## 1. Permintaan, definisi editorial, dan preflight
 
@@ -56,7 +56,7 @@ Asset Resolver ── cek aset reusable dan aturan kecocokan
 - Resolver memakai kontrak deklaratif dan capability aktual, bukan allowlist ide/topik. Missing asset menjadi demand/reason yang dapat ditindaklanjuti, bukan alasan menolak ide video yang sah.
 - Reuse hanya versi approved yang cocok terhadap seluruh kriteria kompatibilitas. Jangan memakai aset tak cocok atau primitive lebih rendah sebagai silent fallback. Versi yang di-quarantine/deprecate harus berhenti dipakai dan demand terkait dibuka kembali.
 - Asset Studio gate menyimpan waiting reason untuk requirement wajib; pemenuhan demand dapat melanjutkan produksi secara idempoten. Jangan menandai package siap sebelum semua binding yang diperlukan ada.
-- Validasi isi berkas, bukan hanya label MIME dari client. Simpan checksum/digest, source/provenance dan lisensi; aturan lisensi ikut menjadi faktor kompatibilitas.
+- Periksa isi berkas; jangan mengandalkan label MIME dari client. Simpan checksum/digest, source/provenance dan lisensi; aturan lisensi ikut menjadi faktor kompatibilitas.
 - Byte disimpan melalui Artifact Storage. DB menyimpan requirement, demand, asset version, binding dan state. Binding mematok versi/artefak/hash yang dipakai package; render tidak mengambil ulang dari sumber asal.
 - Pemilihan/revisi aset yang mengubah binding render input harus mengubah fingerprint input terkait; edit metadata yang tidak memengaruhi render tidak boleh memicu render ulang.
 - Catat asal-usul dan keputusan pemenuhan demand supaya hasil video dapat direproduksi dan diaudit.
@@ -135,7 +135,7 @@ Asset Resolver ── cek aset reusable dan aturan kecocokan
 - Checkpoint/resume hanya bila benar-benar durable dan tervalidasi. Jika tidak, mulai ulang dari input tahan lama dan pertahankan artefak independen yang valid.
 - HOLD menjelaskan sebab, konteks, langkah perbaikan, aksi UI yang tersedia dan cara melanjutkan; jangan menjadikan status sebagai dead end.
 - Audit perubahan state dan keputusan dalam transaksi yang konsisten; event historis append-only. Log tidak memuat secret.
-- Uji bukan hanya happy path: duplicate, late result, worker loss, recovery, invalid contract, capability mismatch dan state yang sudah punya output harus tercakup pada tes relevan.
+- Cakup duplicate, late result, worker loss, recovery, invalid contract, capability mismatch, dan state yang sudah punya output dalam tes relevan, selain happy path.
 
 ## Peta input-output ringkas
 
