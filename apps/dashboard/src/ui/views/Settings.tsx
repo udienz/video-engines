@@ -11,6 +11,7 @@ import { translate, useT } from "../i18n";
 import { setLocale, useLocale } from "../preferences";
 import { applyTheme, THEMES, useTheme, type Theme } from "../theme";
 import { CredentialCard, Destinations, SETTINGS_FORM, SettingField, type FixedChoices } from "./Configuration";
+import { ChatRoutes } from "./ChatRoutes";
 import { ImageRouterTest } from "./ImageRouterTest";
 import { NotificationTest } from "./NotificationTest";
 import { Security } from "./Security";
@@ -50,6 +51,7 @@ const CREDENTIAL_TAB: Record<string, Tab> = {
   "youtube.client_secret": "publikasi",
   "backup.restic_password": "cadangan",
   "studio.image_api_key": "produksi",
+  "studio.image_fallback_api_key": "produksi",
   "visual.acquire_router_api_key": "produksi",
 };
 const GROUP_CARD: Record<string, [string, string, string]> = {
@@ -489,6 +491,7 @@ export function Settings() {
         <>
           {cards}
           <StudioProfiles />
+          <ChatRoutes />
           <ImageRouterTest onModels={setImageModels} />
           <ImageRouterTest source="fallback" onModels={setFallbackImageModels} />
           <RendererCapabilities />

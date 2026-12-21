@@ -242,10 +242,11 @@ IMAGE_LINES="$(client image-env "$CLAIM" "$RUN_DIR/secrets")" \
   || { fail fatal image_env.error "the claim's image settings are invalid"; exit 1; }
 IMAGE_ENV=()
 [ -n "$IMAGE_LINES" ] && mapfile -t IMAGE_ENV <<< "$IMAGE_LINES"
-if [ -n "${EDITOR_USER:-}" ] && [ -f "$RUN_DIR/secrets/image-key" ]; then
-  # Both provider keys, primary and fallback: the session reads whichever the claim carries.
-  KEY_FILES=("$RUN_DIR/secrets/image-key")
-  [ -f "$RUN_DIR/secrets/image-fallback-key" ] && KEY_FILES+=("$RUN_DIR/secrets/image-fallback-key")
+if [ -n "${EDITOR_USER:-}" ] && [ -d "$RUN_DIR/secrets" ]; then
+  KEY_FILES=()
+  for key in "$RUN_DIR/secrets/"{image-key,image-fallback-key,chat-key-*}; do
+    if [ -f "$key" ]; then KEY_FILES+=("$key"); fi
+  done
   setfacl -m "u:$EDITOR_USER:x" "$RUN_DIR/secrets" \
     && setfacl -m "u:$EDITOR_USER:r" "${KEY_FILES[@]}" \
     || { fail fatal acl.error "could not give $EDITOR_USER the image key"; exit 1; }

@@ -89,7 +89,11 @@ def _claim_view(conn: Any, claimed: queue.Claim, vault: Any) -> dict[str, Any]:
     view["budget"] = costs.budget(conn, utcnow())
     # The dashboard's production settings, the image key included for a picture task. Only this
     # answer carries them: they are not stored with the task and not audited.
+    from ve_api import chat_routes
+
     settings = production.for_claim(conn, vault, claimed.kind)
+    if claimed.kind != "package" and (routes := chat_routes.configured(conn, vault)):
+        settings = {**(settings or {}), "chat": routes}
     if settings is not None:
         if claimed.kind == "package" and animation.profile_for_style(
             claimed.input.get("visual_style", "")

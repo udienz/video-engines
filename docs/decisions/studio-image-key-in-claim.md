@@ -2,7 +2,13 @@
 
 - Status: Accepted (a default we set on 2026-12-12, not confirmed by the owner yet)
 - Decision date: 2026-12-12
-- Scope: how the Studio runner gets the image router (9Router) settings and its API key
+- Scope: delivery of separate image and chat credentials to the isolated Studio runner (#553)
+
+## Managed chat contract (#553)
+
+Owner-only `/v1/owner/chat-routes` stores an ordered array of zero to three independent endpoints as one encrypted credential. Empty resets to the previous host runtime and acquisition settings. Each entry requires a distinct HTTP(S) `/v1` base URL without userinfo, query or fragment, a router model ID and a write-only bearer key. Omit the key to reuse it only for the same URL. The owner can adopt existing acquisition credentials without re-entry. Saving a nonempty list selects OpenCode for new AI claims. The old runner environment remains available for rollback. Image credentials and models never participate in chat failover.
+
+The owner reads route metadata and server limits, not secrets. Invalid entries reject the entire update. Explicit verification lists models with authentication, without inference. Only a runner claim for an AI task can carry chat keys. Hand them to OpenCode via private files outside the worktree. On transient refusal before work begins, try the next configured endpoint within the claim deadline and budget. Never switch on policy, malformed input, or after tool use.
 - Amends: [MVP Managed Configuration](mvp-managed-configuration.md), category 2 (service credentials), for this one credential
 - Design: [Studio, "Production settings"](../architecture/studio.md#production-settings)
 
