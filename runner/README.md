@@ -57,6 +57,13 @@ never fetches.
 With `VE_AI_ENGINE=auto` the session starts with `VE_AI_PRIMARY`, falls back to `VE_AI_FALLBACK`
 (and to `VE_AI_LAST` only when `VE_AI_MAX_FALLBACKS=2`) when the provider refuses the work.
 
+The `opencode` adapter keeps the provider ID `ninerouter` for compatibility. The endpoint
+comes from `VE_9ROUTER_URL` and may point at OmniRoute. `VE_OPENCODE_MODEL` selects the
+provider-qualified alias; `VE_9ROUTER_KEY_FILE` must be readable by the isolated editor.
+Only a file reference goes into the CLI configuration. Skill examples use `CLAUDE_SKILL_DIR`
+relative to each trusted skill, not one shared directory. Offline CLI tests verify the launch
+contract, not the model's editorial quality or access to research and vision tools.
+
 Each claim carries a `budget` block: the day's limit, what is left of it, and the cost each engine
 has *actually* been measured at in the ledger. When the remaining allowance falls below
 `VE_AI_BUDGET_TIGHT` (default `0.2`, i.e. the last fifth of the day's limit), the automatic order
