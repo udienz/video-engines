@@ -324,6 +324,10 @@ const SETTING_TEXT: Record<string, [string, string]> = {
     "Alamat router akuisisi (9Router), diakhiri /v1",
     "kuncinya adalah kredensial visual.acquire_router_api_key",
   ],
+  "studio.skill.repair_attempts": [
+    "Batas percobaan perbaikan skill dengan AI",
+    "Pilih nol untuk memakai perbaikan otomatis tanpa AI saja",
+  ],
   "visual.acquire.router_model": [
     "Model yang diminta job akuisisi",
     "satu nama model yang terdaftar di router",

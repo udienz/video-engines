@@ -42,6 +42,7 @@ const GROUP_TAB: Record<string, Tab> = {
   Notifikasi: "notifikasi",
   Publikasi: "publikasi",
   "Studio: Produksi": "produksi",
+  Skill: "skill",
   "Visual: Akuisisi": "produksi",
 };
 const CREDENTIAL_TAB: Record<string, Tab> = {

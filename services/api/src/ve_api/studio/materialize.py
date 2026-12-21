@@ -188,15 +188,31 @@ def _skill_files(conn: Connection, name: str, digest: str, version: int) -> list
     """
     row = conn.execute(
         text(
-            "SELECT manifest FROM studio_skill_version "
-            "WHERE skill_name = :n AND version = :v AND skill_md_sha256 = :d"
+            "SELECT manifest, metadata FROM studio_skill_version "
+            "WHERE skill_name = :n AND version = :v AND skill_md_sha256 = :d "
+            "AND validation->>'status'='validated'"
         ),
         {"n": name, "v": version, "d": digest},
-    ).scalar_one_or_none()
+    ).one_or_none()
     if not row:
         return []
     found: list[MaterialFile] = []
-    for item in row:
+    from ve_api import skill_readiness
+
+    for slug, pin in row.metadata.get("asset_versions", {}).items():
+        asset = skill_readiness.asset(conn, slug, pin["id"])
+        if asset is None or asset.sha256 != pin["sha256"]:
+            return []  # Never deliver the skill without a mandatory, still licensed pin.
+        found.append(
+            MaterialFile(
+                f".claude/skills/{name}/assets/{slug}.{asset.format}",
+                asset.sha256,
+                asset.size_bytes,
+                "skill",
+                object_key=asset.object_key,
+            )
+        )
+    for item in row.manifest:
         path = str(item.get("path") or "")
         if not path or ".." in path.split("/") or path.startswith("/") or "\\" in path:
             continue

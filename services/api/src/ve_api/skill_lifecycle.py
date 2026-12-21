@@ -6,9 +6,8 @@ optional supporting files. The system skills stay in the bundle and are pinned b
 version is an artifact, so a queued or historical production can materialize exactly the version
 it pinned even after the skill was edited, disabled, or removed.
 
-Nothing in a package is executed by this module. Validation reads the package as data and records
-what a reviewer has to look at (scripts, install commands, declared tools); activating a version
-is an explicit owner action.
+Nothing in a package is executed by this module. Validation reads the package as data before
+an eligible version can be selected automatically.
 """
 
 from __future__ import annotations
@@ -224,8 +223,25 @@ def validate(
                 "skill.not_invocable",
                 "SKILL.md sets user-invocable: false, so this skill stays out of the selector",
             )
-        if front.get("dependencies"):
-            finding("warning", "skill.dependencies_declared", "The skill declares dependencies")
+        for key in ("dependencies", "capabilities", "styles", "tags"):
+            entries = front.get(key, [])
+            if isinstance(entries, str):
+                entries = [entries]
+            if (
+                not isinstance(entries, list)
+                or len(entries) > MAX_FILES
+                or any(
+                    not isinstance(entry, str) or not entry.strip() or len(entry) > 160
+                    for entry in entries
+                )
+            ):
+                finding("error", "skill.invalid_metadata", f"Use a list of names for {key}")
+                entries = []
+            front[key] = entries
+        if "user-invocable" in front and not isinstance(front["user-invocable"], bool):
+            finding("error", "skill.invalid_metadata", "Use true or false for user-invocable")
+        if len(raw) > bundle_skills.MAX_SKILL_BYTES:
+            finding("error", "skill.too_large", "Move supporting text into reference files")
     # Resolve supporting documents against package bytes only. Never follow remote links.
     references = set()
     for path, data in sorted(files.items()):
@@ -244,15 +260,23 @@ def validate(
                         f"Include the referenced document {reference}",
                         path,
                     )
+                    findings[-1]["reference"] = reference
         if path == "SKILL.md":
             continue
         lower = path.lower()
         if lower.endswith(SCRIPT_SUFFIXES) or "/scripts/" in f"/{lower}":
             finding(
-                "warning", "skill.script", f"{path} is a script; review it before enabling", path
+                "error", "skill.script", f"Replace {path} with a trusted worker capability", path
             )
-        if lower in ("requirements.txt", "package.json", "pyproject.toml", "gemfile"):
-            finding("warning", "skill.dependency_file", f"{path} installs dependencies", path)
+        if PurePosixPath(lower).name in (
+            "requirements.txt",
+            "package.json",
+            "pyproject.toml",
+            "gemfile",
+        ):
+            finding(
+                "error", "skill.dependency_file", f"Use a pinned worker runtime for {path}", path
+            )
         text = data.decode("utf-8", "replace")
         if bundle_skills._injection_markers(text):
             finding(
@@ -276,6 +300,8 @@ def validate(
         "tags": [str(tag) for tag in front.get("tags") or () if isinstance(tag, str)],
         "styles": [str(style) for style in front.get("styles") or () if isinstance(style, str)],
         "user_invocable": (bool(front["user-invocable"]) if "user-invocable" in front else True),
+        "references": sorted(references),
+        "dependencies": front.get("dependencies") or [],
         "capabilities": front.get("capabilities") or [],
         "tools": front.get("allowed-tools") or [],
     }

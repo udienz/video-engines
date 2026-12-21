@@ -6,6 +6,8 @@
  */
 export const en: Record<string, string> = {
   "Versi {version} gagal diperiksa. Versi {current} tetap dipakai.": "Version {version} failed validation. Version {current} remains selected.",
+  "Batas percobaan perbaikan skill dengan AI": "AI skill repair attempt limit",
+  "Pilih nol untuk memakai perbaikan otomatis tanpa AI saja": "Select zero to use only automatic repairs without AI",
   "AI dan model": "AI & Models",
   "Tersambung. {count} model tersedia.": "Connected. {count} models available.",
   "router chat": "chat routers",

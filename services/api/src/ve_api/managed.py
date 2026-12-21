@@ -318,6 +318,7 @@ def environment_values(request: Request) -> dict[str, str | None]:
     values: dict[str, str | None] = {
         "publish.youtube.privacy": app_settings.PRIVACY_DEFAULT,
         "studio.publish.privacy": app_settings.STUDIO_PUBLISH_PRIVACY,
+        app_settings.SKILL_REPAIR_KEY: str(app_settings.SKILL_REPAIR_DEFAULT),
         "studio.image.strategy": app_settings.IMAGE_STRATEGY_DEFAULT,
         "studio.render.renderer": app_settings.RENDERER_DEFAULT,
         app_settings.ANIMATION_2D_KEY: app_settings.text_of(settings.studio_animation_2d_enabled),

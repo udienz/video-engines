@@ -179,6 +179,9 @@ NOTIFY_DEFAULTS: dict[str, bool | str | int] = {
 }
 
 PRODUCTION_GROUP = "Studio: Produksi"
+SKILL_REPAIR_KEY = "studio.skill.repair_attempts"
+SKILL_REPAIR_DEFAULT = 2
+SKILL_REPAIR_OPTIONS = (0, 1, 2)
 ACQUIRE_GROUP = "Visual: Akuisisi"
 # A voice value that does not fit the selected production engine.
 TTS_COMBINATION_CODE = "studio.tts_combination_invalid"
@@ -428,6 +431,15 @@ def _definitions() -> dict[str, Definition]:
             _one_of(*LIBRA_VOICES),
             "a Libra voice: " + ", ".join(LIBRA_VOICES),
             PRODUCTION_GROUP,
+        ),
+        Definition(
+            SKILL_REPAIR_KEY,
+            "Maximum AI attempts to resolve ambiguous skill document references",
+            lambda value: type(value) is int and value in SKILL_REPAIR_OPTIONS,
+            "Choose a listed attempt limit; zero disables AI assistance",
+            "Skill",
+            "integer",
+            allowed_values=tuple(map(str, SKILL_REPAIR_OPTIONS)),
         ),
         Definition(
             "visual.acquire.enabled",
