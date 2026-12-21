@@ -28,7 +28,7 @@ from html.parser import HTMLParser
 from typing import Any
 from urllib.parse import urljoin, urlsplit
 
-from ve_api.visual_assets import fetch
+from ve_api.visual_assets import fetch, sources
 
 DISCOVERY_VERSION = 1
 HTML_MAX_PARSE_BYTES = 2 * 1024 * 1024
@@ -63,6 +63,14 @@ GITHUB_REPO = re.compile(
 # a licence that forbids commercial use, derivatives or redistribution cannot be reused here,
 # and one we do not recognise is refused rather than assumed free.
 LICENSES: dict[str, dict[str, Any]] = {
+    "LicenseRef-NASA-3D-Public-Domain": {
+        # Only the NASA adapter can assign this after checking the official release.
+        "ids": (),
+        "url": "https://www.nasa.gov/nasa-brand-center/images-and-media/",
+        "commercial_use": True,
+        "derivative_allowed": True,
+        "redistribution": True,
+    },
     "CC0-1.0": {
         "ids": ("cc0-1.0", "cc0 1.0", "creative commons zero"),
         "url": "https://creativecommons.org/publicdomain/zero/1.0/",
@@ -455,6 +463,68 @@ def _github_target(url: str) -> tuple[str, str, str] | None:
     return owner, repo, ref or ""
 
 
+def _discover_catalog(url: str, limits: Limits, get: Callable[[str], fetch.Document]) -> Discovery:
+    """One built-in source entry: the files its catalogue names, as a single model candidate.
+
+    The catalogue API is the authoritative listing, so discovery asks it instead of scraping a
+    page. What comes back is the same candidate shape a page offers, with the licence the source
+    states as its evidence; the file list is resolved again when the owner has chosen, so a source
+    that changed in between is a refusal rather than a silent new version.
+    """
+    source = sources.source_for(url)
+    if source is None:  # pragma: no cover - discover only calls this for a known source
+        raise DiscoveryError("visual.discover_empty", "The URL belongs to no built-in source")
+    try:
+        resolved = source.resolve(url, limits, get)
+    except sources.SourceError as exc:
+        raise DiscoveryError(exc.code, exc.message, exc.detail) from exc
+    if resolved is None:  # pragma: no cover - source_for answered above
+        raise DiscoveryError("visual.discover_empty", "The URL belongs to no built-in source")
+    stated = LICENSES.get(str(resolved.license_id or ""))
+    candidate = Candidate(
+        source_id=_stable_id(url, resolved.main),
+        url=url,
+        path=resolved.main,
+        kind="source-entry",
+        format="glb",
+        bytes=None,
+        sha256=None,
+        license_id=resolved.license_id,
+        license_url=resolved.license_url,
+        attribution=resolved.attribution,
+        note=resolved.note,
+    )
+    discovery = Discovery(
+        source={
+            "url": url,
+            "kind": "catalog",
+            "source": source.id,
+            "retrieved_at": datetime.now(UTC).isoformat(),
+            "content_type": "application/json",
+            "etag": None,
+            "sha256": hashlib.sha256(resolved.manifest_bytes()).hexdigest(),
+            "bytes": len(resolved.manifest_bytes()),
+            "digest_scope": "resolved_manifest",
+            "ref": resolved.main,
+            "files": len(resolved.files),
+        },
+        candidates=[candidate],
+    )
+    if stated is not None and resolved.license_id:
+        discovery.licenses.append(
+            {
+                "id": resolved.license_id,
+                "url": resolved.license_url or stated["url"],
+                "commercial_use": stated["commercial_use"],
+                "derivative_allowed": stated["derivative_allowed"],
+                "redistribution": stated["redistribution"],
+                "evidence": url,
+                "path": None,
+            }
+        )
+    return discovery
+
+
 def discover(
     url: str,
     *,
@@ -470,8 +540,11 @@ def discover(
             limit=limits.max_download_bytes,
             timeout=limits.timeout,
             max_redirects=limits.max_redirects,
+            user_agent=sources.USER_AGENT if sources.source_for(url) else fetch.DEFAULT_USER_AGENT,
         )
 
+    if sources.source_for(url) is not None:
+        return _discover_catalog(url, limits, get)
     repo = _github_target(url)
     if repo is not None:
         return _discover_repository(url, repo, limits=limits, get=get)

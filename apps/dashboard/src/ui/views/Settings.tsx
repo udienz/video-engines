@@ -54,6 +54,7 @@ const CREDENTIAL_TAB: Record<string, Tab> = {
   "studio.image_api_key": "produksi",
   "studio.image_fallback_api_key": "produksi",
   "visual.acquire_router_api_key": "produksi",
+  "visual.smithsonian_api_key": "produksi",
 };
 const GROUP_CARD: Record<string, [string, string, string]> = {
   Intake: ["inbox", "Workflow Intake", "Workflow yang dijalankan paket editorial yang diterima."],

@@ -544,6 +544,58 @@ def _approved_versions(conn: Connection, category: str) -> list[Any]:
     return list(rows)
 
 
+def planning_assets(conn: Connection, brief: str, style: str) -> list[dict[str, Any]]:
+    """Shortlist compatible local subjects before either develop path starts authoring.
+
+    Only describe matching capabilities. The sidecar resolver still rechecks the version
+    and freezes the binding; the editor cannot choose an arbitrary object-store key.
+    """
+    projection = {"full-3d": "perspective", "cartoon-2d": "flat", "cartoon-2.5d": "layered"}
+    words = set(normal(brief).split())
+    if not words:
+        return []
+    rows = conn.execute(
+        text(
+            "SELECT v.id AS version_id, v.format, v.manifest, a.category, a.tags "
+            "FROM visual_asset_version v JOIN visual_asset a ON a.id=v.asset_id "
+            "JOIN visual_asset_source s ON s.id=v.source_id "
+            "JOIN artifact x ON x.id=v.artifact_id AND x.sha256=v.sha256 AND x.state='PROMOTED' "
+            "WHERE v.status='approved' AND s.verification_status='verified' "
+            "AND s.commercial_use AND s.derivative_allowed AND s.license_id IS NOT NULL "
+            "AND NOT EXISTS (SELECT 1 FROM visual_asset_validation t "
+            "WHERE t.version_id=v.id AND t.result='fail') ORDER BY a.slug, v.version DESC"
+        )
+    )
+    matches: list[dict[str, Any]] = []
+    for row in rows:
+        features = sorted(
+            tag for tag in _vocabulary(row, row) if len(tag) > 2 and set(tag.split()) <= words
+        )
+        if not features:
+            continue
+        formats = ("glb",) if style == "full-3d" else ("png", "jpeg", "webp", "svg")
+        spec = Spec(
+            brief,
+            row.category,
+            projection.get(style, "any"),
+            style if style != "auto" else None,
+            tuple(features),
+            (),
+            "any",
+            formats,
+        )
+        if _incompatible(spec, row, row) is None:
+            matches.append(
+                {
+                    "category": row.category,
+                    "features": features[:8],
+                    "preferred_formats": [row.format],
+                    "projection": spec.projection,
+                }
+            )
+    return sorted(matches, key=lambda item: -len(item["features"]))[:12]
+
+
 def find_reusable(conn: Connection, spec: Spec) -> Candidate | None:
     """The best approved version for the spec, exact matches first, or None."""
     best: Candidate | None = None

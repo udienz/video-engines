@@ -59,7 +59,8 @@ HB_PID=""
 
 cleanup() {
   [ -n "$HB_PID" ] && kill "$HB_PID" 2>/dev/null
-  rm -rf "$RUN_DIR/secrets"   # the image key from the claim never outlives the task
+  rm -rf "$RUN_DIR/secrets"
+  rm -f "$CLAIM"   # the claim itself also contains production credentials
   # Folders the session user created are not ours to delete until it grants this user access
   # (this user only, never everyone).
   [ -n "${RUN_AS:-}" ] && [ -d "$WORKDIR" ] && ${RUN_AS} setfacl -R -m "u:$(id -un):rwX" "$WORKDIR" 2>/dev/null
@@ -121,8 +122,12 @@ keep_failure() {
     echo "--- session.err (tail)"
     tail -c 4000 "$RUN_DIR/session.err" 2>/dev/null
     echo
-    echo "--- claim (head)"
-    head -c 1200 "${CLAIM:-/dev/null}" 2>/dev/null
+    "$PYTHON" - "$CLAIM" <<'PYCLAIM'
+import json, sys
+with open(sys.argv[1]) as source:
+    claim = json.load(source)
+print(json.dumps({key: claim.get(key) for key in ('task_id', 'attempt_id', 'generation')}))
+PYCLAIM
     echo
   } > "$out" 2>/dev/null
   chmod 600 "$out" 2>/dev/null

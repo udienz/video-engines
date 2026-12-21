@@ -235,6 +235,55 @@ def test_a_repository_without_a_licence_is_refused_for_reuse() -> None:
     assert not reusable and code == "visual.license_unknown"
 
 
+def test_catalogue_rights_require_media_evidence() -> None:
+    from ve_api.visual_assets import sources
+
+    assert sources.source_for("https://github.com/acme/kaykit-nasa") is None
+    folder = "https://smithsonian-open-access.s3.amazonaws.com/3d/" + "a" * 36
+    listing = _doc(f"<Key>3d/{'a' * 36}/model.glb</Key>".encode())
+    offerings = sources.browse(folder, "model", LIMITS, lambda _: listing)
+    assert [item.url for item in offerings] == [f"{folder}/model.glb"]
+    scene = _doc(
+        b'{"models":[{"derivatives":[{"assets":[{"uri":"model.glb","license":"CC0-1.0"}]}]}]}'
+    )
+    accepted = discovery.discover(
+        offerings[0].url,
+        limits=LIMITS,
+        fetch_document=_fetcher({f"{folder}/scene.svx.json": scene}),
+    )
+    assert accepted.candidates[0].license_id == "CC0-1.0"
+    assert accepted.source["digest_scope"] == "resolved_manifest"
+    metadata = _doc(b'{"objectRights":"CC0", "models":[]}')
+    get = _fetcher({f"{folder}/scene.svx.json": metadata})
+    for url in (
+        f"{folder}/model.glb",
+        f"{folder}/other.glb",
+        "https://quaternius.com/packs/unverified.html",
+    ):
+        with pytest.raises(discovery.DiscoveryError) as refused:
+            discovery.discover(url, limits=LIMITS, fetch_document=get)
+        assert refused.value.code == "source.license_not_cc0"
+
+
+def test_nasa_dish_requires_release_evidence_and_pins_revision() -> None:
+    url = "https://github.com/nasa/NASA-3D-Resources/blob/master/3D%20Models/70-meter%20Dish/70%20meter%20dish.glb"
+    sha = "a" * 40
+    base = f"https://raw.githubusercontent.com/nasa/NASA-3D-Resources/{sha}"
+    pages = {
+        "https://api.github.com/repos/nasa/NASA-3D-Resources/commits/master": _doc(
+            json.dumps({"sha": sha}).encode()
+        ),
+        f"{base}/README.md": _doc(b"Usage guidelines"),
+    }
+    with pytest.raises(discovery.DiscoveryError) as refused:
+        discovery.discover(url, limits=LIMITS, fetch_document=_fetcher(pages))
+    assert refused.value.code == "source.rights_unverified"
+    pages[f"{base}/README.md"] = _doc(b"These assets are free and without copyright.")
+    result = discovery.discover(url, limits=LIMITS, fetch_document=_fetcher(pages))
+    assert result.candidates[0].license_id == "LicenseRef-NASA-3D-Public-Domain"
+    assert sha in str(result.candidates[0].note)
+
+
 def test_licence_verdict_refuses_non_commercial_and_unknown() -> None:
     assert discovery.reuse_verdict("CC0-1.0") == (True, None)
     assert discovery.reuse_verdict("MIT") == (True, None)

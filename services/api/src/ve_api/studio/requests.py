@@ -120,6 +120,9 @@ def create_request(
         ).one()
         return _replay(existing, digest)
 
+    from ve_api.studio.visuals import planning_assets
+
+    shortlist = planning_assets(conn, body.input_text, plan.style)
     request_id: UUID = row.request_id
     conn.execute(
         text(
@@ -132,6 +135,7 @@ def create_request(
                 {
                     "request_id": str(request_id),
                     "input_type": body.input_type,
+                    **({"local_visuals": shortlist} if shortlist else {}),
                     **(
                         {"target_platform": defaults["_target_platform"]}
                         if "_target_platform" in defaults

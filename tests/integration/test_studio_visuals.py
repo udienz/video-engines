@@ -111,6 +111,7 @@ def asset(
     manifest: dict[str, Any] | None = None,
     status: str = "approved",
     size: int = 11,
+    source_id: UUID | None = None,
 ) -> tuple[UUID, UUID]:
     asset_id = conn.execute(
         text(
@@ -129,10 +130,11 @@ def asset(
     version_id = conn.execute(
         text(
             "INSERT INTO visual_asset_version (asset_id, version, artifact_id, sha256, format, "
-            "manifest, status, created_by) VALUES (:a, 1, :art, :sha, :f, "
-            "CAST(:m AS jsonb), :s, 'test') RETURNING id"
+            "manifest, status, created_by, source_id) VALUES (:a, 1, :art, :sha, :f, "
+            "CAST(:m AS jsonb), :s, 'test', :source) RETURNING id"
         ),
         {
+            "source": source_id,
             "a": asset_id,
             "art": artifact_id,
             "sha": f"{size:064d}",
@@ -198,7 +200,35 @@ def test_two_videos_with_the_same_need_share_one_demand(conn: Connection) -> Non
 
 
 def test_an_approved_exact_version_satisfies_without_a_demand(conn: Connection) -> None:
-    asset(conn, "timun-mas", tags=["green dress", "long hair"], manifest={"actions": ["run"]})
+    source_id = conn.scalar(
+        text(
+            "INSERT INTO visual_asset_source (license_id, commercial_use, derivative_allowed) "
+            "VALUES ('CC0-1.0',true,true) RETURNING id"
+        )
+    )
+    _, version = asset(
+        conn,
+        "timun-mas",
+        tags=["green dress", "long hair"],
+        manifest={"actions": ["run"]},
+        source_id=source_id,
+    )
+    brief = "A girl in a green dress"
+    assert not visuals.planning_assets(conn, brief, "full-3d")
+    conn.execute(
+        text("UPDATE visual_asset_source SET verification_status='verified' WHERE id=:s"),
+        {"s": source_id},
+    )
+    conn.execute(
+        text(
+            "UPDATE artifact SET state='PROMOTED', promoted_at=now() "
+            "WHERE id=(SELECT artifact_id FROM visual_asset_version WHERE id=:v)"
+        ),
+        {"v": version},
+    )
+    assert visuals.planning_assets(conn, brief, "full-3d")[0]["features"] == ["green dress"]
+    assert not visuals.planning_assets(conn, brief, "cartoon-2d")
+    assert not visuals.planning_assets(conn, "timun-mas", "full-3d")
     sidecar(conn, VIDEO, [timun()])
     visuals.sync_requirements(conn, VIDEO, utcnow())
     (row,) = requirements(conn)
