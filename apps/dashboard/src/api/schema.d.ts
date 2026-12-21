@@ -1089,12 +1089,10 @@ export interface paths {
         };
         /**
          * Studio Calendar
-         * @description What every schedule will do next and what it already did, read-only.
+         * @description Read-only calendar of schedule occurrences, actual requests and publications.
          *
-         *     Upcoming occurrences come from the cron itself, so a discovery topic that no
-         *     brief has chosen yet stays unknown. Fired occurrences come from the
-         *     ``discover`` tasks the scheduler queued, joined to the request and Video each
-         *     one reached; conflicts are the ones the stored rows already record.
+         *     Future occurrences come only from active schedule cron definitions. Independent
+         *     manual requests appear at their actual creation time, never as planned work.
          */
         get: operations["studio_calendar_v1_owner_studio_calendar_get"];
         put?: never;
@@ -4319,9 +4317,11 @@ export interface components {
         };
         /**
          * CalendarFired
-         * @description One occurrence that fired, and how far its production got.
+         * @description One schedule occurrence that fired, and how far its production got.
          */
         CalendarFired: {
+            /** Category */
+            category?: string | null;
             conflict: components["schemas"]["CalendarConflict"] | null;
             /** Editorial Status */
             editorial_status: string | null;
@@ -4330,6 +4330,8 @@ export interface components {
              * Format: date-time
              */
             fires_at: string;
+            /** Format */
+            format?: string | null;
             /** Hold Reason */
             hold_reason: string | null;
             /**
@@ -4337,6 +4339,10 @@ export interface components {
              * @enum {string}
              */
             kind: "fired" | "manual";
+            /** Language */
+            language?: string | null;
+            /** Profile Key */
+            profile_key?: string | null;
             /** Reason Code */
             reason_code: string | null;
             /** Request Id */
@@ -4353,6 +4359,8 @@ export interface components {
             title: string | null;
             /** Video Id */
             video_id: string | null;
+            /** Video Revision */
+            video_revision?: number | null;
         };
         /**
          * CalendarHorizon
@@ -4375,6 +4383,46 @@ export interface components {
             upcoming_days: number;
         };
         /**
+         * CalendarManualActual
+         * @description An independently created request, shown at its actual creation time.
+         */
+        CalendarManualActual: {
+            /** Category */
+            category: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Editorial Status */
+            editorial_status: string | null;
+            /** Format */
+            format: string | null;
+            /** Language */
+            language: string | null;
+            /** Profile Key */
+            profile_key: string | null;
+            /**
+             * Request Id
+             * Format: uuid
+             */
+            request_id: string;
+            /** Request Language */
+            request_language: string;
+            /** Schedule Key */
+            schedule_key: string | null;
+            /** Status */
+            status: string;
+            /** Title */
+            title: string | null;
+            /** Video Format */
+            video_format: string | null;
+            /** Video Id */
+            video_id: string | null;
+            /** Video Revision */
+            video_revision: number | null;
+        };
+        /**
          * CalendarOccurrence
          * @description One occurrence the cron has not reached yet.
          */
@@ -4394,6 +4442,28 @@ export interface components {
             /** Timezone */
             timezone: string;
         };
+        /**
+         * CalendarPublication
+         * @description An actual publication event recorded by the publication audit trail.
+         */
+        CalendarPublication: {
+            /** Destination */
+            destination: string;
+            /**
+             * Publication Id
+             * Format: uuid
+             */
+            publication_id: string;
+            /**
+             * Published At
+             * Format: date-time
+             */
+            published_at: string;
+            /** Remote Url */
+            remote_url: string | null;
+            /** Video Id */
+            video_id: string;
+        };
         /** CalendarSchedule */
         CalendarSchedule: {
             /** Active */
@@ -4406,6 +4476,10 @@ export interface components {
             cron: string;
             /** Display Name */
             display_name: string | null;
+            /** Format */
+            format: string | null;
+            /** Language */
+            language: string | null;
             /** Mode */
             mode: string;
             /** Next Fire At */
@@ -6979,6 +7053,10 @@ export interface components {
              */
             generated_at: string;
             horizon: components["schemas"]["CalendarHorizon"];
+            /** Manual Actuals */
+            manual_actuals: components["schemas"]["CalendarManualActual"][];
+            /** Publications */
+            publications: components["schemas"]["CalendarPublication"][];
             /** Schedules */
             schedules: components["schemas"]["CalendarSchedule"][];
             /** Upcoming */
@@ -10496,6 +10574,14 @@ export interface operations {
             query?: {
                 upcoming_days?: number;
                 history_days?: number;
+                schedule_key?: string | null;
+                category?: string | null;
+                language?: string | null;
+                video_format?: string | null;
+                status?: string | null;
+                profile_key?: string | null;
+                from_time?: string | null;
+                to_time?: string | null;
             };
             header?: {
                 origin?: string | null;

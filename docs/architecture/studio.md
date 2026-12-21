@@ -316,8 +316,10 @@ production each one reached — and it adds no table of its own.
 |---|---|
 | `schedules` | Every schedule, active or paused, with its cron, timezone, mode, shadow, archive time, planned topic and `next_fire_at` |
 | `upcoming` | Each active schedule's next occurrences, from `cron.next_after`, bounded by `upcoming_days` (1–90) |
-| `fired` | The `discover` tasks the scheduler queued inside `history_days` (1–365), joined to the request and Video they produced |
-| `horizon` | The window the answer covers, so the screen can say what it looked at |
+| `fired` | Schedule `discover` tasks inside the bounded date range, joined to the request and Video they produced |
+| `manual_actuals` | Independent requests at their real `created_at`, with request and linked Video language/format distinguished |
+| `publications` | Publication records with the actual `publication.published` audit timestamp |
+| `horizon` | The explicit range (at most 365 days) or default `upcoming_days`/`history_days` window |
 
 An occurrence is joined to the task that fired it by the scheduler's own idempotency identity,
 `schedule:<key>:<slot>` with the slot in the schedule's local time, so a fired occurrence can never
@@ -332,9 +334,10 @@ made no request is reported as `missing_request`. Both come from stored rows, no
 
 A paused or archived schedule contributes no upcoming occurrences but stays in `schedules`. A cron
 that does not parse or a timezone that does not load is logged and read as Asia/Jakarta rather than
-failing the response. The Dashboard's Kalender page shows the calendar: upcoming occurrences with
-their topic or `belum ditentukan`, and the fired occurrences with their task status, Video and any
-conflict.
+failing the response. The Dashboard's Kalender page shows month, week and agenda periods with
+previous/next/today navigation and server-backed schedule, category, language, format, status and
+profile filters. Manual requests remain actual-only; publication time is taken from the actual
+publication event, never from a planned date. Owner navigation is GET-only.
 
 ## Built in S7: read-only import and adoption of Git Videos
 
