@@ -118,6 +118,27 @@ tidak menyimpan angka batas sendiri. Aksi yang tampil berasal dari `allowed_acti
 tautan membuka halaman aset untuk pratinjau serta persetujuan. Tidak ada polling; halaman memakai
 `useOnce` dan tombol Segarkan seperti halaman visual lain. Semua teks ada di katalog EN dan sumber ID.
 
+## Migrasi runtime lama (JC06)
+
+`python -m ve_api.visual_assets.legacy inventory|migrate --root <runtime> --skill NAME=DIR` membaca
+direktori runtime lama tanpa mengubahnya, menentukan per model apakah sebuah skill menyebut namanya
+di teks skill, lalu mengimpor hanya model itu melalui registry, validasi, dedup dan provenance yang
+sama. Aturannya:
+
+- lisensi hanya diambil dari berkas lisensi yang **memberikan** CC0 atau public domain di dekat
+  model; lisensi kode repo (MIT/Apache) tidak pernah dipakai sebagai lisensi aset, dan nama folder
+  tidak pernah dianggap bukti;
+- model yang tidak dapat digambar apa adanya (animasi, skin, mesh terkompresi) ditolak dengan kode
+  dan langkah pemulihan, bukan diperbaiki menjadi aset lain;
+- byte identik diimpor sekali; `verify_unmodified()` membaca ulang runtime setelah migrasi dan
+  memastikan digest-nya sama, sehingga direktori lama tetap sahih untuk rollback;
+- direktori runtime tidak dihapus, tidak dipindahkan dan tidak ditulis: `inventory` hanya membaca,
+  dan `migrate` menolak berjalan bila pohon berubah.
+
+Model yang tidak dilisensikan di runtime tetapi berasal dari katalog bawaan (Poly Haven per
+direktori aset) diberi langkah pemulihan berupa akuisisi ulang lewat adapter sumber, yang memeriksa
+lisensi terhadap katalog. Stills dokumentasi, video showcase dan `node_modules` tidak diimpor.
+
 ## Migrasi dan uji
 
 Migrasi `0030_visual_acquire.py` hanya memperlebar constraint `kind_valid` dengan `acquire`
