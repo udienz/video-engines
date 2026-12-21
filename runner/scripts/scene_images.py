@@ -3,7 +3,8 @@
 
     python3 scripts/scene_images.py videos/<video_id>
 
-Dipakai di dalam task Studio setelah `scenes.json` (dan `storyboard.json` bila ada) ditulis: setiap
+Full 3D mempertahankan geometri dan gerak setiap adegan tanpa memanggil router.
+Dipakai di dalam task Studio lain setelah `scenes.json` (dan `storyboard.json` bila ada) ditulis: setiap
 adegan yang belum punya gambar dibuatkan satu gambar lewat `generate_image.py`, dicatat di
 `assets/ASSET-MANIFEST.md`, lalu dirujuk di `assets` adegan itu, dan entri `compose`, `compose2`,
 atau `scene_deck` adegan itu dibuang dari `storyboard.json` supaya gambarnya yang dipakai. Tanpa
@@ -25,6 +26,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import generate_image as gi  # noqa: E402
+from full_3d import studio_style  # noqa: E402
 
 PICTURE_KEYS = ("compose", "compose2", "scene_deck", "environment", "actors")
 MANIFEST_HEADER = (
@@ -83,6 +85,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("video_dir", type=Path, help="videos/<video_id>")
     parser.add_argument("--factuality", choices=("konseptual", "ilustratif"), default="ilustratif")
     args = parser.parse_args(argv)
+    task = args.video_dir.resolve().parent.parent / ".studio/task.json"
+    if task.is_file() and studio_style(json.loads(task.read_text())) == "full-3d":
+        print("Full 3D: pertahankan objek dan gerak 3D, lewati gambar diam")
+        return 0
     configured = image_sources(os.environ)
     if not configured:
         print("router gambar belum dikonfigurasi; tidak ada gambar dibuat", file=sys.stderr)

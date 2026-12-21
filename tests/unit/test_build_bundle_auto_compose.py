@@ -9,7 +9,9 @@ story bundle from what it actually draws.
 
 from __future__ import annotations
 
+import hashlib
 import json
+import subprocess
 import sys
 import zipfile
 from pathlib import Path
@@ -143,3 +145,178 @@ def test_each_style_packages_a_bundle_the_renderer_accepts(
     shot = props["scenes"][0]["shots"][0]
     assert shot["template"] == "compose@1"
     assert shot["params"]["projection"] == compose["projection"]
+
+
+@pytest.mark.parametrize("available", [False, True])
+def test_full_3d_uses_a_scoped_model_or_the_animated_procedural_object(
+    tmp_path: Path, available: bool
+) -> None:
+    root, folder = workdir(tmp_path, "full-3d")
+    params = {
+        "projection": "perspective",
+        "background": "#102030",
+        "objects": [
+            {"id": "planet", "kind": "sphere", "radius": 2, "color": "#1199dd"},
+            {"id": "moon", "kind": "sphere", "radius": 0.5, "color": "#cccccc"},
+        ],
+        "motions": [{"type": "spin", "target": "planet", "axis": "y", "turns_per_s": 1}],
+    }
+    entry = {"narration": "Satu dua.", "compose": params, "model_sizes": {"planet": 4, "moon": 1}}
+    (folder / "storyboard.json").write_text(json.dumps([entry]))
+    data = b"glTF test fixture"
+    digest = hashlib.sha256(data).hexdigest()
+    if available:
+        records = []
+        for key, scope in (("planet", "S1"), ("moon", "S2")):
+            path = root / ".studio/visual-assets" / key / "body.glb"
+            path.parent.mkdir(parents=True)
+            path.write_bytes(data)
+            records.append(
+                {
+                    "requirement_key": key,
+                    "scene_ids": [scope],
+                    "format": "glb",
+                    "files": [{"path": path.name, "sha256": digest}],
+                }
+            )
+        (root / ".studio/visual-bindings.json").write_text(json.dumps({"bindings": records}))
+    files: dict[str, bytes] = {}
+    document = build_bundle.studio_story_document(root, folder, scenes(), "hyperframes", files)
+    assert document and document["schema_version"] == 6
+    shot = document["scenes"][0]["shots"][0]
+    assert shot["params"]["motions"][0]["target"] == "planet"
+    planet, moon = shot["params"]["objects"]
+    assert moon["kind"] == "sphere"
+    if available:
+        assert planet["kind"] == "model" and planet["model"] == digest
+        assert shot["models"] == [digest] and files == {f"models/{digest}.glb": data}
+        path = root / ".studio/visual-assets/planet/body.glb"
+        path.unlink()
+        fallback = build_bundle.studio_story_document(root, folder, scenes(), None, {})
+        assert fallback and "models" not in fallback["scenes"][0]["shots"][0]
+        path.write_bytes(b"tampered")
+        with pytest.raises(build_bundle.BundleError, match="hash"):
+            build_bundle.studio_story_document(root, folder, scenes(), None, {})
+    else:
+        assert planet["kind"] == "sphere" and planet["radius"] == 2
+        assert "models" not in shot and not files
+        source = root / "bundle.zip"
+        build_bundle._write_bundle(source, document, files)
+        public = root / "public"
+        public.mkdir()
+        props = render.unpack(source, public)
+        assert props["scenes"][0]["shots"][0]["params"]["objects"][0]["id"] == "planet"
+
+
+@pytest.mark.parametrize("first_result", ["done", "needs_human"])
+def test_full_3d_repairs_missing_geometry_before_collection_and_passes_gates(
+    tmp_path: Path, first_result: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Simulate the editor twice, running the actual session loop, gates and worker reader."""
+    root, folder = workdir(tmp_path / "work", "full-3d")
+    folder = folder.rename(folder.with_name("tower_id_short_std"))
+    vid = folder.name
+    (folder / "scenes.json").write_text(json.dumps(scenes()))
+    (folder / "VIDEO.md").write_text("---\n---\n")
+    (folder / "deliverable.md").write_text("---\ndeliverable_id: DEL-tower\n---\n“Satu dua.”\n")
+    (folder / "storyboard.md").write_text("| S1 | Menara |\n")
+    (folder / "handoff.md").write_text(
+        f"---\nhandoff_id: {vid}\ndeliverable_id: DEL-tower\nbrand_id: demo\n"
+        "target_platforms: youtube\nrevision: 1.0\n---\n"
+    )
+    reviews = folder / "handoffs/reviews"
+    reviews.mkdir(parents=True)
+    (reviews / f"{vid}-r1.0.md").write_text(
+        "- **QA:** PASS\n- **Decision ID:** example\n- **Tanggal:** 2026-12-21\n"
+    )
+    import evaluate_gates
+    import full_3d
+    import plan_visuals
+
+    assert evaluate_gates.evaluate(root, vid)["outcome"] == "HOLD"
+    result = root / ".studio/result.json"
+    result.write_text(json.dumps({"outcome": "needs_human", "reason": "Unsourced 3D claim"}))
+    assert not full_3d.needs_geometry(root)
+    # A matching catalogue plan also needs no image manifest.
+    solar = {**scenes(), "handoff_id": vid, "deliverable_id": "DEL-tower"}
+    narration = "Bagaimana Matahari dan Bumi bergerak saat mengorbit?"
+    solar["scenes"] = [{"id": "S1", "narration": narration}]
+    solar["video"] = {"visual_plan": plan_visuals.build_plan(solar, "science", three_d="prefer")}
+    (folder / "scenes.json").write_text(json.dumps(solar))
+    brief = folder / "deliverable.md"
+    original = brief.read_text()
+    brief.write_text(original.replace("Satu dua.", narration))
+    assert evaluate_gates.evaluate(root, vid)["outcome"] == "AUTO_ACCEPT"
+    result.write_text(json.dumps({"outcome": "done"}))
+    assert not full_3d.needs_geometry(root)
+    result.unlink()
+    brief.write_text(original)
+    (folder / "scenes.json").write_text(json.dumps(scenes()))
+    trusted = tmp_path / "trusted/scripts"
+    trusted.mkdir(parents=True)
+    (trusted / "studio_client.py").write_text("print('{\"cancel_requested\":false}')")
+    editor = tmp_path / "editor"
+    editor.write_text(
+        f"""#!{sys.executable}
+import json, sys
+from pathlib import Path
+result = Path(".studio/result.json")
+if not result.exists():
+    result.write_text(json.dumps({{"outcome": "{first_result}", "reason": "Template 3D tidak ada"}}))
+else:
+    assert "Full 3D repair" in sys.argv[2]
+    scene = json.loads(Path("{FIXTURES / "s2.json"}").read_text())
+    Path("videos/{vid}/storyboard.json").write_text(json.dumps([{{"narration":"Satu dua.","compose":scene}}]))
+    result.write_text(json.dumps({{"outcome":"done"}}))
+print(json.dumps({{"type":"result", "total_cost_usd":0.01}}))
+"""
+    )
+    editor.chmod(0o700)
+    monkeypatch.setenv("VE_AI_ENGINE", "claude")
+    monkeypatch.setenv("CLAUDE_BIN", str(editor))
+    monkeypatch.delenv("RUN_AS", raising=False)
+    subprocess.run(
+        [
+            sys.executable,
+            ROOT / "runner/run-session.py",
+            tmp_path,
+            ROOT / "runner/prompts/studio-develop.md",
+            "30",
+        ],
+        check=True,
+    )
+    report = json.loads((tmp_path / "usage.json").read_text())
+    assert len(report["usage"]["agents"]) == 2
+    assert report["total_cost_usd"] == 0.02
+    assert evaluate_gates.evaluate(root, vid)["outcome"] == "AUTO_ACCEPT"
+    source = tmp_path / "repaired.zip"
+    build_bundle.build(root, vid, source)
+    public = root / "public"
+    public.mkdir()
+    shot = render.unpack(source, public)["scenes"][0]["shots"][0]
+    assert shot["params"]["projection"] == "perspective"
+    assert any(m["type"] == "bend" and m["target"] == "tower" for m in shot["params"]["motions"])
+
+
+def test_full_3d_preserves_owner_template_and_the_next_procedural_shot(tmp_path: Path) -> None:
+    root, folder = workdir(tmp_path, "full-3d")
+    source = scenes()
+    source["scenes"].append({"id": "S2", "narration": "Tiga.", "assets": []})
+    compose = json.loads((FIXTURES / "s2.json").read_text())
+    (folder / "storyboard.json").write_text(
+        json.dumps([{"narration": s["narration"], "compose": compose} for s in source["scenes"]])
+    )
+    (root / ".studio/scene-visuals.json").write_text(
+        json.dumps({"S1": {"template": "phone_mockup@1", "params": {"turns": 1}}})
+    )
+    document = build_bundle.studio_story_document(root, folder, source, None, {})
+    assert document
+    bundle = root / "bundle.zip"
+    build_bundle._write_bundle(bundle, document, {})
+    public = root / "public"
+    public.mkdir()
+    unpacked = render.unpack(bundle, public)
+    assert [s["shots"][0]["template"] for s in unpacked["scenes"]] == [
+        "phone_mockup@1",
+        "compose@1",
+    ]

@@ -5,7 +5,13 @@ You are running inside a Video Studio task. Nobody can answer questions.
 1. Read `.studio/task.json` and `videos/<video_id>/metadata/review-notes.md` (the owner's notes).
 2. Follow the `video-rewrite` skill in its **Studio mode** section: change only what the notes
    ask for, keep scene IDs, and never reuse the ID of a removed scene.
-   When the notes ask for a different or better picture, or a scene is still drawn from code while
+   For input.visual_style full-3d, preserve suitable approved models and 3D templates.
+   For each missing subject you MUST create its procedural geometry and requested motion
+   in storyboard.json using compose@1 perspective. Keep valid objects, narration and
+   model_sizes. For replaceable rigid objects, match the object id to the perspective GLB
+   requirement_key and give its size beside compose in model_sizes. Always provide geometry
+   without an external binding. Skip all still-image instructions, including those in skills.
+   For other styles, when the notes ask for a different or better picture, or a scene is still drawn from code while
    the Studio image router is set (`VE_IMAGE_URL`, `VE_IMAGE_MODEL`, `VE_IMAGE_KEY_FILE`,
    `VE_IMAGE_STRATEGY` not `stock_first`), run `python3 scripts/scene_images.py videos/<video_id>`
    after editing `scenes.json`: it makes one AI picture per scene that has no `assets` yet, records

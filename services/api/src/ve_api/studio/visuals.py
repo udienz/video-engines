@@ -243,10 +243,10 @@ def _storyboards(conn: Connection, video_id: str) -> list[str]:
 def _bound_keys(bodies: list[str]) -> set[str]:
     """The requirement keys the revision's shots bind as images (``compose2.bindings`` values).
 
-    A requirement that no shot binds cannot change a frame: the bundle builder only substitutes an
-    alias it finds in a scene, and an alias-less requirement never reaches the renderer. Reading
-    the keys from the scene document is therefore how the engine, not the session, decides whether
-    a need is worth waiting for.
+    Only a hard binding requires an external file. The bundle builder substitutes an
+    alias it finds in a scene. A Full 3D model can improve a procedural object, but the scene
+    always has geometry without the file. The engine reads the storyboard to decide which
+    files it must wait for.
     """
     found: set[str] = set()
     for body in bodies:
@@ -305,7 +305,7 @@ def _validated_required(
         if fact["required"] and fact["requirement_key"] not in bound:
             fact = dict(fact)
             fact["required"] = False
-            fact["advisory"] = "no shot of this revision binds it, so it cannot change a frame"
+            fact["advisory"] = "no shot of this revision requires this external file"
             audit.record(
                 conn,
                 actor=ACTOR,
