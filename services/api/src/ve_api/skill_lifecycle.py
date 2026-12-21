@@ -438,12 +438,31 @@ def jsonb(value: Any) -> str:
     return json.dumps(value, sort_keys=True)
 
 
+def quote_description(raw: bytes) -> bytes:
+    """Repair only a single plain description with an unescaped colon, never other keys."""
+    try:
+        bundle_skills._frontmatter(raw)
+        return raw
+    except SkillError:
+        pass
+    head, delimiter, body = raw.partition(b"\n---")
+    if not delimiter:
+        return raw
+    fixed = re.sub(
+        rb"(?m)^description: ([A-Za-z][^\r\n#]*: [^\r\n#]*)$",
+        lambda match: b"description: " + json.dumps(match[1].decode("utf-8", "replace")).encode(),
+        head,
+        count=1,
+    )
+    return fixed + delimiter + body
+
+
 def declared_name(files: dict[str, bytes]) -> str | None:
     raw = files.get("SKILL.md")
     if not raw:
         return None
     try:
-        front = bundle_skills._frontmatter(raw)
+        front = bundle_skills._frontmatter(quote_description(raw))
     except SkillError:
         return None
     name = front.get("name")

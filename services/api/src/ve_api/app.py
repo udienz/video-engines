@@ -75,7 +75,7 @@ def create_app(settings: ApiSettings, storage: StorageSettings | None = None) ->
             logging.getLogger(SERVICE_NAME).info("visual asset coordinator started")
         # Expired editorial leases and eligible repairs settle without a runner claiming a task;
         # the same bounded pass runs on the claim path, so this is a lifecycle hook, not a service.
-        recovery = asyncio.create_task(run_recovery_loop(app.state.engine, stop))
+        recovery = asyncio.create_task(run_recovery_loop(app, stop))
         # One-tap Telegram decisions poll from the API: no public webhook route, no ingress change.
         telegram = asyncio.create_task(run_telegram_loop(app, stop))
         # Existing OIDC deployments keep their configured owner without a manual data step.

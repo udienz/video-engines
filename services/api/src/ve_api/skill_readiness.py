@@ -155,14 +155,13 @@ def _requirements(
         if kind == "asset":
             ok, detail = _pinned(conn, target, pins.get(target, {}))
             recovery = (
-                f"Approve a verified, licensed version of {target} in Visual Asset Studio "
-                f"and validate the skill again."
+                f"Approve a verified, licensed version of {target} in Visual Asset Studio."
                 if not ok
                 else ""
             )
         elif kind == "runtime":
             ok = bool(workers)
-            detail = ", ".join(workers) or "No compatible verified runtime"
+            detail = ", ".join(dict.fromkeys(workers)) or "No compatible verified runtime"
             recovery = "" if ok else f"Restore a worker image with the locked dependency {target}."
         elif kind == "template":
             drawers = _drawers(conn, lease_seconds, target)

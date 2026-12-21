@@ -587,6 +587,16 @@ def test_import_from_zip_and_update_from_url(
     assert detail["name"] == "zipped" and detail["status"] == "validated"
     assert {item["path"] for item in detail["files"]} == {"SKILL.md", "references/notes.md"}
 
+    malformed = (
+        "---\nname: hero-doc\ndescription: Hero object. Good for: explainers.\n---\nShow it."
+    )
+    repaired = client.post(f"{PREFIX}/import", json={"skill_md": malformed}, headers=HEADERS)
+    assert repaired.status_code == 201 and repaired.json()["enabled"], repaired.text
+    assert (
+        'description: "Hero object. Good for: explainers."'
+        in repaired.json()["files"][0]["content"]
+    )
+
     # Update needs a URL source; a ZIP import has none.
     no_source = client.post(f"{PREFIX}/zipped/update", headers=HEADERS)
     assert no_source.status_code == 422
@@ -684,7 +694,11 @@ def test_skill_readiness_reports_live_worker_evidence_and_recovers(
     package["skill_md"] = skill_md("compatible-runtime")
     installed = client.post(PREFIX, json=package, headers=HEADERS).json()
     assert installed["enabled"] and installed["readiness"]["ready"]
-    validated = client.post(f"{PREFIX}/globe/validate", headers=HEADERS)
+    from ve_api.skill_routes import recover_dependencies
+
+    recover_dependencies(client.app)
+    assert client.get(f"{PREFIX}/locked-runtime", headers=HEADERS).json()["enabled"]
+    validated = client.get(f"{PREFIX}/globe", headers=HEADERS)
     assert validated.status_code == 200, validated.text
     ready = validated.json()
     assert ready["status"] == "validated" and ready["enabled"] and ready["readiness"]["ready"]
