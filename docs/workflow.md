@@ -5,10 +5,10 @@ Dokumen ini menjelaskan alur target Video Engines dari permintaan produksi sampa
 ## Ringkasan
 
 ```text
-Paket Editorial
+Studio request atau paket Git
     |
     v
-Intake API dan validasi
+Validasi request / intake
     |
     v
 Job + Workflow Instance
@@ -44,23 +44,17 @@ Publishing adapter/worker
 Status dan artefak hasil
 ```
 
-## Tahap 1: Persiapan editorial dan paket deliverable
+## Tahap 1: Permintaan dan materi editorial
 
-Video Editorial menyiapkan materi editorial dan paket deliverable yang memiliki identitas serta revisi tertentu.
+Permintaan dapat dibuat langsung di Studio untuk Video dengan `owner = studio`, atau diterima sebagai paket melalui intake untuk Video dengan `owner = git`. Jalur Studio tidak membutuhkan checkout Video Editorial. Satu Video hanya berada pada satu katalog pemilik.
 
-Paket dapat merujuk pada:
-- Identitas konsep/episode dan revisi paket.
-- Brief deliverable.
-- Naskah, storyboard, atau aset editorial yang diperlukan.
-- Bahasa, target audiens, durasi, rasio aspek, resolusi, codec, dan tujuan distribusi.
-- Referensi aset yang sudah terdaftar di Artifact Storage.
-- Keputusan handoff dan versi kebijakan yang relevan.
+Materi permintaan dapat mencakup identitas Video/Family, brief deliverable, naskah, storyboard, aset, bahasa, audiens, durasi, rasio aspek, resolusi, codec, serta tujuan distribusi. Jalur paket Git juga membawa revisi dan, bila digunakan, keputusan handoff editorial.
 
 Satu konsep dapat menghasilkan beberapa deliverable. Karena itu, satu topik bukan otomatis satu job dan tidak selalu menghasilkan satu format video.
 
-## Tahap 2: Intake dan validasi
+## Tahap 2: Validasi permintaan atau intake
 
-API menerima paket dan memvalidasi:
+Studio memvalidasi request menurut kontrak Studio. Untuk paket `owner = git`, API intake memvalidasi:
 1. Keluarga dan versi kontrak.
 2. Identitas paket serta revisi yang tidak berubah.
 3. Referensi keputusan handoff dan keterikatannya pada revisi paket yang tepat.
@@ -68,9 +62,9 @@ API menerima paket dan memvalidasi:
 5. Identitas serta integritas aset di Artifact Storage.
 6. Idempotensi: paket revisi yang sama tidak boleh membuat pekerjaan ganda.
 
-Keputusan editorial seperti AUTO_ACCEPT, HOLD, atau REJECT adalah keputusan handoff, bukan izin untuk melewati validasi intake maupun approval publikasi di Video Engines.
+Keputusan editorial seperti AUTO_ACCEPT, HOLD, atau REJECT hanya relevan pada jalur handoff dan tidak melewati validasi intake maupun approval publikasi Video Engines.
 
-Jika lolos, sistem membuat catatan operasional milik Video Engines. Jika gagal, API harus mengembalikan hasil validasi terstruktur; paket tidak boleh diam-diam diterima.
+Jika lolos, sistem membuat catatan operasional milik Video Engines. Jika gagal, API harus mengembalikan hasil validasi terstruktur; request atau paket tidak boleh diam-diam diterima.
 
 ## Tahap 3: Membuat job dan workflow instance
 
@@ -161,7 +155,7 @@ QC otomatis bukan persetujuan publikasi.
 
 Sebelum publikasi, gerbang approval produksi yang dikonfigurasi harus terpenuhi. Keputusan dan identitas artefak yang disetujui perlu dapat diaudit.
 
-Persetujuan editorial untuk handoff dan persetujuan produksi untuk publikasi adalah dua keputusan berbeda.
+Jika paket Git membawa persetujuan editorial untuk handoff, keputusan itu tetap terpisah dari persetujuan produksi untuk publikasi.
 
 ## Tahap 11: Publikasi dan hasil akhir
 

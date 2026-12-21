@@ -10,17 +10,17 @@
 
 | Bagian | Tanggung jawab | Batas penting |
 |---|---|---|
-| Dashboard | Antarmuka operator untuk melihat job, task, QC, approval | Tidak menjadi sumber status operasional |
-| API | Autentikasi, validasi request, endpoint aplikasi | Layanan dasar ada; endpoint pemilik belum (issue #62, bersama login) |
-| Orchestrator | Lifecycle, dependency evaluation, scheduling, retry, recovery | Selesai di M4: state machine, penjadwal, outbox, rekonsiliasi, notifikasi HOLD |
-| Workflow Engine | Draft, validasi DAG, publish versi immutable, instance | Service layer Python; belum ada endpoint HTTP |
-| Node Manager | Inventaris node, health, capability, telemetry | Target komponen M5; tabel `node` sudah ada |
-| Worker Gateway | Claim, heartbeat, progress, result, cancellation | Layanan dasar ada; claim, heartbeat, dan hasil datang di M5 |
-| Dispatch Agent | Mengonsumsi pesan dan membangunkan slot worker lokal | Komponen platform per node; direncanakan di M5 |
-| Worker adapters | Menjalankan operasi AI, media, QC, publishing | Belum boleh diasumsikan executable |
-| Contracts | Bentuk data dan versi komunikasi | Kontrak versi 1 sudah tersedia |
-| Persistence | Skema, constraint, migrasi database | Migrasi awal tersedia |
-| Artifact Storage | Identitas, metadata, promosi, adaptor storage | Adaptor filesystem dan promosi tersedia (M6); NAS dan backup belum |
+| Dashboard | Antarmuka Studio dan operator untuk mengelola Video, job, task, QC, dan approval | Tidak menjadi sumber status operasional; kemampuan tiap area mengikuti dokumentasi modul dan roadmap |
+| Studio/API | Katalog Studio, autentikasi, validasi request, dan operasi pemilik | Implementasi per tahap dijelaskan di [Studio](../architecture/studio.md); gunakan roadmap untuk status acceptance |
+| Orchestrator | Lifecycle, dependency evaluation, scheduling, retry, recovery | Status terkini mengikuti [Implementation Roadmap](../implementation-roadmap.md) dan [Task Execution](../architecture/task-execution.md) |
+| Workflow Engine | Draft, validasi DAG, publish versi immutable, instance | Batas API dan implementasi mengikuti [Workflow Engine](../architecture/workflow-engine.md) |
+| Node Manager | Inventaris node, health, capability, telemetry | Status implementasi terkini ada di [Implementation Roadmap](../implementation-roadmap.md) |
+| Worker Gateway | Claim, heartbeat, progress, result, cancellation | Status implementasi ada di [Worker Gateway](../architecture/worker-gateway.md) |
+| Dispatch Agent | Mengonsumsi pesan dan membangunkan slot worker lokal | Komponen platform per node; lihat [Dispatch Agent](../architecture/dispatch-agent.md) |
+| Worker adapters | Menjalankan operasi AI, media, QC, publishing | Kapabilitas aktual ditentukan image, registrasi worker, dan status implementasi; lihat roadmap |
+| Contracts | Bentuk data dan versi komunikasi | Versi kontrak mengikuti skema di `packages/contracts/` dan dokumen kontrak terkait |
+| Persistence | Skema, constraint, migrasi database | Lihat [Data Model](../architecture/data-model.md) untuk skema yang berlaku |
+| Artifact Storage | Identitas, metadata, promosi, adaptor storage | Status provider, kesiapan, dan backup mengikuti [Artifact Storage](../architecture/artifact-storage.md) serta roadmap |
 
 ## Prinsip batas
 

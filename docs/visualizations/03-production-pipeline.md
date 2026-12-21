@@ -1,8 +1,8 @@
 # Pipeline Produksi
 
-**Pertanyaan yang dijawab:** bagaimana satu deliverable bergerak dari materi editorial menjadi hasil produksi yang siap dipublikasikan?
+**Pertanyaan yang dijawab:** bagaimana permintaan Studio atau paket Git bergerak menjadi hasil produksi yang siap dipublikasikan?
 
-> Diagram ini adalah alur target end-to-end. Per 1 Desember 2026, workflow engine dan orchestrator (penjadwalan, dispatch ke outbox, rekonsiliasi) sudah ada dan diuji dengan worker tiruan. Intake editorial otomatis, worker sungguhan, storage adapter, QC, approval UI, dan publishing belum tersedia, jadi belum ada pipeline yang menjalankan task media.
+> Diagram ini adalah alur konseptual lintas modul. Permintaan dapat berasal dari Studio atau paket Git melalui intake. Status implementasi setiap tahap berubah seiring pengembangan; rujuk dokumen modul dan [Implementation Roadmap](../implementation-roadmap.md), bukan catatan milestone lama.
 
 ## Diagram
 
@@ -10,8 +10,8 @@
 
 ## Gerbang yang tidak boleh dilewati
 
-1. **Editorial handoff bukan publikasi.** AUTO_ACCEPT hanya menyatakan paket editorial boleh diserahkan untuk intake.
-2. **Intake tetap memvalidasi.** Paket, revisi, keputusan, referensi aset, dan idempotensi harus diperiksa.
+1. **Editorial handoff bukan publikasi.** Pada jalur paket Git, AUTO_ACCEPT hanya menyatakan paket editorial boleh diserahkan untuk intake.
+2. **Validasi tetap berlaku.** Studio memvalidasi request Studio; intake memvalidasi paket Git, revisi, keputusan, referensi aset, dan idempotensi.
 3. **Workflow instance mengunci versi.** Perubahan workflow berikutnya tidak mengubah instance yang sudah dibuat.
 4. **Task harus eligible.** Worker dipilih dari capability dan kondisi runtime, bukan dari asumsi satu worker untuk satu jenis task.
 5. **Artifact harus durable.** Output sementara belum memenuhi dependensi. Hanya output yang tervalidasi dan dipromosikan ke NAS yang dapat digunakan task berikutnya.
@@ -20,7 +20,7 @@
 
 ## Variasi deliverable
 
-Satu konsep editorial dapat menghasilkan beberapa deliverable. Durasi, rasio aspek, resolusi, codec, bahasa, dan platform tujuan adalah parameter deliverable, bukan asumsi global platform.
+Satu konsep dapat menghasilkan beberapa deliverable. Permintaan Studio maupun paket Git dapat menentukan durasi, rasio aspek, resolusi, codec, bahasa, dan platform tujuan sebagai parameter deliverable, bukan asumsi global platform.
 
 ## Sumber
 

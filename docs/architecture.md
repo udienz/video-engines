@@ -106,9 +106,9 @@ MVP adalah single-user/single-owner. Aplikasi memakai authentik OIDC dari `udien
 
 ## 10. Editorial boundary
 
-Video Editorial memiliki materi dan keputusan editorial. Video Engines memiliki intake, job operasional, workflow, scheduling, worker, artifact metadata, QC produksi, approval publikasi, dan integrasi publishing.
+Video Engines menyediakan Studio sebagai katalog editorial dan jalur produksi untuk Video dengan `owner = studio`. Video dengan `owner = git` memakai katalog Git Video Editorial dan dapat masuk melalui intake. Satu Video tidak dimiliki kedua katalog sekaligus. Keduanya memakai operasi Video Engines untuk workflow, scheduling, worker, artifact metadata, QC produksi, approval publikasi, dan integrasi publishing.
 
-Editorial handoff AUTO_ACCEPT tidak sama dengan izin publikasi. Video Engines tetap memvalidasi intake dan menjalankan gerbang approval produksi sendiri.
+Pada jalur intake Git, editorial handoff AUTO_ACCEPT tidak sama dengan izin publikasi. Video Engines tetap memvalidasi paket dan menjalankan gerbang approval produksi sendiri.
 
 ## 11. Referensi keputusan
 

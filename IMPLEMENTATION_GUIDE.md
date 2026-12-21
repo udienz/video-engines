@@ -30,7 +30,7 @@ If two accepted records appear to conflict, stop and report the exact conflict w
 ## 3. Repository boundaries
 
 - `udienz/video-engines` is the operational platform: dashboard/API, orchestration, workers, storage adapters, QC, approval/publishing integrations, deployment, observability, and runbooks.
-- `udienz/video-editorial` is the editorial source of truth: brands, taxonomy, topics, research, claims, scripts, storyboards, and editorial policy.
+- Video Engines supports two exclusive ownership paths: Studio owns editorial definitions for `owner = studio`; `udienz/video-editorial` owns the Git catalog for `owner = git`. Studio-owned production must not require a Video Editorial checkout or service.
 - Do not copy editorial catalogs or editorial policy into this repository as a competing source of truth. Integrate through explicit versioned contracts/references where needed.
 - Do not make `udienz/claude-project` the runtime source of truth; it is legacy/historical context.
 

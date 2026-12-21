@@ -22,7 +22,7 @@ Publication handoff record (adapter platform belum tersedia)
 
 ## Batas kepemilikan
 
-- **Video Editorial** memiliki definisi editorial: topik, kebijakan merek, taxonomy, riset, naskah, storyboard, dan keputusan handoff editorial.
+- **Katalog sesuai pemilik Video** menyimpan definisi editorial: Studio untuk `owner = studio`; Video Editorial/Git untuk `owner = git`.
 - **Video Engines** memiliki proses operasional: request dan status Studio, workflow, scheduling, worker, Artifact Storage, QC produksi, approval, dan integrasi publikasi.
 - Handoff editorial bukan izin publikasi. Video Engines tetap menjalankan validasi dan gerbang produksi.
 
@@ -45,7 +45,7 @@ Publication handoff record (adapter platform belum tersedia)
 
 ## Prinsip yang tidak boleh hilang saat coding
 
-1. **Satu sumber kebenaran per jenis data.** PostgreSQL untuk state operasional; Artifact Storage untuk byte; Video Editorial untuk definisi editorial. Jangan membuat salinan state yang bisa menyimpang.
+1. **Satu sumber kebenaran per jenis data.** PostgreSQL menyimpan state operasional; Artifact Storage menyimpan byte; katalog pemilik Video menyimpan definisi editorial: Studio untuk `owner = studio` dan Video Editorial/Git untuk `owner = git`.
 2. **Batas kendali dan eksekusi.** Control Plane memutuskan dan mencatat; worker mengerjakan. Semua komunikasi worker lewat Worker Gateway dan kontrak.
 3. **Identitas tahan lintas mesin.** Pakai ID/referensi artefak berversi, bukan path host atau asumsi bahwa task kembali ke node asal.
 4. **Validasi dengan pemulihan.** Penolakan menyebut sebab dan langkah berikutnya. Default, batas operasional dan validator harus berasal dari kontrak/konfigurasi server yang sama.
