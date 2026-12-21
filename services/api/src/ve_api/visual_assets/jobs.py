@@ -651,6 +651,7 @@ def _dispatch_acquire(deps: Deps, claim: Claim, actor: audit.Actor) -> None:
                 attempt_now,
             )
         return
+    fallback_count = 0
     if deps.acquire_router is None:
         code = "acquire.router_unconfigured"
         detail: dict[str, Any] = {}
@@ -659,6 +660,7 @@ def _dispatch_acquire(deps: Deps, claim: Claim, actor: audit.Actor) -> None:
             try:
                 target = acquisition.default_router(conn, deps.vault, deps.settings)
                 target.validated()
+                fallback_count = len(target.fallbacks)
             except Exception as exc:  # vault unavailable is an explicit refusal, not a crash
                 code = getattr(exc, "code", "acquire.router_unconfigured")
                 target = None
@@ -678,9 +680,14 @@ def _dispatch_acquire(deps: Deps, claim: Claim, actor: audit.Actor) -> None:
                 )
             return
 
+        def still_owned() -> bool:
+            with deps.engine.begin() as conn:
+                return _fence(conn, claim, datetime.now(UTC))
+
         def caller(step: str, payload: dict[str, Any], limits: Any, budget: Any) -> Any:
             return router_client.complete_json(
                 target,
+                can_retry=still_owned,
                 step=step,
                 system=acquisition.SYSTEM_PROMPTS[step],
                 payload=payload,
@@ -698,6 +705,7 @@ def _dispatch_acquire(deps: Deps, claim: Claim, actor: audit.Actor) -> None:
             store=deps.store,
             storage=deps.storage,
             settings=deps.settings,
+            fallback_count=fallback_count,
             acquire_router=caller,
             acquire_fetch=deps.acquire_fetch,
         ),

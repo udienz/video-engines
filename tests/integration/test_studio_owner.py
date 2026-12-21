@@ -1683,6 +1683,79 @@ def test_the_router_test_uses_the_saved_key_and_returns_only_codes_and_models(fl
     assert len(events) == 3 and not any(ROUTER_KEY in e for e in events)
 
 
+def test_managed_chat_routes_are_atomic_and_separate_from_images(flow: Flow) -> None:
+    _image_settings(flow)
+    url = "/v1/owner/chat-routes"
+    assert flow.api.get(url).json()["routes"] == []
+    assert flow.api.put(url, json=[]).status_code in (401, 403)
+    for name, value in (("router_base_url", "https://a.invalid/v1"), ("router_model", "main")):
+        assert (
+            flow.api.put(
+                f"/v1/owner/managed-settings/visual.acquire.{name}",
+                json={"value": value},
+                headers=WRITE,
+            ).status_code
+            == 204
+        )
+    assert (
+        flow.api.put(
+            "/v1/owner/credentials/visual.acquire_router_api_key",
+            json={"value": "chat-secret"},
+            headers=WRITE,
+        ).status_code
+        == 204
+    )
+    legacy = flow.api.get(url).json()["legacy"]
+    assert legacy["model"] == "main"
+    rows = [legacy]
+    for count in (1, 2, 3):
+        if count > 1:
+            rows.append(
+                {
+                    "base_url": f"https://r{count}.invalid/v1",
+                    "model": "main",
+                    "api_key": f"other-{count}",
+                }
+            )
+        saved = flow.api.put(url, headers=WRITE, json=rows)
+        assert saved.status_code == 204, saved.text
+        view = flow.api.get(url)
+        assert len(view.json()["routes"]) == count
+        assert "chat-secret" not in view.text and "other-" not in view.text
+    for invalid in (
+        [legacy, legacy],
+        [{**legacy, "base_url": "https://b.invalid/v1"}],
+        [{**legacy, "model": "bad model"}],
+        [*rows, legacy],
+        [{**legacy, "base_url": "https://user@a.invalid/v1"}],
+    ):
+        assert flow.api.put(url, headers=WRITE, json=invalid).status_code == 422
+    seen = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request.headers["authorization"])
+        return httpx.Response(200, json={"data": [{"id": "main"}, {"id": "chat-secret"}]})
+
+    flow.api.app.state.http_factory = lambda: httpx.Client(transport=httpx.MockTransport(handler))  # type: ignore[attr-defined]
+    assert flow.api.post(
+        url + "/test", headers=WRITE, json={"base_url": legacy["base_url"]}
+    ).json()["models"] == ["main"]
+    assert seen == ["Bearer chat-secret"]
+    assert (
+        owner_post(flow, "/requests", {**BODY, "mode": "assisted"}, key="chat").status_code == 201
+    )
+    claim = flow.claim("develop")
+    assert claim["production"]["image"]["api_key"] == ROUTER_KEY
+    assert [r["api_key"] for r in claim["production"]["chat"]] == [
+        "chat-secret",
+        "other-2",
+        "other-3",
+    ]
+    assert flow.api.put(url, headers=WRITE, json=[]).status_code == 204
+    assert flow.api.get(url).json()["legacy"] == legacy
+    assert flow.one("SELECT count(*) FROM audit_event WHERE after::text LIKE '%chat-secret%'") == 0
+
+
 def test_the_fallback_image_provider_reaches_the_claim_and_has_its_own_test(flow: Flow) -> None:
     """The second provider is off until all three are set, and is tested without the primary."""
     _image_settings(flow)

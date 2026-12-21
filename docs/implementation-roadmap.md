@@ -13,6 +13,16 @@ penolakan ke discovery berikutnya, menerima sudut baru, dan mengantrekan ulang j
 lintas jadwal. Uji memakai hasil runner sintetis tanpa publikasi. Rilis mencakup API, dashboard
 dan bundle runner dengan prompt discovery baru. Lihat [kontrak memori](architecture/studio.md#i04-editorial-memory-for-discovery).
 
+## Wave J: AI, skill dan aset produksi
+
+[Kontrak #553](https://github.com/udienz/video-engines/issues/553) berlaku setelah #549 (CLI tiruan) dan #554 (pemakaian ulang setelah penulisan). Kandidat I03/I04 `46e6b45` tidak menunggu J.
+
+1. J-A: satu konfigurasi chat untuk Studio, akuisisi dan perbaikan skill. Satu endpoint cukup. Simpan urutan cadangan opsional dan pisahkan kemampuan gambar Databyte/Appverse.
+2. J-B: analisis impor, selesaikan dependensi tepercaya, perbaiki secara deterministik sebelum meminta bantuan model, lalu uji dan aktifkan versi siap pakai secara atomik. Pertahankan versi sehat bila pembaruan gagal.
+3. J-C: cari aset yang kompatibel dan berizin di Visual Asset Studio sebelum membuat atau mengunduh. Pertahankan pilihan eksplisit, geometri prosedural #542, WAV Libra dan perlindungan Video final #551. Jangan aktifkan gerbang tunggu. Prioritas sumber: Poly Haven, ambientCG, paket Kenney dan KayKit, kemudian Smithsonian Open Access dan sumber sains NASA. Periksa hak media per aset, simpan dependensi di RustFS dan render tanpa unduhan.
+
+Bukti akhir memerlukan kedua skill, OpenCode dan worker nyata di PREPROD terisolasi, dari permintaan manual dan jadwal sampai MP4 dan QC. Tidak ada publikasi atau perubahan PROD tanpa izin. Wave K tetap terpisah.
+
 ## Rilis produksi terpasang
 
 | Tanggal | Kode | Skema | Runner | Isi |

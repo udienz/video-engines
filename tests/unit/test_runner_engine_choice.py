@@ -72,6 +72,9 @@ assert "VE_STUDIO_TOKEN" not in os.environ
 assert "synthetic-only" not in str(sys.argv)
 provider = json.loads(os.environ["OPENCODE_CONFIG_CONTENT"])["provider"]["ninerouter"]
 assert provider["options"]["apiKey"].startswith("{file:")
+if provider["options"]["baseURL"] == "https://first.invalid/v1":
+    print(json.dumps({"type":"error", "error":{"data":{"statusCode":503}}}))
+    sys.exit(1)
 assert provider["options"]["baseURL"] == "https://router.example/v1"
 assert sys.argv[1:-1] == ["run", "--standalone", "--auto", "--format", "json", "--model", "ninerouter/main"]
 assert "CLAUDE_SKILL_DIR" in sys.argv[-1]
@@ -90,11 +93,37 @@ print(json.dumps({"type": "text", "part": {"text": "done"}}))
     monkeypatch.delenv("RUN_AS", raising=False)
     prompt = SCRIPT.parent / "prompts" / f"studio-{kind}.md"
     monkeypatch.setattr(sys, "argv", [str(SCRIPT), str(tmp_path), str(prompt), "30"])
+    if kind == "translate":
+        routes = [
+            {"base_url": f"https://{host}/v1", "model": "main", "api_key": "synthetic-only"}
+            for host in ("first.invalid", "router.example")
+        ]
+        (tmp_path / "claim.json").write_text(json.dumps({"production": {"chat": routes}}))
+        (tmp_path / "secrets").mkdir()
+        for i in range(len(routes)):
+            (tmp_path / "secrets" / f"chat-key-{i}").write_text("synthetic-only")
+        heartbeat = tmp_path / "trusted/scripts/studio_client.py"
+        heartbeat.parent.mkdir(parents=True)
+        heartbeat.write_text("print('{\"cancel_requested\":false}')")
+        monkeypatch.setenv("VE_AI_ENGINE", "claude")
+        monkeypatch.setenv("VE_9ROUTER_URL", "https://unconfigured.invalid/v1")
     session.main()
     assert json.loads((studio / "result.json").read_text())["reason"] == preset
     usage = json.loads((tmp_path / "usage.json").read_text())
     assert usage["engine"] == "opencode" and usage["cost_basis"] == "unknown"
     assert usage["usage"]["agents"][0]["model"] == "ninerouter/main"
+    if kind == "translate":
+        assert [a["outcome"] for a in usage["usage"]["agents"]] == ["provider", "completed"]
+        assert "synthetic-only" not in json.dumps(usage)
+
+
+@pytest.mark.parametrize(
+    "message,started", [("503 policy refusal", False), ("503", True), ("401", False)]
+)
+def test_opencode_does_not_switch_after_tool_use_or_refusal(message: str, started: bool) -> None:
+    output = json.dumps({"type": "tool_use"}) + "\n" if started else ""
+    output += json.dumps({"type": "error", "error": {"message": message}})
+    assert session.decode("opencode", output, 1)[0] != "provider"
 
 
 def test_plenty_of_allowance_keeps_the_configured_order(automatic: None) -> None:

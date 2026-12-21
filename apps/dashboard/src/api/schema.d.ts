@@ -338,6 +338,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/owner/chat-routes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Chat Routes */
+        get: operations["read_chat_routes_v1_owner_chat_routes_get"];
+        /** Save Chat Routes */
+        put: operations["save_chat_routes_v1_owner_chat_routes_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/chat-routes/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Verify Chat Route */
+        post: operations["verify_chat_route_v1_owner_chat_routes_test_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/owner/credentials": {
         parameters: {
             query?: never;
@@ -4532,6 +4567,20 @@ export interface components {
             /** State */
             state?: string | null;
         };
+        /** ChatSettings */
+        ChatSettings: {
+            /** Key Limit */
+            key_limit: number;
+            legacy: components["schemas"]["Endpoint"] | null;
+            /** Max Routes */
+            max_routes: number;
+            /** Model Pattern */
+            model_pattern: string;
+            /** Routes */
+            routes: components["schemas"]["Endpoint"][];
+            /** Url Limit */
+            url_limit: number;
+        };
         /** ChecksumResult */
         ChecksumResult: {
             /** Bytes */
@@ -5067,6 +5116,13 @@ export interface components {
         DraftSaved: {
             /** Revision */
             revision: number;
+        };
+        /** Endpoint */
+        Endpoint: {
+            /** Base Url */
+            base_url: string;
+            /** Model */
+            model: string;
         };
         /**
          * EngineStatus
@@ -6622,6 +6678,27 @@ export interface components {
         RolledBack: {
             /** Changed */
             changed: boolean;
+        };
+        /** RouteInput */
+        RouteInput: {
+            /** Api Key */
+            api_key?: string | null;
+            /** Base Url */
+            base_url: string;
+            /** Model */
+            model: string;
+        };
+        /** RouteProbe */
+        RouteProbe: {
+            /** Api Key */
+            api_key?: string | null;
+            /** Base Url */
+            base_url: string;
+            /**
+             * Model
+             * @default
+             */
+            model: string;
         };
         /** SatisfyInput */
         SatisfyInput: {
@@ -8867,6 +8944,111 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_chat_routes_v1_owner_chat_routes_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatSettings"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_chat_routes_v1_owner_chat_routes_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RouteInput"][];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    verify_chat_route_v1_owner_chat_routes_test_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RouteProbe"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImageRouterTestResult"];
+                };
             };
             /** @description Validation Error */
             422: {

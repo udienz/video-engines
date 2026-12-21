@@ -176,6 +176,7 @@ beforeEach(() => {
     "GET /api/v1/owner/telegram": { telegram_user_ids: [] },
     "GET /api/v1/owner/workflows": [],
     "GET /api/v1/owner/production-options": productionOptions,
+    "GET /api/v1/owner/chat-routes": { routes: [], legacy: null, max_routes: 3, url_limit: 200, key_limit: 8000, model_pattern: "^.+$" },
     "GET /api/v1/owner/studio/renderers": rendererOptions,
     "GET /api/v1/owner/studio/schedules": { items: [] },
     "GET /api/v1/owner/studio/presets": [],
@@ -1183,6 +1184,18 @@ describe("settings tabs", () => {
     fireEvent.click(button("Simpan perubahan"));
     await waitFor(() => expect(writes()).toHaveLength(1));
     expect(writes()[0].body).toEqual({ value: "true" });
+  });
+
+  it("saves one shared chat router without requiring a fallback or retyping its key", async () => {
+    const legacy = { base_url: "https://chat.invalid/v1", model: "main" };
+    replies["GET /api/v1/owner/chat-routes"] = { routes: [], legacy, max_routes: 3, url_limit: 200, key_limit: 8000, model_pattern: "^.+$" };
+    replies["PUT /api/v1/owner/chat-routes"] = {};
+    window.location.hash = "#/pengaturan/produksi";
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Gunakan router akuisisi" }));
+    fireEvent.click(screen.getByRole("button", { name: "Simpan router chat" }));
+    await waitFor(() => expect(writes()[0]?.body).toEqual([legacy]));
+    expect(await screen.findByText("Pengaturan chat disimpan.")).toBeTruthy();
   });
 
   it("tests the image router and offers its models for the model field", async () => {

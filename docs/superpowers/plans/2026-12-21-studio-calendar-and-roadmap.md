@@ -70,16 +70,14 @@
 - [x] Extend schedule tests for empty/materialized memory, relevance and bounds, explicit owner rejection versus technical states, concurrent cross-schedule duplicate title and distinct related angle. Keep manual/translation/revision tests.
 - [x] Implement snapshot and prompt consumer; retain all existing title-check code unchanged.
 - [x] Run affected integration tests, lint/typecheck and runner provenance checks; run isolated PREPROD API acceptance with synthetic data and no production credentials or publication.
-- [ ] Open #546 PR, require green CI and CLEAN merge state, merge, and record exact candidate/release readiness. No PROD deployment.
+- [x] Merge #547 at `46e6b45` after CI. Keep the I03/I04 candidate independent of J.
 
-### Task 4: Reconcile and implement eligible Wave J
+### Task 4: Implement [Wave J #553](https://github.com/udienz/video-engines/issues/553)
 
-**Files:** Existing AI runtime settings, skill portability and pipeline acceptance code/docs/tests; create or update GitHub issue(s) before implementation if needed.
-
-- [ ] Reconcile OmniRoute runtime configuration and supported settings with current server contracts and deployment evidence.
-- [ ] Validate representative skill portability without introducing a routing layer.
-- [ ] Prove manual and scheduled pipeline acceptance using available isolated development fixtures; preserve rollback and do not cut over production.
-- [ ] Run targeted tests/docs checks and record what is implementation-verified versus host-validated.
+- [ ] J-A: shared managed chat endpoints, optional ordered failover and separate image capabilities.
+- [ ] J-B: automatic skill readiness, trusted dependencies and bounded repair with safe rollback.
+- [ ] J-C: asset-first planning, pinned materialization and isolated end-to-end worker acceptance.
+- [ ] Record exact-SHA CI for each PR. No production cutover.
 
 ### Task 5: Reconcile and implement eligible Wave K
 

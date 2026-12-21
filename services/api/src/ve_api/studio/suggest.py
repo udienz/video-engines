@@ -96,6 +96,7 @@ def suggest(
             schema=Answer,
             timeout_seconds=TIMEOUT_SECONDS,
             max_output_tokens=MAX_OUTPUT_TOKENS,
+            max_attempts=max(2, 1 + len(target.fallbacks)),
             transport=transport,
         )
     except router_client.RouterError as exc:
