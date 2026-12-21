@@ -179,8 +179,8 @@ def validate(
     if name in reserved:
         finding("error", "skill.name_reserved", f"{name} is a system skill name")
     raw = files.get("SKILL.md")
-    if raw is None:
-        finding("error", "skill.skill_md_missing", "The package has no SKILL.md")
+    if not raw:
+        finding("error", "skill.skill_md_missing", "Provide a nonempty SKILL.md")
         raw = b""
     front: dict[str, Any] = {}
     if raw:
@@ -207,7 +207,9 @@ def validate(
                 finding(
                     "warning", "skill.unknown_field", f"Frontmatter field {key} is not recognized"
                 )
-        if bundle_skills._injection_markers(bundle_skills._body(raw)):
+        if not bundle_skills._body(raw).strip():
+            finding("error", "skill.instructions_missing", "Add instructions below the frontmatter")
+        if bundle_skills._injection_markers(raw.decode("utf-8")):
             finding("error", "skill.injection_detected", "SKILL.md carries instruction injection")
         tools = front.get("allowed-tools")
         if tools is not None:
@@ -224,7 +226,24 @@ def validate(
             )
         if front.get("dependencies"):
             finding("warning", "skill.dependencies_declared", "The skill declares dependencies")
+    # Resolve supporting documents against package bytes only. Never follow remote links.
+    references = set()
     for path, data in sorted(files.items()):
+        if path.lower().endswith(".md"):
+            for link in re.findall(r"\]\(([^\s)#?]+)", data.decode("utf-8")):
+                if not link.lower().endswith(".md") or ":" in link:
+                    continue
+                reference = str(PurePosixPath(path).parent / link)
+                if reference in references:
+                    continue
+                references.add(reference)
+                if not files.get(reference, b"").strip():
+                    finding(
+                        "error",
+                        "skill.reference_missing",
+                        f"Include the referenced document {reference}",
+                        path,
+                    )
         if path == "SKILL.md":
             continue
         lower = path.lower()
@@ -235,6 +254,13 @@ def validate(
         if lower in ("requirements.txt", "package.json", "pyproject.toml", "gemfile"):
             finding("warning", "skill.dependency_file", f"{path} installs dependencies", path)
         text = data.decode("utf-8", "replace")
+        if bundle_skills._injection_markers(text):
+            finding(
+                "error",
+                "skill.injection_detected",
+                f"Remove instruction injection from {path}",
+                path,
+            )
         for match in INSTALL_HINTS.finditer(text):
             finding(
                 "info",

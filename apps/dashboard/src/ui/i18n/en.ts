@@ -5,6 +5,7 @@
  * the screen. `node scripts/check-i18n.mjs` fails when a `t("...")` call names a missing entry.
  */
 export const en: Record<string, string> = {
+  "Versi {version} gagal diperiksa. Versi {current} tetap dipakai.": "Version {version} failed validation. Version {current} remains selected.",
   "AI dan model": "AI & Models",
   "Tersambung. {count} model tersedia.": "Connected. {count} models available.",
   "router chat": "chat routers",

@@ -324,6 +324,8 @@ def _write(
     manifest, package = _store_package(request, files, actor)
     digest = lifecycle.digest_of(manifest)
     with request.app.state.engine.begin() as conn:
+        # Serialize version allocation and promotion with edits, rollback and removal.
+        conn.execute(text("SELECT name FROM studio_skill WHERE name = :n FOR UPDATE"), {"n": name})
         row = _row(conn, name)
         if create and row is not None and row.removed_at is None:
             raise ConflictError("A skill with this name already exists", code="skill.name_exists")
@@ -379,19 +381,22 @@ def _write(
         # skills whose current version was validated. Installing a skill that passes validation
         # makes it ready to use, so a create or import enables it; an edit keeps the owner's choice.
         validated = validation["status"] == "validated"
-        conn.execute(
-            text(
-                "UPDATE studio_skill SET current_version = :v, source = CAST(:s AS jsonb), "
-                "enabled = (enabled OR :auto) AND :ok, updated_at = now() WHERE name = :n"
-            ),
-            {
-                "v": version,
-                "n": name,
-                "s": lifecycle.jsonb(source),
-                "ok": validated,
-                "auto": create,
-            },
-        )
+        # A rejected update is visible in history, not a revocation of the previous version.
+        promote = create or validated or (row.validation or {}).get("status") != "validated"
+        if promote:
+            conn.execute(
+                text(
+                    "UPDATE studio_skill SET current_version = :v, source = CAST(:s AS jsonb), "
+                    "enabled = (enabled OR :auto) AND :ok, updated_at = now() WHERE name = :n"
+                ),
+                {
+                    "v": version,
+                    "n": name,
+                    "s": lifecycle.jsonb(source),
+                    "ok": validated,
+                    "auto": create,
+                },
+            )
         audit.record(
             conn,
             actor=actor,
@@ -402,6 +407,7 @@ def _write(
                 "version": version,
                 "digest": digest,
                 "status": validation["status"],
+                "current_version": version if promote else row.current_version,
                 "findings": len(validation["findings"]),
             },
         )

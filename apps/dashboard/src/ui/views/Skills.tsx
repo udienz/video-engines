@@ -139,6 +139,9 @@ function Detail({ name }: { name: string }) {
       {(item) => {
         const files = item.files ?? [];
         const versions = item.versions ?? [];
+        const rejected = versions.find((version) =>
+          version.version > (item.current_version ?? 0) && version.status === "failed",
+        );
         const skillMd = files.find((file) => file.path === "SKILL.md")?.content ?? "";
         const writable = item.origin === "custom" && !item.removed;
         const path = { params: { path: { name } } };
@@ -275,6 +278,16 @@ function Detail({ name }: { name: string }) {
               </>
             )}
             {error && <Failure error={error} />}
+            {rejected && item.current_version && (
+              <div role="status">
+                <p>{t("Versi {version} gagal diperiksa. Versi {current} tetap dipakai.", {
+                  version: rejected.version, current: item.current_version,
+                })}</p>
+                {rejected.findings.map((finding, index) => (
+                  <p key={index}><Code>{finding.code}</Code> {finding.message}</p>
+                ))}
+              </div>
+            )}
             {versions.length > 0 && (
               <ul className="m-0 grid list-none gap-1 p-0">
                 {versions.map((version) => (
