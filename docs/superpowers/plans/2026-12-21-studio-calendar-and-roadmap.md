@@ -57,12 +57,20 @@
 
 **Files:** Existing Studio taxonomy/deduplication contracts and implementation, relevant tests/docs; create or update the GitHub issue before implementation if no matching issue exists.
 
-**Interfaces:** Persist scoped topic exclusions and rejection history/reasons by extending existing taxonomy/inventory. Keep category and recent-topic preferences advisory. Deduplicate deterministically and transactionally; bound alternatives and runner context; isolate schedule scope.
+**Approved design (2026-12-21):** Advisory editorial memory, not a scheduler, duplicate-check, or lifecycle redesign. Global title checks and request idempotency remain unchanged. Related topics with distinct titles/angles may proceed. Use supported series/episode/translation/revision flows; no `follow_up` field or new workflow. Technical failures never imply editorial rejection. No inference calls, vector store, service, duplicate inventory, or mandatory administration.
 
-- [ ] Reconcile current issues, PRs, schema and code; identify only proven gaps and exact existing extension points.
-- [ ] Define/validate server-authoritative parameter contract and transactional behavior in the affected existing tests.
-- [ ] Implement scoped exclusions, append-only rejection history, advisory preferences and bounded alternatives/context without a second inventory.
-- [ ] Run targeted tests, migration checks if a migration is truly required, docs-check, and document evidence.
+**Interfaces:** `editorial_memory.snapshot(conn, schedule_key, preset_key, language, video_format, category) -> dict[str, Any]`, attached as `input.editorial_memory` when queuing discovery. Existing task materialization transports the same snapshot to `.studio/task.json`; the discovery prompt consumes it. Read existing Studio Topic/Family/Video/request and append-only owner audit events. No migration or owner-writable setting is needed.
+
+**Output contract:** version 1, advisory true; arrays `videos` (40), `pending_requests` (20), `decisions` (20), empty on fresh install. Match preset brand and base language/format; prioritize the originating schedule and matching category, then recency with stable ID ties. Field excerpts are bounded (titles/context/taxonomy/reasons 512 characters, identifiers 200). These are transport safety caps, not production rejection policy. Decisions include explicit user script-review/pre-handoff approvals, rejections and changes, never task failure/cancellation or inferred topic blacklists. Snapshot is historical advisory context; live duplicate checks remain authoritative. Missing old-task snapshots are accepted by the prompt.
+
+**Files:** new focused `services/api/src/ve_api/studio/editorial_memory.py`; existing `schedule.py`, `runner/prompts/studio-discover.md`, runner provenance, schedule integration tests, Studio architecture and implementation roadmap.
+
+- [x] Reconcile #544 merged at `55a8062`, #546 open, clean I04 branch; existing audit records already preserve owner decisions and reasons.
+- [x] Define output contract above; no new operational parameters.
+- [x] Extend schedule tests for empty/materialized memory, relevance and bounds, explicit owner rejection versus technical states, concurrent cross-schedule duplicate title and distinct related angle. Keep manual/translation/revision tests.
+- [x] Implement snapshot and prompt consumer; retain all existing title-check code unchanged.
+- [x] Run affected integration tests, lint/typecheck and runner provenance checks; run isolated PREPROD API acceptance with synthetic data and no production credentials or publication.
+- [ ] Open #546 PR, require green CI and CLEAN merge state, merge, and record exact candidate/release readiness. No PROD deployment.
 
 ### Task 4: Reconcile and implement eligible Wave J
 

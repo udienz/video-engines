@@ -838,7 +838,7 @@ describe("Kalender konten", () => {
     render(<App />);
 
     expect(await screen.findByRole("heading", { name: "Kalender konten" })).toBeTruthy();
-    expect(screen.getByText("dijalankan manual")).toBeTruthy();
+    expect(await screen.findByText("dijalankan manual")).toBeTruthy();
     expect(screen.queryByText("permintaan dibuat, Video belum ada")).toBeNull();
   });
 });
