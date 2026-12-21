@@ -691,6 +691,12 @@ def test_skill_readiness_reports_live_worker_evidence_and_recovers(
                 "(SELECT id FROM worker WHERE name='renderer')"
             )
         )
+    _worker(engine, "other-renderer", [("media.render.animation", {})], runtime={})
+    package["skill_md"] = body.replace("name: globe", "name: split-runtime").replace(
+        "media.render.3d,", "media.render.animation,"
+    )
+    split = client.post(PREFIX, json=package, headers=HEADERS).json()
+    assert not split["enabled"] and not split["readiness"]["ready"]
     package["skill_md"] = skill_md("compatible-runtime")
     installed = client.post(PREFIX, json=package, headers=HEADERS).json()
     assert installed["enabled"] and installed["readiness"]["ready"]

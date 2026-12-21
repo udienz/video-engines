@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import tempfile
 from pathlib import Path
 from typing import Any
@@ -70,10 +71,10 @@ def _render_workers(conn: Connection, lease_seconds: float) -> Any:
     """Live render workers and the details they advertised, across render capabilities."""
     return conn.execute(
         text(
-            "SELECT w.name, c.capability, c.details FROM worker_capability c "
+            "SELECT w.id, w.name, c.capability, c.details FROM worker_capability c "
             "JOIN worker w ON w.id = c.worker_id "
             "WHERE c.capability LIKE 'media.render%' AND c.status = 'validated' "
-            "AND w.state IN ('ONLINE', 'DRAINING') "
+            "AND w.state = 'ONLINE' "
             "AND w.last_heartbeat_at > now() - make_interval(secs => :lease) ORDER BY w.name"
         ),
         {"lease": lease_seconds},
@@ -92,17 +93,36 @@ def drawn_templates(conn: Connection, lease_seconds: float) -> set[str]:
     return found
 
 
-def _drawers(conn: Connection, lease_seconds: float, template: str) -> list[str]:
-    """Workers that say they can draw one template."""
-    names: list[str] = []
-    for row in _render_workers(conn, lease_seconds):
-        details = row.details if isinstance(row.details, dict) else {}
-        drawn = {str(value) for value in details.get("templates") or ()}
-        for values in (details.get("renderer_templates") or {}).values():
-            drawn.update(str(value) for value in values or ())
-        if template in drawn:
-            names.append(str(row.name))
-    return names
+def _compatible_workers(
+    rows: Any, renders: set[str], templates: set[str], packages: list[str]
+) -> list[str]:
+    """Require render, templates and locked packages on the same online worker."""
+    grouped: dict[UUID, list[Any]] = {}
+    for row in rows:
+        grouped.setdefault(row.id, []).append(row)
+    workers = []
+    for entries in grouped.values():
+        if not renders <= {row.capability for row in entries}:
+            continue
+        drawn: set[str] = set()
+        for entry in entries:
+            details = entry.details or {}
+            drawn.update(details.get("templates") or ())
+            for values in (details.get("renderer_templates") or {}).values():
+                drawn.update(values or ())
+        if not templates <= drawn:
+            continue
+        if not packages:
+            workers.append(entries[0].name)
+            continue
+        for row in entries:
+            proof = (row.details or {}).get("runtime_smoke") or {}
+            installed = proof.get("packages") or {}
+            available = {f"{key}@{value}" for key, value in installed.items()}
+            if re.fullmatch(r"[a-f0-9]{64}", str(proof.get("lock"))) and set(packages) <= available:
+                workers.append(f"{row.name} ({proof['lock']})")
+                break
+    return workers
 
 
 def _proof(conn: Connection, lease_seconds: float, capability: str) -> list[str]:
@@ -142,14 +162,12 @@ def _requirements(
     names = dict.fromkeys(metadata["dependencies"] + metadata["capabilities"])
     packages = [name[4:] for name in names if name.startswith("npm:")]
     workers: list[str] = []
-    if packages:
-        # All imports must work in the same image, not on unrelated workers.
-        for row in _render_workers(conn, lease_seconds):
-            proof = (row.details or {}).get("runtime_smoke") or {}
-            installed = proof.get("packages") or {}
-            available = {f"{key}@{value}" for key, value in installed.items()}
-            if proof.get("lock") and set(packages) <= available:
-                workers.append(f"{row.name} ({proof['lock']})")
+    renders = {name for name in names if name.startswith("media.render")}
+    templates = {name[len(TEMPLATE_PREFIX) :] for name in names if name.startswith(TEMPLATE_PREFIX)}
+    if packages or templates:
+        workers = _compatible_workers(
+            _render_workers(conn, lease_seconds), renders, templates, packages
+        )
     for name in names:
         kind, target = requirement(name)
         if kind == "asset":
@@ -164,7 +182,7 @@ def _requirements(
             detail = ", ".join(dict.fromkeys(workers)) or "No compatible verified runtime"
             recovery = "" if ok else f"Restore a worker image with the locked dependency {target}."
         elif kind == "template":
-            drawers = _drawers(conn, lease_seconds, target)
+            drawers = workers
             ok = bool(drawers)
             detail = (
                 f"drawn by {', '.join(drawers)}"
