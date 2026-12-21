@@ -84,6 +84,19 @@ class RecoveryView(BaseModel):
     message: str
 
 
+class PinnedAssetView(BaseModel):
+    """One registry asset a skill version pins, and the other skills that reuse it."""
+
+    slug: str
+    status: str
+    version_id: str
+    version: int | None = None
+    sha256: str
+    license: str | None = None
+    format: str | None = None
+    used_by: list[str] = Field(default_factory=list)
+
+
 class ReadinessView(BaseModel):
     """What the engine checked, and what still stands between this version and use."""
 
@@ -91,6 +104,7 @@ class ReadinessView(BaseModel):
     checks: dict[str, str]
     requirements: list[RequirementView]
     recovery: list[RecoveryView]
+    assets: list[PinnedAssetView] = Field(default_factory=list)
 
 
 class SkillVersionView(BaseModel):
@@ -201,11 +215,11 @@ def _summary(row: Any) -> SkillSummary:
     )
 
 
-def _readiness_view(stored: dict[str, Any], status: str) -> ReadinessView:
+def _readiness_view(record: dict[str, Any], status: str) -> ReadinessView:
     """The readiness recorded with a version, so history keeps what was true when it was checked."""
-    record = stored or {}
-    checks = dict(record.get("checks") or {})
-    requirements = list(record.get("requirements") or [])
+    stored = record or {}
+    checks = dict(stored.get("checks") or {})
+    requirements = list(stored.get("requirements") or [])
     return ReadinessView(
         ready=(
             status == "validated"
@@ -215,7 +229,8 @@ def _readiness_view(stored: dict[str, Any], status: str) -> ReadinessView:
         ),
         checks=checks,
         requirements=[RequirementView(**item) for item in requirements],
-        recovery=[RecoveryView(**item) for item in record.get("recovery") or []],
+        recovery=[RecoveryView(**item) for item in stored.get("recovery") or []],
+        assets=[PinnedAssetView(**item) for item in stored.get("assets") or []],
     )
 
 

@@ -173,6 +173,59 @@ def _requirements(
     return out
 
 
+def used_by(conn: Connection, slug: str) -> list[dict[str, Any]]:
+    """Every stored skill version that pins one asset slug, newest version of each skill.
+
+    The pin lives in the version metadata, so this reads the same record the materializer reads:
+    a skill that pins an asset is a real consumer of that version, not a name in a tag.
+    """
+    rows = conn.execute(
+        text(
+            "SELECT s.name, v.version, v.metadata->'asset_versions'->:slug->>'id' AS version_id, "
+            "s.current_version, s.removed_at, s.enabled FROM studio_skill s "
+            "JOIN studio_skill_version v ON v.skill_name = s.name "
+            "WHERE v.metadata->'asset_versions' ? :slug ORDER BY s.name, v.version DESC"
+        ),
+        {"slug": slug},
+    ).all()
+    found: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for row in rows:
+        if row.name in seen:
+            continue
+        seen.add(str(row.name))
+        found.append(
+            {
+                "skill": str(row.name),
+                "version": int(row.version),
+                "version_id": str(row.version_id or ""),
+                "current": row.version == row.current_version,
+                "enabled": bool(row.enabled) and row.removed_at is None,
+            }
+        )
+    return found
+
+
+def pinned_assets(conn: Connection, metadata: dict[str, Any]) -> list[dict[str, Any]]:
+    """The registry assets a version pins, with what the pin refers to and who else uses it."""
+    out: list[dict[str, Any]] = []
+    for slug, pin in (metadata.get("asset_versions") or {}).items():
+        row = asset(conn, slug, pin.get("id"))
+        out.append(
+            {
+                "slug": slug,
+                "status": "ok" if row is not None else "missing",
+                "version_id": str(pin.get("id") or ""),
+                "version": int(pin["version"]) if pin.get("version") is not None else None,
+                "sha256": str(pin.get("sha256") or ""),
+                "license": pin.get("license"),
+                "format": str(row.format) if row is not None else None,
+                "used_by": [entry["skill"] for entry in used_by(conn, slug)],
+            }
+        )
+    return out
+
+
 def prepare(
     conn: Connection,
     metadata: dict[str, Any],
@@ -221,6 +274,7 @@ def live(
             "checks": checks,
             "requirements": _requirements(conn, metadata, lease_seconds),
             "recovery": list(stored.get("recovery") or []),
+            "assets": pinned_assets(conn, metadata),
         }
     requirements = _requirements(conn, metadata, lease_seconds)
     missing = [item for item in requirements if item["status"] != "ok"]
@@ -243,6 +297,7 @@ def live(
         "checks": checks,
         "requirements": requirements,
         "recovery": recovery,
+        "assets": pinned_assets(conn, metadata),
     }
 
 
@@ -407,4 +462,5 @@ def check(
     if readiness["checks"].get("capabilities") != "failed":
         readiness["checks"]["capabilities"] = "ok"
     readiness["requirements"] = requirements
+    readiness["assets"] = pinned_assets(conn, metadata)
     report["readiness"] = readiness

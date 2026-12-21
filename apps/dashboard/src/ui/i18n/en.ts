@@ -8,6 +8,7 @@ export const en: Record<string, string> = {
   "Versi {version} gagal diperiksa. Versi {current} tetap dipakai.": "Version {version} failed validation. Version {current} remains selected.",
   "Siap dipakai": "Ready to use",
   "Belum siap dipakai": "Not ready to use",
+  "Dipakai bersama": "Shared with",
   "tersedia": "available",
   "Batas percobaan perbaikan skill dengan AI": "AI skill repair attempt limit",
   "Pilih nol untuk memakai perbaikan otomatis tanpa AI saja": "Select zero to use only automatic repairs without AI",

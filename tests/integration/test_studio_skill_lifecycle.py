@@ -465,6 +465,27 @@ def test_skill_requires_a_verified_asset_and_honors_revocation(skill_api):
     result = client.put(PREFIX + "/forest", json={"skill_md": doc}, headers=HEADERS)
     assert result.status_code == 200 and result.json()["enabled"], result.text
     digest = result.json()["digest"]
+    pinned = result.json()["readiness"]["assets"]
+    assert [(entry["slug"], entry["version"], entry["license"]) for entry in pinned] == [
+        ("forest-giant", 1, "CC0-1.0")
+    ]
+    assert pinned[0]["used_by"] == ["forest"]
+    # A second skill that pins the same asset lists both consumers beside the borrowed version.
+    woodland = client.post(
+        PREFIX,
+        json={
+            "skill_md": "---\nname: woodland\ndependencies: [asset:forest-giant]\n---\nWalk.",
+        },
+        headers=HEADERS,
+    )
+    assert woodland.status_code == 201 and woodland.json()["enabled"], woodland.text
+    shared = client.get(PREFIX + "/forest", headers=HEADERS).json()["readiness"]["assets"][0]
+    assert shared["used_by"] == ["forest", "woodland"]
+    # Stored history keeps the snapshot written when that version was checked.
+    history = next(
+        item for item in woodland.json()["versions"] if item["version"] == 1
+    )["readiness"]["assets"]
+    assert history[0]["used_by"] == ["forest"]
     with engine.connect() as conn:
         files = {f.path: f.sha256 for f in _skill_files(conn, "forest", digest, 2)}
     assert (

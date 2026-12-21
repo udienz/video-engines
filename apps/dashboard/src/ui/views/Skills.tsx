@@ -212,6 +212,25 @@ function Detail({ name }: { name: string }) {
                     ))}
                   </ul>
                 )}
+                {item.readiness.assets.length > 0 && (
+                  <ul className="m-0 grid list-none gap-1 p-0 text-sm">
+                    {item.readiness.assets.map((asset) => (
+                      <li key={asset.slug}>
+                        <Code>
+                          asset:{asset.slug}
+                        </Code>{" "}
+                        <span className="muted">
+                          {asset.status === "ok"
+                            ? `v${asset.version} ${asset.format ?? ""} ${asset.license ?? ""}`
+                            : t("belum tersedia")}
+                          {asset.used_by.length > 1
+                            ? ` · ${t("Dipakai bersama")}: ${asset.used_by.join(", ")}`
+                            : ""}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
                 {item.readiness.recovery.map((entry, index) => (
                   <p key={index} className="m-0 text-sm">
                     <Code>{entry.code}</Code> {entry.message}
