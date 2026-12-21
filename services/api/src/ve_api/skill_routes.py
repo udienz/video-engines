@@ -71,6 +71,28 @@ class SkillFileView(BaseModel):
     content: str
 
 
+class RequirementView(BaseModel):
+    name: str
+    kind: str
+    status: str
+    detail: str
+    recovery: str
+
+
+class RecoveryView(BaseModel):
+    code: str
+    message: str
+
+
+class ReadinessView(BaseModel):
+    """What the engine checked, and what still stands between this version and use."""
+
+    ready: bool
+    checks: dict[str, str]
+    requirements: list[RequirementView]
+    recovery: list[RecoveryView]
+
+
 class SkillVersionView(BaseModel):
     version: int
     digest: str
@@ -79,6 +101,8 @@ class SkillVersionView(BaseModel):
     findings: list[dict[str, str]]
     created_at: datetime
     source: dict[str, Any]
+    repair: dict[str, Any] | None = None
+    readiness: ReadinessView | None = None
 
 
 class SkillSummary(BaseModel):
@@ -95,6 +119,7 @@ class SkillSummary(BaseModel):
     digest: str | None
     status: str
     source: dict[str, Any]
+    readiness: ReadinessView | None = None
 
 
 class SkillDetail(SkillSummary):
@@ -153,6 +178,7 @@ def _row(conn: Connection, name: str) -> Any:
 def _summary(row: Any) -> SkillSummary:
     metadata = row.metadata or {}
     validation = row.validation or {}
+    status = str(validation.get("status") or "pending")
     return SkillSummary(
         name=row.name,
         origin="custom",
@@ -165,8 +191,31 @@ def _summary(row: Any) -> SkillSummary:
         tags=[str(tag) for tag in metadata.get("tags") or ()],
         current_version=row.current_version,
         digest=row.skill_md_sha256,
-        status=str(validation.get("status") or "pending"),
+        status=status,
         source=lifecycle.source_view(row.source),
+        readiness=(
+            _readiness_view(validation.get("readiness") or {}, status)
+            if row.current_version is not None
+            else None
+        ),
+    )
+
+
+def _readiness_view(stored: dict[str, Any], status: str) -> ReadinessView:
+    """The readiness recorded with a version, so history keeps what was true when it was checked."""
+    record = stored or {}
+    checks = dict(record.get("checks") or {})
+    requirements = list(record.get("requirements") or [])
+    return ReadinessView(
+        ready=(
+            status == "validated"
+            and bool(checks)
+            and all(str(value) == "ok" for value in checks.values())
+            and all(item.get("status") == "ok" for item in requirements)
+        ),
+        checks=checks,
+        requirements=[RequirementView(**item) for item in requirements],
+        recovery=[RecoveryView(**item) for item in record.get("recovery") or []],
     )
 
 
@@ -178,18 +227,25 @@ def _version_views(conn: Connection, name: str) -> list[SkillVersionView]:
         ),
         {"n": name},
     ).all()
-    return [
-        SkillVersionView(
-            version=row.version,
-            digest=row.digest,
-            skill_md_sha256=row.skill_md_sha256,
-            status=str((row.validation or {}).get("status") or "pending"),
-            findings=list((row.validation or {}).get("findings") or []),
-            created_at=row.created_at,
-            source=lifecycle.source_view(row.source),
+    views: list[SkillVersionView] = []
+    for row in rows:
+        validation = row.validation or {}
+        views.append(
+            SkillVersionView(
+                version=row.version,
+                digest=row.digest,
+                skill_md_sha256=row.skill_md_sha256,
+                status=str(validation.get("status") or "pending"),
+                findings=list(validation.get("findings") or []),
+                created_at=row.created_at,
+                source=lifecycle.source_view(row.source),
+                repair=validation.get("repair"),
+                readiness=_readiness_view(
+                    validation.get("readiness") or {}, str(validation.get("status") or "pending")
+                ),
+            )
         )
-        for row in rows
-    ]
+    return views
 
 
 def _files(
@@ -273,13 +329,25 @@ def _detail(request: Request, name: str) -> SkillDetail:
         if row is None:
             raise NotFoundError("No such skill", code="skill.not_found")
         summary = _summary(row)
+        validation = row.validation or {}
         manifest = []
         if row.current_version is not None:
             manifest = lifecycle.manifest_for(conn, name, row.current_version)
+        readiness = (
+            skill_readiness.live(
+                conn,
+                row.metadata or {},
+                validation,
+                lease_seconds=request.app.state.execution.lease_seconds,
+            )
+            if row.current_version is not None
+            else None
+        )
         return SkillDetail(
             **summary.model_dump(),
             files=_files(request, conn, manifest),
             versions=_version_views(conn, name),
+            readiness=ReadinessView(**readiness) if readiness else None,
         )
 
 

@@ -7753,6 +7753,44 @@
         "title": "QcResult",
         "type": "object"
       },
+      "ReadinessView": {
+        "description": "What the engine checked, and what still stands between this version and use.",
+        "properties": {
+          "checks": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Checks",
+            "type": "object"
+          },
+          "ready": {
+            "title": "Ready",
+            "type": "boolean"
+          },
+          "recovery": {
+            "items": {
+              "$ref": "#/components/schemas/RecoveryView"
+            },
+            "title": "Recovery",
+            "type": "array"
+          },
+          "requirements": {
+            "items": {
+              "$ref": "#/components/schemas/ve_api__skill_routes__RequirementView"
+            },
+            "title": "Requirements",
+            "type": "array"
+          }
+        },
+        "required": [
+          "ready",
+          "checks",
+          "requirements",
+          "recovery"
+        ],
+        "title": "ReadinessView",
+        "type": "object"
+      },
       "ReasonOptional": {
         "properties": {
           "reason": {
@@ -7784,6 +7822,24 @@
           "reason"
         ],
         "title": "ReasonRequired",
+        "type": "object"
+      },
+      "RecoveryView": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "RecoveryView",
         "type": "object"
       },
       "RegenerateBody": {
@@ -8216,90 +8272,6 @@
           "replayed"
         ],
         "title": "RequestView",
-        "type": "object"
-      },
-      "RequirementView": {
-        "properties": {
-          "category": {
-            "title": "Category",
-            "type": "string"
-          },
-          "concept": {
-            "title": "Concept",
-            "type": "string"
-          },
-          "demand_id": {
-            "anyOf": [
-              {
-                "format": "uuid",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Demand Id"
-          },
-          "required": {
-            "title": "Required",
-            "type": "boolean"
-          },
-          "requirement_key": {
-            "title": "Requirement Key",
-            "type": "string"
-          },
-          "resolution": {
-            "title": "Resolution",
-            "type": "string"
-          },
-          "resolution_reason": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Resolution Reason"
-          },
-          "scene_ids": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Scene Ids",
-            "type": "array"
-          },
-          "source": {
-            "title": "Source",
-            "type": "string"
-          },
-          "version_id": {
-            "anyOf": [
-              {
-                "format": "uuid",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Version Id"
-          }
-        },
-        "required": [
-          "requirement_key",
-          "concept",
-          "category",
-          "scene_ids",
-          "required",
-          "resolution",
-          "resolution_reason",
-          "demand_id",
-          "version_id",
-          "source"
-        ],
-        "title": "RequirementView",
         "type": "object"
       },
       "Result": {
@@ -9286,6 +9258,16 @@
             "title": "Protected",
             "type": "boolean"
           },
+          "readiness": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReadinessView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "removed": {
             "title": "Removed",
             "type": "boolean"
@@ -9492,6 +9474,16 @@
             "title": "Protected",
             "type": "boolean"
           },
+          "readiness": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReadinessView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "removed": {
             "title": "Removed",
             "type": "boolean"
@@ -9562,6 +9554,28 @@
             },
             "title": "Findings",
             "type": "array"
+          },
+          "readiness": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReadinessView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "repair": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Repair"
           },
           "skill_md_sha256": {
             "title": "Skill Md Sha256",
@@ -12856,7 +12870,7 @@
           },
           "requirements": {
             "items": {
-              "$ref": "#/components/schemas/RequirementView"
+              "$ref": "#/components/schemas/ve_api__visual_assets__demands__RequirementView"
             },
             "title": "Requirements",
             "type": "array"
@@ -13726,6 +13740,39 @@
         "title": "WorkflowCreated",
         "type": "object"
       },
+      "ve_api__skill_routes__RequirementView": {
+        "properties": {
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "recovery": {
+            "title": "Recovery",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "kind",
+          "status",
+          "detail",
+          "recovery"
+        ],
+        "title": "RequirementView",
+        "type": "object"
+      },
       "ve_api__studio__owner__CancelBody": {
         "description": "Why a task is cancelled. The audit keeps it with the change, when the owner gives one.",
         "properties": {
@@ -13743,6 +13790,90 @@
           }
         },
         "title": "CancelBody",
+        "type": "object"
+      },
+      "ve_api__visual_assets__demands__RequirementView": {
+        "properties": {
+          "category": {
+            "title": "Category",
+            "type": "string"
+          },
+          "concept": {
+            "title": "Concept",
+            "type": "string"
+          },
+          "demand_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Demand Id"
+          },
+          "required": {
+            "title": "Required",
+            "type": "boolean"
+          },
+          "requirement_key": {
+            "title": "Requirement Key",
+            "type": "string"
+          },
+          "resolution": {
+            "title": "Resolution",
+            "type": "string"
+          },
+          "resolution_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resolution Reason"
+          },
+          "scene_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Scene Ids",
+            "type": "array"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "version_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version Id"
+          }
+        },
+        "required": [
+          "requirement_key",
+          "concept",
+          "category",
+          "scene_ids",
+          "required",
+          "resolution",
+          "resolution_reason",
+          "demand_id",
+          "version_id",
+          "source"
+        ],
+        "title": "RequirementView",
         "type": "object"
       },
       "ve_api__visual_assets__work_routes__CancelBody": {

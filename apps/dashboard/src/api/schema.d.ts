@@ -6417,6 +6417,22 @@ export interface components {
             /** Verdict */
             verdict: string;
         };
+        /**
+         * ReadinessView
+         * @description What the engine checked, and what still stands between this version and use.
+         */
+        ReadinessView: {
+            /** Checks */
+            checks: {
+                [key: string]: string;
+            };
+            /** Ready */
+            ready: boolean;
+            /** Recovery */
+            recovery: components["schemas"]["RecoveryView"][];
+            /** Requirements */
+            requirements: components["schemas"]["ve_api__skill_routes__RequirementView"][];
+        };
         /** ReasonOptional */
         ReasonOptional: {
             /** Reason */
@@ -6426,6 +6442,13 @@ export interface components {
         ReasonRequired: {
             /** Reason */
             reason: string;
+        };
+        /** RecoveryView */
+        RecoveryView: {
+            /** Code */
+            code: string;
+            /** Message */
+            message: string;
         };
         /** RegenerateBody */
         RegenerateBody: {
@@ -6565,29 +6588,6 @@ export interface components {
             status: string;
             /** Video Id */
             video_id: string | null;
-        };
-        /** RequirementView */
-        RequirementView: {
-            /** Category */
-            category: string;
-            /** Concept */
-            concept: string;
-            /** Demand Id */
-            demand_id: string | null;
-            /** Required */
-            required: boolean;
-            /** Requirement Key */
-            requirement_key: string;
-            /** Resolution */
-            resolution: string;
-            /** Resolution Reason */
-            resolution_reason: string | null;
-            /** Scene Ids */
-            scene_ids: string[];
-            /** Source */
-            source: string;
-            /** Version Id */
-            version_id: string | null;
         };
         /** Result */
         Result: {
@@ -6913,6 +6913,7 @@ export interface components {
             origin: string;
             /** Protected */
             protected: boolean;
+            readiness?: components["schemas"]["ReadinessView"] | null;
             /** Removed */
             removed: boolean;
             /** Source */
@@ -6977,6 +6978,7 @@ export interface components {
             origin: string;
             /** Protected */
             protected: boolean;
+            readiness?: components["schemas"]["ReadinessView"] | null;
             /** Removed */
             removed: boolean;
             /** Source */
@@ -7005,6 +7007,11 @@ export interface components {
             findings: {
                 [key: string]: string;
             }[];
+            readiness?: components["schemas"]["ReadinessView"] | null;
+            /** Repair */
+            repair?: {
+                [key: string]: unknown;
+            } | null;
             /** Skill Md Sha256 */
             skill_md_sha256: string;
             /** Source */
@@ -8036,7 +8043,7 @@ export interface components {
             /** Ready */
             ready: boolean;
             /** Requirements */
-            requirements: components["schemas"]["RequirementView"][];
+            requirements: components["schemas"]["ve_api__visual_assets__demands__RequirementView"][];
             /** Video Id */
             video_id: string;
             /** Video Revision */
@@ -8350,6 +8357,19 @@ export interface components {
              */
             workflow_id: string;
         };
+        /** RequirementView */
+        ve_api__skill_routes__RequirementView: {
+            /** Detail */
+            detail: string;
+            /** Kind */
+            kind: string;
+            /** Name */
+            name: string;
+            /** Recovery */
+            recovery: string;
+            /** Status */
+            status: string;
+        };
         /**
          * CancelBody
          * @description Why a task is cancelled. The audit keeps it with the change, when the owner gives one.
@@ -8357,6 +8377,29 @@ export interface components {
         ve_api__studio__owner__CancelBody: {
             /** Reason */
             reason?: string | null;
+        };
+        /** RequirementView */
+        ve_api__visual_assets__demands__RequirementView: {
+            /** Category */
+            category: string;
+            /** Concept */
+            concept: string;
+            /** Demand Id */
+            demand_id: string | null;
+            /** Required */
+            required: boolean;
+            /** Requirement Key */
+            requirement_key: string;
+            /** Resolution */
+            resolution: string;
+            /** Resolution Reason */
+            resolution_reason: string | null;
+            /** Scene Ids */
+            scene_ids: string[];
+            /** Source */
+            source: string;
+            /** Version Id */
+            version_id: string | null;
         };
         /**
          * CancelBody

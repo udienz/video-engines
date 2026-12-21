@@ -182,6 +182,43 @@ function Detail({ name }: { name: string }) {
                 )}
               </p>
             )}
+            {item.readiness && (
+              <div role="status" className="stack">
+                <p className="m-0 text-sm">
+                  <strong>
+                    {item.readiness.ready ? t("Siap dipakai") : t("Belum siap dipakai")}
+                  </strong>{" "}
+                  <span className="muted">
+                    {Object.entries(item.readiness.checks)
+                      .map(([check, state]) => `${check}: ${state}`)
+                      .join(" · ")}
+                  </span>
+                </p>
+                {item.readiness.requirements.length > 0 && (
+                  <ul className="m-0 grid list-none gap-1 p-0 text-sm">
+                    {item.readiness.requirements.map((requirement) => (
+                      <li key={requirement.name}>
+                        <Code>{requirement.name}</Code>{" "}
+                        <span className="muted">
+                          {requirement.status === "ok"
+                            ? t("tersedia")
+                            : t("belum tersedia")}{" "}
+                          — {requirement.detail}
+                        </span>
+                        {requirement.recovery ? (
+                          <span className="muted"> · {requirement.recovery}</span>
+                        ) : null}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {item.readiness.recovery.map((entry, index) => (
+                  <p key={index} className="m-0 text-sm">
+                    <Code>{entry.code}</Code> {entry.message}
+                  </p>
+                ))}
+              </div>
+            )}
             {files.filter((file) => file.path !== "SKILL.md").length > 0 && (
               <ul className="m-0 grid list-none gap-1 p-0 text-sm">
                 {files
