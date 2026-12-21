@@ -578,6 +578,20 @@ The `notification` table and the senders of [HOLD notifications](../decisions/mv
 
 Defaults we chose, not confirmed yet: one message per event for failures, publications, and schedules. A daily summary that replaces the per-event schedule messages is not built.
 
+## I04: editorial memory for discovery
+
+A new discovery task carries a read-only `input.editorial_memory` snapshot in `.studio/task.json`.
+The discovery prompt reads it in the existing session. Older tasks without the field still work.
+Version 1 includes up to 40 Videos with current status, Topic, Family, taxonomy, series and episode,
+20 accepted requests still awaiting development, and 20 explicit owner review decisions with reasons.
+The query matches the preset brand, base language and format across schedules. It ranks the same
+schedule first, then matching category and recent activity. Text excerpts stop at 512 characters
+and string IDs at 200. Empty histories produce empty lists.
+
+Review decisions apply to the reviewed Video. They give context for another angle on the same Topic,
+not a Topic ban. Task failures, cancellations and superseded revisions do not create decisions.
+The live title check still covers other schedules even when their records fall outside the snapshot.
+
 ## Autonomy: stop_at and the schedule switch
 
 No human gate blocks a step that a machine can take, except the last one: every Studio Video waits for the owner before any publication, including a private upload ([decision](../decisions/studio-manual-publication-20261216.md)). A Video records where it stops in `gate_policy.stop_at`, set when development or translation creates it (`workflow.stop_at_for`, always `ready` now); a Video made earlier keeps its stored value, and publication reads it only to explain itself.

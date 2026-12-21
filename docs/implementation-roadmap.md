@@ -4,6 +4,15 @@
 **Last reviewed:** 2026-12-21
 **Branch reviewed:** `main`
 
+## Kandidat Studio I03 dan I04 (belum di PROD)
+
+Kalender [#544](https://github.com/udienz/video-engines/pull/544) dan
+[memori editorial #546](https://github.com/udienz/video-engines/issues/546) tetap memakai skema
+`0036`. Pada 21 Desember 2026, API PREPROD terisolasi menampilkan kalender, meneruskan keputusan
+penolakan ke discovery berikutnya, menerima sudut baru, dan mengantrekan ulang judul duplikat
+lintas jadwal. Uji memakai hasil runner sintetis tanpa publikasi. Rilis mencakup API, dashboard
+dan bundle runner dengan prompt discovery baru. Lihat [kontrak memori](architecture/studio.md#i04-editorial-memory-for-discovery).
+
 ## Rilis produksi terpasang
 
 | Tanggal | Kode | Skema | Runner | Isi |
