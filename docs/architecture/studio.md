@@ -305,6 +305,37 @@ downstream consumer rather than storing a value nothing reads.
 Migration `0036` adds `studio_profile` and the nullable `profile_key` columns; both are additive
 and leave existing rows unchanged.
 
+## Built in I03: the content calendar
+
+`GET /v1/owner/studio/calendar` answers what every schedule will do next and what it already did.
+It is a read-only projection over rows that already exist — `studio_schedule` for the recurrence,
+`studio_task` for the occurrences the scheduler queued, `studio_request` and `studio_video` for the
+production each one reached — and it adds no table of its own.
+
+| Field | Comes from |
+|---|---|
+| `schedules` | Every schedule, active or paused, with its cron, timezone, mode, shadow, archive time, planned topic and `next_fire_at` |
+| `upcoming` | Each active schedule's next occurrences, from `cron.next_after`, bounded by `upcoming_days` (1–90) |
+| `fired` | The `discover` tasks the scheduler queued inside `history_days` (1–365), joined to the request and Video they produced |
+| `horizon` | The window the answer covers, so the screen can say what it looked at |
+
+An occurrence is joined to the task that fired it by the scheduler's own idempotency identity,
+`schedule:<key>:<slot>` with the slot in the schedule's local time, so a fired occurrence can never
+show up twice. A manual run is one whose slot starts with `manual-`, and it is reported as
+`kind: "manual"` rather than as a cron occurrence.
+
+Nothing is invented. An upcoming occurrence carries `planned_topic` only when the schedule itself
+fixes one (`specific_topic`); a discovery slot stays `null` until a runner writes the brief. A
+fixed topic that already exists as a title is reported as a `duplicate_topic` conflict, because
+`workflow.after_discover` will refuse it when the occurrence fires; a finished occurrence that
+made no request is reported as `missing_request`. Both come from stored rows, not from guesses.
+
+A paused or archived schedule contributes no upcoming occurrences but stays in `schedules`. A cron
+that does not parse or a timezone that does not load is logged and read as Asia/Jakarta rather than
+failing the response. The Dashboard's Kalender page shows the calendar: upcoming occurrences with
+their topic or `belum ditentukan`, and the fired occurrences with their task status, Video and any
+conflict.
+
 ## Built in S7: read-only import and adoption of Git Videos
 
 Studio links to the editorial source and opens a GitHub issue form to request adoption. Opening the form leaves ownership unchanged. Studio checks ownership under a row lock before editing the Video and returns 409 `studio.git_owned` for Git records.

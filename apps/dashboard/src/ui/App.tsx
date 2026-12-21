@@ -27,6 +27,7 @@ import { InventarisVideo, InventarisVideos } from "./views/InventarisVideo";
 import { Review } from "./views/Review";
 import { Ringkasan } from "./views/Ringkasan";
 import { Settings } from "./views/Settings";
+import { StudioCalendar } from "./views/StudioCalendar";
 import { StudioCreate } from "./views/StudioCreate";
 import { StudioList } from "./views/StudioList";
 import { StudioVideo } from "./views/StudioVideo";
@@ -57,6 +58,8 @@ function View({ route, summary }: { route: string[]; summary: Resource<Schemas["
     case "studio":
       if (first === "baru") return <StudioCreate />;
       return first ? <StudioVideo videoId={decodeURIComponent(first)} /> : <StudioList />;
+    case "kalender":
+      return <StudioCalendar />;
     case "workers":
       return <Workers />;
     case "artifacts":

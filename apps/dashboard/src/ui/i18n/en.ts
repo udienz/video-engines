@@ -1972,4 +1972,40 @@ export const en: Record<string, string> = {
   "Terapkan ulang profil": "Reapply profile",
   "Mengisi kategori, instruksi, gaya, durasi, bahasa, tujuan, mode, dan skill. Mengubah profil tidak mengubah jadwal ini sampai Anda menekan terapkan ulang.":
     "Fills the category, instructions, style, duration, language, destination, mode and skill. Editing the profile never changes this schedule until you press reapply.",
+  // Content calendar (I03)
+  Kalender: "Calendar",
+  "Kalender konten": "Content calendar",
+  "Jadwal yang akan datang dan produksi yang sudah berjalan.":
+    "Schedules ahead and the production that already ran.",
+  "Rentang waktu": "Time window",
+  "Jadwal yang akan datang dan apa yang sudah berjalan. Topik yang belum dipilih jadwal ditandai belum ditentukan, bukan ditebak.":
+    "Schedules ahead and what already ran. A topic the schedule has not chosen yet is marked undecided, not guessed.",
+  "Lihat ke depan": "Look ahead",
+  "Lihat ke belakang": "Look back",
+  "{count} hari": "{count} days",
+  "Kelola jadwal": "Manage schedules",
+  kalender: "calendar",
+  "Pola cron, zona waktu, dan topik tetap bila ada.":
+    "The cron pattern, the time zone, and a fixed topic when there is one.",
+  "Belum ada jadwal.": "No schedules yet.",
+  "Akan datang": "Coming up",
+  "Dihitung dari cron tiap jadwal, dalam zona waktunya sendiri.":
+    "Worked out from each schedule's cron, in its own time zone.",
+  "Sudah berjalan": "Already ran",
+  "Apa yang benar-benar dijalankan jadwal, termasuk hasil dan benturannya.":
+    "What each schedule actually ran, with the outcome and any collision.",
+  "Jadwal yang akan datang": "Schedules ahead",
+  Kapan: "When",
+  "Tidak ada jadwal aktif dalam rentang ini.": "No active schedule in this window.",
+  "belum ditentukan": "undecided",
+  "Kejadian yang sudah berjalan": "Occurrences that already ran",
+  "Belum ada kejadian di rentang ini.": "No occurrence in this window yet.",
+  "dijalankan manual": "started by hand",
+  "permintaan dibuat, Video belum ada": "request made, no Video yet",
+  "Judul sudah ada, jadwal akan menolaknya: {detail}": "The title exists already, so the schedule will refuse it: {detail}",
+  "Selesai tanpa membuat permintaan: {detail}": "Finished without making a request: {detail}",
+  "topik tetap": "fixed topic",
+  "topik dipilih saat jadwal berjalan": "the topic is chosen when the schedule runs",
+  ", shadow": ", shadow",
+  ", diarsipkan": ", archived",
 };

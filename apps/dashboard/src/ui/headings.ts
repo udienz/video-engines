@@ -7,6 +7,7 @@ export const HEADINGS: Record<string, [string, string]> = {
   ],
   jobs: ["Job", "Semua job produksi dan fasenya."],
   studio: ["Studio Video", "Buat Video, tinjau naskah, dan pantau tugasnya sampai terkirim."],
+  kalender: ["Kalender konten", "Jadwal yang akan datang dan produksi yang sudah berjalan."],
   inventaris: ["Inventaris Video", "Daftar semua paket video yang pernah melalui Video Engines."],
   tasks: ["Task", "Percobaan, input, output, dan tindakan satu task."],
   graph: ["Grafik Task", "Urutan dan ketergantungan task per job."],
