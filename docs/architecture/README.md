@@ -4,6 +4,9 @@ Control Plane/Execution Plane, service boundaries, worker communication, artifac
 
 ## Documents
 
+- [Ringkasan Eksekutif Produksi Video](video-production-executive.md): gambaran bagi pembaca dan pengambil keputusan.
+- [Peta Arsitektur Produksi Video](video-production-overview.md): alur end-to-end, batas modul dan prinsip coding.
+- [Alur Produksi per Tahap](video-production-stages.md): kontrak, input/output dan aturan implementasi tiap tahap.
 - [Data Model](data-model.md): PostgreSQL tables, constraints, and the rules enforced by triggers.
 - [Workflow Engine](workflow-engine.md): drafts, strict validation, publish, rollback, projections, and instance creation.
 - [Workflow Instance Asset Inputs](workflow-instance-assets.md): task inputs filled from the assets of an accepted package (definition schema 2).

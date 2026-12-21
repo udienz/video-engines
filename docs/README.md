@@ -4,12 +4,16 @@ Dokumentasi untuk memahami, mengembangkan, dan mengoperasikan platform Video Eng
 
 ## Mulai dari sini
 
-1. [Getting Started](getting-started.md): pengenalan untuk pembaca baru dan status implementasi.
-2. [Komponen repositori](components.md): fungsi folder, layanan, worker, dan package.
-3. [Alur kerja produksi](workflow.md): tahapan dari editorial intake sampai publikasi.
-4. [Input dan output](inputs-and-outputs.md): data yang masuk, hasil proses, dan batas kontrak.
-5. [Arsitektur](architecture.md): Control Plane, Execution Plane, antrean, database, storage, dan keamanan.
-6. [Visualisasi sistem](visualizations/README.md): peta topology, komponen, pipeline, DAG, lifecycle, dan deployment.
+1. [Ringkasan Eksekutif Produksi Video](architecture/video-production-executive.md): tujuan sistem, alur tingkat tinggi, modul utama dan prinsip implementasi.
+2. [Peta Arsitektur Produksi Video](architecture/video-production-overview.md): relasi modul end-to-end, termasuk Asset Engine.
+3. [Alur Produksi per Tahap](architecture/video-production-stages.md): tanggung jawab, input/output dan prinsip kode di setiap tahap.
+4. [PDF panduan produksi](architecture/video-production-guide-id.pdf).
+5. [Getting Started](getting-started.md): pengenalan untuk pembaca baru dan status implementasi.
+6. [Komponen repositori](components.md): fungsi folder, layanan, worker, dan package.
+7. [Alur kerja produksi](workflow.md): tahapan dari editorial intake sampai publikasi.
+8. [Input dan output](inputs-and-outputs.md): data yang masuk, hasil proses, dan batas kontrak.
+9. [Arsitektur](architecture.md): Control Plane, Execution Plane, antrean, database, storage, dan keamanan.
+10. [Visualisasi sistem](visualizations/README.md): peta topology, komponen, pipeline, DAG, lifecycle, dan deployment.
 
 ## Mengembangkan dan melacak pekerjaan
 
