@@ -108,6 +108,7 @@ def test_publication_uses_its_audit_timestamp_and_joins_once(flow: Flow, tmp_pat
     assert len(found) == 1
     assert found[0]["publication_id"] == str(publication_id)
     assert datetime.fromisoformat(found[0]["published_at"].replace("Z", "+00:00")) == published_at
+    assert found[0]["published_at"] != (utcnow() + timedelta(days=1)).isoformat()
     assert found[0]["remote_url"] == "https://youtu.be/calendar-published"
 
 
