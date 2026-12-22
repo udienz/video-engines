@@ -127,6 +127,8 @@ sama. Aturannya:
 
 `migrate --approve` memverifikasi sumber dan menyetujui versi untuk model yang grant CC0-nya dibaca
 dari runtime, sehingga langsung bisa dipakai produksi. Tanpa flag itu versinya tetap draft.
+Sumber impor manual diverifikasi di halaman aset (`POST .../versions/{id}/verify-source`): hak pakai diambil
+dari lisensi yang dicatat, dan lisensi yang tidak boleh dipakai komersial atau diubah ditolak.
 
 - lisensi hanya diambil dari berkas lisensi yang **memberikan** CC0 atau public domain di dekat
   model; lisensi kode repo (MIT/Apache) tidak pernah dipakai sebagai lisensi aset, dan nama folder

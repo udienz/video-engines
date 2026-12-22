@@ -5,6 +5,12 @@
  * the screen. `node scripts/check-i18n.mjs` fails when a `t("...")` call names a missing entry.
  */
 export const en: Record<string, string> = {
+  "Belum diverifikasi": "Not verified",
+  "Ditolak": "Rejected",
+  "Status sumber": "Source status",
+  "Terverifikasi": "Verified",
+  "Tidak dicatat": "Not recorded",
+  "Verifikasi sumber": "Verify source",
   "Versi {version} gagal diperiksa. Versi {current} tetap dipakai.": "Version {version} failed validation. Version {current} remains selected.",
   "Siap dipakai": "Ready to use",
   "Belum siap dipakai": "Not ready to use",
@@ -143,7 +149,6 @@ export const en: Record<string, string> = {
   "Waktu habis": "Timed out",
   Lolos: "Passed",
   Disetujui: "Approved",
-  Ditolak: "Rejected",
   Terdaftar: "Registered",
   "Menguras antrean": "Draining queue",
   Nonaktif: "Disabled",

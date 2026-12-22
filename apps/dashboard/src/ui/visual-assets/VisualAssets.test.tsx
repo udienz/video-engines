@@ -231,4 +231,20 @@ describe("Visual Asset Studio", () => {
       "#/visual-assets/demands",
     );
   });
+
+  it("verifies the source of a manual import with a stated reason", async () => {
+    const source = { source_url: "https://example.test/bottle", license_id: "CC0-1.0", verification_status: "unverified" };
+    const version = { id: "v-1", version: 1, status: "draft", format: "glb", sha256: "a".repeat(64), created_by: "user:x", created_at: NOW, source };
+    const asset = { id: "a-1", slug: "bottle", name: "Botol", category: "prop", tags: [], formats: ["glb"], versions: 1, latest_version: 1, version_list: [version], created_at: NOW, updated_at: NOW };
+    replies["GET /api/v1/owner/visual-assets/a-1"] = asset;
+    replies["GET /api/v1/owner/visual-assets/versions/v-1"] = version;
+    replies["POST /api/v1/owner/visual-assets/versions/v-1/verify-source"] = version;
+    render(<VisualAssets route={["visual-assets", "assets", "a-1"]} />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Verifikasi sumber versi 1" }));
+    fireEvent.change(screen.getByLabelText(/Alasan untuk verifikasi sumber/), { target: { value: "cek lisensi" } });
+    fireEvent.click(screen.getByRole("button", { name: "Konfirmasi verifikasi sumber" }));
+
+    await vi.waitFor(() => expect(sent.some((call) => call.path.endsWith("/verify-source"))).toBe(true));
+  });
 });

@@ -3086,6 +3086,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/owner/visual-assets/versions/{version_id}/verify-source": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Verify Source
+         * @description Record that the source and licence were checked. The rights come from the licence.
+         */
+        post: operations["verify_source_v1_owner_visual_assets_versions__version_id__verify_source_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/owner/visual-assets/videos/{video_id}/visual-requirements": {
         parameters: {
             query?: never;
@@ -7387,6 +7407,14 @@ export interface components {
             retrieved_at?: string | null;
             /** Source Url */
             source_url?: string | null;
+        };
+        /**
+         * SourceVerification
+         * @description Someone checked where the bytes came from; the reason says what they looked at.
+         */
+        SourceVerification: {
+            /** Reason */
+            reason: string;
         };
         /** SourceView */
         SourceView: {
@@ -15385,6 +15413,45 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["VersionReview"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VisualVersionDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    verify_source_v1_owner_visual_assets_versions__version_id__verify_source_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SourceVerification"];
             };
         };
         responses: {

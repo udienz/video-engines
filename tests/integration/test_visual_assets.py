@@ -312,3 +312,28 @@ def test_writes_need_the_session_origin_and_csrf(client: TestClient) -> None:
         headers={"Origin": "https://attacker.example", "X-CSRF-Token": "owner-csrf"},
     )
     assert wrong_origin.status_code == 401
+
+
+def test_verifying_a_source_takes_its_rights_from_the_licence(client: TestClient) -> None:
+    version = _register(client)["version_list"][0]
+
+    def verify(version_id: str) -> Any:
+        return client.post(
+            f"{ROOT}/versions/{version_id}/verify-source",
+            json={"reason": "checked the licence page"},
+            headers=_headers(),
+        )
+
+    verified = verify(version["id"])
+    assert verified.status_code == 200, verified.text
+    source = verified.json()["source"]
+    assert source["verification_status"] == "verified"
+    assert source["commercial_use"] and source["derivative_allowed"]
+    assert source["checked_by"].startswith("user:")
+
+    uploaded = _upload(client, GLB + b"nc")
+    body = _version_body(uploaded, source={"license_id": "CC-BY-NC-4.0"})
+    added = client.post(f"{ROOT}/{version['asset_id']}/versions", json=body, headers=_headers())
+    refused = verify(added.json()["id"])
+    assert refused.status_code == 422
+    assert error_code(refused) == "visual.license_not_commercial"
