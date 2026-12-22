@@ -477,7 +477,7 @@ listed actions when it is named this way: the composition moves it whole. A mode
 model replaces the object, the primitives parented to it are that subject's procedural stand-in and
 are dropped with their motions; figures, labels and other bound subjects stay on it.
 
-An authoring session is told how long it has and to write `.studio/result.json` as soon as the gates
+An authoring or translation session is told how long it has and to write `.studio/result.json` as soon as the gates
 accept. A session stopped by the deadline after it wrote that file is collected as finished work and
 still passes every gate; one stopped before it fails as `opencode.timeout`.
 

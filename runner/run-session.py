@@ -258,7 +258,9 @@ def main():
             "Supply missing material from "
             "the editorial brief and checks you actually performed. Never invent QA evidence."
         )
-    if authoring:
+    # A translation writes the same documents and was also lost to the deadline while polishing.
+    timed = authoring or Path(sys.argv[2]).name == "studio-translate.md"
+    if timed:
         instructions += (
             f"\nThis session is stopped after {int(sys.argv[3]) // 60} minutes. Work from the "
             "skills, the template READMEs and the validator messages; do not read engine or "
@@ -407,7 +409,7 @@ def main():
         tokens = report.get("usage") or {}
         # A session stopped after it wrote its result is finished work, not a lost attempt.
         finished = reason == "completed" or (
-            reason == "timeout" and authoring and (work / ".studio/result.json").is_file()
+            reason == "timeout" and timed and (work / ".studio/result.json").is_file()
         )
         history.append(
             {
