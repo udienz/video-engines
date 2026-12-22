@@ -17,8 +17,9 @@ Four rules are enforced here, not documented and hoped for:
   with the reason, not repaired into something else;
 * byte-identical content is imported once, whichever folder or skill it came from.
 
-Nothing here fetches, approves a version, or verifies a source: approval and source verification
-remain the owner's decision in the registry.
+Nothing here fetches. By default nothing is approved or verified either: the imports stay drafts.
+``--approve`` verifies the source of a model whose CC0 grant was read from the runtime itself and
+approves its version, so production can use it without a per-asset step.
 """
 
 from __future__ import annotations
@@ -32,9 +33,12 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+from uuid import UUID
+
+from sqlalchemy import text
 
 from ve_api import SERVICE_NAME
-from ve_api.visual_assets import imports, packs, sources
+from ve_api.visual_assets import imports, packs, registry, sources
 from ve_api.visual_assets.imports import Deps, ImportItem, ImportSource
 from ve_api.visual_assets.settings import VisualAssetSettings
 from ve_orchestrator.artifacts import StorageSettings
@@ -315,8 +319,46 @@ def _payload(root: Path, unit: Unit) -> dict[str, bytes]:
     return files
 
 
+def _approve(deps: Deps, version_id: UUID, *, actor: audit.Actor) -> None:
+    """Approve a draft whose source is verified; a duplicate's unverified source stays one."""
+    with deps.engine.begin() as conn:
+        draft = conn.execute(
+            text(
+                "SELECT 1 FROM visual_asset_version v JOIN visual_asset_source s "
+                "ON s.id = v.source_id WHERE v.id = :id AND v.status = 'draft' "
+                "AND s.verification_status = 'verified'"
+            ),
+            {"id": version_id},
+        ).one_or_none()
+        if draft is None:
+            return
+        registry.change_status(
+            conn,
+            version_id=version_id,
+            target="approved",
+            actor=actor,
+            reason="CC0 grant read from the legacy runtime",
+            expected_status="draft",
+        )
+        audit.record(
+            conn,
+            actor=actor,
+            action="visual_asset.version.approved",
+            entity_type="visual_asset_version",
+            entity_id=version_id,
+            before={"status": "draft"},
+            after={"status": "approved"},
+            reason="CC0 grant read from the legacy runtime",
+        )
+
+
 def migrate(
-    deps: Deps, inventory: Inventory, *, actor: audit.Actor, now: datetime
+    deps: Deps,
+    inventory: Inventory,
+    *,
+    actor: audit.Actor,
+    now: datetime,
+    approve: bool = False,
 ) -> dict[str, Any]:
     """Import every selected model once. Returns what each became, and what it refused."""
     root = Path(inventory.root)
@@ -367,7 +409,11 @@ def migrate(
                     "dependencies": packed.dependencies,
                 }
             },
+            # Every planned unit carries a CC0 grant that this process read itself.
+            verified_catalog=approve,
         )
+        if approve and outcome.ok and outcome.version_id:
+            _approve(deps, outcome.version_id, actor=actor)
         if outcome.reused:
             deduplicated.append(unit.path)
         migrated.append(
@@ -430,6 +476,12 @@ def main(argv: list[str] | None = None) -> int:
             help="a skill name and the directory its text lives in; repeatable",
         )
         run.add_argument("--report", type=Path, help="also write the JSON report here")
+        if name == "migrate":
+            run.add_argument(
+                "--approve",
+                action="store_true",
+                help="verify and approve the models whose CC0 grant the runtime states",
+            )
     args = parser.parse_args(argv)
     configure_logging(SERVICE_NAME)
     skills: dict[str, Path] = {}
@@ -452,6 +504,7 @@ def main(argv: list[str] | None = None) -> int:
             inventory,
             actor=audit.Actor("system", "legacy-runtime-migration"),
             now=datetime.now(UTC),
+            approve=args.approve,
         )
     body = json.dumps(report, indent=2, sort_keys=True)
     print(body)

@@ -125,6 +125,9 @@ direktori runtime lama tanpa mengubahnya, menentukan per model apakah sebuah ski
 di teks skill, lalu mengimpor hanya model itu melalui registry, validasi, dedup dan provenance yang
 sama. Aturannya:
 
+`migrate --approve` memverifikasi sumber dan menyetujui versi untuk model yang grant CC0-nya dibaca
+dari runtime, sehingga langsung bisa dipakai produksi. Tanpa flag itu versinya tetap draft.
+
 - lisensi hanya diambil dari berkas lisensi yang **memberikan** CC0 atau public domain di dekat
   model; lisensi kode repo (MIT/Apache) tidak pernah dipakai sebagai lisensi aset, dan nama folder
   tidak pernah dianggap bukti;
