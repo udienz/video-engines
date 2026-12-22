@@ -34,6 +34,9 @@ conservative default and note it in the QA note.
      `"search_terms"`: one to five English phrases of what the photo must show.
    - `ai_image`: a scene that has no suitable photo and that a drawing would reduce to generic
      shapes. Never present it as evidence.
+   When `input.local_visuals` offers an approved `glb` for a subject, make that scene a
+   `perspective` drawing with the complete procedural object, and add its `model_sizes` entry
+   and requirement as described for full-3d. Packaging then uses the model.
    There is no quota per type; one type throughout is fine when the reasons hold. In auto, write
    a `compose` or `compose2` entry for every scene without `assets`, never `scene_deck` or actors:
    it is what renders when a picture cannot be made. Put on-screen text of a drawing in a `label`

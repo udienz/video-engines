@@ -242,6 +242,9 @@ def test_an_approved_exact_version_satisfies_without_a_demand(
     )
     assert visuals.planning_assets(conn, brief, "full-3d")[0]["features"] == ["green dress"]
     assert not visuals.planning_assets(conn, brief, "cartoon-2d")
+    (mixed,) = visuals.planning_assets(conn, brief, "auto")
+    assert (mixed["preferred_formats"], mixed["projection"]) == (["glb"], "perspective")
+    assert not visuals.planning_assets(conn, "Gelombang laut di malam hari", "auto")
     (unmatched,) = visuals.planning_assets(conn, "timun-mas", "full-3d")
     assert unmatched["name"] and unmatched["features"][-1].startswith("asset:")
     # Migrated legacy models have no descriptive tags, and a brief may be in another language:
@@ -259,6 +262,9 @@ def test_an_approved_exact_version_satisfies_without_a_demand(
     assert not visuals.planning_assets(conn, slug, "cartoon-2d")
     offered = visuals.planning_assets(conn, "Kursi empuk menunggu pembaca", "full-3d")
     assert [f"asset:{slug}"] in [entry["features"] for entry in offered]
+    assert not visuals.planning_assets(conn, "Kursi empuk menunggu pembaca", "auto")
+    (named_in_auto,) = visuals.planning_assets(conn, f"Use `{slug}`", "auto")
+    assert named_in_auto["features"] == [f"asset:{slug}"]
     match = visuals.planning_assets(conn, f"Use `{slug}`", "full-3d")[0]
     assert match["features"] == [f"asset:{slug}"] and match["name"]
     spec = visuals.Spec(
