@@ -249,21 +249,25 @@ def apply(
         requeued = _requeue_eligible(conn, video, now, actor)
     else:
         requeued = _requeue_held(conn, video_id, now)
-    audit.record(
-        conn,
-        actor=actor,
-        action="studio.autofix.applied",
-        entity_type="studio_video",
-        entity_id=video_id,
-        after={
-            "fixed": fixed,
-            "repackaged": repackaged,
-            "requeued_tasks": [str(row.task_id) for row in requeued],
-            "remaining": [item.path for item in remaining],
-            "video_revision": video.video_revision,
-            "automatic": automatic,
-        },
-    )
+    # A scheduled pass records only what it changed. Writing the row unconditionally made a Video
+    # whose budget is spent append the same empty repair on every pass, which flooded the audit
+    # log and the Video's own recovery history with rows that describe nothing.
+    if fixed or repackaged or requeued or not automatic:
+        audit.record(
+            conn,
+            actor=actor,
+            action="studio.autofix.applied",
+            entity_type="studio_video",
+            entity_id=video_id,
+            after={
+                "fixed": fixed,
+                "repackaged": repackaged,
+                "requeued_tasks": [str(row.task_id) for row in requeued],
+                "remaining": [item.path for item in remaining],
+                "video_revision": video.video_revision,
+                "automatic": automatic,
+            },
+        )
     return Outcome(
         video_id=video_id,
         fixed=fixed,
@@ -288,9 +292,17 @@ def sweep(conn: Connection, now: datetime, *, limit: int = 5) -> int:
             "WHERE a.task_id = t.task_id ORDER BY generation DESC LIMIT 1) a ON true "
             "JOIN studio_video v ON v.video_id = t.video_id "
             "WHERE t.status = 'hold' AND v.editorial_status = 'on_hold' "
-            "AND a.reason_code = ANY(:codes) ORDER BY t.video_id LIMIT :limit"
+            "AND a.reason_code = ANY(:codes) "
+            # A task whose attempt budget is spent can never be requeued again: leaving it in the
+            # candidate set made every pass re-read the same Video and record nothing.
+            "AND t.attempts < :ceiling "
+            "ORDER BY t.video_id LIMIT :limit"
         ),
-        {"codes": list(recovery.STUDIO_REPAIRABLE), "limit": limit},
+        {
+            "codes": list(recovery.STUDIO_REPAIRABLE),
+            "ceiling": recovery.AUTOMATIC_ATTEMPT_CEILING,
+            "limit": limit,
+        },
     ).all()
     refused = conn.execute(
         text(
@@ -306,9 +318,15 @@ def sweep(conn: Connection, now: datetime, *, limit: int = 5) -> int:
             "WHERE e ->> 'gate' = 'completeness' AND e ->> 'result' = 'HOLD') "
             "AND NOT EXISTS (SELECT 1 FROM studio_task t WHERE t.video_id = v.video_id "
             "AND t.kind = 'package' AND t.status IN ('queued', 'claimed', 'hold')) "
+            # A refused package is rebuilt a bounded number of times per revision: once that budget
+            # is spent the Video is no longer a candidate, instead of being repaired every pass.
+            "AND (SELECT count(*) FROM audit_event a WHERE a.action = 'studio.autofix.applied' "
+            "AND a.entity_id = v.video_id AND a.after ->> 'automatic' = 'true' "
+            "AND a.after ->> 'repackaged' = 'true' "
+            "AND a.after ->> 'video_revision' = v.video_revision::text) < :repackages "
             "ORDER BY v.video_id LIMIT :limit"
         ),
-        {"limit": limit},
+        {"limit": limit, "repackages": recovery.AUTOMATIC_RECOVERY_LIMIT},
     ).all()
     total = 0
     for row in list(refused) + list(candidates):
