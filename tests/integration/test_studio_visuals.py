@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Iterator
+from dataclasses import replace
 from typing import Any
 from uuid import UUID
 
@@ -89,8 +90,11 @@ def _base(conn: Connection, video_id: str, revision: int = 1) -> None:
     )
 
 
-def sidecar(conn: Connection, video_id: str, requirements: list[dict[str, Any]]) -> None:
-    body = json.dumps({"schema_version": 1, "requirements": requirements})
+def sidecar(
+    conn: Connection, video_id: str, requirements: list[dict[str, Any]], *, named: bool = False
+) -> None:
+    version = {"contract": "visual-requirements@1"} if named else {"schema_version": 1}
+    body = json.dumps({**version, "requirements": requirements})
     conn.execute(
         text(
             "INSERT INTO studio_document (scope_type, scope_id, path, version, kind, media_type, "
@@ -111,7 +115,15 @@ def asset(
     manifest: dict[str, Any] | None = None,
     status: str = "approved",
     size: int = 11,
+    source_id: UUID | None = None,
 ) -> tuple[UUID, UUID]:
+    if source_id is None:
+        source_id = conn.scalar(
+            text(
+                "INSERT INTO visual_asset_source (license_id, commercial_use, derivative_allowed, verification_status) "
+                "VALUES ('CC0-1.0',true,true,'verified') RETURNING id"
+            )
+        )
     asset_id = conn.execute(
         text(
             "INSERT INTO visual_asset (slug, name, category, tags) "
@@ -122,17 +134,18 @@ def asset(
     artifact_id = conn.execute(
         text(
             "INSERT INTO artifact (artifact_type, storage_provider, object_key, size_bytes, "
-            "sha256) VALUES ('studio.asset', 'primary', :k, :size, :sha) RETURNING id"
+            "sha256,state,promoted_at) VALUES ('studio.asset', 'primary', :k, :size, :sha,'PROMOTED',now()) RETURNING id"
         ),
         {"k": f"visual/{slug}@{size}", "size": size, "sha": f"{size:064d}"},
     ).scalar_one()
     version_id = conn.execute(
         text(
             "INSERT INTO visual_asset_version (asset_id, version, artifact_id, sha256, format, "
-            "manifest, status, created_by) VALUES (:a, 1, :art, :sha, :f, "
-            "CAST(:m AS jsonb), :s, 'test') RETURNING id"
+            "manifest, status, created_by, source_id) VALUES (:a, 1, :art, :sha, :f, "
+            "CAST(:m AS jsonb), :s, 'test', :source) RETURNING id"
         ),
         {
+            "source": source_id,
             "a": asset_id,
             "art": artifact_id,
             "sha": f"{size:064d}",
@@ -197,14 +210,157 @@ def test_two_videos_with_the_same_need_share_one_demand(conn: Connection) -> Non
     assert (ready, blocked[0]["requirement_key"]) == (False, "timun")
 
 
-def test_an_approved_exact_version_satisfies_without_a_demand(conn: Connection) -> None:
-    asset(conn, "timun-mas", tags=["green dress", "long hair"], manifest={"actions": ["run"]})
-    sidecar(conn, VIDEO, [timun()])
+@pytest.mark.parametrize("named", [False, True])
+def test_an_approved_exact_version_satisfies_without_a_demand(
+    conn: Connection, named: bool
+) -> None:
+    source_id = conn.scalar(
+        text(
+            "INSERT INTO visual_asset_source (license_id, commercial_use, derivative_allowed) "
+            "VALUES ('CC0-1.0',true,true) RETURNING id"
+        )
+    )
+    _, version = asset(
+        conn,
+        "timun-mas",
+        tags=["green dress", "long hair"],
+        manifest={"actions": ["run"]},
+        source_id=source_id,
+    )
+    brief = "A girl in a green dress"
+    assert not visuals.planning_assets(conn, brief, "full-3d")
+    conn.execute(
+        text("UPDATE visual_asset_source SET verification_status='verified' WHERE id=:s"),
+        {"s": source_id},
+    )
+    conn.execute(
+        text(
+            "UPDATE artifact SET state='PROMOTED', promoted_at=now() "
+            "WHERE id=(SELECT artifact_id FROM visual_asset_version WHERE id=:v)"
+        ),
+        {"v": version},
+    )
+    assert visuals.planning_assets(conn, brief, "full-3d")[0]["features"] == ["green dress"]
+    assert not visuals.planning_assets(conn, brief, "cartoon-2d")
+    (unmatched,) = visuals.planning_assets(conn, "timun-mas", "full-3d")
+    assert unmatched["name"] and unmatched["features"][-1].startswith("asset:")
+    # Migrated legacy models have no descriptive tags, and a brief may be in another language:
+    # full 3D lists them by name, and the resolver still checks category and actions.
+    slug = "armchair-pillows-75987e27"
+    _, chair = asset(
+        conn,
+        slug,
+        category="prop",
+        tags=["legacy-runtime"],
+        manifest={"legacy": {"path": "chair.glb"}},
+        size=12,
+        source_id=source_id,
+    )
+    assert not visuals.planning_assets(conn, slug, "cartoon-2d")
+    offered = visuals.planning_assets(conn, "Kursi empuk menunggu pembaca", "full-3d")
+    assert [f"asset:{slug}"] in [entry["features"] for entry in offered]
+    match = visuals.planning_assets(conn, f"Use `{slug}`", "full-3d")[0]
+    assert match["features"] == [f"asset:{slug}"] and match["name"]
+    spec = visuals.Spec(
+        "chair", "prop", "perspective", "full-3d", tuple(match["features"]), (), "any", ("glb",)
+    )
+    found = visuals.find_reusable(conn, spec)
+    assert found and found.row.version_id == chair
+    assert not visuals.find_reusable(conn, replace(spec, actions=("bend",)))
+    sidecar(conn, VIDEO, [timun()], named=named)
     visuals.sync_requirements(conn, VIDEO, utcnow())
     (row,) = requirements(conn)
     assert row.resolution == "reusable" and row.resolved_version_id is not None
     assert demands(conn) == []
     assert visuals.gate(conn, VIDEO, 1)[0] is True
+    visuals.freeze(conn, VIDEO, 1, utcnow())
+    conn.execute(
+        text("UPDATE visual_asset_source SET verification_status='rejected' WHERE id=:s"),
+        {"s": source_id},
+    )
+    assert not visuals.planning_assets(conn, brief, "full-3d")
+    assert not visuals.find_reusable(conn, visuals.spec_of(row))
+    assert any("licence" in problem for problem in visuals.verify(conn, VIDEO, 1))
+    visuals.resolve_requirement(conn, row.id, utcnow())
+    assert requirements(conn)[0].resolved_version_id is None
+
+
+def test_the_planning_shortlist_stays_bounded_and_ranks_what_the_brief_names(
+    conn: Connection,
+) -> None:
+    """Every AI request carries the shortlist, so it must not grow with the whole catalog.
+
+    A brief is matched by words, and a migrated legacy model carries no descriptive tag, so full 3D
+    lists the other compatible models by name. That listing is capped: an inventory of 30 models
+    reaches the session as 24 entries, and the one the brief names comes first.
+    """
+    for number in range(30):
+        asset(
+            conn,
+            f"legacy-{number:02d}",
+            category="prop",
+            tags=["legacy-runtime"],
+            manifest={"legacy": {"path": f"legacy-{number:02d}.glb"}},
+            size=number + 1,
+        )
+    offered = visuals.planning_assets(conn, "Bangku taman di pagi hari", "full-3d")
+    assert len(offered) == 24
+    assert offered[0]["features"] == ["asset:legacy-00"]
+    assert all(entry["name"] for entry in offered)
+
+
+def test_a_requirement_that_names_no_feature_never_binds_an_unrelated_model(
+    conn: Connection,
+) -> None:
+    """Category alone does not make an asset the thing the Video must show.
+
+    A session may write a requirement with no ``features``. Matching only the category then bound
+    whatever approved model the category happened to hold, so a wall painting resolved to a chair:
+    the gate reported success and ``freeze`` pinned the wrong subject.
+    """
+    asset(
+        conn,
+        "kursi-kayu",
+        category="prop",
+        tags=["legacy-runtime"],
+        manifest={"legacy": {"path": "chair.glb"}},
+    )
+    sidecar(
+        conn,
+        VIDEO,
+        [
+            {
+                "requirement_key": "lukisan",
+                "concept": "Lukisan dinding di atas meja",
+                "category": "prop",
+                "scene_ids": ["S1"],
+                "required": True,
+                "features": [],
+            }
+        ],
+    )
+    visuals.sync_requirements(conn, VIDEO, utcnow())
+    (row,) = requirements(conn)
+    assert row.resolved_version_id is None
+    assert row.resolution != "reusable"
+    # The asset's own name still reaches it, so no reuse is lost by the rule.
+    sidecar(
+        conn,
+        OTHER,
+        [
+            {
+                "requirement_key": "kursi",
+                "concept": "Kursi kayu menunggu pembaca",
+                "category": "prop",
+                "scene_ids": ["S1"],
+                "required": True,
+                "features": [],
+            }
+        ],
+    )
+    visuals.sync_requirements(conn, OTHER, utcnow())
+    (other,) = requirements(conn, OTHER)
+    assert other.resolution == "reusable" and other.resolved_version_id is not None
 
 
 def test_a_draft_version_is_never_used(conn: Connection) -> None:

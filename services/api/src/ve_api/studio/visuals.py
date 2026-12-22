@@ -141,7 +141,13 @@ def spec_of(row: Any) -> Spec:
 def _facts(conn: Connection, document: Any) -> list[dict[str, Any]]:
     """The requirements of a sidecar, or of the scene assets an older session declared."""
     try:
-        parsed = VisualRequirementsV1.model_validate_json(document.body)
+        # Older editorial prompts name the contract instead of its numeric version.
+        # Normalize only this exact alias, never overwrite a declared schema version.
+        data = json.loads(document.body)
+        if isinstance(data, dict) and data.get("contract") == "visual-requirements@1":
+            data.pop("contract")
+            data.setdefault("schema_version", 1)
+        parsed = VisualRequirementsV1.model_validate(data)
     except ValueError as exc:  # a broken sidecar never fails a session: it is recorded and skipped
         log.warning("visual requirements of %s are not readable: %s", document.scope_id, exc)
         audit.record(
@@ -409,6 +415,15 @@ def sync_requirements(conn: Connection, video_id: str, now: datetime) -> dict[st
 # --- the resolver ---------------------------------------------------------------------------------
 
 
+def _named(brief: str, slug: str) -> bool:
+    """Whether the brief names this exact catalog entry, as a standalone token."""
+    return (
+        bool(slug)
+        and re.search(rf"(?<![a-z0-9-]){re.escape(slug)}(?![a-z0-9-])", brief.casefold())
+        is not None
+    )
+
+
 def _vocabulary(asset: Any, version: Any) -> set[str]:
     manifest = version.manifest or {}
     words: list[str] = [*list(asset.tags or [])]
@@ -481,12 +496,34 @@ class Candidate:
     exact: bool
 
 
+def _rights_refused(row: Any) -> bool:
+    return (
+        getattr(row, "verification_status", None) == "rejected"
+        or getattr(row, "commercial_use", None) is False
+        or getattr(row, "derivative_allowed", None) is False
+    )
+
+
 def _incompatible(spec: Spec, asset: Any, version: Any) -> str | None:
     """Why this version cannot satisfy the spec, or None when it can."""
+    if _rights_refused(version):
+        return "licence"
     if normal(asset.category) != normal(spec.category):
         return f"category:{spec.category}"
     vocabulary = _vocabulary(asset, version)
-    missing = [feature for feature in spec.features if not _contains(vocabulary, feature)]
+    # `asset:<slug>` is the only vocabulary the shortlist offers for a migrated legacy
+    # model that has no descriptive tags. It names that exact asset, never a capability,
+    # so equality is required and rights, category, projection, format, declared actions
+    # and validation checks below still apply.
+    missing = [
+        feature
+        for feature in spec.features
+        if not (
+            feature == f"asset:{asset.slug}"
+            if feature.startswith("asset:")
+            else _contains(vocabulary, feature)
+        )
+    ]
     if missing:
         return f"features:{','.join(missing)}"
     actions = _actions_of(version)
@@ -533,10 +570,13 @@ def _approved_versions(conn: Connection, category: str) -> list[Any]:
         text(
             "SELECT v.id AS version_id, v.asset_id, v.sha256, v.format, v.artifact_id, "
             "v.manifest, v.version, a.slug, a.name, a.category, a.tags, a.created_at, "
-            "s.commercial_use, s.derivative_allowed, s.redistribution "
+            "s.commercial_use, s.derivative_allowed, s.redistribution, s.verification_status "
             "FROM visual_asset_version v JOIN visual_asset a ON a.id = v.asset_id "
             "LEFT JOIN visual_asset_source s ON s.id = v.source_id "
+            "JOIN artifact b ON b.id=v.artifact_id AND b.state='PROMOTED' AND b.sha256=v.sha256 "
             "WHERE v.status = 'approved' AND lower(a.category) = lower(:category) "
+            "AND s.verification_status='verified' AND s.commercial_use AND s.derivative_allowed "
+            "AND s.license_id IS NOT NULL "
             "ORDER BY a.created_at, a.slug, v.version DESC"
         ),
         {"category": category},
@@ -544,14 +584,106 @@ def _approved_versions(conn: Connection, category: str) -> list[Any]:
     return list(rows)
 
 
+def planning_assets(conn: Connection, brief: str, style: str) -> list[dict[str, Any]]:
+    """Shortlist compatible local subjects before either develop path starts authoring.
+
+    Intent matching is word-based, so it misses a model whose tags say nothing (a migrated
+    legacy model) and a brief in another language. For full 3D, every other compatible model is
+    therefore listed by name, for the session to judge; it is never bound unless the sidecar
+    asks for it. The resolver still rechecks the version and freezes the binding, and the editor
+    cannot choose an arbitrary object-store key.
+    """
+    projection = {"full-3d": "perspective", "cartoon-2d": "flat", "cartoon-2.5d": "layered"}
+    words = set(normal(brief).split())
+    if not words:
+        return []
+    rows = conn.execute(
+        text(
+            "SELECT v.id AS version_id, v.format, v.manifest, a.slug, a.name, a.category, a.tags "
+            "FROM visual_asset_version v JOIN visual_asset a ON a.id=v.asset_id "
+            "JOIN visual_asset_source s ON s.id=v.source_id "
+            "JOIN artifact x ON x.id=v.artifact_id AND x.sha256=v.sha256 AND x.state='PROMOTED' "
+            "WHERE v.status='approved' AND s.verification_status='verified' "
+            "AND s.commercial_use AND s.derivative_allowed AND s.license_id IS NOT NULL "
+            "AND NOT EXISTS (SELECT 1 FROM visual_asset_validation t "
+            "WHERE t.version_id=v.id AND t.result='fail') ORDER BY a.slug, v.version DESC"
+        )
+    )
+    matches: list[dict[str, Any]] = []
+    catalog: list[tuple[tuple[bool, int], dict[str, Any]]] = []
+    seen: set[str] = set()
+    for row in rows:
+        if row.slug in seen:  # newest compatible version of each asset only
+            continue
+        features = sorted(
+            tag for tag in _vocabulary(row, row) if len(tag) > 2 and set(tag.split()) <= words
+        )
+        named = _named(brief, row.slug)
+        by_name = style == "full-3d" and (named or not features)
+        if by_name:
+            # `asset:<slug>` names this exact model; rights, category, projection, format
+            # and declared actions still have to pass.
+            features = sorted({*features, f"asset:{row.slug}"})
+        if not features:
+            continue
+        formats = ("glb",) if style == "full-3d" else COMPOSE2_IMAGE_FORMATS
+        spec = Spec(
+            brief,
+            row.category,
+            projection.get(style, "any"),
+            style if style != "auto" else None,
+            tuple(features),
+            (),
+            "any",
+            formats,
+        )
+        if _incompatible(spec, row, row) is not None:
+            continue
+        seen.add(row.slug)
+        entry = {
+            "category": row.category,
+            "features": features[:8],
+            "preferred_formats": [row.format],
+            "projection": spec.projection,
+        }
+        if not by_name:
+            matches.append(entry)
+            continue
+        overlap = len(words & set(normal(row.name).split()))
+        catalog.append(((not named, -overlap), {**entry, "name": row.name}))
+    matches.sort(key=lambda item: -len(item["features"]))
+    catalog.sort(key=lambda item: item[0])
+    return (matches[:12] + [entry for _, entry in catalog])[:24]
+
+
+def _names_the_concept(asset: Any, spec: Spec) -> bool:
+    """Whether the asset's own words appear in what the requirement says it must show.
+
+    A requirement may declare no ``features``. The category alone then decides nothing: every
+    approved model of that category would be "compatible", so a wall painting would reuse a chair
+    and the gate would report success while the wrong subject was frozen into the package.
+    """
+    words = {word for word in normal(spec.concept).split() if len(word) > 2}
+    if not words:
+        return False
+    known: set[str] = set()
+    for item in (*_vocabulary(asset, asset), normal(asset.name or "")):
+        known.update(item.split())
+    return bool(words & known)
+
+
 def find_reusable(conn: Connection, spec: Spec) -> Candidate | None:
-    """The best approved version for the spec, exact matches first, or None."""
+    """The best approved version for the spec, exact matches first, or None.
+
+    Automatic reuse needs one positive signal from the requirement itself. An owner attaching or
+    approving a version for a demand is an explicit choice and is not filtered by this rule.
+    """
     best: Candidate | None = None
     for position, row in enumerate(_approved_versions(conn, spec.category)):
         if _incompatible(spec, row, row) is not None:
             continue
-        if row.commercial_use is False or row.derivative_allowed is False:
-            continue  # a licence that forbids the use is incompatibility, not a lower score
+        if not spec.features and not _names_the_concept(row, spec):
+            continue
         if _failing_validation(conn, row.version_id):
             continue
         candidate = _score(spec, row, row, position)
@@ -577,11 +709,19 @@ def resolve_requirement(
     ).one()
     spec = spec_of(row)
     if row.resolution in _RESOLVED and row.resolved_version_id is not None:
-        still = conn.execute(
-            text("SELECT status FROM visual_asset_version WHERE id = :v"),
-            {"v": row.resolved_version_id},
-        ).scalar_one_or_none()
-        if still == "approved":
+        still = next(
+            (
+                v
+                for v in _approved_versions(conn, spec.category)
+                if v.version_id == row.resolved_version_id
+            ),
+            None,
+        )
+        if (
+            still is not None
+            and _incompatible(spec, still, still) is None
+            and not _failing_validation(conn, still.version_id)
+        ):
             return str(row.resolution)
     found = find_reusable(conn, spec)
     if found is not None:
@@ -771,16 +911,14 @@ def satisfy(
             details={"status": version.status},
         )
     spec = spec_of(row)
-    needed = conn.execute(
-        text(
-            "SELECT a.category, a.tags, x.manifest, x.format, x.id AS version_id, "
-            "x.asset_id, x.sha256, s.commercial_use, s.derivative_allowed "
-            "FROM visual_asset_version x JOIN visual_asset a ON a.id = x.asset_id "
-            "LEFT JOIN visual_asset_source s ON s.id = x.source_id WHERE x.id = :v"
+    reason = next(
+        (
+            why
+            for candidate, why in compatible_versions(conn, spec)
+            if candidate.version_id == version_id
         ),
-        {"v": version_id},
-    ).one()
-    reason = _incompatible(spec, needed, needed)
+        "unverified source, artifact or category",
+    )
     if reason is not None:
         raise UnprocessableError(
             f"This asset does not satisfy the demand ({reason})",
@@ -1023,13 +1161,24 @@ def freeze(conn: Connection, video_id: str, revision: int, now: datetime) -> lis
             text(
                 "SELECT v.id, v.asset_id, v.artifact_id, v.sha256, v.format, v.status, "
                 "v.manifest, a.slug FROM visual_asset_version v "
-                "JOIN visual_asset a ON a.id = v.asset_id WHERE v.id = :v"
+                "JOIN visual_asset a ON a.id = v.asset_id "
+                "JOIN visual_asset_source s ON s.id=v.source_id "
+                "JOIN artifact b ON b.id=v.artifact_id AND b.state='PROMOTED' "
+                "AND b.sha256=v.sha256 "
+                "WHERE v.id=:v AND s.verification_status='verified' AND s.commercial_use "
+                "AND s.derivative_allowed AND s.license_id IS NOT NULL"
             ),
             {"v": row.resolved_version_id},
         ).one_or_none()
         if version is None or version.status != "approved":
             raise ConflictError(
                 f"{row.requirement_key} points at a version that is not approved",
+                code="visual.binding_stale",
+                details={"requirement_key": row.requirement_key},
+            )
+        if _failing_validation(conn, version.id):
+            raise ConflictError(
+                f"{row.requirement_key} points at a version whose validation failed",
                 code="visual.binding_stale",
                 details={"requirement_key": row.requirement_key},
             )
@@ -1172,8 +1321,11 @@ def verify(conn: Connection, video_id: str, revision: int) -> list[str]:
     for binding in bindings(conn, video_id, revision):
         row = conn.execute(
             text(
-                "SELECT v.status, v.sha256, a.state AS artifact_state, a.sha256 AS artifact_sha "
-                "FROM visual_asset_version v LEFT JOIN artifact a ON a.id = :artifact "
+                "SELECT v.status, v.sha256, a.state AS artifact_state, a.sha256 AS artifact_sha, "
+                "s.verification_status, s.license_id, s.commercial_use, s.derivative_allowed "
+                "FROM visual_asset_version v LEFT JOIN artifact a "
+                "ON a.id=:artifact AND a.id=v.artifact_id "
+                "LEFT JOIN visual_asset_source s ON s.id = v.source_id "
                 "WHERE v.id = :v"
             ),
             {"v": binding.version_id, "artifact": binding.artifact_id},
@@ -1182,7 +1334,17 @@ def verify(conn: Connection, video_id: str, revision: int) -> list[str]:
             problems.append(f"{binding.requirement_key}: version or artifact is gone")
         elif row.status != "approved":
             problems.append(f"{binding.requirement_key}: version is {row.status}")
-        elif row.artifact_sha != binding.sha256:
+        elif row.verification_status != "verified" or not (
+            row.license_id and row.commercial_use and row.derivative_allowed
+        ):
+            problems.append(f"{binding.requirement_key}: licence no longer permits use")
+        elif _failing_validation(conn, binding.version_id):
+            problems.append(f"{binding.requirement_key}: validation failed")
+        elif (
+            row.artifact_state != "PROMOTED"
+            or row.sha256 != binding.sha256
+            or row.artifact_sha != binding.sha256
+        ):
             problems.append(f"{binding.requirement_key}: artifact bytes changed")
         for file in binding.files or []:
             found = conn.execute(
@@ -1211,7 +1373,7 @@ def attach_candidate(
     version = conn.execute(
         text(
             "SELECT x.id, x.asset_id, a.category, a.tags, x.manifest, x.format, "
-            "s.commercial_use, s.derivative_allowed "
+            "s.commercial_use, s.derivative_allowed, s.verification_status "
             "FROM visual_asset_version x JOIN visual_asset a ON a.id = x.asset_id "
             "LEFT JOIN visual_asset_source s ON s.id = x.source_id WHERE x.id = :v"
         ),
@@ -1402,8 +1564,6 @@ def compatible_versions(conn: Connection, spec: Spec) -> list[tuple[Any, str | N
     rows: list[tuple[Any, str | None]] = []
     for row in _approved_versions(conn, spec.category):
         reason = _incompatible(spec, row, row)
-        if reason is None and (row.commercial_use is False or row.derivative_allowed is False):
-            reason = "licence"
         if reason is None and _failing_validation(conn, row.version_id):
             reason = "validation_failed"
         rows.append((row, reason))

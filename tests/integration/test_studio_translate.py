@@ -59,7 +59,11 @@ def test_a_language_is_a_new_video_in_the_family_without_new_pictures(flow: Flow
     path = f"videos/{EN}/assets/{FILE}"
     flow.upload(claim, path, SVG)  # the same picture, copied unchanged
     entry = {"path": path, "sha256": SHA, "media_type": "image/svg+xml"}
-    done = flow.complete(claim, [*translated(), entry])
+    machine = _doc(
+        f"videos/{EN}/storyboard.json",
+        json.dumps([{"narration": "Why does a candle flame look round?"}]),
+    )
+    done = flow.complete(claim, [*translated(), machine, entry])
     assert done.status_code == 200 and done.json()["video"] == 1, done.text
     row = flow.api.get(f"{PREFIX}/videos/{EN}")
     assert row.status_code == 200 and row.json()["language"] == "en-US"

@@ -41,6 +41,9 @@ from ve_worker_render import audio_archive, bundle, hyperframes, music, output
 log = logging.getLogger("ve_worker_render")
 
 CAPABILITY = "media.render"
+
+# The same image-owned probe runs at build and registration; no skill supplies code.
+RUNTIME_PROBE = bundle.REMOTION_DIR / "verify-runtime.mjs"
 ADAPTER = "remotion-bundle"
 THREE_TEMPLATES = (
     "biological_cell",
@@ -225,9 +228,32 @@ class RenderAdapter:
         self._universal = universal
         self._render = render or RenderSettings()
         self._inspect = inspector
+        self._smoke = self._runtime_proof()
         self._profiler = Profiler(
             settings.local_store, scratch_dir=settings.scratch_dir, media=False
         )
+
+    def _runtime_proof(self) -> dict[str, Any]:
+        """Only probe the image's npm-ci tree, never a task or uploaded package."""
+        root = self._render.node_modules.parent
+        if "remotion" not in self._render.enabled or not (root / "package-lock.json").is_file():
+            return {}
+        try:
+            node = shutil.which("node")
+            if not node:
+                return {}
+            probe = subprocess.run(  # noqa: S603 - fixed image probe, no task input
+                [node, str(RUNTIME_PROBE)],
+                cwd=root,
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                check=True,
+                timeout=12,
+                env={"PATH": os.environ.get("PATH", os.defpath)},
+            )
+            return dict(json.loads(probe.stdout))
+        except (OSError, ValueError, subprocess.SubprocessError):
+            return {}
 
     def _missing(self) -> list[str]:
         missing = []
@@ -289,6 +315,7 @@ class RenderAdapter:
                 "path": "cpu",
                 "missing": missing,
                 "renderers": list(self._render.enabled),
+                **({"runtime_smoke": self._smoke} if self._smoke else {}),
                 "renderer_features": renderer_features(self._render.enabled),
                 "renderer_templates": renderer_templates(self._render.enabled),
             },
@@ -307,6 +334,7 @@ class RenderAdapter:
                 "path": "cpu",
                 "missing": [*missing, *three_missing],
                 "renderers": list(self._render.enabled),
+                **({"runtime_smoke": self._smoke} if self._smoke else {}),
                 "templates": [f"{name}@1" for name in THREE_TEMPLATES],
             },
         }
@@ -333,6 +361,7 @@ class RenderAdapter:
                 "path": "cpu",
                 "missing": [*missing, *animation_missing],
                 "renderers": list(self._render.enabled),
+                **({"runtime_smoke": self._smoke} if self._smoke else {}),
                 "templates": templates,
             },
         }

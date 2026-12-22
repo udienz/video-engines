@@ -64,7 +64,12 @@ COPY --from=node /usr/local/lib/node_modules /usr/local/lib/node_modules
 RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm
 WORKDIR /opt/remotion
 COPY workers/render/remotion/package.json workers/render/remotion/package-lock.json ./
-RUN npm ci --no-audit --no-fund && node_modules/.bin/remotion browser ensure && npm cache clean --force
+COPY workers/render/remotion/verify-runtime.mjs ./
+RUN --mount=type=cache,target=/root/.npm,sharing=locked \
+    npm ci --prefer-offline --no-audit --no-fund \
+    && node verify-runtime.mjs \
+    && node_modules/.bin/remotion browser ensure \
+    && chmod 0444 verify-runtime.mjs
 COPY workers/render/remotion/src ./src
 # Shared React caption component used by the standard renderer.
 COPY workers/render/local/remotion/src/Caption.tsx /opt/local/remotion/src/Caption.tsx

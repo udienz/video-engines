@@ -38,6 +38,15 @@ SESSION="${RUNNER_SESSION:-$BUNDLE/run-session.py}"
 KINDS="${KINDS:-develop,revise,translate,discover,package,scene_visual}"
 RUN_ROOT="${RUN_ROOT:-$HOME/studio-runs}"
 PYTHON="${PYTHON:-python3}"
+PYTHON_BIN="$(command -v "$PYTHON" 2>/dev/null)" || {
+  echo "PYTHON cannot be executed: $PYTHON" >&2
+  exit 2
+}
+# A relative PYTHON (".venv/bin/python") would resolve against the session's cwd after `env -i`.
+case "$PYTHON_BIN" in
+  /*) ;;
+  *) PYTHON_BIN="$(cd "$(dirname "$PYTHON_BIN")" && pwd)/$(basename "$PYTHON_BIN")" ;;
+esac
 WAIT="${WAIT:-20}"
 
 if [ -z "${RUN_AS:-}" ] && [ "${ALLOW_SAME_USER:-}" != "1" ]; then
@@ -46,11 +55,23 @@ if [ -z "${RUN_AS:-}" ] && [ "${ALLOW_SAME_USER:-}" != "1" ]; then
 fi
 
 CLIENT_BOOT="$BUNDLE/scripts/studio_client.py"
-for f in "$CLIENT_BOOT" "$BUNDLE/scripts/studio_package.py" "$SESSION"; do
+DEPS="$BUNDLE/python-deps.py"
+for f in "$CLIENT_BOOT" "$BUNDLE/scripts/studio_package.py" "$SESSION" "$DEPS"; do
   [ -s "$f" ] || { echo "release bundle is incomplete: $f is missing" >&2; exit 2; }
 done
 
 "$PYTHON" "$SESSION" --check || exit 2
+
+# The package build runs as the session's user under `env -i`, so it inherits no PYTHONPATH. An
+# interpreter that gets PyYAML and jsonschema only from it would pass the claim and then die at
+# studio_package.py with a bare ImportError, holding a task over a provisioning detail. Resolve the
+# import path this interpreter actually uses, drop what the session can write (RUN_ROOT), and pass
+# the remainder into the sanitized process; then prove the packages import there before any claim.
+DEPS_PATH="$("$PYTHON_BIN" "$DEPS" path --exclude "$RUN_ROOT")" \
+  || { echo "python-deps.py could not resolve the import path" >&2; exit 2; }
+${RUN_AS:-} env -i PATH="/usr/bin:/bin" LC_ALL=C.UTF-8 PYTHONPATH="$DEPS_PATH" \
+  "$PYTHON_BIN" "$DEPS" check \
+  || { echo "the package build cannot import its dependencies (PYTHON=$PYTHON)" >&2; exit 2; }
 mkdir -p "$RUN_ROOT"
 RUN_DIR="$(mktemp -d "$RUN_ROOT/run.XXXXXX")"
 WORKDIR="$RUN_DIR/work"
@@ -59,7 +80,8 @@ HB_PID=""
 
 cleanup() {
   [ -n "$HB_PID" ] && kill "$HB_PID" 2>/dev/null
-  rm -rf "$RUN_DIR/secrets"   # the image key from the claim never outlives the task
+  rm -rf "$RUN_DIR/secrets"
+  rm -f "$CLAIM"   # the claim itself also contains production credentials
   # Folders the session user created are not ours to delete until it grants this user access
   # (this user only, never everyone).
   [ -n "${RUN_AS:-}" ] && [ -d "$WORKDIR" ] && ${RUN_AS} setfacl -R -m "u:$(id -un):rwX" "$WORKDIR" 2>/dev/null
@@ -121,8 +143,12 @@ keep_failure() {
     echo "--- session.err (tail)"
     tail -c 4000 "$RUN_DIR/session.err" 2>/dev/null
     echo
-    echo "--- claim (head)"
-    head -c 1200 "${CLAIM:-/dev/null}" 2>/dev/null
+    "$PYTHON" - "$CLAIM" <<'PYCLAIM'
+import json, sys
+with open(sys.argv[1]) as source:
+    claim = json.load(source)
+print(json.dumps({key: claim.get(key) for key in ('task_id', 'attempt_id', 'generation')}))
+PYCLAIM
     echo
   } > "$out" 2>/dev/null
   chmod 600 "$out" 2>/dev/null
@@ -184,8 +210,10 @@ if [ "$KIND" = "package" ]; then
       || { fail fatal acl.error "could not give $EDITOR_USER the trusted scripts"; exit 1; }
   fi
   # umask 022: sudo keeps our 077, and files the other user writes would be unreadable to collect.
-  ${RUN_AS:-} env -i PATH="/usr/bin:/bin" LC_ALL=C.UTF-8 sh -c 'umask 022; exec "$@"' sh timeout "$TIMEOUT" \
-    "$(command -v "$PYTHON")" "$TRUSTED/scripts/studio_package.py" "$WORKDIR" "$VIDEO_ID" \
+  # PYTHONPATH is the path proved above: the sanitized environment is kept, the dependencies stay.
+  ${RUN_AS:-} env -i PATH="/usr/bin:/bin" LC_ALL=C.UTF-8 PYTHONPATH="$DEPS_PATH" \
+    sh -c 'umask 022; exec "$@"' sh timeout "$TIMEOUT" \
+    "$PYTHON_BIN" "$TRUSTED/scripts/studio_package.py" "$WORKDIR" "$VIDEO_ID" \
     2> "$RUN_DIR/package.err" \
     || { fail fatal package.error "$(tail_detail "$RUN_DIR/package.err" "studio_package.py failed")"; exit 0; }
   printf '{"outcome":"done","reason":"package built"}\n' > "$WORKDIR/.studio/result.json"

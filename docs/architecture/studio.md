@@ -68,17 +68,49 @@ disables the skill instead of leaving the old version active. Removal sets
 the version still materializes it. Creating the same name again revives it, keeping its
 versions and continuing the numbering. Custom names cannot collide with a system skill.
 
+### Readiness
+
+A package that merely parses is not ready. Validation also proves the bytes it will
+later deliver and the requirements it declares, in this order, and stores the result as
+`validation.readiness` beside the findings:
+
+| Check | How it is answered |
+|---|---|
+| `package` | Every file is read back from the artifact store and its size and SHA-256 are compared with the version manifest |
+| `loader` | The package is materialized into a scratch folder and read by the runner's skill loader, which is the only reader a session uses |
+| `assets` | Every `asset:<slug>` is pinned to the newest approved, licensed, verified version, its stored bytes are re-measured and re-inspected, and a package file that would shadow the pin is refused |
+| `capabilities` | Every other declared name is proven by an `ONLINE` worker whose capability row is `validated` and whose heartbeat is inside the lease |
+| `templates` | Every `template:<name>` is advertised by a live render worker, read from the `templates` and `renderer_templates` details the render adapter reports |
+
+Dependencies are resolved before they are reported, so a resolvable one never blocks an
+import: an asset requirement is pinned automatically to the approved version that
+already exists, and a capability that the installed workers already prove counts as
+available. The pin is written into the version metadata (`asset_versions`), so the same
+bytes travel with the version and a later revocation is visible rather than silently
+replaced.
+
+Readiness is a statement about the running system, not only about the stored package, so
+`GET /v1/owner/skills/{name}` asks the registries again: a worker that stops proving a
+capability makes the skill unready without its stored version changing, and the detail
+names the worker and adapter version that answers each requirement (`renderer (render
+v1)`). The stored record keeps what was true when the version was checked, and the
+history shows it per version. Validating a package whose requirements now answer yes
+activates it (unless the owner disabled it), because importing a skill and having it
+ready to use is one action. Enabling or rolling back re-checks readiness and refuses with
+`skill.not_validated` while a declared requirement is still missing, so a skill cannot be
+selected on the strength of an old answer.
+
 | Endpoint (`/v1/owner/skills`) | Does |
 |---|---|
-| `GET /` | System skills (protected) and the custom library with status, origin, version |
-| `GET /{name}` | One skill: files of the current version with content, and all versions |
+| `GET /` | System skills (protected) and the custom library with status, origin, version and readiness |
+| `GET /{name}` | One skill: files of the current version with content, all versions, and live readiness |
 | `POST /` | Create from `SKILL.md` and supporting text files; audit `skill.version.created` |
 | `POST /import` | Import from a GitHub URL, ZIP (base64) or `SKILL.md`; refuses a URL that resolves inside the network |
 | `PUT /{name}` | Edit: a new version, audit `skill.version.created` |
 | `POST /{name}/update` | Fetch the stored URL source again; a changed package becomes a new version |
-| `POST /{name}/validate` | Re-run validation on the current version; audit `skill.validated` |
-| `POST /{name}/enable`, `/{name}/disable` | Toggle selection; 422 `skill.not_validated` until validated; audit `skill.enabled`/`skill.disabled` |
-| `POST /{name}/rollback` | Move the current pointer to a validated version; audit `skill.rolled_back` |
+| `POST /{name}/validate` | Re-run validation and readiness on the current version; audit `skill.validated` |
+| `POST /{name}/enable`, `/{name}/disable` | Toggle selection; 422 `skill.not_validated` until validated and every requirement answers yes; audit `skill.enabled`/`skill.disabled` |
+| `POST /{name}/rollback` | Move the current pointer to a validated version that is ready now; audit `skill.rolled_back` |
 | `DELETE /{name}` | Remove (disable and set `removed_at`, keep versions); audit `skill.removed` |
 
 A system skill refuses every mutation with 409 `skill.system_protected`.
@@ -156,7 +188,7 @@ What `complete` accepts (`ve_api/studio/ingest.py`):
 
 The path of an automatic Video, from a develop task to intake:
 
-1. **Develop completes** (`workflow.after_develop`). Studio reads `VIDEO.md` and `FAMILY.md` of the task's files and creates the identity in the same transaction: `studio_topic`, `studio_family`, `studio_video` (status `in_review`), and binds the task and the request to the Video. The `video_id` must equal `<family_slug>_<lang>_<format>_<edition>` and the files must sit in the folders of that Video and Family; an existing Video or Family is refused (422 `studio.scope_not_allowed` or 409 `studio.identity_conflict`). Studio also checks that every scene's narration in `scenes.json` appears in `deliverable.md` exactly (422 `studio.narration_mismatch`).
+1. **Develop completes** (`workflow.after_develop`). Studio reads `VIDEO.md` and `FAMILY.md` of the task's files and creates the identity in the same transaction: `studio_topic`, `studio_family`, `studio_video` (status `in_review`), and binds the task and the request to the Video. The `video_id` must equal `<family_slug>_<lang>_<format>_<edition>` and the files must sit in the folders of that Video and Family; an existing Video or Family is refused (422 `studio.scope_not_allowed`, a retryable `studio.duplicate_slug` when a develop task repeats a Family slug or Video id, or 409 `studio.identity_conflict`). Studio also checks that every scene's narration in `scenes.json` appears in `deliverable.md` exactly (422 `studio.narration_mismatch`).
 
    Develop and revise validate the stored lifecycle documents before advancing. Studio derives missing
    storyboard rows from the current scenes and preserves authored rows. A missing or invalid handoff,
@@ -235,6 +267,8 @@ Git sender is involved; Git remains the source for runner code, prompts and poli
 A runner session writes one brief to `research/briefs/`. On completion, `workflow.after_discover` takes its `title` (front matter or first heading) and creates a request from it, idempotent per `schedule:<key>:<slot>` (the slot is the occurrence's local time, because a schedule may fire several times a day), with `studio_request.schedule_key` and `shadow` set. The Video then follows the normal path.
 
 A title that equals an existing Topic or Family title (case and punctuation ignored) makes the task fail as `retryable` with `studio.duplicate_topic`; the title is added to `existing_titles` and the task runs once more. A second repeat leaves it in `hold`.
+
+A develop task without a Video carries `existing_slugs`, the bounded list of existing Family slugs and Video ids. A session that reuses one of them in its files makes `complete` fail as `retryable` with `studio.duplicate_slug` before anything is stored; the repeated name is added to `existing_slugs` and the task runs once more, with the same name excluded. A second repeat leaves it in `hold`. Nothing is stored from the refused attempt, so no duplicate Video or Family is created.
 
 A shadow schedule makes Videos that stop at `script_review` even in `automatic` mode (`gate_policy.shadow`), and the owner's approve returns 409 `studio.shadow_video`: they exist to be compared with the old scheduler, never to be sent. The Video page says so in a banner and offers "Jadikan video nyata" instead of the approval: `POST .../promote` removes the shadow flag in one transaction with an audit event, and the owner then approves the script like any other Video, under the same cost limits and gates. The guard on approve stays.
 
@@ -431,6 +465,22 @@ version, a `preferred_formats` list must contain the version's format, a declare
 the version's manifest style or vocabulary, and a licence that forbids commercial use or derivatives
 is incompatibility. A version with a failed validation is never reused. Among the compatible ones the
 resolver prefers an exact tag match and then more declared matches; ties fall to the older asset.
+
+Word matching cannot reach a model without descriptive tags (one migrated from a legacy skill
+runtime carries only the migration tag) or a brief in another language. For full 3D the shortlist
+therefore also lists every other compatible model with its `name` and `asset:<slug>`, models named
+by the brief or sharing words with it first, at most 24 entries in all. The authoring session judges
+whether a scene shows that subject. A requirement is satisfied by such a model only when it declares
+`asset:<slug>` and the asset's own category; rights, projection, format, declared actions and
+validation still apply. A model nothing asks for is not bound, and the procedural object stays.
+
+A requirement may declare no `features` at all. The category alone then decides nothing: every
+approved model of that category would be "compatible", so a requirement for a wall painting reused
+a chair and the gate reported success while the wrong subject was frozen into the package.
+Automatic reuse therefore needs one positive signal from the requirement and the asset itself —
+a declared feature, or a word the asset carries (its name, tags or manifest vocabulary) appearing
+in the requirement's `concept`. An owner who attaches or approves a version for a demand makes that
+choice explicitly, so their decision is not filtered by this rule.
 
 An incompatible version is never substituted for a compatible one, and a lower-quality primitive is
 never used to fill the gap: the requirement keeps waiting, with the reason recorded

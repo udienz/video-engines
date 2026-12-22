@@ -748,6 +748,27 @@ def _discovery_limits(deps: Any, limits: AcquireLimits) -> Any:
     )
 
 
+def _catalog_fetch(deps: Any) -> Any:
+    """Send a managed API key only to the fixed Smithsonian API, never to media hosts."""
+    from ve_orchestrator import credentials
+
+    download = getattr(deps, "acquire_fetch", None) or fetch.download_document
+
+    def get(url: str, **kwargs: Any) -> fetch.Document:
+        if url.startswith("https://api.si.edu/openaccess/api/v1.0/content/"):
+            with deps.engine.connect() as conn:
+                key = credentials.read(conn, deps.vault, "visual.smithsonian_api_key")
+            if not key:
+                raise discovery.DiscoveryError(
+                    "source.smithsonian_key_missing",
+                    "Set the optional Smithsonian key from api.data.gov/signup in Settings.",
+                )
+            kwargs.update(headers={"X-Api-Key": key}, max_redirects=0)
+        return download(url, **kwargs)
+
+    return get
+
+
 def _discover_step(
     deps: Any,
     claim: Any,
@@ -760,7 +781,7 @@ def _discover_step(
     if result.get("discovery"):
         return None
     url = str((claim.params or {}).get("url", ""))
-    fetch_document = getattr(deps, "acquire_fetch", None)
+    fetch_document = _catalog_fetch(deps)
     try:
         record = discovery.discover(
             url,
@@ -778,7 +799,9 @@ def _discover_step(
                 "message": exc.message,
                 **exc.detail,
                 "next_action": (
-                    "open the URL in a browser, then pass a page or archive that "
+                    exc.message
+                    if exc.code == "source.smithsonian_key_missing"
+                    else "open the URL in a browser, then pass a page or archive that "
                     "serves the files directly"
                 ),
             },
@@ -813,6 +836,8 @@ def _materialize(
     document = getattr(deps, "acquire_fetch", None) or fetch.download_document
     source = record.get("source") or {}
     disc_limits = _discovery_limits(deps, limits)
+    if candidate.get("kind") == "source-entry":
+        return _materialize_entry(deps, candidate, limits, disc_limits, source.get("sha256"))
     fetched = document(
         candidate["url"],
         limit=limits.max_download_bytes,
@@ -844,6 +869,87 @@ def _materialize(
     if len(data) > limits.max_download_bytes:
         raise AcquireError("visual.url_too_large", "The selected file is larger than the limit")
     return data, dependencies
+
+
+def _materialize_entry(
+    deps: Any,
+    candidate: dict[str, Any],
+    limits: AcquireLimits,
+    disc_limits: Any,
+    manifest_digest: str | None,
+) -> tuple[bytes, list[dict[str, Any]]]:
+    """Build one model out of the files a built-in catalogue names for this entry.
+
+    The catalogue is asked again rather than trusted from discovery: a source that republished an
+    entry between the two steps is answered with what it publishes now, and every file is fetched
+    under the same bounds as any other download. The result is the single self-contained model the
+    render contract reads, with the digest of every part it was built from.
+    """
+    from ve_api.visual_assets import packs, sources
+
+    url = str(candidate.get("url") or "")
+    if not url:
+        raise AcquireError("source.unknown_entry", "The entry names no catalogue URL")
+    fetcher = _catalog_fetch(deps)
+
+    def get(target: str) -> fetch.Document:
+        document: fetch.Document = fetcher(
+            target,
+            limit=limits.max_download_bytes,
+            timeout=disc_limits.timeout,
+            max_redirects=disc_limits.max_redirects,
+            user_agent=sources.USER_AGENT,
+        )
+        return document
+
+    try:
+        resolved = sources.resolve(url, disc_limits, get)
+    except sources.SourceError as exc:
+        raise AcquireError(exc.code, exc.message, exc.detail) from exc
+    if resolved is None:
+        raise AcquireError("source.unknown_entry", "The URL belongs to no built-in source")
+    if _sha256(resolved.manifest_bytes()) != manifest_digest or resolved.note != candidate.get(
+        "note"
+    ):
+        raise AcquireError(
+            "visual.source_changed", "The source revision or rights evidence changed"
+        )
+    if len(resolved.files) > limits.max_documents:
+        raise AcquireError(
+            "source.too_many_files", "The entry names more files than one import accepts"
+        )
+    files: dict[str, bytes] = {}
+    if (resolved.main, resolved.license_id, resolved.license_url, resolved.attribution) != (
+        candidate.get("path"),
+        candidate.get("license_id"),
+        candidate.get("license_url"),
+        candidate.get("attribution"),
+    ):
+        raise AcquireError("visual.source_changed", "The selected entry or its rights changed")
+    remaining = limits.max_download_bytes
+    for path, target in resolved.files.items():
+        document = get(target)
+        if path in resolved.sha256 and _sha256(document.body) != resolved.sha256[path]:
+            raise AcquireError("visual.source_changed", "The verified archive has changed")
+        remaining -= len(document.body)
+        if remaining < 0:
+            raise AcquireError(
+                "visual.url_too_large",
+                "One file of this entry is larger than the import limit",
+                {"path": path, "bytes": len(document.body)},
+            )
+        files[path] = document.body
+    try:
+        packed = packs.build(files, resolved.main)
+    except packs.PackError as exc:
+        raise AcquireError(exc.code, exc.message, exc.detail) from exc
+    dependencies = list(packed.dependencies)
+    if resolved.main.lower().endswith(".zip"):
+        archive = files[resolved.main]
+        dependencies.append(
+            {"path": resolved.main, "bytes": len(archive), "sha256": _sha256(archive)}
+        )
+    return packed.body, dependencies
 
 
 def _import_step(
@@ -959,7 +1065,13 @@ def _import_step(
             demand_ids=[demand_id] if demand_id else [],
         )
         outcome = imports.import_bytes(
-            deps, item, body, actor=actor, now=now, manifest_extra=provenance
+            deps,
+            item,
+            body,
+            actor=actor,
+            now=now,
+            manifest_extra=provenance,
+            verified_catalog=candidate.get("kind") == "source-entry",
         )
         if not outcome.ok:
             return StepOutcome(

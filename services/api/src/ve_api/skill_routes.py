@@ -24,6 +24,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import Connection, text
 
 from ve_api import skill_lifecycle as lifecycle
+from ve_api import skill_readiness, skill_repair
 from ve_api.asset_store import store_bytes
 from ve_api.owner_auth import CurrentOwner
 from ve_api.visual_assets import skills as bundle_skills
@@ -70,6 +71,42 @@ class SkillFileView(BaseModel):
     content: str
 
 
+class RequirementView(BaseModel):
+    name: str
+    kind: str
+    status: str
+    detail: str
+    recovery: str
+
+
+class RecoveryView(BaseModel):
+    code: str
+    message: str
+
+
+class PinnedAssetView(BaseModel):
+    """One registry asset a skill version pins, and the other skills that reuse it."""
+
+    slug: str
+    status: str
+    version_id: str
+    version: int | None = None
+    sha256: str
+    license: str | None = None
+    format: str | None = None
+    used_by: list[str] = Field(default_factory=list)
+
+
+class ReadinessView(BaseModel):
+    """What the engine checked, and what still stands between this version and use."""
+
+    ready: bool
+    checks: dict[str, str]
+    requirements: list[RequirementView]
+    recovery: list[RecoveryView]
+    assets: list[PinnedAssetView] = Field(default_factory=list)
+
+
 class SkillVersionView(BaseModel):
     version: int
     digest: str
@@ -78,6 +115,8 @@ class SkillVersionView(BaseModel):
     findings: list[dict[str, str]]
     created_at: datetime
     source: dict[str, Any]
+    repair: dict[str, Any] | None = None
+    readiness: ReadinessView | None = None
 
 
 class SkillSummary(BaseModel):
@@ -94,6 +133,7 @@ class SkillSummary(BaseModel):
     digest: str | None
     status: str
     source: dict[str, Any]
+    readiness: ReadinessView | None = None
 
 
 class SkillDetail(SkillSummary):
@@ -152,6 +192,7 @@ def _row(conn: Connection, name: str) -> Any:
 def _summary(row: Any) -> SkillSummary:
     metadata = row.metadata or {}
     validation = row.validation or {}
+    status = str(validation.get("status") or "pending")
     return SkillSummary(
         name=row.name,
         origin="custom",
@@ -160,12 +201,36 @@ def _summary(row: Any) -> SkillSummary:
         removed=row.removed_at is not None,
         protected=False,
         user_invocable=bool(metadata.get("user_invocable", True)),
-        styles=[str(style) for style in metadata.get("styles") or ()],
+        styles=list(bundle_skills.production_styles(metadata)),
         tags=[str(tag) for tag in metadata.get("tags") or ()],
         current_version=row.current_version,
         digest=row.skill_md_sha256,
-        status=str(validation.get("status") or "pending"),
+        status=status,
         source=lifecycle.source_view(row.source),
+        readiness=(
+            _readiness_view(validation.get("readiness") or {}, status)
+            if row.current_version is not None
+            else None
+        ),
+    )
+
+
+def _readiness_view(record: dict[str, Any], status: str) -> ReadinessView:
+    """The readiness recorded with a version, so history keeps what was true when it was checked."""
+    stored = record or {}
+    checks = dict(stored.get("checks") or {})
+    requirements = list(stored.get("requirements") or [])
+    return ReadinessView(
+        ready=(
+            status == "validated"
+            and bool(checks)
+            and all(str(value) == "ok" for value in checks.values())
+            and all(item.get("status") == "ok" for item in requirements)
+        ),
+        checks=checks,
+        requirements=[RequirementView(**item) for item in requirements],
+        recovery=[RecoveryView(**item) for item in stored.get("recovery") or []],
+        assets=[PinnedAssetView(**item) for item in stored.get("assets") or []],
     )
 
 
@@ -177,18 +242,25 @@ def _version_views(conn: Connection, name: str) -> list[SkillVersionView]:
         ),
         {"n": name},
     ).all()
-    return [
-        SkillVersionView(
-            version=row.version,
-            digest=row.digest,
-            skill_md_sha256=row.skill_md_sha256,
-            status=str((row.validation or {}).get("status") or "pending"),
-            findings=list((row.validation or {}).get("findings") or []),
-            created_at=row.created_at,
-            source=lifecycle.source_view(row.source),
+    views: list[SkillVersionView] = []
+    for row in rows:
+        validation = row.validation or {}
+        views.append(
+            SkillVersionView(
+                version=row.version,
+                digest=row.digest,
+                skill_md_sha256=row.skill_md_sha256,
+                status=str(validation.get("status") or "pending"),
+                findings=list(validation.get("findings") or []),
+                created_at=row.created_at,
+                source=lifecycle.source_view(row.source),
+                repair=validation.get("repair"),
+                readiness=_readiness_view(
+                    validation.get("readiness") or {}, str(validation.get("status") or "pending")
+                ),
+            )
         )
-        for row in rows
-    ]
+    return views
 
 
 def _files(
@@ -203,6 +275,8 @@ def _files(
         if key is None:
             continue
         data = Path(request.app.state.store.readable_path(key)).read_bytes()
+        if len(data) != item["bytes"] or hashlib.sha256(data).hexdigest() != item["sha256"]:
+            raise ConflictError("Restore the pinned skill artifact", code="skill.digest_mismatch")
         found.append(
             SkillFileView(
                 path=str(item["path"]),
@@ -270,11 +344,25 @@ def _detail(request: Request, name: str) -> SkillDetail:
         if row is None:
             raise NotFoundError("No such skill", code="skill.not_found")
         summary = _summary(row)
+        validation = row.validation or {}
         manifest = []
         if row.current_version is not None:
             manifest = lifecycle.manifest_for(conn, name, row.current_version)
+        fields = summary.model_dump()
+        fields["readiness"] = (
+            ReadinessView(
+                **skill_readiness.live(
+                    conn,
+                    row.metadata or {},
+                    validation,
+                    lease_seconds=request.app.state.execution.lease_seconds,
+                )
+            )
+            if row.current_version is not None
+            else None
+        )
         return SkillDetail(
-            **summary.model_dump(),
+            **fields,
             files=_files(request, conn, manifest),
             versions=_version_views(conn, name),
         )
@@ -318,12 +406,41 @@ def _write(
             "The skill name is not a safe identifier", code="skill.name_invalid"
         )
     reserved = frozenset(_system_names(request))
-    metadata, validation = lifecycle.validate(name, files, reserved=reserved, now=datetime.now(UTC))
     if create and name in reserved:
         raise ConflictError("A system skill has this name", code="skill.name_reserved")
+    original = dict(files)
+    if "SKILL.md" in files:
+        files["SKILL.md"] = lifecycle.quote_description(files["SKILL.md"])
+        lifecycle._bounded(files)
+    quoted = files != original
+    metadata, validation = lifecycle.validate(name, files, reserved=reserved, now=datetime.now(UTC))
+    repair = skill_repair.repair(request, files, validation)
+    if quoted:
+        repair["quoted_description"] = True
+    if repair:
+        metadata, validation = lifecycle.validate(
+            name, files, reserved=reserved, now=datetime.now(UTC)
+        )
+        validation["repair"] = repair
     manifest, package = _store_package(request, files, actor)
+    if repair:
+        original_manifest = [item for item in manifest if item["path"] in original]
+        if quoted:
+            original_manifest, _ = _store_package(request, original, actor)
+        package["original_manifest"] = original_manifest
+        package["original_digest"] = lifecycle.digest_of(original_manifest)
+        validation["findings"].append(
+            {
+                "severity": "info",
+                "code": "skill.reference_repaired",
+                "message": "Resolved supporting documents from this package",
+            }
+        )
     digest = lifecycle.digest_of(manifest)
     with request.app.state.engine.begin() as conn:
+        skill_readiness.check(request, conn, name, manifest, metadata, validation)
+        # Serialize version allocation and promotion with edits, rollback and removal.
+        conn.execute(text("SELECT name FROM studio_skill WHERE name = :n FOR UPDATE"), {"n": name})
         row = _row(conn, name)
         if create and row is not None and row.removed_at is None:
             raise ConflictError("A skill with this name already exists", code="skill.name_exists")
@@ -379,19 +496,26 @@ def _write(
         # skills whose current version was validated. Installing a skill that passes validation
         # makes it ready to use, so a create or import enables it; an edit keeps the owner's choice.
         validated = validation["status"] == "validated"
-        conn.execute(
-            text(
-                "UPDATE studio_skill SET current_version = :v, source = CAST(:s AS jsonb), "
-                "enabled = (enabled OR :auto) AND :ok, updated_at = now() WHERE name = :n"
-            ),
-            {
-                "v": version,
-                "n": name,
-                "s": lifecycle.jsonb(source),
-                "ok": validated,
-                "auto": create,
-            },
-        )
+        # A rejected update is visible in history, not a revocation of the previous version.
+        promote = create or validated or (row.validation or {}).get("status") != "validated"
+        if promote:
+            owner_disabled = not create and (row.source or {}).get(
+                "owner_disabled",
+                not row.enabled and (row.validation or {}).get("status") == "validated",
+            )
+            conn.execute(
+                text(
+                    "UPDATE studio_skill SET current_version = :v, source = CAST(:s AS jsonb), "
+                    "enabled = (enabled OR :auto) AND :ok, updated_at = now() WHERE name = :n"
+                ),
+                {
+                    "v": version,
+                    "n": name,
+                    "s": lifecycle.jsonb({**source, "owner_disabled": owner_disabled}),
+                    "ok": validated,
+                    "auto": not owner_disabled,
+                },
+            )
         audit.record(
             conn,
             actor=actor,
@@ -402,6 +526,9 @@ def _write(
                 "version": version,
                 "digest": digest,
                 "status": validation["status"],
+                "current_version": version if promote else row.current_version,
+                "repair_attempts": repair.get("attempts", validation.get("repair_attempts", 0)),
+                "original_digest": package.get("original_digest"),
                 "findings": len(validation["findings"]),
             },
         )
@@ -521,46 +648,138 @@ def update_skill(request: Request, name: str, who: CurrentOwner) -> SkillDetail:
     return _write(request, name=name, files=files, source=fetched, actor=who.actor, create=False)
 
 
+def _recheck(
+    request: Request, conn: Connection, name: str, version: int, *, require_ready: bool = False
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    record = conn.execute(
+        text(
+            "SELECT manifest, digest, metadata, validation FROM studio_skill_version "
+            "WHERE skill_name=:n AND version=:v"
+        ),
+        {"n": name, "v": version},
+    ).one()
+    manifest = record.manifest
+    if lifecycle.digest_of(manifest) != record.digest:
+        raise ConflictError("Restore the pinned package manifest", code="skill.digest_mismatch")
+    files = {item.path: item.content.encode() for item in _files(request, conn, manifest)}
+    metadata, validation = lifecycle.validate(
+        name, files, reserved=frozenset(_system_names(request)), now=datetime.now(UTC)
+    )
+    metadata["asset_versions"] = record.metadata.get("asset_versions", {})
+    for key in ("repair", "repair_attempts", "repair_error"):
+        if key in record.validation:
+            validation[key] = record.validation[key]
+    skill_readiness.check(request, conn, name, manifest, metadata, validation)
+    if require_ready and validation["status"] != "validated":
+        raise UnprocessableError(
+            "Restore the required skill dependencies",
+            code="skill.not_validated",
+            details={"findings": validation["findings"]},
+        )
+    return metadata, validation
+
+
+def recover_dependencies(app: Any) -> None:
+    """Retry only transient dependency failures on the existing Studio recovery pass."""
+    request = Request({"type": "http", "app": app})
+    with app.state.engine.connect() as conn:
+        names = conn.scalars(
+            text(
+                "SELECT s.name FROM studio_skill s JOIN studio_skill_version v "
+                "ON v.skill_name=s.name AND v.version=s.current_version "
+                "WHERE NOT s.enabled AND s.removed_at IS NULL "
+                "AND v.validation->>'status'='failed' AND v.validation ? 'smoke' ORDER BY s.name"
+            )
+        ).all()
+    for name in names:
+        with app.state.engine.begin() as conn:
+            locked = conn.scalar(
+                text(
+                    "SELECT name FROM studio_skill WHERE name=:n AND NOT enabled "
+                    "AND removed_at IS NULL FOR UPDATE SKIP LOCKED"
+                ),
+                {"n": name},
+            )
+            if not locked:
+                continue
+            row = _row(conn, name)
+            if (row.source or {}).get("owner_disabled") or not row.validation.get("smoke"):
+                continue
+            errors = {f["code"] for f in row.validation["findings"] if f["severity"] == "error"}
+            if not errors or errors - {"skill.capability_missing", "skill.asset_unavailable"}:
+                continue
+            requirements = skill_readiness.prepare(
+                conn, row.metadata, lease_seconds=app.state.execution.lease_seconds
+            )
+            if any(item["status"] != "ok" for item in requirements):
+                continue
+            try:
+                metadata, validation = _recheck(request, conn, name, row.current_version)
+            except (ConflictError, UnprocessableError, OSError):
+                continue
+            if validation["status"] == "validated":
+                _save_validation(conn, row, metadata, validation, audit.Actor("system", "studio"))
+
+
 @router.post("/{name}/validate")
 def validate_skill(request: Request, name: str, who: CurrentOwner) -> SkillDetail:
     with request.app.state.engine.begin() as conn:
+        conn.execute(text("SELECT name FROM studio_skill WHERE name = :n FOR UPDATE"), {"n": name})
         row = _row(conn, name)
         if row is None:
             raise NotFoundError("No such skill", code="skill.not_found")
         if row.current_version is None:
             raise UnprocessableError("The skill has no version", code="skill.version_missing")
-        manifest = lifecycle.manifest_for(conn, name, row.current_version)
-        files = {item.path: item.content.encode() for item in _files(request, conn, manifest)}
-        metadata, validation = lifecycle.validate(
-            name, files, reserved=frozenset(_system_names(request)), now=datetime.now(UTC)
-        )
-        conn.execute(
-            text(
-                "UPDATE studio_skill_version SET metadata = CAST(:m AS jsonb), "
-                "validation = CAST(:v AS jsonb) WHERE skill_name = :n AND version = :ver"
-            ),
-            {
-                "m": lifecycle.jsonb(metadata),
-                "v": lifecycle.jsonb(validation),
-                "n": name,
-                "ver": row.current_version,
-            },
-        )
-        audit.record(
-            conn,
-            actor=who.actor,
-            action="skill.validated",
-            entity_type="studio_skill",
-            entity_id=name,
-            after={"version": row.current_version, "status": validation["status"]},
-        )
+        metadata, validation = _recheck(request, conn, name, row.current_version)
+        _save_validation(conn, row, metadata, validation, who.actor)
     return _detail(request, name)
+
+
+def _save_validation(
+    conn: Connection,
+    row: Any,
+    metadata: dict[str, Any],
+    validation: dict[str, Any],
+    actor: audit.Actor,
+) -> None:
+    name = row.name
+    if validation["status"] != "validated":
+        conn.execute(text("UPDATE studio_skill SET enabled=false WHERE name=:n"), {"n": name})
+    else:
+        # A skill whose requirements now answer yes is ready to use: validating an imported
+        # package activates it, so the owner never needs a separate Enable step.
+        owner_disabled = bool((row.source or {}).get("owner_disabled", False))
+        conn.execute(
+            text("UPDATE studio_skill SET enabled = :e, updated_at = now() WHERE name = :n"),
+            {"e": not owner_disabled, "n": name},
+        )
+    conn.execute(
+        text(
+            "UPDATE studio_skill_version SET metadata = CAST(:m AS jsonb), "
+            "validation = CAST(:v AS jsonb) WHERE skill_name = :n AND version = :ver"
+        ),
+        {
+            "m": lifecycle.jsonb(metadata),
+            "v": lifecycle.jsonb(validation),
+            "n": name,
+            "ver": row.current_version,
+        },
+    )
+    audit.record(
+        conn,
+        actor=actor,
+        action="skill.validated",
+        entity_type="studio_skill",
+        entity_id=name,
+        after={"version": row.current_version, "status": validation["status"]},
+    )
 
 
 def _set_enabled(request: Request, name: str, enabled: bool, actor: audit.Actor) -> SkillDetail:
     if name in _system_names(request):
         raise ConflictError("A system skill is protected", code="skill.system_protected")
     with request.app.state.engine.begin() as conn:
+        conn.execute(text("SELECT name FROM studio_skill WHERE name = :n FOR UPDATE"), {"n": name})
         row = _row(conn, name)
         if row is None or row.removed_at is not None:
             raise NotFoundError("No such skill", code="skill.not_found")
@@ -568,6 +787,15 @@ def _set_enabled(request: Request, name: str, enabled: bool, actor: audit.Actor)
             raise UnprocessableError(
                 "Validate the skill before enabling it", code="skill.not_validated"
             )
+        if enabled:
+            _recheck(request, conn, name, row.current_version, require_ready=True)
+        conn.execute(
+            text(
+                "UPDATE studio_skill SET source=jsonb_set(source,'{owner_disabled}',"
+                "to_jsonb(CAST(:disabled AS boolean))) WHERE name=:n"
+            ),
+            {"disabled": not enabled, "n": name},
+        )
         conn.execute(
             text("UPDATE studio_skill SET enabled = :e, updated_at = now() WHERE name = :n"),
             {"e": enabled, "n": name},
@@ -600,6 +828,7 @@ def rollback_skill(
     if name in _system_names(request):
         raise ConflictError("A system skill is protected", code="skill.system_protected")
     with request.app.state.engine.begin() as conn:
+        conn.execute(text("SELECT name FROM studio_skill WHERE name = :n FOR UPDATE"), {"n": name})
         row = _row(conn, name)
         if row is None or row.removed_at is not None:
             raise NotFoundError("No such skill", code="skill.not_found")
@@ -615,6 +844,7 @@ def rollback_skill(
             raise UnprocessableError(
                 "Only a validated version can be restored", code="skill.not_validated"
             )
+        _recheck(request, conn, name, body.version, require_ready=True)
         conn.execute(
             text(
                 "UPDATE studio_skill SET current_version = :v, updated_at = now() WHERE name = :n"
@@ -638,6 +868,7 @@ def remove_skill(request: Request, name: str, who: CurrentOwner) -> SkillSummary
     if name in _system_names(request):
         raise ConflictError("A system skill is protected", code="skill.system_protected")
     with request.app.state.engine.begin() as conn:
+        conn.execute(text("SELECT name FROM studio_skill WHERE name = :n FOR UPDATE"), {"n": name})
         row = _row(conn, name)
         if row is None or row.removed_at is not None:
             raise NotFoundError("No such skill", code="skill.not_found")

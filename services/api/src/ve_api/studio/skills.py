@@ -18,6 +18,21 @@ from ve_api.skill_lifecycle import custom_metas
 from ve_api.visual_assets.skills import SkillMeta, production_skills
 
 AUTOMATIC = "auto"
+STYLES = (AUTOMATIC, "cartoon-2d", "cartoon-2.5d", "full-3d")
+
+
+def compatible_styles(meta: SkillMeta) -> list[str]:
+    return list(meta.styles or STYLES[1:])
+
+
+def style_conflict(meta: SkillMeta, style: str | None) -> str | None:
+    allowed = compatible_styles(meta)
+    if style and style != AUTOMATIC and style not in allowed:
+        return (
+            f"Skill {meta.name} tidak cocok dengan gaya visual {style}. "
+            f"Pilih gaya {', '.join(allowed)} atau pilih skill lain."
+        )
+    return None
 
 
 def catalogue(settings: Any, conn: Connection | None = None) -> list[SkillMeta]:

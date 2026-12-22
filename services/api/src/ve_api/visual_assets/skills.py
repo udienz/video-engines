@@ -45,6 +45,21 @@ class SkillError(ValueError):
         self.code = code
 
 
+def production_styles(front: dict[str, Any]) -> tuple[str, ...]:
+    """Use declared authoring styles, or infer the scope of a dedicated 3D runtime."""
+    styles = front.get("styles")
+    if isinstance(styles, list) and styles:
+        return tuple(str(style) for style in styles)
+    capabilities = front.get("capabilities") or []
+    if (
+        isinstance(capabilities, list)
+        and "media.render.3d" in capabilities
+        and "media.render.animation" not in capabilities
+    ):
+        return ("full-3d",)
+    return ()
+
+
 @dataclass(frozen=True)
 class SkillMeta:
     """One indexed skill; built from its frontmatter head, never from the whole body."""
@@ -171,7 +186,6 @@ def skill_index(content_dir: Path, provenance_path: Path | None = None) -> list[
         if name != entry.name:
             continue
         tags = front.get("tags")
-        styles = front.get("styles")
         metas.append(
             SkillMeta(
                 name=name,
@@ -181,7 +195,7 @@ def skill_index(content_dir: Path, provenance_path: Path | None = None) -> list[
                 contract_version=SKILL_CONTRACT_VERSION,
                 trusted=pinned.get(name) is not None,
                 user_invocable=bool(front.get("user-invocable", False)),
-                styles=tuple(str(s) for s in styles) if isinstance(styles, list) else (),
+                styles=production_styles(front),
             )
         )
     return metas

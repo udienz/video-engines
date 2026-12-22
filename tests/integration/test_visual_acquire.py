@@ -649,6 +649,47 @@ def test_an_acquired_media_file_becomes_a_version_with_provenance(lab: Lab) -> N
     assert manifest["acquired"]["candidate"]["source_id"] == IMAGE_ID
     assert manifest["acquired"]["source"]["sha256"]
 
+    with lab.engine.connect() as conn:
+        assert (
+            conn.scalar(text("SELECT verification_status FROM visual_asset_source")) == "unverified"
+        )
+
+
+def test_reviewed_catalog_rights_do_not_bypass_asset_approval(lab: Lab) -> None:
+    from test_visual_asset_work import glb
+
+    from ve_api.visual_assets.fetch import Document
+
+    url = "https://github.com/nasa/NASA-3D-Resources/blob/master/3D%20Models/70-meter%20Dish/70%20meter%20dish.glb"
+
+    def fixture(target: str, **_: Any) -> Document:
+        if target.endswith("/commits/master"):
+            data = b'{"sha":"' + b"a" * 40 + b'"}'
+        elif target.endswith("/README.md"):
+            data = b"These assets are free and without copyright."
+        else:
+            assert target.endswith("dish.glb")
+            data = glb()
+        return Document(
+            body=data, final_url=target, content_type="application/octet-stream", etag=None
+        )
+
+    outputs = {
+        **OUTPUTS,
+        "pick_resource": {
+            "source_id": discovery._stable_id(url, "70 meter dish.glb"),
+            "reason": "dish",
+        },
+    }
+    _create(lab, body=acquisition.AcquireCreate(url=url, brief="antenna dish"))
+    outcome = _run(lab, FakeCaller(outputs), _claim(lab), fetch=fixture)
+    assert outcome.status == "succeeded", outcome
+    assert _versions(lab)[0].status == "draft"
+    with lab.engine.connect() as conn:
+        assert (
+            conn.scalar(text("SELECT verification_status FROM visual_asset_source")) == "verified"
+        )
+
 
 def test_a_second_acquisition_of_the_same_bytes_reuses_the_version(lab: Lab) -> None:
     _create(lab, key="first")

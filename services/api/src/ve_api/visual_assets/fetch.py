@@ -81,14 +81,24 @@ def download(
     return download_document(url, limit=limit, timeout=timeout, max_redirects=max_redirects).body
 
 
+DEFAULT_USER_AGENT = "video-engines-visual-assets/1"
+
+
 def download_document(
     url: str,
     *,
     limit: int,
     timeout: float,
     max_redirects: int,
+    user_agent: str = DEFAULT_USER_AGENT,
+    headers: dict[str, str] | None = None,
 ) -> Document:
-    """Fetch a public HTTPS document and keep the final URL, content type and ETag."""
+    """Fetch a public HTTPS document and keep the final URL, content type and ETag.
+
+    ``user_agent`` and ``headers`` exist for a source whose terms ask to identify the client
+    (Poly Haven does); every other caller keeps the default, so no request forgets to say what it
+    is. The same HTTPS, address and redirect checks apply to every request.
+    """
     current = url
     for _ in range(max_redirects + 1):
         parts = urlsplit(current)
@@ -109,7 +119,7 @@ def download_document(
             connection.request(
                 "GET",
                 target,
-                headers={"User-Agent": "video-engines-visual-assets/1", "Accept": "*/*"},
+                headers={"User-Agent": user_agent, "Accept": "*/*", **(headers or {})},
             )
             response = connection.getresponse()
             try:

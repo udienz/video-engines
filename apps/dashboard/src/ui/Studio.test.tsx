@@ -2,6 +2,8 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import { diffLines } from "./studioDiff";
+import { StudioProfiles } from "./views/StudioProfiles";
+import { StudioSchedules } from "./views/StudioSchedules";
 import { parseLines, toLines } from "./studioLexicon";
 
 const VIDEO = "api-lilin_id_short_std";
@@ -169,6 +171,54 @@ describe("Buat Video", () => {
     expect(posts.filter((post) => post.path.endsWith("/requests"))).toHaveLength(0);
   });
 
+
+  it("keeps an explicit skill inside the server's compatible styles", async () => {
+    replies["GET /api/v1/owner/studio/presets"] = [
+      {
+        ...PRESET,
+        visual_styles: {
+          auto: "Otomatis",
+          "cartoon-2d": "Kartun 2D (tersedia)",
+          "full-3d": "Full 3D (tersedia)",
+        },
+      },
+    ];
+    replies["GET /api/v1/owner/studio/production-skills"] = [
+      {
+        name: "reel-skills-hero-object-doc",
+        description: "Full 3D objects",
+        available: true,
+        digest: null,
+        styles: ["full-3d"],
+        compatible_styles: ["full-3d"],
+        origin: "system",
+        version: 1,
+      },
+    ];
+    window.location.hash = "#/studio/baru";
+    render(<App />);
+    const skill = (await screen.findByLabelText("Skill produksi")) as HTMLSelectElement;
+    await waitFor(() => expect(skill.options).toHaveLength(2));
+    fireEvent.change(skill, { target: { value: "reel-skills-hero-object-doc" } });
+    expect(screen.getByRole("radio", { name: /Full 3D/ })).toBeTruthy();
+    expect(screen.queryByRole("radio", { name: /Kartun 2D/ })).toBeNull();
+    expect(screen.getByText(/Gaya yang cocok:/)).toBeTruthy();
+    cleanup();
+    replies["GET /api/v1/owner/studio/profiles"] = [];
+    replies["GET /api/v1/owner/studio/schedules"] = { items: [] };
+    replies["GET /api/v1/owner/destinations"] = [];
+    for (const [View, label] of [[StudioProfiles, "Profil baru"], [StudioSchedules, "Jadwal baru"]] as const) {
+      render(<View />);
+      fireEvent.click(await screen.findByText(label));
+      const picker = await screen.findByLabelText("Skill produksi");
+      await screen.findByText("reel-skills-hero-object-doc");
+      fireEvent.change(picker, { target: { value: "reel-skills-hero-object-doc" } });
+      const styles = await screen.findByLabelText("Gaya visual");
+      expect(styles.querySelector('option[value="cartoon-2d"]:disabled')).toBeTruthy();
+      expect(styles.querySelector('option[value="full-3d"]:enabled')).toBeTruthy();
+      cleanup();
+    }
+  });
 
   it("changes the label and help text with the input type", async () => {
     window.location.hash = "#/studio/baru";

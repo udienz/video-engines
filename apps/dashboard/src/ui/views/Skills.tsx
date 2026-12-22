@@ -5,6 +5,7 @@ import { api, unwrap, type Schemas } from "../../api/client";
 import { when } from "../format";
 import { useResource } from "../hooks";
 import { useT } from "../i18n";
+import { requirementRecovery, skillFindingText } from "../labels";
 import { Code, Failure, Loaded } from "../parts";
 import { Confirm } from "../studioActions";
 import { useAct } from "../useAct";
@@ -139,6 +140,9 @@ function Detail({ name }: { name: string }) {
       {(item) => {
         const files = item.files ?? [];
         const versions = item.versions ?? [];
+        const rejected = versions.find((version) =>
+          version.version > (item.current_version ?? 0) && version.status === "failed",
+        );
         const skillMd = files.find((file) => file.path === "SKILL.md")?.content ?? "";
         const writable = item.origin === "custom" && !item.removed;
         const path = { params: { path: { name } } };
@@ -175,9 +179,68 @@ function Detail({ name }: { name: string }) {
             {!item.protected && item.status === "validated" && !item.user_invocable && (
               <p className="muted m-0 text-sm">
                 {t(
-                  "Skill internal: tidak tampil di pemilih Studio. Bila SKILL.md tidak menyetel user-invocable, tekan Validasi untuk menerapkan aturan terbaru.",
+                  "Skill internal tidak muncul di daftar pilihan Studio.",
                 )}
               </p>
+            )}
+            {item.readiness && (
+              <div role="status" className="stack">
+                <p className="m-0 text-sm">
+                  <strong>
+                    {item.readiness.ready ? t("Siap dipakai") : t("Belum siap dipakai")}
+                  </strong>{" "}
+                  <span className="muted">
+                    {Object.entries(item.readiness.checks)
+                      .map(([check, state]) => `${check}: ${state}`)
+                      .join(" · ")}
+                  </span>
+                </p>
+                {item.readiness.requirements.length > 0 && (
+                  <ul className="m-0 grid list-none gap-1 p-0 text-sm">
+                    {item.readiness.requirements.map((requirement) => (
+                      <li key={requirement.name}>
+                        <Code>{requirement.name}</Code>{" "}
+                        <span className="muted">
+                          {requirement.status === "ok"
+                            ? t("tersedia")
+                            : t("belum tersedia")}{" "}
+                          — {requirement.detail}
+                        </span>
+                        {requirement.recovery ? (
+                          <span className="muted">
+                            {" "}
+                            · {requirementRecovery(requirement.kind, requirement.name)}
+                          </span>
+                        ) : null}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {(item.readiness.assets ?? []).length > 0 && (
+                  <ul className="m-0 grid list-none gap-1 p-0 text-sm">
+                    {(item.readiness.assets ?? []).map((asset) => (
+                      <li key={asset.slug}>
+                        <Code>
+                          asset:{asset.slug}
+                        </Code>{" "}
+                        <span className="muted">
+                          {asset.status === "ok"
+                            ? `v${asset.version} ${asset.format ?? ""} ${asset.license ?? ""}`
+                            : t("belum tersedia")}
+                          {(asset.used_by ?? []).length > 1
+                            ? ` · ${t("Dipakai bersama")}: ${(asset.used_by ?? []).join(", ")}`
+                            : ""}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {item.readiness.recovery.map((entry, index) => (
+                  <p key={index} className="m-0 text-sm">
+                    <Code>{entry.code}</Code> {skillFindingText(entry.code, entry.message)}
+                  </p>
+                ))}
+              </div>
             )}
             {files.filter((file) => file.path !== "SKILL.md").length > 0 && (
               <ul className="m-0 grid list-none gap-1 p-0 text-sm">
@@ -275,6 +338,18 @@ function Detail({ name }: { name: string }) {
               </>
             )}
             {error && <Failure error={error} />}
+            {rejected && item.current_version && (
+              <div role="status">
+                <p>{t("Versi {version} gagal diperiksa. Versi {current} tetap dipakai.", {
+                  version: rejected.version, current: item.current_version,
+                })}</p>
+                {rejected.findings.map((finding, index) => (
+                  <p key={index}>
+                    <Code>{finding.code}</Code> {skillFindingText(finding.code, finding.message)}
+                  </p>
+                ))}
+              </div>
+            )}
             {versions.length > 0 && (
               <ul className="m-0 grid list-none gap-1 p-0">
                 {versions.map((version) => (
@@ -316,7 +391,7 @@ function Detail({ name }: { name: string }) {
               .find((version) => version.version === item.current_version)
               ?.findings.map((finding, index) => (
                 <p key={index} className="m-0 text-sm">
-                  <Code>{finding.code}</Code> {finding.message}
+                  <Code>{finding.code}</Code> {skillFindingText(finding.code, finding.message)}
                 </p>
               ))}
           </>

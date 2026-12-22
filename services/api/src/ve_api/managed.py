@@ -51,6 +51,7 @@ SERVICE_CREDENTIALS = {
     "footage.pexels_api_key": "Pexels API key (stock footage)",
     "footage.pixabay_api_key": "Pixabay API key (stock footage)",
     "visual.acquire_router_api_key": "Acquisition router API key (Visual: Akuisisi)",
+    "visual.smithsonian_api_key": "Smithsonian Open Access (optional, api.data.gov/signup)",
     production.IMAGE_KEY: "Image router API key (Studio AI pictures)",
     production.FALLBACK_KEY: "Second image provider API key (Studio AI pictures)",
 }
@@ -318,6 +319,7 @@ def environment_values(request: Request) -> dict[str, str | None]:
     values: dict[str, str | None] = {
         "publish.youtube.privacy": app_settings.PRIVACY_DEFAULT,
         "studio.publish.privacy": app_settings.STUDIO_PUBLISH_PRIVACY,
+        app_settings.SKILL_REPAIR_KEY: str(app_settings.SKILL_REPAIR_DEFAULT),
         "studio.image.strategy": app_settings.IMAGE_STRATEGY_DEFAULT,
         "studio.render.renderer": app_settings.RENDERER_DEFAULT,
         app_settings.ANIMATION_2D_KEY: app_settings.text_of(settings.studio_animation_2d_enabled),

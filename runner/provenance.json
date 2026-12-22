@@ -61,11 +61,11 @@
     "prompts/README.md": "28c85d955b24fbd6e6263d56000e1ea5622354fa90301a31d0c7db0ac5e68e02",
     "prompts/editorial-intake.md": "cf78fb2c3fbc38a04827d732bf58cb2de28c5a453fd439bb07e1bd725abe65c4",
     "prompts/scheduler-daily.md": "9e19c217a4a7c731ec94471470615de166f1546ea3ef95feae222aecb27edda6",
-    "prompts/studio-develop.md": "1d6bc719b1ecbb5e44f877167c4f53aa8e8d7a6422da563de80dfa55b6df07b5",
+    "prompts/studio-develop.md": "249b7515e9f460adb6e73dbec1d2788761f25c9ec063f48d32823f76c7ea97f5",
     "prompts/studio-discover.md": "6d7bfa94fb8480bd0a3c9acc3c345fed6031a40664d1814bf90e8777214528b7",
     "prompts/studio-revise.md": "9668db17c19a6ecfd141877565e9bde6cb8d3f75aaefeee41d502b7dd6171d84",
     "prompts/studio-scene_visual.md": "12886b302e8e528ba6743de8244a87974ccf8df0d16e5f39eed0c9d2e009a120",
-    "prompts/studio-translate.md": "5ae085971c124bae6777230f6e08e4c928213613913281ed5e4192b439e22a93",
+    "prompts/studio-translate.md": "65ceff9d4583b5628d637a4920590bacc41543556d814f5fdcad4678377ec385",
     "schemas/README.md": "6d400b4c20e893c8710b15f9dc4b7dc7fe9a765009eb9699cd9fa7626b780204",
     "schemas/deliverable-brief.schema.json": "d81b9992377c03114a2293caee8b0329f6a2286e69479cc3463ade822b14de84",
     "schemas/editorial-concept.schema.json": "daae8faf5dc9d55cdd5e727ad1c88793c1b5bde0920fe32deb12a44ca79f5ba3",
@@ -146,7 +146,8 @@
   },
   "host_only": [
     "run-runner.sh",
-    "run-session.py"
+    "run-session.py",
+    "python-deps.py"
   ],
   "schema_version": 1,
   "source_commit": "bd9313210a60bd12dba79103cf656d8ad350fff8",

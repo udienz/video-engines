@@ -123,11 +123,12 @@ test("a model object is one group, scaled by its size, holding the loaded GLB", 
     const scene = {
         projection: "perspective",
         background: "#000",
-        objects: [{id: "m", kind: "model", model: "a".repeat(64), size: [2, 2, 2],
+        objects: [{id: "m", kind: "model", model: "a".repeat(64), size: 2,
             position: [1, 0, 0], rotation: [0, 0, 0], scale: 1, opacity: 1}],
         motions: [],
     };
     const loaded = new Group();
+    loaded.scale.setScalar(4); // modelFor normalizes a unit-diagonal mesh to four units.
     let asked = null;
     const frame = composeFrame({
         scene, ms: 0, duration: 1000, width: 720, height: 1280,
@@ -135,8 +136,12 @@ test("a model object is one group, scaled by its size, holding the loaded GLB", 
     });
     const group = frame.root.children[0];
     assert.equal(asked, "a".repeat(64));
-    assert.equal(group.children.includes(loaded), true);
-    assert.deepEqual([group.scale.x, group.scale.y, group.scale.z], [2, 2, 2]);
+    frame.root.updateMatrixWorld(true);
+    const instance = group.children[0].children[0];
+    assert.notEqual(instance, loaded);
+    assert.equal(loaded.parent, null);
+    assert.deepEqual(instance.matrixWorld.elements.slice(0, 3), [2, 0, 0]);
+    assert.equal(instance.matrixWorld.elements[12], 1);
     // Without a loader the model is not drawn at all, and the shot is a named gap instead.
     const bare = composeFrame({scene, ms: 0, duration: 1000, width: 720, height: 1280});
     assert.equal(bare.root.children[0].children.length, 0); // nothing is drawn for it

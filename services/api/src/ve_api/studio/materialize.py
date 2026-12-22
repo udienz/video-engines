@@ -51,10 +51,12 @@ def build_manifest(conn: Connection, task_id: UUID) -> list[MaterialFile]:
         text(
             "SELECT t.kind, t.video_id, t.input, r.input_text, r.preset_key, r.mode, "
             "r.language, r.overrides, v.production_skill, v.production_skill_digest, "
-            "v.production_skill_version "
+            "v.production_skill_version, p.brand_id "
             "FROM studio_task t "
             "LEFT JOIN studio_request r ON r.request_id = t.request_id "
-            "LEFT JOIN studio_video v ON v.video_id = t.video_id WHERE t.task_id = :t"
+            "LEFT JOIN studio_video v ON v.video_id = t.video_id "
+            "LEFT JOIN studio_preset p ON p.preset_key = coalesce(v.preset_key, r.preset_key) "
+            "WHERE t.task_id = :t"
         ),
         {"t": task_id},
     ).one()
@@ -67,6 +69,7 @@ def build_manifest(conn: Connection, task_id: UUID) -> list[MaterialFile]:
         "video_id": task.video_id,
         "input": task.input,
         "preset_key": task.preset_key,
+        "brand_id": task.brand_id,
         "mode": task.mode,
         "language": task.language,
         "overrides": task.overrides,
@@ -188,15 +191,31 @@ def _skill_files(conn: Connection, name: str, digest: str, version: int) -> list
     """
     row = conn.execute(
         text(
-            "SELECT manifest FROM studio_skill_version "
-            "WHERE skill_name = :n AND version = :v AND skill_md_sha256 = :d"
+            "SELECT manifest, metadata FROM studio_skill_version "
+            "WHERE skill_name = :n AND version = :v AND skill_md_sha256 = :d "
+            "AND validation->>'status'='validated'"
         ),
         {"n": name, "v": version, "d": digest},
-    ).scalar_one_or_none()
+    ).one_or_none()
     if not row:
         return []
     found: list[MaterialFile] = []
-    for item in row:
+    from ve_api import skill_readiness
+
+    for slug, pin in row.metadata.get("asset_versions", {}).items():
+        asset = skill_readiness.asset(conn, slug, pin["id"])
+        if asset is None or asset.sha256 != pin["sha256"]:
+            return []  # Never deliver the skill without a mandatory, still licensed pin.
+        found.append(
+            MaterialFile(
+                f".claude/skills/{name}/assets/{slug}.{asset.format}",
+                asset.sha256,
+                asset.size_bytes,
+                "skill",
+                object_key=asset.object_key,
+            )
+        )
+    for item in row.manifest:
         path = str(item.get("path") or "")
         if not path or ".." in path.split("/") or path.startswith("/") or "\\" in path:
             continue

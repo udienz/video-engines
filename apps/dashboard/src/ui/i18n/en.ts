@@ -5,6 +5,30 @@
  * the screen. `node scripts/check-i18n.mjs` fails when a `t("...")` call names a missing entry.
  */
 export const en: Record<string, string> = {
+  "Versi {version} gagal diperiksa. Versi {current} tetap dipakai.": "Version {version} failed validation. Version {current} remains selected.",
+  "Siap dipakai": "Ready to use",
+  "Belum siap dipakai": "Not ready to use",
+  "Dipakai bersama": "Shared with",
+  "Setujui versi {name} yang terverifikasi dan berlisensi di Visual Asset Studio.":
+    "Approve a verified, licensed version of {name} in Visual Asset Studio.",
+  "Jalankan worker render yang membawa {name}.": "Start a render worker whose image carries {name}.",
+  "Pulihkan image worker dengan dependensi terkunci {name}.":
+    "Restore a worker image with the locked dependency {name}.",
+  "Jalankan worker tepercaya yang membuktikan {name}.": "Start a trusted worker that proves {name}.",
+  "Impor ulang paket; byte tersimpan tidak lagi cocok dengan manifes.":
+    "Import the package again; the stored bytes no longer match the manifest.",
+  "Impor ulang paket dengan path berkas yang unik dan relatif.":
+    "Import the package again with unique, relative file paths.",
+  "Setujui versi aset yang terverifikasi dan berlisensi, lalu periksa lagi.":
+    "Approve a verified, licensed asset version, then check again.",
+  "Hapus berkas aset duplikat dari paket supaya versi registry yang dipakai.":
+    "Delete the duplicate asset file from the package so the registry version is used.",
+  "Karantina aset itu, lalu impor ulang di Visual Asset Studio.":
+    "Quarantine that asset, then import it again in Visual Asset Studio.",
+  "Studio memeriksa ulang secara otomatis saat worker yang sesuai tersedia.": "Studio checks again automatically when a compatible worker is available.",
+  "tersedia": "available",
+  "Batas percobaan perbaikan skill dengan AI": "AI skill repair attempt limit",
+  "Pilih nol untuk memakai perbaikan otomatis tanpa AI saja": "Select zero to use only automatic repairs without AI",
   "AI dan model": "AI & Models",
   "Tersambung. {count} model tersedia.": "Connected. {count} models available.",
   "router chat": "chat routers",
@@ -691,6 +715,7 @@ export const en: Record<string, string> = {
   "Skill produksi": "Production skill",
   "Ikuti alur bawaan Studio (video-write).": "Follow the Studio default workflow (video-write).",
   "Gaya yang cocok:": "Compatible styles:",
+  "Gaya dan skill tidak cocok. Pilih gaya yang cocok atau ubah skill ke Otomatis.": "The style and skill are incompatible. Choose a compatible style or set the skill to Automatic.",
   " (tidak tersedia)": " (unavailable)",
   "Produksi terhalang": "Production is blocked",
   "Memproses…": "Processing…",
@@ -1935,7 +1960,7 @@ export const en: Record<string, string> = {
   "Skill kustom yang dipilih di Studio dan Scheduler diambil dari daftar ini. Skill sistem dari bundel runner tidak bisa diubah atau dihapus.":
     "Custom skills selectable in Studio and the Scheduler come from this list. System skills from the runner bundle cannot be edited or deleted.",
   "Skill sistem, dikelola bundel runner.": "System skill, managed by the runner bundle.",
-  "Skill internal: tidak tampil di pemilih Studio. Bila SKILL.md tidak menyetel user-invocable, tekan Validasi untuk menerapkan aturan terbaru.": "Internal skill: not shown in the Studio selector. If SKILL.md does not set user-invocable, press Validate to apply the latest rule.",
+  "Skill internal tidak muncul di daftar pilihan Studio.": "Internal skills do not appear in the Studio selector.",
   "Tambah skill": "Add a skill",
   "Setiap perubahan menyimpan versi baru. Skill divalidasi otomatis saat disimpan, dan versi yang lolos langsung aktif.":
     "Every change saves a new version. A skill is validated automatically when saved, and a version that passes is enabled right away.",

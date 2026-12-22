@@ -162,6 +162,10 @@ def test_full_3d_request_requires_a_live_3d_worker(
     )
     ready = api.post("/v1/studio/preflight", json=animation, headers=agent).json()
     assert ready["style"] == "cartoon-2d" and ready["blockers"] == []
+    conflict = _post(api, agent, "style-conflict", {**animation, "input_text": "Full 3D"})
+    assert (
+        conflict.status_code == 422 and "full-3d" in conflict.text and "2.5D" not in conflict.text
+    )
     two_point_five_d = {
         **animation,
         "overrides": {"visual_style": "cartoon-2.5d"},
@@ -260,6 +264,8 @@ def test_owner_gets_preset_mode_and_lists_presets(
         task_id = conn.execute(text("SELECT task_id FROM studio_task")).scalar_one()
         files = build_manifest(conn, task_id)
         task = json.loads(next(f.body for f in files if f.path == ".studio/task.json" and f.body))
+        assert task["brand_id"] == PRESET["brand_id"]
+        assert task["input"]["local_visuals"] == []
         assert task["input"]["visual_plan"]["seconds"] == 60
         assert task["input"]["input_type"] == "brief"
         assert task["overrides"]["content_category"] == "Legenda"

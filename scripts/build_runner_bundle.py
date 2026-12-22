@@ -26,7 +26,7 @@ ROOT = Path(__file__).resolve().parents[1]
 BUNDLE = ROOT / "runner"
 PROVENANCE = BUNDLE / "provenance.json"
 TREES = ("scripts", "schemas", "config", "templates", "prompts", "content")
-HOST_FILES = ("run-runner.sh", "run-session.py")
+HOST_FILES = ("run-runner.sh", "run-session.py", "python-deps.py")
 EXTRA = ("README.md", "provenance.json")
 
 

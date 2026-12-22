@@ -441,7 +441,8 @@ def test_the_threshold_is_configurable_and_an_inactive_schedule_is_ignored(engin
 
 
 def test_a_claim_that_fires_the_schedule_ends_the_missed_state(flow: Flow) -> None:
-    schedule(flow)  # its occurrence was a day ago
+    # A daily cron created yesterday can be only minutes late just after 03:00 WIB.
+    late_schedule(flow.engine, 45)
     assert missed(flow.engine) == 1
     flow.claim("discover")
     assert missed(flow.engine) == 0  # fired and moved on to the next occurrence

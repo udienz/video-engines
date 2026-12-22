@@ -36,7 +36,7 @@ class VisualPlan(BaseModel):
     skill_version: int | None = None
 
 
-STYLES = ("auto", "cartoon-2d", "cartoon-2.5d", "full-3d")
+STYLES = studio_skills.STYLES
 ALIASES = ("cartoon-3d-short", "claude-animated-shorts")
 
 
@@ -197,14 +197,21 @@ def inspect_request(
         r"(?<![\w-])(?:claude[ -]animated[ -]shorts|cartoon[ -]3d[ -]short)(?![\w-])", brief
     ):
         brief_skill = ALIASES[0]
+    explicit = studio_skills.selected(options.get("production_skill"))
+    if brief_skill in known:
+        if explicit and explicit != brief_skill:
+            blockers.append(f"Samakan skill di brief /{brief_skill} dengan pilihan {explicit}.")
+        elif not explicit:
+            options = {**options, "production_skill": brief_skill}
+    cartoon_alias = brief_skill in ALIASES and brief_skill not in known
     if style == "auto" and re.search(r"\b(?:kartun|cartoon)[ -]*2[ -]*d\b", brief):
         style = "cartoon-2d"
     if re.search(r"\bfull[ -]?3d\b", brief):
-        if style in ("cartoon-2d", "cartoon-2.5d") or brief_skill:
-            blockers.append("Full 3D berbeda dari kartun 2.5D. Sesuaikan brief atau pilihan.")
+        if style in ("cartoon-2d", "cartoon-2.5d") or cartoon_alias:
+            blockers.append("Brief meminta Full 3D. Pilih full-3d atau sesuaikan brief dan skill.")
         style = "full-3d"
     elif style == "auto" and (
-        brief_skill
+        cartoon_alias
         or re.search(
             r"\b(?:kartun|cartoon)[ -]*(?:2[.,]5|3)[ -]*d\b|"
             r"\b(?:animasi karakter|karakter bergerak|character animation|3d cartoon)\b",
@@ -212,9 +219,11 @@ def inspect_request(
         )
     ):
         style = "cartoon-2.5d"
-    if brief_skill and style == "full-3d" and not re.search(r"\bfull[ -]?3d\b", brief):
+    if cartoon_alias and style == "full-3d" and not re.search(r"\bfull[ -]?3d\b", brief):
         blockers.append("Skill cartoon-3d-short memakai karakter datar. Sesuaikan gaya atau brief.")
     chosen, chosen_digest = _production_skill(options, style, skills or (), blockers)
+    if style == "auto" and chosen and len(chosen.styles) == 1 and chosen.styles[0] in STYLES:
+        style = chosen.styles[0]
     skill = chosen.name if chosen is not None else brief_skill
     skill_digest = chosen_digest
     skill_version = chosen.version if chosen is not None else None
@@ -297,10 +306,7 @@ def _production_skill(
             "terverifikasi atau pilih skill lain; Studio tidak menggantinya diam-diam."
         )
         return None, None
-    if meta.styles and style != "auto" and style not in meta.styles:
-        blockers.append(
-            f"Skill {wanted} tidak cocok dengan gaya visual {style}. "
-            f"Skill ini untuk gaya: {', '.join(meta.styles)}."
-        )
+    if conflict := studio_skills.style_conflict(meta, style):
+        blockers.append(conflict)
         return None, None
     return meta, meta.digest

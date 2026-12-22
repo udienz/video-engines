@@ -163,7 +163,7 @@ def recovery_pass(engine: Engine, now: datetime) -> int:
         return recover_due(conn, now)
 
 
-async def run_recovery_loop(engine: Engine, stop: asyncio.Event, interval: float = 60.0) -> None:
+async def run_recovery_loop(app: Any, stop: asyncio.Event, interval: float = 60.0) -> None:
     """Settle expired editorial leases and run automatic recovery without a runner claiming.
 
     The runner's claim path does the same work; this loop keeps lease expiry and eligible repairs
@@ -171,7 +171,10 @@ async def run_recovery_loop(engine: Engine, stop: asyncio.Event, interval: float
     """
     while not stop.is_set():
         try:
-            await asyncio.to_thread(recovery_pass, engine, utcnow())
+            from ve_api.skill_routes import recover_dependencies
+
+            await asyncio.to_thread(recovery_pass, app.state.engine, utcnow())
+            await asyncio.to_thread(recover_dependencies, app)
         except Exception:
             log.exception("Studio recovery loop pass failed")
         try:

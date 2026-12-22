@@ -8,7 +8,7 @@ import { useResource } from "../hooks";
 import { translate } from "../i18n";
 import { Failure, Loaded } from "../parts";
 import { Confirm } from "../studioActions";
-import { MODES, MODE_KEYS, modeLabel, taskStatusLabel } from "../studioLabels";
+import { MODES, MODE_KEYS, modeLabel, styleAllowedFor, taskStatusLabel } from "../studioLabels";
 import { useAct } from "../useAct";
 import { SectionCard } from "./SectionCard";
 
@@ -161,6 +161,7 @@ function ScheduleForm({ presets, skills, profiles, reload, item, duplicate, lang
   const [shadow, setShadow] = useState(item?.shadow ?? true);
   const [active, setActive] = useState(duplicate ? false : item?.active ?? true);
   const [skill, setSkill] = useState(item?.production_skill ?? "auto");
+  const [style, setStyle] = useState(cfg?.visual_style === "auto" ? "" : cfg?.visual_style ?? "");
   const [profileKey, setProfileKey] = useState(item?.profile_key ?? "");
   const activeProfiles = profiles.filter(p => !p.archived_at);
   const selectedProfile = activeProfiles.find(p => p.profile_key === profileKey);
@@ -171,8 +172,11 @@ function ScheduleForm({ presets, skills, profiles, reload, item, duplicate, lang
     if (!profile) return;
     setPresetKey(profile.preset_key);
     setSkill(profile.production_skill ?? "auto");
+    setStyle(profile.visual_style === "auto" ? "" : profile.visual_style);
     setMode(profile.mode);
   };
+  const chosenSkill = skills.find((entry) => entry.name === skill);
+  const conflict = !styleAllowedFor(chosenSkill, style);
   const choosePreset = (key: string) => {
     setPresetKey(key);
     if (selectedProfile && selectedProfile.preset_key !== key) setProfileKey("");
@@ -199,7 +203,11 @@ function ScheduleForm({ presets, skills, profiles, reload, item, duplicate, lang
   const preset = presets.find(p => p.preset_key === chosenPreset);
   const channels = (destinations.data ?? []).filter(d => d.brand_id === preset?.brand_id &&
     d.readiness === "ready" && platforms.includes(d.platform));
-  const valid = /^[a-z][a-z0-9_-]{0,62}$/.test(key) && cron.trim() !== "" && chosenPreset !== "";
+  const valid =
+    /^[a-z][a-z0-9_-]{0,62}$/.test(key) &&
+    cron.trim() !== "" &&
+    chosenPreset !== "" &&
+    !conflict;
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!valid || busy) return;
@@ -212,7 +220,7 @@ function ScheduleForm({ presets, skills, profiles, reload, item, duplicate, lang
           body: {
             create_only: !item || Boolean(duplicate),
             configuration: {
-              destination_id: value("destination"), visual_style: value("style"),
+              destination_id: value("destination"), visual_style: style || (selectedProfile?.visual_style ? "auto" : null),
               display_name: value("display_name"), category: value("category"),
               editorial_instructions: value("instructions"), specific_topic: value("topic"),
               timezone: value("timezone") ?? "Asia/Jakarta", language: value("language"),
@@ -223,7 +231,7 @@ function ScheduleForm({ presets, skills, profiles, reload, item, duplicate, lang
             mode: mode as "automatic" | "assisted" | "manual",
             shadow,
             active,
-            production_skill: skill === "auto" ? null : skill,
+            production_skill: skill === "auto" && !selectedProfile?.production_skill ? null : skill,
             profile_key: profileKey || null,
           },
         }),
@@ -284,8 +292,8 @@ function ScheduleForm({ presets, skills, profiles, reload, item, duplicate, lang
         {(channels.length > 0 || profileConfig.destination) && <label>{translate("Tujuan")}<NativeSelect key={chosenPreset + profileFormKey} name="destination" defaultValue={profileConfig.destination}>
           <option value="">{translate("Ikuti preset")}</option>{profileConfig.destination && !channels.some(d => d.id === profileConfig.destination) && <option disabled value={profileConfig.destination}>{profileConfig.destination}</option>}{channels.map(d => <option key={d.id} value={d.id}>{d.label}</option>)}
         </NativeSelect></label>}
-        {preset?.visual_styles && <label>{translate("Gaya visual")}<NativeSelect key={profileFormKey + "-style"} name="style" defaultValue={profileConfig.style}>
-          <option value="">{translate("Otomatis")}</option>{Object.entries(preset.visual_styles).filter(([key]) => key !== "auto").map(([key,label]) => <option key={key} value={key} disabled={label.includes("belum tersedia")}>{translate(label)}</option>)}
+        {preset?.visual_styles && <label>{translate("Gaya visual")}<NativeSelect key={profileFormKey + "-style"} name="style" value={style} onChange={(e) => setStyle(e.target.value)}>
+          <option value="">{translate("Otomatis")}</option>{Object.entries(preset.visual_styles).filter(([key]) => key !== "auto").map(([key,label]) => <option key={key} value={key} disabled={label.includes("belum tersedia") || !styleAllowedFor(chosenSkill, key)}>{translate(label)}</option>)}
         </NativeSelect></label>}
         <label>{translate("Zona waktu")}<Input required name="timezone" defaultValue={cfg?.timezone ?? "Asia/Jakarta"}/></label>
         <label>{translate("Bahasa")}<NativeSelect key={profileFormKey + "-language"} name="language" defaultValue={profileConfig.language}><option value="">{translate("Ikuti preset")}</option>{languages.map(code => <option key={code}>{code}</option>)}</NativeSelect></label>
@@ -305,15 +313,25 @@ function ScheduleForm({ presets, skills, profiles, reload, item, duplicate, lang
           <label htmlFor={ids[4]}>{translate("Skill produksi")}</label>
           <NativeSelect id={ids[4]} value={skill} onChange={(e) => setSkill(e.target.value)}>
             <option value="auto">{translate("Otomatis")}</option>
-            {skills.map((item) => (
-              <option key={item.name} value={item.name} disabled={!item.available}>
-                {item.name}
+            {skills.map((entry) => (
+              <option
+                key={entry.name}
+                value={entry.name}
+                disabled={!entry.available || !styleAllowedFor(entry, style)}
+              >
+                {entry.name}
               </option>
             ))}
           </NativeSelect>
+          {chosenSkill && (
+            <span className="muted">
+              {translate("Gaya yang cocok:")} {chosenSkill.compatible_styles.join(", ")}
+            </span>
+          )}
         </div>
       </div>
       </details>
+      {conflict && <p role="alert">{translate("Gaya dan skill tidak cocok. Pilih gaya yang cocok atau ubah skill ke Otomatis.")}</p>}
       <div className="flex flex-wrap items-center gap-4">
         <label className="flex items-center gap-2">
           <input type="checkbox" checked={shadow} onChange={(e) => setShadow(e.target.checked)} />

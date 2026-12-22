@@ -85,7 +85,7 @@ const place = (object, node) => {
 // A verified GLB, measured and centred once per model and highlight, exactly as
 // `templates/model_showcase/index.tsx` loads it: the bundle's own bytes, nothing from the network.
 const models = new Map();
-const modelFor = (hash, part) => {
+export const modelFor = (hash, part) => {
     const key = `${hash}:${part}`;
     const known = models.get(key);
     if (known) return known;
