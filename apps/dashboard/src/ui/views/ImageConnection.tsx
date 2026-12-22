@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -48,6 +48,7 @@ export function ImageConnection({
   const [problem, setProblem] = useState<string>();
   const [error, setError] = useState<Error>();
   const { keep: keepFocus, fallback: noticeRef } = useKeepFocus<HTMLParagraphElement>(busy);
+  const deleting = useRef(false);
   const value: Connection = draft ?? { base_url: stored.base_url, model: stored.model };
   const keySaved =
     stored.key_present &&
@@ -56,15 +57,16 @@ export function ImageConnection({
   const ready = Boolean(stored.base_url && stored.model && stored.key_present);
   const params = { path: { source } };
 
-  async function run(action: () => Promise<void>) {
+  async function run(progress: string, action: () => Promise<void>) {
     keepFocus();
     setBusy(true);
-    setNotice(undefined);
+    setNotice(progress);
     setProblem(undefined);
     setError(undefined);
     try {
       await action();
     } catch (caught) {
+      setNotice(undefined);
       setError(caught as Error);
     } finally {
       setBusy(false);
@@ -72,7 +74,7 @@ export function ImageConnection({
   }
 
   const test = () =>
-    run(async () => {
+    run(t("Menguji…"), async () => {
       const result = await unwrap(
         api.POST("/v1/owner/image-router/test", {
           params: { query: { source } },
@@ -84,12 +86,13 @@ export function ImageConnection({
         setNotice(t("Tersambung. {count} model tersedia.", { count: result.models.length }));
       } else {
         const code = result.error_code ?? "";
+        setNotice(undefined);
         setProblem(t(ERRORS[code] ?? "Gagal ({code}).", { code }));
       }
     });
 
   const save = () =>
-    run(async () => {
+    run(t("Menyimpan…"), async () => {
       await unwrap(api.PUT("/v1/owner/image-routes/{source}", { params, body: connectionBody(value) }));
       setDraft(undefined);
       reload();
@@ -97,10 +100,11 @@ export function ImageConnection({
     });
 
   const clear = () =>
-    run(async () => {
+    run(t("Menghapus…"), async () => {
       await unwrap(api.DELETE("/v1/owner/image-routes/{source}", { params }));
       setDraft(undefined);
       reload();
+      setNotice(t("Dihapus."));
     });
 
   const label = source === "primary" ? t("AI gambar") : t("Penyedia gambar cadangan");
@@ -115,7 +119,7 @@ export function ImageConnection({
       <fieldset disabled={busy} className="grid min-w-0 gap-3">
         {(source === "primary" || set) && (
           <div>
-            <Badge value={ready ? "ready" : "credential_missing"} />
+            <Badge value={ready ? "ready" : stored.key_present ? "incomplete" : "credential_missing"} />
           </div>
         )}
         <ConnectionFields
@@ -141,7 +145,15 @@ export function ImageConnection({
                   <Icon name="trash" size={16} /> {t("Hapus…")}
                 </Button>
               </AlertDialogTrigger>
-              <AlertDialogContent>
+              <AlertDialogContent
+                // The closing dialog would return the focus to its trigger, which a delete removes.
+                onCloseAutoFocus={(event) => {
+                  if (!deleting.current) return;
+                  deleting.current = false;
+                  event.preventDefault();
+                  noticeRef.current?.focus();
+                }}
+              >
                 <AlertDialogHeader>
                   <AlertDialogTitle>{t("Hapus {label}?", { label })}</AlertDialogTitle>
                   <AlertDialogDescription>
@@ -152,7 +164,13 @@ export function ImageConnection({
                 </AlertDialogHeader>
                 <AlertDialogFooter>
                   <AlertDialogCancel className="min-h-11">{t("Batal")}</AlertDialogCancel>
-                  <AlertDialogAction variant="destructive" onClick={() => void clear()}>
+                  <AlertDialogAction
+                    variant="destructive"
+                    onClick={() => {
+                      deleting.current = true;
+                      void clear();
+                    }}
+                  >
                     <Icon name="trash" size={16} /> {t("Hapus")}
                   </AlertDialogAction>
                 </AlertDialogFooter>
@@ -161,7 +179,7 @@ export function ImageConnection({
           )}
         </ConnectionFields>
       </fieldset>
-      <p ref={noticeRef} tabIndex={-1} className="text-good m-0 font-bold" role="status">{notice}</p>
+      <p ref={noticeRef} tabIndex={-1} className={`m-0 font-bold ${busy ? "muted" : "text-good"}`} role="status">{notice}</p>
       {problem && <p className="failure" role="alert">{problem}</p>}
       {error && <Failure error={error} />}
     </form>

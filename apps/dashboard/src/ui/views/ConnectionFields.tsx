@@ -40,7 +40,7 @@ export function ConnectionFields({
   const id = useId();
   return (
     <>
-      <div className="grid min-w-0 gap-3 md:grid-cols-[3fr_2fr_3fr]">
+      <div className="grid min-w-0 gap-3 lg:grid-cols-[3fr_2fr_3fr]">
         <div className="grid min-w-0 content-start gap-1.5">
           <label htmlFor={`${id}-url`} className="font-bold">{t("URL router")}</label>
           <Input

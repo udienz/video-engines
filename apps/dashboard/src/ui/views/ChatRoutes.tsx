@@ -33,11 +33,12 @@ export function ChatRoutes({ settings }: { settings: Resource<Schemas["ChatSetti
     keepFocus();
     setBusy(true);
     setError(undefined);
-    setNotice(undefined);
+    setNotice(index !== undefined ? t("Menguji…") : t("Menyimpan…"));
     try {
       if (index !== undefined) {
         const result = await unwrap(api.POST("/v1/owner/chat-routes/test", { body: connectionBody(rows[index]) }));
         if (result.outcome !== "ok") {
+          setNotice(undefined);
           setError(t("Periksa URL dan kunci router, lalu uji lagi."));
           return;
         }
@@ -50,6 +51,7 @@ export function ChatRoutes({ settings }: { settings: Resource<Schemas["ChatSetti
         setNotice(t("Pengaturan chat disimpan."));
       }
     } catch (e) {
+      setNotice(undefined);
       setError(e instanceof ApiError && e.code === "chat.duplicate" ? t("Gunakan URL berbeda untuk setiap router.") : t("Periksa URL, model dan kunci API untuk setiap router."));
     } finally {
       setBusy(false);
