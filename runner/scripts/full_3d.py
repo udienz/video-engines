@@ -19,6 +19,16 @@ def studio_style(task: dict[str, Any]) -> str:
     )
 
 
+VISUAL_TYPES = ("photo", "ai_image", "drawing")
+
+
+def visual_choice(scene: dict[str, Any]) -> str | None:
+    """What the session chose to show in this scene; None when absent or unknown."""
+    visual = scene.get("visual")
+    choice = visual.get("type") if isinstance(visual, dict) else None
+    return choice if choice in VISUAL_TYPES else None
+
+
 def template_only(plan: dict[str, Any]) -> bool:
     """A validated all-3D plan supplies its own shots without an image manifest."""
     import visual_plan

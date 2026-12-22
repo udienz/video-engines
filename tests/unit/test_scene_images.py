@@ -88,6 +88,25 @@ def test_each_scene_without_a_picture_gets_one(tmp_path: Path, router: list[str]
     assert "compose" in storyboard[2]  # a scene it did not touch keeps its drawing
 
 
+def test_only_scenes_that_chose_a_picture_get_one(
+    tmp_path: Path, router: list[str], capsys: pytest.CaptureFixture[str]
+) -> None:
+    folder = video_folder(tmp_path)
+    path = folder / "scenes.json"
+    document = json.loads(path.read_text(encoding="utf-8"))
+    document["scenes"] = [
+        {"id": f"S{n}", "narration": f"Adegan {n}.", "visual": visual}
+        for n, visual in enumerate(
+            [{"type": "drawing"}, {"type": "photo"}, {"type": "ai_image"}, {"type": "hologram"}], 1
+        )
+    ]
+    path.write_text(json.dumps(document), encoding="utf-8")
+    assert scene_images.main([str(folder)]) == 0
+    scenes = json.loads(path.read_text(encoding="utf-8"))["scenes"]
+    assert [bool(scene.get("assets")) for scene in scenes] == [False, False, True, True]
+    assert "S4: visual.type" in capsys.readouterr().err
+
+
 def test_portrait_scene_asks_for_a_portrait_size(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -287,9 +306,11 @@ class _Reply:
         {"input": {"visual_plan": {"style": "full-3d"}}, "overrides": {"visual_style": "auto"}},
         {"input": {"visual_style": "full-3d"}},
         {"overrides": {"visual_style": "full-3d"}},
+        {"input": {"visual_style": "cartoon-2d"}},
+        {"input": {"visual_style": "cartoon-2.5d"}},
     ],
 )
-def test_full_3d_keeps_geometry_even_with_an_image_router(
+def test_a_drawn_style_keeps_its_drawings_even_with_an_image_router(
     tmp_path: Path, router: list[str], task: dict[str, object]
 ) -> None:
     folder = video_folder(tmp_path)

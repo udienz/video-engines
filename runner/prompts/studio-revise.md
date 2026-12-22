@@ -11,10 +11,14 @@ You are running inside a Video Studio task. Nobody can answer questions.
    model_sizes. For replaceable rigid objects, match the object id to the perspective GLB
    requirement_key and give its size beside compose in model_sizes. Always provide geometry
    without an external binding. Skip all still-image instructions, including those in skills.
-   For other styles, when the notes ask for a different or better picture, or a scene is still drawn from code while
-   the Studio image router is set (`VE_IMAGE_URL`, `VE_IMAGE_MODEL`, `VE_IMAGE_KEY_FILE`,
+   For cartoon-2d and cartoon-2.5d, revise the drawing; do not make pictures.
+   For auto, keep each scene's `visual` in `scenes.json` unless the notes ask for another kind of
+   visual; then change its `type` and `reason` first (`photo`, `ai_image` or `drawing`). To turn a
+   picture into a drawing, set `drawing`, clear `assets` and write its `compose` entry.
+   When the notes ask for a different or better picture, or a scene that chose `ai_image` or has no
+   `visual` is still drawn from code while the Studio image router is set (`VE_IMAGE_URL`, `VE_IMAGE_MODEL`, `VE_IMAGE_KEY_FILE`,
    `VE_IMAGE_STRATEGY` not `stock_first`), run `python3 scripts/scene_images.py videos/<video_id>`
-   after editing `scenes.json`: it makes one AI picture per scene that has no `assets` yet, records
+   after editing `scenes.json`: it makes one AI picture per such scene that has no `assets` yet, records
    it in `assets/ASSET-MANIFEST.md`, and drops that scene's `compose`/`compose2`/`scene_deck` entry
    so the picture renders. For a scene that already has a picture the notes dislike, clear its
    `assets` list in `scenes.json` first so the script makes a new one, and keep the scene's

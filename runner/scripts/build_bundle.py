@@ -24,7 +24,7 @@ import music
 import template_catalog
 import video_manifest
 import visual_plan
-from full_3d import studio_style, template_only
+from full_3d import studio_style, template_only, visual_choice
 from lexicon import apply as lexicon_apply
 from lexicon import load as load_lexicon
 
@@ -530,6 +530,126 @@ def prefer_models(root, scene, sizes, files, frozen):
         shot["params"] = params = candidate
 
 
+def check_compose_size(scenes: dict, task: dict) -> None:
+    """A code-drawn bundle has one of two sizes, and the one the Studio task asked for."""
+    size = scenes.get("width"), scenes.get("height")
+    if size not in ((1080, 1920), (1920, 1080)) or scenes.get("fps") != 30:
+        raise BundleError("compose@1 bundles require 1080x1920 or 1920x1080 at 30 fps")
+    task_input = task.get("input") or {}
+    settings = task_input.get("visual_plan") or {}
+    expected: tuple[object, object] | None = (settings.get("width"), settings.get("height"))
+    if expected == (None, None):
+        video_format = task_input.get("format") or task.get("format")
+        expected = {"short": (1080, 1920), "long": (1920, 1080)}.get(str(video_format))
+    if expected is not None and size != expected:
+        raise BundleError("compose@1 bundle orientation must match the Studio task format")
+
+
+def manifest_picture(manifest: Path, rows: dict, ref: str) -> tuple[str, bytes]:
+    """The bundle path and bytes of a registered picture whose file still matches its row."""
+    name, size, sha = rows[ref]
+    data = (manifest.parent / name).read_bytes()
+    if len(data) != int(size) or hashlib.sha256(data).hexdigest() != sha:
+        raise BundleError(f"{ref}: berkas tidak cocok dengan checksum manifest")
+    return f"assets/{Path(name).name}", data
+
+
+def chosen_visuals(storyboard: list, scenes: dict) -> list:
+    """The storyboard of an Auto Video without the drawings its scenes do not use.
+
+    A scene can hold a picture and a leftover drawing. ``visual.type`` decides; without it the
+    picture wins, except in a storyboard that draws every scene, which is how both were read before.
+    """
+    drawn = [story_kind(e) in ("compose", "compose2", "scene_deck") for e in storyboard]
+    out = []
+    for scene, entry, draws in zip(scenes["scenes"], storyboard, drawn, strict=True):
+        choice = visual_choice(scene)
+        pictured = choice in ("photo", "ai_image") or (choice != "drawing" and not all(drawn))
+        unused = draws and scene.get("assets") and pictured
+        out.append({"narration": entry["narration"]} if unused else entry)
+    return out
+
+
+def mixed_story(storyboard: list) -> bool:
+    """Whether an Auto storyboard needs a version 6 bundle: pictures beside drawings, or 3D."""
+    drawn = [e for e in storyboard if story_kind(e) in ("compose", "compose2")]
+    if not drawn:
+        return False
+    if len(drawn) < len(storyboard):
+        return all(story_kind(e) in ("compose", "compose2", None) for e in storyboard)
+    projections = {
+        (e.get("compose") or (e.get("compose2") or {}).get("scene") or {}).get("projection")
+        for e in drawn
+    }
+    return "perspective" in projections or len({story_kind(e) for e in drawn}) > 1
+
+
+def auto_document(
+    root: Path, video_dir: Path, scenes: dict, storyboard: list, renderer: str | None,
+    files: dict[str, bytes], task: dict,
+) -> dict:
+    """One version 6 bundle whose scenes are pictures, 2D, 2.5D or 3D drawings."""
+    check_compose_size(scenes, task)
+    manifest, rows = None, {}
+    if any(story_kind(entry) is None for entry in storyboard):
+        manifest = asset_manifest(root, scenes, video_dir)
+        rows = {row[0]: row[1:] for row in ROW.findall(manifest.read_text())}
+    frozen = bound_images(root) if (root / BINDINGS_PATH).is_file() else {}
+    out = []
+    for scene, entry in zip(scenes["scenes"], storyboard, strict=True):
+        if not isinstance(entry, dict) or entry.get("narration") != scene["narration"] or entry.get("id", scene["id"]) != scene["id"]:
+            raise BundleError(f"{scene['id']}: the storyboard entry does not belong to this scene")
+        words = len(scene["narration"].split())
+        cut = {"type": "cut", "duration_ms": 0}
+        kind = story_kind(entry)
+        sentences = len(re.split(r"(?<=[.!?])\s+", scene["narration"].strip()))
+        if kind == "compose2":
+            shots = [_compose2_shot(root, scene, entry["compose2"], "auto", files)]
+        elif kind == "compose":
+            try:
+                params = compose_scene.validate(
+                    entry["compose"], projections=STYLE_PROJECTIONS["auto"], sentence_count=sentences
+                )
+            except ValueError as exc:
+                raise BundleError(f"{scene['id']}: {exc}") from None
+            shot = {"id": f"{scene['id']}-A", "words": [0, words], "transition_in": cut, "params": params}
+            # Version 6 reads flat and layered drawings as compose@2, which accepts the same params.
+            if params["projection"] == "perspective":
+                shot["template"] = "compose@1"
+            else:
+                shot.update(template="compose@2", assets=[])
+            shots = [shot]
+        else:
+            refs = scene.get("assets") or []
+            if manifest is None or not refs:
+                raise BundleError(f"{scene['id']}: no picture and no drawing")
+            if len(refs) > words:
+                raise BundleError(f"{scene['id']}: more pictures than words")
+            shots = []
+            for n, ref in enumerate(refs):
+                if ref not in rows:
+                    raise BundleError(f"{ref} tidak ada di manifest")
+                target, data = manifest_picture(manifest, rows, ref)
+                files[target] = data
+                shots.append({
+                    "id": f"{scene['id']}-{n + 1}", "image": target, "motion": "slow_push",
+                    "words": [words * n // len(refs), words * (n + 1) // len(refs)], "transition_in": cut,
+                })
+        built = {"id": scene["id"], "narration": scene["narration"], "shots": shots}
+        if scene.get("screen_text"):
+            built["screen_text"] = scene["screen_text"]
+        if frozen and kind == "compose" and shots[0]["template"] == "compose@1":
+            prefer_models(root, built, entry.get("model_sizes"), files, frozen)
+        out.append(built)
+    document = {
+        "schema_version": 6, "title": scenes["title"], "language": scenes["language"],
+        "width": scenes["width"], "height": scenes["height"], "fps": 30,
+        "renderer": renderer or "remotion", "scenes": out,
+    }
+    studio_visuals(root, document, files)
+    return document
+
+
 def studio_story_document(
     root: Path,
     video_dir: Path | None,
@@ -584,6 +704,10 @@ def studio_story_document(
     if not isinstance(storyboard, list) or len(storyboard) != len(scenes["scenes"]):
         raise BundleError("Studio storyboard must have one story entry per scene")
 
+    if style == "auto" and files is not None:
+        storyboard = chosen_visuals(storyboard, scenes)
+        if mixed_story(storyboard):
+            return auto_document(root, video_dir, scenes, storyboard, renderer, files, task)
     if style == "auto":
         # A develop session can draw a story as code (compose/compose@2/scene-deck) while the
         # Video declares no style. Build it from what the storyboard actually draws instead of
@@ -602,18 +726,7 @@ def studio_story_document(
             "compose@1 or compose@2"
         )
     if all_compose:
-        if size not in ((1080, 1920), (1920, 1080)) or scenes.get("fps") != 30:
-            raise BundleError("compose@1 bundles require 1080x1920 or 1920x1080 at 30 fps")
-        visual_settings = task_input.get("visual_plan") or {}
-        expected: tuple[object, object] | None = (
-            visual_settings.get("width"),
-            visual_settings.get("height"),
-        )
-        if expected == (None, None):
-            video_format = task_input.get("format") or task.get("format")
-            expected = {"short": (1080, 1920), "long": (1920, 1080)}.get(str(video_format))
-        if expected is not None and size != expected:
-            raise BundleError("compose@1 bundle orientation must match the Studio task format")
+        check_compose_size(scenes, task)
     elif size != (1080, 1920) or scenes.get("fps") != 30:
         raise BundleError(f"{style} story bundles require 1080x1920 at 30 fps")
 
@@ -989,7 +1102,7 @@ def studio_visuals(root: Path, document: dict, files: dict[str, bytes]) -> None:
     document["schema_version"] = 6
 
 
-def asset_manifest(root: Path, scenes: dict, where: video_manifest.Layout) -> Path:
+def asset_manifest(root: Path, scenes: dict, video_dir: Path | None) -> Path:
     """The manifest of the pictures this handoff uses.
 
     ``scenes.json`` names it in ``asset_manifest``; a Studio Video keeps it beside its own assets
@@ -1003,8 +1116,8 @@ def asset_manifest(root: Path, scenes: dict, where: video_manifest.Layout) -> Pa
         if not path.is_file():
             raise BundleError(f"asset_manifest: {named} tidak ada")
         return path
-    if where.video_dir is not None:
-        beside = where.video_dir / "assets" / "ASSET-MANIFEST.md"
+    if video_dir is not None:
+        beside = video_dir / "assets" / "ASSET-MANIFEST.md"
         if beside.is_file():
             return beside
     raise BundleError(
@@ -1042,7 +1155,7 @@ def build(
     assets = {}
     if (not visual or visual_plan.validate(visual) or not template_only(visual)
             or any(scene.get("assets") for scene in scenes["scenes"])):
-        manifest = asset_manifest(root, scenes, where)
+        manifest = asset_manifest(root, scenes, where.video_dir)
         assets = {row[0]: row[1:] for row in ROW.findall(manifest.read_text())}
     used: dict[str, str] = {}
     for scene in scenes["scenes"]:
@@ -1051,11 +1164,7 @@ def build(
         for asset_id in scene.get("assets", []):
             if asset_id not in assets:
                 raise BundleError(f"{asset_id} tidak ada di manifest")
-            name, size, sha = assets[asset_id]
-            data = (manifest.parent / name).read_bytes()
-            if len(data) != int(size) or hashlib.sha256(data).hexdigest() != sha:
-                raise BundleError(f"{asset_id}: berkas tidak cocok dengan checksum manifest")
-            used[asset_id] = f"assets/{Path(name).name}"
+            used[asset_id], data = manifest_picture(manifest, assets, asset_id)
             files[used[asset_id]] = data
     clips = clip_files(visual or {"scenes": []}, assets, media_dir)
     plan = plan_for_bundle(scenes, assets, clips)
@@ -1077,11 +1186,7 @@ def build(
             render = (shot.get("animation_brief") or {}).get("render") or {}
             if render.get("mode") == "3d" or ref in clips:
                 continue
-            name, size, sha = assets[ref]
-            data = (manifest.parent / name).read_bytes()
-            if len(data) != int(size) or hashlib.sha256(data).hexdigest() != sha:
-                raise BundleError(f"{ref}: berkas tidak cocok dengan checksum manifest")
-            used[ref] = f"assets/{Path(name).name}"
+            used[ref], data = manifest_picture(manifest, assets, ref)
             files[used[ref]] = data
     has_three_d = bool(plan and any(
         ((shot.get("animation_brief") or {}).get("render") or {}).get("mode") == "3d"
