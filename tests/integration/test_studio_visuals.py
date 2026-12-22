@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Iterator
+from dataclasses import replace
 from typing import Any
 from uuid import UUID
 
@@ -242,6 +243,28 @@ def test_an_approved_exact_version_satisfies_without_a_demand(
     assert visuals.planning_assets(conn, brief, "full-3d")[0]["features"] == ["green dress"]
     assert not visuals.planning_assets(conn, brief, "cartoon-2d")
     assert not visuals.planning_assets(conn, "timun-mas", "full-3d")
+    # Migrated legacy models have no descriptive tags. Only a complete catalog reference
+    # in the brief identifies one; the resolver still checks category and actions.
+    slug = "armchair-pillows-75987e27"
+    _, chair = asset(
+        conn,
+        slug,
+        category="prop",
+        tags=["legacy-runtime"],
+        manifest={"legacy": {"path": "chair.glb"}},
+        size=12,
+        source_id=source_id,
+    )
+    assert not visuals.planning_assets(conn, f"other-{slug}", "full-3d")
+    assert not visuals.planning_assets(conn, slug, "cartoon-2d")
+    (match,) = visuals.planning_assets(conn, f"Use `{slug}`", "full-3d")
+    assert match["features"] == [f"asset:{slug}"]
+    spec = visuals.Spec(
+        "chair", "prop", "perspective", "full-3d", tuple(match["features"]), (), "any", ("glb",)
+    )
+    found = visuals.find_reusable(conn, spec)
+    assert found and found.row.version_id == chair
+    assert not visuals.find_reusable(conn, replace(spec, actions=("bend",)))
     sidecar(conn, VIDEO, [timun()], named=named)
     visuals.sync_requirements(conn, VIDEO, utcnow())
     (row,) = requirements(conn)

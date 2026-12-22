@@ -415,6 +415,15 @@ def sync_requirements(conn: Connection, video_id: str, now: datetime) -> dict[st
 # --- the resolver ---------------------------------------------------------------------------------
 
 
+def _named(brief: str, slug: str) -> bool:
+    """Whether the brief names this exact catalog entry, as a standalone token."""
+    return (
+        bool(slug)
+        and re.search(rf"(?<![a-z0-9-]){re.escape(slug)}(?![a-z0-9-])", brief.casefold())
+        is not None
+    )
+
+
 def _vocabulary(asset: Any, version: Any) -> set[str]:
     manifest = version.manifest or {}
     words: list[str] = [*list(asset.tags or [])]
@@ -502,7 +511,19 @@ def _incompatible(spec: Spec, asset: Any, version: Any) -> str | None:
     if normal(asset.category) != normal(spec.category):
         return f"category:{spec.category}"
     vocabulary = _vocabulary(asset, version)
-    missing = [feature for feature in spec.features if not _contains(vocabulary, feature)]
+    # `asset:<slug>` is the only vocabulary the shortlist offers for a migrated legacy
+    # model that has no descriptive tags. It names that exact asset, never a capability,
+    # so equality is required and rights, category, projection, format, declared actions
+    # and validation checks below still apply.
+    missing = [
+        feature
+        for feature in spec.features
+        if not (
+            feature == f"asset:{asset.slug}"
+            if feature.startswith("asset:")
+            else _contains(vocabulary, feature)
+        )
+    ]
     if missing:
         return f"features:{','.join(missing)}"
     actions = _actions_of(version)
@@ -575,7 +596,7 @@ def planning_assets(conn: Connection, brief: str, style: str) -> list[dict[str, 
         return []
     rows = conn.execute(
         text(
-            "SELECT v.id AS version_id, v.format, v.manifest, a.category, a.tags "
+            "SELECT v.id AS version_id, v.format, v.manifest, a.slug, a.category, a.tags "
             "FROM visual_asset_version v JOIN visual_asset a ON a.id=v.asset_id "
             "JOIN visual_asset_source s ON s.id=v.source_id "
             "JOIN artifact x ON x.id=v.artifact_id AND x.sha256=v.sha256 AND x.state='PROMOTED' "
@@ -590,6 +611,12 @@ def planning_assets(conn: Connection, brief: str, style: str) -> list[dict[str, 
         features = sorted(
             tag for tag in _vocabulary(row, row) if len(tag) > 2 and set(tag.split()) <= words
         )
+        # A migrated legacy model carries only the migration tag, so a brief naming its
+        # full catalog ID is the only thing that can identify it. Offer that reference as
+        # the one feature it satisfies; rights, category, projection, format and declared
+        # actions still have to pass. Assets with descriptive tags stay intent-matched.
+        if (row.manifest or {}).get("legacy") and _named(brief, row.slug):
+            features = sorted({*features, f"asset:{row.slug}"})
         if not features:
             continue
         formats = ("glb",) if style == "full-3d" else COMPOSE2_IMAGE_FORMATS

@@ -466,6 +466,12 @@ the version's manifest style or vocabulary, and a licence that forbids commercia
 is incompatibility. A version with a failed validation is never reused. Among the compatible ones the
 resolver prefers an exact tag match and then more declared matches; ties fall to the older asset.
 
+A model migrated from a legacy skill runtime carries no descriptive tags, so intent words cannot
+reach it. When the brief names its full catalog slug as a standalone token, the shortlist offers
+`asset:<slug>` as that version's only feature, and the requirement satisfies it only by declaring
+`asset:<slug>` and the asset's own category. Rights, projection, format, declared actions and
+validation still apply, so a named model that cannot do the motion a scene needs stays incompatible.
+
 An incompatible version is never substituted for a compatible one, and a lower-quality primitive is
 never used to fill the gap: the requirement keeps waiting, with the reason recorded
 (`features:green dress`, `actions:run`, `projection:flat`, `factuality`, `format:glb`, `licence`,
