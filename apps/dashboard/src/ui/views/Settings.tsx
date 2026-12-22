@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { api, ApiError, unwrap, type Schemas } from "../../api/client";
 import { size } from "../format";
-import { parseHash, useResource, useRoute } from "../hooks";
+import { parseHash, useResource, useRoute, type Resource } from "../hooks";
 import { Icon } from "../icons";
 import { choiceLabel } from "../labels";
 import { Failure, Loaded } from "../parts";
@@ -11,8 +11,7 @@ import { translate, useT } from "../i18n";
 import { setLocale, useLocale } from "../preferences";
 import { applyTheme, THEMES, useTheme, type Theme } from "../theme";
 import { CredentialCard, Destinations, SETTINGS_FORM, SettingField, type FixedChoices } from "./Configuration";
-import { ChatRoutes } from "./ChatRoutes";
-import { ImageRouterTest } from "./ImageRouterTest";
+import { AiConnections, ownerOnly } from "./AiConnections";
 import { NotificationTest } from "./NotificationTest";
 import { Security } from "./Security";
 import { Users } from "./Users";
@@ -51,11 +50,24 @@ const CREDENTIAL_TAB: Record<string, Tab> = {
   "youtube.client_id": "publikasi",
   "youtube.client_secret": "publikasi",
   "backup.restic_password": "cadangan",
-  "studio.image_api_key": "produksi",
-  "studio.image_fallback_api_key": "produksi",
   "visual.acquire_router_api_key": "produksi",
   "visual.smithsonian_api_key": "produksi",
 };
+/** Edited as one connection in "Koneksi AI", never as a loose field or a loose key. */
+const IMAGE_CONNECTION = new Set([
+  "studio.image.base_url",
+  "studio.image.model",
+  "studio.image.fallback_base_url",
+  "studio.image.fallback_model",
+  "studio.image_api_key",
+  "studio.image_fallback_api_key",
+]);
+/** The acquisition router from before the shared chat router; unused once that one is set. */
+const OLD_ROUTER = new Set([
+  "visual.acquire.router_base_url",
+  "visual.acquire.router_model",
+  "visual.acquire_router_api_key",
+]);
 const GROUP_CARD: Record<string, [string, string, string]> = {
   Intake: ["inbox", "Workflow Intake", "Workflow yang dijalankan paket editorial yang diterima."],
   Notifikasi: ["bell", "Tujuan notifikasi", "Penerima pesan dan alamat yang ditautkan di dalamnya."],
@@ -63,12 +75,12 @@ const GROUP_CARD: Record<string, [string, string, string]> = {
   "Studio: Produksi": [
     "clapper",
     "Produksi video Studio",
-    "Router dan model gambar AI, renderer, dan suara. Berlaku untuk task Studio berikutnya.",
+    "Sumber dan harga gambar, renderer, dan suara. Berlaku untuk task Studio berikutnya.",
   ],
   "Visual: Akuisisi": [
-    "image",
+    "frame",
     "Akuisisi aset Visual",
-    "Sakelar, router, dan model yang dipakai job akuisisi aset. Berlaku untuk job berikutnya.",
+    "Job akuisisi memakai router AI teks di atas. Berlaku untuk job berikutnya.",
   ],
   Eksekusi: ["sliders", "Eksekusi", "Cara task dijalankan. Nilai awal cukup untuk pemakaian biasa."],
   "Batas waktu": ["clock", "Batas waktu per kelas task", "Task yang melewatinya dihentikan."],
@@ -251,17 +263,23 @@ export function Settings() {
     ),
     false,
   );
-  // The models the image router listed in the last connection test, for the model field.
-  const [imageModels, setImageModels] = useState<string[]>();
-  // The models the second provider listed, for the fallback model field.
-  const [fallbackImageModels, setFallbackImageModels] = useState<string[]>();
+  const chat = useResource(
+    useCallback(
+      async () => (tab === "produksi" ? await unwrap(api.GET("/v1/owner/chat-routes")) : undefined),
+      [tab],
+    ),
+    false,
+  ) as Resource<Schemas["ChatSettings"]>;
   // Edits wait here, across tabs, until the save bar sends them.
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [errors, setErrors] = useState<Record<string, Error>>({});
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
 
-  const items = managed.data ?? [];
+  // The old router is offered only to an owner who has not set the shared one.
+  const oldRouter = chat.data?.routes.length === 0;
+  const visible = (name: string) => !IMAGE_CONNECTION.has(name) && (oldRouter || !OLD_ROUTER.has(name));
+  const items = (managed.data ?? []).filter((item) => visible(item.key));
   const tabOf = (item: Item) => GROUP_TAB[item.group] ?? "lanjutan";
   const dirty = items.filter(
     (item) => drafts[item.key] !== undefined && drafts[item.key].trim() !== (item.stored ?? ""),
@@ -353,16 +371,6 @@ export function Settings() {
         return known(engineOption ? [engineOption.model] : undefined);
       case VOICE:
         return known(engineOption?.voices);
-      case "studio.image.model":
-        return {
-          values: imageModels ?? (item.stored ? [item.stored] : []),
-          emptyLabel: imageModels ? t("Pilih model") : t("Pilih setelah Uji koneksi"),
-        };
-      case "studio.image.fallback_model":
-        return {
-          values: fallbackImageModels ?? (item.stored ? [item.stored] : []),
-          emptyLabel: fallbackImageModels ? t("Pilih model") : t("Pilih setelah Uji koneksi"),
-        };
       default:
         return undefined;
     }
@@ -422,6 +430,7 @@ export function Settings() {
             {problem}
           </p>
         )}
+        {name === "Visual: Akuisisi" && cards}
         {folded.length > 0 && (
           <details className="mt-3">
             <summary className="font-bold">Penjadwalan dan worker ({folded.length} nilai)</summary>
@@ -434,12 +443,15 @@ export function Settings() {
 
   const groups = [...new Set(items.filter((item) => tabOf(item) === tab).map((item) => item.group))];
   const secrets = (credentials.data ?? []).filter(
-    (item) => (CREDENTIAL_TAB[item.name] ?? "lanjutan") === tab,
+    (item) => (CREDENTIAL_TAB[item.name] ?? "lanjutan") === tab && visible(item.name),
   );
   const cards = secrets.map((item) => (
-    <CredentialCard key={item.name} item={item} reload={credentials.reload} />
+    <CredentialCard key={item.name} item={item} reload={credentials.reload} embedded={tab === "produksi"} />
   ));
-  const failed = [managed, credentials, options].filter((resource) => resource.error);
+  // An operator may not read credentials; that is a role, not a failure.
+  const failed = [managed, credentials, options].filter(
+    (resource) => resource.error && !(resource === credentials && ownerOnly(resource.error)),
+  );
 
   return (
     <>
@@ -472,13 +484,13 @@ export function Settings() {
         <div key={index} className="mb-3">
           <Failure error={resource.error!} />
           <Button variant="outline" onClick={resource.reload}>
-            Coba lagi
+            {t("Coba lagi")}
           </Button>
         </div>
       ))}
-      {(!managed.data || !credentials.data) && failed.length === 0 && (
+      {(!managed.data || (!credentials.data && !credentials.error)) && failed.length === 0 && (
         <p className="loading" role="status">
-          Memuat pengaturan…
+          {t("Memuat pengaturan…")}
         </p>
       )}
 
@@ -491,11 +503,8 @@ export function Settings() {
       )}
       {tab === "produksi" && (
         <>
-          {cards}
+          <AiConnections chat={chat} />
           <StudioProfiles />
-          <ChatRoutes />
-          <ImageRouterTest onModels={setImageModels} />
-          <ImageRouterTest source="fallback" onModels={setFallbackImageModels} />
           <RendererCapabilities />
         </>
       )}

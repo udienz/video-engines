@@ -493,7 +493,6 @@ const CREDENTIAL_TEXT: Record<string, string> = {
   "backup.restic_password": "Password repository restic (backup)",
   "youtube.client_id": "Client ID OAuth Google (YouTube)",
   "youtube.client_secret": "Client secret OAuth Google (YouTube)",
-  "studio.image_api_key": "Kunci API router gambar (gambar AI Studio)",
 };
 
 export const credentialText = (name: string, fallback: string) =>

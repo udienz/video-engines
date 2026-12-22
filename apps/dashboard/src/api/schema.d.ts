@@ -532,13 +532,51 @@ export interface paths {
         put?: never;
         /**
          * Test Image Router
-         * @description Ask the saved image router for its models with the saved key. The key never leaves here.
+         * @description Ask an image router for its models. The key never leaves here.
          *
-         *     ``source=fallback`` tests the optional second provider instead, so the owner can prove both
-         *     before a task depends on them; nothing is stored by the test itself.
+         *     Without a body the saved connection is tested. With one, the unsaved form is: a typed key is
+         *     used as is, and the saved key only for the address it was saved with. Nothing is stored.
          */
         post: operations["test_image_router_v1_owner_image_router_test_post"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/image-routes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Image Routes */
+        get: operations["read_image_routes_v1_owner_image_routes_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/image-routes/{source}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Save Image Route
+         * @description Store the address, the model and the key in one transaction.
+         */
+        put: operations["save_image_route_v1_owner_image_routes__source__put"];
+        post?: never;
+        /** Clear Image Route */
+        delete: operations["clear_image_route_v1_owner_image_routes__source__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -5318,6 +5356,15 @@ export interface components {
              */
             lease_expires_at: string;
         };
+        /** ImageRoute */
+        ImageRoute: {
+            /** Base Url */
+            base_url: string;
+            /** Key Present */
+            key_present: boolean;
+            /** Model */
+            model: string;
+        };
         /** ImageRouterTestResult */
         ImageRouterTestResult: {
             /** Error Code */
@@ -5329,6 +5376,17 @@ export interface components {
              * @enum {string}
              */
             outcome: "ok" | "failed";
+        };
+        /** ImageSettings */
+        ImageSettings: {
+            fallback: components["schemas"]["ImageRoute"];
+            /** Key Limit */
+            key_limit: number;
+            /** Model Pattern */
+            model_pattern: string;
+            primary: components["schemas"]["ImageRoute"];
+            /** Url Limit */
+            url_limit: number;
         };
         /**
          * ImportItem
@@ -9787,7 +9845,11 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["RouteProbe"] | null;
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
@@ -9797,6 +9859,109 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ImageRouterTestResult"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_image_routes_v1_owner_image_routes_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImageSettings"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_image_route_v1_owner_image_routes__source__put: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                source: "primary" | "fallback";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RouteInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    clear_image_route_v1_owner_image_routes__source__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                source: "primary" | "fallback";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
