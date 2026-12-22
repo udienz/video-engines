@@ -23,6 +23,12 @@ dan bundle runner dengan prompt discovery baru. Lihat [kontrak memori](architect
 
 Bukti akhir memerlukan kedua skill, OpenCode dan worker nyata di PREPROD terisolasi, dari permintaan manual dan jadwal sampai MP4 dan QC. Tidak ada publikasi atau perubahan PROD tanpa izin. Wave K tetap terpisah.
 
+## Wave K: bukti produksi dan regenerasi selektif (di `main`, belum di PROD)
+
+- K01 ([#552](https://github.com/udienz/video-engines/issues/552), [#557](https://github.com/udienz/video-engines/pull/557)): waktu, percobaan, pemulihan, model, token dan biaya per Video, tanpa migrasi. CI hijau pada `c80b960`; uji browser EN/ID desktop dan mobile memakai respons API dari tes, bukan PREPROD. Nama engine di ledger baru tercatat setelah bundle runner baru dipasang. Lihat [kontrak](architecture/studio.md#k01-production-evidence-per-video).
+- K02 ([#551](https://github.com/udienz/video-engines/pull/551), [#558](https://github.com/udienz/video-engines/pull/558)): Video final terlindungi; regenerasi satu scene tidak menyentuh aset scene lain, dan perubahan gambar memakai ulang narasi yang sama dengan QC lulus. Suara dan Remotion pada tes adalah tiruan.
+- Belum dikerjakan: render multi-scene dengan Libra dan renderer asli di PREPROD (menunggu stack Wave J). Mengubah teks satu scene masih menyuarakan ulang semua scene karena `audio.narration` satu artefak per naskah.
+
 ## Rilis produksi terpasang
 
 | Tanggal | Kode | Skema | Runner | Isi |
