@@ -158,6 +158,13 @@ def test_full_3d_uses_a_scoped_model_or_the_animated_procedural_object(
         "objects": [
             {"id": "planet", "kind": "sphere", "radius": 2, "color": "#1199dd"},
             {"id": "moon", "kind": "sphere", "radius": 0.5, "color": "#cccccc"},
+            {
+                "id": "crater",
+                "kind": "sphere",
+                "radius": 0.2,
+                "color": "#000000",
+                "parent": "planet",
+            },
         ],
         "motions": [{"type": "spin", "target": "planet", "axis": "y", "turns_per_s": 1}],
     }
@@ -185,8 +192,10 @@ def test_full_3d_uses_a_scoped_model_or_the_animated_procedural_object(
     assert document and document["schema_version"] == 6
     shot = document["scenes"][0]["shots"][0]
     assert shot["params"]["motions"][0]["target"] == "planet"
-    planet, moon = shot["params"]["objects"]
+    planet, moon, *parts = shot["params"]["objects"]
     assert moon["kind"] == "sphere"
+    # The procedural parts of a subject are drawn only while the model does not stand for it.
+    assert [part["id"] for part in parts] == ([] if available else ["crater"])
     if available:
         assert planet["kind"] == "model" and planet["model"] == digest
         assert shot["models"] == [digest] and files == {f"models/{digest}.glb": data}
@@ -218,7 +227,9 @@ def test_full_3d_repairs_missing_geometry_before_collection_and_passes_gates(
     vid = folder.name
     (folder / "scenes.json").write_text(json.dumps(scenes()))
     (folder / "VIDEO.md").write_text("---\n---\n")
-    (folder / "deliverable.md").write_text("---\ndeliverable_id: DEL-tower\n---\n“Satu dua.”\n")
+    (folder / "deliverable.md").write_text(
+        "---\ndeliverable_id: DEL-tower\ntreatment_id: null\n---\n“Satu dua.”\n"
+    )
     (folder / "storyboard.md").write_text("| S1 | Menara |\n")
     (folder / "handoff.md").write_text(
         f"---\nhandoff_id: {vid}\ndeliverable_id: DEL-tower\nbrand_id: demo\n"
@@ -291,6 +302,8 @@ print(json.dumps({{"type":"result", "total_cost_usd":0.01}}))
     assert evaluate_gates.evaluate(root, vid)["outcome"] == "AUTO_ACCEPT"
     source = tmp_path / "repaired.zip"
     build_bundle.build(root, vid, source)
+    # A YAML null in the brief is an absent field, not a treatment named "null".
+    assert "treatment_id" not in build_bundle.build(root, vid, source)["deliverable"]
     public = root / "public"
     public.mkdir()
     shot = render.unpack(source, public)["scenes"][0]["shots"][0]

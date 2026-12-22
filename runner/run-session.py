@@ -245,7 +245,8 @@ def main():
             "names its ID, and ignore it otherwise. To use it, copy its exact features and "
             "category into one requirement, draw that subject as a procedural compose object "
             "whose id is the requirement_key, list the scenes in scene_ids, and give that id "
-            "a model_sizes entry. Animate whole-object transforms in compose, not as required "
+            "a model_sizes entry. Every other part of that same subject must set parent to that "
+            "id, because the model replaces the object and its parts. Animate whole-object transforms in compose, not as required "
             "model actions. Keep real rig and clip requirements. Preserve procedural "
             "fallback. Never wait for missing assets."
         )
@@ -256,6 +257,14 @@ def main():
             "from .studio/task.json when present; never infer it from the preset name. "
             "Supply missing material from "
             "the editorial brief and checks you actually performed. Never invent QA evidence."
+        )
+    if authoring:
+        instructions += (
+            f"\nThis session is stopped after {int(sys.argv[3]) // 60} minutes. Work from the "
+            "skills, the template READMEs and the validator messages; do not read engine or "
+            "renderer source and do not search outside this worktree. Write the documents "
+            "early. As soon as they validate and the gates accept, write .studio/result.json "
+            "and stop, without further visual polishing."
         )
     start = time.monotonic()
     deadline = start + int(sys.argv[3])
@@ -396,6 +405,10 @@ def main():
             except (ValueError, KeyError, TypeError, AttributeError):
                 reason, report = "invalid_result", {}
         tokens = report.get("usage") or {}
+        # A session stopped after it wrote its result is finished work, not a lost attempt.
+        finished = reason == "completed" or (
+            reason == "timeout" and authoring and (work / ".studio/result.json").is_file()
+        )
         history.append(
             {
                 "engine": engine,
@@ -418,7 +431,7 @@ def main():
             "actual" if isinstance(report.get("total_cost_usd"), int | float) else "unknown"
         )
         (root / "usage.json").write_text(json.dumps(report))
-        if reason == "completed":
+        if finished:
             if not authoring:
                 return
             # Inspect untrusted editorial files as the editor, with no Studio credentials.
@@ -434,7 +447,7 @@ def main():
                 ],
                 cwd=work,
                 check=False,
-                timeout=max(1, min(15, deadline - time.monotonic())),
+                timeout=15 if reason == "timeout" else max(1, min(15, deadline - time.monotonic())),
             )
             if check.returncode == 0:
                 return

@@ -528,6 +528,14 @@ def _incompatible(spec: Spec, asset: Any, version: Any) -> str | None:
         return f"features:{','.join(missing)}"
     actions = _actions_of(version)
     lacking = [action for action in spec.actions if normal(action) not in actions]
+    # A static prop named by `asset:<slug>` has no rig to ask for: the composition moves it whole,
+    # and the listed actions describe that motion.
+    if (
+        not actions
+        and normal(spec.category) != "character"
+        and f"asset:{asset.slug}" in spec.features
+    ):
+        lacking = []
     if lacking:
         return f"actions:{','.join(lacking)}"
     declared = _projection_of(version)
