@@ -1,4 +1,4 @@
-import { useCallback, type ReactNode } from "react";
+import { useCallback, useState, type ReactNode } from "react";
 import { api, ApiError, unwrap, type Schemas } from "../../api/client";
 import { useResource, type Resource } from "../hooks";
 import { useT } from "../i18n";
@@ -28,6 +28,8 @@ export function AiConnections({ chat }: { chat: Resource<Schemas["ChatSettings"]
     useCallback(() => unwrap(api.GET("/v1/owner/image-routes")), []),
     false,
   );
+  // Open when a fallback is stored, and it stays as it is when that fallback is deleted.
+  const [fallbackOpen, setFallbackOpen] = useState<boolean>();
   if (ownerOnly(chat.error) || ownerOnly(images.error)) {
     return (
       <SectionCard icon="lock" title={t("Koneksi AI")}>
@@ -48,7 +50,11 @@ export function AiConnections({ chat }: { chat: Resource<Schemas["ChatSettings"]
           {(config) => (
             <>
               <ImageConnection source="primary" config={config} reload={images.reload} />
-              <details className="mt-4 border-t pt-3" open={Boolean(fallback?.base_url)}>
+              <details
+                className="mt-4 border-t pt-3"
+                open={fallbackOpen ?? Boolean(fallback?.base_url)}
+                onToggle={(event) => setFallbackOpen(event.currentTarget.open)}
+              >
                 <summary className="min-h-11 font-bold">{t("Penyedia gambar cadangan")}</summary>
                 <p className="muted">{t("Opsional. Dipanggil hanya bila penyedia utama gagal.")}</p>
                 {fallback?.base_url && fallback.base_url === config.primary.base_url && (
