@@ -191,9 +191,9 @@ shared primitives in `apps/dashboard/src/components/ui/`, shared parts in `src/u
   no hardcoded theme colors.
 - Labels, actions, focus, validation, loading, empty and error states must be understandable. No
   decoration or copy without a practical use.
-- Every dropdown and combobox must be searchable through the shared control, and every valid
-  option must be reachable however long the list is. Until that control exists, do not migrate
-  unrelated controls; name the legacy ones your change touches.
+- Every dropdown is searchable. Use `NativeSelect` (`components/ui/native-select.tsx`) for a list of
+  choices: it adds the search and keeps the native value, label and validation. Never a bare
+  `<select>`. A free-text field with suggestions may use a `<datalist>`.
 - Desktop and mobile without clipping or page overflow; keyboard and touch; meaningful labels;
   sufficient contrast; status never by color alone.
 - All visible text goes through the translation function, in both languages.
