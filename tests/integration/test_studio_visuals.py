@@ -285,6 +285,30 @@ def test_an_approved_exact_version_satisfies_without_a_demand(
     assert requirements(conn)[0].resolved_version_id is None
 
 
+def test_the_planning_shortlist_stays_bounded_and_ranks_what_the_brief_names(
+    conn: Connection,
+) -> None:
+    """Every AI request carries the shortlist, so it must not grow with the whole catalog.
+
+    A brief is matched by words, and a migrated legacy model carries no descriptive tag, so full 3D
+    lists the other compatible models by name. That listing is capped: an inventory of 30 models
+    reaches the session as 24 entries, and the one the brief names comes first.
+    """
+    for number in range(30):
+        asset(
+            conn,
+            f"legacy-{number:02d}",
+            category="prop",
+            tags=["legacy-runtime"],
+            manifest={"legacy": {"path": f"legacy-{number:02d}.glb"}},
+            size=number + 1,
+        )
+    offered = visuals.planning_assets(conn, "Bangku taman di pagi hari", "full-3d")
+    assert len(offered) == 24
+    assert offered[0]["features"] == ["asset:legacy-00"]
+    assert all(entry["name"] for entry in offered)
+
+
 def test_a_requirement_that_names_no_feature_never_binds_an_unrelated_model(
     conn: Connection,
 ) -> None:
