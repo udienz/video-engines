@@ -7,7 +7,7 @@
 # synthesis does not use. Tested set on 2026-12-17 (imports, DiT forward, torchaudio resample):
 # f5-tts 1.2.0, torch 2.11.0+cpu / torchaudio 2.11.0+cpu, Python 3.13.
 # The model is CC-BY-NC (DEC-2026-12-05-002).
-torch==2.11.0+cpu
+torch==2.13.0
 torchaudio==2.11.0+cpu
 numpy<2.3
 audioop-lts
