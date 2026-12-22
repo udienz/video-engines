@@ -210,11 +210,12 @@ def test_auto_mixes_pictures_and_drawings_the_renderer_accepts(
     render.unpack(source, public, universal=True)
 
 
+@pytest.mark.parametrize("style", ["full-3d", "auto"])
 @pytest.mark.parametrize("available", [False, True])
-def test_full_3d_uses_a_scoped_model_or_the_animated_procedural_object(
-    tmp_path: Path, available: bool
+def test_a_3d_scene_uses_a_scoped_model_or_the_animated_procedural_object(
+    tmp_path: Path, available: bool, style: str
 ) -> None:
-    root, folder = workdir(tmp_path, "full-3d")
+    root, folder = workdir(tmp_path, style)
     params = {
         "projection": "perspective",
         "background": "#102030",
