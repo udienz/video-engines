@@ -208,7 +208,7 @@ def inspect_request(
         style = "cartoon-2d"
     if re.search(r"\bfull[ -]?3d\b", brief):
         if style in ("cartoon-2d", "cartoon-2.5d") or cartoon_alias:
-            blockers.append("Full 3D berbeda dari kartun 2.5D. Sesuaikan brief atau pilihan.")
+            blockers.append("Brief meminta Full 3D. Pilih full-3d atau sesuaikan brief dan skill.")
         style = "full-3d"
     elif style == "auto" and (
         cartoon_alias

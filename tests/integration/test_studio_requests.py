@@ -162,6 +162,10 @@ def test_full_3d_request_requires_a_live_3d_worker(
     )
     ready = api.post("/v1/studio/preflight", json=animation, headers=agent).json()
     assert ready["style"] == "cartoon-2d" and ready["blockers"] == []
+    conflict = _post(api, agent, "style-conflict", {**animation, "input_text": "Full 3D"})
+    assert (
+        conflict.status_code == 422 and "full-3d" in conflict.text and "2.5D" not in conflict.text
+    )
     two_point_five_d = {
         **animation,
         "overrides": {"visual_style": "cartoon-2.5d"},
