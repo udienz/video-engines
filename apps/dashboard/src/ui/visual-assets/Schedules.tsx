@@ -1,3 +1,4 @@
+import { NativeSelect } from "@/components/ui/native-select";
 import { useCallback, useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -144,7 +145,7 @@ export function Schedules() {
           </label>
           <label>
             <span>{translate("Jenis pekerjaan")}</span>
-            <select
+            <NativeSelect
               id={ids.kind}
               value={kind}
               onChange={(event) => setKind(event.target.value as "validate" | "preview" | "import")}
@@ -152,7 +153,7 @@ export function Schedules() {
               <option value="validate">{translate("Validasi versi terbaru")}</option>
               <option value="preview">{translate("Pratinjau versi terbaru")}</option>
               <option value="import">{translate(KIND_LABEL.import)}</option>
-            </select>
+            </NativeSelect>
           </label>
           <label>
             <span>{translate("Aktif saat dibuat")}</span>
