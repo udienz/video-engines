@@ -22,13 +22,14 @@ from fastapi.responses import FileResponse
 from sqlalchemy import Connection, text
 
 from ve_api.owner_auth import CurrentOwner, Owner
-from ve_api.visual_assets import registry, storage
+from ve_api.visual_assets import discovery, registry, storage
 from ve_api.visual_assets.models import (
     AssetDetail,
     AssetPage,
     AssetRegistration,
     AssetSummary,
     ChecksumResult,
+    SourceVerification,
     SourceView,
     UploadedObject,
     VersionRegistration,
@@ -463,6 +464,63 @@ def _review(
             reason=body.reason,
         )
         return _version_detail(conn, after)
+
+
+_NOT_REUSABLE = {
+    "visual.license_unknown": "The licence is not one the registry knows",
+    "visual.license_not_commercial": "The licence does not allow commercial use",
+    "visual.license_no_derivative": "The licence does not allow changes",
+    "visual.license_not_redistributable": "The licence does not allow redistribution",
+}
+
+
+@router.post("/versions/{version_id}/verify-source", response_model=VisualVersionDetail)
+def verify_source(
+    request: Request, version_id: UUID, who: CurrentOwner, body: SourceVerification
+) -> VisualVersionDetail:
+    """Record that the source and licence were checked. The rights come from the licence."""
+    with request.app.state.engine.begin() as conn:
+        row = registry.version(conn, version_id)
+        source = registry.source(conn, row.source_id) if row.source_id else None
+        if source is None:
+            raise UnprocessableError(
+                "This version has no recorded source; add a revision that states one",
+                code="visual.source_missing",
+            )
+        reusable, refusal = discovery.reuse_verdict(source.license_id)
+        if not reusable:
+            raise UnprocessableError(
+                f"{_NOT_REUSABLE[str(refusal)]}; this asset cannot be used in production",
+                code=str(refusal),
+            )
+        spec = discovery.LICENSES[source.license_id]
+        conn.execute(
+            text(
+                "UPDATE visual_asset_source SET verification_status = 'verified', "
+                "commercial_use = :commercial, derivative_allowed = :derivative, "
+                "redistribution = :redistribution, checked_by = :by, checked_at = :at "
+                "WHERE id = :id"
+            ),
+            {
+                "commercial": spec["commercial_use"],
+                "derivative": spec["derivative_allowed"],
+                "redistribution": spec["redistribution"],
+                "by": f"{who.actor.type}:{who.actor.id}",
+                "at": datetime.now(UTC),
+                "id": row.source_id,
+            },
+        )
+        audit.record(
+            conn,
+            actor=who.actor,
+            action="visual_asset.source.verified",
+            entity_type="visual_asset_version",
+            entity_id=version_id,
+            before={"verification_status": source.verification_status},
+            after={"verification_status": "verified", "license_id": source.license_id},
+            reason=body.reason,
+        )
+        return _version_detail(conn, row)
 
 
 @router.post("/versions/{version_id}/approve", response_model=VisualVersionDetail)
