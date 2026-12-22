@@ -246,5 +246,15 @@ describe("Visual Asset Studio", () => {
     fireEvent.click(screen.getByRole("button", { name: "Konfirmasi verifikasi sumber" }));
 
     await vi.waitFor(() => expect(sent.some((call) => call.path.endsWith("/verify-source"))).toBe(true));
+
+    // The version list follows a review, without a page reload.
+    const approved = { ...version, status: "approved" };
+    replies["GET /api/v1/owner/visual-assets/a-1"] = { ...asset, version_list: [approved] };
+    replies["GET /api/v1/owner/visual-assets/versions/v-1"] = approved;
+    replies["POST /api/v1/owner/visual-assets/versions/v-1/approve"] = approved;
+    fireEvent.click(await screen.findByRole("button", { name: "Setujui versi 1" }));
+    fireEvent.change(screen.getByLabelText(/Alasan untuk setujui/), { target: { value: "lolos" } });
+    fireEvent.click(screen.getByRole("button", { name: "Konfirmasi setujui" }));
+    await vi.waitFor(() => expect(screen.getAllByText("Disetujui", { selector: "li *" })).not.toHaveLength(0));
   });
 });
