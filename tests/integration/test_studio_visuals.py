@@ -242,9 +242,10 @@ def test_an_approved_exact_version_satisfies_without_a_demand(
     )
     assert visuals.planning_assets(conn, brief, "full-3d")[0]["features"] == ["green dress"]
     assert not visuals.planning_assets(conn, brief, "cartoon-2d")
-    assert not visuals.planning_assets(conn, "timun-mas", "full-3d")
-    # Migrated legacy models have no descriptive tags. Only a complete catalog reference
-    # in the brief identifies one; the resolver still checks category and actions.
+    (unmatched,) = visuals.planning_assets(conn, "timun-mas", "full-3d")
+    assert unmatched["name"] and unmatched["features"][-1].startswith("asset:")
+    # Migrated legacy models have no descriptive tags, and a brief may be in another language:
+    # full 3D lists them by name, and the resolver still checks category and actions.
     slug = "armchair-pillows-75987e27"
     _, chair = asset(
         conn,
@@ -255,10 +256,11 @@ def test_an_approved_exact_version_satisfies_without_a_demand(
         size=12,
         source_id=source_id,
     )
-    assert not visuals.planning_assets(conn, f"other-{slug}", "full-3d")
     assert not visuals.planning_assets(conn, slug, "cartoon-2d")
-    (match,) = visuals.planning_assets(conn, f"Use `{slug}`", "full-3d")
-    assert match["features"] == [f"asset:{slug}"]
+    offered = visuals.planning_assets(conn, "Kursi empuk menunggu pembaca", "full-3d")
+    assert [f"asset:{slug}"] in [entry["features"] for entry in offered]
+    match = visuals.planning_assets(conn, f"Use `{slug}`", "full-3d")[0]
+    assert match["features"] == [f"asset:{slug}"] and match["name"]
     spec = visuals.Spec(
         "chair", "prop", "perspective", "full-3d", tuple(match["features"]), (), "any", ("glb",)
     )

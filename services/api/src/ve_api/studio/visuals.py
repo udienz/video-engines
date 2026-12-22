@@ -587,8 +587,11 @@ def _approved_versions(conn: Connection, category: str) -> list[Any]:
 def planning_assets(conn: Connection, brief: str, style: str) -> list[dict[str, Any]]:
     """Shortlist compatible local subjects before either develop path starts authoring.
 
-    Only describe matching capabilities. The sidecar resolver still rechecks the version
-    and freezes the binding; the editor cannot choose an arbitrary object-store key.
+    Intent matching is word-based, so it misses a model whose tags say nothing (a migrated
+    legacy model) and a brief in another language. For full 3D, every other compatible model is
+    therefore listed by name, for the session to judge; it is never bound unless the sidecar
+    asks for it. The resolver still rechecks the version and freezes the binding, and the editor
+    cannot choose an arbitrary object-store key.
     """
     projection = {"full-3d": "perspective", "cartoon-2d": "flat", "cartoon-2.5d": "layered"}
     words = set(normal(brief).split())
@@ -596,7 +599,7 @@ def planning_assets(conn: Connection, brief: str, style: str) -> list[dict[str, 
         return []
     rows = conn.execute(
         text(
-            "SELECT v.id AS version_id, v.format, v.manifest, a.slug, a.category, a.tags "
+            "SELECT v.id AS version_id, v.format, v.manifest, a.slug, a.name, a.category, a.tags "
             "FROM visual_asset_version v JOIN visual_asset a ON a.id=v.asset_id "
             "JOIN visual_asset_source s ON s.id=v.source_id "
             "JOIN artifact x ON x.id=v.artifact_id AND x.sha256=v.sha256 AND x.state='PROMOTED' "
@@ -607,15 +610,19 @@ def planning_assets(conn: Connection, brief: str, style: str) -> list[dict[str, 
         )
     )
     matches: list[dict[str, Any]] = []
+    catalog: list[tuple[tuple[bool, int], dict[str, Any]]] = []
+    seen: set[str] = set()
     for row in rows:
+        if row.slug in seen:  # newest compatible version of each asset only
+            continue
         features = sorted(
             tag for tag in _vocabulary(row, row) if len(tag) > 2 and set(tag.split()) <= words
         )
-        # A migrated legacy model carries only the migration tag, so a brief naming its
-        # full catalog ID is the only thing that can identify it. Offer that reference as
-        # the one feature it satisfies; rights, category, projection, format and declared
-        # actions still have to pass. Assets with descriptive tags stay intent-matched.
-        if (row.manifest or {}).get("legacy") and _named(brief, row.slug):
+        named = _named(brief, row.slug)
+        by_name = style == "full-3d" and (named or not features)
+        if by_name:
+            # `asset:<slug>` names this exact model; rights, category, projection, format
+            # and declared actions still have to pass.
             features = sorted({*features, f"asset:{row.slug}"})
         if not features:
             continue
@@ -630,16 +637,23 @@ def planning_assets(conn: Connection, brief: str, style: str) -> list[dict[str, 
             "any",
             formats,
         )
-        if _incompatible(spec, row, row) is None:
-            matches.append(
-                {
-                    "category": row.category,
-                    "features": features[:8],
-                    "preferred_formats": [row.format],
-                    "projection": spec.projection,
-                }
-            )
-    return sorted(matches, key=lambda item: -len(item["features"]))[:12]
+        if _incompatible(spec, row, row) is not None:
+            continue
+        seen.add(row.slug)
+        entry = {
+            "category": row.category,
+            "features": features[:8],
+            "preferred_formats": [row.format],
+            "projection": spec.projection,
+        }
+        if not by_name:
+            matches.append(entry)
+            continue
+        overlap = len(words & set(normal(row.name).split()))
+        catalog.append(((not named, -overlap), {**entry, "name": row.name}))
+    matches.sort(key=lambda item: -len(item["features"]))
+    catalog.sort(key=lambda item: item[0])
+    return (matches[:12] + [entry for _, entry in catalog])[:24]
 
 
 def find_reusable(conn: Connection, spec: Spec) -> Candidate | None:
