@@ -361,6 +361,10 @@ const SETTING_TEXT: Record<string, [string, string]> = {
     "Batas percobaan perbaikan skill dengan AI",
     "Pilih nol untuk memakai perbaikan otomatis tanpa AI saja",
   ],
+  "studio.session.limit_minutes": [
+    "Batas waktu sesi penulisan Studio (menit): develop, revisi, terjemahan",
+    "Pilih jumlah menit yang tersedia",
+  ],
   "visual.acquire.router_model": [
     "Model yang diminta job akuisisi",
     "satu nama model yang terdaftar di router",

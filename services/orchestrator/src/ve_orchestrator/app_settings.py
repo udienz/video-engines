@@ -182,6 +182,11 @@ PRODUCTION_GROUP = "Studio: Produksi"
 SKILL_REPAIR_KEY = "studio.skill.repair_attempts"
 SKILL_REPAIR_DEFAULT = 2
 SKILL_REPAIR_OPTIONS = (0, 1, 2)
+# Time limit of a session that writes documents (develop, revise, translate).
+SESSION_LIMIT_KEY = "studio.session.limit_minutes"
+SESSION_LIMIT_DEFAULT = 60
+# The runner unit stops a pass after two hours, which caps the largest choice.
+SESSION_LIMIT_OPTIONS = (30, 45, 60, 90)
 ACQUIRE_GROUP = "Visual: Akuisisi"
 # A voice value that does not fit the selected production engine.
 TTS_COMBINATION_CODE = "studio.tts_combination_invalid"
@@ -440,6 +445,15 @@ def _definitions() -> dict[str, Definition]:
             "Skill",
             "integer",
             allowed_values=tuple(map(str, SKILL_REPAIR_OPTIONS)),
+        ),
+        Definition(
+            SESSION_LIMIT_KEY,
+            "Minutes a Studio session may write documents (develop, revise, translate)",
+            lambda value: type(value) is int and value in SESSION_LIMIT_OPTIONS,
+            "Choose a listed number of minutes",
+            PRODUCTION_GROUP,
+            "integer",
+            allowed_values=tuple(map(str, SESSION_LIMIT_OPTIONS)),
         ),
         Definition(
             "visual.acquire.enabled",

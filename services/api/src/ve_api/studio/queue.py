@@ -19,7 +19,7 @@ from uuid import UUID
 from sqlalchemy import Connection, Engine, text
 
 from ve_api.studio import costs, recovery, schedule
-from ve_orchestrator import notifications
+from ve_orchestrator import app_settings, notifications
 from ve_orchestrator.current_tasks import SUPERSEDED_SQL as SUPERSEDED_SQL
 from ve_orchestrator.errors import ConflictError, NotFoundError
 from ve_orchestrator.execution.transitions import utcnow
@@ -29,11 +29,10 @@ log = logging.getLogger("ve_api.studio.queue")
 
 
 LEASE_SECONDS = 120
+# Sessions that write documents take the owner's limit (``app_settings.SESSION_LIMIT_KEY``).
+AUTHORING_KINDS = frozenset({"develop", "revise", "translate"})
 TIMEOUT_SECONDS = {
-    "develop": 2700,
-    "revise": 1800,
     "package": 900,
-    "translate": 1800,
     "discover": 900,
 }
 DEFAULT_TIMEOUT_SECONDS = 1800
@@ -244,10 +243,17 @@ def claim(conn: Connection, runner: str, kinds: list[str], now: datetime) -> Cla
         task.kind,
         generation,
         lease,
-        TIMEOUT_SECONDS.get(task.kind, DEFAULT_TIMEOUT_SECONDS),
+        _timeout_seconds(conn, task.kind),
         task.video_id,
         task.input,
     )
+
+
+def _timeout_seconds(conn: Connection, kind: str) -> int:
+    if kind not in AUTHORING_KINDS:
+        return TIMEOUT_SECONDS.get(kind, DEFAULT_TIMEOUT_SECONDS)
+    stored = app_settings.stored(conn).get(app_settings.SESSION_LIMIT_KEY)
+    return int(stored or app_settings.SESSION_LIMIT_DEFAULT) * 60
 
 
 def refuse_cancelled(attempt: Attempt) -> None:

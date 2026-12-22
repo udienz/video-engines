@@ -172,7 +172,7 @@ A runner is a non-AI process with a `runner` token. It claims a task, keeps a le
 State rules (`ve_api/studio/queue.py`):
 
 - The lease is 120 seconds. A lease that ran out is closed as `retryable` (`lease.expired`) when the next `claim` or `heartbeat` runs; there is no timer.
-- A task has a time limit per kind (`develop` 45 min, `revise` and `translate` 30, `package` and `discover` 15), told to the runner in the claim. The runner enforces it.
+- A task has a time limit, told to the runner in the claim: `develop`, `revise` and `translate` take the owner setting `studio.session.limit_minutes` (30, 45, 60 or 90; default 60), `package` and `discover` 15 min. The runner enforces it.
 - `generation` is the attempt number. A call with the generation of an attempt that is closed or replaced is 409 `attempt.stale`.
 - `retryable` goes back to `queued` with `not_before` of 2, 4, then at most 10 minutes. `input` and `fatal` go to `hold`, and so does a task that used all its `max_attempts` (2; `package` gets 3 when S4 creates it).
 
