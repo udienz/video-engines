@@ -63,6 +63,7 @@ beforeEach(() => {
     "GET /api/v1/owner/session": { subject: "sub", display_name: "Operator", csrf_token: "t" },
     "GET /api/v1/owner/summary": { orchestrator_active: true, storage_ready: true },
     "GET /api/v1/owner/studio/held-tasks": { items: [], total: 0, page: 1 },
+    "GET /api/v1/owner/studio/production": { items: [], total: 0, page: 1, page_size: 25, schedules: [], models: [] },
     "GET /api/v1/owner/studio/presets": [PRESET],
     "GET /api/v1/owner/studio/production-skills": [],
     "GET /api/v1/owner/production-options": {
@@ -623,6 +624,37 @@ describe("Biaya", () => {
     window.location.hash = `#/studio/${VIDEO}`;
     render(<App />);
     expect(await screen.findByText("$0.42")).toBeTruthy();
+  });
+
+  it("shows unknown production values as unknown and opens the detail", async () => {
+    replies["GET /api/v1/owner/studio/videos"] = { items: [], total: 0, page: 1 };
+    replies["GET /api/v1/owner/studio/costs"] = costs(0, null);
+    const row = {
+      video_id: VIDEO,
+      title: "Api lilin",
+      preset_key: "science-short",
+      video_revision: 1,
+      editorial_status: "approved",
+      schedule_key: null,
+      started_at: "2026-12-11T01:00:00Z",
+      completed_at: null,
+      production_seconds: null,
+      workflow_state: null,
+      attempts: 2,
+      retries: 1,
+      recoveries: 1,
+      spend: { actual_usd: null, estimated_usd: null, unknown_attempts: 2 },
+      tokens: { input_tokens: null, output_tokens: null, unknown_attempts: 2 },
+      models: [],
+    };
+    replies["GET /api/v1/owner/studio/production"] = { items: [row], total: 1, page: 1, page_size: 25, schedules: [], models: [] };
+    replies[`GET /api/v1/owner/studio/production/${VIDEO}`] = { video: row, stages: [], attempts: [], recovery: [], outputs: [] };
+    window.location.hash = "#/studio";
+    render(<App />);
+    expect(await screen.findByText("2 percobaan tanpa biaya tercatat")).toBeTruthy();
+    expect(screen.queryByText("Aktual $0.00")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: `Rincian ${VIDEO}` }));
+    expect(await screen.findByText("Tidak ada kejadian pemulihan.")).toBeTruthy();
   });
 });
 

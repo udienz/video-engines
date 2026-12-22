@@ -12,6 +12,7 @@ import { Code, Failure, Loaded, ReasonAction, Table } from "../parts";
 import { MODE_KEYS, gateLabel, kindLabel, modeLabel } from "../studioLabels";
 import { useAct } from "../useAct";
 import { StudioCosts } from "./StudioCosts";
+import { StudioProduction } from "./StudioProduction";
 
 const PAGE_SIZE = 25;
 const COLUMNS = ["Video", "Mode", "Status", "Langkah berjalan", "Diperbarui"];
@@ -177,6 +178,7 @@ export function StudioList() {
         </Loaded>
       </section>
       <StudioCosts />
+      <StudioProduction />
     </div>
   );
 }

@@ -52,7 +52,15 @@ PRODUCTION = ".studio/production.json"
 IMAGE_KEY_FILE = "image-key"
 FALLBACK_IMAGE_KEY_FILE = "image-fallback-key"
 SHA256_HEX = re.compile(r"^[0-9a-f]{64}$")
-USAGE_KEYS = ("total_cost_usd", "duration_ms", "num_turns", "usage", "modelUsage")
+USAGE_KEYS = (
+    "total_cost_usd",
+    "duration_ms",
+    "num_turns",
+    "usage",
+    "modelUsage",
+    "engine",
+    "cost_basis",
+)
 
 
 class StudioError(Exception):

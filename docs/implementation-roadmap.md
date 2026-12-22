@@ -23,6 +23,12 @@ dan bundle runner dengan prompt discovery baru. Lihat [kontrak memori](architect
 
 J-A sudah masuk lewat [#555](https://github.com/udienz/video-engines/pull/555). Di PREPROD terisolasi, dua skill adaptasi aktif setelah impor. OpenCode dan worker menghasilkan MP4 dengan QC 9/9 untuk T01 (manual, `story-run@1`), T04 (jadwal, `compose@1` berlapis) dan T06 (geometri prosedural). Migrasi JC06 dari mount baca-saja menghasilkan 33 model draf. Pengulangan memakai ulang seluruhnya; status draf bukan persetujuan hak. T02 memakai komposisi 2D baru (`46dee872`), T03 memakai `story-run-2.5d@1` (`5dbe4244`). T05 (`5cf4dfdd`) menampilkan gerbang Quaternius utuh setelah koreksi skala. Render ulang memakai GLB `646c4a31` dan WAV `de89cf0f` tanpa sintesis baru. T06 (`84ccca3e`) menampilkan kipas prosedural bergerak. Keempat MP4 ini lulus QC 9/9. T04 mendahului pembatasan skill 3D. Bukti jadwal dengan kontrak baru, pemulihan dan penyimpanan RustFS masih dilacak di #553. Tidak ada publikasi atau perubahan PROD tanpa izin. Wave K tetap terpisah.
 
+## Wave K: bukti produksi dan regenerasi selektif (di `main`, belum di PROD)
+
+- K01 ([#552](https://github.com/udienz/video-engines/issues/552), [#557](https://github.com/udienz/video-engines/pull/557)): waktu, percobaan, pemulihan, model, token dan biaya per Video, tanpa migrasi. CI hijau pada `c80b960`; uji browser EN/ID desktop dan mobile memakai respons API dari tes, bukan PREPROD. Nama engine di ledger baru tercatat setelah bundle runner baru dipasang. Lihat [kontrak](architecture/studio.md#k01-production-evidence-per-video).
+- K02 ([#551](https://github.com/udienz/video-engines/pull/551), [#558](https://github.com/udienz/video-engines/pull/558)): Video final terlindungi; regenerasi satu scene tidak menyentuh aset scene lain, dan perubahan gambar memakai ulang narasi yang sama dengan QC lulus. Suara dan Remotion pada tes adalah tiruan.
+- Belum dikerjakan: render multi-scene dengan Libra dan renderer asli di PREPROD (menunggu stack Wave J). Mengubah teks satu scene masih menyuarakan ulang semua scene karena `audio.narration` satu artefak per naskah.
+
 ## Rilis produksi terpasang
 
 | Tanggal | Kode | Skema | Runner | Isi |

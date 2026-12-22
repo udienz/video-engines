@@ -7247,6 +7247,217 @@
         "title": "PreviewView",
         "type": "object"
       },
+      "ProductionAttempt": {
+        "properties": {
+          "actual_usd": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actual Usd"
+          },
+          "area": {
+            "enum": [
+              "editorial",
+              "media"
+            ],
+            "title": "Area",
+            "type": "string"
+          },
+          "estimated_usd": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimated Usd"
+          },
+          "failure_class": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failure Class"
+          },
+          "input_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Input Tokens"
+          },
+          "models": {
+            "items": {
+              "$ref": "#/components/schemas/ProductionModelUse"
+            },
+            "title": "Models",
+            "type": "array"
+          },
+          "number": {
+            "title": "Number",
+            "type": "integer"
+          },
+          "outcome": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outcome"
+          },
+          "output_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Tokens"
+          },
+          "reason_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason Code"
+          },
+          "seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seconds"
+          },
+          "stage": {
+            "title": "Stage",
+            "type": "string"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "superseded": {
+            "title": "Superseded",
+            "type": "boolean"
+          },
+          "task_id": {
+            "format": "uuid",
+            "title": "Task Id",
+            "type": "string"
+          },
+          "video_revision": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Video Revision"
+          }
+        },
+        "required": [
+          "area",
+          "stage",
+          "task_id",
+          "number",
+          "outcome",
+          "failure_class",
+          "reason_code",
+          "started_at",
+          "seconds",
+          "superseded",
+          "video_revision",
+          "actual_usd",
+          "estimated_usd",
+          "input_tokens",
+          "output_tokens",
+          "models"
+        ],
+        "title": "ProductionAttempt",
+        "type": "object"
+      },
+      "ProductionDetail": {
+        "properties": {
+          "attempts": {
+            "items": {
+              "$ref": "#/components/schemas/ProductionAttempt"
+            },
+            "title": "Attempts",
+            "type": "array"
+          },
+          "outputs": {
+            "items": {
+              "$ref": "#/components/schemas/ProductionOutput"
+            },
+            "title": "Outputs",
+            "type": "array"
+          },
+          "recovery": {
+            "items": {
+              "$ref": "#/components/schemas/ProductionRecoveryEvent"
+            },
+            "title": "Recovery",
+            "type": "array"
+          },
+          "stages": {
+            "items": {
+              "$ref": "#/components/schemas/ProductionStage"
+            },
+            "title": "Stages",
+            "type": "array"
+          },
+          "video": {
+            "$ref": "#/components/schemas/ProductionRow"
+          }
+        },
+        "required": [
+          "video",
+          "stages",
+          "attempts",
+          "recovery",
+          "outputs"
+        ],
+        "title": "ProductionDetail",
+        "type": "object"
+      },
       "ProductionInfo": {
         "description": "Which voice, renderer, and picture models make the Video.",
         "properties": {
@@ -7327,6 +7538,107 @@
         "title": "ProductionInfo",
         "type": "object"
       },
+      "ProductionList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ProductionRow"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "models": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Models",
+            "type": "array"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "page_size": {
+            "title": "Page Size",
+            "type": "integer"
+          },
+          "schedules": {
+            "items": {
+              "$ref": "#/components/schemas/ProductionScheduleOption"
+            },
+            "title": "Schedules",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "page_size",
+          "schedules",
+          "models"
+        ],
+        "title": "ProductionList",
+        "type": "object"
+      },
+      "ProductionModelUse": {
+        "description": "A model an attempt or an image reported. ``None`` means it was not recorded.",
+        "properties": {
+          "engine": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Engine"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "router": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Router"
+          },
+          "source": {
+            "enum": [
+              "session",
+              "image"
+            ],
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "engine",
+          "model",
+          "router"
+        ],
+        "title": "ProductionModelUse",
+        "type": "object"
+      },
       "ProductionOptions": {
         "description": "The values the Studio production settings accept, for the dashboard's dropdowns.\n\nThey come from the same constants the settings are checked against, so the form cannot offer\nwhat the API refuses.",
         "properties": {
@@ -7389,6 +7701,239 @@
           "languages"
         ],
         "title": "ProductionOptions",
+        "type": "object"
+      },
+      "ProductionOutput": {
+        "properties": {
+          "artifact_id": {
+            "format": "uuid",
+            "title": "Artifact Id",
+            "type": "string"
+          },
+          "artifact_type": {
+            "title": "Artifact Type",
+            "type": "string"
+          },
+          "media_type": {
+            "title": "Media Type",
+            "type": "string"
+          },
+          "sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sha256"
+          },
+          "size_bytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size Bytes"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          },
+          "video_revision": {
+            "title": "Video Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "artifact_id",
+          "artifact_type",
+          "media_type",
+          "state",
+          "size_bytes",
+          "sha256",
+          "video_revision"
+        ],
+        "title": "ProductionOutput",
+        "type": "object"
+      },
+      "ProductionRecoveryEvent": {
+        "properties": {
+          "action": {
+            "title": "Action",
+            "type": "string"
+          },
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "reason_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason Code"
+          }
+        },
+        "required": [
+          "at",
+          "action",
+          "reason_code"
+        ],
+        "title": "ProductionRecoveryEvent",
+        "type": "object"
+      },
+      "ProductionRow": {
+        "properties": {
+          "attempts": {
+            "title": "Attempts",
+            "type": "integer"
+          },
+          "completed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At"
+          },
+          "editorial_status": {
+            "title": "Editorial Status",
+            "type": "string"
+          },
+          "models": {
+            "items": {
+              "$ref": "#/components/schemas/ProductionModelUse"
+            },
+            "title": "Models",
+            "type": "array"
+          },
+          "preset_key": {
+            "title": "Preset Key",
+            "type": "string"
+          },
+          "production_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Production Seconds"
+          },
+          "recoveries": {
+            "title": "Recoveries",
+            "type": "integer"
+          },
+          "retries": {
+            "title": "Retries",
+            "type": "integer"
+          },
+          "schedule_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Schedule Key"
+          },
+          "spend": {
+            "$ref": "#/components/schemas/ProductionSpend"
+          },
+          "started_at": {
+            "format": "date-time",
+            "title": "Started At",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "tokens": {
+            "$ref": "#/components/schemas/ProductionTokens"
+          },
+          "video_id": {
+            "title": "Video Id",
+            "type": "string"
+          },
+          "video_revision": {
+            "title": "Video Revision",
+            "type": "integer"
+          },
+          "workflow_state": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workflow State"
+          }
+        },
+        "required": [
+          "video_id",
+          "title",
+          "preset_key",
+          "video_revision",
+          "editorial_status",
+          "schedule_key",
+          "started_at",
+          "completed_at",
+          "production_seconds",
+          "workflow_state",
+          "attempts",
+          "retries",
+          "recoveries",
+          "spend",
+          "tokens",
+          "models"
+        ],
+        "title": "ProductionRow",
+        "type": "object"
+      },
+      "ProductionScheduleOption": {
+        "properties": {
+          "display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name"
+          },
+          "schedule_key": {
+            "title": "Schedule Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "schedule_key",
+          "display_name"
+        ],
+        "title": "ProductionScheduleOption",
         "type": "object"
       },
       "ProductionSkillChoice": {
@@ -7474,6 +8019,136 @@
           "compatible_styles"
         ],
         "title": "ProductionSkillView",
+        "type": "object"
+      },
+      "ProductionSpend": {
+        "description": "Money by how sure we are. ``None`` is \"no such amount\", not zero.",
+        "properties": {
+          "actual_usd": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actual Usd"
+          },
+          "estimated_usd": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimated Usd"
+          },
+          "unknown_attempts": {
+            "title": "Unknown Attempts",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "actual_usd",
+          "estimated_usd",
+          "unknown_attempts"
+        ],
+        "title": "ProductionSpend",
+        "type": "object"
+      },
+      "ProductionStage": {
+        "description": "One stage of the current revision. ``seconds`` sums the attempts whose time is known.",
+        "properties": {
+          "area": {
+            "enum": [
+              "editorial",
+              "media"
+            ],
+            "title": "Area",
+            "type": "string"
+          },
+          "attempts": {
+            "title": "Attempts",
+            "type": "integer"
+          },
+          "retries": {
+            "title": "Retries",
+            "type": "integer"
+          },
+          "seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seconds"
+          },
+          "stage": {
+            "title": "Stage",
+            "type": "string"
+          },
+          "tasks": {
+            "title": "Tasks",
+            "type": "integer"
+          },
+          "untimed_attempts": {
+            "title": "Untimed Attempts",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "area",
+          "stage",
+          "tasks",
+          "attempts",
+          "retries",
+          "seconds",
+          "untimed_attempts"
+        ],
+        "title": "ProductionStage",
+        "type": "object"
+      },
+      "ProductionTokens": {
+        "properties": {
+          "input_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Input Tokens"
+          },
+          "output_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Tokens"
+          },
+          "unknown_attempts": {
+            "title": "Unknown Attempts",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "input_tokens",
+          "output_tokens",
+          "unknown_attempts"
+        ],
+        "title": "ProductionTokens",
         "type": "object"
       },
       "Publication": {
@@ -20742,6 +21417,185 @@
         ]
       }
     },
+    "/v1/owner/studio/production": {
+      "get": {
+        "description": "Duration, attempts, models, tokens and cost per Video, from the recorded rows.",
+        "operationId": "list_production_v1_owner_studio_production_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "maximum": 10000,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "video",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Video"
+            }
+          },
+          {
+            "in": "query",
+            "name": "schedule_key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Schedule Key"
+            }
+          },
+          {
+            "in": "query",
+            "name": "model",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Model"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from_date",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "From Date"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to_date",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "To Date"
+            }
+          },
+          {
+            "in": "header",
+            "name": "origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Origin"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Csrf-Token"
+            }
+          },
+          {
+            "in": "header",
+            "name": "cf-access-jwt-assertion",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cf-Access-Jwt-Assertion"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductionList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Production",
+        "tags": [
+          "owner-studio"
+        ]
+      }
+    },
     "/v1/owner/studio/production-skills": {
       "get": {
         "description": "The verified production skills the Studio Create form and the schedules may choose.",
@@ -20823,6 +21677,97 @@
           }
         },
         "summary": "List Production Skills",
+        "tags": [
+          "owner-studio"
+        ]
+      }
+    },
+    "/v1/owner/studio/production/{video_id}": {
+      "get": {
+        "description": "Stages, attempt history, recovery events and outputs of one Video.",
+        "operationId": "read_production_v1_owner_studio_production__video_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "video_id",
+            "required": true,
+            "schema": {
+              "title": "Video Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Origin"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Csrf-Token"
+            }
+          },
+          {
+            "in": "header",
+            "name": "cf-access-jwt-assertion",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cf-Access-Jwt-Assertion"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductionDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Read Production",
         "tags": [
           "owner-studio"
         ]

@@ -193,6 +193,57 @@ def test_choosing_swaps_the_picture_edits_the_manifest_and_repackages_an_approve
     )
 
 
+def test_one_scene_of_several_is_regenerated_and_the_others_keep_their_pictures(
+    flow: Flow,
+) -> None:
+    other_svg = SVG.replace(b"10", b"12")
+    other_path = f"videos/{VIDEO}/assets/api-end.svg"
+    other_sha = hashlib.sha256(other_svg).hexdigest()
+    found = files()
+    plan = json.loads(next(f["body"] for f in found if f["path"].endswith("scenes.json")))
+    plan["scenes"].append({**plan["scenes"][0], "id": "S2", "assets": ["AST-API-END"]})
+    row = (
+        f"| AST-API-END | `api-end.svg` | {len(other_svg)} | `{other_sha}` | Akhir | ilustrasi "
+        "| S2 |\n"
+    )
+    found = [f for f in found if not f["path"].endswith(("scenes.json", "ASSET-MANIFEST.md"))]
+    found += [
+        _doc(f"videos/{VIDEO}/scenes.json", json.dumps(plan)),
+        _doc(f"videos/{VIDEO}/assets/ASSET-MANIFEST.md", MANIFEST + row),
+    ]
+    body = {**__import__("test_studio_handoff").BODY, "mode": "assisted"}
+    assert owner_post(flow, "/requests", body, key="s9").status_code == 201
+    claim = flow.claim("develop")
+    for path, data, sha in ((ASSET_PATH, SVG, SHA), (other_path, other_svg, other_sha)):
+        flow.upload(claim, path, data)
+        found.append({"path": path, "sha256": sha, "media_type": "image/svg+xml"})
+    done = flow.complete(claim, found)
+    assert done.status_code == 200, done.text
+    kept = scenes(flow)[1]
+
+    assert owner_post(flow, f"/videos/{VIDEO}/scenes/S1/regenerate").status_code == 201
+    visual = flow.claim("scene_visual")
+    assert visual["input"]["scene_id"] == "S1"
+    option = f"videos/{VIDEO}/assets/candidates/S1/a.png"
+    data = png()
+    flow.upload(visual, option, data)
+    entry = {"path": option, "sha256": hashlib.sha256(data).hexdigest(), "media_type": "image/png"}
+    assert flow.complete(visual, [entry]).status_code == 200
+    (first, _) = scenes(flow)
+    chosen = owner_post(
+        flow, f"/videos/{VIDEO}/scenes/S1/choose", {"asset_id": first["candidates"][0]["id"]}
+    )
+    assert chosen.status_code == 200, chosen.text
+
+    (first, second) = scenes(flow)
+    assert first["current"][0]["path"] != ASSET_PATH
+    assert second == kept  # same asset, checksum, provenance and freshness
+    assert other_sha in flow.one(
+        "SELECT body FROM studio_document WHERE kind = 'asset_manifest' "
+        "ORDER BY version DESC LIMIT 1"
+    )
+
+
 def test_a_locked_picture_is_not_replaced_and_a_changed_brief_marks_it_stale(flow: Flow) -> None:
     start(flow)
     (scene,) = scenes(flow)

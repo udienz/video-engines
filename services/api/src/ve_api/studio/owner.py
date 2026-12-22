@@ -9,7 +9,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import Annotated, Any, Literal
 from uuid import UUID
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -29,6 +29,7 @@ from ve_api.studio import (
     ingest,
     inventory,
     production,
+    production_view,
     profiles,
     schedule,
     suggest,
@@ -253,6 +254,47 @@ def cost_summary(request: Request, who: CurrentOwner) -> CostSummary:
     """What AI tasks cost today and in the last seven days, with the limits that stop them."""
     with request.app.state.engine.connect() as conn:
         return CostSummary(**costs.summary(conn, utcnow()))
+
+
+@router.get("/production")
+def list_production(
+    request: Request,
+    who: CurrentOwner,
+    page: Annotated[int, Query(ge=1, le=10000)] = 1,
+    video: Annotated[str | None, Query(max_length=100)] = None,
+    schedule_key: Annotated[str | None, Query(max_length=100)] = None,
+    model: Annotated[str | None, Query(max_length=200)] = None,
+    from_date: date | None = None,
+    to_date: date | None = None,
+) -> production_view.ProductionList:
+    """Duration, attempts, models, tokens and cost per Video, from the recorded rows."""
+    if from_date and to_date and from_date > to_date:
+        raise UnprocessableError(
+            "The period starts after it ends; choose an earlier start date",
+            code="studio.production_period",
+        )
+    with request.app.state.engine.connect() as conn:
+        return production_view.list_production(
+            conn,
+            page=page,
+            video=video,
+            schedule_key=schedule_key,
+            model=model,
+            from_date=from_date,
+            to_date=to_date,
+        )
+
+
+@router.get("/production/{video_id}")
+def read_production(
+    request: Request, video_id: str, who: CurrentOwner
+) -> production_view.ProductionDetail:
+    """Stages, attempt history, recovery events and outputs of one Video."""
+    with request.app.state.engine.connect() as conn:
+        found = production_view.detail(conn, video_id)
+    if found is None:
+        raise NotFoundError("No such Video", code="studio.video_not_found")
+    return found
 
 
 @router.get("/videos")
