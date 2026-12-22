@@ -632,16 +632,6 @@ const CREDENTIALS: Record<string, [ReactNode, string, string]> = {
     "Alamat lain yang menerima notifikasi yang sama.",
     "Notifikasi webhook berhenti terkirim.",
   ],
-  "studio.image_api_key": [
-    <Icon name="key" />,
-    "Dikirim hanya ke runner Studio di dalam klaim task yang membuat gambar.",
-    "Task Studio membuat gambar dengan variabel lama di host runner, atau tanpa gambar AI.",
-  ],
-  "studio.image_fallback_api_key": [
-    <Icon name="key" />,
-    "Kunci penyedia gambar cadangan, dipakai hanya bila penyedia utama gagal.",
-    "Runner tidak punya cadangan: adegan yang gagal pada penyedia utama tetap digambar dengan kode.",
-  ],
   "youtube.client_id": [
     <YouTubeMark />,
     "Pengenal aplikasi untuk login Google.",
@@ -662,9 +652,12 @@ const CREDENTIALS: Record<string, [ReactNode, string, string]> = {
 export function CredentialCard({
   item,
   reload,
+  embedded = false,
 }: {
   item: Schemas["CredentialState"];
   reload: () => void;
+  /** Inside the card of the settings it belongs to, instead of a card of its own. */
+  embedded?: boolean;
 }) {
   const label = credentialText(item.name, item.label);
   const [mark, note, consequence] = CREDENTIALS[item.name] ?? [
@@ -674,7 +667,7 @@ export function CredentialCard({
   ];
   const path = { params: { path: { name: item.name } } };
   return (
-    <article className="panel" aria-label={label}>
+    <article className={embedded ? "mt-3 rounded-xl bg-muted p-3.5" : "panel"} aria-label={label}>
       <ItemRow
         mark={mark}
         title={label}

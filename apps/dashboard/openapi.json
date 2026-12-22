@@ -4417,6 +4417,29 @@
         "title": "HeartbeatView",
         "type": "object"
       },
+      "ImageRoute": {
+        "properties": {
+          "base_url": {
+            "title": "Base Url",
+            "type": "string"
+          },
+          "key_present": {
+            "title": "Key Present",
+            "type": "boolean"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          }
+        },
+        "required": [
+          "base_url",
+          "model",
+          "key_present"
+        ],
+        "title": "ImageRoute",
+        "type": "object"
+      },
       "ImageRouterTestResult": {
         "properties": {
           "error_code": {
@@ -4452,6 +4475,37 @@
           "models"
         ],
         "title": "ImageRouterTestResult",
+        "type": "object"
+      },
+      "ImageSettings": {
+        "properties": {
+          "fallback": {
+            "$ref": "#/components/schemas/ImageRoute"
+          },
+          "key_limit": {
+            "title": "Key Limit",
+            "type": "integer"
+          },
+          "model_pattern": {
+            "title": "Model Pattern",
+            "type": "string"
+          },
+          "primary": {
+            "$ref": "#/components/schemas/ImageRoute"
+          },
+          "url_limit": {
+            "title": "Url Limit",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "primary",
+          "fallback",
+          "url_limit",
+          "model_pattern",
+          "key_limit"
+        ],
+        "title": "ImageSettings",
         "type": "object"
       },
       "ImportItem": {
@@ -17114,7 +17168,7 @@
     },
     "/v1/owner/image-router/test": {
       "post": {
-        "description": "Ask the saved image router for its models with the saved key. The key never leaves here.\n\n``source=fallback`` tests the optional second provider instead, so the owner can prove both\nbefore a task depends on them; nothing is stored by the test itself.",
+        "description": "Ask an image router for its models. The key never leaves here.\n\nWithout a body the saved connection is tested. With one, the unsaved form is: a typed key is\nused as is, and the saved key only for the address it was saved with. Nothing is stored.",
         "operationId": "test_image_router_v1_owner_image_router_test_post",
         "parameters": [
           {
@@ -17180,6 +17234,23 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/RouteProbe"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "content": {
@@ -17203,6 +17274,270 @@
           }
         },
         "summary": "Test Image Router",
+        "tags": [
+          "owner-configuration"
+        ]
+      }
+    },
+    "/v1/owner/image-routes": {
+      "get": {
+        "operationId": "read_image_routes_v1_owner_image_routes_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Origin"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Csrf-Token"
+            }
+          },
+          {
+            "in": "header",
+            "name": "cf-access-jwt-assertion",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cf-Access-Jwt-Assertion"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImageSettings"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Read Image Routes",
+        "tags": [
+          "owner-configuration"
+        ]
+      }
+    },
+    "/v1/owner/image-routes/{source}": {
+      "delete": {
+        "operationId": "clear_image_route_v1_owner_image_routes__source__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "source",
+            "required": true,
+            "schema": {
+              "enum": [
+                "primary",
+                "fallback"
+              ],
+              "title": "Source",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Origin"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Csrf-Token"
+            }
+          },
+          {
+            "in": "header",
+            "name": "cf-access-jwt-assertion",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cf-Access-Jwt-Assertion"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Clear Image Route",
+        "tags": [
+          "owner-configuration"
+        ]
+      },
+      "put": {
+        "description": "Store the address, the model and the key in one transaction.",
+        "operationId": "save_image_route_v1_owner_image_routes__source__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "source",
+            "required": true,
+            "schema": {
+              "enum": [
+                "primary",
+                "fallback"
+              ],
+              "title": "Source",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Origin"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Csrf-Token"
+            }
+          },
+          {
+            "in": "header",
+            "name": "cf-access-jwt-assertion",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cf-Access-Jwt-Assertion"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RouteInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Save Image Route",
         "tags": [
           "owner-configuration"
         ]
