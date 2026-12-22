@@ -443,7 +443,14 @@ def after_discover(
 
 def _check_documents(found: dict[str, list[Any]]) -> None:
     deliverable, scenes = _one(found, "deliverable"), _one(found, "scenes")
-    _one(found, "storyboard")
+    # A reader storyboard and its machine composition belong to the same Video.
+    boards = found.get("storyboard", [])
+    if len(boards) == 2:
+        expected = {f"videos/{scenes.scope_id}/storyboard.{ext}" for ext in ("md", "json")}
+        if {row.path for row in boards} != expected:
+            raise _invalid("Expected paired storyboards for this Video", "studio.identity_invalid")
+    else:
+        _one(found, "storyboard")
     check_narration(scenes.body, deliverable.body)
 
 
