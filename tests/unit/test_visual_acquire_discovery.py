@@ -253,6 +253,39 @@ def test_catalogue_rights_require_media_evidence() -> None:
     )
     assert accepted.candidates[0].license_id == "CC0-1.0"
     assert accepted.source["digest_scope"] == "resolved_manifest"
+    package = "3d_package:" + "a" * 36
+    record = "edanmdm:nmnhvz_7251582"
+    api = f"https://api.si.edu/openaccess/api/v1.0/content/{record}"
+    canonical = f"https://3d-api.si.edu/content/document/{package}/model.glb"
+    media = {
+        "id": package,
+        "type": "3d_voyager",
+        "content": f"https://3d-api.si.edu/voyager/{package}",
+        "usage": {"access": "CC0"},
+    }
+    docs = {
+        f"{folder}/scene.svx.json": _doc(
+            json.dumps({"metas": [{"collection": {"edanRecordId": record}}]}).encode()
+        ),
+        canonical: _doc(b"glTF", url=canonical),
+    }
+    for change in ({"id": "other"}, {"usage": {"access": "restricted"}}, {}):
+        rights = {"online_media": {"media": [{**media, **change}]}}
+        docs[api] = _doc(json.dumps({"response": {"descriptiveNonRepeating": rights}}).encode())
+        if change:
+            with pytest.raises(discovery.DiscoveryError) as refused:
+                discovery.discover(offerings[0].url, limits=LIMITS, fetch_document=_fetcher(docs))
+            assert refused.value.code == "source.license_not_cc0"
+        else:
+            verified = discovery.discover(
+                offerings[0].url, limits=LIMITS, fetch_document=_fetcher(docs)
+            )
+            assert verified.candidates[0].license_url == api
+            assert canonical in str(verified.candidates[0].note)
+    docs[f"{folder}/scene.svx.json"] = _doc(scene.body.replace(b"CC0-1.0", b"CC-BY-NC"))
+    with pytest.raises(discovery.DiscoveryError) as refused:
+        discovery.discover(offerings[0].url, limits=LIMITS, fetch_document=_fetcher(docs))
+    assert refused.value.code == "source.license_not_cc0"
     metadata = _doc(b'{"objectRights":"CC0", "models":[]}')
     get = _fetcher({f"{folder}/scene.svx.json": metadata})
     for url in (

@@ -689,12 +689,27 @@ def _si_resolve(url: str, limits: Any, get: Getter) -> Resolved:
     parent, name = url.rsplit("/", 1)
     evidence = f"{parent}/scene.svx.json"
     scene = _json(get(evidence), "source.catalogue_unreadable")
+    try:
+        return _si_media(scene, url, name, evidence, get)
+    except (AttributeError, TypeError) as exc:
+        raise SourceError(
+            "source.catalogue_unreadable", "Invalid Smithsonian media record"
+        ) from exc
+
+
+def _si_media(scene: Any, url: str, name: str, evidence: str, get: Getter) -> Resolved:
+    import hashlib
+    import re
+
     # Only an explicit licence on the exact model derivative counts, not the collection record.
     for model in scene.get("models", []):
         for derivative in model.get("derivatives", []):
             for asset in derivative.get("assets", []):
-                if asset.get("uri") == name and asset.get("license") == "CC0-1.0":
-                    return Resolved(name, {name: url}, "CC0-1.0", evidence, SI_CREDIT, name)
+                if asset.get("uri") != name or not asset.get("license"):
+                    continue
+                if asset["license"] != "CC0-1.0":
+                    raise SourceError("source.license_not_cc0", "Restricted model derivative")
+                return Resolved(name, {name: url}, "CC0-1.0", evidence, SI_CREDIT, name)
     for meta in scene.get("metas", []):
         record = str(meta.get("collection", {}).get("edanRecordId", ""))
         if not re.fullmatch(r"edanmdm:[a-zA-Z0-9_.-]+", record):
@@ -707,6 +722,23 @@ def _si_resolve(url: str, limits: Any, get: Getter) -> Resolved:
                 continue
             if media.get("content") == url:
                 return Resolved(name, {name: url}, "CC0-1.0", endpoint, SI_CREDIT, name)
+            # EDAN grants rights to a Voyager media package, not every file in a
+            # similarly named bucket. Pin the actual member served by that package
+            # and require the selected Open Access bytes to match at import.
+            package = "3d_package:" + url.split("/")[-2]
+            if (
+                media.get("type") == "3d_voyager"
+                and media.get("id") == package
+                and media.get("content") == f"https://3d-api.si.edu/voyager/{package}"
+            ):
+                member = f"https://3d-api.si.edu/content/document/{package}/{name}"
+                document = get(member)
+                if document.final_url != member:
+                    raise SourceError("source.license_not_cc0", "Unverified Voyager redirect")
+                digest = hashlib.sha256(document.body).hexdigest()
+                return Resolved(
+                    name, {name: url}, "CC0-1.0", endpoint, SI_CREDIT, member, {name: digest}
+                )
         break
     raise SourceError("source.license_not_cc0", "No explicit CC0 designation for this media file")
 
