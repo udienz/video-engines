@@ -3,7 +3,8 @@
 
     python3 scripts/scene_images.py videos/<video_id>
 
-Full 3D mempertahankan geometri dan gerak setiap adegan tanpa memanggil router.
+Full 3D, cartoon-2d, dan cartoon-2.5d mempertahankan gambar kode setiap adegan tanpa memanggil router.
+Adegan dengan `visual.type` "drawing" atau "photo" juga tidak dibuatkan gambar AI.
 Dipakai di dalam task Studio lain setelah `scenes.json` (dan `storyboard.json` bila ada) ditulis: setiap
 adegan yang belum punya gambar dibuatkan satu gambar lewat `generate_image.py`, dicatat di
 `assets/ASSET-MANIFEST.md`, lalu dirujuk di `assets` adegan itu, dan entri `compose`, `compose2`,
@@ -26,9 +27,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import generate_image as gi  # noqa: E402
-from full_3d import studio_style  # noqa: E402
+from full_3d import studio_style, visual_choice  # noqa: E402
 
 PICTURE_KEYS = ("compose", "compose2", "scene_deck", "environment", "actors")
+DRAWN_STYLES = ("full-3d", "cartoon-2d", "cartoon-2.5d")
 MANIFEST_HEADER = (
     "| Ref | File | Bytes | SHA-256 | Kredit | Jenis | Adegan |\n|---|---|---|---|---|---|---|\n"
 )
@@ -38,6 +40,16 @@ def prompt_for(scene: dict) -> str:
     """The picture prompt of one scene: its on-screen text, else its narration."""
     text = (scene.get("screen_text") or scene.get("narration") or "").strip()
     return " ".join(text.split())[:600] or scene["id"]
+
+
+def wants_ai_picture(scene: dict) -> bool:
+    """Whether this scene still needs an AI picture. No choice, or an unknown one, means yes."""
+    if scene.get("assets"):
+        return False
+    choice = visual_choice(scene)
+    if choice is None and scene.get("visual") is not None:
+        print(f"{scene['id']}: visual.type tidak dikenal; dianggap kosong", file=sys.stderr)
+    return choice not in ("photo", "drawing")
 
 
 def rewrite_storyboard(path: Path, refs: dict[str, str]) -> bool:
@@ -86,8 +98,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--factuality", choices=("konseptual", "ilustratif"), default="ilustratif")
     args = parser.parse_args(argv)
     task = args.video_dir.resolve().parent.parent / ".studio/task.json"
-    if task.is_file() and studio_style(json.loads(task.read_text())) == "full-3d":
-        print("Full 3D: pertahankan objek dan gerak 3D, lewati gambar diam")
+    if task.is_file() and (style := studio_style(json.loads(task.read_text()))) in DRAWN_STYLES:
+        print(f"{style}: pertahankan gambar kode, lewati gambar diam")
         return 0
     configured = image_sources(os.environ)
     if not configured:
@@ -125,7 +137,7 @@ def main(argv: list[str] | None = None) -> int:
     failed: list[str] = []
     scenes = document["scenes"]
     for index, scene in enumerate(scenes):
-        if scene.get("assets"):
+        if not wants_ai_picture(scene):
             continue
         scene_id = scene["id"]
         name = scene_id.lower()
@@ -165,7 +177,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"{scene_id}: gambar tidak dibuat: " + "; ".join(errors), file=sys.stderr)
             failed.append(scene_id)
             if quota:
-                skipped = [late["id"] for late in scenes[index + 1 :] if not late.get("assets")]
+                skipped = [late["id"] for late in scenes[index + 1 :] if wants_ai_picture(late)]
                 failed.extend(skipped)
                 print(
                     "kuota atau batas laju router gambar habis; adegan tersisa tetap digambar dengan kode: "

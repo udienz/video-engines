@@ -25,17 +25,26 @@ conservative default and note it in the QA note.
    (size in world units, 0.01–20). Always author the complete procedural geometry first.
    Packaging uses a compatible approved model when available. Never add a pending
    compose2 binding for this. Validate every composition with scripts/compose_scene.py.
-   For styles other than Full 3D, pictures first: when `VE_IMAGE_URL`, `VE_IMAGE_MODEL` and `VE_IMAGE_KEY_FILE` are set (the
-   Studio image router) and `VE_IMAGE_STRATEGY` is not `stock_first`, finish `scenes.json` and the
-   storyboard and then run `python3 scripts/scene_images.py videos/<video_id>`. It makes one AI
-   picture per scene with no `assets` yet, writes it under `assets/`, records the manifest row,
-   names it in that scene's `assets`, and drops that scene's `compose`/`compose2`/`scene_deck`
-   entry so the picture is what renders. Run it before the QA note and report its output. Only a
-   scene whose picture the script could not make (it prints the reason, e.g. the router is out of
-   quota) stays drawn with code, and the QA note says which and why; a failed picture never fails
-   the task or asks a human. The `compose@1` instruction below is the shape of that fallback,
-   only for these non-3D styles while the router is configured.
-   Choose a reviewed template only when it fits every scene. Otherwise write every scene as `compose@1` (see `templates/compose/README.md`): `flat` for cartoon-2d, `layered` for cartoon-2.5d, `perspective` for full-3d. Use characters only when explicitly requested or necessary to the scene's narrative or educational purpose. Never add generic figures, mascots, or human presenters as decoration, filler, or default scale references. For science scenes, depict the actual subject, its mechanism, particles, diagrams, or other relevant objects; keep a deliberately requested character or one that helps explain the subject. For a necessary character, prefer an appropriate approved asset only when the selected scene contract and renderer support it; otherwise use a suitable procedural `figure` for a character outside the fixed cast. Never return `needs_human` because a template, actor, action, environment, or technique is missing; compose it. Never replace requested motion with stills.
+   For cartoon-2d and cartoon-2.5d, draw every scene with code; no scene gets an AI picture.
+   For auto, choose per scene what the viewer should see and record it in `scenes.json` as
+   `"visual": {"type": "photo" | "ai_image" | "drawing", "reason": "<one short line>"}`:
+   - `drawing`: a mechanism, process, scale, number or exact label. `flat` for diagrams, `layered`
+     for depth, `perspective` for objects that turn or fit together. Scenes may differ.
+   - `photo`: a real object, place, organism or event for which you registered a suitable real
+     image in `assets`. Without such an image, choose another type.
+   - `ai_image`: a scene that has no suitable photo and that a drawing would reduce to generic
+     shapes. Never present it as evidence.
+   There is no quota per type; one type throughout is fine when the reasons hold. In auto, write
+   a `compose` or `compose2` entry for every scene without `assets`, never `scene_deck` or actors:
+   it is what renders when a picture cannot be made. Put on-screen text of a drawing in a `label`
+   object, because a full-frame drawing covers `screen_text`. List the choices in the QA note.
+   When `VE_IMAGE_URL`, `VE_IMAGE_MODEL` and `VE_IMAGE_KEY_FILE` are set (the Studio image router)
+   and `VE_IMAGE_STRATEGY` is not `stock_first`, finish `scenes.json` and the storyboard and then
+   run `python3 scripts/scene_images.py videos/<video_id>`. It makes a picture for each scene that
+   chose `ai_image` or has no `visual`, registers it, and drops that scene's drawing. Run it before
+   the QA note and report its output. A scene whose picture it could not make keeps its drawing;
+   name it and the reason in the QA note. A failed picture never fails the task or asks a human.
+   Choose a reviewed template only when it fits every scene. Otherwise write every scene as `compose@1` (see `templates/compose/README.md`): `flat` for cartoon-2d, `layered` for cartoon-2.5d, `perspective` for full-3d, any of them for auto. Use characters only when explicitly requested or necessary to the scene's narrative or educational purpose. Never add generic figures, mascots, or human presenters as decoration, filler, or default scale references. For science scenes, depict the actual subject, its mechanism, particles, diagrams, or other relevant objects; keep a deliberately requested character or one that helps explain the subject. For a necessary character, prefer an appropriate approved asset only when the selected scene contract and renderer support it; otherwise use a suitable procedural `figure` for a character outside the fixed cast. Never return `needs_human` because a template, actor, action, environment, or technique is missing; compose it. Never replace requested motion with stills.
    For other styles without the router, draw diagrams with code as above; search stock only when
    `VE_IMAGE_STRATEGY` is `stock_first`.
    A compose storyboard entry has `narration` and `compose`. Keep narration aligned with

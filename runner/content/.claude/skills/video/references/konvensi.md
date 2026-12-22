@@ -112,20 +112,18 @@ voice no ruling or fatwa as the narrator, and mention differing views.
 
 ## Pictures
 
-- Studio default, AI first: when the Studio image router is configured
-  (`VE_IMAGE_URL`, `VE_IMAGE_MODEL`, `VE_IMAGE_KEY_FILE`) and
-  `VE_IMAGE_STRATEGY` is not `stock_first`, run
-  `python3 scripts/scene_images.py videos/<video_id>` once `scenes.json` is
-  written. It makes one picture per scene with no `assets`, writes it under the
-  Video's `assets/`, lists it in `ASSET-MANIFEST.md`, names it in that scene's
-  `assets`, and drops that scene's `compose`/`compose2`/`scene_deck` entry so
-  the picture is what renders. Never leave a scene on generic shapes or a
-  procedural figure while the router is configured, except a scene the script
-  could not fill: that one keeps its code drawing and is named in the QA note
-  with the reason (for example the router is out of quota).
-- Draw a diagram with code (`compose@1`) only when the scene needs exact labels,
-  numbers, or a precise mechanism that a generated picture would misstate. Search
-  stock footage only when `VE_IMAGE_STRATEGY` is `stock_first`.
+- Studio, style auto: choose per scene and record it in `scenes.json` as `visual.type`
+  (`photo`, `ai_image` or `drawing`) with a short `reason`. A photo for a real
+  subject, a drawing for a mechanism, process, scale, number or exact label, an AI
+  picture when no photo fits and a drawing would be generic shapes. The cartoon and
+  Full 3D styles are drawn with code throughout.
+- When the Studio image router is configured (`VE_IMAGE_URL`, `VE_IMAGE_MODEL`,
+  `VE_IMAGE_KEY_FILE`) and `VE_IMAGE_STRATEGY` is not `stock_first`, run
+  `python3 scripts/scene_images.py videos/<video_id>` once `scenes.json` is written.
+  It makes a picture for each scene that chose `ai_image` or has no `visual`, lists it
+  in `ASSET-MANIFEST.md`, and drops that scene's drawing. A scene it could not fill
+  keeps its drawing and is named in the QA note with the reason. Search stock footage
+  only when `VE_IMAGE_STRATEGY` is `stock_first`.
 - Real things: use any publicly posted image that fits. An unstated or unclear
   licence does not block it. Record the source URL, the maker if known, and the
   access date in the asset manifest, and credit it in the description.
