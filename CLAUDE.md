@@ -47,7 +47,9 @@ Before substantive work, read:
 3. Relevant decision records under `docs/decisions/`
 4. The contract or package README closest to the affected code
 5. Existing tests and implementation before proposing a replacement
-6. Read `UI-DESIGN-RULES.md`
+6. Before creating or changing any frontend UI, read and follow [UI-DESIGN-RULES.md](UI-DESIGN-RULES.md):
+   reuse the existing patterns and shared components, check the result in a browser, and state the
+   gaps. Passing code tests alone does not show that a UI change is done.
 7. For whatever reason never use piper TTS, use LIBRA TTS for anything.
 
 When resuming work in a worktree, verify its actual path with `git worktree list` and run commands from that path. If `rg` is unavailable, use `grep` or `find`; do not stop before trying an available tool.
