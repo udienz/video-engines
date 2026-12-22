@@ -79,20 +79,32 @@ class Stack:
         return str(asset["artifact_ref"])
 
     def send(
-        self, narration: str, picture: str = "a", parameters: dict[str, Any] | None = None
+        self,
+        narration: str,
+        picture: str = "a",
+        parameters: dict[str, Any] | None = None,
+        more: tuple[tuple[str, str], ...] = (),
     ) -> str:
-        """One package: the render bundle (pictures and text) and the narration script."""
+        """One package: the render bundle (pictures and text) and the narration script.
+
+        ``more`` adds further scenes, each as ``(narration, picture)``.
+        """
         self.sent += 1
-        scene = {"narration": narration, "screen_text": picture, "images": ["a.svg"]}
+        found = ((narration, picture), *more)
+        scenes = [
+            {"narration": text, "screen_text": drawn, "images": [f"{n}.svg"]}
+            for n, (text, drawn) in enumerate(found)
+        ]
         document = {"schema_version": 1, "title": "Demo", "fps": 25, "width": 1080, "height": 1920}
         bundle = self.cluster.storage_dir.parent / f"bundle{self.sent}.zip"
         with zipfile.ZipFile(bundle, "w") as archive:
-            archive.writestr("bundle.json", json.dumps({**document, "scenes": [scene]}))
-            archive.writestr("a.svg", f"<svg><!--{picture}--></svg>")
+            archive.writestr("bundle.json", json.dumps({**document, "scenes": scenes}))
+            for n, (_, drawn) in enumerate(found):
+                archive.writestr(f"{n}.svg", f"<svg><!--{drawn}--></svg>")
         script = {
             "schema_version": 1,
             "language": "id",
-            "scenes": [{"id": "S1", "narration": narration}],
+            "scenes": [{"id": f"S{n}", "narration": text} for n, (text, _) in enumerate(found, 1)],
         }
         request = package(self.upload(bundle.read_bytes(), "render.bundle"))
         request["package"]["id"] = request["decision_record"]["package_id"] = (
@@ -230,3 +242,24 @@ def test_a_visual_change_does_not_speak_again_but_a_text_change_does(stack: Stac
     third = stack.send("Halo semuanya.", picture="b")  # the narration changed: speak again
     assert stack.voice.texts == ["Halo dunia.", "Halo semuanya."]
     assert stack.task(third, "narrate").attempts == 1
+
+
+def test_one_changed_scene_of_several_keeps_the_narration_and_passes_quality_control(
+    stack: Stack,
+) -> None:
+    second_scene = ("Sampai jumpa.", "b")
+    first = stack.send("Halo dunia.", picture="a", more=(second_scene,))
+    changed = stack.send("Halo dunia.", picture="c", more=(second_scene,))  # only scene 1
+    assert stack.voice.texts == ["Halo dunia.", "Sampai jumpa."]  # once per scene, not again
+    assert stack.task(changed, "narrate").state_reason_code == "tts.reused"
+    used = stack.cluster.query(
+        "SELECT a.id, a.sha256 FROM task_artifact ta JOIN task_instance t ON t.id = ta.task_id "
+        "JOIN artifact a ON a.id = ta.artifact_id "
+        "WHERE t.node_id = 'narrate' AND ta.role = 'output' "
+        "AND t.workflow_instance_id IN (:a, :b)",
+        a=first,
+        b=changed,
+    )
+    assert len(used) == 2 and len({(row.id, row.sha256) for row in used}) == 1
+    verdicts = stack.cluster.query("SELECT verdict FROM qc_result")
+    assert [row.verdict for row in verdicts] == ["PASS", "PASS"]
