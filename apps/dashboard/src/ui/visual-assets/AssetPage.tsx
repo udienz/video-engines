@@ -151,7 +151,7 @@ export function AssetPage({ assetId }: { assetId: string }) {
               title={translate("Versi")}
               note={translate("Pilih versi untuk diperiksa, dirender, atau ditinjau.")}
             >
-              <VersionList assetId={detail.id} chosen={chosenId} onChoose={(id) => setQuery({ v: id })} />
+              <VersionList versions={versions} chosen={chosenId} onChoose={(id) => setQuery({ v: id })} />
             </Panel>
 
             {chosenId ? (

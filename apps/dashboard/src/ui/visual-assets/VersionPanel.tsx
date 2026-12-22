@@ -1,17 +1,16 @@
-import { useCallback, useId, useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { api, unwrap } from "../../api/client";
 
 import { translate } from "../i18n";
-import { Code, Failure, Loaded, ReasonAction } from "../parts";
+import { Code, Failure, ReasonAction } from "../parts";
 import { useAct } from "../useAct";
 import { size, when } from "../format";
 import {
   contentTypeOf,
   sha256Of,
   uploadObject,
-  useOnce,
   versionContentUrl,
   versionStatusLabel,
   versionTone,
@@ -416,43 +415,33 @@ export function RevisionForm({ asset, done }: { asset: AssetDetail; done: () => 
 
 /** The versions of one asset, newest first, with the chosen one shown in full. */
 export function VersionList({
-  assetId,
+  versions,
   chosen,
   onChoose,
 }: {
-  assetId: string;
+  versions: NonNullable<AssetDetail["version_list"]>;
   chosen?: string;
   onChoose: (versionId: string) => void;
 }) {
-  const asset = useOnce(
-    useCallback(
-      () => unwrap(api.GET("/v1/owner/visual-assets/{asset_id}", { params: { path: { asset_id: assetId } } })),
-      [assetId],
-    ),
-  );
   return (
-    <Loaded resource={asset} what={translate("versi aset")}>
-      {(detail) => (
-        <ul className="va-list">
-          {(detail.version_list ?? []).map((version) => (
-            <li key={version.id} className="va-row">
-              <strong>{translate("Versi {version}", { version: version.version })}</strong>
-              <VaBadge label={versionStatusLabel(version.status)} tone={versionTone(version.status)} />
-              <Code>{version.format}</Code>
-              <span className="muted">{when(version.created_at)}</span>
-              <span className="spacer" />
-              <Button
-                variant={chosen === version.id ? "default" : "outline"}
-                type="button"
-                onClick={() => onChoose(version.id)}
-                aria-current={chosen === version.id ? "true" : undefined}
-              >
-                {chosen === version.id ? translate("Sedang ditampilkan") : translate("Tampilkan")}
-              </Button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </Loaded>
+    <ul className="va-list">
+      {versions.map((version) => (
+        <li key={version.id} className="va-row">
+          <strong>{translate("Versi {version}", { version: version.version })}</strong>
+          <VaBadge label={versionStatusLabel(version.status)} tone={versionTone(version.status)} />
+          <Code>{version.format}</Code>
+          <span className="muted">{when(version.created_at)}</span>
+          <span className="spacer" />
+          <Button
+            variant={chosen === version.id ? "default" : "outline"}
+            type="button"
+            onClick={() => onChoose(version.id)}
+            aria-current={chosen === version.id ? "true" : undefined}
+          >
+            {chosen === version.id ? translate("Sedang ditampilkan") : translate("Tampilkan")}
+          </Button>
+        </li>
+      ))}
+    </ul>
   );
 }
