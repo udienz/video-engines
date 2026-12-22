@@ -55,6 +55,8 @@ def test_bundle_matches_provenance_and_is_reproducible(tmp_path: Path) -> None:
 
     provenance = json.loads((BUNDLE / "provenance.json").read_text(encoding="utf-8"))
     assert manifest["content_source"]["commit"] == provenance["source_commit"]
+    assert "python-deps.py" in manifest["files"]
+    assert set(manifest["needs"]["packages"]) == {"jsonschema", "PyYAML"}
     # A later editorial sync must not restore generic characters as a Studio default.
     assert {"prompts/studio-develop.md", "prompts/studio-scene_visual.md"} <= set(
         provenance["engine_owned_paths"]

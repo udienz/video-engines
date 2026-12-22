@@ -146,7 +146,8 @@
   },
   "host_only": [
     "run-runner.sh",
-    "run-session.py"
+    "run-session.py",
+    "python-deps.py"
   ],
   "schema_version": 1,
   "source_commit": "bd9313210a60bd12dba79103cf656d8ad350fff8",

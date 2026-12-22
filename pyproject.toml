@@ -87,6 +87,7 @@ files = [
     "runner/scripts/template_catalog.py",
     "runner/scripts/video_manifest.py",
     "runner/scripts/visual_plan.py",
+    "runner/python-deps.py",
     "scripts",
 ]
 # The runner loads its scripts as one directory tree, not a package: compose_scene_v2.py uses a
