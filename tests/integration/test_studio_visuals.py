@@ -285,6 +285,60 @@ def test_an_approved_exact_version_satisfies_without_a_demand(
     assert requirements(conn)[0].resolved_version_id is None
 
 
+def test_a_requirement_that_names_no_feature_never_binds_an_unrelated_model(
+    conn: Connection,
+) -> None:
+    """Category alone does not make an asset the thing the Video must show.
+
+    A session may write a requirement with no ``features``. Matching only the category then bound
+    whatever approved model the category happened to hold, so a wall painting resolved to a chair:
+    the gate reported success and ``freeze`` pinned the wrong subject.
+    """
+    asset(
+        conn,
+        "kursi-kayu",
+        category="prop",
+        tags=["legacy-runtime"],
+        manifest={"legacy": {"path": "chair.glb"}},
+    )
+    sidecar(
+        conn,
+        VIDEO,
+        [
+            {
+                "requirement_key": "lukisan",
+                "concept": "Lukisan dinding di atas meja",
+                "category": "prop",
+                "scene_ids": ["S1"],
+                "required": True,
+                "features": [],
+            }
+        ],
+    )
+    visuals.sync_requirements(conn, VIDEO, utcnow())
+    (row,) = requirements(conn)
+    assert row.resolved_version_id is None
+    assert row.resolution != "reusable"
+    # The asset's own name still reaches it, so no reuse is lost by the rule.
+    sidecar(
+        conn,
+        OTHER,
+        [
+            {
+                "requirement_key": "kursi",
+                "concept": "Kursi kayu menunggu pembaca",
+                "category": "prop",
+                "scene_ids": ["S1"],
+                "required": True,
+                "features": [],
+            }
+        ],
+    )
+    visuals.sync_requirements(conn, OTHER, utcnow())
+    (other,) = requirements(conn, OTHER)
+    assert other.resolution == "reusable" and other.resolved_version_id is not None
+
+
 def test_a_draft_version_is_never_used(conn: Connection) -> None:
     asset(
         conn,

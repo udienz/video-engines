@@ -656,11 +656,33 @@ def planning_assets(conn: Connection, brief: str, style: str) -> list[dict[str, 
     return (matches[:12] + [entry for _, entry in catalog])[:24]
 
 
+def _names_the_concept(asset: Any, spec: Spec) -> bool:
+    """Whether the asset's own words appear in what the requirement says it must show.
+
+    A requirement may declare no ``features``. The category alone then decides nothing: every
+    approved model of that category would be "compatible", so a wall painting would reuse a chair
+    and the gate would report success while the wrong subject was frozen into the package.
+    """
+    words = {word for word in normal(spec.concept).split() if len(word) > 2}
+    if not words:
+        return False
+    known: set[str] = set()
+    for item in (*_vocabulary(asset, asset), normal(asset.name or "")):
+        known.update(item.split())
+    return bool(words & known)
+
+
 def find_reusable(conn: Connection, spec: Spec) -> Candidate | None:
-    """The best approved version for the spec, exact matches first, or None."""
+    """The best approved version for the spec, exact matches first, or None.
+
+    Automatic reuse needs one positive signal from the requirement itself. An owner attaching or
+    approving a version for a demand is an explicit choice and is not filtered by this rule.
+    """
     best: Candidate | None = None
     for position, row in enumerate(_approved_versions(conn, spec.category)):
         if _incompatible(spec, row, row) is not None:
+            continue
+        if not spec.features and not _names_the_concept(row, spec):
             continue
         if _failing_validation(conn, row.version_id):
             continue

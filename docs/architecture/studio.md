@@ -474,6 +474,14 @@ whether a scene shows that subject. A requirement is satisfied by such a model o
 `asset:<slug>` and the asset's own category; rights, projection, format, declared actions and
 validation still apply. A model nothing asks for is not bound, and the procedural object stays.
 
+A requirement may declare no `features` at all. The category alone then decides nothing: every
+approved model of that category would be "compatible", so a requirement for a wall painting reused
+a chair and the gate reported success while the wrong subject was frozen into the package.
+Automatic reuse therefore needs one positive signal from the requirement and the asset itself —
+a declared feature, or a word the asset carries (its name, tags or manifest vocabulary) appearing
+in the requirement's `concept`. An owner who attaches or approves a version for a demand makes that
+choice explicitly, so their decision is not filtered by this rule.
+
 An incompatible version is never substituted for a compatible one, and a lower-quality primitive is
 never used to fill the gap: the requirement keeps waiting, with the reason recorded
 (`features:green dress`, `actions:run`, `projection:flat`, `factuality`, `format:glb`, `licence`,
