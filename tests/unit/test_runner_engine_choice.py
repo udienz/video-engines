@@ -119,6 +119,75 @@ print(json.dumps({"type": "text", "part": {"text": "done"}}))
         assert "synthetic-only" not in json.dumps(usage)
 
 
+def test_opencode_step_finish_reports_tokens_and_positive_cost() -> None:
+    output = "\n".join(
+        [
+            json.dumps(
+                {
+                    "type": "step_finish",
+                    "part": {
+                        "type": "step-finish",
+                        "cost": 0.02,
+                        "tokens": {
+                            "input": 100,
+                            "output": 20,
+                            "reasoning": 5,
+                            "cache": {"read": 30, "write": 10},
+                        },
+                    },
+                }
+            ),
+            json.dumps(
+                {
+                    "type": "step_finish",
+                    "part": {
+                        "type": "step-finish",
+                        "cost": 0.03,
+                        "tokens": {
+                            "input": 50,
+                            "output": 10,
+                            "reasoning": 0,
+                            "cache": {"read": 0, "write": 0},
+                        },
+                    },
+                }
+            ),
+            json.dumps({"type": "text", "part": {"text": "done"}}),
+        ]
+    )
+    reason, report = session.decode("opencode", output, 0)
+    assert reason == "completed"
+    assert report["usage"] == {"input_tokens": 190, "output_tokens": 35}
+    assert report["total_cost_usd"] == pytest.approx(0.05)
+
+
+def test_opencode_step_finish_zero_cost_stays_unknown() -> None:
+    output = "\n".join(
+        [
+            json.dumps(
+                {
+                    "type": "step_finish",
+                    "part": {
+                        "type": "step-finish",
+                        "cost": 0,
+                        "tokens": {
+                            "input": 100,
+                            "output": 20,
+                            "reasoning": 0,
+                            "cache": {"read": 0, "write": 0},
+                        },
+                    },
+                }
+            ),
+            json.dumps({"type": "text", "part": {"text": "done"}}),
+        ]
+    )
+    reason, report = session.decode("opencode", output, 0)
+    assert reason == "completed"
+    assert report["usage"] == {"input_tokens": 100, "output_tokens": 20}
+    assert "total_cost_usd" not in report
+
+
 @pytest.mark.parametrize(
     "message,started", [("503 policy refusal", False), ("503", True), ("401", False)]
 )

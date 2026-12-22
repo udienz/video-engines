@@ -81,6 +81,38 @@ def budget_from(root):
     return budget if isinstance(budget, dict) else {}
 
 
+def opencode_step(part):
+    """Tokens and cost of one finished opencode step, from its ``step_finish`` event.
+
+    The CLI reports the provider's per-step usage in its own shape (input, output, reasoning,
+    cache.read, cache.write). Prompt tokens are all the model read (input and both cache
+    counts) and generated tokens are output plus reasoning. Only a positive cost is a reported
+    amount: a zero or missing cost stays unknown instead of calling the session free.
+    """
+    tokens = {}
+    if isinstance(part, dict) and isinstance(part.get("tokens"), dict):
+        raw = part["tokens"]
+        cache = raw.get("cache") if isinstance(raw.get("cache"), dict) else {}
+
+        def count(value):
+            return value if type(value) is int and value >= 0 else 0
+
+        if any(key in raw for key in ("input", "output", "reasoning")):
+            tokens = {
+                "input_tokens": count(raw.get("input"))
+                + count(cache.get("read"))
+                + count(cache.get("write")),
+                "output_tokens": count(raw.get("output")) + count(raw.get("reasoning")),
+            }
+    charged = part.get("cost") if isinstance(part, dict) else None
+    cost = (
+        float(charged)
+        if type(charged) in (int, float) and 0 < charged <= 1000
+        else None
+    )
+    return tokens, cost
+
+
 def decode(engine, output, status):
     # Never feed tool transcripts or raw stderr to Studio.
     error = ""
@@ -105,6 +137,8 @@ def decode(engine, output, status):
             started = data.get("num_turns") not in (0, 1)
     elif engine == "opencode":
         text = False
+        tokens: dict[str, int] = {}
+        cost = 0.0
         for line in output.splitlines():
             try:
                 event = json.loads(line)
@@ -115,6 +149,12 @@ def decode(engine, output, status):
             if event.get("type") == "tool_use":
                 started = True
                 report["tool_events"] = report.get("tool_events", 0) + 1
+            elif event.get("type") == "step_finish":
+                counted, charged = opencode_step(event.get("part"))
+                for key, value in counted.items():
+                    tokens[key] = tokens.get(key, 0) + value
+                if charged is not None:
+                    cost = (cost or 0.0) + charged
             elif event.get("type") == "text":
                 text = True
             elif event.get("type") == "error":
@@ -147,6 +187,10 @@ def decode(engine, output, status):
                     error = "refused"
                 if not PROVIDER.match(error.strip()):
                     return "invalid_result", report
+        if tokens:
+            report["usage"] = tokens
+        if cost:
+            report["total_cost_usd"] = cost
         complete = text and not error
     else:
         for line in output.splitlines():
