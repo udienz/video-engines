@@ -36,6 +36,7 @@ const STATES: Record<string, [string, Tone]> = {
   UNCERTAIN: ["Belum pasti", "warn"],
   SET: ["Terpasang", "good"],
   credential_missing: ["Kredensial belum ada", "warn"],
+  incomplete: ["Belum lengkap", "warn"],
   PROMOTED: ["Tersimpan", "good"],
   VALIDATED: ["Tervalidasi", "busy"],
   INVALID: ["Tidak valid", "bad"],

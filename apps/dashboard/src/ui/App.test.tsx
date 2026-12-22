@@ -1241,6 +1241,12 @@ describe("settings tabs", () => {
     fireEvent.click(card.getByRole("button", { name: "Simpan koneksi" }));
     await waitFor(() => expect(writes()).toHaveLength(2));
     expect(writes()[1].body).toEqual({ base_url: "https://b.invalid/v1", model: "imagen-4", api_key: "new-key" });
+
+    // Deleting is announced: the button that had the focus is gone afterwards.
+    replies["DELETE /api/v1/owner/image-routes/primary"] = new Response(null, { status: 204 });
+    fireEvent.click(card.getByRole("button", { name: "Hapus AI gambar" }));
+    fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Hapus" }));
+    expect(await card.findByText("Dihapus.")).toBeTruthy();
   });
 
   it("says why an image connection test failed and warns when the fallback shares the router", async () => {
