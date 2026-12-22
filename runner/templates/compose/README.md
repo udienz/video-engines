@@ -11,7 +11,7 @@ Write every storyboard entry as an object with `narration` and `compose` when a 
 | `objects` | 1 to 60 objects with unique IDs, geometry, and optional transform or parent. Put parents before children and limit hierarchy depth to four. |
 | `motions` | 0 to 120 motions targeting existing objects. Use `t: [start,end]` in shot fractions or `sentences: [start,end]` as zero-based boundaries. Omit both for the whole shot. |
 
-Use world coordinates with y up and degrees for rotations. Flat and layered frames are ten units tall with width scaled to the aspect ratio. In flat scenes z determines draw order. Layered scenes use z from −30 to 5. Perspective coordinates are bounded to ±50.
+Use world coordinates with y up and degrees for rotations. Flat and layered frames are ten units tall with width scaled to the aspect ratio. The caption covers y −2.8 to −3.5 in portrait and −3.4 to −4.5 in landscape, so keep labels, subjects and moving parts above that band; only scenery may pass behind it. `python3 scripts/caption_zone.py videos/<video_id>` names the objects that do not. In flat scenes z determines draw order. Layered scenes use z from −30 to 5. Perspective coordinates are bounded to ±50.
 
 | Objects | Relevant fields |
 | --- | --- |

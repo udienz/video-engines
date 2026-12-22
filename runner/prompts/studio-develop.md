@@ -41,6 +41,8 @@ conservative default and note it in the QA note.
    a `compose` or `compose2` entry for every scene without `assets`, never `scene_deck` or actors:
    it is what renders when a picture cannot be made. Put on-screen text of a drawing in a `label`
    object, because a full-frame drawing covers `screen_text`. List the choices in the QA note.
+   The caption is painted over a drawing: keep subjects and labels above y -2.8 in portrait and
+   -3.4 in landscape. Run `python3 scripts/caption_zone.py videos/<video_id>` and move what it names.
    Then, before any AI picture, run `python3 scripts/scene_photos.py search videos/<video_id>`.
    Open every candidate file it lists and judge the picture itself: a matching title is not enough.
    Run `python3 scripts/scene_photos.py choose videos/<video_id> S1=2 S4=none` with your answers.

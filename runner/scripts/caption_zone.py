@@ -1,0 +1,177 @@
+#!/usr/bin/env python3
+"""Name the drawn objects that the caption will cover.
+
+    python3 scripts/caption_zone.py videos/<video_id>
+
+A drawing fills the whole frame and the renderer paints the caption on top of it. This reads
+``storyboard.json``, places every object of a ``flat`` or ``layered`` drawing on the frame, at rest
+and at each key of its motion, and prints the ones that enter the caption band. Shapes wider than
+most of the frame are scenery and may pass behind the caption. ``perspective`` drawings and an
+authored ``layered`` camera are named as not checked.
+
+It reports and always exits 0: a covered object never fails the task.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+import sys
+from pathlib import Path
+from typing import Any
+
+# The caption box of both renderers (workers/render/remotion/src/index.tsx and
+# workers/render/hyperframes/template.html), as fractions of the frame height, two lines tall.
+BANDS = {"portrait": (0.78, 0.85), "landscape": (0.84, 0.95)}
+SCENERY = 0.6  # of the frame width
+SOLID = ("box", "rect", "plane", "circle", "ellipse", "polygon", "sphere")
+Box = tuple[float, float, float, float]
+
+
+def outline(obj: dict[str, Any]) -> list[tuple[float, float]]:
+    """Corner points of one object around its own origin."""
+    kind = obj["kind"]
+    if kind in ("line", "arrow", "rod"):
+        return [(p[0], p[1]) for p in (obj["from"], obj["to"])]
+    if kind == "polygon":
+        return [(p[0], p[1]) for p in obj["points"]]
+    if kind == "label":  # about the average glyph width of the renderer's font
+        w, h = len(obj["text"]) * obj["font_size"] * 0.42, obj["font_size"] * 0.75
+    elif kind in ("box", "rect", "plane"):
+        w, h = obj["size"][:2]
+    elif kind == "figure":
+        w, h = obj["height"], obj["height"]
+        return [(-w / 2, 0), (w / 2, 0), (-w / 2, h), (w / 2, h)]
+    elif kind == "sprite":
+        w, h = obj["size"]
+    elif kind == "character":
+        return [(0, 0)]
+    else:
+        radius = obj.get("radius", max(obj.get("radius_top", 0), obj.get("radius_bottom", 0)))
+        rx, ry = radius if isinstance(radius, list) else (radius, radius)
+        w, h = 2 * rx, max(2 * ry, obj.get("height", 0))
+    return [(x * w / 2, y * h / 2) for x in (-1, 1) for y in (-1, 1)]
+
+
+def places(scene: dict[str, Any], name: str) -> list[list[float]]:
+    """Where the object's own origin rests: its position, and each key or path point it moves to."""
+    objects = {o["id"]: o for o in scene["objects"]}
+    out = [objects[name].get("position", [0, 0, 0])]
+    for motion in scene.get("motions", []):
+        if motion["target"] != name:
+            continue
+        if motion["type"] == "keyframes" and motion.get("property") == "position":
+            out += [key["value"] for key in motion["keys"]]
+        elif motion["type"] == "path":
+            out += motion["points"]
+    return out
+
+
+def world(scene: dict[str, Any], obj: dict[str, Any], place: list[float]) -> list[list[float]]:
+    """The outline in world units, through the resting transforms of the object and its parents."""
+    objects = {o["id"]: o for o in scene["objects"]}
+    points = [[x, y, 0.0] for x, y in outline(obj)]
+    node: dict[str, Any] | None = obj
+    while node:
+        turn = math.radians(node.get("rotation", [0, 0, 0])[2])
+        scale, at = node.get("scale", 1), place if node is obj else node.get("position", [0, 0, 0])
+        points = [
+            [
+                at[0] + scale * (x * math.cos(turn) - y * math.sin(turn)),
+                at[1] + scale * (x * math.sin(turn) + y * math.cos(turn)),
+                at[2] + scale * z,
+            ]
+            for x, y, z in points
+        ]
+        node = objects.get(node.get("parent", ""))
+    return points
+
+
+def views(scene: dict[str, Any]) -> list[tuple[float, float, float]] | None:
+    """Camera centre and zoom at the start and end of the shot, or None when it is not modelled."""
+    camera = scene.get("camera") or {}
+    if scene["projection"] == "layered":
+        return None if camera else [(0, 0, 1)]
+    if scene["projection"] != "flat":
+        return None
+    start = camera.get("from") or {}
+    end = start if camera.get("move", "static") == "static" else camera.get("to") or start
+    first = (*start.get("center", (0, 0)), start.get("zoom", 1))
+    last = (*end.get("center", first[:2]), end.get("zoom", first[2]))
+    return [first, last]
+
+
+def on_frame(
+    points: list[list[float]], view: tuple[float, float, float], layered: bool, aspect: float
+) -> Box:
+    """Left, top, right, bottom as fractions of the frame, measured from its top left corner."""
+    cx, cy, zoom = view
+    xs, ys = [], []
+    for x, y, z in points:
+        # A layered scene is seen from z = 12 with a 45 degree lens; flat shows ten units.
+        half = max(0.1, 12 - z) * math.tan(math.radians(22.5)) if layered else 5 / zoom
+        xs.append(0.5 + (x - cx) / (2 * half * aspect))
+        ys.append(0.5 - (y - cy) / (2 * half))
+    return min(xs), min(ys), max(xs), max(ys)
+
+
+def covered(scene: dict[str, Any], width: int, height: int) -> list[str] | None:
+    """IDs of the objects inside the caption band, or None when the camera is not modelled."""
+    cameras = views(scene)
+    if cameras is None:
+        return None
+    top, bottom = BANDS["landscape" if width > height else "portrait"]
+    layered, names = scene["projection"] == "layered", []
+    for obj in scene["objects"]:
+        for place in places(scene, obj["id"]):
+            boxes = [
+                on_frame(world(scene, obj, place), v, layered, width / height) for v in cameras
+            ]
+            if any(
+                box[1] < bottom and box[3] > top and box[0] < 0.94 and box[2] > 0.06
+                and not (obj["kind"] in SOLID and box[2] - box[0] >= SCENERY)
+                for box in boxes
+            ):  # fmt: skip
+                names.append(obj["id"])
+                break
+    return names
+
+
+def main() -> int:
+    if len(sys.argv) != 2:
+        print(__doc__)
+        return 0
+    folder = Path(sys.argv[1])
+    scenes = json.loads((folder / "scenes.json").read_text())
+    storyboard = json.loads((folder / "storyboard.json").read_text())
+    width, height = scenes["width"], scenes["height"]
+    orientation = "landscape" if width > height else "portrait"
+    lowest = 5 - 10 * BANDS[orientation][0]
+    clear = True
+    for scene, entry in zip(scenes["scenes"], storyboard, strict=False):
+        if not isinstance(entry, dict):
+            continue
+        drawing = entry.get("compose") or (entry.get("compose2") or {}).get("scene")
+        if not drawing:
+            continue
+        try:
+            names = covered(drawing, width, height)
+        except (KeyError, TypeError, ValueError, IndexError, AttributeError) as exc:
+            names, clear = [], False
+            print(f"{scene['id']}: tidak bisa diperiksa ({type(exc).__name__})")
+        else:
+            if names is None:
+                clear = False
+                print(f"{scene['id']}: kamera tidak diperiksa; lihat sendiri jarak ke caption")
+        if names:
+            clear = False
+            print(
+                f"{scene['id']}: tertutup caption: {', '.join(names)}. Pindahkan ke atas y = {lowest:.1f}"
+            )
+    if clear:
+        print("caption: tidak ada objek flat atau layered yang tertutup")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
