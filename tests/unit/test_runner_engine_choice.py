@@ -84,6 +84,8 @@ assert ".studio/result.json" in sys.argv[-1]
 task = json.loads(Path(".studio/task.json").read_text())
 Path(".studio/result.json").write_text(json.dumps({"outcome": "done", "reason": task["preset_key"]}))
 print(json.dumps({"type": "text", "part": {"text": "done"}}))
+# A CLI stopped by the deadline after its result exits like `timeout` does.
+sys.exit(124 if task["kind"] == "develop" else 0)
 """)
     cli.chmod(0o700)
     monkeypatch.setenv("VE_AI_ENGINE", "opencode")

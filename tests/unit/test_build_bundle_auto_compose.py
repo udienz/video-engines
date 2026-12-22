@@ -158,6 +158,13 @@ def test_full_3d_uses_a_scoped_model_or_the_animated_procedural_object(
         "objects": [
             {"id": "planet", "kind": "sphere", "radius": 2, "color": "#1199dd"},
             {"id": "moon", "kind": "sphere", "radius": 0.5, "color": "#cccccc"},
+            {
+                "id": "crater",
+                "kind": "sphere",
+                "radius": 0.2,
+                "color": "#000000",
+                "parent": "planet",
+            },
         ],
         "motions": [{"type": "spin", "target": "planet", "axis": "y", "turns_per_s": 1}],
     }
@@ -185,8 +192,10 @@ def test_full_3d_uses_a_scoped_model_or_the_animated_procedural_object(
     assert document and document["schema_version"] == 6
     shot = document["scenes"][0]["shots"][0]
     assert shot["params"]["motions"][0]["target"] == "planet"
-    planet, moon = shot["params"]["objects"]
+    planet, moon, *parts = shot["params"]["objects"]
     assert moon["kind"] == "sphere"
+    # The procedural parts of a subject are drawn only while the model does not stand for it.
+    assert [part["id"] for part in parts] == ([] if available else ["crater"])
     if available:
         assert planet["kind"] == "model" and planet["model"] == digest
         assert shot["models"] == [digest] and files == {f"models/{digest}.glb": data}

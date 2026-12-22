@@ -472,7 +472,13 @@ therefore also lists every other compatible model with its `name` and `asset:<sl
 by the brief or sharing words with it first, at most 24 entries in all. The authoring session judges
 whether a scene shows that subject. A requirement is satisfied by such a model only when it declares
 `asset:<slug>` and the asset's own category; rights, projection, format, declared actions and
-validation still apply. A model nothing asks for is not bound, and the procedural object stays.
+validation still apply. A model nothing asks for is not bound, and the procedural object stays. When the
+model replaces the object, the primitives parented to it are that subject's procedural stand-in and
+are dropped with their motions; figures, labels and other bound subjects stay on it.
+
+An authoring session is told how long it has and to write `.studio/result.json` as soon as the gates
+accept. A session stopped by the deadline after it wrote that file is collected as finished work and
+still passes every gate; one stopped before it fails as `opencode.timeout`.
 
 A requirement may declare no `features` at all. The category alone then decides nothing: every
 approved model of that category would be "compatible", so a requirement for a wall painting reused

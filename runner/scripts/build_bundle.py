@@ -454,6 +454,35 @@ def story_kind(entry: Any) -> str | None:
     return None
 
 
+def without_parts(params, key, frozen):
+    """Objects and motions once the model stands for ``key``: its procedural parts go with it.
+
+    A part is a primitive parented (directly or not) to the bound object. Figures, labels and
+    other bound subjects only sit on it, so they stay and move up to ``key``.
+    """
+    parents = {o["id"]: o.get("parent") for o in params["objects"]}
+
+    def under(name):
+        seen = set()
+        while (name := parents.get(name)) and name not in seen:
+            if name == key:
+                return True
+            seen.add(name)
+        return False
+
+    parts = {
+        o["id"]
+        for o in params["objects"]
+        if o["kind"] not in ("figure", "label") and o["id"] not in frozen and under(o["id"])
+    }
+    objects = [
+        {**o, "parent": key} if o.get("parent") in parts else o
+        for o in params["objects"]
+        if o["id"] not in parts
+    ]
+    return objects, [m for m in params.get("motions", []) if m["target"] not in parts]
+
+
 def prefer_models(root, scene, sizes, files, frozen):
     """Upgrade rigid objects only. The complete procedural scene has already validated."""
     shot = scene["shots"][0]
@@ -462,8 +491,10 @@ def prefer_models(root, scene, sizes, files, frozen):
     sentence_count = len(re.split(r"(?<=[.!?])\s+", scene["narration"].strip()))
     params = shot["params"]
     models: set[str] = set()
-    for index, obj in enumerate(params["objects"]):
-        key = obj["id"]
+    for key in [o["id"] for o in params["objects"]]:
+        obj = next((o for o in params["objects"] if o["id"] == key), None)
+        if obj is None:  # already dropped as a part of another subject
+            continue
         binding = frozen.get(key)
         if key not in sizes or not binding or binding.get("format") != "glb":
             continue
@@ -482,12 +513,12 @@ def prefer_models(root, scene, sizes, files, frozen):
             continue
         model = {k: obj[k] for k in ("id", "parent", "position", "rotation", "scale", "opacity") if k in obj}
         model.update(kind="model", model=digest, size=sizes[key])
-        objects = list(params["objects"])
-        objects[index] = model
+        objects, motions = without_parts(params, key, frozen)
+        objects[next(i for i, o in enumerate(objects) if o["id"] == key)] = model
         hashes = sorted(models | {digest})
         try:
             candidate = compose_scene.validate(
-                {**params, "objects": objects}, projections={"perspective"},
+                {**params, "objects": objects, "motions": motions}, projections={"perspective"},
                 sentence_count=sentence_count, models=hashes,
             )
         except ValueError:
