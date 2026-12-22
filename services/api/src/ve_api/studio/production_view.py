@@ -355,6 +355,23 @@ class _Evidence:
             self.instances[row.video_id].append(row)
         instances = {r.id: r for rows in self.instances.values() for r in rows}
         video_of = {r.id: video for video, rows in self.instances.items() for r in rows}
+        stale = {
+            r.id
+            for r in instances.values()
+            if r.superseded_at is not None
+            or r.video_revision != self.videos[video_of[r.id]].video_revision
+        }
+        # A replaced workflow's task whose output a live one reuses (the narration after a
+        # picture change) still made part of the current Video.
+        outputs = _rows(
+            conn,
+            "SELECT t.workflow_instance_id, t.id AS task_id, ta.artifact_id FROM task_instance t "
+            "JOIN task_artifact ta ON ta.task_id = t.id AND ta.role = 'output' "
+            "WHERE t.workflow_instance_id = ANY(:ids)",
+            ids=list(instances),
+        )
+        live = {o.artifact_id for o in outputs if o.workflow_instance_id not in stale}
+        reused = {o.task_id for o in outputs if o.artifact_id in live}
         for row in _rows(
             conn,
             "SELECT t.workflow_instance_id, t.id AS task_id, t.node_id, a.attempt_number, "
@@ -379,8 +396,7 @@ class _Evidence:
                     reason_code=row.failure_reason_code,
                     started_at=row.started_at,
                     seconds=seconds,
-                    superseded=instance.superseded_at is not None
-                    or instance.video_revision != self.videos[video_id].video_revision,
+                    superseded=instance.id in stale and row.task_id not in reused,
                     video_revision=instance.video_revision,
                     actual_usd=None,
                     estimated_usd=None,

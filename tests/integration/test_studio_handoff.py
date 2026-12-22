@@ -392,6 +392,34 @@ def test_a_passing_package_is_sent_to_intake_and_a_hold_is_not(flow: Flow) -> No
     assert made["video"]["spend"]["unknown_attempts"] == 1
     assert made["video"]["tokens"]["unknown_attempts"] == 1
 
+    # A repackage replaces that workflow. Its work stays current while the new one reuses it.
+    with flow.engine.begin() as conn:
+        conn.execute(text("UPDATE studio_video SET editorial_status = 'approved'"))
+    queued = flow.api.post(
+        f"/v1/owner/studio/videos/{VIDEO}/tasks",
+        headers={"Origin": ORIGIN, "X-CSRF-Token": "owner-csrf"},
+        json={"kind": "package"},
+    )
+    assert queued.status_code < 300, queued.text
+    again = flow.claim("package")
+    flow.upload(again, f"videos/{VIDEO}/package/render-bundle.zip", b"zip-two")
+    files[0]["sha256"] = _sha(b"zip-two")
+    reports = package_reports()
+    reports["package"].update(revision="1.1", package_revision="1.1")
+    assert flow.complete(again, files, reports=reports).status_code == 200
+    old_stage = flow.api.get(f"/v1/owner/studio/production/{VIDEO}").json()
+    assert [s for s in old_stage["stages"] if s["area"] == "media"] == []
+    with flow.engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO task_artifact (task_id, artifact_id, role, name) "
+                "SELECT n.id, (SELECT artifact_id FROM studio_asset "
+                "WHERE artifact_id IS NOT NULL LIMIT 1), 'output', 'kept' FROM task_instance n"
+            )
+        )
+    kept = flow.api.get(f"/v1/owner/studio/production/{VIDEO}").json()
+    assert [s["attempts"] for s in kept["stages"] if s["area"] == "media"] == [1]
+
 
 def test_a_failed_gate_holds_the_video_and_sends_nothing(flow: Flow) -> None:
     finish_develop(flow)
