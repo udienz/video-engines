@@ -183,6 +183,15 @@ def test_fallback_provider_is_used_when_the_first_fails(
     assert json.loads(provenance)["provider"] == "fallback"
     scenes = json.loads((folder / "scenes.json").read_text(encoding="utf-8"))["scenes"]
     assert scenes[0]["assets"] == ["AST-AI-S1"]
+    # The single-picture command of a scene_visual task uses the second provider too.
+    manifest = folder / "assets" / "ASSET-MANIFEST.md"
+    used.clear()
+    assert (
+        gi.main(["--manifest", str(manifest), "--name", "x", "--scene", "S1", "--prompt", "p"]) == 0
+    )
+    assert used == ["http://image-local:20129/v1", "https://router.example/v1"]
+    record = (folder / "assets" / "ai-x.prompt.json").read_text(encoding="utf-8")
+    assert json.loads(record)["model"] == "gpt-image-1"
 
 
 def test_retry_after_is_honoured_on_busy(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

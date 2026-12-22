@@ -17,6 +17,7 @@ const ERRORS: Record<string, string> = {
   "image.key_rejected": "Router menolak kunci API. Simpan kunci yang benar.",
   "image.http_error": "Router menjawab dengan galat. Periksa alamatnya (biasanya berakhiran /v1).",
   "image.bad_response": "Jawaban router bukan daftar model yang dikenal.",
+  "image.model_not_image": "Model tersimpan tidak bisa membuat gambar. Pilih model gambar.",
 };
 
 /** Asks the saved image router for its models with the saved key; the key stays on the server. */
