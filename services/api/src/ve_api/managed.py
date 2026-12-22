@@ -540,7 +540,6 @@ def test_image_router(
     with request.app.state.engine.connect() as conn:
         stored = app_settings.stored(conn)
         base_url = body.base_url if body else stored.get(names.base_url)
-        image_model = (body.model or None) if body else stored.get(names.model)
         key = typed
         if key is None and (body is None or image_routes.same_address(conn, source, body.base_url)):
             try:
