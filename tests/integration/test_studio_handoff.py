@@ -26,6 +26,7 @@ from ve_artifacts import FilesystemStore
 from ve_orchestrator.artifacts import StorageSettings
 from ve_orchestrator.execution.dispatch import dispatch_ready
 from ve_orchestrator.execution.transitions import utcnow
+from ve_persistence.schema import app_setting
 
 pytestmark = pytest.mark.integration
 
@@ -495,6 +496,7 @@ def test_a_develop_that_reuses_an_existing_slug_is_retried_once_then_held(flow: 
     documents = flow.one("SELECT count(*) FROM studio_document")
     flow.request(key="k2")
     claim = flow.claim("develop")
+    assert claim["timeout_seconds"] == 3600
     assert {"api-lilin", VIDEO} <= set(claim["input"]["existing_slugs"])
     first = flow.complete(claim, develop_files())
     assert first.status_code == 200, first.text
@@ -504,7 +506,13 @@ def test_a_develop_that_reuses_an_existing_slug_is_retried_once_then_held(flow: 
     assert flow.one("SELECT count(*) FROM studio_document") == documents
     with flow.engine.begin() as conn:
         conn.execute(text("UPDATE studio_task SET not_before = NULL WHERE status = 'queued'"))
+        conn.execute(
+            app_setting.insert().values(
+                key="studio.session.limit_minutes", value=90, updated_by="test"
+            )
+        )
     again = flow.claim("develop")
+    assert again["timeout_seconds"] == 5400
     assert again["task_id"] == claim["task_id"]
     assert VIDEO in again["input"]["existing_slugs"]
     assert again["input"]["existing_slugs"].count(VIDEO) == 1
