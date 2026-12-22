@@ -78,7 +78,8 @@ record, so the Git steps do not apply.
   text is a draft: check its facts and improve it, do not copy it.
 - Choose a reviewed template only when it fits every scene. Otherwise write every scene as `compose@1` (see `templates/compose/README.md`): `flat` for cartoon-2d, `layered` for cartoon-2.5d, `perspective` for full-3d. Use characters only when explicitly requested or necessary to the scene's narrative or educational purpose. Never add generic figures, mascots, or human presenters as decoration, filler, or default scale references. For science scenes, depict the actual subject, its mechanism, particles, diagrams, or other relevant objects; keep a deliberately requested character or one that helps explain the subject. For a necessary character, prefer an appropriate approved asset only when the selected scene contract and renderer support it; otherwise use a suitable procedural `figure` for a character outside the fixed cast. Never return `needs_human` because a template, actor, action, environment, or technique is missing; compose it. Never replace requested motion with stills.
   In auto, choose `visual.type` per scene (`photo`, `ai_image` or `drawing`) as
-  `prompts/studio-develop.md` describes, and draw every scene that has no `assets`. When the Studio
+  `prompts/studio-develop.md` describes, and draw every scene that has no `assets`. Fill the `photo`
+  scenes with `scripts/scene_photos.py` (`search`, look, `choose`) before any AI picture. When the Studio
   image router is configured (`VE_IMAGE_URL`, `VE_IMAGE_MODEL`, `VE_IMAGE_KEY_FILE`, strategy not
   `stock_first`), run `python3 scripts/scene_images.py videos/<video_id>` after `scenes.json`: it
   fills the scenes that chose `ai_image` or have no `visual`, and drops their drawing. A deliberate

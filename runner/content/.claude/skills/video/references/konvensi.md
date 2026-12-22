@@ -117,6 +117,9 @@ voice no ruling or fatwa as the narrator, and mention differing views.
   subject, a drawing for a mechanism, process, scale, number or exact label, an AI
   picture when no photo fits and a drawing would be generic shapes. The cartoon and
   Full 3D styles are drawn with code throughout.
+- For the scenes that chose `photo`, run `python3 scripts/scene_photos.py search
+  videos/<video_id>`, look at every candidate, then `choose`. It runs before the AI
+  pictures and records the source and the credit.
 - When the Studio image router is configured (`VE_IMAGE_URL`, `VE_IMAGE_MODEL`,
   `VE_IMAGE_KEY_FILE`) and `VE_IMAGE_STRATEGY` is not `stock_first`, run
   `python3 scripts/scene_images.py videos/<video_id>` once `scenes.json` is written.

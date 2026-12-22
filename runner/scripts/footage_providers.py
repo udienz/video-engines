@@ -180,7 +180,10 @@ class WikimediaCommons:
                f"&gsrlimit={PER_PAGE}&gsrsearch={urllib.parse.quote(query)}"
                "&prop=imageinfo&iiprop=url%7Cextmetadata%7Cmime%7Csize&format=json")
         out = []
-        for page in (self.fetch(url, None).get("query") or {}).get("pages", {}).values():
+        reply = self.fetch(url, None)
+        if reply.get("error"):  # sent with HTTP 200, e.g. cirrussearch-too-busy-error
+            raise OSError(f"Wikimedia: {reply['error'].get('code', 'error')}")
+        for page in (reply.get("query") or {}).get("pages", {}).values():
             info = (page.get("imageinfo") or [{}])[0]
             mime, meta = info.get("mime", ""), info.get("extmetadata") or {}
             media = "photo" if mime.startswith("image/") else "video" if mime.startswith("video/") else None

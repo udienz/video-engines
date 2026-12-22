@@ -30,14 +30,20 @@ conservative default and note it in the QA note.
    `"visual": {"type": "photo" | "ai_image" | "drawing", "reason": "<one short line>"}`:
    - `drawing`: a mechanism, process, scale, number or exact label. `flat` for diagrams, `layered`
      for depth, `perspective` for objects that turn or fit together. Scenes may differ.
-   - `photo`: a real object, place, organism or event for which you registered a suitable real
-     image in `assets`. Without such an image, choose another type.
+   - `photo`: a real object, place, organism or event. This comes first for a real subject. Add
+     `"search_terms"`: one to five English phrases of what the photo must show.
    - `ai_image`: a scene that has no suitable photo and that a drawing would reduce to generic
      shapes. Never present it as evidence.
    There is no quota per type; one type throughout is fine when the reasons hold. In auto, write
    a `compose` or `compose2` entry for every scene without `assets`, never `scene_deck` or actors:
    it is what renders when a picture cannot be made. Put on-screen text of a drawing in a `label`
    object, because a full-frame drawing covers `screen_text`. List the choices in the QA note.
+   Then, before any AI picture, run `python3 scripts/scene_photos.py search videos/<video_id>`.
+   Open every candidate file it lists and judge the picture itself: a matching title is not enough.
+   Run `python3 scripts/scene_photos.py choose videos/<video_id> S1=2 S4=none` with your answers.
+   It registers the photo and its credit; keep the credit lines when you edit
+   `publish.description`. For `none`, keep `photo` with its drawing, or set `ai_image` when the
+   scene does not need to show the real thing, and say in the QA note what was searched.
    When `VE_IMAGE_URL`, `VE_IMAGE_MODEL` and `VE_IMAGE_KEY_FILE` are set (the Studio image router)
    and `VE_IMAGE_STRATEGY` is not `stock_first`, finish `scenes.json` and the storyboard and then
    run `python3 scripts/scene_images.py videos/<video_id>`. It makes a picture for each scene that
