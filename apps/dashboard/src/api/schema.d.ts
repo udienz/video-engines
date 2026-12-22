@@ -1227,6 +1227,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/owner/studio/production": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Production
+         * @description Duration, attempts, models, tokens and cost per Video, from the recorded rows.
+         */
+        get: operations["list_production_v1_owner_studio_production_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/owner/studio/production-skills": {
         parameters: {
             query?: never;
@@ -1239,6 +1259,26 @@ export interface paths {
          * @description The verified production skills the Studio Create form and the schedules may choose.
          */
         get: operations["list_production_skills_v1_owner_studio_production_skills_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/studio/production/{video_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Production
+         * @description Stages, attempt history, recovery events and outputs of one Video.
+         */
+        get: operations["read_production_v1_owner_studio_production__video_id__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6213,6 +6253,59 @@ export interface components {
             /** Video Artifact Id */
             video_artifact_id?: string | null;
         };
+        /** ProductionAttempt */
+        ProductionAttempt: {
+            /** Actual Usd */
+            actual_usd: number | null;
+            /**
+             * Area
+             * @enum {string}
+             */
+            area: "editorial" | "media";
+            /** Estimated Usd */
+            estimated_usd: number | null;
+            /** Failure Class */
+            failure_class: string | null;
+            /** Input Tokens */
+            input_tokens: number | null;
+            /** Models */
+            models: components["schemas"]["ProductionModelUse"][];
+            /** Number */
+            number: number;
+            /** Outcome */
+            outcome: string | null;
+            /** Output Tokens */
+            output_tokens: number | null;
+            /** Reason Code */
+            reason_code: string | null;
+            /** Seconds */
+            seconds: number | null;
+            /** Stage */
+            stage: string;
+            /** Started At */
+            started_at: string | null;
+            /** Superseded */
+            superseded: boolean;
+            /**
+             * Task Id
+             * Format: uuid
+             */
+            task_id: string;
+            /** Video Revision */
+            video_revision: number | null;
+        };
+        /** ProductionDetail */
+        ProductionDetail: {
+            /** Attempts */
+            attempts: components["schemas"]["ProductionAttempt"][];
+            /** Outputs */
+            outputs: components["schemas"]["ProductionOutput"][];
+            /** Recovery */
+            recovery: components["schemas"]["ProductionRecoveryEvent"][];
+            /** Stages */
+            stages: components["schemas"]["ProductionStage"][];
+            video: components["schemas"]["ProductionRow"];
+        };
         /**
          * ProductionInfo
          * @description Which voice, renderer, and picture models make the Video.
@@ -6240,6 +6333,38 @@ export interface components {
             /** Workflow Key */
             workflow_key: string | null;
         };
+        /** ProductionList */
+        ProductionList: {
+            /** Items */
+            items: components["schemas"]["ProductionRow"][];
+            /** Models */
+            models: string[];
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+            /** Schedules */
+            schedules: components["schemas"]["ProductionScheduleOption"][];
+            /** Total */
+            total: number;
+        };
+        /**
+         * ProductionModelUse
+         * @description A model an attempt or an image reported. ``None`` means it was not recorded.
+         */
+        ProductionModelUse: {
+            /** Engine */
+            engine: string | null;
+            /** Model */
+            model: string | null;
+            /** Router */
+            router: string | null;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "session" | "image";
+        };
         /**
          * ProductionOptions
          * @description The values the Studio production settings accept, for the dashboard's dropdowns.
@@ -6264,6 +6389,81 @@ export interface components {
             renderers: string[];
             /** Voice Engines */
             voice_engines: components["schemas"]["VoiceEngineOption"][];
+        };
+        /** ProductionOutput */
+        ProductionOutput: {
+            /**
+             * Artifact Id
+             * Format: uuid
+             */
+            artifact_id: string;
+            /** Artifact Type */
+            artifact_type: string;
+            /** Media Type */
+            media_type: string;
+            /** Sha256 */
+            sha256: string | null;
+            /** Size Bytes */
+            size_bytes: number | null;
+            /** State */
+            state: string;
+            /** Video Revision */
+            video_revision: number;
+        };
+        /** ProductionRecoveryEvent */
+        ProductionRecoveryEvent: {
+            /** Action */
+            action: string;
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Reason Code */
+            reason_code: string | null;
+        };
+        /** ProductionRow */
+        ProductionRow: {
+            /** Attempts */
+            attempts: number;
+            /** Completed At */
+            completed_at: string | null;
+            /** Editorial Status */
+            editorial_status: string;
+            /** Models */
+            models: components["schemas"]["ProductionModelUse"][];
+            /** Preset Key */
+            preset_key: string;
+            /** Production Seconds */
+            production_seconds: number | null;
+            /** Recoveries */
+            recoveries: number;
+            /** Retries */
+            retries: number;
+            /** Schedule Key */
+            schedule_key: string | null;
+            spend: components["schemas"]["ProductionSpend"];
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /** Title */
+            title: string;
+            tokens: components["schemas"]["ProductionTokens"];
+            /** Video Id */
+            video_id: string;
+            /** Video Revision */
+            video_revision: number;
+            /** Workflow State */
+            workflow_state: string | null;
+        };
+        /** ProductionScheduleOption */
+        ProductionScheduleOption: {
+            /** Display Name */
+            display_name: string | null;
+            /** Schedule Key */
+            schedule_key: string;
         };
         /** ProductionSkillChoice */
         ProductionSkillChoice: {
@@ -6300,6 +6500,50 @@ export interface components {
             styles: string[];
             /** Version */
             version?: number | null;
+        };
+        /**
+         * ProductionSpend
+         * @description Money by how sure we are. ``None`` is "no such amount", not zero.
+         */
+        ProductionSpend: {
+            /** Actual Usd */
+            actual_usd: number | null;
+            /** Estimated Usd */
+            estimated_usd: number | null;
+            /** Unknown Attempts */
+            unknown_attempts: number;
+        };
+        /**
+         * ProductionStage
+         * @description One stage of the current revision. ``seconds`` sums the attempts whose time is known.
+         */
+        ProductionStage: {
+            /**
+             * Area
+             * @enum {string}
+             */
+            area: "editorial" | "media";
+            /** Attempts */
+            attempts: number;
+            /** Retries */
+            retries: number;
+            /** Seconds */
+            seconds: number | null;
+            /** Stage */
+            stage: string;
+            /** Tasks */
+            tasks: number;
+            /** Untimed Attempts */
+            untimed_attempts: number;
+        };
+        /** ProductionTokens */
+        ProductionTokens: {
+            /** Input Tokens */
+            input_tokens: number | null;
+            /** Output Tokens */
+            output_tokens: number | null;
+            /** Unknown Attempts */
+            unknown_attempts: number;
         };
         /** Publication */
         Publication: {
@@ -11002,6 +11246,46 @@ export interface operations {
             };
         };
     };
+    list_production_v1_owner_studio_production_get: {
+        parameters: {
+            query?: {
+                page?: number;
+                video?: string | null;
+                schedule_key?: string | null;
+                model?: string | null;
+                from_date?: string | null;
+                to_date?: string | null;
+            };
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductionList"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_production_skills_v1_owner_studio_production_skills_get: {
         parameters: {
             query?: never;
@@ -11022,6 +11306,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProductionSkillView"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_production_v1_owner_studio_production__video_id__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                video_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductionDetail"];
                 };
             };
             /** @description Validation Error */

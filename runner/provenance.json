@@ -104,7 +104,7 @@
     "scripts/plan_visuals.py": "610041996acd3d8e1087cc8ca58ffa8e492b217fb45bbed947fced4c570767ef",
     "scripts/scene_images.py": "0cb5dd130be084392f760910b2bdb6b2ff76613f043e3333a51aca74c540cb12",
     "scripts/send_handoff.py": "da44c4ad81d71ce9b4d0e34a0bffab7413e7d0b9957040ad10fdff154b5eb87f",
-    "scripts/studio_client.py": "2a1e273e3d41660bfee9a7c76bf52b662179737aac553d2c2ff4b3a43473fcf1",
+    "scripts/studio_client.py": "d2881f68a114ee711eeccaa687832ffe436006679f199cfa52063660134e058a",
     "scripts/studio_package.py": "7e05a9dbde3019e084bb881297ce25176475e469d9c2ea1e900ca2cdbf541938",
     "scripts/submit_handoff.py": "87c3b32b305d36c51021c620a87adaf78c320ab0d2090524c90c7d33b37738f9",
     "scripts/sync_inventory.py": "e9d4f3b52137882bab87ad6b48ed532da3dac6a7b10738924d493cc150024959",
