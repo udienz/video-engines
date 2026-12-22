@@ -279,3 +279,33 @@ def test_a_builder_refusal_is_rebuilt_at_most_the_recovery_limit(
     refused_package(engine)
     queue_recovery(engine)
     assert packages(engine) == 0
+
+
+def test_a_spent_rebuild_budget_stops_the_pass_writing_empty_repairs(
+    engine: Engine, flow: object
+) -> None:
+    """A Video whose rebuilds are spent leaves the candidate set instead of being repaired again.
+
+    The refused-package query had no budget condition, so the pass kept selecting the same Video
+    after its rebuilds were used up and appended one ``studio.autofix.applied`` row per cycle that
+    described nothing. Production accumulated about 1,800 such rows an hour.
+    """
+    create(flow, "manual")  # type: ignore[arg-type]
+    on_hold(engine)
+    for _ in range(recovery.AUTOMATIC_RECOVERY_LIMIT):
+        refused_package(engine)
+        queue_recovery(engine)
+        clear_package(engine)
+
+    refused_package(engine)
+    for _ in range(3):
+        queue_recovery(engine)
+
+    assert packages(engine) == 0
+    with engine.connect() as conn:
+        assert (
+            conn.execute(
+                text("SELECT count(*) FROM audit_event WHERE action = 'studio.autofix.applied'")
+            ).scalar_one()
+            == recovery.AUTOMATIC_RECOVERY_LIMIT
+        )
