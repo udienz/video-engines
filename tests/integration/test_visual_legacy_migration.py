@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from sqlalchemy import text
 from test_visual_asset_work import Lab, glb, lab, png  # noqa: F401  (pytest fixtures)
 
 from ve_api.visual_assets import legacy
@@ -114,10 +115,25 @@ def _unit(inventory: legacy.Inventory, suffix: str) -> legacy.Unit:
     return next(unit for unit in inventory.units if unit.path.endswith(suffix))
 
 
-def _migrate(lab: Lab, inventory: legacy.Inventory) -> dict[str, Any]:
+def _migrate(lab: Lab, inventory: legacy.Inventory, approve: bool = False) -> dict[str, Any]:
     return legacy.migrate(
-        lab.deps, inventory, actor=audit.Actor("system", "test"), now=datetime.now(UTC)
+        lab.deps,
+        inventory,
+        actor=audit.Actor("system", "test"),
+        now=datetime.now(UTC),
+        approve=approve,
     )
+
+
+def _states(lab: Lab) -> list[tuple[str, str]]:
+    with lab.deps.engine.connect() as conn:
+        rows = conn.execute(
+            text(
+                "SELECT v.status, s.verification_status FROM visual_asset_version v "
+                "JOIN visual_asset_source s ON s.id = v.source_id"
+            )
+        )
+        return [(row.status, row.verification_status) for row in rows]
 
 
 def test_a_model_a_skill_never_names_is_not_imported(runtime: Path) -> None:
@@ -179,6 +195,16 @@ def test_a_migration_imports_once_per_content_and_keeps_the_tree(runtime: Path, 
         item["version_id"] for item in imported
     ]
     assert all(item["reused"] for item in again["imported"])
+    # A later --approve run never promotes a source an earlier import left unverified.
+    _migrate(lab, inventory, approve=True)
+    assert _states(lab) == [("draft", "unverified")] * 2
+
+
+def test_an_approving_migration_leaves_usable_versions(runtime: Path, lab: Lab) -> None:
+    inventory = _scan(runtime)
+    _migrate(lab, inventory, approve=True)
+    _migrate(lab, inventory, approve=True)
+    assert _states(lab) == [("approved", "verified")] * 2
 
 
 def test_identical_bytes_in_two_folders_are_imported_once(runtime: Path) -> None:
