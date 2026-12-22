@@ -472,7 +472,8 @@ therefore also lists every other compatible model with its `name` and `asset:<sl
 by the brief or sharing words with it first, at most 24 entries in all. The authoring session judges
 whether a scene shows that subject. A requirement is satisfied by such a model only when it declares
 `asset:<slug>` and the asset's own category; rights, projection, format, declared actions and
-validation still apply. A model nothing asks for is not bound, and the procedural object stays. When the
+validation still apply. A static model (no declared actions) that is not a character ignores the
+listed actions when it is named this way: the composition moves it whole. A model nothing asks for is not bound, and the procedural object stays. When the
 model replaces the object, the primitives parented to it are that subject's procedural stand-in and
 are dropped with their motions; figures, labels and other bound subjects stay on it.
 

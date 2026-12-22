@@ -805,9 +805,14 @@ def handoff(root: Path, handoff_id: str) -> tuple[dict, dict]:
     where = layout(root, handoff_id)
     if where.scene_count != 1:
         raise BundleError(f"{handoff_id}: butuh tepat satu berkas deliverables/*.scenes.json")
-    text = where.handoff.read_text()
-    front = dict(re.findall(r"^([a-z_]+): *(.+?) *$", text.split("---")[1], re.M))
+    front = front_matter(where.handoff.read_text())
     return json.loads(where.scenes.read_text()), {k: v.strip('"') for k, v in front.items()}
+
+
+def front_matter(text: str) -> dict[str, str]:
+    """Flat front matter fields. A YAML null means the field is absent, not the word "null"."""
+    fields = re.findall(r"^([a-z_]+): *(.+?) *$", text.split("---")[1], re.M)
+    return {key: value for key, value in fields if value not in ("null", "~")}
 
 
 def review(root: Path, handoff_id: str, revision: str) -> dict:
@@ -1145,7 +1150,7 @@ def _bundle_result(
     where: video_manifest.Layout,
     brief: str,
 ) -> dict:
-    deliverable = dict(re.findall(r"^([a-z_]+): *(.+?) *$", brief.split("---")[1], re.M))
+    deliverable = front_matter(brief)
     deliverable = {k: v.strip('"') for k, v in deliverable.items()}
     video = where.video
     family = video_manifest.family_of(root, video) if video else None

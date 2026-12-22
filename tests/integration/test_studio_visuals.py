@@ -266,7 +266,8 @@ def test_an_approved_exact_version_satisfies_without_a_demand(
     )
     found = visuals.find_reusable(conn, spec)
     assert found and found.row.version_id == chair
-    assert not visuals.find_reusable(conn, replace(spec, actions=("bend",)))
+    # A static prop named exactly is moved by the composition; free-text actions do not refuse it.
+    assert visuals.find_reusable(conn, replace(spec, actions=("bantal turun-naik",)))
     sidecar(conn, VIDEO, [timun()], named=named)
     visuals.sync_requirements(conn, VIDEO, utcnow())
     (row,) = requirements(conn)

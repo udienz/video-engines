@@ -227,7 +227,9 @@ def test_full_3d_repairs_missing_geometry_before_collection_and_passes_gates(
     vid = folder.name
     (folder / "scenes.json").write_text(json.dumps(scenes()))
     (folder / "VIDEO.md").write_text("---\n---\n")
-    (folder / "deliverable.md").write_text("---\ndeliverable_id: DEL-tower\n---\n“Satu dua.”\n")
+    (folder / "deliverable.md").write_text(
+        "---\ndeliverable_id: DEL-tower\ntreatment_id: null\n---\n“Satu dua.”\n"
+    )
     (folder / "storyboard.md").write_text("| S1 | Menara |\n")
     (folder / "handoff.md").write_text(
         f"---\nhandoff_id: {vid}\ndeliverable_id: DEL-tower\nbrand_id: demo\n"
@@ -300,6 +302,8 @@ print(json.dumps({{"type":"result", "total_cost_usd":0.01}}))
     assert evaluate_gates.evaluate(root, vid)["outcome"] == "AUTO_ACCEPT"
     source = tmp_path / "repaired.zip"
     build_bundle.build(root, vid, source)
+    # A YAML null in the brief is an absent field, not a treatment named "null".
+    assert "treatment_id" not in build_bundle.build(root, vid, source)["deliverable"]
     public = root / "public"
     public.mkdir()
     shot = render.unpack(source, public)["scenes"][0]["shots"][0]
