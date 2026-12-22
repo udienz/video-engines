@@ -15,6 +15,9 @@ You are running inside a Video Studio task. Nobody can answer questions.
    For auto, keep each scene's `visual` in `scenes.json` unless the notes ask for another kind of
    visual; then change its `type` and `reason` first (`photo`, `ai_image` or `drawing`). To turn a
    picture into a drawing, set `drawing`, clear `assets` and write its `compose` entry.
+   For a scene that changes to `photo`, or a photo the notes dislike, clear its `assets`, set
+   `search_terms`, and run `scripts/scene_photos.py search` and `choose` as in develop. Remove the
+   credit line of a photo that is no longer used.
    When the notes ask for a different or better picture, or a scene that chose `ai_image` or has no
    `visual` is still drawn from code while the Studio image router is set (`VE_IMAGE_URL`, `VE_IMAGE_MODEL`, `VE_IMAGE_KEY_FILE`,
    `VE_IMAGE_STRATEGY` not `stock_first`), run `python3 scripts/scene_images.py videos/<video_id>`
