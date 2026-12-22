@@ -1,3 +1,4 @@
+import { NativeSelect } from "@/components/ui/native-select";
 import { lazy, Suspense, useCallback, useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -81,19 +82,19 @@ function SceneVisual({videoId, scene, current, templates, models, act}: {
       <summary>{translate("Visual 3D konseptual")}</summary>
       <fieldset disabled={act.busy || current.locked}>
         <label>{translate("Template")}
-          <select value={template} onChange={event => {
+          <NativeSelect value={template} onChange={event => {
             setTemplate(event.target.value); setParams({}); setDigests([]); setPreviewIndex(undefined);
           }}>
             <option value="">{translate("Pakai gambar adegan")}</option>
             {Object.entries(templates).map(([id, entry]) => <option key={id} value={id}>{entry.title}</option>)}
-          </select>
+          </NativeSelect>
         </label>
         {Object.entries(details?.params ?? {}).map(([name, rule]) => (
           <label key={name}>{name.replaceAll("_", " ")}
             {rule.enum ? (
-              <select value={params[name] ?? rule.default} onChange={event => setParams({...params, [name]: event.target.value})}>
+              <NativeSelect value={params[name] ?? rule.default} onChange={event => setParams({...params, [name]: event.target.value})}>
                 {rule.enum.map(option => <option key={option}>{option}</option>)}
-              </select>
+              </NativeSelect>
             ) : (
               <input type="number" min={rule.min} max={rule.max} step={rule.type === "integer" ? 1 : "any"}
                 value={params[name] ?? rule.default} onChange={event => {
@@ -116,12 +117,12 @@ function SceneVisual({videoId, scene, current, templates, models, act}: {
         {Array.from({length: count}, (_, index) => (
           <div key={index}>
             <label>{translate("Model {number}", { number: index + 1 })}
-            <select value={digests[index] ?? ""} onChange={event => {
+            <NativeSelect value={digests[index] ?? ""} onChange={event => {
               const next = [...digests]; next[index] = event.target.value; setDigests(next);
             }}>
               <option value="">{translate("Pilih model")}</option>
               {Object.entries(models).map(([sha, model]) => <option key={sha} value={sha}>{model.label}</option>)}
-            </select>
+            </NativeSelect>
             </label>
             {models[digests[index]] && (
               <Button type="button" variant="outline" aria-expanded={previewIndex === index}

@@ -5,6 +5,9 @@
  * the screen. `node scripts/check-i18n.mjs` fails when a `t("...")` call names a missing entry.
  */
 export const en: Record<string, string> = {
+  "Cari pilihan": "Search options",
+  "Cari pilihan {name}": "Search options: {name}",
+  "Tidak ada pilihan yang cocok.": "No matching option.",
   "Belum diverifikasi": "Not verified",
   "Ditolak": "Rejected",
   "Status sumber": "Source status",
