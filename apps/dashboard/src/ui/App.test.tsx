@@ -1259,6 +1259,14 @@ describe("settings tabs", () => {
     const card = within(screen.getByRole("form", { name: "Penyedia gambar cadangan" }));
     fireEvent.click(card.getByRole("button", { name: "Uji koneksi" }));
     expect(await card.findByText(/Router menolak kunci API/)).toBeTruthy();
+
+    // Deleting the fallback leaves its section open, so the confirmation stays in sight.
+    replies["DELETE /api/v1/owner/image-routes/fallback"] = new Response(null, { status: 204 });
+    replies["GET /api/v1/owner/image-routes"] = imageRoutes(route);
+    fireEvent.click(card.getByRole("button", { name: "Hapus Penyedia gambar cadangan" }));
+    fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Hapus" }));
+    await waitFor(() => expect(screen.queryByText(/cadangan ikut mati/)).toBeNull());
+    expect(screen.getByText("Dihapus.").closest("details")?.open).toBe(true);
   });
 
   it("tells an account that is not the owner so, instead of showing a raw refusal", async () => {
