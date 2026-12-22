@@ -176,6 +176,7 @@ beforeEach(() => {
     "GET /api/v1/owner/telegram": { telegram_user_ids: [] },
     "GET /api/v1/owner/workflows": [],
     "GET /api/v1/owner/production-options": productionOptions,
+    "GET /api/v1/owner/image-routes": { primary: { base_url: "", model: "", key_present: false }, fallback: { base_url: "", model: "", key_present: false }, url_limit: 200, key_limit: 8000, model_pattern: "^.+$" },
     "GET /api/v1/owner/chat-routes": { routes: [], legacy: null, max_routes: 3, url_limit: 200, key_limit: 8000, model_pattern: "^.+$" },
     "GET /api/v1/owner/studio/renderers": rendererOptions,
     "GET /api/v1/owner/studio/schedules": { items: [] },
@@ -1198,38 +1199,101 @@ describe("settings tabs", () => {
     expect(await screen.findByText("Pengaturan chat disimpan.")).toBeTruthy();
   });
 
-  it("tests the image router and offers its models for the model field", async () => {
+  const imageRoutes = (primary: object, fallback: object = { base_url: "", model: "", key_present: false }) => ({
+    primary, fallback, url_limit: 200, key_limit: 8000, model_pattern: "^.+$",
+  });
+
+  it("keeps the address, key and model of the image AI together and saves them in one request", async () => {
     replies["GET /api/v1/owner/managed-settings"] = [
-      setting("studio.image.model", "Studio: Produksi"),
+      setting("studio.image.base_url", "Studio: Produksi", "https://a.invalid/v1"),
+      setting("studio.image.model", "Studio: Produksi", "gpt-image-1"),
       setting("studio.render.renderer", "Studio: Produksi"),
     ];
-    replies["POST /api/v1/owner/image-router/test"] = {
-      outcome: "ok",
-      error_code: null,
-      models: ["gpt-image-1", "imagen-4"],
-    };
+    replies["GET /api/v1/owner/credentials"] = [
+      { name: "studio.image_api_key", label: "Image router API key", present: true, updated_at: NOW },
+    ];
+    replies["GET /api/v1/owner/image-routes"] = imageRoutes({ base_url: "https://a.invalid/v1", model: "gpt-image-1", key_present: true });
+    replies["POST /api/v1/owner/image-router/test"] = { outcome: "ok", error_code: null, models: ["gpt-image-1", "imagen-4"] };
+    replies["PUT /api/v1/owner/image-routes/primary"] = new Response(null, { status: 204 });
     window.location.hash = "#/pengaturan/produksi";
     render(<App />);
-    expect(await screen.findByRole("combobox", { name: /Renderer video/ })).toBeTruthy();
-    expect(screen.getByRole("combobox", { name: /Model gambar AI/ })).toBeTruthy();
-    // What each backend draws here comes from the worker advertisement, not a hardcoded menu.
-    expect(await screen.findByText("Renderer yang tersedia")).toBeTruthy();
+    const card = within(await screen.findByRole("form", { name: "AI gambar" }));
+    // The connection has one place: no loose key card, no loose address or model field.
+    expect(screen.queryByRole("button", { name: /^Ganti / })).toBeNull();
+    expect(screen.getAllByDisplayValue("https://a.invalid/v1")).toHaveLength(1);
+    expect(screen.getByRole("combobox", { name: /Renderer video/ })).toBeTruthy();
     expect(screen.getByText("2 fitur, 1 template 3D")).toBeTruthy();
-    // The primary and the fallback provider each have their own test button.
-    const primaryTest = () => screen.getAllByRole("button", { name: "Uji koneksi" })[0];
-    fireEvent.click(primaryTest());
-    expect(await screen.findByText(/Tersambung. 2 model tersedia/)).toBeTruthy();
-    const model = screen.getByRole("combobox", { name: /Model gambar AI/ });
-    expect(within(model).getByRole("option", { name: "imagen-4" })).toBeTruthy();
-    expect(writes()[0]).toMatchObject({ csrf: "t-1" });
 
-    replies["POST /api/v1/owner/image-router/test"] = {
-      outcome: "failed",
-      error_code: "image.key_rejected",
-      models: [],
-    };
-    fireEvent.click(primaryTest());
-    expect(await screen.findByText(/Router menolak kunci API/)).toBeTruthy();
+    // The saved key serves its own address, so a test and a save need no key.
+    const key = card.getByLabelText("Kunci API untuk URL ini") as HTMLInputElement;
+    expect(key.required).toBe(false);
+    fireEvent.click(card.getByRole("button", { name: "Uji koneksi" }));
+    expect(await card.findByText("Tersambung. 2 model tersedia.")).toBeTruthy();
+    expect(writes()[0]).toMatchObject({ csrf: "t-1", body: { base_url: "https://a.invalid/v1", model: "gpt-image-1" } });
+
+    // Another address drops the typed key and asks for its own.
+    fireEvent.change(key, { target: { value: "typed" } });
+    fireEvent.change(card.getByLabelText("URL router"), { target: { value: "https://b.invalid/v1" } });
+    expect(key.required).toBe(true);
+    expect(key.value).toBe("");
+    fireEvent.change(key, { target: { value: "new-key" } });
+    fireEvent.change(card.getByLabelText("Model"), { target: { value: "imagen-4" } });
+    fireEvent.click(card.getByRole("button", { name: "Simpan koneksi" }));
+    await waitFor(() => expect(writes()).toHaveLength(2));
+    expect(writes()[1].body).toEqual({ base_url: "https://b.invalid/v1", model: "imagen-4", api_key: "new-key" });
+
+    // Deleting is announced: the button that had the focus is gone afterwards.
+    replies["DELETE /api/v1/owner/image-routes/primary"] = new Response(null, { status: 204 });
+    fireEvent.click(card.getByRole("button", { name: "Hapus AI gambar" }));
+    fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Hapus" }));
+    expect(await card.findByText("Dihapus.")).toBeTruthy();
+  });
+
+  it("says why an image connection test failed and warns when the fallback shares the router", async () => {
+    const route = { base_url: "https://a.invalid/v1", model: "m", key_present: true };
+    replies["GET /api/v1/owner/image-routes"] = imageRoutes(route, route);
+    replies["POST /api/v1/owner/image-router/test"] = { outcome: "failed", error_code: "image.key_rejected", models: [] };
+    window.location.hash = "#/pengaturan/produksi";
+    render(<App />);
+    expect(await screen.findByText(/cadangan ikut mati/)).toBeTruthy();
+    const card = within(screen.getByRole("form", { name: "Penyedia gambar cadangan" }));
+    fireEvent.click(card.getByRole("button", { name: "Uji koneksi" }));
+    expect(await card.findByText(/Router menolak kunci API/)).toBeTruthy();
+  });
+
+  it("tells an account that is not the owner so, instead of showing a raw refusal", async () => {
+    const refused = () => new Response(JSON.stringify({ error: { code: "auth.forbidden", message: "This account is not allowed to perform that action" } }), { status: 403, headers: { "Content-Type": "application/json" } });
+    replies["GET /api/v1/owner/managed-settings"] = [setting("studio.render.renderer", "Studio: Produksi")];
+    replies["GET /api/v1/owner/credentials"] = refused();
+    replies["GET /api/v1/owner/chat-routes"] = refused();
+    replies["GET /api/v1/owner/image-routes"] = refused();
+    window.location.hash = "#/pengaturan/produksi";
+    render(<App />);
+    expect(await screen.findByText(/Hanya pemilik yang bisa melihat dan mengubah koneksi AI/)).toBeTruthy();
+    expect(await screen.findByRole("combobox", { name: /Renderer video/ })).toBeTruthy();
+    expect(screen.queryByText("auth.forbidden")).toBeNull();
+    expect(screen.queryByText(/Memuat pengaturan/)).toBeNull();
+  });
+
+  it("shows the old acquisition router only until the shared one is set", async () => {
+    const key = { name: "visual.acquire_router_api_key", label: "Acquisition router API key", present: true, updated_at: NOW };
+    replies["GET /api/v1/owner/managed-settings"] = [
+      setting("visual.acquire.enabled", "Visual: Akuisisi"),
+      setting("visual.acquire.router_base_url", "Visual: Akuisisi", "https://old.invalid/v1"),
+    ];
+    replies["GET /api/v1/owner/credentials"] = [key];
+    window.location.hash = "#/pengaturan/produksi";
+    const { unmount } = render(<App />);
+    expect(await screen.findByDisplayValue("https://old.invalid/v1")).toBeTruthy();
+    expect(screen.getByRole("article", { name: key.label })).toBeTruthy();
+    unmount();
+
+    replies["GET /api/v1/owner/chat-routes"] = { routes: [{ base_url: "https://chat.invalid/v1", model: "main" }], legacy: null, max_routes: 3, url_limit: 200, key_limit: 8000, model_pattern: "^.+$" };
+    render(<App />);
+    expect(await screen.findByDisplayValue("https://chat.invalid/v1")).toBeTruthy();
+    expect(await screen.findByLabelText(/Jalankan job akuisisi/)).toBeTruthy();
+    expect(screen.queryByDisplayValue("https://old.invalid/v1")).toBeNull();
+    expect(screen.queryByRole("article", { name: key.label })).toBeNull();
   });
 
   it("offers only valid voice values, each engine its own, and shows an invalid stored one", async () => {

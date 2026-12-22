@@ -1805,6 +1805,97 @@ def test_the_fallback_image_provider_reaches_the_claim_and_has_its_own_test(flow
     }
 
 
+def _record_router(flow: Flow) -> list[httpx.Request]:
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(200, json={"data": [{"id": "gpt-image-1"}]})
+
+    flow.api.app.state.http_factory = lambda: httpx.Client(transport=httpx.MockTransport(handler))  # type: ignore[attr-defined]
+    return seen
+
+
+def test_an_image_connection_is_saved_whole_and_its_key_never_follows_to_another_address(
+    flow: Flow,
+) -> None:
+    _image_settings(flow)  # saved the old way, one value at a time: still valid, no re-entry
+    url = "/v1/owner/image-routes"
+    view = flow.api.get(url)
+    assert view.json()["primary"] == {
+        "base_url": "http://router.invalid/v1",
+        "model": "gpt-image-1",
+        "key_present": True,
+    }
+    assert view.json()["fallback"] == {"base_url": "", "model": "", "key_present": False}
+    assert ROUTER_KEY not in view.text
+
+    def put(source: str = "primary", **body: str) -> httpx.Response:
+        return flow.api.put(f"{url}/{source}", json=body, headers=WRITE)
+
+    same = "http://router.invalid/v1"
+    other = "https://other.invalid/v1"
+    assert put(base_url=same, model="imagen-4").status_code == 204  # the model alone: no key
+    seen = _record_router(flow)
+    refused = put(base_url=other, model="imagen-4")
+    assert refused.status_code == 422 and refused.json()["error"]["code"] == "image.key_missing"
+    assert flow.api.get(url).json()["primary"]["base_url"] == same  # nothing was half saved
+    probe = flow.api.post(
+        "/v1/owner/image-router/test", json={"base_url": other}, headers=WRITE
+    ).json()
+    assert probe["error_code"] == "image.key_missing" and seen == []
+
+    # A typed key is tested as typed, stored by nothing but the save, and then applies whole.
+    typed = {"base_url": other, "model": "imagen-4", "api_key": "sk-typed"}
+    assert flow.api.post("/v1/owner/image-router/test", json=typed, headers=WRITE).json()[
+        "models"
+    ] == ["gpt-image-1"]
+    assert seen[-1].headers["Authorization"] == "Bearer sk-typed"
+    assert flow.api.get(url).json()["primary"]["base_url"] == same
+    assert put(**typed).status_code == 204
+    with flow.engine.connect() as conn:
+        image = production.image_settings(conn, flow.api.app.state.vault)  # type: ignore[attr-defined]
+    assert image is not None
+    assert (image["base_url"], image["model"], image["api_key"]) == (other, "imagen-4", "sk-typed")
+    assert "fallback" not in image
+
+    assert put("fallback", **{**typed, "api_key": "sk-second"}).status_code == 204
+    assert flow.api.delete(f"{url}/fallback", headers=WRITE).status_code == 204
+    assert flow.api.get(url).json()["fallback"]["key_present"] is False
+    assert flow.api.get(url).json()["primary"]["key_present"] is True
+    assert put(base_url="https://no-suffix.invalid", model="m", api_key="k").status_code == 422
+    assert flow.one("SELECT count(*) FROM audit_event WHERE after::text LIKE '%sk-typed%'") == 0
+
+
+def test_an_operator_cannot_send_a_stored_key_to_an_address_of_their_choice(flow: Flow) -> None:
+    _image_settings(flow)
+    seen = _record_router(flow)
+    with flow.engine.begin() as conn:
+        conn.execute(text("UPDATE app_user SET role = 'operator'"))
+    for key in (
+        "studio.image.base_url",
+        "studio.image.fallback_base_url",
+        "visual.acquire.router_base_url",
+    ):
+        moved = flow.api.put(
+            f"/v1/owner/managed-settings/{key}",
+            json={"value": "https://attacker.invalid/v1"},
+            headers=WRITE,
+        )
+        assert moved.status_code == 403, key
+    assert flow.api.post("/v1/owner/image-router/test", headers=WRITE).status_code == 403
+    assert flow.api.get("/v1/owner/image-routes").status_code == 403
+    assert flow.api.delete("/v1/owner/image-routes/primary", headers=WRITE).status_code == 403
+    assert seen == []
+    # Other production settings stay the operator's.
+    kept = flow.api.put(
+        "/v1/owner/managed-settings/studio.render.renderer",
+        json={"value": "auto"},
+        headers=WRITE,
+    )
+    assert kept.status_code == 204
+
+
 def test_the_voice_profile_becomes_a_copy_of_the_render_workflow(flow: Flow) -> None:
     base = voice_preview.ensure_published(
         flow.engine, {"engine": "f5", "model": "F5-TTS-INDO", "nfe": 32}, "owner-sub"

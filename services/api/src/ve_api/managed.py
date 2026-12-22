@@ -14,7 +14,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Request
 from pydantic import BaseModel, Field, SecretStr, StringConstraints, field_validator
 
-from ve_api import chat_routes
+from ve_api import chat_routes, image_routes
 from ve_api.owner_auth import CurrentOwner
 from ve_api.studio import production
 from ve_contracts.narration import (
@@ -59,6 +59,17 @@ SERVICE_CREDENTIALS = {
 # restoring from a backup must not depend on the database. See
 # docs/decisions/mvp-managed-configuration.md.
 NEEDS_COPIES = frozenset({"backup.restic_password"})
+
+
+# Where a stored key is sent. Only the owner may change these: whoever picks the address receives
+# the key, so an operator who may not read credentials may not redirect them either.
+OWNER_ONLY_SETTINGS = frozenset(
+    {
+        "studio.image.base_url",
+        app_settings.FALLBACK_URL_KEY,
+        "visual.acquire.router_base_url",
+    }
+)
 
 
 class DestinationOut(BaseModel):
@@ -390,6 +401,8 @@ def production_options(who: CurrentOwner) -> ProductionOptions:
 def set_managed_setting(
     request: Request, key: str, body: ManagedSettingIn, who: CurrentOwner
 ) -> None:
+    if key in OWNER_ONLY_SETTINGS:
+        who.require_owner()
     value = body.value.strip() if body.value is not None else None
     with request.app.state.engine.begin() as conn:
         app_settings.put(conn, key, value or None, actor=who.actor)
@@ -480,32 +493,60 @@ def verify_chat_route(
     )
 
 
+@router.get("/image-routes")
+def read_image_routes(request: Request, who: CurrentOwner) -> image_routes.ImageSettings:
+    who.require_owner()
+    with request.app.state.engine.connect() as conn:
+        return image_routes.view(conn)
+
+
+@router.put("/image-routes/{source}", status_code=204)
+def save_image_route(
+    request: Request,
+    source: image_routes.Source,
+    body: chat_routes.RouteInput,
+    who: CurrentOwner,
+) -> None:
+    """Store the address, the model and the key in one transaction."""
+    who.require_owner()
+    with request.app.state.engine.begin() as conn:
+        image_routes.save(conn, request.app.state.vault, source, body, who.actor)
+
+
+@router.delete("/image-routes/{source}", status_code=204)
+def clear_image_route(request: Request, source: image_routes.Source, who: CurrentOwner) -> None:
+    who.require_owner()
+    with request.app.state.engine.begin() as conn:
+        image_routes.clear(conn, source, who.actor)
+
+
 @router.post("/image-router/test")
 def test_image_router(
-    request: Request, who: CurrentOwner, source: Literal["primary", "fallback"] = "primary"
+    request: Request,
+    who: CurrentOwner,
+    source: image_routes.Source = "primary",
+    body: chat_routes.RouteProbe | None = None,
 ) -> ImageRouterTestResult:
-    """Ask the saved image router for its models with the saved key. The key never leaves here.
+    """Ask an image router for its models. The key never leaves here.
 
-    ``source=fallback`` tests the optional second provider instead, so the owner can prove both
-    before a task depends on them; nothing is stored by the test itself.
+    Without a body the saved connection is tested. With one, the unsaved form is: a typed key is
+    used as is, and the saved key only for the address it was saved with. Nothing is stored.
     """
+    who.require_owner()
     error: str | None = None
     models: list[str] = []
-    url_key, credential_name = (
-        (app_settings.FALLBACK_URL_KEY, production.FALLBACK_KEY)
-        if source == "fallback"
-        else ("studio.image.base_url", production.IMAGE_KEY)
-    )
+    names = image_routes.NAMES[source]
+    typed = body.api_key.get_secret_value() if body and body.api_key else None
     with request.app.state.engine.connect() as conn:
         stored = app_settings.stored(conn)
-        base_url = stored.get(url_key)
-        image_model = stored.get(
-            app_settings.FALLBACK_MODEL_KEY if source == "fallback" else "studio.image.model"
-        )
-        try:
-            key = credentials.read(conn, request.app.state.vault, credential_name)
-        except (VaultUnavailableError, VaultOpenError):
-            key, error = None, "image.key_unreadable"
+        base_url = body.base_url if body else stored.get(names.base_url)
+        image_model = (body.model or None) if body else stored.get(names.model)
+        key = typed
+        if key is None and (body is None or image_routes.same_address(conn, source, body.base_url)):
+            try:
+                key = credentials.read(conn, request.app.state.vault, names.credential)
+            except (VaultUnavailableError, VaultOpenError):
+                error = "image.key_unreadable"
     if not base_url:
         error = "image.base_url_missing"
     elif error is None and not key:
@@ -523,7 +564,7 @@ def test_image_router(
             actor=who.actor,
             action="studio.image_router.tested",
             entity_type="setting",
-            entity_id=url_key,
+            entity_id=names.base_url,
             after={"outcome": outcome, "error_code": error, "models": len(models)},
         )
     return ImageRouterTestResult(outcome=outcome, error_code=error, models=models)

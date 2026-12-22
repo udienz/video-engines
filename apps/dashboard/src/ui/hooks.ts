@@ -100,3 +100,25 @@ export function useReturnFocus(open: boolean) {
   }, [open]);
   return trigger;
 }
+
+/**
+ * A control disabled while its request runs loses the keyboard focus. Call `keep` before the
+ * request: afterwards the focus returns to that control, or to `fallback` when it is gone or off.
+ */
+export function useKeepFocus<T extends HTMLElement>(busy: boolean) {
+  const origin = useRef<HTMLElement | null>(null);
+  const fallback = useRef<T>(null);
+  useEffect(() => {
+    const from = origin.current;
+    if (busy || !from) return;
+    origin.current = null;
+    // The person moved somewhere else in the meantime: leave them there.
+    if (document.activeElement && document.activeElement !== document.body && document.activeElement !== from) return;
+    from.focus();
+    if (document.activeElement !== from) fallback.current?.focus();
+  }, [busy]);
+  const keep = useCallback(() => {
+    origin.current = document.activeElement as HTMLElement | null;
+  }, []);
+  return { keep, fallback };
+}
