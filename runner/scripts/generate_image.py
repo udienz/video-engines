@@ -268,7 +268,7 @@ def main(argv=None) -> int:
     providers = [
         (label, *values)
         for label, names in (("primary", ENV), ("fallback", FALLBACK_ENV))
-        if all(values := [os.environ.get(n) for n in names])
+        if all(values := [os.environ.get(n, "") for n in names])
     ]
     try:
         if not providers:
