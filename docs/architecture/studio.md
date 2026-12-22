@@ -609,6 +609,8 @@ started for the Video's packages, money from `studio_cost` only, and recovery fr
 - Tokens come from the runner's per-session history, so the last session is not counted twice.
 - Work of an older `video_revision`, or of a replaced workflow, stays in the attempt history and
   is left out of the stage totals. Money spent on it stays in the Video's cost.
+- A replaced workflow's task stays in the stage totals when the current workflow reuses its
+  output, such as the narration after a picture change.
 - Production time runs from the first request to the completion of the current workflow,
   waiting included. A discovery that made no Video has no row here; its cost is in the daily total.
 
