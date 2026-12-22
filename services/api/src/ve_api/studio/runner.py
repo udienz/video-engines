@@ -214,6 +214,31 @@ def complete(
             scenes.check_scene_files(
                 str(attempt.video_id), task_input["scene_id"], [f.path for f in body.files]
             )
+        if attempt.kind == "develop" and attempt.video_id is None:
+            # A develop task without a Video may only create new records. A name that already
+            # belongs to a Family or Video is the session's mistake, not a final failure: the task
+            # runs once more with that name excluded, and holds when the attempts run out.
+            repeated = ingest.duplicate_identity(conn, list(body.files))
+            if repeated is not None and not ingest.long_form(conn, attempt_id):
+                conn.execute(
+                    text(
+                        "UPDATE studio_task SET input = jsonb_set(input, '{existing_slugs}', "
+                        "COALESCE(input->'existing_slugs', '[]'::jsonb) "
+                        "|| jsonb_build_array(CAST(:s AS text))) WHERE task_id = :id "
+                        "AND NOT COALESCE(input->'existing_slugs', '[]'::jsonb) "
+                        "@> jsonb_build_array(CAST(:s AS text))"
+                    ),
+                    {"s": repeated, "id": attempt.task_id},
+                )
+                status = queue.fail(
+                    conn,
+                    attempt,
+                    failure_class="retryable",
+                    reason_code="studio.duplicate_slug",
+                    detail=f"{repeated} already belongs to a Family or Video",
+                    now=utcnow(),
+                )
+                return {"task_id": str(attempt.task_id), "status": status}
         counts = ingest.ingest_files(
             conn,
             settings,

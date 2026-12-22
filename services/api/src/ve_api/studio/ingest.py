@@ -33,6 +33,7 @@ PACKAGE_ARTIFACT_TYPES = {
 }  # the types the render workflow's inputs expect; every other asset is studio.asset
 IGNORED_NAMES = (".gitkeep",)
 IGNORED_PATHS = ("topics/README.md",)
+SLUG_LIMIT = 1000  # the most names one develop task is told a new Video must not reuse
 _SLUG = r"[a-z0-9][a-z0-9_-]{0,127}"
 _VIDEO = re.compile(rf"^videos/({_SLUG})/(.+)$")
 _FAMILY = re.compile(rf"^families/({_SLUG})/(.+)$")
@@ -118,6 +119,47 @@ def _is_fresh(conn: Connection, placed: Placed) -> bool:
         ).first()
         is None
     )
+
+
+def existing_slugs(conn: Connection, *, limit: int = SLUG_LIMIT) -> list[str]:
+    """Every Family slug and Video id a new Video must not reuse, bounded and in a stable order."""
+    rows = conn.execute(
+        text(
+            "SELECT family_slug AS name FROM studio_family "
+            "UNION SELECT video_id FROM studio_video ORDER BY name LIMIT :n"
+        ),
+        {"n": limit},
+    )
+    return list(rows.scalars())
+
+
+def duplicate_identity(conn: Connection, files: list[StudioCompleteFile]) -> str | None:
+    """The Family slug or Video id these files reuse although its record already exists.
+
+    ``check_scope`` refuses the whole attempt when a scope is not fresh, which leaves a develop
+    session on hold after a single repeated name. A name that already belongs to a recorded Family
+    or Video is a bounded mistake the caller can repair by running the task once more with that
+    name excluded, so it is reported here before anything is stored.
+    """
+    for entry in files:
+        if entry.path.rsplit("/", 1)[-1] in IGNORED_NAMES or entry.path in IGNORED_PATHS:
+            continue
+        placed = place(entry.path)
+        if placed.scope_type == "family":
+            found = conn.execute(
+                text("SELECT 1 FROM studio_family WHERE family_slug = :i LIMIT 1"),
+                {"i": placed.scope_id},
+            ).first()
+        elif placed.scope_type == "video":
+            found = conn.execute(
+                text("SELECT 1 FROM studio_video WHERE video_id = :i LIMIT 1"),
+                {"i": placed.scope_id},
+            ).first()
+        else:
+            continue
+        if found is not None:
+            return placed.scope_id
+    return None
 
 
 def long_form(conn: Connection, attempt_id: UUID) -> bool:

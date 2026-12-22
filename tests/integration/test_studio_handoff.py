@@ -485,6 +485,43 @@ def test_a_package_task_carries_the_visual_style_of_its_video(
     assert "render_bundle" not in task_input
 
 
+def test_a_develop_that_reuses_an_existing_slug_is_retried_once_then_held(flow: Flow) -> None:
+    """A session that picks an existing Family slug or Video id does not hold on the first refusal.
+
+    The server owns the names a new Video may not reuse: they travel in the task input, the
+    repeated name is added to it, the task runs once more, and a second repeat stays in hold.
+    """
+    finish_develop(flow)
+    documents = flow.one("SELECT count(*) FROM studio_document")
+    flow.request(key="k2")
+    claim = flow.claim("develop")
+    assert {"api-lilin", VIDEO} <= set(claim["input"]["existing_slugs"])
+    first = flow.complete(claim, develop_files())
+    assert first.status_code == 200, first.text
+    assert first.json()["status"] == "queued"
+    assert flow.one("SELECT count(*) FROM studio_video") == 1
+    assert flow.one("SELECT count(*) FROM studio_family") == 1
+    assert flow.one("SELECT count(*) FROM studio_document") == documents
+    with flow.engine.begin() as conn:
+        conn.execute(text("UPDATE studio_task SET not_before = NULL WHERE status = 'queued'"))
+    again = flow.claim("develop")
+    assert again["task_id"] == claim["task_id"]
+    assert VIDEO in again["input"]["existing_slugs"]
+    assert again["input"]["existing_slugs"].count(VIDEO) == 1
+    second = flow.complete(again, develop_files())
+    assert second.status_code == 200, second.text
+    assert second.json()["status"] == "hold"
+    assert flow.one("SELECT count(*) FROM studio_video") == 1
+    assert flow.one("SELECT count(*) FROM studio_document") == documents
+    held = flow.one(f"SELECT hold_reason FROM studio_task WHERE task_id = '{claim['task_id']}'")
+    assert VIDEO in held
+    reasons = flow.one(
+        "SELECT string_agg(reason_code, ',' ORDER BY generation) FROM studio_task_attempt "
+        f"WHERE task_id = '{claim['task_id']}'"
+    )
+    assert reasons == "studio.duplicate_slug,studio.duplicate_slug"
+
+
 def test_a_video_id_already_known_to_intake_is_refused(flow: Flow) -> None:
     with flow.engine.begin() as conn:
         conn.execute(

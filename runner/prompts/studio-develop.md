@@ -55,7 +55,11 @@ conservative default and note it in the QA note.
    to fact-check and improve, not to copy.
 3. Make the files under `videos/<video_id>/` and `families/<slug>/` as `video-write` says, with
    the effective format, size, fps, and length from step 1. Create exactly one new Video
-   and one new Family. `deliverable.md` carries `deliverable_id` (the same value as `handoff.md`,
+   and one new Family. The Family slug and the Video id you write must be new: never reuse a
+   name listed in `input.existing_slugs` of `.studio/task.json` (the Family slugs and Video
+   ids that already exist, plus any name an earlier attempt of this task repeated). A repeated
+   name is refused; the task then runs once more with that name excluded.
+   `deliverable.md` carries `deliverable_id` (the same value as `handoff.md`,
    e.g. `DEL-...`) and `topic_id` in its front matter.
    Beside `scenes.json`, write `visual-requirements.json` (contract `visual-requirements@1`):
    one entry per subject, prop, place or texture the Video must actually show, with

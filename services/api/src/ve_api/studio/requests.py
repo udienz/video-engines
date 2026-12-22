@@ -11,6 +11,7 @@ from uuid import UUID
 
 from sqlalchemy import Connection, text
 
+from ve_api.studio import ingest
 from ve_api.studio import profiles as studio_profiles
 from ve_api.studio.models import RequestOutcome, StudioRequestV1
 from ve_api.studio.preflight import inspect_request, preset_defaults
@@ -136,6 +137,9 @@ def create_request(
                     "request_id": str(request_id),
                     "input_type": body.input_type,
                     "local_visuals": shortlist,
+                    # The names a new Video must not reuse. The server owns this list: a session
+                    # cannot discover it from its own folder, and a repeated slug is refused.
+                    "existing_slugs": ingest.existing_slugs(conn),
                     **(
                         {"target_platform": defaults["_target_platform"]}
                         if "_target_platform" in defaults

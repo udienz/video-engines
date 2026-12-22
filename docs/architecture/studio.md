@@ -188,7 +188,7 @@ What `complete` accepts (`ve_api/studio/ingest.py`):
 
 The path of an automatic Video, from a develop task to intake:
 
-1. **Develop completes** (`workflow.after_develop`). Studio reads `VIDEO.md` and `FAMILY.md` of the task's files and creates the identity in the same transaction: `studio_topic`, `studio_family`, `studio_video` (status `in_review`), and binds the task and the request to the Video. The `video_id` must equal `<family_slug>_<lang>_<format>_<edition>` and the files must sit in the folders of that Video and Family; an existing Video or Family is refused (422 `studio.scope_not_allowed` or 409 `studio.identity_conflict`). Studio also checks that every scene's narration in `scenes.json` appears in `deliverable.md` exactly (422 `studio.narration_mismatch`).
+1. **Develop completes** (`workflow.after_develop`). Studio reads `VIDEO.md` and `FAMILY.md` of the task's files and creates the identity in the same transaction: `studio_topic`, `studio_family`, `studio_video` (status `in_review`), and binds the task and the request to the Video. The `video_id` must equal `<family_slug>_<lang>_<format>_<edition>` and the files must sit in the folders of that Video and Family; an existing Video or Family is refused (422 `studio.scope_not_allowed`, a retryable `studio.duplicate_slug` when a develop task repeats a Family slug or Video id, or 409 `studio.identity_conflict`). Studio also checks that every scene's narration in `scenes.json` appears in `deliverable.md` exactly (422 `studio.narration_mismatch`).
 
    Develop and revise validate the stored lifecycle documents before advancing. Studio derives missing
    storyboard rows from the current scenes and preserves authored rows. A missing or invalid handoff,
@@ -267,6 +267,8 @@ Git sender is involved; Git remains the source for runner code, prompts and poli
 A runner session writes one brief to `research/briefs/`. On completion, `workflow.after_discover` takes its `title` (front matter or first heading) and creates a request from it, idempotent per `schedule:<key>:<slot>` (the slot is the occurrence's local time, because a schedule may fire several times a day), with `studio_request.schedule_key` and `shadow` set. The Video then follows the normal path.
 
 A title that equals an existing Topic or Family title (case and punctuation ignored) makes the task fail as `retryable` with `studio.duplicate_topic`; the title is added to `existing_titles` and the task runs once more. A second repeat leaves it in `hold`.
+
+A develop task without a Video carries `existing_slugs`, the bounded list of existing Family slugs and Video ids. A session that reuses one of them in its files makes `complete` fail as `retryable` with `studio.duplicate_slug` before anything is stored; the repeated name is added to `existing_slugs` and the task runs once more, with the same name excluded. A second repeat leaves it in `hold`. Nothing is stored from the refused attempt, so no duplicate Video or Family is created.
 
 A shadow schedule makes Videos that stop at `script_review` even in `automatic` mode (`gate_policy.shadow`), and the owner's approve returns 409 `studio.shadow_video`: they exist to be compared with the old scheduler, never to be sent. The Video page says so in a banner and offers "Jadikan video nyata" instead of the approval: `POST .../promote` removes the shadow flag in one transaction with an audit event, and the owner then approves the script like any other Video, under the same cost limits and gates. The guard on approve stays.
 
