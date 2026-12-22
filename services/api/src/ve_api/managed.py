@@ -438,7 +438,7 @@ def send_test_notification(request: Request, who: CurrentOwner) -> NotificationT
 class ImageRouterTestResult(BaseModel):
     outcome: Literal["ok", "failed"]
     # image.base_url_missing, image.key_missing, image.key_unreadable, image.unreachable,
-    # image.key_rejected, image.http_error, image.bad_response
+    # image.key_rejected, image.http_error, image.bad_response, image.model_not_image
     error_code: str | None
     # The model ids the router lists, for the model field; empty when the test failed.
     models: list[str]
@@ -497,7 +497,11 @@ def test_image_router(
         else ("studio.image.base_url", production.IMAGE_KEY)
     )
     with request.app.state.engine.connect() as conn:
-        base_url = app_settings.stored(conn).get(url_key)
+        stored = app_settings.stored(conn)
+        base_url = stored.get(url_key)
+        image_model = stored.get(
+            app_settings.FALLBACK_MODEL_KEY if source == "fallback" else "studio.image.model"
+        )
         try:
             key = credentials.read(conn, request.app.state.vault, credential_name)
         except (VaultUnavailableError, VaultOpenError):
@@ -509,7 +513,7 @@ def test_image_router(
     if error is None and key:
         try:
             with request.app.state.http_factory() as http:
-                models = production.list_models(http, str(base_url), key)
+                models = production.list_models(http, str(base_url), key, image_model)
         except production.RouterTestError as exc:
             error = exc.code
     outcome: Literal["ok", "failed"] = "failed" if error else "ok"

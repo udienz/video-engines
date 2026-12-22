@@ -389,11 +389,14 @@ class RouterTestError(Exception):
         self.code = code
 
 
-def list_models(http: httpx.Client, base_url: str, key: str) -> list[str]:
+def list_models(
+    http: httpx.Client, base_url: str, key: str, image_model: str | None = None
+) -> list[str]:
     """``GET {base_url}/models`` with the key; the model ids, or ``RouterTestError``.
 
     The key is only in the request header. No error text of the router is passed on, so nothing it
-    echoes can reach the owner's screen or a log.
+    echoes can reach the owner's screen or a log. ``image_model`` is refused when the router says
+    it produces no images (a chat combo such as ``main``); a router that says nothing is trusted.
     """
     try:
         reply = http.get(
@@ -422,6 +425,10 @@ def list_models(http: httpx.Client, base_url: str, key: str) -> list[str]:
         and isinstance(item.get("id"), str)
         and MODEL_NAME.match(item["id"])
     ]
+    for item in items:
+        outputs = item.get("output_modalities")
+        if item["id"] == image_model and isinstance(outputs, list) and "image" not in outputs:
+            raise RouterTestError("image.model_not_image")
     # Routers list combos next to provider models; the owners' aliases must survive the cap even
     # when the provider catalog alone is larger than MAX_MODELS.
     combos = {item["id"] for item in items if item.get("owned_by") == "combo"}

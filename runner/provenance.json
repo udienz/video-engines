@@ -93,7 +93,7 @@
     "scripts/footage_engine.py": "384c90d8b2f3f7706a0bbc4f47005d8578fb3acacb11ad901482f5e93e3816aa",
     "scripts/footage_providers.py": "5fedbdb9bf9d403fa388ce67478d59d2aa549110a1505d0b290326534f249fca",
     "scripts/full_3d.py": "470fba09595fa5613bb52df9fc815616d6691691dda408205d5fcd2347e35b9f",
-    "scripts/generate_image.py": "d371683301d994d97f88be94598aca88ee00cef819393d4405644ddbf8eda132",
+    "scripts/generate_image.py": "404472e1ec0f7c969dfe62d58e47c1e8d8ecd83eac38efdfc41b0624e37c707f",
     "scripts/import_receipts.py": "c85f9d0ce3072dcb4780c29fda7edb910b7bca0c07db1cba24a43aaa308e687b",
     "scripts/judge_footage.py": "c321a34ae727363b6710be2ec53cff66959464bceaf33d2bac30f579c104cc1d",
     "scripts/lexicon.py": "a46ba195fbe8db4cd6bce9ad12ef635a3bf2aa67fa5ffe82c61a750ccf2e20d3",
