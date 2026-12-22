@@ -111,6 +111,12 @@ class VersionReview(BaseModel):
     expected_status: Literal["draft", "approved", "quarantined", "deprecated"] | None = None
 
 
+class SourceVerification(BaseModel):
+    """Someone checked where the bytes came from; the reason says what they looked at."""
+
+    reason: Reason
+
+
 class UploadedObject(BaseModel):
     artifact_id: UUID
     sha256: str

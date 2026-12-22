@@ -1,4 +1,4 @@
-import { useCallback, useId, useState } from "react";
+import { useCallback, useId, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { api, unwrap } from "../../api/client";
@@ -82,6 +82,7 @@ export function VersionPanel({
               {translate("Unduh {format}", { format: formatLabelOf(version.format) })}
             </a>,
           ],
+          ...sourceRows(version),
           ...(version.reason ? ([[translate("Alasan"), version.reason]] as [string, string][]) : []),
           ...(version.approved_by
             ? ([
@@ -128,6 +129,22 @@ export function VersionPanel({
       )}
 
       <div className="actions">
+        {version.source && version.source.verification_status !== "verified" && (
+          <ReasonAction
+            label={translate("Verifikasi sumber")}
+            subject={translate("versi {version}", { version: version.version })}
+            required
+            run={(reason) =>
+              unwrap(
+                api.POST("/v1/owner/visual-assets/versions/{version_id}/verify-source", {
+                  params: { path: { version_id: version.id } },
+                  body: { reason },
+                }),
+              )
+            }
+            done={changed}
+          />
+        )}
         <ReasonAction
           label={translate("Setujui")}
           subject={translate("versi {version}", { version: version.version })}
@@ -211,6 +228,36 @@ export function VersionPanel({
       )}
     </div>
   );
+}
+
+const SOURCE_STATUS: Record<string, string> = {
+  verified: "Terverifikasi",
+  unverified: "Belum diverifikasi",
+  rejected: "Ditolak",
+};
+
+/** Where the bytes came from: what to check before verifying, and whether someone did. */
+function sourceRows(version: VersionDetail): [string, ReactNode][] {
+  const source = version.source;
+  if (!source) return [[translate("Sumber"), translate("Tidak dicatat")]];
+  const url = source.source_url;
+  return [
+    [
+      translate("Sumber"),
+      url?.startsWith("https://") ? (
+        <a key="source" href={url} target="_blank" rel="noreferrer" className="break-all">
+          {url}
+        </a>
+      ) : (
+        (url ?? source.creator ?? translate("Tidak dicatat"))
+      ),
+    ],
+    [translate("Lisensi"), source.license_id ?? translate("Tidak dicatat")],
+    [
+      translate("Status sumber"),
+      translate(SOURCE_STATUS[source.verification_status] ?? source.verification_status),
+    ],
+  ];
 }
 
 const RESULT_LABEL: Record<string, string> = {
