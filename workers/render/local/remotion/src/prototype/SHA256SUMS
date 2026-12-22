@@ -3,7 +3,7 @@ e3f208309bc498080ca69d621e5eddc8c6ea38fafe9ed8933f6c098793a38735  ChaseScene.tsx
 18da11380685f771a992bc1bc39350350a622b9ead25db31d1bc7d908471b694  SceneDeck.tsx
 5244d9cfe6eb1b70c10fdda4a3a8d5f8b39f3c4d120511cbbde4a4871e8f689e  Toba.tsx
 baffb534509e657542b1be6fa9ba4fb46cfea53949e91a65c98133f586331efd  ../three/templates/compose/template.json
-e44ac477233ed871f042e961a6c379fbc0922526bb36fabbf71fec006348d119  ../three/compose/ComposeScene.tsx
+a3cadcfa674bbfc6a9a5658185f72667890ced98fe8c940b47e5f6cb9d7220bd  ../three/compose/ComposeScene.tsx
 d62491fe79f9a9a4b29135d335e840e51f592db5194a4410d7be275e75923af5  ../three/compose/figure.ts
 cfcf419bb6529f6a3a92fca6370e271c35179b3298fa3fdc2a5d6e545964832f  ../three/compose/state.ts
 32ad2bc1bd28b21162e93ae7e0adddbb67f1ada0f7e9b5602d49b119454a7009  ../three/compose2/parts.ts

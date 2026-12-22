@@ -210,7 +210,9 @@ def test_two_videos_with_the_same_need_share_one_demand(conn: Connection) -> Non
 
 
 @pytest.mark.parametrize("named", [False, True])
-def test_an_approved_exact_version_satisfies_without_a_demand(conn: Connection, named: bool) -> None:
+def test_an_approved_exact_version_satisfies_without_a_demand(
+    conn: Connection, named: bool
+) -> None:
     source_id = conn.scalar(
         text(
             "INSERT INTO visual_asset_source (license_id, commercial_use, derivative_allowed) "

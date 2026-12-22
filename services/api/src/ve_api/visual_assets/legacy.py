@@ -195,9 +195,22 @@ def _siblings(path: Path) -> tuple[str, ...]:
     """The files a ``.gltf`` names: the ones in its own folder, which is how glTF reads a URI."""
     if path.suffix.lower() != ".gltf":
         return ()
+    try:
+        model = json.loads(path.read_bytes())
+    except ValueError:
+        return ()  # The packer reports malformed models during migration.
+    if not isinstance(model, dict):
+        return ()
+    names = {
+        entry["uri"]
+        for section in (model.get("buffers"), model.get("images"))
+        if isinstance(section, list)
+        for entry in section
+        if isinstance(entry, dict) and isinstance(entry.get("uri"), str)
+    }
     found: list[str] = []
     for candidate in sorted(path.parent.iterdir()):
-        if not candidate.is_file() or candidate.is_symlink():
+        if candidate.name not in names or candidate.is_symlink() or not candidate.is_file():
             continue
         if candidate.suffix.lower() in (".bin", ".png", ".jpg", ".jpeg", ".webp"):
             found.append(candidate.name)

@@ -7,7 +7,7 @@ import { api, unwrap, type Schemas } from "../../api/client";
 import { useResource } from "../hooks";
 import { translate } from "../i18n";
 import { Failure, Loaded } from "../parts";
-import { INPUT_TYPES, languageLabel, MODES, MODE_KEYS } from "../studioLabels";
+import { INPUT_TYPES, languageLabel, MODES, MODE_KEYS, styleAllowedFor } from "../studioLabels";
 import { VisualStyles } from "./VisualStyles";
 
 type Preset = Schemas["PresetView"];
@@ -64,6 +64,8 @@ function Form({ presets }: { presets: Preset[] }) {
   const profileItems: Profile[] = (profiles.data ?? []).filter((item) => !item.archived_at);
   const selectedProfile = profileItems.find((item) => item.profile_key === profileKey);
 
+  const conflict = !styleAllowedFor(selectedSkill, style);
+
   const chosenMode = mode ?? "automatic";
 
   /** A profile fills the form; every filled field stays editable and is still sent explicitly. */
@@ -75,9 +77,9 @@ function Form({ presets }: { presets: Preset[] }) {
     setPresetKey(profile.preset_key);
     setSkill(profile.production_skill ?? "auto");
     setMode(profile.mode);
+    setStyle(profile.visual_style);
     setCategory(profile.category ?? "");
     setLanguage(profile.language);
-    setStyle(profile.visual_style);
     setDuration(String(profile.target_duration_seconds));
     setEditorial(profile.editorial_instructions ?? "");
   };
@@ -94,8 +96,8 @@ function Form({ presets }: { presets: Preset[] }) {
     if (duration.trim()) overrides.target_duration_seconds = Number(duration);
     if (editorial.trim()) overrides.editorial_direction = editorial.trim();
     if (category.trim()) overrides.content_category = category.trim();
-    if (style !== "auto") overrides.visual_style = style;
-    if (skill !== "auto") overrides.production_skill = skill;
+    if (style !== "auto" || selectedProfile?.visual_style) overrides.visual_style = style;
+    if (skill !== "auto" || selectedProfile?.production_skill) overrides.production_skill = skill;
     return {
       input_type: inputType,
       input_text: inputText.trim(),
@@ -123,7 +125,7 @@ function Form({ presets }: { presets: Preset[] }) {
   // One click makes the Video; the server checks the plan in the same call and says why not.
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (sending) return;
+    if (sending || conflict) return;
     const body = bodyOf();
     void send(async () => {
       const reply = await unwrap(
@@ -142,7 +144,7 @@ function Form({ presets }: { presets: Preset[] }) {
   };
 
   const check = () => {
-    if (sending) return;
+    if (sending || conflict) return;
     const body = bodyOf();
     void send(async () => {
       setPlan(
@@ -290,7 +292,11 @@ function Form({ presets }: { presets: Preset[] }) {
           >
             <option value="auto">{translate("Otomatis")}</option>
             {skillItems.map((item) => (
-              <option key={item.name} value={item.name} disabled={!item.available}>
+              <option
+                key={item.name}
+                value={item.name}
+                disabled={!item.available || !styleAllowedFor(item, style)}
+              >
                 {item.name}
                 {item.available ? "" : translate(" (tidak tersedia)")}
               </option>
@@ -303,7 +309,14 @@ function Form({ presets }: { presets: Preset[] }) {
           </span>
           {skills.error && <Failure error={skills.error} />}
         </div>
-        <VisualStyles styles={styles} selected={style} onChange={setStyle} />
+        {conflict && <p role="alert">{translate("Gaya dan skill tidak cocok. Pilih gaya yang cocok atau ubah skill ke Otomatis.")}</p>}
+        <VisualStyles
+          styles={Object.fromEntries(
+            Object.entries(styles).filter(([key]) => key === style || styleAllowedFor(selectedSkill, key)),
+          )}
+          selected={style}
+          onChange={setStyle}
+        />
         <details className="advanced rounded-lg border border-input px-4">
           <summary>{translate("Pengaturan lanjutan")}</summary>
           <p className="muted">{translate("Kosongkan kolom yang tidak ingin diubah.")}</p>
@@ -346,10 +359,10 @@ function Form({ presets }: { presets: Preset[] }) {
       )}
       {error && <Failure error={error} />}
       <div className="actions">
-        <Button type="submit" disabled={sending || !presetKey}>
+        <Button type="submit" disabled={sending || !presetKey || conflict}>
           {sending ? translate("Memproses…") : translate("Buat Video")}
         </Button>
-        <Button type="button" variant="outline" disabled={sending || !presetKey} onClick={check}>
+        <Button type="button" variant="outline" disabled={sending || !presetKey || conflict} onClick={check}>
           {translate("Periksa rencana")}
         </Button>
       </div>

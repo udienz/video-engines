@@ -11,7 +11,7 @@ import {
 } from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { composeFrame, modelHashes } from "./scene-3d-build.js";
-import { isCatalogueShot, paintCatalogue } from "./scene-3d-catalogue-page.js";
+import { isCatalogueShot, modelFor, paintCatalogue } from "./scene-3d-catalogue-page.js";
 
 const digests = new Map();
 const models = new Map();
@@ -126,8 +126,8 @@ export class Scene3D {
         // A model is geometry, not a texture: the graph cannot be built before it has arrived, or
         // the frame would be drawn without it. Every other asset is awaited after the render.
         const hashes = modelHashes(shot.params);
-        for (const hash of hashes) modelOf(hash);
-        await Promise.all(hashes.map((hash) => models.get(hash)?.ready));
+        // Match Remotion's centered, normalized Model(part=0), not raw GLB units.
+        await Promise.all(hashes.map((hash) => modelFor(hash, 0).ready));
         const frame = composeFrame({
             scene: shot.params,
             ms,
@@ -137,7 +137,7 @@ export class Scene3D {
             width,
             height,
             pick: textureOf,
-            models: (hash) => models.get(hash)?.group ?? null,
+            models: (hash) => modelFor(hash, 0).group,
             createCanvas: () => document.createElement("canvas"),
         });
         this.scene.background = new Color(frame.background);

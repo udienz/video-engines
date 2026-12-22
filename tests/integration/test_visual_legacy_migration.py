@@ -144,7 +144,10 @@ def test_a_cc0_grant_beside_a_kit_licenses_what_it_ships(runtime: Path) -> None:
 
 
 def test_a_polyhaven_tree_names_where_the_licence_is_checked(runtime: Path) -> None:
+    folder = next(runtime.rglob("potted_plant_01.gltf")).parent
+    (folder / "other-model.bin").write_bytes(b"unrelated")
     plant = _unit(_scan(runtime), "potted_plant_01.gltf")
+    assert plant.siblings == ("potted_plant_01.bin", "texture.png")
     assert plant.refusal == "visual.licence_unverified"
     assert plant.recovery and "polyhaven.com/a/potted_plant_01" in plant.recovery
 

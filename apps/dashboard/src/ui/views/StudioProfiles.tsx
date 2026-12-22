@@ -7,7 +7,7 @@ import { api, unwrap, type Schemas } from "../../api/client";
 import { useResource } from "../hooks";
 import { translate } from "../i18n";
 import { Failure, Loaded } from "../parts";
-import { languageLabel, MODES, MODE_KEYS, modeLabel } from "../studioLabels";
+import { languageLabel, MODES, MODE_KEYS, modeLabel, styleAllowedFor } from "../studioLabels";
 import { useAct } from "../useAct";
 import { SectionCard } from "./SectionCard";
 
@@ -110,6 +110,9 @@ function ProfileForm({
   );
   const { busy, error, run } = useAct(done);
   const [presetKey, setPresetKey] = useState(item?.preset_key ?? presets[0]?.preset_key ?? "");
+  const [style, setStyle] = useState(item?.visual_style ?? "");
+  const [skill, setSkill] = useState(item?.production_skill ?? "");
+  const chosenSkill = skills.find((entry) => entry.name === skill);
   const preset = presets.find((entry) => entry.preset_key === presetKey);
   const channels = (destinations.data ?? []).filter(
     (destination) =>
@@ -119,7 +122,7 @@ function ProfileForm({
   );
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (busy) return;
+    if (busy || !styleAllowedFor(chosenSkill, style)) return;
     const form = new FormData(event.currentTarget);
     const text = (name: string) => String(form.get(name) ?? "").trim() || null;
     const seconds = text("target_duration_seconds");
@@ -130,8 +133,8 @@ function ProfileForm({
         category: text("category"),
         editorial_instructions: text("editorial_instructions"),
         target_duration_seconds: seconds ? Number(seconds) : null,
-        visual_style: text("visual_style") as Schemas["StudioProfileConfig"]["visual_style"],
-        production_skill: text("production_skill"),
+        visual_style: (style || null) as Schemas["StudioProfileConfig"]["visual_style"],
+        production_skill: skill || null,
         destination_id: text("destination_id"),
         language: text("language"),
         mode: text("mode") as Schemas["StudioProfileConfig"]["mode"],
@@ -199,13 +202,20 @@ function ProfileForm({
           <NativeSelect
             id={ids[2]}
             name="visual_style"
-            defaultValue={item?.visual_style ?? ""}
+            value={style}
+            onChange={(event) => setStyle(event.target.value)}
           >
             {(preset?.visual_styles
               ? Object.entries(preset.visual_styles).filter(([value]) => value !== "auto")
               : []
             ).map(([value, label]) => (
-              <option key={value} value={value} disabled={/belum tersedia/i.test(label)}>
+              <option
+                key={value}
+                value={value}
+                disabled={
+                  /belum tersedia/i.test(label) || !styleAllowedFor(chosenSkill, value)
+                }
+              >
                 {translate(STYLE_LABEL[value] ?? label)}
               </option>
             ))}
@@ -241,19 +251,30 @@ function ProfileForm({
           <NativeSelect
             id={ids[3]}
             name="production_skill"
-            defaultValue={item?.production_skill ?? ""}
+            value={skill}
+            onChange={(event) => setSkill(event.target.value)}
           >
             <option value="">{translate("Otomatis")}</option>
-            {skills.map((skill) => (
-              <option key={skill.name} value={skill.name} disabled={!skill.available}>
-                {skill.name}
+            {skills.map((entry) => (
+              <option
+                key={entry.name}
+                value={entry.name}
+                disabled={!entry.available || !styleAllowedFor(entry, style)}
+              >
+                {entry.name}
               </option>
             ))}
             {item?.production_skill &&
-              !skills.some((skill) => skill.name === item.production_skill) && (
+              !skills.some((entry) => entry.name === item.production_skill) && (
                 <option value={item.production_skill}>{item.production_skill}</option>
               )}
           </NativeSelect>
+          {!styleAllowedFor(chosenSkill, style) && <p role="alert">{translate("Gaya dan skill tidak cocok. Pilih gaya yang cocok atau ubah skill ke Otomatis.")}</p>}
+          {chosenSkill && (
+            <span className="muted">
+              {translate("Gaya yang cocok:")} {chosenSkill.compatible_styles.join(", ")}
+            </span>
+          )}
         </div>
         {(channels.length > 0 || item?.destination_id) && (
           <label>
@@ -287,7 +308,10 @@ function ProfileForm({
       {destinations.error && <Failure error={destinations.error} />}
       {error && <Failure error={error} />}
       <div className="actions">
-        <Button type="submit" disabled={busy || !presetKey}>
+        <Button
+          type="submit"
+          disabled={busy || !presetKey || !styleAllowedFor(chosenSkill, style)}
+        >
           {translate("Simpan profil")}
         </Button>
         <Button type="button" variant="outline" onClick={done}>

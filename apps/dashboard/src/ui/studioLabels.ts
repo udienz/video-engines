@@ -1,6 +1,13 @@
 /** Words for Studio's own states. Editorial statuses reuse `editorialLabel` from labels.ts. */
 
+import type { Schemas } from "../api/client";
 import { translate } from "./i18n";
+
+type ProductionSkill = Schemas["ProductionSkillView"];
+
+/** The server's compatibility contract decides an explicit skill/style pair, never the label. */
+export const styleAllowedFor = (skill: ProductionSkill | undefined, style: string): boolean =>
+  !skill || style === "" || style === "auto" || skill.compatible_styles.includes(style);
 
 export const MODES: Record<string, [string, string]> = {
   automatic: [

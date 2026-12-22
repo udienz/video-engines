@@ -187,7 +187,8 @@ function ObjectView({ obj, state, flat, assets, action }: {
     } else if (obj.kind === "label") {
         child = <Label obj={obj} opacity={state.opacity} color={state.color} />;
     } else if (obj.kind === "model") {
-        child = <group scale={obj.size}><Model hash={obj.model} part={0} /></group>;
+        // Model normalizes its diagonal to four units; compose size is the final diagonal.
+        child = <group scale={obj.size / 4}><Model hash={obj.model} part={0} /></group>;
     } else if (obj.kind === "figure") {
         child = <group scale={[obj.height * (obj.facing === "left" ? -1 : 1), obj.height, obj.height]}>
             {figurePose(obj.body, obj.palette, obj.face, obj.accessory, state.action?.name, state.action?.seconds)

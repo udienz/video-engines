@@ -241,10 +241,14 @@ const objectView = (obj, state, flat, assets, action, pick, createCanvas, models
     if (obj.kind === "label") return holder(labelView(obj, state.opacity, state.color, createCanvas));
     if (obj.kind === "figure") return holder(figureView(obj, state, flat));
     if (obj.kind === "model") {
-        // Remotion draws `<group scale={obj.size}><Model hash={obj.model} part={0} /></group>`.
-        const group = holder(models ? models(obj.model) : null);
-        group.scale.set(...obj.size);
-        return group;
+        // Both catalogue loaders normalize the bounding diagonal to four world units.
+        const model = models?.(obj.model);
+        if (!model) return holder();
+        // The outer node receives the motion matrix. Scale a separate child so the
+        // matrix cannot overwrite the scalar size or reparent another instance.
+        const group = holder(model.clone(true));
+        group.scale.setScalar(obj.size / 4);
+        return holder(group);
     }
     if (["line", "rod", "arrow"].includes(obj.kind)) return holder(segmentView(obj, flat, state));
     return holder(shapeView(obj, state, flat));

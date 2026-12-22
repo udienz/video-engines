@@ -715,6 +715,7 @@ export const en: Record<string, string> = {
   "Skill produksi": "Production skill",
   "Ikuti alur bawaan Studio (video-write).": "Follow the Studio default workflow (video-write).",
   "Gaya yang cocok:": "Compatible styles:",
+  "Gaya dan skill tidak cocok. Pilih gaya yang cocok atau ubah skill ke Otomatis.": "The style and skill are incompatible. Choose a compatible style or set the skill to Automatic.",
   " (tidak tersedia)": " (unavailable)",
   "Produksi terhalang": "Production is blocked",
   "Memproses…": "Processing…",
