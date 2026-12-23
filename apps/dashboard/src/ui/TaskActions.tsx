@@ -23,6 +23,14 @@ export function TaskActions({ task, done }: { task: Schemas["Task"]; done: () =>
           label={translate("Ulangi")}
           subject={subject}
           required
+          initial={
+            task.state_reason_code
+              ? translate("Antrekan lagi task {task}. Penyebab sebelumnya: {cause}.", {
+                  task: nodeLabel(task.node_id),
+                  cause: reasonLabel(task.state_reason_code),
+                })
+              : translate("Antrekan lagi task {task}.", { task: nodeLabel(task.node_id) })
+          }
           done={done}
           run={(reason) =>
             unwrap(
