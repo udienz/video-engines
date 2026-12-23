@@ -20,7 +20,7 @@ from typing import Any, Literal
 from uuid import UUID
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import Connection, text
 
 from ve_api.studio import cron, schedule
@@ -147,6 +147,10 @@ class StudioCalendarView(BaseModel):
     fired: list[CalendarFired]
     manual_actuals: list[CalendarManualActual]
     publications: list[CalendarPublication]
+    occurrence_limit: int
+    truncated: list[Literal["upcoming", "fired", "manual_actuals", "publications"]] = Field(
+        description="Lists cut at occurrence_limit; a shorter period shows the rest"
+    )
 
 
 def _zone(value: Any) -> ZoneInfo:
@@ -481,10 +485,24 @@ def build_calendar(
             )
         )
 
-    fired_rows = _fired_rows(conn, horizon.from_time, horizon.to_time, OCCURRENCE_LIMIT)
+    # One row more than is shown tells a full list from one that was cut.
+    probe = OCCURRENCE_LIMIT + 1
+    fired_rows = _fired_rows(conn, horizon.from_time, horizon.to_time, probe)
+    manual_actuals = _manual_actuals(conn, horizon.from_time, horizon.to_time, probe)
+    publications = _publication_actuals(conn, horizon.from_time, horizon.to_time, probe)
+    truncated: list[Literal["upcoming", "fired", "manual_actuals", "publications"]] = []
+    if len(upcoming) > OCCURRENCE_LIMIT:
+        truncated.append("upcoming")
+    if len(fired_rows) > OCCURRENCE_LIMIT:
+        truncated.append("fired")
+    if len(manual_actuals) > OCCURRENCE_LIMIT:
+        truncated.append("manual_actuals")
+    if len(publications) > OCCURRENCE_LIMIT:
+        truncated.append("publications")
+    fired_rows = fired_rows[:OCCURRENCE_LIMIT]
+    manual_actuals = manual_actuals[:OCCURRENCE_LIMIT]
+    publications = publications[:OCCURRENCE_LIMIT]
     fired = [item for item in _fired(fired_rows, zones) if item.schedule_key in zones]
-    manual_actuals = _manual_actuals(conn, horizon.from_time, horizon.to_time, OCCURRENCE_LIMIT)
-    publications = _publication_actuals(conn, horizon.from_time, horizon.to_time, OCCURRENCE_LIMIT)
     if schedule_key:
         fired = [item for item in fired if item.schedule_key == schedule_key]
         manual_actuals = [item for item in manual_actuals if item.schedule_key == schedule_key]
@@ -534,4 +552,6 @@ def build_calendar(
         fired=fired[:OCCURRENCE_LIMIT],
         manual_actuals=manual_actuals[:OCCURRENCE_LIMIT],
         publications=publications[:OCCURRENCE_LIMIT],
+        occurrence_limit=OCCURRENCE_LIMIT,
+        truncated=truncated,
     )

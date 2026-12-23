@@ -434,6 +434,15 @@ video { max-width: 100%; }
 }
 .tabs [role="tab"][aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); }
 .tabs [role="tab"]:hover { color: var(--text); }
+/* A calendar table turns into one card a row on a phone, so nothing scrolls sideways. */
+@media (max-width: 640px) {
+  .cards-sm table, .cards-sm tbody, .cards-sm tr, .cards-sm td { display: block; }
+  .cards-sm thead { display: none; }
+  .cards-sm tbody tr { border: 1px solid var(--line); border-radius: 12px; padding: 0.4rem 0; margin-bottom: 0.6rem; }
+  .cards-sm td { display: grid; grid-template-columns: 7rem minmax(0, 1fr); gap: 0.5rem; padding: 0.2rem 0.6rem; border: 0; white-space: normal; overflow-wrap: anywhere; }
+  .cards-sm td::before { content: attr(data-label); color: var(--muted); font-size: 0.8rem; }
+  .calendar-tabs [role="tab"] { white-space: nowrap; padding-inline: 0.5rem; }
+}
 .split { display: grid; grid-template-columns: minmax(0, 2fr) minmax(16rem, 1fr); gap: 1rem; align-items: start; }
 .side { display: grid; gap: 1rem; }
 .panel h3 { margin: 0 0 0.3rem; font-size: 1.05rem; }
