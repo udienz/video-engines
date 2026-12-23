@@ -205,6 +205,12 @@ Give `secrets/ve_submitter_token` to the editorial scheduler through its own sec
 
 ---
 
+### Studio
+
+Studio (making Videos in the dashboard) is part of the API. To run it you also need the runner on the host and the render and narration workers; follow [Studio in production](docs/runbooks/studio-production.md). The [Studio user guide](docs/studio-user-guide.md) covers the dashboard.
+
+---
+
 ## 8. Set up backups
 
 Set this up before the first production run, because an artifact exists only once between two backups.
@@ -291,7 +297,6 @@ The MVP is reached when every box has evidence (command output, run link, or a d
 
 ## Next steps
 
-- Production Installation Guide: the full runbook with the status of every step.
 - [Developer Environment](docs/development.md): run on a local machine without a dedicated disk.
 - [Owner Access](docs/runbooks/owner-access.md): set up owner sign-in.
 - [Narration Runbook](docs/runbooks/narration.md): choosing and configuring the TTS engine.

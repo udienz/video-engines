@@ -3,6 +3,7 @@
 Operational procedures for deployment, health checks, incident response, backup, restore, node and worker maintenance.
 
 - [Production installation guide](../../INSTALL.md): empty host to first production, with troubleshooting and the MVP acceptance checklist.
+- [Deployment readiness package](deployment-readiness-package.md): host prerequisites, Compose, secrets, storage, backup, rollback, and the MVP checklist.
 - [Owner actions](owner-actions.md): everything only the owner can provide (credentials, infrastructure, decisions).
 - [Authentication and accounts](authentication.md): the three sign-in modes, host bootstrap and recovery, roles, invitations, and how a password method is turned off.
 - [Deployment, upgrade, and rollback](deployment.md)

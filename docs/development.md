@@ -360,3 +360,25 @@ infrastructure/compose/     compose.dev.yaml
 Build image mengunduh paket dari PyPI. Di jaringan yang memasang proxy TLS sendiri, langkah `pip install uv` dan `uv sync` di dalam build gagal dengan galat sertifikat. Dockerfile di repo tidak menangani hal ini. Untuk lingkungan seperti itu, buat salinan Dockerfile lokal yang memasang CA proxy di tahap build. Jangan mematikan verifikasi TLS.
 
 Docker Hub juga bisa membalas `429 Too Many Requests` untuk pull anonim. Base image Python bisa diganti tanpa mengubah file lewat `--build-arg PYTHON_IMAGE=...`, misalnya ke mirror yang memuat tag yang sama.
+
+## Variabel lain
+
+Variabel yang dipakai kode atau Compose di luar tabel dan dokumen layanan. Contoh nilai rahasia sengaja tidak ditulis.
+
+| Variabel | Dipakai oleh | Arti |
+|---|---|---|
+| `VE_CREDENTIAL_KEY` | API, Orchestrator | Kunci enkripsi kredensial dashboard, 32 byte base64url. Dibaca dari berkas secret `ve_credential_key`; jangan ditaruh di `.env` |
+| `VE_PUBLISH_MODE` | `scripts/release_manifest.py` | Dicatat di manifest rilis bila diisi |
+| `VE_BOOTSTRAP_OWNER` | `scripts/preprod_bootstrap.py` | Identitas pemilik uji PREPROD dan Visual Lab (bawaan `preprod-acceptance`) |
+| `VE_VISUAL_LAB_ENV_FILE` | `scripts/visual_lab.py` | Berkas env Visual Lab (bawaan `.env.visual-lab`) |
+| `VE_WORKER_DEV_IMAGE_TAG` | Compose PREPROD dan Visual Lab | Tag image `worker-dev`; kosong mengikuti `VE_IMAGE_TAG` |
+| `VE_TTS_CONCURRENCY` | `compose.dell-node.yaml` | Jumlah narasi serentak di worker TTS (bawaan 1) |
+| `VE_SERVICE_MODULE` | `python-service.Dockerfile` | Modul Python yang dijalankan container; diisi saat build, bukan oleh operator |
+| `VE_INVENTORY_URL`, `VE_INVENTORY_TOKEN_FILE` | `runner/scripts/sync_inventory.py` | Alamat API inventaris dan berkas tokennya |
+| `VE_STATUS_FILE`, `VE_STATUS_SCRIPT` | unit `ve-visual-resource-status` | Berkas status sumber daya dan skrip yang menulisnya |
+| `VE_LOCAL_IMAGE_MODEL_DIR` | `services/image-local` | Folder model OpenVINO GenAI (wajib) |
+| `VE_LOCAL_IMAGE_MODEL_ID`, `VE_LOCAL_IMAGE_DEVICE`, `VE_LOCAL_IMAGE_STEPS` | `services/image-local` | Id model (`sd15-local`), `GPU` atau `CPU`, langkah sampling (20) |
+| `VE_LOCAL_IMAGE_TOKEN` | `services/image-local` | Bearer token; kosong mematikan autentikasi |
+| `VE_LOCAL_IMAGE_STUCK_SECONDS`, `VE_LOCAL_IMAGE_MAX_FAILURES` | `services/image-local` | Batas satu generasi (900 detik) dan kegagalan sebelum mesin diganti (2) |
+| `VE_LOCAL_IMAGE_HOST`, `VE_LOCAL_IMAGE_PORT`, `VE_LOCAL_IMAGE_CPUS` | `services/image-local`, Compose | Alamat dengar, port, batas CPU (4) |
+| `VE_CHASE_PREVIEW`, `VE_CHASE_PREVIEW_DIR`, `VE_CHASE_IMAGE`, `VE_CHASE_INPUT_DIR` | `compose.chase-dev.yaml` | Hanya untuk pratinjau pengembangan chase |
