@@ -10,7 +10,8 @@ import { translate } from "../i18n";
 import { Code, Failure, Loaded, Panel, ReasonAction } from "../parts";
 import { useAct } from "../useAct";
 import { when } from "../format";
-import { PageNav } from "../views/Inventaris";
+import { Paged } from "../Paged";
+import { PageNav } from "../PageNav";
 import {
   demandStateLabel,
   demandTone,
@@ -546,49 +547,53 @@ export function DemandPage({ demandId }: { demandId: string }) {
             {detail.links.length === 0 ? (
               <p className="empty">{translate("Tidak ada Video yang menunggu aset ini.")}</p>
             ) : (
-              <div
-                className="scroll"
-                role="region"
-                aria-label={translate("Video yang menunggu")}
-                tabIndex={0}
-              >
-                <table className="w-full text-sm">
-                  <caption className="visually-hidden">
-                    {translate("Video, revisi, dan scene yang menunggu")}
-                  </caption>
-                  <thead>
-                    <tr>
-                      <th scope="col">{translate("Video")}</th>
-                      <th scope="col">{translate("Revisi")}</th>
-                      <th scope="col">{translate("Kebutuhan")}</th>
-                      <th scope="col">{translate("Scene")}</th>
-                      <th scope="col">{translate("Wajib")}</th>
-                      <th scope="col">{translate("Keadaan")}</th>
-                      <th scope="col">{translate("Alasan")}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {detail.links.map((link) => (
-                      <tr key={`${link.video_id}-${link.requirement_key}`}>
-                        <td>{link.video_id}</td>
-                        <td>{link.video_revision}</td>
-                        <td>
-                          <Code>{link.requirement_key}</Code>
-                        </td>
-                        <td>{link.scene_ids.join(", ") || "—"}</td>
-                        <td>{link.required ? translate("ya") : translate("opsional")}</td>
-                        <td>
-                          <VaBadge
-                            label={resolutionLabel(link.resolution)}
-                            tone={resolutionTone(link.resolution)}
-                          />
-                        </td>
-                        <td>{link.resolution_reason ?? "—"}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <Paged items={detail.links}>
+                {(shown) => (
+                  <div
+                    className="scroll"
+                    role="region"
+                    aria-label={translate("Video yang menunggu")}
+                    tabIndex={0}
+                  >
+                    <table className="w-full text-sm">
+                      <caption className="visually-hidden">
+                        {translate("Video, revisi, dan scene yang menunggu")}
+                      </caption>
+                      <thead>
+                        <tr>
+                          <th scope="col">{translate("Video")}</th>
+                          <th scope="col">{translate("Revisi")}</th>
+                          <th scope="col">{translate("Kebutuhan")}</th>
+                          <th scope="col">{translate("Scene")}</th>
+                          <th scope="col">{translate("Wajib")}</th>
+                          <th scope="col">{translate("Keadaan")}</th>
+                          <th scope="col">{translate("Alasan")}</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {shown.map((link) => (
+                          <tr key={`${link.video_id}-${link.requirement_key}`}>
+                            <td>{link.video_id}</td>
+                            <td>{link.video_revision}</td>
+                            <td>
+                              <Code>{link.requirement_key}</Code>
+                            </td>
+                            <td>{link.scene_ids.join(", ") || "—"}</td>
+                            <td>{link.required ? translate("ya") : translate("opsional")}</td>
+                            <td>
+                              <VaBadge
+                                label={resolutionLabel(link.resolution)}
+                                tone={resolutionTone(link.resolution)}
+                              />
+                            </td>
+                            <td>{link.resolution_reason ?? "—"}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </Paged>
             )}
           </Panel>
 

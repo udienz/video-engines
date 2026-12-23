@@ -5,6 +5,7 @@ import { api, unwrap, type Schemas } from "../../api/client";
 import { useHashQuery, useResource } from "../hooks";
 import { useT } from "../i18n";
 import { editorialLabel, editorialTone } from "../labels";
+import { Paged } from "../Paged";
 import { Loaded, Table } from "../parts";
 import { intlLocale } from "../preferences";
 import { modeLabel, taskStatusLabel } from "../studioLabels";
@@ -115,7 +116,7 @@ export function StudioCalendar() {
     </section>
     <Loaded resource={calendar} what={t("kalender")}>{(data) => <>
       <SectionCard icon="calendar" title={mode === "month" ? t("Tampilan bulan") : mode === "week" ? t("Tampilan minggu") : t("Agenda")} note={`${start.toLocaleDateString(intlLocale())} – ${new Date(end.getTime() - 1).toLocaleDateString(intlLocale())}`}><CalendarGrid data={data} anchor={anchor} mode={mode} /></SectionCard>
-      <SectionCard icon="clock" title={t("Jadwal")} note={t("Pola cron, zona waktu, dan topik tetap bila ada.")}>{data.schedules.length ? <div className="grid gap-2">{data.schedules.map((item) => <ScheduleLine key={item.schedule_key} item={item} />)}</div> : <p className="empty">{t("Belum ada jadwal.")}</p>}</SectionCard>
+      <SectionCard icon="clock" title={t("Jadwal")} note={t("Pola cron, zona waktu, dan topik tetap bila ada.")}>{data.schedules.length ? <Paged items={data.schedules}>{(shown) => <div className="grid gap-2">{shown.map((item) => <ScheduleLine key={item.schedule_key} item={item} />)}</div>}</Paged> : <p className="empty">{t("Belum ada jadwal.")}</p>}</SectionCard>
       <SectionCard icon="list" title={t("Sudah berjalan")} note={t("Apa yang benar-benar dijalankan jadwal, termasuk hasil dan benturannya.")}><FiredRows items={data.fired} /></SectionCard>
       <SectionCard icon="list" title={t("Permintaan manual aktual")} note={t("Permintaan manual ditampilkan pada waktu dibuat, bukan sebagai jadwal rencana.")}><ManualRows items={data.manual_actuals} /></SectionCard>
       <SectionCard icon="play" title={t("Publikasi aktual")} note={t("Waktu terbit berasal dari catatan publikasi aktual.")}><Publications items={data.publications} /></SectionCard>

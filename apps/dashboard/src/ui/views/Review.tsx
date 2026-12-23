@@ -873,6 +873,7 @@ export function Review({
               if (!open) {
                 return (
                   <Table
+                    paged={false}
                     caption={translate("Output yang perlu ditinjau")}
                     columns={[
                       translate("Judul"),
