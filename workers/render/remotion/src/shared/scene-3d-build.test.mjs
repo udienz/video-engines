@@ -9,8 +9,8 @@
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {test} from "node:test";
-import {Group} from "three";
-import {composeFrame, composeGaps, modelHashes} from "./scene-3d-build.js";
+import {BoxGeometry, Group, Mesh, MeshBasicMaterial, Texture} from "three";
+import {composeFrame, composeGaps, discard, modelHashes} from "./scene-3d-build.js";
 
 const golden = JSON.parse(readFileSync(new URL("./scene-3d.golden.json", import.meta.url), "utf8"));
 const round = (v) => Number(v.toFixed(9));
@@ -163,4 +163,20 @@ test("a scene with no motion is still the scene's first frame", () => {
     const view = frame.root.children[0];
     assert.ok(view instanceof Group);
     assert.deepEqual(matrices(view).slice(12, 15).map(round), [0.5, -0.25, 0]);
+});
+
+test("a drawn frame frees what it built and keeps what later frames share", () => {
+    const freed = [];
+    const part = (name, kept) => {
+        const map = new Texture();
+        const mesh = new Mesh(new BoxGeometry(), new MeshBasicMaterial({map}));
+        for (const [kind, own] of Object.entries({geometry: mesh.geometry, material: mesh.material, map})) {
+            own.addEventListener("dispose", () => freed.push(`${name}.${kind}`));
+        }
+        return kept ? Object.assign(new Group(), {userData: {kept: true}}).add(mesh) : mesh;
+    };
+    const image = part("image");
+    image.material.map.userData.kept = true;
+    discard(new Group().add(part("box"), part("person", true), part("model", true).clone(true), image));
+    assert.deepEqual(freed, ["box.geometry", "box.map", "box.material", "image.geometry", "image.material"]);
 });

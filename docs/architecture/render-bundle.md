@@ -174,7 +174,7 @@ A Compose shot has `id`, `words`, a zero duration cut in `transition_in`, `templ
 | `projection` | `flat` (2D) or `layered` (2.5D) in version 5, `perspective` in version 6 |
 | `background`, `ground` | Hex background color and optional ground color for layered or perspective scenes |
 | `camera` | Flat supports static, pan and zoom with center and zoom. Layered and perspective support static, orbit, dolly and fly with bounded camera coordinates. |
-| `objects` | 1 to 60 geometries, labels, procedural figures or registered models. Parent objects must appear before their children. Parent depth is limited to four and figures to eight. |
+| `objects` | 1 to 60 geometries, labels, figures or registered models. Parent objects must appear before their children. Parent depth is limited to four and figures to eight. |
 | `motions` | Up to 120 keyframe, oscillation, spin, orbit, path, bend, follow or figure actions. Motions use shot time or a range of narration sentences. |
 
 Flat framing is 10 world units high with width derived from the picture aspect ratio. Objects use local position, rotation in degrees, uniform scale, color, opacity and optional edge lines. Geometries include box, sphere, cylinder, cone, torus, capsule, rect, plane, circle, ellipse, polygon, line, arrow and rod. Torus requires depth. Labels carry up to 80 printable characters. Registered models require perspective projection. Figure rigs support biped, quadruped, bird and blob bodies with a palette, face and optional accessory.
@@ -184,6 +184,22 @@ The validator enforces limits on sizes, motion values, key counts and references
 Version 5 requires one template throughout a bundle. Compose accepts 1080×1920 and 1920×1080. Legacy version 5 templates retain their portrait profile. Version 6 can mix Compose and existing shot types. On the universal render worker, dispatch requires `media.render.animation.template.compose.v1`. The worker advertises it after checking the shipped components. A production 3D bundle continues to use `media.render.3d`, which the same worker also advertises.
 
 The render worker checks shots with motion for mostly static output. It records `render.motion_static` in provenance when it detects one. The warning does not change the task outcome. See the [Compose decision](../decisions/2026-12-16-compose-scene.md).
+
+### People with a skeleton
+
+A biped `figure` of `compose@1` or `compose@2` may be drawn with a rigged GLB, in every projection and in schema 5 and 6. Three optional fields carry it:
+
+| Field | Written by | Meaning |
+|---|---|---|
+| `character` | the storyboard | `man`, `woman`, `boy` or `girl` |
+| `appearance` | the storyboard, or the owner's default colours | `#rrggbb` for `skin`, `hair`, `top`, `bottom` |
+| `rig` | the package step only | SHA-256 of the model, listed in the shot's `models` |
+
+`height`, `position`, `facing`, `accessory` and every motion keep their meaning, so a figure without `rig` and an old bundle render exactly as before. The pose is a function of the frame: both renderers read `shared/scene-3d-rig.js`, set the clip time from the shot time and blend at an action's edges, so seeking to a frame twice gives the same picture.
+
+The model follows `ve_contracts.humanoid`: one skeleton of at most 128 joints, at most 20,000 triangles and 64 clips of 60 seconds, a clip named `idle`, no extensions, no morph targets, embedded PNG only. `Armature|Walk` counts as `walk`. The worker inspects it again before rendering and refuses a bundle whose bytes do not match (`render.bundle_invalid`).
+
+A bundle that uses `rig` needs the renderer feature `humanoid-rig`. The top-level `cast` list records who drew whom: `{id, character, sha256, asset, version}`, with `reason` when the first choice did not draw that person. Reasons are `missing_clips:<actions>`, `too_many_models`, `model_unreadable`, `no_model`, `not_human`, `procedural`, `no_render_worker`, `render_worker_outdated` and the `visual.humanoid_*` codes. No reason stops a package; the person is then drawn by the approved character or the built-in figure.
 
 ### compose@2 (schema 6)
 

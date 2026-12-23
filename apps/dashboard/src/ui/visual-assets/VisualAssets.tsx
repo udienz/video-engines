@@ -1,6 +1,7 @@
 import { AcquireResources } from "./AcquireResources";
 import { useStatus } from "./api";
 import { AssetPage } from "./AssetPage";
+import { Characters } from "./Characters";
 import { DemandPage, Demands } from "./Demands";
 import { ImportAssets } from "./ImportAssets";
 import { Library } from "./Library";
@@ -16,6 +17,7 @@ import "./visual-assets.css";
 const TABS = [
   ["", "Ringkasan"],
   ["library", "Pustaka Aset"],
+  ["characters", "Karakter"],
   ["import", "Impor Aset"],
   ["acquire", "Ambil Sumber"],
   ["playground", "Playground"],
@@ -56,6 +58,7 @@ export function VisualAssets({ route }: { route: string[] }) {
       {section === "assets" && !rest[0] && (
         <p className="empty">{translate("Aset tidak disebutkan di alamat halaman.")}</p>
       )}
+      {section === "characters" && <Characters />}
       {section === "import" && <ImportAssets />}
       {section === "acquire" && <AcquireResources />}
       {section === "playground" && <Playground />}
@@ -65,7 +68,7 @@ export function VisualAssets({ route }: { route: string[] }) {
       {section === "settings" && <Settings status={status} />}
       {section === "demands" && !rest[0] && <Demands />}
       {section === "demands" && rest[0] && <DemandPage demandId={rest[0]} />}
-      {!["", "library", "assets", "import", "acquire", "playground", "queue", "review", "schedules", "settings", "demands"].includes(
+      {!["", "library", "characters", "assets", "import", "acquire", "playground", "queue", "review", "schedules", "settings", "demands"].includes(
         section,
       ) && (
         <p>

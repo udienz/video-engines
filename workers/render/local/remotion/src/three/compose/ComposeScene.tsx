@@ -12,6 +12,7 @@ import { Model } from "../templates/model_showcase";
 import { actionAt, partTransforms, type Character } from "../compose2/parts";
 import { useAssetTexture } from "../compose2/texture";
 import { figurePose } from "./figure";
+import { Person } from "./Person";
 import { bendAt, eased, sceneStateAt, type Cue, type ObjectState, type Point, type Scene, type SceneObject } from "./state";
 
 const line = (a: Point, b: Point) => {
@@ -170,8 +171,8 @@ function Camera({ scene, progress, width, height }: {
     return null;
 }
 
-function ObjectView({ obj, state, flat, assets, action }: {
-    obj: SceneObject; state: ObjectState; flat: boolean;
+function ObjectView({ obj, state, flat, assets, action, person }: {
+    person?: ReactElement; obj: SceneObject; state: ObjectState; flat: boolean;
     assets: Record<string, string>; action?: { name: string; progress: number };
 }) {
     const material = <Material flat={flat} color={state.color} opacity={state.opacity} />;
@@ -187,7 +188,10 @@ function ObjectView({ obj, state, flat, assets, action }: {
     } else if (obj.kind === "label") {
         child = <Label obj={obj} opacity={state.opacity} color={state.color} />;
     } else if (obj.kind === "model") {
-        child = <group scale={obj.size}><Model hash={obj.model} part={0} /></group>;
+        // Model normalizes its diagonal to four units; compose size is the final diagonal.
+        child = <group scale={obj.size / 4}><Model hash={obj.model} part={0} /></group>;
+    } else if (person) {
+        child = person;
     } else if (obj.kind === "figure") {
         child = <group scale={[obj.height * (obj.facing === "left" ? -1 : 1), obj.height, obj.height]}>
             {figurePose(obj.body, obj.palette, obj.face, obj.accessory, state.action?.name, state.action?.seconds)
@@ -228,7 +232,7 @@ export function ComposeScene({ scene, width, height, ms, duration, cues, assets 
     return <ThreeCanvas width={Math.round(width)} height={Math.round(height)} gl={{ antialias: true }}>
         <color attach="background" args={[scene.background]} />
         <Camera scene={scene} width={width} height={height} progress={Math.max(0, Math.min(1, ms / Math.max(1, duration)))} />
-        {!flat && <>
+        {(!flat || scene.objects.some((obj) => obj.rig)) && <>
             <ambientLight intensity={1.0} />
             <directionalLight position={[4, 10, 8]} intensity={2.0} />
         </>}
@@ -237,6 +241,8 @@ export function ComposeScene({ scene, width, height, ms, duration, cues, assets 
             <meshStandardMaterial color={scene.ground.color} side={DoubleSide} />
         </mesh>}
         {scene.objects.map((obj) => <ObjectView key={obj.id} obj={obj} state={states.get(obj.id)!}
-            flat={flat} assets={assets} action={actionAt(scene.motions, obj.id, ms, cues, duration)} />)}
+            flat={flat} assets={assets} action={actionAt(scene.motions, obj.id, ms, cues, duration)}
+            person={obj.rig && <Person obj={obj} scene={scene} ms={ms} cues={cues} duration={duration}
+                opacity={states.get(obj.id)!.opacity} />} />)}
     </ThreeCanvas>;
 }

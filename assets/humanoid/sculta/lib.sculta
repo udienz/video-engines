@@ -1,0 +1,30 @@
+# Shared shape functions of the Humanoid Low Poly v1 family.
+# Units are reference pixels of the approved sheet: 1 unit = 1 px of characters.png, the ground is
+# z = 0, the character faces -y and its left side is +x. build.py scales the result to metres.
+
+# Unit cross-sections. Squareness m: 0 keeps a circle, 1 is a superellipse of degree four.
+def sq(c, s, m) = 1 - m + m / sqrt(sqrt(c*c*c*c + s*s*s*s))
+def section_of(n, m, p) = [(cos(6.2831853*(i+p)/n)*sq(cos(6.2831853*(i+p)/n), sin(6.2831853*(i+p)/n), m)/cos(3.1415927/n), sin(6.2831853*(i+p)/n)*sq(cos(6.2831853*(i+p)/n), sin(6.2831853*(i+p)/n), m)/cos(3.1415927/n)) for i in range(n)]
+U12 = section_of(12, 0.35, 0.5)
+U10 = section_of(10, 0.3, 0.5)
+# The two phases of the hair rings: alternating them gives the diamond facets of the mockup.
+H9 = section_of(9, 0.15, 0.5)
+G9 = section_of(9, 0.15, 0)
+U8 = section_of(8, 0.25, 0.5)
+B8 = section_of(8, 0.6, 0.5)
+U6 = section_of(6, 0.3, 0.5)
+
+# A closed cross-section from the front depth yf to the back depth yb, half-width w around cx.
+def ring(cx, yf, yb, w, u) = [(cx + w*x, (yf+yb)/2 + (yb-yf)/2*y) for (x, y) in u]
+
+# A body segment: rows of (z, centre x, half-width, front y, back y); s = 1 is the left side.
+def limb(rows, s) = loft([(z, ring(s*cx, yf, yb, w, U8)) for (z, cx, w, yf, yb) in rows])
+
+# The outline of a shoe at one height: toe depth yt, heel depth yh, width factor q (times the character's sh_w), toe centre tx.
+def shoe_ring(s, hx, tx, yt, yh, q) = [(s*(tx-14*q*sh_w), yt), (s*(tx+14*q*sh_w), yt), (s*(tx+32*q*sh_w), yt+0.136*(yh-yt)), (s*(tx+36*q*sh_w), yt+0.35*(yh-yt)), (s*((tx+hx)/2+31*q*sh_w), yh-0.3*(yh-yt)), (s*(hx+25*q*sh_w), yh-0.07*(yh-yt)), (s*(hx+12*q*sh_w), yh), (s*(hx-12*q*sh_w), yh), (s*(hx-25*q*sh_w), yh-0.07*(yh-yt)), (s*((tx+hx)/2-31*q*sh_w), yh-0.3*(yh-yt)), (s*(tx-36*q*sh_w), yt+0.35*(yh-yt)), (s*(tx-32*q*sh_w), yt+0.136*(yh-yt))]
+
+# Hair rows in head space: (z, centre x, half-width, front y, back y, cross-section), measured on the
+# adult male head and carried to another head by its eye line hz and its scale hk.
+def hair_rows(rows) = [(hz+(z-712)*hk, ring(cx*hk, yf*hk, yb*hk, w*hk, u)) for (z, cx, w, yf, yb, u) in rows]
+def front_cut(points, y0) = extrude2d([(x*hk, hz+(z-712)*hk) for (x, z) in points], -y0*hk, 120) | rot(90, 0, 0)
+def side_cut(points) = extrude2d([(y*hk, hz+(z-712)*hk) for (y, z) in points], -130, 130) | rot(90, 0, 90)

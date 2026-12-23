@@ -382,6 +382,13 @@ def test_select_registered_visual_and_materialize_for_packaging(flow: Flow, monk
         task = workflow.enqueue_package(conn, VIDEO, utcnow())
         files = {f.path: f for f in materialize.build_manifest(conn, task)}
         assert files[f".studio/models/{digest}.glb"].sha256 == digest
+        # Without a render worker that plays rigged models, the package is told to keep its figures.
+        task_file = files[".studio/task.json"].body
+        assert task_file is not None
+        assert json.loads(task_file)["humanoids"] == {
+            "characters": {},
+            "reason": "no_render_worker",
+        }
         selection = files[".studio/scene-visuals.json"].body
         assert selection is not None and json.loads(selection)["S1"]["models"] == [digest]
         conn.execute(text("UPDATE studio_task SET status='failed' WHERE task_id=:id"), {"id": task})

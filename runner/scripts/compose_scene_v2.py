@@ -447,8 +447,10 @@ def validate(
             if figures > 8:
                 fail(path, "a scene allows at most eight figures")
     used_models: set[str] = {obj["model"] for obj in objects.values() if obj["kind"] == "model"}
+    rigs: set[str] = {obj["rig"] for obj in objects.values() if "rig" in obj}
     if used_models and projection != "perspective":
         fail("models", "models require perspective projection")
+    used_models |= rigs
     if models is not None:
         supplied_models = [
             match(value, "models", DIGEST) for value in array(models, "models", 1, 12)

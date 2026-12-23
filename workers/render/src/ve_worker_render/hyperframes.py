@@ -16,6 +16,7 @@ import wave
 from pathlib import Path
 from typing import Any
 
+from ve_contracts import humanoid
 from ve_worker_render.bundle import REMOTION_DIR, BundleError
 
 HYPERFRAMES_DIR = Path(
@@ -30,7 +31,13 @@ SHARED_DIR = REMOTION_DIR / "src" / "shared"
 THREE_BUILD = REMOTION_DIR / "node_modules" / "three" / "build"
 # three.module.js imports three.core.js in this three version; both travel with the page.
 THREE_FILES = ("three.module.js", "three.core.js")
-SHARED_FILES = ("scene-3d.js", "scene-3d-build.js", "scene-3d-page.js", "scene-deck.js")
+SHARED_FILES = (
+    "scene-3d.js",
+    "scene-3d-rig.js",
+    "scene-3d-build.js",
+    "scene-3d-page.js",
+    "scene-deck.js",
+)
 # The 2.5D story scenes: their rules, and the page layer that draws the landscape and the overlay.
 # They need three as well, because a chase scene puts its characters over a 3D landscape.
 STORY_FILES = ("scene-story.js", "scene-story-page.js")
@@ -106,6 +113,11 @@ def models_available() -> bool:
     return three_available() and all((ADDON_DIR / name).is_file() for name in ADDON_FILES)
 
 
+def rigs_available() -> bool:
+    """Whether the page can play a rigged humanoid: the GLB path and the shared rig module."""
+    return models_available() and (SHARED_DIR / "scene-3d-rig.js").is_file()
+
+
 def story_available() -> bool:
     """Whether the page can draw a 2.5D story scene: its rules, its layer, and three's build."""
     return three_available() and all((SHARED_DIR / name).is_file() for name in STORY_FILES)
@@ -131,7 +143,8 @@ def features() -> tuple[str, ...]:
     drawn += COMPOSE_FEATURES if three_available() else ()
     drawn += (*STORY_FEATURES, ANIMATION_FEATURE) if story_available() else ()
     drawn += (TEMPLATES_FEATURE,) if catalogue_available() else ()
-    return drawn + ((GLB_FEATURE,) if models_available() else ())
+    drawn += (GLB_FEATURE,) if models_available() else ()
+    return drawn + ((humanoid.FEATURE,) if rigs_available() else ())
 
 
 def drawn_templates() -> tuple[str, ...]:
@@ -142,6 +155,11 @@ def drawn_templates() -> tuple[str, ...]:
 def _has_model(scene: dict[str, Any]) -> bool:
     """Whether a compose scene holds a GLB, which is only drawn when the page carries a loader."""
     return any(obj.get("kind") == "model" for obj in scene.get("objects", ()))
+
+
+def has_rig(scene: dict[str, Any]) -> bool:
+    """Whether a compose scene draws a figure with a registered rigged model."""
+    return any("rig" in obj for obj in scene.get("objects", ()))
 
 
 def gaps(props: dict[str, Any], scale: float) -> tuple[str, ...]:
@@ -166,6 +184,12 @@ def gaps(props: dict[str, Any], scale: float) -> tuple[str, ...]:
                 and GLB_FEATURE not in missing
             ):
                 missing.append(GLB_FEATURE)
+            if (
+                has_rig(shot.get("params") or {})
+                and humanoid.FEATURE not in drawn
+                and humanoid.FEATURE not in missing
+            ):
+                missing.append(humanoid.FEATURE)
     return tuple(missing)
 
 

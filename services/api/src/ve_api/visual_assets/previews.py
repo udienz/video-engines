@@ -31,6 +31,7 @@ from ve_api.config import ApiSettings
 from ve_api.visual_assets import frames, registry, storage, validation
 from ve_api.visual_assets.imports import Deps
 from ve_api.workflows import publish
+from ve_contracts import humanoid
 from ve_contracts.canonical import sha256_hex
 from ve_contracts.narration import AUDIO_SCHEMA_VERSION, MANIFEST_NAME, text_sha256
 from ve_orchestrator import artifacts
@@ -278,6 +279,77 @@ def bundle_3d(
     )
 
 
+# Seconds a preview gives each clip of a person, long enough to see one full step or jump.
+CLIP_SECONDS = 1.6
+
+
+def rig_clips(source: Source) -> list[str]:
+    """The clips of a model with a usable skeleton; empty for any other model."""
+    if source.format != "glb":
+        return []
+    try:
+        return list(humanoid.inspect(source.data).clips)
+    except ValueError:
+        return []
+
+
+def bundle_rig(
+    source: Source, *, digest: str, clips: list[str], screen_text: str, name: str
+) -> bytes:
+    """A version 6 bundle of one person playing every clip of the model in turn."""
+    share = 1 / len(clips)
+    scene = {
+        "projection": "perspective",
+        "background": "#e9e4da",
+        "ground": {"color": "#d8d0c2"},
+        "camera": {"from": {"pos": [0, 2.2, 9.5], "target": [0, 1.7, 0], "fov": 32}},
+        "objects": [
+            {
+                "id": "person",
+                "kind": "figure",
+                "body": "biped",
+                "height": 3.4,
+                "palette": dict.fromkeys(("primary", "secondary", "skin"), "#c08050"),
+                "rig": digest,
+            }
+        ],
+        "motions": [
+            {
+                "type": "action",
+                "target": "person",
+                "action": clip,
+                "t": [index * share, min(1, (index + 1) * share)],
+            }
+            for index, clip in enumerate(clips)
+        ],
+    }
+    document = {
+        "schema_version": 6,
+        "title": name[:SCREEN_TEXT_MAX],
+        "renderer": "remotion",
+        "fps": 30,
+        "width": 1080,
+        "height": 1920,
+        "scenes": [
+            {
+                "narration": NARRATION_TEXT,
+                "screen_text": screen_text[:SCREEN_TEXT_MAX] or name[:SCREEN_TEXT_MAX],
+                "shots": [
+                    {
+                        "id": "preview",
+                        "words": [0, len(NARRATION_TEXT.split())],
+                        "transition_in": {"type": "cut", "duration_ms": 0},
+                        "template": "compose@1",
+                        "models": [digest],
+                        "params": scene,
+                    }
+                ],
+            }
+        ],
+    }
+    return _zip({f"models/{digest}.glb": source.data, "bundle.json": _json_bytes(document)})
+
+
 SHOWCASE_PARAMS = ("turns", "background", "scale", "x", "y", "highlight")
 
 
@@ -453,6 +525,7 @@ def start(deps: Deps, *, job_id: UUID, actor: audit.Actor, now: Any) -> Started:
         ).one()
     kind = kind_of(source)
     name = str(asset.name)
+    seconds = float(deps.settings.preview_seconds)
     screen_text = str(params.get("screen_text") or f"{name} · {asset.category}")
     if kind == "2d":
         # A preset names the features it needs and lets the worker choose the backend; a plain
@@ -462,15 +535,21 @@ def start(deps: Deps, *, job_id: UUID, actor: audit.Actor, now: Any) -> Started:
         key = KEY_2D
     else:
         digest = sha256_hex_bytes(source.data)
-        bundle = bundle_3d(
-            source,
-            digest=digest,
-            params=params,
-            screen_text=screen_text,
-            name=name,
-        )
+        if clips := rig_clips(source):
+            bundle = bundle_rig(
+                source, digest=digest, clips=clips, screen_text=screen_text, name=name
+            )
+            seconds = max(seconds, CLIP_SECONDS * len(clips))
+        else:
+            bundle = bundle_3d(
+                source,
+                digest=digest,
+                params=params,
+                screen_text=screen_text,
+                name=name,
+            )
         key = KEY_3D
-    narration_bytes = narration(seconds=max(1.0, deps.settings.preview_seconds - 0.6))
+    narration_bytes = narration(seconds=max(1.0, seconds - 0.6))
     bundle_asset = _store(
         deps, bundle, artifact_type="render.bundle", media_type="application/zip", actor=actor
     )

@@ -1,0 +1,57 @@
+# humanoid-male-v1: measurements read from the ADULT MAN and turnaround views.
+c_skin = (0.978, 0.606, 0.383)
+c_hair = (0.244, 0.237, 0.236)
+c_top = (0.309, 0.459, 0.453)
+c_bottom = (0.776, 0.550, 0.374)
+c_shoes = (0.439, 0.352, 0.309)
+c_sole = (0.924, 0.722, 0.548)
+
+# Head: eye line height, scale against the adult male head.
+hz = 712
+hk = 1.0
+
+# Torso rows: (z, half-width, front y, back y).
+torso = [(370, 79, -57, 53), (438, 69, -52, 49), (515, 69, -55, 50), (548, 72, -52, 50), (580, 78, -46, 49), (602, 79, -37, 42), (613, 52, -30, 36), (622, 34, -25, 33)]
+# Chest and neck-base heights with their front depth: the collar and the open neck sit there.
+ch_z = 588
+ch_y = -40
+nk_z = 603
+nk_y = -33
+placket_rows = [(371, -57), (438, -52.5), (515, -55), (548, -52), (580, -43), (600, -34)]
+button_rows = [(423, -53.6), (477, -54.2), (531, -54), (581, -43)]
+# Sleeve: cuff centre x and z, cuff half-width, length to the shoulder, tilt from vertical.
+sl_x = 98
+sl_z = 511
+sl_w = 30
+sl_len = 90
+sl_tilt = 23
+# Arm rows: (z, centre x, half-width, front y, back y); wrist position and hand scale.
+arm = [(392, 155, 14.5, -14, 14), (418, 142, 20, -18, 17), (441, 131, 24.5, -22, 20), (459, 122, 25.5, -21, 24), (486, 108, 21, -20, 20), (535, 88, 20, -20, 20)]
+wx = 155
+wz = 392
+mk = 1.0
+# Bottoms: pelvis rows and leg rows.
+pelvis = [(357, 74, -46, 42), (366, 79, -49, 45), (380, 76, -50, 46), (398, 66, -44, 40)]
+leg = [(56, 65, 29, -19, 43), (128, 61, 29.5, -29, 38), (200, 57, 29.5, -34, 40), (220, 56, 32, -43, 37), (240, 54.5, 31, -38, 41), (300, 46.5, 34.5, -46, 48), (351, 41, 41, -49, 47), (376, 38, 37, -44, 40)]
+# Shoes: heel x, toe x, toe y, heel y, height scale.
+# Joint heights the rig reads: knee and ankle.
+knee_z = 220
+knee_x = 56
+ankle_z = 46
+sh_hx = 70
+sh_tx = 85
+sh_yt = -78
+sh_yh = 47
+sh_k = 1.0
+sh_w = 1.0
+
+# Hair: a faceted hull with the face and the neck cut free, and a side-swept fringe over it.
+_hull = loft(hair_rows([(653, 0, 24, 14, 34, H9), (670, 0, 40, 0, 50, G9), (694, 0, 60, -30, 70, H9), (720, 0, 67, -50, 82, G9), (746, 1, 69, -58, 86, H9), (770, 3, 62, -58, 78, G9), (790, 4, 46, -44, 56, H9), (803, 4, 20, -16, 26, G9), (807, 4, 6, -2, 12, H9)]))
+_window = front_cut([(-47, 600), (-49, 734), (-44, 745), (-20, 752), (43, 765), (49, 736), (53, 690), (53, 600)], -12)
+_temple = side_cut([(-110, 600), (-110, 744), (-26, 758), (-21, 735), (-9, 700), (-9, 600)])
+_jaw = side_cut([(-110, 600), (-110, 700), (-1, 700), (14, 694), (20, 658), (22, 630), (22, 600)])
+hair = _hull | cut(_window) | cut(_temple) | cut(_jaw) | mat("hair", color=c_hair, roughness=0.85)
+_sweep = loft(hair_rows([(736, -5, 58, -56, 40, H9), (746, -6, 66, -66, 40, G9), (768, -5, 62, -66, 36, H9), (789, -4, 50, -52, 36, G9), (806, -2, 24, -20, 16, H9)]))
+_part = front_cut([(46, 700), (41, 775), (28, 812), (120, 812), (120, 700)], 60)
+_behind = side_cut([(15, 690), (15, 830), (130, 830), (130, 690)])
+hair_fringe = _sweep | cut(_window) | cut(_part) | cut(_behind) | mat("hair", color=c_hair, roughness=0.85)

@@ -133,6 +133,10 @@ one-based mesh traversal index (zero clears it). Use turns, scale, x and y
 to compose a shot. Choose PNG for a fixed view and GLB for changing viewpoints.
 Editorial packaging and Studio model selection follow in the integration wave.
 
+A model with a skeleton is the one exception to "static assets": a person of a Compose scene
+([People with a skeleton](../architecture/render-bundle.md#people-with-a-skeleton)). Sculta makes
+its geometry, Blender adds the skeleton and clips while authoring, and neither runs at render time.
+
 ## Measured on Dell
 
 In the isolated checkout install locked Remotion dependencies with npm ci under

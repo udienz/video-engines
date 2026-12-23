@@ -558,6 +558,21 @@ key, its concept, the state, the reason, and the demand id. The Next Step reads 
 automatic gate passed and whose package waits says which visual is missing and links to the Visual
 tab, instead of reporting that nothing is happening.
 
+### The people of a story
+
+A biped `figure` is drawn with a model the owner can replace. The approved characters ship with the release ([Humanoid Low Poly v1](../../assets/humanoid/README.md)); the API registers and approves them at start (`VE_VISUAL_SEED_HUMANOIDS`, default on). A version the owner withdrew stays withdrawn.
+
+`GET /v1/owner/visual-assets/humanoids` lists the four characters with what draws them, every registered model with a skeleton, and why one cannot be chosen. `PUT .../humanoids/{character}` takes `{choice, colours}`:
+
+| Setting | Value | Default |
+|---|---|---|
+| `studio.humanoid.<character>` | a version id, or `procedural` for the built-in figure | empty: the approved character |
+| `studio.humanoid.<character>_colours` | `#rrggbb` per slot the model carries | empty: the model's own colours |
+
+`<character>` is `man`, `woman`, `boy` or `girl`. The route checks a choice before storing it: approved, source and licence verified, stored bytes intact, skeleton and clips usable. The generic settings route refuses these keys (`setting.managed_elsewhere`). Sending `null` and no colours returns to the approved character.
+
+Studio and Scheduler share one path. A package claim carries the models and colours in `.studio/task.json` (`humanoids`) with the files in `.studio/models/`, and `runner/scripts/casting.py` gives each person the owner's model first, then the approved one, then the built-in figure. One figure `id` keeps one model and one set of colours in all scenes. The choice is read when the package is claimed, so it reaches the next package and never a rendered video. The Video page names who drew each person and why a first choice was passed over.
+
 ### The gate is a feature flag, and it does not downgrade silently
 
 Registry lookup runs regardless of the visual gate switches. `VE_VISUAL_ASSETS_ENABLED` turns the

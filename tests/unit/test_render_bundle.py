@@ -1484,3 +1484,52 @@ def test_the_shared_scene_contract_names_what_the_renderer_refuses(
 
     assert [issue["code"] for issue in scene_issues(document)] == [code]
     assert scene_issues({"schema_version": 1, "scenes": [{"id": "S1", "images": ["a.svg"]}]}) == []
+
+
+@pytest.mark.parametrize(("version", "template"), [(5, "compose@1"), (6, "compose@2")])
+def test_a_rigged_figure_travels_as_a_verified_humanoid(
+    tmp_path: Path, version: int, template: str
+) -> None:
+    """The skinned GLB a static model shot refuses is accepted where a figure names it as a rig."""
+    from ve_contracts import humanoid
+
+    root = Path(__file__).resolve().parents[2] / "assets" / "humanoid"
+    glb = (root / "humanoid-boy-v1.glb").read_bytes()
+    digest = hashlib.sha256(glb).hexdigest()
+    figure = {
+        "id": "adi",
+        "kind": "figure",
+        "body": "biped",
+        "height": 3,
+        "palette": dict.fromkeys(("primary", "secondary", "skin"), "#ffffff"),
+        "character": "boy",
+        "rig": digest,
+    }
+    shot = {
+        "id": "s",
+        "words": [0, 7],
+        "transition_in": {"type": "cut", "duration_ms": 0},
+        "template": template,
+        "models": [digest],
+        "params": {"projection": "flat", "background": "#ffffff", "objects": [figure]},
+    }
+    public = tmp_path / "public"
+    public.mkdir()
+
+    def unpacked(data: bytes) -> dict[str, Any]:
+        path = bundle(
+            tmp_path,
+            schema_version=version,
+            fps=30,
+            scenes=[{"narration": NARRATION, "shots": [shot]}],
+        )
+        with zipfile.ZipFile(path, "a") as archive:
+            archive.writestr(f"models/{digest}.glb", data)
+        return render.unpack(path, public, animation_worker=version == 5)
+
+    props = unpacked(glb)
+    assert props["scenes"][0]["shots"][0]["params"]["objects"][0]["rig"] == digest
+    assert (public / f"models/{digest}.glb").read_bytes() == glb
+    assert humanoid.FEATURE in render.required_features(props)
+    with pytest.raises(render.BundleError, match="integrity"):
+        unpacked(glb + b" ")

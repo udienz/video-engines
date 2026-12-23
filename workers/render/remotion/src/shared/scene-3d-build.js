@@ -16,6 +16,10 @@ import {
 import {
     actionAt, applyPose, bendAt, eased, figurePose, partTransforms, poseAt, sceneStateAt,
 } from "./scene-3d.js";
+import { rigStateAt } from "./scene-3d-rig.js";
+
+/** The digest of the GLB an object is drawn with: a model, or a figure with a registered rig. */
+const digestIn = (object) => (object.kind === "model" ? object.model : object.rig);
 
 /**
  * The gap names of one validated compose scene: empty when the page draws all of it.
@@ -26,7 +30,7 @@ export const composeGaps = (scene, loadsModels = false) => {
     const missing = [];
     if (loadsModels) return missing;
     for (const object of scene.objects ?? []) {
-        if (object.kind === "model" && !missing.includes("glb")) missing.push("glb");
+        if (digestIn(object) && !missing.includes("glb")) missing.push("glb");
     }
     return missing;
 };
@@ -34,6 +38,11 @@ export const composeGaps = (scene, loadsModels = false) => {
 /** Whether a scene names any GLB, so the page knows what to load before it draws a frame. */
 export const modelHashes = (scene) => [
     ...new Set((scene.objects ?? []).filter((o) => o.kind === "model").map((o) => o.model)),
+];
+
+/** The rigged models of a scene's figures, loaded with their skeleton and clips. */
+export const rigHashes = (scene) => [
+    ...new Set((scene.objects ?? []).map((o) => o.rig).filter(Boolean)),
 ];
 
 const line = (a, b) => {
@@ -129,6 +138,23 @@ const labelView = (obj, opacity, color, createCanvas) => {
     const width = texture ? texture.image.width : 64;
     sprite.scale.set(obj.font_size * width / 64, obj.font_size, 1);
     return sprite;
+};
+
+/**
+ * Free what one frame built. The graph is rebuilt for every frame, so without this a long scene
+ * fills the browser until it is killed. What `userData.kept` marks is shared by later frames: a
+ * loaded model, a person, a verified image. Call it after the next frame is drawn, so the compiled
+ * shaders both frames use stay in use.
+ */
+export const discard = (object) => {
+    if (object.userData.kept) return;
+    // Every sprite shares one geometry inside three.
+    if (!object.isSprite) object.geometry?.dispose();
+    for (const own of [object.material ?? []].flat()) {
+        if (own.map && !own.map.userData.kept) own.map.dispose();
+        own.dispose();
+    }
+    object.children.forEach(discard);
 };
 
 /**
@@ -291,7 +317,7 @@ export const cameraFor = (scene, progress, width, height) => {
  */
 export function composeFrame({
     scene, ms, duration, cues = [], assets = {}, width, height, pick = () => null, createCanvas,
-    models = null,
+    models = null, rigs = null,
 }) {
     const flat = scene.projection === "flat";
     const states = sceneStateAt(scene, ms, cues, duration);
@@ -299,7 +325,11 @@ export function composeFrame({
     for (const object of scene.objects) {
         const state = states.get(object.id);
         const action = actionAt(scene.motions, object.id, ms, cues, duration);
-        const view = objectView(object, state, flat, assets, action, pick, createCanvas, models);
+        const person = object.rig ? rigs?.(object) : null;
+        person?.pose(rigStateAt(scene, object.id, ms, cues, duration, person.lengths), state.opacity);
+        const view = object.rig
+            ? holder(person?.group)
+            : objectView(object, state, flat, assets, action, pick, createCanvas, models);
         view.matrixAutoUpdate = false;
         view.matrix.copy(state.matrix);
         view.matrixWorldNeedsUpdate = true;
@@ -310,6 +340,8 @@ export function composeFrame({
         root,
         camera: cameraFor(scene, progress, width, height),
         flat,
+        // A flat scene is unlit, but a person made of facets needs the lights to have a shape.
+        lit: !flat || rigHashes(scene).length > 0,
         background: scene.background,
         ground: scene.ground ?? null,
     };

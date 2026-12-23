@@ -20,6 +20,7 @@ not a promise.
 | `scene-deck@1` | yes | yes | E2-03b: `b3-deck` in both backends; the amber and cyan regions cover the same frames as Remotion's, so the page now puts the deck on the same full-frame 3x stage |
 | `story-run@1`, `story-run-2.5d@1` | yes | yes | E2-03b: `b1-story` and `b2-story-25d` drawn by the page (sky, sand and green regions present); `scene-story.golden.json` keeps the states |
 | `compose@1`, `compose@2` | yes | yes | E2-03c: `c1-compose1` and `c3-model` in both backends; shared `scene-3d.js` semantics + `scene-3d.golden.json` |
+| `humanoid-rig` (a `figure` with a skeleton) | yes | yes when the image carries three's `GLTFLoader` | [Humanoid Low Poly v1](../../assets/humanoid/README.md): the same 420-frame bundle in both backends, SSIM 0.985. The server hands out models only when every live render worker advertises it |
 | `3d-templates` (20 GLB-free catalogue templates) | yes | yes | E2-03c: `c2-catalogue` (`orbit_object@1`) in both backends; the 36/36 cropped-frame evidence stays in PR #466 / `61bffd5` |
 | `glb` (dotted template with a model) | yes | yes when the image carries three's `GLTFLoader` | E2-03c: `c3-model` (`model_showcase@1`) in both backends; `models_available()`, templates `model_showcase@1`, `scale_comparison@1` |
 | `animation-templates` (version 5 animation story) | yes | yes when the page carries the story modules | Remotion draws it in its own composition; the page draws the version 5 story, deck and compose shots it advertises itself (E2-03b: `b1-story`, `b2-story-25d`, `b3-deck` and the Scheduler journeys below), so `features()` advertises it beside `story-run@1` once the story modules are in the image (`test_render_hyperframes.py`) |
@@ -54,6 +55,9 @@ the advertisement, `remotion` explicit, all `awaiting_approval` with `qc: passed
   crop, and the inspector accepts the size it asks for.
 - Resource use on the target host (measured 2026-12-12, one bundle): HyperFrames 311 s and 1.3 GB
   against Remotion 265 s and 2.3 GB at 6 CPUs. Neither is a reason to prefer one in general.
+- People with a rigged model (measured 2026-12-23, one 14 s bundle at full size): 50 s of CPU against 39 s for the
+  built-in figures in HyperFrames, 51 s against 45 s in Remotion; the largest process used the same memory. An 886-frame HyperFrames
+  story at full size peaks at 0.9 GB. A bundle holds at most twelve models and a scene eight figures.
 - 3D: the page draws compose@1/compose@2 and the catalogue from the same validated scene semantics;
   a template whose runtime the image does not carry is a named gap, never a silently different
   picture.

@@ -10,8 +10,9 @@ import {
     LoadingManager, Mesh, MeshStandardMaterial, PlaneGeometry, Scene as ThreeScene, WebGLRenderer,
 } from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { composeFrame, modelHashes } from "./scene-3d-build.js";
+import { composeFrame, discard, modelHashes, rigHashes } from "./scene-3d-build.js";
 import { isCatalogueShot, modelFor, paintCatalogue } from "./scene-3d-catalogue-page.js";
+import { prepareRig, rigInstance } from "./scene-3d-rig.js";
 
 const digests = new Map();
 const models = new Map();
@@ -41,6 +42,7 @@ const textureOf = (file) => {
         }
         const texture = new CanvasTexture(await createImageBitmap(new Blob([bytes])));
         texture.needsUpdate = true;
+        texture.userData.kept = true;
         entry.texture = texture;
         return texture;
     })();
@@ -69,7 +71,8 @@ const modelOf = (hash) => {
             if (url.startsWith("blob:") || url.startsWith("data:")) return url;
             throw new Error("model.external: embed all resources");
         });
-        const {scene} = await new GLTFLoader(manager).parseAsync(bytes, "");
+        const {scene, animations} = await new GLTFLoader(manager).parseAsync(bytes, "");
+        entry.gltf = {scene, animations};
         const group = new Group();
         group.add(scene);
         entry.group = group;
@@ -85,6 +88,22 @@ const modelOf = (hash) => {
 export const ready = () => Promise.all(
     [...digests.values(), ...models.values()].map((entry) => entry.ready),
 );
+
+const people = new Map();
+
+/** The posed model of one figure. A look is built once and posed again for every frame. */
+const personOf = (object) => {
+    const entry = models.get(object.rig);
+    entry.rig ??= prepareRig(entry.gltf);
+    const {id, rig, height, facing, accessory, palette, appearance} = object;
+    const look = JSON.stringify([id, rig, height, facing, accessory, palette, appearance]);
+    if (!people.has(look)) {
+        const person = rigInstance(entry.rig, object);
+        person.group.userData.kept = true;
+        people.set(look, person);
+    }
+    return people.get(look);
+};
 
 /** The digest-checked group of one GLB, or null while it loads: the 3D catalogue measures it. */
 export const verifiedModel = (hash) => modelOf(hash);
@@ -128,6 +147,10 @@ export class Scene3D {
         const hashes = modelHashes(shot.params);
         // Match Remotion's centered, normalized Model(part=0), not raw GLB units.
         await Promise.all(hashes.map((hash) => modelFor(hash, 0).ready));
+        await Promise.all(rigHashes(shot.params).map((hash) => {
+            modelOf(hash);
+            return models.get(hash).ready;
+        }));
         const frame = composeFrame({
             scene: shot.params,
             ms,
@@ -138,11 +161,13 @@ export class Scene3D {
             height,
             pick: textureOf,
             models: (hash) => modelFor(hash, 0).group,
+            rigs: personOf,
             createCanvas: () => document.createElement("canvas"),
         });
         this.scene.background = new Color(frame.background);
-        for (const child of [...this.scene.children]) this.scene.remove(child);
-        if (!frame.flat) this.scene.add(this.ambient, this.directional);
+        const last = [...this.scene.children];
+        this.scene.remove(...last);
+        if (frame.lit) this.scene.add(this.ambient, this.directional);
         if (frame.ground) {
             const ground = new Mesh(
                 new PlaneGeometry(120, 120),
@@ -154,6 +179,7 @@ export class Scene3D {
         this.scene.add(frame.root);
         this.scene.updateMatrixWorld(true);
         this.renderer.render(this.scene, frame.camera);
+        last.forEach(discard);
         return ready();
     }
 }

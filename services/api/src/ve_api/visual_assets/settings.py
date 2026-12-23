@@ -37,6 +37,9 @@ class VisualAssetSettings(CommonSettings):
     assets_enabled: bool = False
     asset_demands_enabled: bool = False
 
+    # Register and approve the characters that ship with the release (humanoids.seed) at start.
+    seed_humanoids: bool = True
+
     # Coordinator (execution runbook B03).
     jobs_enabled: bool = False
     jobs_interval_seconds: float = Field(default=30, gt=0, le=3600)

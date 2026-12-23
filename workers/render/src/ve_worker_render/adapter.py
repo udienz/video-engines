@@ -34,6 +34,7 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from ve_contracts import humanoid
 from ve_worker import OutputObject, TaskContext, TaskFailureError, WorkerSettings
 from ve_worker.profile import Profiler
 from ve_worker_render import audio_archive, bundle, hyperframes, music, output
@@ -86,6 +87,7 @@ REMOTION_FEATURES = (
     "glb",
     "animation-templates",
     "3d-templates",
+    humanoid.FEATURE,
 )
 
 
@@ -438,6 +440,8 @@ class RenderAdapter:
                 # The evaluator the re-exported modules call: without it the components cannot
                 # place anything, so compose is not available either.
                 "../shared/scene-3d.js",
+                "../three/compose/Person.tsx",
+                "../shared/scene-3d-rig.js",
             )
         )
 

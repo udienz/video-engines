@@ -28,6 +28,9 @@ export type VideoVisuals = Schemas["VideoVisuals"];
 export type Acquisition = Schemas["AcquireView"];
 export type AcquisitionOptions = Schemas["AcquireOptions"];
 export type AcquisitionPage = Schemas["AcquirePage"];
+export type Humanoids = Schemas["Humanoids"];
+export type HumanoidCharacter = Schemas["HumanoidCharacter"];
+export type HumanoidModel = Schemas["HumanoidModel"];
 export type AcquisitionEvent = Schemas["AcquireEvent"];
 
 const ROOT = "/v1/owner/visual-assets";
@@ -163,6 +166,36 @@ export function incompatibilityText(reason: string | null): string {
   return reason;
 }
 
+
+export const CHARACTER_LABEL: Record<string, string> = {
+  man: "Pria",
+  woman: "Wanita",
+  boy: "Anak laki-laki",
+  girl: "Anak perempuan",
+};
+
+const HUMANOID_REASON: Record<string, string> = {
+  procedural: "Figur sederhana dipilih di Visual Asset Studio.",
+  not_human: "Warna kulitnya bukan warna manusia, jadi figur sederhana yang dipakai.",
+  no_model: "Belum ada model yang bisa dipakai untuk karakter ini.",
+  model_unreadable: "Berkas modelnya tidak terbaca saat paket disusun. Susun paket ulang.",
+  too_many_models: "Video ini sudah memakai 12 model, batas satu paket.",
+  no_render_worker: "Tidak ada worker render yang aktif. Figur sederhana dipakai sampai worker berjalan.",
+  render_worker_outdated: "Worker render yang aktif belum bisa menggambar karakter ber-rangka. Perbarui worker itu.",
+  "visual.humanoid_missing": "Versi ini tidak ada atau berkasnya tidak tersedia. Pilih model lain.",
+  "visual.humanoid_incompatible": "Rangka atau gerakannya tidak cocok. Lihat validasi teknis versi ini.",
+  "visual.humanoid_not_approved": "Versi ini belum disetujui. Setujui di halaman asetnya.",
+  "visual.humanoid_licence": "Sumber atau lisensinya belum diverifikasi. Verifikasi di halaman asetnya.",
+};
+
+/** Why a character is not drawn by the first choice, as a sentence with the way out. */
+export function humanoidReason(reason: string): string {
+  if (reason.startsWith("missing_clips:"))
+    return translate("Modelnya tidak punya gerakan: {value}.", {
+      value: reason.slice("missing_clips:".length).split(",").join(", "),
+    });
+  return HUMANOID_REASON[reason] ? translate(HUMANOID_REASON[reason]) : reason;
+}
 
 /** The bytes of one version, served by the registry with the owner's cookie. */
 export const versionContentUrl = (versionId: string) =>

@@ -89,9 +89,16 @@ SIZES = {
     "arrow": "from to width",
     "rod": "from to width",
     "label": "text font_size",
-    "figure": "body height palette face accessory facing",
+    "figure": "body height palette face accessory facing character appearance rig",
     "model": "model size",
 }
+
+
+# A biped may name who it is and carry other colours than the approved ones. `rig` is the digest of
+# the registered model that draws it; the package builder writes it, an author never does.
+OPTIONAL = ("character", "appearance", "rig")
+CHARACTERS = ("man", "woman", "boy", "girl")
+APPEARANCE = ("skin", "hair", "top", "bottom")
 
 
 def object_params(raw: Any, path: str, projection: str) -> dict[str, Any]:
@@ -119,6 +126,10 @@ def object_params(raw: Any, path: str, projection: str) -> dict[str, Any]:
     for key in SIZES[kind].split():
         val = obj.get(key)
         field = f"{path}.{key}"
+        if key in OPTIONAL and key not in obj:
+            continue
+        if key in OPTIONAL and out["body"] != "biped":
+            fail(field, "only a biped figure takes this field")
         if key == "size" and kind != "model":
             val = vector(val, field, ((0.01, 50),) * (3 if kind == "box" else 2))
         elif key == "radius" and kind == "ellipse":
@@ -132,8 +143,13 @@ def object_params(raw: Any, path: str, projection: str) -> dict[str, Any]:
         elif key == "text":
             if not isinstance(val, str) or not 1 <= len(val) <= 80 or not val.isprintable():
                 fail(field, "expected 1 to 80 printable characters")
-        elif key == "model":
+        elif key in ("model", "rig"):
             val = match(val, field, DIGEST)
+        elif key == "character":
+            val = choice(val, field, CHARACTERS)
+        elif key == "appearance":
+            colours = fields(val, field, " ".join(APPEARANCE))
+            val = {name: match(c, f"{field}.{name}", COLOR) for name, c in colours.items()}
         elif key == "palette":
             palette = fields(val, field, "primary secondary skin")
             val = {
@@ -369,6 +385,7 @@ def validate(
     objects: dict[str, Any] = {}
     depth: dict[str, int] = {}
     needed_models = set()
+    rigged = False
     figure_count = 0
     for i, raw in enumerate(array(scene.get("objects"), "objects", 1, 60)):
         path = f"objects[{i}]"
@@ -388,11 +405,14 @@ def validate(
         if obj["kind"] == "model":
             needed_models.add(obj["model"])
         if obj["kind"] == "figure":
+            if "rig" in obj:
+                needed_models.add(obj["rig"])
+                rigged = True
             figure_count += 1
             if figure_count > 8:
                 fail(path, "a scene allows at most eight figures")
     if models is not None:
-        if projection != "perspective":
+        if projection != "perspective" and not rigged:
             fail("models", "models require perspective projection")
         supplied = [match(v, "models", DIGEST) for v in array(models, "models", 1, 12)]
         if len(supplied) != len(set(supplied)) or set(supplied) != needed_models:

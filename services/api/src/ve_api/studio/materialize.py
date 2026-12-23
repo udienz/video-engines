@@ -17,6 +17,7 @@ from uuid import UUID
 from sqlalchemy import Connection, text
 
 from ve_api.studio import animation, visuals
+from ve_api.visual_assets import humanoids
 from ve_artifacts import object_key
 
 ORIGINAL_INPUT_PATH = "original-input.md"
@@ -93,6 +94,19 @@ def build_manifest(conn: Connection, task_id: UUID) -> list[MaterialFile]:
             **(task.input or {}),
             "visual_style": animation.visual_style(conn, task.video_id),
         }
+    if task.kind == "package":
+        # The people of the story, resolved now so one package is one cast.
+        info["humanoids"], people = humanoids.offer(conn)
+        files += [
+            MaterialFile(
+                f".studio/models/{row.sha256}.glb",
+                row.sha256,
+                row.size_bytes,
+                "asset",
+                object_key=row.object_key,
+            )
+            for row in people
+        ]
     files.append(_generated(TASK_PATH, "task", json.dumps(info, sort_keys=True, indent=2).encode()))
     skill_name, skill_digest, skill_version = _chosen_skill(task)
     if skill_name and skill_digest and skill_version:
@@ -136,7 +150,7 @@ def build_manifest(conn: Connection, task_id: UUID) -> list[MaterialFile]:
     if task.kind == "package":
         files += _visual_bindings(conn, task_id, task.video_id)
         selected = {}
-        models: set[str] = set()
+        models = {f.sha256 for f in files if f.path.startswith(".studio/models/")}
         for row in conn.execute(
             text(
                 "SELECT scene_id, provenance->'visual' AS visual FROM studio_asset WHERE "
