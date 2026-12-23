@@ -242,6 +242,7 @@ export function StudioProduction() {
         {(data) => (
           <>
             <Table
+              paged={false}
               caption={t("Produksi per Video")}
               columns={[t("Video"), t("Durasi produksi"), t("Percobaan"), t("Model"), t("Token"), t("Biaya"), t("Rincian")]}
               empty={

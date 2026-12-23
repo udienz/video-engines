@@ -21,9 +21,9 @@ const STATES = [
 
 export function Jobs() {
   const [query, setQuery] = useHashQuery();
-  const view = useView("jobs", { filters: ["state"], pageSize: 25 });
+  const view = useView("jobs", { filters: ["state"], pageSize: 25, sorts: ["title", "workflow", "state", "updated"] });
   const asked = view.filters.state;
-  const { pageSize } = view;
+  const { pageSize, sort, order } = view;
   const state = STATES.find((value) => value === asked) ?? "";
   const before = query.get("before") ?? undefined;
   const filter = useId();
@@ -31,15 +31,15 @@ export function Jobs() {
     () =>
       unwrap(
         api.GET("/v1/owner/instances", {
-          params: { query: { state: state || undefined, before, limit: pageSize } },
+          params: { query: { state: state || undefined, before, limit: pageSize, sort: sort as "title", order } },
         }),
       ),
-    [state, before, pageSize],
+    [state, before, pageSize, sort, order],
   );
   const list = useResource(useWhenReady(view.ready, load));
 
   return (
-    <Panel icon="layers" title={translate("Semua job")} note={translate("Terbaru di atas.")}>
+    <Panel icon="layers" title={translate("Semua job")} note={sort ? undefined : translate("Terbaru di atas.")}>
       <div className="filter">
         <label htmlFor={filter}>{translate("Status job")}</label>
         <NativeSelect
@@ -71,6 +71,7 @@ export function Jobs() {
             <JobsTable
               jobs={page.items}
               hidden={view.hidden}
+              view={view}
               empty={
                 state
                   ? translate("Tidak ada job dengan status ini.")

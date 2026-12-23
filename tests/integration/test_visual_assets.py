@@ -195,6 +195,21 @@ def test_search_filters_by_text_tag_format_and_status(client: TestClient) -> Non
     ]
     assert rest["next_cursor"] is None
 
+    both = sorted(["toba-lake", giant["slug"]], key=lambda s: s != "toba-lake")
+    names = {"toba-lake": "Lake Toba", giant["slug"]: giant["name"]}
+    by_name = sorted(both, key=lambda slug: names[slug].lower())
+    assert slugs("?sort=name&order=asc") == by_name
+    assert slugs("?sort=name&order=desc") == by_name[::-1]
+    for sort in ("category", "status", "versions", "created", "updated"):
+        first_page = client.get(f"{ROOT}?sort={sort}&order=asc&limit=1").json()
+        next_page = client.get(
+            f"{ROOT}?sort={sort}&order=asc&limit=1&cursor={first_page['next_cursor']}"
+        ).json()
+        walked = [item["slug"] for item in first_page["items"] + next_page["items"]]
+        assert sorted(walked) == sorted(both) and next_page["next_cursor"] is None, sort
+    assert client.get(f"{ROOT}?sort=slug").status_code == 422
+    assert client.get(f"{ROOT}?sort=name&cursor=not-a-cursor").status_code == 422
+
 
 def test_review_moves_only_the_statuses_that_are_open(client: TestClient) -> None:
     asset = _register(client)

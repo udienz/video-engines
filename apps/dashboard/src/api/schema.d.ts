@@ -2579,7 +2579,7 @@ export interface paths {
         };
         /**
          * List Videos
-         * @description Every Video, one row each, in Topic, Series, Episode order.
+         * @description Every Video, one row each: Topic, Series, Episode order unless ``sort`` asks.
          */
         get: operations["list_videos_v1_owner_videos_get"];
         put?: never;
@@ -3277,7 +3277,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Jobs */
+        /**
+         * List Jobs
+         * @description Newest first pages with ``before``; a ``sort`` pages with ``after`` (a job id).
+         */
         get: operations["list_jobs_v1_owner_visual_assets_work_jobs_get"];
         put?: never;
         post?: never;
@@ -5828,6 +5831,8 @@ export interface components {
         JobPage: {
             /** Items */
             items: components["schemas"]["JobView"][];
+            /** Next After */
+            next_after?: string | null;
             /** Next Before */
             next_before?: string | null;
         };
@@ -9204,6 +9209,8 @@ export interface operations {
                 artifact_type?: string | null;
                 limit?: number;
                 before?: string | null;
+                sort?: ("type" | "status" | "size" | "origin" | "created") | null;
+                order?: "asc" | "desc";
             };
             header?: {
                 origin?: string | null;
@@ -10094,6 +10101,8 @@ export interface operations {
                 package_id?: string | null;
                 limit?: number;
                 before?: string | null;
+                sort?: ("title" | "workflow" | "state" | "updated" | "created") | null;
+                order?: "asc" | "desc";
             };
             header?: {
                 origin?: string | null;
@@ -14483,6 +14492,8 @@ export interface operations {
                 final?: boolean | null;
                 page?: number;
                 page_size?: number;
+                sort?: ("video" | "title" | "updated" | "packages") | null;
+                order?: "asc" | "desc";
             };
             header?: {
                 origin?: string | null;
@@ -14631,6 +14642,8 @@ export interface operations {
                 tag?: string | null;
                 cursor?: string | null;
                 limit?: number;
+                sort?: ("name" | "category" | "status" | "versions" | "created" | "updated") | null;
+                order?: "asc" | "desc";
             };
             header?: {
                 origin?: string | null;
@@ -15995,6 +16008,9 @@ export interface operations {
                 status?: string | null;
                 before?: string | null;
                 limit?: number;
+                sort?: ("created" | "kind" | "status" | "attempts") | null;
+                order?: "asc" | "desc";
+                after?: string | null;
             };
             header?: {
                 origin?: string | null;

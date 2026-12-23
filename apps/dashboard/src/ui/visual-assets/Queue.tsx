@@ -175,8 +175,9 @@ function GateDetail({ detail }: { detail: Record<string, unknown> }) {
 
 export function Queue({ status }: { status: Resource<Status> }) {
   const [query, setQuery] = useHashQuery();
-  const view = useView("visual_queue", { filters: ["kind", "status"] });
+  const view = useView("visual_queue", { filters: ["kind", "status"], sorts: ["created", "kind", "status", "attempts"] });
   const { kind, status: state } = view.filters;
+  const { sort, order } = view;
   const cursor = query.get("cursor") ?? undefined;
   const load = useCallback(
       () =>
@@ -186,13 +187,16 @@ export function Queue({ status }: { status: Resource<Status> }) {
               query: {
                 kind: (kind || undefined) as "preview" | undefined,
                 status: (state || undefined) as "queued" | undefined,
-                before: cursor,
+                before: sort ? undefined : cursor,
+                after: sort ? cursor : undefined,
+                sort: sort as "created",
+                order,
                 limit: 50,
               },
             },
           }),
         ),
-      [kind, state, cursor],
+      [kind, state, cursor, sort, order],
   );
   const jobs = useOnce(useWhenReady(view.ready, load));
   const data = status.data;
@@ -258,7 +262,15 @@ export function Queue({ status }: { status: Resource<Status> }) {
           </label>
           <Refresh onRefresh={jobs.reload} />
         </div>
-        <ViewOptions view={view} />
+        <ViewOptions
+          view={view}
+          sorts={[
+            ["created:asc", translate("Paling lama dibuat")],
+            ["kind:asc", translate("Jenis A–Z")],
+            ["status:asc", translate("Status A–Z")],
+            ["attempts:desc", translate("Percobaan terbanyak")],
+          ]}
+        />
         {kind && KIND_LABEL[kind] && <p className="muted">{kindEffect(kind)}</p>}
         {jobs.error && <Failure error={jobs.error} onRetry={jobs.reload} />}
         {jobs.data && jobs.data.items.length === 0 && (
@@ -276,7 +288,7 @@ export function Queue({ status }: { status: Resource<Status> }) {
         {jobs.data && (
           <Pager
             cursor={cursor}
-            next={jobs.data.next_before ?? null}
+            next={(sort ? jobs.data.next_after : jobs.data.next_before) ?? null}
             onChange={(next) => setQuery({ cursor: next })}
           />
         )}

@@ -6,10 +6,13 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import type { Schemas } from "../api/client";
+import { ariaSort } from "./ariaSort";
 import { aspect, recent } from "./format";
 import { translate } from "./i18n";
 import { Icon } from "./icons";
 import { jobRef, nodeLabel, reasonLabel, stateLabel, stateTone } from "./labels";
+import { SortButton } from "./tableView";
+import type { View } from "./useView";
 
 type Job = Schemas["InstanceSummary"];
 
@@ -73,10 +76,13 @@ export function JobsTable({
   jobs,
   empty,
   hidden = new Set(),
+  view,
 }: {
   jobs: Job[];
   empty: string;
   hidden?: Set<string>;
+  /** Given by the full list, whose headers sort it; a short preview stays as it is. */
+  view?: View;
 }) {
   if (jobs.length === 0) return <p className="empty">{empty}</p>;
   return (
@@ -85,10 +91,20 @@ export function JobsTable({
         <caption className="visually-hidden">{translate("Daftar job")}</caption>
         <thead>
           <tr>
-            <th scope="col">{translate("Judul Job")}</th>
-            {!hidden.has("workflow") && <th scope="col">{translate("Alur kerja / Rasio")}</th>}
-            {!hidden.has("phase") && <th scope="col">{translate("Fase Produksi")}</th>}
-            {!hidden.has("updated") && <th scope="col">{translate("Update Terakhir")}</th>}
+            {(
+              [
+                ["", "title", translate("Judul Job")],
+                ["workflow", "workflow", translate("Alur kerja / Rasio")],
+                ["phase", "state", translate("Fase Produksi")],
+                ["updated", "updated", translate("Update Terakhir")],
+              ] as const
+            ).map(([column, sort, label]) =>
+              hidden.has(column) ? null : (
+                <th key={sort} scope="col" aria-sort={view && ariaSort(view, sort)}>
+                  {view ? <SortButton view={view} sort={sort} label={label} /> : label}
+                </th>
+              ),
+            )}
             <th scope="col">
               <span className="visually-hidden">{translate("Menu")}</span>
             </th>

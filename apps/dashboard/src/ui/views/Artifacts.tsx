@@ -10,11 +10,11 @@ import { Badge, Code, Loaded, Pager, Panel, Table } from "../parts";
 export function Artifacts() {
   const [query, setQuery] = useHashQuery();
   const before = query.get("before") ?? undefined;
-  const view = useView("artifacts", { pageSize: 25 });
-  const { pageSize } = view;
+  const view = useView("artifacts", { pageSize: 25, sorts: ["type", "status", "size", "origin", "created"] });
+  const { pageSize, sort, order } = view;
   const load = useCallback(
-    () => unwrap(api.GET("/v1/owner/artifacts", { params: { query: { before, limit: pageSize } } })),
-    [before, pageSize],
+    () => unwrap(api.GET("/v1/owner/artifacts", { params: { query: { before, limit: pageSize, sort: sort as "type", order } } })),
+    [before, pageSize, sort, order],
   );
   const list = useResource(useWhenReady(view.ready, load));
   const columns: [string, string][] = [
@@ -25,7 +25,7 @@ export function Artifacts() {
     ["created", translate("Dibuat")],
   ];
   return (
-    <Panel icon="folder" title={translate("Semua artifact")} note={translate("Terbaru di atas.")}>
+    <Panel icon="folder" title={translate("Semua artifact")} note={sort ? undefined : translate("Terbaru di atas.")}>
       <ViewOptions view={view} columns={columns} />
       <Loaded resource={list} what={translate("artifact")}>
         {(page) => (
@@ -33,6 +33,9 @@ export function Artifacts() {
             <Table
               caption={translate("Artifact")}
               columns={[translate("Artifact"), ...columns.map(([, label]) => label)]}
+              paged={false}
+              view={view}
+              sorts={[undefined, ...columns.map(([key]) => key)]}
               hidden={columns.flatMap(([key], index) => (view.hidden.has(key) ? [index + 1] : []))}
               empty={translate(
                 "Belum ada artifact. Aset unggahan dan output task muncul di sini.",

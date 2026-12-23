@@ -6,8 +6,10 @@ import { useHashQuery, useResource } from "../hooks";
 import { ViewOptions } from "../tableView";
 import { useView, useWhenReady } from "../useView";
 import { translate } from "../i18n";
+import { Paged } from "../Paged";
+import { PageNav } from "../PageNav";
 import { Loaded } from "../parts";
-import { EditorialBadge, EngineBadge, PosisiBadge, PageNav } from "./Inventaris";
+import { EditorialBadge, EngineBadge, PosisiBadge } from "./Inventaris";
 import { Entry } from "./InventarisItem";
 import { VideoNextStep } from "./NextStep";
 import { PublicationMetadata } from "./PublicationMetadata";
@@ -99,13 +101,33 @@ function group(videos: Video[]): Topic[] {
   return topics;
 }
 
+function VideoEntry({ video: v }: { video: Video }) {
+  return (
+    <li>
+      <a href={videoHref(v.video_id)} className="inline-flex min-h-11 min-w-0 items-center break-all">{v.video_id}</a>
+      <span className="badge plain">
+        {[v.lang, v.format, v.edition].filter(Boolean).join(" · ")}
+      </span>
+      <FinalBadge at={v.finalized_at} />
+      {v.latest && <PosisiBadge posisi={v.latest.posisi} />}
+      <small className="block">
+        {translate("{title} · {count} paket", {
+          title: v.title ?? translate("Belum ada judul"),
+          count: v.package_count,
+        })}
+        {v.latest ? ` · ${recent(v.latest.updated_at)}` : ""}
+      </small>
+    </li>
+  );
+}
+
 export function InventarisVideos() {
   const [query, setQuery] = useHashQuery();
-  const view = useView("inventory_videos", { filters: ["lang", "format", "final"], pageSize: 100, extra: ["topic_id"] });
+  const view = useView("inventory_videos", { filters: ["lang", "format", "final"], pageSize: 100, sorts: ["video", "title", "updated", "packages"], extra: ["topic_id"] });
   const lang = view.filters.lang.slice(0, 20);
   const format = pick(FORMATS, view.filters.format);
   const final = pick(FINALS, view.filters.final);
-  const { pageSize = 100 } = view;
+  const { pageSize = 100, sort, order } = view;
   const topic = (query.get("topic_id") ?? "").slice(0, 200);
   const page = Math.max(1, Number.parseInt(query.get("page") ?? "1", 10) || 1);
   const ids = [useId(), useId(), useId()];
@@ -121,11 +143,13 @@ export function InventarisVideos() {
                 topic_id: topic || undefined,
                 page,
                 page_size: pageSize,
+                sort: sort as "video",
+                order,
               },
             },
           }),
         ),
-      [lang, format, final, topic, page, pageSize],
+      [lang, format, final, topic, page, pageSize, sort, order],
   );
   const list = useResource(useWhenReady(view.ready, load));
   return (
@@ -156,7 +180,19 @@ export function InventarisVideos() {
           </NativeSelect>
         </div>
       </div>
-      <ViewOptions view={view} />
+      <ViewOptions
+        view={view}
+        sorts={[
+          ["updated:desc", translate("Terakhir diperbarui")],
+          ["updated:asc", translate("Paling lama diperbarui")],
+          ["title:asc", translate("Judul A–Z")],
+          ["title:desc", translate("Judul Z–A")],
+          ["video:asc", translate("ID Video A–Z")],
+          ["video:desc", translate("ID Video Z–A")],
+          ["packages:desc", translate("Paket terbanyak")],
+          ["packages:asc", translate("Paket tersedikit")],
+        ]}
+      />
       <Loaded resource={list} what={translate("Video")}>
         {(result) =>
           result.items.length === 0 && result.total > 0 ? (
@@ -180,7 +216,15 @@ export function InventarisVideos() {
             </p>
           ) : (
             <>
-              {group(result.items).map((t) => (
+              {/* A chosen order is one flat list; grouping would undo it. */}
+              {sort && (
+                <ul className="video-list">
+                  {result.items.map((v) => (
+                    <VideoEntry key={v.video_id} video={v} />
+                  ))}
+                </ul>
+              )}
+              {group(sort ? [] : result.items).map((t) => (
                 <section key={t.key} className="video-group" aria-label={translate("Topic {name}", { name: t.title })}>
                   <h3>{t.title}</h3>
                   {t.series.map((s) => (
@@ -191,21 +235,7 @@ export function InventarisVideos() {
                           <h5>{e.title}</h5>
                           <ul className="video-list">
                             {e.videos.map((v) => (
-                              <li key={v.video_id}>
-                                <a href={videoHref(v.video_id)} className="inline-flex min-h-11 min-w-0 items-center break-all">{v.video_id}</a>
-                                <span className="badge plain">
-                                  {[v.lang, v.format, v.edition].filter(Boolean).join(" · ")}
-                                </span>
-                                <FinalBadge at={v.finalized_at} />
-                                {v.latest && <PosisiBadge posisi={v.latest.posisi} />}
-                                <small className="block">
-                                  {translate("{title} · {count} paket", {
-                                    title: v.title ?? translate("Belum ada judul"),
-                                    count: v.package_count,
-                                  })}
-                                  {v.latest ? ` · ${recent(v.latest.updated_at)}` : ""}
-                                </small>
-                              </li>
+                              <VideoEntry key={v.video_id} video={v} />
                             ))}
                           </ul>
                         </div>
@@ -327,56 +357,60 @@ export function InventarisVideo({ videoId }: { videoId: string }) {
           revisions.length === 0 ? (
             <p className="empty">{translate("Belum ada artefak untuk Video ini.")}</p>
           ) : (
-            <div className="scroll" role="region" aria-label={translate("Revisi")} tabIndex={0}>
-              <table className="w-full text-sm">
-                <caption className="visually-hidden">{translate("Revisi Video")}</caption>
-                <thead>
-                  <tr>
-                    <th scope="col">{translate("Revisi Video")}</th>
-                    <th scope="col">{translate("Paket")}</th>
-                    <th scope="col">{translate("Status editorial")}</th>
-                    <th scope="col">{translate("Status engine")}</th>
-                    <th scope="col">{translate("Input render")}</th>
-                    <th scope="col">{translate("Diperbarui")}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {revisions.map(({ video_revision, item, render_fingerprint, same_render_input_as }) => (
-                    <tr key={`${item.package_id}/${item.package_revision}`}>
-                      <td>{video_revision ?? "-"}</td>
-                      <td>
-                        <a
-                          href={`#/inventaris/${encodeURIComponent(item.package_id)}/${encodeURIComponent(item.package_revision)}`}
-                        >
-                          {item.package_id} / {item.package_revision}
-                        </a>
-                      </td>
-                      <td>
-                        <EditorialBadge status={item.editorial_status} short />
-                      </td>
-                      <td>
-                        <EngineBadge engine={item.engine} short />
-                      </td>
-                      <td>
-                        {render_fingerprint ? (
-                          <>
-                            <code title={render_fingerprint}>{render_fingerprint.slice(0, 8)}</code>
-                            {same_render_input_as && (
-                              <small className="block">
-                                {translate("sama dengan r{revision}", { revision: same_render_input_as })}
-                              </small>
+            <Paged items={revisions}>
+              {(shown) => (
+                <div className="scroll" role="region" aria-label={translate("Revisi")} tabIndex={0}>
+                  <table className="w-full text-sm">
+                    <caption className="visually-hidden">{translate("Revisi Video")}</caption>
+                    <thead>
+                      <tr>
+                        <th scope="col">{translate("Revisi Video")}</th>
+                        <th scope="col">{translate("Paket")}</th>
+                        <th scope="col">{translate("Status editorial")}</th>
+                        <th scope="col">{translate("Status engine")}</th>
+                        <th scope="col">{translate("Input render")}</th>
+                        <th scope="col">{translate("Diperbarui")}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {shown.map(({ video_revision, item, render_fingerprint, same_render_input_as }) => (
+                        <tr key={`${item.package_id}/${item.package_revision}`}>
+                          <td>{video_revision ?? "-"}</td>
+                          <td>
+                            <a
+                              href={`#/inventaris/${encodeURIComponent(item.package_id)}/${encodeURIComponent(item.package_revision)}`}
+                            >
+                              {item.package_id} / {item.package_revision}
+                            </a>
+                          </td>
+                          <td>
+                            <EditorialBadge status={item.editorial_status} short />
+                          </td>
+                          <td>
+                            <EngineBadge engine={item.engine} short />
+                          </td>
+                          <td>
+                            {render_fingerprint ? (
+                              <>
+                                <code title={render_fingerprint}>{render_fingerprint.slice(0, 8)}</code>
+                                {same_render_input_as && (
+                                  <small className="block">
+                                    {translate("sama dengan r{revision}", { revision: same_render_input_as })}
+                                  </small>
+                                )}
+                              </>
+                            ) : (
+                              <span className="muted">{translate("Belum tercatat")}</span>
                             )}
-                          </>
-                        ) : (
-                          <span className="muted">{translate("Belum tercatat")}</span>
-                        )}
-                      </td>
-                      <td>{recent(item.updated_at)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                          </td>
+                          <td>{recent(item.updated_at)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </Paged>
           );
         return (
           <>

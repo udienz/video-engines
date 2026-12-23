@@ -160,6 +160,15 @@ def test_package_count_and_current_artifact_follow_the_newest_item(engine: Engin
     assert read(engine, final=False).total == 2
     assert read(engine, final=True).total == 0
 
+    def ids(sort: str, descending: bool = False) -> list[str]:
+        return [v.video_id for v in read(engine, sort=sort, descending=descending).items]
+
+    assert ids("video") == sorted([VIDEO_ID, VIDEO_EN])
+    assert ids("packages", descending=True) == [VIDEO_ID, VIDEO_EN]
+    # A Video without a title stays last whichever way the titles run.
+    assert ids("title") == ids("title", descending=True) == [VIDEO_ID, VIDEO_EN]
+    assert ids("updated", descending=True) == [VIDEO_ID, VIDEO_EN]
+
 
 def test_an_alias_joins_a_legacy_item_to_its_video(engine: Engine) -> None:
     with engine.begin() as conn:

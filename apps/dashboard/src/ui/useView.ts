@@ -136,6 +136,12 @@ export function useView(
       save(id, { ...settings, sort: key, order });
       setQuery(first);
     },
+    /** From a dropdown, for a list without column headers. Empty brings the default order back. */
+    setSort(value: string) {
+      const [key, order] = value.split(":");
+      save(id, { ...settings, sort: key || null, order: order === "asc" ? "asc" : "desc" });
+      setQuery(first);
+    },
     toggle(column: string) {
       const hidden = new Set(settings.hidden_columns ?? []);
       if (!hidden.delete(column)) hidden.add(column);

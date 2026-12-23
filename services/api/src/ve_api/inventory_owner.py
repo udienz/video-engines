@@ -123,8 +123,10 @@ def list_videos(
     final: Annotated[bool | None, Query()] = None,
     page: Annotated[int, Query(ge=1)] = 1,
     page_size: Annotated[int, Query(ge=1, le=100)] = 100,
+    sort: Annotated[Literal["video", "title", "updated", "packages"] | None, Query()] = None,
+    order: Annotated[Literal["asc", "desc"], Query()] = "desc",
 ) -> VideoPage:
-    """Every Video, one row each, in Topic, Series, Episode order."""
+    """Every Video, one row each: Topic, Series, Episode order unless ``sort`` asks."""
     with request.app.state.engine.connect() as conn:
         return inventory_videos.list_videos(
             conn,
@@ -136,6 +138,8 @@ def list_videos(
             final=final,
             page=page,
             page_size=page_size,
+            sort=sort,
+            descending=order == "desc",
         )
 
 

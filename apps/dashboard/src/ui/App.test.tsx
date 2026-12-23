@@ -301,6 +301,17 @@ describe("dashboard", () => {
     expect(writes()[0]).toMatchObject({ body: { reason: "disk dikosongkan" }, csrf: "t-1" });
   });
 
+  it("sorts every job from a column header", async () => {
+    replies["PUT /api/v1/owner/views/jobs"] = { order: "asc" };
+    window.location.hash = "#/jobs";
+    render(<App />);
+    const table = await screen.findByRole("table", { name: "Daftar job" });
+
+    fireEvent.click(within(table).getByRole("button", { name: "Judul Job" }));
+
+    await waitFor(() => expect(urls.some((url) => url.includes("sort=title&order=asc"))).toBe(true));
+  });
+
   it("shows why a task is blocked and offers only cancel", async () => {
     detail([
       {

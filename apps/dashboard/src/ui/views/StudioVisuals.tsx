@@ -9,6 +9,7 @@ import {
   type VideoVisuals,
 } from "../visual-assets/api";
 import { VaBadge } from "../visual-assets/parts";
+import { Paged } from "../Paged";
 
 /**
  * What the Video says it needs to show, whether the registry answers it, and what waits.
@@ -49,49 +50,53 @@ export function StudioVisuals({ videoId }: { videoId: string }) {
               {translate("supaya kebutuhan tercatat sebelum paket dibuat.")}
             </p>
           ) : (
-            <div className="scroll" role="region" aria-label={translate("Kebutuhan visual")} tabIndex={0}>
-              <table className="w-full text-sm">
-                <caption className="visually-hidden">{translate("Kebutuhan visual Video ini")}</caption>
-                <thead>
-                  <tr>
-                    <th scope="col">{translate("Kebutuhan")}</th>
-                    <th scope="col">{translate("Kategori")}</th>
-                    <th scope="col">{translate("Scene")}</th>
-                    <th scope="col">{translate("Wajib")}</th>
-                    <th scope="col">{translate("Keadaan")}</th>
-                    <th scope="col">{translate("Alasan")}</th>
-                    <th scope="col">{translate("Tindakan")}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {data.requirements.map((item) => (
-                    <tr key={item.requirement_key}>
-                      <td>
-                        <Code>{item.requirement_key}</Code> {item.concept}
-                        <p className="muted m-0">{translate("dari {source}", { source: item.source })}</p>
-                      </td>
-                      <td>{item.category}</td>
-                      <td>{item.scene_ids.join(", ") || "—"}</td>
-                      <td>{item.required ? translate("ya") : translate("opsional")}</td>
-                      <td>
-                        <VaBadge
-                          label={translate(RESOLUTION_LABEL[item.resolution] ?? item.resolution)}
-                          tone={resolutionTone(item.resolution)}
-                        />
-                      </td>
-                      <td>{item.resolution_reason ?? "—"}</td>
-                      <td>
-                        {item.demand_id ? (
-                          <a href={`#/visual-assets/demands/${item.demand_id}`}>{translate("Buka permintaan aset")}</a>
-                        ) : (
-                          "—"
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <Paged items={data.requirements}>
+              {(shown) => (
+                <div className="scroll" role="region" aria-label={translate("Kebutuhan visual")} tabIndex={0}>
+                  <table className="w-full text-sm">
+                    <caption className="visually-hidden">{translate("Kebutuhan visual Video ini")}</caption>
+                    <thead>
+                      <tr>
+                        <th scope="col">{translate("Kebutuhan")}</th>
+                        <th scope="col">{translate("Kategori")}</th>
+                        <th scope="col">{translate("Scene")}</th>
+                        <th scope="col">{translate("Wajib")}</th>
+                        <th scope="col">{translate("Keadaan")}</th>
+                        <th scope="col">{translate("Alasan")}</th>
+                        <th scope="col">{translate("Tindakan")}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {shown.map((item) => (
+                        <tr key={item.requirement_key}>
+                          <td>
+                            <Code>{item.requirement_key}</Code> {item.concept}
+                            <p className="muted m-0">{translate("dari {source}", { source: item.source })}</p>
+                          </td>
+                          <td>{item.category}</td>
+                          <td>{item.scene_ids.join(", ") || "—"}</td>
+                          <td>{item.required ? translate("ya") : translate("opsional")}</td>
+                          <td>
+                            <VaBadge
+                              label={translate(RESOLUTION_LABEL[item.resolution] ?? item.resolution)}
+                              tone={resolutionTone(item.resolution)}
+                            />
+                          </td>
+                          <td>{item.resolution_reason ?? "—"}</td>
+                          <td>
+                            {item.demand_id ? (
+                              <a href={`#/visual-assets/demands/${item.demand_id}`}>{translate("Buka permintaan aset")}</a>
+                            ) : (
+                              "—"
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </Paged>
           )}
           {data.bindings.length > 0 && (
             <>
