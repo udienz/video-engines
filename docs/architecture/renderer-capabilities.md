@@ -55,6 +55,9 @@ the advertisement, `remotion` explicit, all `awaiting_approval` with `qc: passed
   crop, and the inspector accepts the size it asks for.
 - Resource use on the target host (measured 2026-12-12, one bundle): HyperFrames 311 s and 1.3 GB
   against Remotion 265 s and 2.3 GB at 6 CPUs. Neither is a reason to prefer one in general.
+- People with a rigged model (measured 2026-12-23, one 14 s bundle at half size): 50 s of CPU against 39 s for the
+  built-in figures in HyperFrames, 51 s against 45 s in Remotion; peak memory did not change. An 886-frame HyperFrames
+  story at full size peaks at 0.9 GB. A bundle holds at most twelve models and a scene eight figures.
 - 3D: the page draws compose@1/compose@2 and the catalogue from the same validated scene semantics;
   a template whose runtime the image does not carry is a named gap, never a silently different
   picture.
