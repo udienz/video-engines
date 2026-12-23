@@ -214,6 +214,7 @@ export function ReasonAction({
   label,
   subject,
   required,
+  initial = "",
   detail,
   suggest,
   run,
@@ -222,6 +223,8 @@ export function ReasonAction({
   label: string;
   subject: string;
   required: boolean;
+  /** Text already in the reason field: it says what will happen, and can be edited. */
+  initial?: string;
   /** Asks the server for a suggested reason (AI, else a default) and returns the text to fill in. */
   suggest?: () => Promise<{ note: string; source: "ai" | "default" }>;
   /** One more value the action needs, asked before the reason. Always required. */
@@ -280,7 +283,11 @@ export function ReasonAction({
         variant="outline"
         type="button"
         aria-label={`${label} ${subject}`}
-        onClick={() => setOpen(true)}
+        onClick={() => {
+          // Kept if the form was closed after typing.
+          setReason((typed) => typed || initial);
+          setOpen(true);
+        }}
       >
         {label}
       </Button>
