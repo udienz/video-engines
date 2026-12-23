@@ -31,12 +31,16 @@ conservative default and note it in the QA note.
    - `drawing`: a mechanism, process, scale, number or exact label. `flat` for diagrams, `layered`
      for depth, `perspective` for objects that turn or fit together. Scenes may differ.
    - `photo`: a real object, place, organism or event. This comes first for a real subject. Add
-     `"search_terms"`: one to five English phrases of what the photo must show.
+     `"search_terms"`: one to five English phrases of what the photo must show. A scene that
+     shows what a named real object or place looks like (the thing the brief is about) is a
+     `photo`, even when you could draw or model it; its drawing is only the fallback.
    - `ai_image`: a scene that has no suitable photo and that a drawing would reduce to generic
      shapes. Never present it as evidence.
-   When `input.local_visuals` offers an approved `glb` for a subject, make that scene a
-   `perspective` drawing with the complete procedural object, and add its `model_sizes` entry
-   and requirement as described for full-3d. Packaging then uses the model.
+   When `input.local_visuals` offers an approved `glb` for a subject that a scene draws, make
+   that scene a `perspective` drawing with the complete procedural object, and add its
+   `model_sizes` entry and requirement as described for full-3d. Packaging then uses the model.
+   A catalog model never turns a `photo` scene into a drawing, and a generic model (some tower,
+   some statue) never stands in for a specific named object or place.
    There is no quota per type; one type throughout is fine when the reasons hold. In auto, write
    a `compose` or `compose2` entry for every scene without `assets`, never `scene_deck` or actors:
    it is what renders when a picture cannot be made. Put on-screen text of a drawing in a `label`
