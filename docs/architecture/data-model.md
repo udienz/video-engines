@@ -62,7 +62,7 @@ The dispatch message itself is the [`dispatch-message` contract](../../packages/
 | `owner_auth_rate` | Per-client-IP hashed login/callback counter for the current minute | Composite key identifies the rate-limit window |
 | `owner_view` | How one account wants one dashboard list (hidden columns, page size, sort, filters), or, under the name `shell`, its theme, sidebar, and hidden menu entries (migration `0037`) | Keyed by `subject` and view name |
 
-See [Owner Access Runbook](https://github.com/udienz/claude-project/blob/main/project/video-engines/docs-dell/owner-access.md) for provisioning and host verification.
+See [Owner Access Runbook](../runbooks/owner-access.md) for provisioning and host verification.
 
 ## Artifacts
 

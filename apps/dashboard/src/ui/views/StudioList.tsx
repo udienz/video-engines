@@ -205,12 +205,49 @@ function WritingRequests() {
   const work = useResource(useCallback(() => unwrap(api.GET("/v1/owner/studio/in-progress")), []));
   // A held one is in the hold list above, where it can be retried.
   const items = work.data?.items.filter((item) => !item.video_id && item.progress.state !== "held") ?? [];
+  const runner = work.data?.runner;
+  // Videos that wait for the runner count too: without it none of them moves.
+  const waiting = work.data?.items.some((item) => item.progress.state === "queued" || item.progress.state === "working");
+  const silent = runner?.silent && waiting;
   if (work.error && !work.data) return <Failure error={work.error} onRetry={work.reload} />;
-  if (items.length === 0) return null;
+  if (items.length === 0 && !silent) return null;
   return (
-    <section aria-labelledby={titleId} className="panel">
+    <section aria-labelledby={titleId} className={silent ? "panel alerting" : "panel"}>
       <h2 id={titleId}>{translate("Video baru yang sedang ditulis")}</h2>
-      <StageList items={items} />
+      {silent ? (
+        <p role="alert">
+          {runner.last_seen_at
+            ? translate("Runner tidak mengambil pekerjaan sejak {time}. Pekerjaan tetap antre; periksa layanan runner.", {
+                time: recent(runner.last_seen_at),
+              })
+            : translate("Belum ada runner yang pernah mengambil pekerjaan. Pekerjaan tetap antre; periksa layanan runner.")}
+        </p>
+      ) : (
+        runner?.last_seen_at && (
+          <p className="muted">{translate("Runner terakhir aktif: {time}", { time: recent(runner.last_seen_at) })}</p>
+        )
+      )}
+      <StageList
+        items={items}
+        action={(item) =>
+          item.task_id && (
+            <ReasonAction
+              label={translate("Batalkan")}
+              subject={item.title}
+              required={false}
+              run={(reason) =>
+                unwrap(
+                  api.POST("/v1/owner/studio/tasks/{task_id}/cancel", {
+                    params: { path: { task_id: item.task_id as string } },
+                    body: { reason },
+                  }),
+                )
+              }
+              done={work.reload}
+            />
+          )
+        }
+      />
     </section>
   );
 }

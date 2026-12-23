@@ -29,7 +29,7 @@ otherwise read only the convention sections relevant to audio.
   keeps the canonical WAVs in `canonical/`, writes the padded `S<n>.wav` (0.25 s lead,
   0.35 s tail, as the engine does) and `voice.json` (`origin: engines`, seconds, frames,
   `text_sha256`). It refuses audio spoken from other text than the scenes file.
-  Nothing is synthesized. See [the audio lifecycle](../../../docs/workflows/audio-lifecycle.md).
+  Nothing is synthesized.
 - `voice`: a local **draft** only, and only with `--local-draft`
   (`voice.json` says `origin: local-draft`; `send_handoff.py --master` refuses a
   master made from it). Without the flag it stops and points to `import-narration`.
@@ -38,8 +38,7 @@ otherwise read only the convention sections relevant to audio.
   `~/git/TTS-INDO-V2`); it is slow. `--engine piper` is the alternative draft engine and
   runs only when named. Nothing falls back silently. These are draft tools only: the engine
   speaks every production master with Libra, the only engine it offers (D31), so a master
-  always comes from `import-narration`. The F5 model is CC-BY-NC, see
-  [DEC-2026-12-05-002](../../../docs/decisions/DEC-2026-12-05-002-tts-indo-v2-default.md).
+  always comes from `import-narration`. The F5 model is CC-BY-NC (DEC-2026-12-05-002).
   `--max-seconds` fails when the total is too long; `--fps 30` overrides the fps.
 - `align`: runs faster-whisper on each scene, matches its words to the script
   spelling (difflib), interpolates words whisper missed or heard differently,

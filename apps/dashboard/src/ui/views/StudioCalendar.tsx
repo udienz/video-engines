@@ -118,13 +118,15 @@ function manualTab(data: Calendar, t: Translate) {
         key: item.request_id,
         cells: [
           <>{localTime(item.created_at)}<small className="block muted">{t("Manual · aktual")}</small></>,
-          <>{item.title ?? item.request_id}<small className="block muted">{item.status}</small></>,
+          <>{item.title ?? item.request_id}<small className="block muted">{item.task_status ? taskStatusLabel(item.task_status) : item.status}</small></>,
           language,
-          <><Status status={item.editorial_status} />{revision(item.video_revision, t)}</>,
+          item.task_status === "hold"
+            ? <><span className="badge warn">{taskStatusLabel(item.task_status)}</span>{item.hold_reason ? <small className="block muted">{item.hold_reason}</small> : null}</>
+            : <><Status status={item.editorial_status} />{revision(item.video_revision, t)}</>,
           item.video_id ? videoLink(item.video_id) : <span className="muted">{t("Belum ada Video")}</span>,
         ],
-        values: [item.created_at, item.title ?? item.request_id, language, item.editorial_status ? editorialLabel(item.editorial_status) : "", item.video_id ?? ""],
-        also: `${localTime(item.created_at)} ${item.status}`,
+        values: [item.created_at, item.title ?? item.request_id, language, item.task_status === "hold" ? taskStatusLabel(item.task_status) : item.editorial_status ? editorialLabel(item.editorial_status) : "", item.video_id ?? ""],
+        also: `${localTime(item.created_at)} ${item.task_status ? taskStatusLabel(item.task_status) : item.status}`,
       };
     }),
     first: { key: "when", order: "desc" as const },

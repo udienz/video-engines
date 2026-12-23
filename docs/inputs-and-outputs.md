@@ -35,6 +35,10 @@ Paket dapat memuat atau merujuk pada:
 
 Video Engines harus memvalidasi paket secara mandiri. Jangan mengeksekusi skrip atau perintah yang tertanam di dalam konten paket.
 
+### Input Studio
+
+Untuk Video dengan `owner = studio`, masukannya bukan paket dari luar. Pemilik (atau jadwal) membuat permintaan: jenis masukan (brief atau naskah mentah), preset, profil editorial opsional, bahasa, mode (otomatis, dibantu, manual), gaya visual, skill produksi, durasi, dan arahan editorial. Studio menulis naskah dan scene lewat runner, menyusun paket, lalu paket itu masuk intake yang sama dengan paket editorial. Lihat [Studio user guide](studio-user-guide.md) dan [Studio](architecture/studio.md).
+
 ## 3. Input workflow dan task
 
 Workflow membawa definisi DAG dan versi skema. Task membawa kebutuhan eksekusi yang spesifik.

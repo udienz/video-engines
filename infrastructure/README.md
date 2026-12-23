@@ -6,7 +6,8 @@ Deployment and operations assets. Keep secrets external and document network exp
 - [`backup/`](backup/): backup and restore approach.
 - [`monitoring/`](monitoring/): observability.
 - [`networking/`](networking/): ingress and network exposure.
-- `docker/`: image recipes for the Python services.
+- [`docker/`](docker/README.md): image definitions.
+- [`caddy/`](caddy/README.md): ingress configuration.
 
 ## Dashboard network exposure
 

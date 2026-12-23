@@ -9,7 +9,7 @@ import { useResource } from "../hooks";
 import { translate } from "../i18n";
 import { Failure, Loaded } from "../parts";
 import { Confirm } from "../studioActions";
-import { MODES, MODE_KEYS, modeLabel, styleAllowedFor, taskStatusLabel } from "../studioLabels";
+import { MODES, MODE_KEYS, modeLabel, styleAllowedFor, taskStatusLabel, styleLabel } from "../studioLabels";
 import { useAct } from "../useAct";
 import { UnsavedNote, useUnsaved } from "../unsaved";
 import { SectionCard } from "./SectionCard";
@@ -297,7 +297,7 @@ function ScheduleForm({ presets, skills, profiles, reload, item, duplicate, lang
           <option value="">{translate("Ikuti preset")}</option>{profileConfig.destination && !channels.some(d => d.id === profileConfig.destination) && <option disabled value={profileConfig.destination}>{profileConfig.destination}</option>}{channels.map(d => <option key={d.id} value={d.id}>{d.label}</option>)}
         </NativeSelect></label>}
         {preset?.visual_styles && <label>{translate("Gaya visual")}<NativeSelect key={profileFormKey + "-style"} name="style" value={style} onChange={(e) => setStyle(e.target.value)}>
-          <option value="">{translate("Otomatis")}</option>{Object.entries(preset.visual_styles).filter(([key]) => key !== "auto").map(([key,label]) => <option key={key} value={key} disabled={label.includes("belum tersedia") || !styleAllowedFor(chosenSkill, key)}>{translate(label)}</option>)}
+          <option value="">{translate("Otomatis")}</option>{Object.entries(preset.visual_styles).filter(([key]) => key !== "auto").map(([key,label]) => <option key={key} value={key} disabled={label.includes("belum tersedia") || !styleAllowedFor(chosenSkill, key)}>{styleLabel(label)}</option>)}
         </NativeSelect></label>}
         <label>{translate("Zona waktu")}<Input required name="timezone" defaultValue={cfg?.timezone ?? "Asia/Jakarta"}/></label>
         <label>{translate("Bahasa")}<NativeSelect key={profileFormKey + "-language"} name="language" defaultValue={profileConfig.language}><option value="">{translate("Ikuti preset")}</option>{languages.map(code => <option key={code}>{code}</option>)}</NativeSelect></label>

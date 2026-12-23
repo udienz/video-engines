@@ -51,7 +51,7 @@ metadata field names of the handoff and package are not changed.
   Video Engines are found only through `VE_ENGINES_DIR`, set explicitly.
 - Production audio is made once, by Video Engines (`media.tts`, Libra, the only engine it
   offers), and arrives as the
-  `audio.narration` artifact; see [the audio lifecycle](../../../../docs/workflows/audio-lifecycle.md).
+  `audio.narration` artifact.
 
 ## Output layout
 

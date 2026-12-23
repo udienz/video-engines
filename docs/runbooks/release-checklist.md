@@ -1,6 +1,6 @@
 # Release Checklist
 
-The step-by-step bring-up and the MVP acceptance checklist are in [MVP Host Bring-up](https://github.com/udienz/claude-project/blob/main/project/video-engines/docs-dell/mvp-host-bringup.md); this page keeps the release evidence. Use it for each release. A box is ticked only with evidence: a CI run, command output, or a dated note about a host. The state of the first MVP release is recorded below; it is **not ready**.
+The step-by-step bring-up and the MVP acceptance checklist are in [Production Installation Guide](../../INSTALL.md); this page keeps the release evidence. Use it for each release. A box is ticked only with evidence: a CI run, command output, or a dated note about a host. The state of the first MVP release is recorded below; it is **not ready**.
 
 ## Checklist
 
@@ -10,7 +10,7 @@ The step-by-step bring-up and the MVP acceptance checklist are in [MVP Host Brin
 - [ ] Migrations applied from an empty database and from the previous release
 - [ ] [Backup](../../infrastructure/backup/README.md) restored on the real off-site destination
 - [ ] [NAS acceptance](https://github.com/udienz/video-engines/issues/89) on the production host
-- [ ] Owner sign-in verified on the LAN path and the Cloudflare Access path ([Owner Access](https://github.com/udienz/claude-project/blob/main/project/video-engines/docs-dell/owner-access.md))
+- [ ] Owner sign-in verified on the LAN path and the Cloudflare Access path ([Owner Access](owner-access.md))
 - [ ] One production from intake to publishing handoff on the owner's hardware
 - [ ] One HOLD notification delivered on the host
 - [ ] Worker probes and benchmarks on the owner's hardware, defaults updated from them

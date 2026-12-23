@@ -7,7 +7,7 @@ import { api, unwrap, type Schemas } from "../../api/client";
 import { useResource } from "../hooks";
 import { translate } from "../i18n";
 import { Failure, Loaded } from "../parts";
-import { INPUT_TYPES, languageLabel, MODES, MODE_KEYS, styleAllowedFor } from "../studioLabels";
+import { INPUT_TYPES, languageLabel, MODES, MODE_KEYS, styleAllowedFor, styleLabel } from "../studioLabels";
 import { VisualStyles } from "./VisualStyles";
 
 type Preset = Schemas["PresetView"];
@@ -347,7 +347,7 @@ function Form({ presets }: { presets: Preset[] }) {
       {plan && (
         <section role="status">
           <h2>{translate("Rencana produksi")}</h2>
-          <p>{styles[plan.style] ?? plan.style} · {plan.width}×{plan.height} · {translate("{seconds} detik", { seconds: plan.seconds })} · {plan.language}</p>
+          <p>{styleLabel(styles[plan.style] ?? plan.style)} · {plan.width}×{plan.height} · {translate("{seconds} detik", { seconds: plan.seconds })} · {plan.language}</p>
           {plan.skill && <p>{translate("Skill yang dikenali:")} <code>{plan.skill}</code></p>}
           {plan.blockers.length > 0 && (
             <div className="failure" role="alert">

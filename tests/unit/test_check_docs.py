@@ -50,6 +50,12 @@ def test_broken_link_and_anchor_are_reported(repo: Path) -> None:
     assert any("broken link: missing.md" in e for e in found)
     assert any("missing anchor #nope" in e for e in found)
     assert any("missing anchor #first-steps" in e for e in found)
+    # Archived and vendored runner pages are checked for dead links too.
+    write(repo, "docs/archive/old.md", "[x](gone.md)\n")
+    write(repo, "runner/notes.md", "[x](gone.md)\n")
+    found = errors(repo)
+    assert "docs/archive/old.md:1: broken link: gone.md" in found
+    assert "runner/notes.md:1: broken link: gone.md" in found
 
 
 def test_orphan_and_unreachable_island_are_reported(repo: Path) -> None:
@@ -74,7 +80,7 @@ def test_archive_rules(repo: Path) -> None:
         repo, "docs/README.md", "# Docs\n\n- [Guide](guide.md#first-steps)\n- [Archive](archive/)\n"
     )
     write(repo, "docs/archive/README.md", "# Archive\n\n- [old](old.md)\n")
-    write(repo, "docs/archive/old.md", "# Old\n\n[dead](gone.md)\n")
+    write(repo, "docs/archive/old.md", "# Old\n\n[index](README.md)\n")
     assert errors(repo) == []
 
     write(repo, "docs/archive/forgotten.md", "# Forgotten\n")

@@ -572,9 +572,16 @@ describe("Task hold tanpa Video", () => {
     };
     replies[`POST ${retryPath}`] = { task_id: taskId, status: "queued" };
     replies[`POST ${cancelPath}`] = { task_id: cancelledId, status: "cancelled" };
+    replies["GET /api/v1/owner/studio/in-progress"] = {
+      items: [{ video_id: null, request_id: "r1", task_id: "w1", title: "Kenapa langit biru?", progress: { step: "script", state: "queued", phase: null, elapsed_seconds: 60 } }],
+      runner: { last_seen_at: null, silent: true },
+    };
     window.location.hash = "#/studio";
     render(<App />);
 
+    // A request no runner has taken is listed with a warning and can be cancelled.
+    expect(await screen.findByText(/Belum ada runner yang pernah mengambil pekerjaan/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Batalkan Kenapa langit biru?" })).toBeTruthy();
     expect(await screen.findByRole("heading", { name: "Task hold tanpa Video" })).toBeTruthy();
     expect(await screen.findByText("Provider unavailable")).toBeTruthy();
     expect(urls.some((url) => new URL(url).pathname === path && new URL(url).searchParams.get("without_video") === "true")).toBe(true);

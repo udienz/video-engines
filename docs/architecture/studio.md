@@ -203,7 +203,9 @@ Trust boundary: the editorial gate outcome comes from the runner, which runs the
 
 `GET /v1/owner/studio/videos` filters by `status`, `mode` and `q`, pages with `page` and `page_size` (at most 100, default 25), and orders by `sort` (`title`, `mode`, `status`, `updated`, default `updated`) with `order` (default `desc`).
 
-`progress` on each row and on the Video's detail says where the Video stands: a `step` (`script`, `visual`, `package`, `render`, `qc`, `publish`), a `state` (`queued`, `working`, `waiting_owner`, `held`, `failed`, `rejected` when the owner refused the finished video), the worker's `phase` while it narrates or renders, and `elapsed_seconds` since the state began. It is null once the Video is published or closed. `ve_api.studio.progress` derives it from the open task, else the pending gate, else the production of the latest package. There is no percentage because no worker measures one for these steps. `GET /v1/owner/studio/in-progress` lists at most 20 pieces of Studio work that are not an engine job yet, including a request whose Video does not exist until its first script is written (`video_id` null).
+`progress` on each row and on the Video's detail says where the Video stands: a `step` (`script`, `visual`, `package`, `render`, `qc`, `publish`), a `state` (`queued`, `working`, `waiting_owner`, `held`, `failed`, `rejected` when the owner refused the finished video), the worker's `phase` while it narrates or renders, and `elapsed_seconds` since the state began. It is null once the Video is published or closed. `ve_api.studio.progress` derives it from the open task, else the pending gate, else the production of the latest package. There is no percentage because no worker measures one for these steps. `GET /v1/owner/studio/in-progress` lists at most 20 pieces of Studio work that are not an engine job yet, including a request whose Video does not exist until its first script is written (`video_id` null); such a row carries the `task_id` to cancel it with. The answer also has `runner` (`last_seen_at`, `silent`): the runner's claim and heartbeat calls are recorded, and it is silent after 600 seconds without one.
+
+`GET /v1/owner/studio/held-tasks` leaves out held tasks that a newer task or revision replaced.
 
 Every status change is reported to the inventory as producer `studio` (same authority as `video_editorial`; migration `0014`), when an inventory credential named `studio` exists. `GET /v1/owner/studio/videos/{video_id}` shows the Video, its gates, tasks, latest documents, and the production status read from the same function as `GET /v1/videos/{id}`.
 
@@ -231,7 +233,7 @@ Owner routes under `/v1/owner/studio` (session and CSRF like every owner write; 
 | `GET /videos/{id}/documents` and `PUT /videos/{id}/document` | **Berkas editorial** lists the lifecycle gaps. The owner can repair the listed editable paths. The write requires `expected_version` from the inventory (`null` for an absent file), rejects stale edits with `studio.document_stale`, and requeues a document-related package hold when the set is complete and visuals are ready. |
 | `POST /videos/{id}/gates/pre_handoff` | Mode `manual` only: `approve` sends the package kept in the gate report, `reject` requires a nonblank `reason` and closes the Video |
 | `POST /videos/{id}/tasks` | Build the package again (status `approved` or `on_hold`, script approved, no open package task) |
-| `POST /tasks/{id}/retry`, `/cancel` | Retry a task on hold with a nonblank `reason`. The audit event keeps the previous hold reason and attempt count. Cancel a queued task or one on hold |
+| `POST /tasks/{id}/retry`, `/cancel` | Retry a task on hold with a nonblank `reason`. The audit event keeps the previous hold reason and attempt count. Cancel a queued task or one on hold. A task the runner holds can be cancelled only while it belongs to a request without a Video; the runner's later result is refused |
 | `POST /tasks/{id}/suggest` | Read-only. For a task on hold, returns `source` (`ai` or `default`), a `summary`, and a `note` the owner can use as the retry reason. `ai` comes from the acquisition router target (`visual.acquire.router_*` and its credential); a router that is unconfigured, unreachable, or answers outside the schema returns the fixed default for the task kind with `fallback_code`, never an error. The audit event `studio.task.suggested` keeps the source and model |
 | `POST /videos/{id}/autofix` | One-click repair of a held Video. Derives the storyboard, adds a missing `deliverable_id` (from the handoff, the scenes, else the Video id), and, only when no editorial document is still missing, clears a package gate hold and queues the package again and puts the held tasks back with one more attempt. Returns `fixed`, `repackaged`, `requeued_tasks`, and `remaining` (each gap with its hint). Audited as `studio.autofix.applied`. A closed or sent Video gets 409 |
 | `POST /videos/{id}/abandon` | Close an open Video, cancel what is queued, and cancel its engine productions still running |
@@ -378,6 +380,8 @@ failing the response. The Dashboard's Kalender page shows month, week and agenda
 previous/next/today navigation and server-backed schedule, category, language, format, status and
 profile filters. Manual requests remain actual-only; publication time is taken from the actual
 publication event, never from a planned date. Owner navigation is GET-only.
+
+Each manual request in the calendar also carries the `task_status` of its newest task and the `hold_reason` when it is held.
 
 ## Built in S7: read-only import and adoption of Git Videos
 

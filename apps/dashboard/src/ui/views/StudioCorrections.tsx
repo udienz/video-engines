@@ -4,6 +4,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { api, unwrap } from "../../api/client";
 import { useResource } from "../hooks";
 import { translate } from "../i18n";
+import { styleLabel } from "../studioLabels";
 import { Failure, Loaded } from "../parts";
 import { useAct } from "../useAct";
 
@@ -65,7 +66,7 @@ export function Corrections({ videoId, onChanged }: { videoId: string; onChanged
             >
               {info.visual_styles.map((option) => (
                 <option key={option.value} value={option.value} disabled={!option.available}>
-                  {option.label}
+                  {styleLabel(option.label)}
                 </option>
               ))}
             </NativeSelect>

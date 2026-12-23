@@ -46,8 +46,8 @@ A biped figure is a person. Set `character` to `man`, `woman`, `boy` or `girl`; 
 
 ## Examples
 
-- [Wind on a tower](../../tests/fixtures/compose-scene/valid/s2.json) uses a segmented box, bending and arrows to show the top move while the base stays fixed.
-- [Pendulum cutaway](../../tests/fixtures/compose-scene/valid/s5.json) uses a transparent tower and damped oscillation attached to the tower.
-- [Damping comparison](../../tests/fixtures/compose-scene/valid/s6.json) shows two towers under the same excitation with different damping.
-- [Mouse deer in portrait](../../tests/fixtures/compose-scene/valid/flat.json) uses a running quadruped, farmer and river.
-- [Forest in landscape](../../tests/fixtures/compose-scene/valid/layered.json) uses three depth layers, a bird path and a dolly camera.
+- Wind on a tower (`s2.json`) uses a segmented box, bending and arrows to show the top move while the base stays fixed.
+- Pendulum cutaway (`s5.json`) uses a transparent tower and damped oscillation attached to the tower.
+- Damping comparison (`s6.json`) shows two towers under the same excitation with different damping.
+- Mouse deer in portrait (`flat.json`) uses a running quadruped, farmer and river.
+- Forest in landscape (`layered.json`) uses three depth layers, a bird path and a dolly camera.

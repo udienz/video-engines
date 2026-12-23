@@ -6,6 +6,7 @@ import { Icon } from "../icons";
 import { HOLD_ACTION, nodeLabel, reasonLabel, waiting } from "../labels";
 import { Code, Panel } from "../parts";
 import { TaskActions } from "../TaskActions";
+import { kindLabel } from "../studioLabels";
 
 type Review = Schemas["Review"];
 
@@ -89,10 +90,13 @@ function ReviewCard({ review }: { review: Review }) {
 export function AttentionPanel({
   reviews,
   held,
+  studioHeld,
   done,
 }: {
   reviews: Review[];
   held: Schemas["Task"][];
+  /** Studio tasks on hold; they have no engine job, so they link to Studio. */
+  studioHeld: Schemas["StudioHeldTaskRow"][];
   done: () => void;
 }) {
   const queue = reviews.filter(waiting);
@@ -138,7 +142,25 @@ export function AttentionPanel({
           ))}
         </ul>
       )}
-      {!first && held.length === 0 && (
+      {studioHeld.length > 0 && (
+        <ul className="holds">
+          {studioHeld.map((task) => (
+            <li key={task.task_id}>
+              <Icon name="pause" size={22} />
+              <div>
+                <p>
+                  <a href={task.video_id ? `#/studio/${encodeURIComponent(task.video_id)}` : "#/studio"}>
+                    {translate("Studio: {kind}", { kind: kindLabel(task.kind) })}
+                    {task.video_id ? ` (${task.video_id})` : ""}
+                  </a>
+                </p>
+                <p className="muted">{task.hold_reason?.trim() || translate("Penyebab tidak tercatat.")}</p>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      {!first && held.length === 0 && studioHeld.length === 0 && (
         <p className="empty">{translate("Tidak ada yang perlu ditindak sekarang.")}</p>
       )}
     </Panel>

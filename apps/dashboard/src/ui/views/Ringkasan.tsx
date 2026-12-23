@@ -79,6 +79,9 @@ export function Ringkasan({ summary }: { summary: Resource<Schemas["Summary"]> }
       [],
     ),
   );
+  const studioHeld = useResource(
+    useCallback(() => unwrap(api.GET("/v1/owner/studio/held-tasks")), []),
+  );
   const reviews = useResource(
     useCallback(
       () => unwrap(api.GET("/v1/owner/reviews", { params: { query: { limit: 25 } } })),
@@ -91,8 +94,11 @@ export function Ringkasan({ summary }: { summary: Resource<Schemas["Summary"]> }
   // Follow the production the owner is most likely to act on.
   const followed = jobs.data?.items.find((job) => job.awaiting_review) ?? jobs.data?.items[0];
   // The decision the owner came for sits first, and an empty panel is not shown (A1).
+  const studioHolds = studioHeld.data?.items ?? [];
+  const studioHoldTotal = studioHeld.data?.total ?? 0;
   const standing =
-    (reviews.data?.items.some(waiting) ?? false) || (held.data?.items.length ?? 0) > 0;
+    (reviews.data?.items.some(waiting) ?? false) || (held.data?.items.length ?? 0) > 0 || studioHoldTotal > 0;
+  const holdTotal = counts && counts.held_tasks + studioHoldTotal;
 
   return (
     <>
@@ -104,6 +110,7 @@ export function Ringkasan({ summary }: { summary: Resource<Schemas["Summary"]> }
                 <AttentionPanel
                   reviews={queue.items}
                   held={page.items}
+                  studioHeld={studioHolds.slice(0, 3)}
                   done={() => {
                     held.reload();
                     jobs.reload();
@@ -131,11 +138,11 @@ export function Ringkasan({ summary }: { summary: Resource<Schemas["Summary"]> }
           value={show(counts?.awaiting_review)}
         />
         <Kpi
-          href="#/jobs"
+          href={counts?.held_tasks === 0 && studioHoldTotal > 0 ? "#/studio" : "#/jobs"}
           icon="pause"
-          tone={toneOf("hold", counts?.held_tasks)}
+          tone={toneOf("hold", holdTotal)}
           label={stateLabel("HOLD")}
-          value={show(counts?.held_tasks)}
+          value={show(holdTotal)}
         />
         <Kpi
           href="#/workers"

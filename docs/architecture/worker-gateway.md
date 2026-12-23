@@ -38,7 +38,7 @@ A worker that is not `ONLINE` (for example `DRAINING`) cannot claim: `409 worker
 
 ## Footage calls
 
-A worker with the validated capability `media.footage` downloads stock footage for requests the control plane has already searched, and holds no provider key. The calls are under `/v1/footage` and use the same bearer token. They are decided in [MVP Footage Worker on the Dell Node](https://github.com/udienz/claude-project/blob/main/project/video-engines/docs-dell/mvp-footage-worker-on-dell.md).
+A worker with the validated capability `media.footage` downloads stock footage for requests the control plane has already searched, and holds no provider key. The calls are under `/v1/footage` and use the same bearer token. They are decided in [MVP Footage Worker on the Dell Node](../decisions/mvp-footage-worker-on-dell.md).
 
 | Call | Purpose |
 |---|---|

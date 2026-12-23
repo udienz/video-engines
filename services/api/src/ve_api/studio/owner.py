@@ -362,13 +362,16 @@ def list_videos(
 
 class InProgressList(BaseModel):
     items: list[studio_progress.InProgressRow]
+    runner: studio_progress.RunnerStatus
 
 
 @router.get("/in-progress")
 def list_in_progress(request: Request, who: CurrentOwner) -> InProgressList:
     """Studio work that is not an engine job yet, requests without a Video included."""
     with request.app.state.engine.connect() as conn:
-        return InProgressList(items=studio_progress.overview(conn))
+        return InProgressList(
+            items=studio_progress.overview(conn), runner=studio_progress.runner_status(conn)
+        )
 
 
 @router.get("/held-tasks")
@@ -386,16 +389,16 @@ def list_held_tasks(
     with request.app.state.engine.connect() as conn:
         total = conn.execute(
             text(
-                "SELECT count(*) FROM studio_task WHERE status = 'hold' "
-                "AND (NOT :without_video OR video_id IS NULL)"
+                "SELECT count(*) FROM studio_task t WHERE status = 'hold' "  # noqa: S608
+                f"AND (NOT :without_video OR video_id IS NULL) AND NOT {SUPERSEDED_SQL}"
             ),
             params,
         ).scalar_one()
         rows = conn.execute(
             text(
-                "SELECT task_id, kind, hold_reason, attempts, max_attempts, created_at, "
-                "video_id, request_id FROM studio_task WHERE status = 'hold' "
-                "AND (NOT :without_video OR video_id IS NULL) "
+                "SELECT task_id, kind, hold_reason, attempts, max_attempts, created_at, "  # noqa: S608
+                "video_id, request_id FROM studio_task t WHERE status = 'hold' "
+                f"AND (NOT :without_video OR video_id IS NULL) AND NOT {SUPERSEDED_SQL} "
                 "ORDER BY created_at DESC, task_id DESC LIMIT :limit OFFSET :offset"
             ),
             params,
@@ -1374,7 +1377,9 @@ def cancel_task(
         moved = conn.execute(
             text(
                 "UPDATE studio_task t SET status = 'cancelled', updated_at = :n "  # noqa: S608 - static SQL only
-                "WHERE task_id = :t AND status IN ('queued', 'hold') "
+                # A claimed request without a Video can be dropped: the runner's result is refused.
+                "WHERE task_id = :t AND (status IN ('queued', 'hold') "
+                "OR (status = 'claimed' AND video_id IS NULL)) "
                 f"AND NOT {SUPERSEDED_SQL} RETURNING 1"
             ),
             {"t": task_id, "n": now},

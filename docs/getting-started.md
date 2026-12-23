@@ -74,30 +74,19 @@ Rincian hubungan antarkomponen ada di [Arsitektur](architecture.md).
 
 ## 5. Status implementasi saat ini
 
-Per 1 Desember 2026, **Milestone 0 sampai Milestone 5 sudah selesai** dan Milestone 6 sedang dikerjakan menurut [Implementation Roadmap](implementation-roadmap.md).
+Per 23 Desember 2026, produksi menjalankan `main` pada `b448a5a` dengan skema `0038`. Di GitHub, hanya [Milestone 8](https://github.com/udienz/video-engines/milestone/9) (validasi end-to-end dan rilis MVP) yang masih terbuka dari milestone implementasi.
 
-Yang sudah tersedia:
-- Workspace Python (uv), formatting, lint, type checking, test runner, dan perintah developer.
-- Kerangka layanan API, Orchestrator, dan Worker Gateway dengan health/readiness, logging, dan validasi konfigurasi.
-- Docker Compose untuk dependensi dan layanan pengembangan.
-- PostgreSQL dengan migrasi awal serta constraint durable.
-- Kontrak data berversi untuk workflow definition, dispatch message, artifact reference, serta permintaan dan hasil intake.
-- Workflow Engine sebagai service layer Python: draft, validasi, publish versi immutable, proyeksi node/edge, rollback, dan pembuatan workflow instance.
-- Eksekusi task di Orchestrator: state machine, attempt dengan lease dan fencing, penjadwal, outbox ke Dramatiq, rekonsiliasi, notifikasi HOLD, dan `/metrics`. Semuanya diuji dengan worker tiruan dan worker sungguhan.
-- Worker Gateway, dispatch agent, SDK worker, worker echo, dan ingress HTTPS (M5).
-- Artifact Storage di sebuah direktori (promosi terverifikasi dan pemulihan), adaptor transcode FFmpeg, dan intake editorial (M6).
-- Task yang membaca aset paket, QC teknis (`media.qc`), gerbang approval, publishing handoff, API pemilik, dan dashboard (M7).
-- Tes otomatis dan CI, termasuk satu alur dari intake sampai publishing handoff dengan FFmpeg asli (dijalankan di lokal, bukan di CI) dan [peta skenario gangguan](testing/fault-scenarios.md). CI melewati job berat bila yang berubah hanya dokumentasi.
+Yang tersedia:
+- Control Plane: API, Orchestrator, Worker Gateway, workflow berversi, lease, retry, HOLD, dan pemulihan.
+- Studio: membuat Video dari permintaan atau jadwal, profil editorial, kalender, gaya visual 2D, 2.5D, dan Full 3D, serta Visual Asset Studio.
+- Worker narasi (Libra), render, QC teknis, gerbang approval, dan unggahan YouTube.
+- Dashboard dengan akun dan peran, tes otomatis, dan CI.
 
 Yang belum selesai:
-- NAS belum dipilih atau diuji, dan backup ke tujuan off-site belum diuji di host (sisa M6).
-- Adaptor TTS dan Remotion, serta adaptor publikasi.
-- Login di jalur LAN dan Cloudflare Access belum diuji di host (sisa M7).
-- Validasi di hardware pemilik, benchmark, dan rilis MVP (M8). Lihat [release checklist](runbooks/release-checklist.md).
+- Benchmark dan tuning dari data terukur ([#49](https://github.com/udienz/video-engines/issues/49)).
+- Adaptor publikasi Instagram dan TikTok masih rancangan ([Publishing Adapters](architecture/publishing-adapters.md)).
 
-Tipe task yang ada: `media.transcode`, `media.qc`, dan `test.echo` (khusus tes).
-
-**Jangan menganggap fitur tersedia hanya karena folder atau diagram arsitektur sudah ada.** Status milestone dinaikkan hanya dengan bukti kode, tes, konfigurasi, dan dokumentasi operasional.
+Bukti per milestone, dan yang belum dibuktikan di host, ada di [Implementation Roadmap](implementation-roadmap.md). **Jangan menganggap fitur tersedia hanya karena folder atau diagram arsitektur sudah ada.**
 
 ## 6. Visualisasi sistem
 

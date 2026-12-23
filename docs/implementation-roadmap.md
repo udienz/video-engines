@@ -1,10 +1,10 @@
 # Implementation Roadmap
 
-**Status:** Milestone 0 sampai 4 selesai. Milestone 5 sampai 11 berjalan: perangkat lunaknya ada dan lolos CI, yang tersisa adalah bukti di host target dan kredensial milik pemilik  
-**Last reviewed:** 2026-12-21
+**Status:** Milestone 0 sampai 4 selesai. Milestone 5 sampai 7, 9 sampai 12, 3D scenes, dan Studio visual styles tidak punya issue terbuka dan milestone-nya ditutup di GitHub pada 23 Desember 2026; penutupan itu bukan bukti host. Milestone 8 berjalan  
+**Last reviewed:** 2026-12-23
 **Branch reviewed:** `main`
 
-## Kandidat Studio I03 dan I04 (belum di PROD)
+## Studio I03 dan I04 (di PROD sejak 23 Desember 2026)
 
 Kalender [#544](https://github.com/udienz/video-engines/pull/544) dan
 [memori editorial #546](https://github.com/udienz/video-engines/issues/546) tetap memakai skema
@@ -23,7 +23,7 @@ dan bundle runner dengan prompt discovery baru. Lihat [kontrak memori](architect
 
 J-A sudah masuk lewat [#555](https://github.com/udienz/video-engines/pull/555). Di PREPROD terisolasi, dua skill adaptasi aktif setelah impor. OpenCode dan worker menghasilkan MP4 dengan QC 9/9 untuk T01 (manual, `story-run@1`), T04 (jadwal, `compose@1` berlapis) dan T06 (geometri prosedural). Migrasi JC06 dari mount baca-saja menghasilkan 33 model draf. Pengulangan memakai ulang seluruhnya; status draf bukan persetujuan hak. T02 memakai komposisi 2D baru (`46dee872`), T03 memakai `story-run-2.5d@1` (`5dbe4244`). T05 (`5cf4dfdd`) menampilkan gerbang Quaternius utuh setelah koreksi skala. Render ulang memakai GLB `646c4a31` dan WAV `de89cf0f` tanpa sintesis baru. T06 (`84ccca3e`) menampilkan kipas prosedural bergerak. Keempat MP4 ini lulus QC 9/9. T04 mendahului pembatasan skill 3D. Uji kontrak Scheduler menolak pasangan 2D yang salah dan meneruskan Full 3D ke develop. Dalam salinan terisolasi, OpenCode memperbaiki komposisi kipas dan menyelesaikan QA terjemahan hingga paket. Dua Video membaca objek yang sama dari RustFS setelah restart, baik untuk KayKit maupun untuk model Smithsonian `nmnhvz_7251582` yang cocok dengan media Voyager CC0. Status penerimaan terintegrasi ada di #553. Tidak ada publikasi atau perubahan PROD tanpa izin. Wave K tetap terpisah.
 
-## Wave K: bukti produksi dan regenerasi selektif (di `main`, belum di PROD)
+## Wave K: bukti produksi dan regenerasi selektif (di PROD sejak 23 Desember 2026)
 
 - K01 ([#552](https://github.com/udienz/video-engines/issues/552), [#557](https://github.com/udienz/video-engines/pull/557)): waktu, percobaan, pemulihan, model, token dan biaya per Video, tanpa migrasi. CI hijau pada `c80b960`; uji browser EN/ID desktop dan mobile memakai respons API dari tes, bukan PREPROD. Nama engine di ledger baru tercatat setelah bundle runner baru dipasang. Lihat [kontrak](architecture/studio.md#k01-production-evidence-per-video).
 - K02 ([#551](https://github.com/udienz/video-engines/pull/551), [#558](https://github.com/udienz/video-engines/pull/558)): Video final terlindungi; regenerasi satu scene tidak menyentuh aset scene lain, dan perubahan gambar memakai ulang narasi yang sama dengan QC lulus. Suara dan Remotion pada tes adalah tiruan.
@@ -33,15 +33,19 @@ J-A sudah masuk lewat [#555](https://github.com/udienz/video-engines/pull/555). 
 
 | Tanggal | Kode | Skema | Runner | Isi |
 |---|---|---|---|---|
+| 2026-12-23 | `b448a5a` (ingress `ddba248`) | `0038` | `vis-b448a5a` | Kebutuhan visual selalu dibuat, QC potret, label 3D |
+| 2026-12-23 | `1081fec` | `0037` | `ml-85f85d9` | Tampilan tabel tersimpan (`owner_view`) dan rangkaian perbaikan UI/UX |
+| 2026-12-21 | `30bc4a6` | `0036` | `g14-64f115f` | I02: profil editorial |
 | 2026-12-21 | `64f115f` | `0035` | `g14-64f115f` | I01: jadwal Studio dengan konfigurasi editorial dan arsip; APO-05: preferensi notifikasi dan digest produksi |
 
-Bukti rilis dan rollback: `project/video-engines/HANDOFF.md` (blok "Mulai di sini") dan
-`project/video-engines/acceptance/i01/EVIDENCE.md`. Rilis sebelumnya `li-0d8a93e` (skema `0034`,
-runner `g13-208ccc3`).
+Bukti rilis dan rollback tiap baris disimpan di workspace operasional privat (`claude-project`,
+`project/video-engines/HANDOFF.md`).
 
 Dokumen ini mencatat posisi implementasi berdasarkan isi repositori yang benar-benar diperiksa. Status milestone tidak boleh dinaikkan hanya karena README, TODO, atau rancangan sudah tersedia.
 
 ## Ringkasan status
+
+Kolom status mengikuti [aturan perubahan status](#aturan-perubahan-status): `DONE` butuh bukti untuk seluruh exit criteria. Milestone yang ditutup di GitHub tanpa bukti lengkap tetap `IN_PROGRESS`.
 
 | Milestone | Cakupan | Status | Tugas di GitHub |
 |---|---|---|---|
@@ -51,12 +55,12 @@ Dokumen ini mencatat posisi implementasi berdasarkan isi repositori yang benar-b
 | 3 | Workflow definition dan instance engine | `DONE` | [M3](https://github.com/udienz/video-engines/milestone/4) |
 | 4 | Orchestrator, dispatch durability, dan recovery | `DONE` | [M4](https://github.com/udienz/video-engines/milestone/5) |
 | 5 | Worker Gateway dan runtime worker | `DONE` | [M5](https://github.com/udienz/video-engines/milestone/6) |
-| 6 | Artifact Storage Manager dan adaptor media | `IN_PROGRESS` | [M6](https://github.com/udienz/video-engines/milestone/7) |
-| 7 | Dashboard, QC, approval, dan publishing handoff | `IN_PROGRESS` | [M7](https://github.com/udienz/video-engines/milestone/8) |
+| 6 | Artifact Storage Manager dan adaptor media | `IN_PROGRESS` | [M6](https://github.com/udienz/video-engines/milestone/7), ditutup 2026-12-23 |
+| 7 | Dashboard, QC, approval, dan publishing handoff | `IN_PROGRESS` | [M7](https://github.com/udienz/video-engines/milestone/8), ditutup 2026-12-23 |
 | 8 | Validasi end-to-end dan rilis MVP | `IN_PROGRESS` | [M8](https://github.com/udienz/video-engines/milestone/9) |
-| 9 | Produksi tanpa langkah manual | `IN_PROGRESS` | [M9](https://github.com/udienz/video-engines/milestone/10) |
-| 10 | Layanan footage untuk editorial | `IN_PROGRESS` | [M10](https://github.com/udienz/video-engines/milestone/11) |
-| 11 | Editorial mengikuti status produksi | `IN_PROGRESS` | [M11](https://github.com/udienz/video-engines/milestone/12) |
+| 9 | Produksi tanpa langkah manual | `IN_PROGRESS` | [M9](https://github.com/udienz/video-engines/milestone/10), ditutup 2026-12-23 |
+| 10 | Layanan footage untuk editorial | `IN_PROGRESS` | [M10](https://github.com/udienz/video-engines/milestone/11), ditutup 2026-12-23 |
+| 11 | Editorial mengikuti status produksi | `IN_PROGRESS` | [M11](https://github.com/udienz/video-engines/milestone/12), ditutup 2026-12-23 |
 
 Status ini adalah snapshot, bukan perkiraan persentase penyelesaian.
 
@@ -285,7 +289,7 @@ Tugas dan kategorinya: [M7 di GitHub](https://github.com/udienz/video-engines/mi
 
 **Exit criteria:** seluruh tindakan UI melewati API dan gerbang approval tidak dapat dilewati oleh worker atau dashboard.
 
-Cara kerjanya: [Owner API](architecture/owner-api.md), [QC and approval](architecture/qc-and-approval.md), [dashboard](../apps/dashboard/README.md), [Owner Access](https://github.com/udienz/claude-project/blob/main/project/video-engines/docs-dell/owner-access.md).
+Cara kerjanya: [Owner API](architecture/owner-api.md), [QC and approval](architecture/qc-and-approval.md), [dashboard](../apps/dashboard/README.md), [Owner Access](runbooks/owner-access.md).
 
 Yang dikerjakan:
 
@@ -376,7 +380,7 @@ Dikerjakan pada 2026-12-06:
 - HyperFrames sebagai perender kedua yang opt-in (#175, PR #204): gambar lewat `hyperframes render`, narasi dari WAV per adegan di-mux dengan FFmpeg, menolak bundel versi 3 dengan klip, aktif lewat `VE_RENDER_RENDERERS` dan build `WITH_HYPERFRAMES=1`. Waktu: bundel 21 detik 53,9 detik dengan HyperFrames dan 50,4 detik dengan Remotion di host WSL2, bukan host target. Build image dengan argumen itu belum pernah dijalankan.
 - Unggah privat otomatis setelah QC (#169) dan pelacakan status intake sudah ada; keduanya belum dicoba pada channel YouTube asli.
 - Narasi diucapkan sekali oleh task `media.tts` sendiri (F5), hasilnya artefak yang dipakai render: [keputusan](decisions/mvp-narration-spoken-once.md) menggantikan rekaman lama (#159 tetap terbuka untuk waktu kata dan pengukuran di host target).
-- [Paket kesiapan deploy](https://github.com/udienz/claude-project/blob/main/project/video-engines/docs-dell/mvp-host-bringup.md): `scripts/preflight.py`, [test matrix](testing/test-matrix.md), [owner actions](runbooks/owner-actions.md), dan [keputusan penyimpanan dan retensi](decisions/mvp-storage-evolution-and-retention.md).
+- [Paket kesiapan deploy](../INSTALL.md): `scripts/preflight.py`, [test matrix](testing/test-matrix.md), [owner actions](runbooks/owner-actions.md), dan [keputusan penyimpanan dan retensi](decisions/mvp-storage-evolution-and-retention.md).
 
 Exit criteria: satu paket berjalan dari `video-editorial` sampai render lolos QC tanpa langkah manual, dengan bukti dan waktu tercatat di dokumen ini.
 

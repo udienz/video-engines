@@ -50,6 +50,7 @@ def create_request(
     animation_2_5d_available: bool = False,
     three_d_available: bool = False,
     skills: Sequence[SkillMeta] | None = None,
+    locale: str = "id",
 ) -> RequestOutcome:
     """``forced_mode`` is set for agents: they run automatic only.
 
@@ -81,6 +82,7 @@ def create_request(
         animation_2_5d_available=animation_2_5d_available,
         three_d_available=three_d_available,
         skills=skills,
+        locale=locale,
     )
     if plan.blockers:
         raise UnprocessableError(" ".join(plan.blockers), code="studio.visual_conflict")

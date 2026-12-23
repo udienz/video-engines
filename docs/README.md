@@ -17,6 +17,7 @@ Dokumentasi untuk memahami, mengembangkan, dan mengoperasikan platform Video Eng
 
 ## Mengembangkan dan melacak pekerjaan
 
+- [Studio user guide](studio-user-guide.md): using the dashboard, from creating a Video to the publishing decision.
 - [Production Installation Guide](../INSTALL.md): from a fresh Linux host to the production stack and the MVP acceptance checklist.
 - [Lingkungan Developer](development.md): menjalankan layanan, tes, dan Compose di komputer sendiri.
 - [Implementation Roadmap](implementation-roadmap.md): status tiap milestone beserta buktinya.

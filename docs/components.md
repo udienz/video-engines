@@ -49,6 +49,12 @@ Tanggung jawab:
 
 API tidak boleh menjalankan render, TTS, atau pemrosesan media berdurasi panjang di dalam request handler.
 
+API juga memuat modul Studio (`ve_api.studio`): permintaan, jadwal, profil, naskah dan gerbang Video, antrean task editorial untuk runner, serta kalender. Lihat [Studio](architecture/studio.md).
+
+### `runner/`
+
+Bundel runner Studio yang dipasang di host, di luar container. Ia mengambil task editorial (riset, naskah, revisi, terjemahan, paket) dari API dan menjalankan satu sesi agen per task. Lihat [runner](../runner/README.md).
+
 ### `services/orchestrator/`
 
 Pengatur utama siklus job, workflow, dan task.

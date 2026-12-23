@@ -4643,6 +4643,8 @@ export interface components {
             editorial_status: string | null;
             /** Format */
             format: string | null;
+            /** Hold Reason */
+            hold_reason: string | null;
             /** Language */
             language: string | null;
             /** Profile Key */
@@ -4658,6 +4660,8 @@ export interface components {
             schedule_key: string | null;
             /** Status */
             status: string;
+            /** Task Status */
+            task_status: string | null;
             /** Title */
             title: string | null;
             /** Video Format */
@@ -5693,12 +5697,15 @@ export interface components {
         InProgressList: {
             /** Items */
             items: components["schemas"]["InProgressRow"][];
+            runner: components["schemas"]["RunnerStatus"];
         };
         /** InProgressRow */
         InProgressRow: {
             progress: components["schemas"]["Progress"];
             /** Request Id */
             request_id: string | null;
+            /** Task Id */
+            task_id?: string | null;
             /** Title */
             title: string;
             /** Video Id */
@@ -7299,6 +7306,13 @@ export interface components {
              * @default
              */
             model: string;
+        };
+        /** RunnerStatus */
+        RunnerStatus: {
+            /** Last Seen At */
+            last_seen_at: string | null;
+            /** Silent */
+            silent: boolean;
         };
         /** SatisfyInput */
         SatisfyInput: {
