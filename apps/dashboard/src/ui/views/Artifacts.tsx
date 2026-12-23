@@ -33,6 +33,7 @@ export function Artifacts() {
             <Table
               caption={translate("Artifact")}
               columns={[translate("Artifact"), ...columns.map(([, label]) => label)]}
+              paged={false}
               view={view}
               sorts={[undefined, ...columns.map(([key]) => key)]}
               hidden={columns.flatMap(([key], index) => (view.hidden.has(key) ? [index + 1] : []))}

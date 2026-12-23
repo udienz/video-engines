@@ -2187,4 +2187,5 @@ export const en: Record<string, string> = {
   "Versi terbanyak": "Most versions",
   "Jenis A–Z": "Kind A–Z",
   "Percobaan terbanyak": "Most attempts",
+  "Menampilkan {from}–{to} dari {total} baris": "Showing {from}–{to} of {total} rows",
 };

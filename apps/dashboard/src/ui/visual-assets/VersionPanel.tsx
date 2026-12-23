@@ -19,6 +19,7 @@ import {
   type VersionDetail,
 } from "./api";
 import { Facts, VaBadge } from "./parts";
+import { Paged } from "../Paged";
 
 const WORK = "/v1/owner/visual-assets/work";
 
@@ -98,33 +99,37 @@ export function VersionPanel({
       />
 
       {(version.files ?? []).length > 0 && (
-        <div className="scroll" role="region" aria-label={translate("Berkas versi")} tabIndex={0}>
-          <table className="w-full text-sm">
-            <caption className="visually-hidden">{translate("Berkas versi")}</caption>
-            <thead>
-              <tr>
-                <th scope="col">{translate("Peran")}</th>
-                <th scope="col">{translate("Jalur")}</th>
-                <th scope="col">{translate("Ukuran")}</th>
-                <th scope="col">sha256</th>
-              </tr>
-            </thead>
-            <tbody>
-              {(version.files ?? []).map((file) => (
-                <tr key={file.artifact_id}>
-                  <td>{file.role}</td>
-                  <td>
-                    <Code>{file.relative_path}</Code>
-                  </td>
-                  <td>{size(file.bytes)}</td>
-                  <td>
-                    <Code>{file.sha256.slice(0, 16)}…</Code>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <Paged items={(version.files ?? [])}>
+          {(shown) => (
+            <div className="scroll" role="region" aria-label={translate("Berkas versi")} tabIndex={0}>
+              <table className="w-full text-sm">
+                <caption className="visually-hidden">{translate("Berkas versi")}</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">{translate("Peran")}</th>
+                    <th scope="col">{translate("Jalur")}</th>
+                    <th scope="col">{translate("Ukuran")}</th>
+                    <th scope="col">sha256</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {shown.map((file) => (
+                    <tr key={file.artifact_id}>
+                      <td>{file.role}</td>
+                      <td>
+                        <Code>{file.relative_path}</Code>
+                      </td>
+                      <td>{size(file.bytes)}</td>
+                      <td>
+                        <Code>{file.sha256.slice(0, 16)}…</Code>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Paged>
       )}
 
       <div className="actions">

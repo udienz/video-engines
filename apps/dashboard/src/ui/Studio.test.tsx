@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import { diffLines } from "./studioDiff";
@@ -894,6 +894,24 @@ describe("Kalender konten", () => {
     expect(screen.getByRole("option", { name: "science-shorts" })).toBeTruthy();
     expect(screen.getByText("Revisi 2")).toBeTruthy();
     expect(screen.queryByRole("option", { name: "published" })).toBeNull();
+  });
+
+  it("shows a long table one page at a time", async () => {
+    const one = calendar().fired[0];
+    replies["GET /api/v1/owner/studio/calendar"] = calendar({
+      manual_actuals: [],
+      fired: Array.from({ length: 30 }, (_, n) => ({ ...one, slot: `slot-${n}`, title: `Kejadian ${n}` })),
+    });
+    window.location.hash = "#/kalender?date=2027-01-04T03%3A00%3A00.000Z";
+    render(<App />);
+    const table = await screen.findByRole("table", { name: "Kejadian yang sudah berjalan" });
+    expect(within(table).getAllByRole("row")).toHaveLength(26);
+
+    fireEvent.click(within(table.closest("section")!).getByRole("button", { name: "Halaman berikutnya" }));
+
+    const next = screen.getByRole("table", { name: "Kejadian yang sudah berjalan" });
+    expect(within(next).getAllByRole("row")).toHaveLength(6);
+    expect(within(next).getByText("Kejadian 29")).toBeTruthy();
   });
 
   it("asks the API for the window the owner picks", async () => {

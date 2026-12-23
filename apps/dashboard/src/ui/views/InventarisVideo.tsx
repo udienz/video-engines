@@ -6,8 +6,10 @@ import { useHashQuery, useResource } from "../hooks";
 import { ViewOptions } from "../tableView";
 import { useView, useWhenReady } from "../useView";
 import { translate } from "../i18n";
+import { Paged } from "../Paged";
+import { PageNav } from "../PageNav";
 import { Loaded } from "../parts";
-import { EditorialBadge, EngineBadge, PosisiBadge, PageNav } from "./Inventaris";
+import { EditorialBadge, EngineBadge, PosisiBadge } from "./Inventaris";
 import { Entry } from "./InventarisItem";
 import { VideoNextStep } from "./NextStep";
 import { PublicationMetadata } from "./PublicationMetadata";
@@ -355,56 +357,60 @@ export function InventarisVideo({ videoId }: { videoId: string }) {
           revisions.length === 0 ? (
             <p className="empty">{translate("Belum ada artefak untuk Video ini.")}</p>
           ) : (
-            <div className="scroll" role="region" aria-label={translate("Revisi")} tabIndex={0}>
-              <table className="w-full text-sm">
-                <caption className="visually-hidden">{translate("Revisi Video")}</caption>
-                <thead>
-                  <tr>
-                    <th scope="col">{translate("Revisi Video")}</th>
-                    <th scope="col">{translate("Paket")}</th>
-                    <th scope="col">{translate("Status editorial")}</th>
-                    <th scope="col">{translate("Status engine")}</th>
-                    <th scope="col">{translate("Input render")}</th>
-                    <th scope="col">{translate("Diperbarui")}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {revisions.map(({ video_revision, item, render_fingerprint, same_render_input_as }) => (
-                    <tr key={`${item.package_id}/${item.package_revision}`}>
-                      <td>{video_revision ?? "-"}</td>
-                      <td>
-                        <a
-                          href={`#/inventaris/${encodeURIComponent(item.package_id)}/${encodeURIComponent(item.package_revision)}`}
-                        >
-                          {item.package_id} / {item.package_revision}
-                        </a>
-                      </td>
-                      <td>
-                        <EditorialBadge status={item.editorial_status} short />
-                      </td>
-                      <td>
-                        <EngineBadge engine={item.engine} short />
-                      </td>
-                      <td>
-                        {render_fingerprint ? (
-                          <>
-                            <code title={render_fingerprint}>{render_fingerprint.slice(0, 8)}</code>
-                            {same_render_input_as && (
-                              <small className="block">
-                                {translate("sama dengan r{revision}", { revision: same_render_input_as })}
-                              </small>
+            <Paged items={revisions}>
+              {(shown) => (
+                <div className="scroll" role="region" aria-label={translate("Revisi")} tabIndex={0}>
+                  <table className="w-full text-sm">
+                    <caption className="visually-hidden">{translate("Revisi Video")}</caption>
+                    <thead>
+                      <tr>
+                        <th scope="col">{translate("Revisi Video")}</th>
+                        <th scope="col">{translate("Paket")}</th>
+                        <th scope="col">{translate("Status editorial")}</th>
+                        <th scope="col">{translate("Status engine")}</th>
+                        <th scope="col">{translate("Input render")}</th>
+                        <th scope="col">{translate("Diperbarui")}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {shown.map(({ video_revision, item, render_fingerprint, same_render_input_as }) => (
+                        <tr key={`${item.package_id}/${item.package_revision}`}>
+                          <td>{video_revision ?? "-"}</td>
+                          <td>
+                            <a
+                              href={`#/inventaris/${encodeURIComponent(item.package_id)}/${encodeURIComponent(item.package_revision)}`}
+                            >
+                              {item.package_id} / {item.package_revision}
+                            </a>
+                          </td>
+                          <td>
+                            <EditorialBadge status={item.editorial_status} short />
+                          </td>
+                          <td>
+                            <EngineBadge engine={item.engine} short />
+                          </td>
+                          <td>
+                            {render_fingerprint ? (
+                              <>
+                                <code title={render_fingerprint}>{render_fingerprint.slice(0, 8)}</code>
+                                {same_render_input_as && (
+                                  <small className="block">
+                                    {translate("sama dengan r{revision}", { revision: same_render_input_as })}
+                                  </small>
+                                )}
+                              </>
+                            ) : (
+                              <span className="muted">{translate("Belum tercatat")}</span>
                             )}
-                          </>
-                        ) : (
-                          <span className="muted">{translate("Belum tercatat")}</span>
-                        )}
-                      </td>
-                      <td>{recent(item.updated_at)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                          </td>
+                          <td>{recent(item.updated_at)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </Paged>
           );
         return (
           <>

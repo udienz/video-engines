@@ -45,6 +45,8 @@ The lists remember how each account left them: hidden columns, page size, sort o
 
 A list with column headers sorts from the headers; a list of cards or rows has a "Urutkan" dropdown instead, and its first entry brings back the default order. Inventory by video is grouped by Topic, Series and Episode in its default order and flat once a sort is chosen. The API takes `sort` (a fixed set per list) and `order`; the render queue then pages with `after` (a job id) instead of `before`.
 
+A table the page already holds in full (calendar, production details, workers, users and the like) shows 25 rows a page (`src/ui/Paged.tsx`); lists the server pages keep their own pager.
+
 ## Menu, search, and status
 
 Each account keeps its theme, folded sidebar, and hidden menu entries (`GET`/`PATCH /v1/owner/shell`, `src/ui/shellPrefs.ts`), so another device looks the same. Entries are hidden on Pengaturan, tab Lanjutan; Settings cannot be hidden, and "Tampilkan semua menu" brings the rest back. Hiding an entry changes the menu only: the page stays open by its address and from search, and permissions do not change.

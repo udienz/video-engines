@@ -8,6 +8,7 @@ import { useReturnFocus, type Resource } from "./hooks";
 import { Icon } from "./icons";
 import { stateLabel, stateTone } from "./labels";
 import { focusesByItself } from "./media";
+import { Paged } from "./Paged";
 import { SortHead } from "./tableView";
 import type { View } from "./useView";
 
@@ -152,6 +153,7 @@ export function Table({
   hidden = [],
   view,
   sorts = [],
+  paged = true,
 }: {
   caption: string;
   columns: string[];
@@ -162,9 +164,11 @@ export function Table({
   /** With ``sorts``, the sort key of each column by position, for headers that sort the list. */
   view?: View;
   sorts?: (string | undefined)[];
+  /** False when the server already pages this list. */
+  paged?: boolean;
 }) {
   if (rows.length === 0) return <p className="empty">{empty}</p>;
-  return (
+  const table = (shown: typeof rows) => (
     // Focusable so a keyboard user can scroll a wide table.
     <div className="scroll" role="region" aria-label={caption} tabIndex={0}>
       <table className="w-full text-sm">
@@ -185,7 +189,7 @@ export function Table({
           </TableRow>
         </TableHeader>
         <TableBody>
-          {rows.map((row) => (
+          {shown.map((row) => (
             <TableRow key={row.key}>
               {row.cells.map((cell, index) =>
                 hidden.includes(index) ? null : <TableCell key={columns[index]}>{cell}</TableCell>,
@@ -196,6 +200,7 @@ export function Table({
       </table>
     </div>
   );
+  return paged ? <Paged items={rows}>{table}</Paged> : table(rows);
 }
 
 export function Pager<Cursor>({
