@@ -410,6 +410,14 @@ def test_a_missing_action_is_incompatible(conn: Connection) -> None:
     assert conn.execute(text("SELECT count(*) FROM visual_demand_candidate")).scalar_one() == 0
 
 
+def test_a_static_prop_is_not_refused_for_the_motion_of_its_scene(conn: Connection) -> None:
+    asset(conn, "timun-rock", category="prop", tags=["green dress"], manifest={})
+    sidecar(conn, VIDEO, [{**timun(), "category": "prop"}])
+    visuals.sync_requirements(conn, VIDEO, utcnow())
+    (row,) = requirements(conn)
+    assert row.demand_id is None  # bound at once, nothing waits for a person
+
+
 def test_approving_a_candidate_satisfies_and_packages_once(conn: Connection) -> None:
     sidecar(conn, VIDEO, [timun()])
     visuals.sync_requirements(conn, VIDEO, utcnow())
