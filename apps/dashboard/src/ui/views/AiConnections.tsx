@@ -3,8 +3,9 @@ import { api, ApiError, unwrap, type Schemas } from "../../api/client";
 import { useResource, type Resource } from "../hooks";
 import { useT } from "../i18n";
 import { Loaded } from "../parts";
+import type { Draft } from "../unsaved";
 import { ChatRoutes } from "./ChatRoutes";
-import { ImageConnection } from "./ImageConnection";
+import { ImageConnection, type ImageDrafts } from "./ImageConnection";
 import { SectionCard } from "./SectionCard";
 
 /** The API refuses this account, which is a role and not a fault: say so instead of an error. */
@@ -22,7 +23,19 @@ function UsedFor({ children }: { children: ReactNode }) {
 }
 
 /** Every AI the production uses: what it is for, and its address, key and model together. */
-export function AiConnections({ chat }: { chat: Resource<Schemas["ChatSettings"]> }) {
+export function AiConnections({
+  chat,
+  chatDraft,
+  onChatDraft,
+  imageDrafts,
+  onImageDraft,
+}: {
+  chat: Resource<Schemas["ChatSettings"]>;
+  chatDraft: Draft<Schemas["RouteInput"][]> | undefined;
+  onChatDraft: (draft: Draft<Schemas["RouteInput"][]> | undefined) => void;
+  imageDrafts: ImageDrafts;
+  onImageDraft: (source: keyof ImageDrafts, draft: ImageDrafts[keyof ImageDrafts]) => void;
+}) {
   const t = useT();
   const images = useResource(
     useCallback(() => unwrap(api.GET("/v1/owner/image-routes")), []),
@@ -42,17 +55,23 @@ export function AiConnections({ chat }: { chat: Resource<Schemas["ChatSettings"]
     <>
       <SectionCard icon="link" title={t("AI teks (chat)")}>
         <UsedFor>{t("naskah dan sesi Studio, saran topik, perbaikan skill, dan akuisisi aset.")}</UsedFor>
-        <ChatRoutes settings={chat} />
+        <ChatRoutes settings={chat} draft={chatDraft} onDraft={onChatDraft} />
       </SectionCard>
       <SectionCard icon="frame" title={t("AI gambar")}>
         <UsedFor>{t("gambar adegan video Studio. URL harus bisa dijangkau server dan runner.")}</UsedFor>
         <Loaded resource={images} what={t("koneksi AI gambar")}>
           {(config) => (
             <>
-              <ImageConnection source="primary" config={config} reload={images.reload} />
+              <ImageConnection
+                source="primary"
+                config={config}
+                reload={images.reload}
+                draft={imageDrafts.primary}
+                onDraft={(draft) => onImageDraft("primary", draft)}
+              />
               <details
                 className="mt-4 border-t pt-3"
-                open={fallbackOpen ?? Boolean(fallback?.base_url)}
+                open={fallbackOpen ?? Boolean(fallback?.base_url || imageDrafts.fallback)}
                 onToggle={(event) => setFallbackOpen(event.currentTarget.open)}
               >
                 <summary className="min-h-11 font-bold">{t("Penyedia gambar cadangan")}</summary>
@@ -62,7 +81,13 @@ export function AiConnections({ chat }: { chat: Resource<Schemas["ChatSettings"]
                     {t("URL sama dengan penyedia utama: kalau router itu mati, cadangan ikut mati.")}
                   </p>
                 )}
-                <ImageConnection source="fallback" config={config} reload={images.reload} />
+                <ImageConnection
+                  source="fallback"
+                  config={config}
+                  reload={images.reload}
+                  draft={imageDrafts.fallback}
+                  onDraft={(draft) => onImageDraft("fallback", draft)}
+                />
               </details>
             </>
           )}
