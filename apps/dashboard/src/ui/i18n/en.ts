@@ -1766,6 +1766,8 @@ export const en: Record<string, string> = {
   "{command} menimpa berkas lama tanpa memeriksanya.": "{command} overwrites the old file without checking it.",
   "Simpan juga salinan di password manager. Kalau database hilang, salinan itu satu-satunya cara memulihkan backup.": "Keep a copy in a password manager too. If the database is lost, that copy is the only way to restore the backup.",
   "Buang perubahan": "Discard changes",
+  "Antrekan lagi task {task}. Penyebab sebelumnya: {cause}.": "Queue task {task} again. Earlier cause: {cause}.",
+  "Antrekan lagi task {task}.": "Queue task {task} again.",
   "Dicoba ulang otomatis": "Retrying automatically",
   "Menu samping": "Sidebar menu",
   "Menu yang disembunyikan tetap bisa dibuka lewat pencarian atau alamatnya.": "Hidden entries can still be opened from search or by their address.",

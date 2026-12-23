@@ -290,9 +290,11 @@ describe("dashboard", () => {
     expect(screen.getByText("Percobaan ulang habis")).toBeTruthy();
     expect(screen.getByText("retry.exhausted")).toBeTruthy();
     expect(writes()).toEqual([]);
-    fireEvent.change(screen.getByLabelText("Alasan untuk ulangi task Transcode"), {
-      target: { value: "disk dikosongkan" },
-    });
+    const reason = screen.getByLabelText("Alasan untuk ulangi task Transcode") as HTMLInputElement;
+    // Already says what will happen; still editable, still required.
+    expect(reason.value).toBe("Antrekan lagi task Transcode. Penyebab sebelumnya: Percobaan ulang habis.");
+    expect(reason.required).toBe(true);
+    fireEvent.change(reason, { target: { value: "disk dikosongkan" } });
     fireEvent.click(button("Konfirmasi ulangi"));
 
     await waitFor(() => expect(writes()).toHaveLength(1));
