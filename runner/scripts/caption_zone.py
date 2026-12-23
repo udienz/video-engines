@@ -10,7 +10,8 @@ most of the frame are scenery and may pass behind the caption. ``perspective`` d
 authored ``layered`` camera are named as not checked. It also prints the labels that the left or right
 edge of the frame cuts, in every projection, and in a ``perspective`` drawing also the arrows, lines and
 rods that leave the frame and the labels and arrows that a sphere or box hides. It also names labels
-written over each other, and in a flat or layered drawing the labels a line or polygon runs through.
+written over each other and the labels a line or arrow runs through, and in a flat or layered
+drawing those a polygon covers.
 
 It reports and always exits 0: a covered object never fails the task.
 """
@@ -218,45 +219,58 @@ def inside(point: tuple[float, float], corners: list[tuple[float, float]]) -> bo
     return odd
 
 
-def crossed(scene: dict[str, Any]) -> list[str]:
-    """Labels of a flat or layered drawing that a line, arrow, rod or polygon on top runs through."""
-    if scene["projection"] == "perspective":
-        return []
+def crossed(scene: dict[str, Any], width: int, height: int) -> list[str]:
+    """Labels that a line, arrow, rod or, in a flat or layered drawing, a polygon on top runs through."""
+    camera, aspect = scene.get("camera") or {}, width / height
+    perspective = scene["projection"] == "perspective"
+    stops: list[Any] = [camera[k] for k in ("from", "to") if k in camera] if perspective else [None]
 
-    def corners(obj: dict[str, Any]) -> list[tuple[float, float, float]]:
-        return [(p[0], p[1], p[2]) for p in world(scene, obj, obj.get("position", [0, 0, 0]))]
+    def corners(obj: dict[str, Any]) -> list[list[float]]:
+        return world(scene, obj, obj.get("position", [0, 0, 0]))
+
+    def box(points: list[list[float]], stop: Any) -> Box:
+        if perspective:
+            return label_box(points, stop, aspect)
+        xs, ys, _ = zip(*points, strict=True)
+        return min(xs), min(ys), max(xs), max(ys)
 
     drawn = [o for o in scene["objects"] if o.get("opacity", 1) > 0]
     names = []
     for index, label in enumerate(drawn):
         if label["kind"] != "label":
             continue
-        xs, ys, zs = zip(*corners(label), strict=True)
-        # The middle of the estimated box, so a line that only touches its edge is not named.
-        inner = [
-            (
-                min(xs) + (max(xs) - min(xs)) * (0.1 + 0.8 * i / 12),
-                min(ys) + (max(ys) - min(ys)) * (0.25 + 0.25 * j),
-            )
-            for i in range(13)
-            for j in range(3)
-        ]
-        for other, obj in enumerate(drawn):
-            if obj["kind"] in STROKES:
-                a, b = corners(obj)
-                steps = [(a[0] + (b[0] - a[0]) * k / 200, a[1] + (b[1] - a[1]) * k / 200) for k in range(201)]
-                hit = any(
-                    inner[0][0] <= x <= inner[-1][0] and inner[0][1] <= y <= inner[-1][1]
-                    for x, y in steps
+        for stop in stops:
+            left, low, right, high = box(corners(label), stop)
+            # The middle of the estimated box, so a line that only touches its edge is not named.
+            inner = [
+                (
+                    left + (right - left) * (0.1 + 0.8 * i / 12),
+                    low + (high - low) * (0.25 + 0.25 * j),
                 )
-            elif obj["kind"] == "polygon" and (corners(obj)[0][2], other) > (zs[0], index):
-                shape = [(x, y) for x, y, _ in corners(obj)]
-                hit = any(inside(point, shape) for point in inner)
-            else:
-                continue
-            if hit:
-                names.append(f"{label['id']} + {obj['id']}")
-                break
+                for i in range(13)
+                for j in range(3)
+            ]
+            x0, y0, x1, y1 = *inner[0], *inner[-1]
+            for other, obj in enumerate(drawn):
+                if obj["kind"] in STROKES:
+                    a, b = (box([p], stop)[:2] for p in corners(obj))
+                    steps = [
+                        (a[0] + (b[0] - a[0]) * k / 200, a[1] + (b[1] - a[1]) * k / 200)
+                        for k in range(201)
+                    ]
+                    hit = any(x0 <= x <= x1 and y0 <= y <= y1 for x, y in steps)
+                elif (
+                    not perspective
+                    and obj["kind"] == "polygon"
+                    and (corners(obj)[0][2], other) > (corners(label)[0][2], index)
+                ):
+                    shape = [(p[0], p[1]) for p in corners(obj)]
+                    hit = any(inside(point, shape) for point in inner)
+                else:
+                    continue
+                pair = f"{label['id']} + {obj['id']}"
+                if hit and pair not in names:
+                    names.append(pair)
     return names
 
 
@@ -356,7 +370,7 @@ def main() -> int:
             names, cut = covered(drawing, width, height), cut_off(drawing, width, height)
             behind = hidden(drawing)
             over = stacked(drawing, width, height)
-            struck = crossed(drawing)
+            struck = crossed(drawing, width, height)
         except (
             KeyError,
             TypeError,
