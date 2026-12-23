@@ -29,7 +29,7 @@
 
 ## What no automated test proves
 
-Each of these needs the owner's host or credentials; the open box is in the [MVP acceptance checklist](https://github.com/udienz/claude-project/blob/main/project/video-engines/docs-dell/mvp-host-bringup.md#mvp-acceptance-checklist).
+Each of these needs the owner's host or credentials; the open box is in the [MVP acceptance checklist](../../INSTALL.md#mvp-acceptance-checklist).
 
 - A real provider response, and a real clip through the whole chain.
 - A real YouTube upload, the `id` language code, `publishAt` for Shorts, and the thumbnail rules.

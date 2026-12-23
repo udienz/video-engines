@@ -2,7 +2,7 @@
 
 - Status: Implemented for issues [#62](https://github.com/udienz/video-engines/issues/62) and [#45](https://github.com/udienz/video-engines/issues/45)
 - Code: [`ve_api.routes`](../../services/api/src/ve_api/routes.py) (authoring), [`ve_api.operations`](../../services/api/src/ve_api/operations.py) (operations and the approval gate)
-- Authentication: [Owner Access](https://github.com/udienz/claude-project/blob/main/project/video-engines/docs-dell/owner-access.md), [Authentication and accounts](../runbooks/authentication.md)
+- Authentication: [Owner Access](../runbooks/owner-access.md), [Authentication and accounts](../runbooks/authentication.md)
 
 Paths are as the API serves them; the ingress adds the `/api` prefix. Every route except the sign-in routes (`login`, `login/password`, `callback`, and the public `environment`) needs the owner session. Writes also need `Origin` and `X-CSRF-Token`. The full schema is at `/openapi.json`. Roles apply: `viewer` and `test` read only, and every route below marked owner-only is refused for them.
 

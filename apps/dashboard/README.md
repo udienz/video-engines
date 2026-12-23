@@ -111,7 +111,7 @@ make dashboard-generate-api   # after any change of the API schema; commit the r
 corepack pnpm --filter @video-engines/dashboard dev
 ```
 
-The dev server binds to `127.0.0.1` and forwards `/api` to the API on `127.0.0.1:8000`. Sign-in needs the [owner authentication settings](https://github.com/udienz/claude-project/blob/main/project/video-engines/docs-dell/owner-access.md) with `VE_OWNER_PUBLIC_ORIGIN` and the redirect URI pointing at the origin you browse to. Run the checks with `make dashboard-check`.
+The dev server binds to `127.0.0.1` and forwards `/api` to the API on `127.0.0.1:8000`. Sign-in needs the [owner authentication settings](../../docs/runbooks/owner-access.md) with `VE_OWNER_PUBLIC_ORIGIN` and the redirect URI pointing at the origin you browse to. Run the checks with `make dashboard-check`.
 
 ## Deployment
 

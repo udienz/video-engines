@@ -11,7 +11,7 @@ Skema editorial menggunakan JSON Schema Draft 2020-12. Skema ini merupakan valid
 - deliverable-brief.schema.json — Deliverable Brief.
 - production-handoff.schema.json — Production Handoff.
 - production-handoff.v2.schema.json — Production Handoff versi 2 untuk satu Video (`id` = `video_id`); salinan bagian `package` kontrak intake versi 2 Video Engines.
-- family.schema.json, video.schema.json, series.schema.json — front matter `FAMILY.md`, `VIDEO.md`, dan `series/SER-*.md` ([Layout Video](../docs/video-layout.md)). Aturan lintas berkas (keunikan, susunan `video_id`) diperiksa `scripts/video_manifest.py validate`.
+- family.schema.json, video.schema.json, series.schema.json — front matter `FAMILY.md`, `VIDEO.md`, dan `series/SER-*.md` (Layout Video). Aturan lintas berkas (keunikan, susunan `video_id`) diperiksa `scripts/video_manifest.py validate`.
 - visual-plan.v1.schema.json — Visual Plan, disimpan di `video.visual_plan` pada `deliverables/*.scenes.json`. Aturan yang tidak bisa dinyatakan skema (kontinuitas waktu, batas durasi, pengulangan asset, integritas bukti) ada di `scripts/visual_plan.py`.
 - studio-preset.v1.schema.json — preset format untuk Studio (`config/presets/*.json`), disinkronkan ke Video Engines lewat `python -m ve_api.studio.presets sync`. Salinan persis kontrak `studio-preset.v1` di Video Engines.
 

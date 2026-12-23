@@ -13,7 +13,7 @@ Update this file after every finished task. A new session should be able to cont
 Merge order after review and green CI is Engines #375, #377, #380, then Editorial #200
 after confirming the templates on Engines main. Three checksum manifests matched
 byte for byte on the submitted branches. Verify all entries after merge and run
-the isolated packaging and render smoke in the [Sculta runbook](docs/decisions/sculta.md)
+the isolated packaging and render smoke in the [Sculta runbook](../../docs/decisions/sculta.md)
 before enabling Studio selection. Nine isolated Studio tests, 56 Editorial tests
 and 12 subtests passed. Engines lint, types, dashboard types and docs passed.
 The paired fixture package revealed a regression for unchanged scenes with multiple images.
@@ -41,7 +41,7 @@ M3 assets and verification remain with pane 1:1.
 ## 3D library, M1 and M2 (2026-12-15)
 
 [Engines #373](https://github.com/udienz/video-engines/issues/373), branch
-`feat/m1-sculta-1215`. [Decision and pins](docs/decisions/sculta.md).
+`feat/m1-sculta-1215`. [Decision and pins](../../docs/decisions/sculta.md).
 M1 host smoke passed with an isolated filesystem store, bundle v1 and silent
 Remotion output (1080x1920, 50 frames, 2 s, visible ring). Smoke resumed
 from stored PNG after supplying the required narration label. Missing tool,
@@ -59,12 +59,12 @@ worker rejected the 1920x1080 bundle after narration. On Dell, isolated Remotion
 using the new composition and Libra audio passed output inspection and full media QC
 at 1920x1080 (425.34 s) and 2560x1440 (422.98 s). The API upload path with the new
 workers and both active definitions still needs production validation. Follow the
-[rollout order](docs/runbooks/production-intake.md) after deployment approval.
+[rollout order](../../docs/runbooks/production-intake.md) after deployment approval.
 Keep render-only tests isolated from automatic private uploads.
 
 ## Phase 5 development validated (2026-12-14)
 
-The [Studio style cards](docs/architecture/studio.md) use the preset's style labels.
+The [Studio style cards](../../docs/architecture/studio.md) use the preset's style labels.
 The two silent samples come from the Danau Toba and Timun Mas development renders.
 Chromium checked both clips, keyboard selection, focus return, reduced motion,
 the production blocker and automatic preflight. All 30 Studio tests passed.
@@ -78,7 +78,7 @@ reached the end after seeking. Human review and production acceptance remain ope
 
 ## Phase 4 development validated (2026-12-14)
 
-[Danau Toba](docs/architecture/studio.md#danau-toba-development-preview) ran in the isolated
+[Danau Toba](../../docs/architecture/studio.md#danau-toba-development-preview) ran in the isolated
 `ve-chase352` project. Workflow `8d24f9b1-bfec-4838-aac1-4e2fc06a2feb` promoted
 `4acc112e-d063-4859-bdd6-f3fce90d9e9d`. Libra Nina spoke 49.36 seconds in ten scenes.
 After fixing frame-zero interpolation we retried only the render through the owner API.
@@ -90,8 +90,8 @@ layered SVG in Remotion. Production remains unchanged.
 
 ## Two-scene development preview (2026-12-14)
 
-The [example plan](config/examples/timun-mas-story.json) runs through the same
-[owner preview](docs/architecture/studio.md#two-scene-preview). On Dell the browser
+The [example plan](../../config/examples/timun-mas-story.json) runs through the same
+[owner preview](../../docs/architecture/studio.md#two-scene-preview). On Dell the browser
 started workflow `1a97b998-fc49-4e3e-9bdd-8437ee82fae8` and played promoted artifact
 `250dcfe6-7e7b-44f1-9a10-1004f22b102d` past the cut at 3.8 s.
 FFprobe reported 312 frames, 720×1280 H.264 with AAC, 10.4 s. Workflow time was
@@ -103,7 +103,7 @@ episode and production selection remain outside this preview.
 
 ## Studio development chase (2026-12-14)
 
-[Setup and scope](docs/architecture/studio.md#danau-toba-development-preview).
+[Setup and scope](../../docs/architecture/studio.md#danau-toba-development-preview).
 On Dell, a browser with a test owner session started workflow
 `6773120f-cdaf-4f8a-95a8-b202d542075a` on an isolated Compose project.
 Piper and the dedicated render worker completed through the gateway in 168 seconds.
@@ -115,12 +115,12 @@ the API. No production rollout. Normal Studio requests still block character ani
 ## Chase HD benchmark (#351, 2026-12-13)
 
 The local adapter rendered the same narrated shot at 720×1280 and 1080×1920.
-See [measurements and reproduction](workers/render/local/README.md#chase-output-resolution).
+See [measurements and reproduction](../../workers/render/local/README.md#chase-output-resolution).
 The development-only constructor switch and the Studio block remain in place.
 
 ## Local worker preview (#350, 2026-12-13)
 
-The [development profile](docs/architecture/render-bundle.md#development-profile-for-character-animation-v5)
+The [development profile](../../docs/architecture/render-bundle.md#development-profile-for-character-animation-v5)
 uses the fixture from video-editorial #189. Only the local adapter constructor enables it.
 No Studio scheduling or deployment. The local adapter rendered 289 frames at 360×640
 with Indonesian Piper narration, sentence cues, music and captioned action. Dell scope
@@ -134,7 +134,7 @@ uses preset style labels and requires preview before submission. New develop tas
 carry input.visual_plan and input.input_type. Coordinate with video-editorial #184.
 Character tracks remain unavailable in bundle v4. No production activation or deployment.
 
-See [local preview instructions](workers/render/local/README.md#timun-mas-development-preview).
+See [local preview instructions](../../workers/render/local/README.md#timun-mas-development-preview).
 Dell development render of 300 frames at 360×640 took 34 seconds with two CPUs,
 one browser render and software WebGL. The scope recorded 56.99 CPU seconds and
 1,595,904,000 bytes peak memory. The highest two-second sample of the temporary
@@ -144,7 +144,7 @@ predict 1080p performance.
 
 ## Studio package recovery (#347)
 
-After #344, angka-waktu passed intake but its captionless v1 bundle failed render. The pumice simulation lacked taxonomy.themes. See the [Studio runbook](docs/runbooks/studio-production.md#recover-a-studio-video) for unresolved fields. Video Editorial handles captionless stills and unique theme matches at package time.
+After #344, angka-waktu passed intake but its captionless v1 bundle failed render. The pumice simulation lacked taxonomy.themes. See the [Studio runbook](../../docs/runbooks/studio-production.md#recover-a-studio-video) for unresolved fields. Video Editorial handles captionless stills and unique theme matches at package time.
 
 ## Empty Studio targets (#343)
 
@@ -152,30 +152,30 @@ The provider retry on angka-waktu succeeded. Intake still rejected package.targe
 
 ## Destination readiness ([#341](https://github.com/udienz/video-engines/issues/341), 2026-12-13)
 
-Read-only production queries found six Instagram holds on revision 1.1 of `paradoks-olbers_id_short_std` and three on 1.2. Both packages requested YouTube, Instagram and TikTok for science. Only YouTube was configured. Neither narration task reached a worker. Confirm the intended targets before following the [recovery steps](docs/runbooks/studio-production.md#recover-a-studio-video). No production changes or retries.
+Read-only production queries found six Instagram holds on revision 1.1 of `paradoks-olbers_id_short_std` and three on 1.2. Both packages requested YouTube, Instagram and TikTok for science. Only YouTube was configured. Neither narration task reached a worker. Confirm the intended targets before following the [recovery steps](../../docs/runbooks/studio-production.md#recover-a-studio-video). No production changes or retries.
 
 ## Studio recovery ([#339](https://github.com/udienz/video-engines/issues/339), follow-up to #338, 2026-12-13)
 
-- Git drafts had no next action and the abandon endpoint accepted Git edits. The dashboard links to the source and adoption request form. Owner writes now lock and check ownership. Operators still import the latest checkout and update the registry through the [existing procedure](docs/runbooks/studio-production.md#2-presets-legacy-import-adoption).
+- Git drafts had no next action and the abandon endpoint accepted Git edits. The dashboard links to the source and adoption request form. Owner writes now lock and check ownership. Operators still import the latest checkout and update the registry through the [existing procedure](../../docs/runbooks/studio-production.md#2-presets-legacy-import-adoption).
 - A cancelled revision left the Video waiting for changes but the API refused new notes. Studio now queues one fresh revision and keeps the cancelled task. Missing tasks, receipts and hold reasons have diagnostic steps. Inventory offers retry on Studio errors instead of guessing ownership.
 - Local evidence from focused dashboard and PostgreSQL integration tests covers a 503 followed by reload, assisted revision through intake, automatic and manual gates, preset correction with asset reuse, and Git adoption with retry through package 2.1. The tests use runner API calls and synthetic packages.
 - Host recovery remains unverified. No deployment, registry edit or production retry. The read-only snapshot showed a provider hold on `angka-waktu_id_short_std` (`codex.provider`). Resolve the provider failure before retrying.
 
 ## Studio long videos ([#332](https://github.com/udienz/video-engines/issues/332))
 
-The Indonesian Jaka Linglung Short hit `render.too_long` at 293.4 seconds. The long edition needs its own Video ID and QA. See [Studio production settings](docs/architecture/studio.md#production-settings) for the separate render budget.
+The Indonesian Jaka Linglung Short hit `render.too_long` at 293.4 seconds. The long edition needs its own Video ID and QA. See [Studio production settings](../../docs/architecture/studio.md#production-settings) for the separate render budget.
 
 ## Owner restart for blocked jobs ([#328](https://github.com/udienz/video-engines/issues/328))
 
-Implemented on `fix/restart-cancelled-task` (2026-12-13). The existing **Ulangi** action restarts an individually cancelled task after its prerequisites succeed. See [task execution](docs/architecture/task-execution.md). 209 focused tests passed. No production job was restarted.
+Implemented on `fix/restart-cancelled-task` (2026-12-13). The existing **Ulangi** action restarts an individually cancelled task after its prerequisites succeed. See [task execution](../../docs/architecture/task-execution.md). 209 focused tests passed. No production job was restarted.
 
 ## P0 — OWNER-MANDATED: Studio failure recovery (Issue #325)
 
-Implemented and tested on `fix/studio-325` (2026-12-12). See [Issue #325](https://github.com/udienz/video-engines/issues/325) and [recovery steps](docs/runbooks/studio-production.md#recover-a-studio-video). No deployment or production data changes.
+Implemented and tested on `fix/studio-325` (2026-12-12). See [Issue #325](https://github.com/udienz/video-engines/issues/325) and [recovery steps](../../docs/runbooks/studio-production.md#recover-a-studio-video). No deployment or production data changes.
 
 ## Automatic private upload ([#330](https://github.com/udienz/video-engines/issues/330))
 
-New non-shadow automatic Videos, including translations, use the private upload gate after QC. Existing policies stay in place. See [Studio](docs/architecture/studio.md#autonomy-stop_at-and-the-schedule-switch).
+New non-shadow automatic Videos, including translations, use the private upload gate after QC. Existing policies stay in place. See [Studio](../../docs/architecture/studio.md#autonomy-stop_at-and-the-schedule-switch).
 
 - 27 integration tests passed on PostgreSQL 19 and Redis 7.4 (`test_studio_owner.py` and `test_studio_handoff.py`). 39 dashboard tests passed (`Studio.test.tsx` and `nextStep.test.ts`). Lint, type checks and docs checks passed.
 - Resume with `gh pr checks fix/studio-325`. Address any failed checks on this branch. Leave merging to the maintainer. After deployment use the owner actions on affected Videos individually. Never bulk retry, bypass review or overwrite a rejection.

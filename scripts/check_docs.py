@@ -2,8 +2,9 @@
 
 Rules (see CLAUDE.md, "Documentation rules"):
 
-1. Every relative link in an active document resolves to an existing file or
-   directory, and every ``#anchor`` matches a heading in the target.
+1. Every relative link, in active, archived and runner documents, resolves to
+   an existing file or directory, and every ``#anchor`` of an active document
+   matches a heading in the target.
 2. No orphans: every active Markdown file is reachable by following links
    from the entry points (README.md, CLAUDE.md, AGENTS.md). A link to a
    directory counts as a link to its README.md.
@@ -27,8 +28,9 @@ ENTRY_POINTS = frozenset({"README.md", "CLAUDE.md", "AGENTS.md"})
 ARCHIVE_DIR = Path("docs/archive")
 ARCHIVE_INDEX = ARCHIVE_DIR / "README.md"
 SKIP_DIRS = frozenset(
-    {".git", ".venv", "node_modules", ".mypy_cache", ".pytest_cache", ".ruff_cache", "runner"}
-)  # runner/ holds vendored Markdown from another repository; runner/provenance.json pins it.
+    {".git", ".venv", "node_modules", ".mypy_cache", ".pytest_cache", ".ruff_cache"}
+)
+VENDORED_DIR = Path("runner")  # Runner content: links must resolve, no orphan rule.
 
 _FENCE = re.compile(r"^\s*(```|~~~)")
 _INLINE_CODE = re.compile(r"`[^`]*`")
@@ -114,7 +116,8 @@ def reachable_from_entry_points(edges: dict[Path, set[Path]]) -> set[Path]:
 def check(root: Path) -> Report:
     report = Report()
     files = markdown_files(root)
-    active = [f for f in files if not is_archived(f)]
+    vendored = [f for f in files if f.is_relative_to(VENDORED_DIR)]
+    active = [f for f in files if not is_archived(f) and f not in vendored]
     archived = [f for f in files if is_archived(f)]
     edges: dict[Path, set[Path]] = {f: set() for f in active}
     anchor_cache: dict[Path, set[str]] = {}
@@ -150,6 +153,14 @@ def check(root: Path) -> Report:
                 anchors = anchor_cache.setdefault(relative, heading_anchors(resolved))
                 if anchor.lower() not in anchors:
                     report.add(f"{source}:{line}: missing anchor #{anchor} in {relative}")
+
+    for source in archived + vendored:
+        for line, target in iter_links(root / source):
+            path_part = target.partition("#")[0]
+            if _SCHEME.match(target) or not path_part:
+                continue
+            if not (root / source.parent / path_part).exists():
+                report.add(f"{source}:{line}: broken link: {target}")
 
     reachable = reachable_from_entry_points(edges)
     for doc in active:
