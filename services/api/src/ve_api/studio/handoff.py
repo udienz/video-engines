@@ -459,15 +459,16 @@ def send(
                 )
     special_key = animation.workflow_for_style(visual_style)
     base_key = special_key or render_key or workflow_key
-    bundle_ref = next(
-        (
-            a.artifact_ref
-            for a in (parsed[0].package.assets if isinstance(parsed, tuple) else [])
-            if a.asset_id == "AST-RENDER-BUNDLE" and a.role == intake.RENDER_BUNDLE_ROLE
-        ),
-        None,
-    )
-    bundle_size = _read_bundle(engine, store, provider, bundle_ref, animation.bundle_size)
+    bundle_size = _read_bundle(engine, store, provider, ref, animation.bundle_size)
+    # A bundle that needs another renderer starts that sibling definition. It is chosen here, not
+    # by intake, so the copy below can set its QC to the bundle's size: the 3D definition judges
+    # a landscape frame and would fail every portrait video.
+    if special_key is None and required_render_capability is None and base_key:
+        capability = _read_bundle(engine, store, provider, ref, intake.bundle_capability_at)
+        if capability:
+            with engine.connect() as conn:
+                special_key = intake.sibling_workflow(conn, base_key, capability)
+            base_key = special_key or base_key
     if bundle_size and not production.size_fits_format(bundle_size, video_format):
         return _hold(
             engine,

@@ -160,8 +160,6 @@ def _bundle_capability(intake: Intake, verified: Sequence[Mapping[str, Any]]) ->
     keeps a 3D bundle away from a 2D worker happens here, before the workflow is chosen: a
     workflow that pins the wrong renderer accepts the package and only fails after the claim.
     """
-    from ve_api.studio import animation  # local: the studio module imports intake
-
     bundle = next((a for a in verified if a.get("role") == RENDER_BUNDLE_ROLE), None)
     if bundle is None:
         return None
@@ -182,6 +180,13 @@ def _bundle_capability(intake: Intake, verified: Sequence[Mapping[str, Any]]) ->
             templates = _bundle_templates(path)
     except StorageError:
         return None
+    return templates_capability(templates)
+
+
+def templates_capability(templates: tuple[str, ...] | None) -> str | None:
+    """The render capability these shot templates need, or None when a 2D worker draws them."""
+    from ve_api.studio import animation  # local: the studio module imports intake
+
     if not templates:
         return None
     if any(template in ANIMATION_TEMPLATES for template in templates):
@@ -189,6 +194,20 @@ def _bundle_capability(intake: Intake, verified: Sequence[Mapping[str, Any]]) ->
     if any(template not in THREE_D_EXCEPTIONS for template in templates):
         return THREE_D_CAPABILITY
     return None
+
+
+def sibling_workflow(conn: Connection, base: str, capability: str) -> str | None:
+    """The definition beside ``base`` whose render task asks for exactly ``capability``."""
+    found = conn.execute(
+        _SIBLING_RENDER_WORKFLOW,
+        {"base": base, "sibling": f"{base}-%", "capability": capability},
+    ).scalar_one_or_none()
+    return None if found is None else str(found)
+
+
+def bundle_capability_at(path: Path) -> str | None:
+    """:func:`templates_capability` of the bundle file at ``path``."""
+    return templates_capability(_bundle_templates(path))
 
 
 def render_workflow_for(
@@ -215,17 +234,14 @@ def render_workflow_for(
     capability = _bundle_capability(intake, verified)
     if capability is None:
         return key, intake.required_render_capability
-    sibling = conn.execute(
-        _SIBLING_RENDER_WORKFLOW,
-        {"base": base, "sibling": f"{base}-%", "capability": capability},
-    ).scalar_one_or_none()
+    sibling = sibling_workflow(conn, base, capability)
     if sibling is None:
         # No published definition advertises the renderer, so the package keeps the workflow it
         # would have started anyway: a worker that cannot draw it reports
         # render.three_d_worker_required, the scheduler resumes the task once a worker that can is
         # online, and the bundle is drawn rather than refused at intake.
         return key, intake.required_render_capability
-    return str(sibling), intake.required_render_capability
+    return sibling, intake.required_render_capability
 
 
 def _issue(code: str, path: str, message: str) -> IntakeIssue:
