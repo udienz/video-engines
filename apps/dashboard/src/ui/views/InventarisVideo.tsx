@@ -192,7 +192,7 @@ export function InventarisVideos() {
                           <ul className="video-list">
                             {e.videos.map((v) => (
                               <li key={v.video_id}>
-                                <a href={videoHref(v.video_id)}>{v.video_id}</a>
+                                <a href={videoHref(v.video_id)} className="inline-flex min-h-11 min-w-0 items-center break-all">{v.video_id}</a>
                                 <span className="badge plain">
                                   {[v.lang, v.format, v.edition].filter(Boolean).join(" · ")}
                                 </span>

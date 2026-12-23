@@ -88,7 +88,7 @@ export const batchStateLabel = (state: string): string => translate(BATCH_STATE_
 
 export const JOB_STATUS_LABEL: Record<string, string> = {
   queued: "Menunggu",
-  retry_wait: "Menunggu ulang",
+  retry_wait: "Dicoba ulang otomatis",
   running: "Berjalan",
   paused: "Dijeda",
   needs_action: "Perlu tindakan",

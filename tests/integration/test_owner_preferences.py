@@ -134,3 +134,22 @@ def test_a_list_view_follows_the_account_and_a_default_one_is_forgotten(
             text("SELECT count(*) FROM audit_event WHERE action = 'owner.view.updated'")
         ).scalar_one()
     assert events == 2
+
+
+def test_the_frame_choices_change_one_at_a_time_and_settings_cannot_be_hidden(
+    fresh_database_url: str, engine: Engine, tmp_path
+) -> None:
+    with open_owner(engine, fresh_database_url, tmp_path, "owner-sub", SESSION, CSRF) as client:
+        url = "/v1/owner/shell"
+        first = client.get(url).json()
+        assert (first["theme"], first["sidebar"], first["hidden_menu"]) == (None, None, [])
+        assert "pengaturan" not in first["hideable"]
+
+        assert client.patch(url, json={"theme": "dark"}, headers=HEADERS).status_code == 200
+        reply = client.patch(url, json={"hidden_menu": ["audit"]}, headers=HEADERS).json()
+        assert (reply["theme"], reply["hidden_menu"]) == ("dark", ["audit"])
+        for bad in ({"hidden_menu": ["pengaturan"]}, {"theme": "pink"}, {"unknown": 1}):
+            assert client.patch(url, json=bad, headers=HEADERS).status_code == 422, bad
+        assert client.get(url).json()["hidden_menu"] == ["audit"]
+        # It is not one of the list views.
+        assert client.get("/v1/owner/views").json()["views"] == {}
