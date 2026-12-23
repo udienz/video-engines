@@ -90,12 +90,28 @@ def test_reports_and_exits_zero(
         {"narration": "Satu."},
         {"compose2": {"scene": {"projection": "flat"}}},
     ]
+    ball = {"id": "ball", "kind": "sphere", "radius": 2.0, "position": [0, 2, 0]}
+    words = {"kind": "label", "text": "PUTAR PELAN", "font_size": 0.3}
+    camera = {"from": {"pos": [0, 3.2, 10.5], "target": [0, 1.8, 0], "fov": 40}}
+    crowded = [
+        ball,
+        {**words, "id": "a", "position": [0, 2, -1]},
+        {**words, "id": "b", "position": [0, 4.2, 1]},
+        {**words, "id": "c", "position": [0.1, 4.25, 1]},
+    ]
+    scenes.append({"id": "S4", "narration": "Satu."})
+    entries.append({"compose": drawing(*crowded, projection="perspective", camera=camera)})
+    (tmp_path / "scenes.json").write_text(
+        json.dumps({"width": 1080, "height": 1920, "scenes": scenes})
+    )
     (tmp_path / "storyboard.json").write_text(json.dumps(entries))
     monkeypatch.setattr(sys, "argv", ["caption_zone.py", str(tmp_path)])
     assert caption_zone.main() == 0
     out = capsys.readouterr().out
     assert "S1: tertutup caption: dot. Pindahkan ke atas y = -2.8" in out
     assert "S3: tidak bisa diperiksa" in out
+    assert "S4: tertutup objek: a." in out
+    assert "S4: label bertumpuk: b + c." in out
 
 
 @pytest.mark.parametrize(("x", "names"), [(0, []), (-1.6, ["text"])])
