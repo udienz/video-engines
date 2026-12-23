@@ -225,7 +225,7 @@ describe("Visual Asset Studio", () => {
 
     const link = await screen.findByRole("link", { name: "Timun Mas berlari" });
     expect(link.getAttribute("href")).toBe(`#/visual-assets/demands/${DEMAND}`);
-    expect(screen.getByText("no_compatible_asset")).toBeTruthy();
+    expect(screen.getByText("Katalog gratis belum dicari")).toBeTruthy();
     // More demands than one page: the count is visible and the rest is reachable.
     expect(screen.getByText("Menampilkan 1–1 dari 51 permintaan")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Halaman 2" }));

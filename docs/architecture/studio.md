@@ -495,11 +495,28 @@ a declared feature, or a word the asset carries (its name, tags or manifest voca
 in the requirement's `concept`. An owner who attaches or approves a version for a demand makes that
 choice explicitly, so their decision is not filtered by this rule.
 
+The catalog files every rigid object as `prop`. A session may also say `object`, `subject`,
+`structure`, `vehicle` or `item`; those find the same models, but a requirement without `features`
+then needs a whole name or tag of the model in its `concept`, because one shared word is too weak.
+
+### Every need is made
+
+The engine never turns a need into an optional one. A need with no catalog model is `made` when each
+of its scenes shows something of its own: a composition with an object other than a label, an asset,
+or a chosen photo or generated picture. The reason says whether an object carries the
+`requirement_key`; without that the engine only knows that the scene has a picture, not that the
+picture shows this need. A `made` need holds nothing. A need that a scene shows nothing for, or that
+a shot binds as a file, stays required and is reported as missing.
+
+With `VE_VISUAL_ASSET_DEMANDS_ENABLED` on, a `made` need that a 3D model could serve also gets a
+demand, for later Videos; the Video keeps its drawing. The coordinator then
+[searches the free catalogs](visual-acquire.md#pencarian-otomatis-untuk-permintaan) once per demand.
+
 An incompatible version is never substituted for a compatible one, and a lower-quality primitive is
 never used to fill the gap: the requirement keeps waiting, with the reason recorded
 (`features:green dress`, `actions:run`, `projection:flat`, `factuality`, `format:glb`, `licence`,
-`validation_failed`). An optional requirement with nothing compatible becomes
-`optional_missing` and blocks nothing.
+`validation_failed`). A requirement the session itself marked optional, with nothing compatible and
+no scene that shows it, becomes `optional_missing` and blocks nothing.
 
 ### Demands are shared, and one approval resumes every Video
 
@@ -580,8 +597,8 @@ Studio and Scheduler share one path. A package claim carries the models and colo
 ### The gate is a feature flag, and it does not downgrade silently
 
 Registry lookup runs regardless of the visual gate switches. `VE_VISUAL_ASSETS_ENABLED` turns the
-waiting gate on and `VE_VISUAL_ASSET_DEMANDS_ENABLED` enables persistent demands when the gate is
-also on. Both default to off, so a default deployment reuses compatible approved assets without
+waiting gate on. `VE_VISUAL_ASSET_DEMANDS_ENABLED` enables persistent demands: for a `made` need on its
+own, and for a missing need when the gate is also on. Both default to off, so a default deployment reuses compatible approved assets without
 waiting for missing assets or creating demands. The same rules serve Studio and Scheduler through
 `visuals.sync_requirements` and `visuals.gate`. Frozen bindings still undergo integrity validation.
 
@@ -597,11 +614,10 @@ Assets that are optional are the only ones dropped, and only when the scene stil
 
 ### What this wave does not do
 
-It does not generate an asset to fulfil a demand, does not search stock libraries, and does not match
-by embedding similarity: a demand is fulfilled by a person importing and approving bytes. Requirements
+It does not generate an asset to fulfil a demand and does not match by embedding similarity: a person
+approves the bytes that fulfil a demand, also when the catalog search found them. Requirements
 derived from `scenes` stay optional by design, so old Videos keep their package without a library.
-Acquisition is Wave F and does not exist here: the gate only decides whether what is approved is
-enough. `compose@1` documents keep validating through the same module and render exactly as before;
+The gate only decides whether what is approved is enough. `compose@1` documents keep validating through the same module and render exactly as before;
 `compose@2` is the additive template described in [Render bundle](render-bundle.md).
 
 ## Production settings

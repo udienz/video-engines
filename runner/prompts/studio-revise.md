@@ -37,6 +37,8 @@ You are running inside a Video Studio task. Nobody can answer questions.
    what a `revise` attempt writes there.
 4. Keep `videos/<video_id>/visual-requirements.json` true to the revised script: add what a new
    scene must show, drop what no scene needs any more. Never name an asset or its ID.
+   Every requirement must be made: each of its scenes shows it, and a drawn one uses the
+   `requirement_key` as the `id` of its main object.
    Write the revision QA note at `videos/<video_id>/handoffs/reviews/<video_id>-r<revision>.md`, with
    `<revision>` exactly the `revision` in the `handoff.md` front matter (when the revision stays
    `1.0`, update `-r1.0.md`; when it is bumped to `1.1`, the new file is `-r1.1.md`). The note must

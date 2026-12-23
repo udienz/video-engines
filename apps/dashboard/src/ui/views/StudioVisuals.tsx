@@ -4,12 +4,17 @@ import { useResource } from "../hooks";
 import { translate } from "../i18n";
 import { Code, Failure, Loaded } from "../parts";
 import {
-  RESOLUTION_LABEL,
+  reasonText,
+  resolutionLabel,
   resolutionTone,
   type VideoVisuals,
 } from "../visual-assets/api";
 import { VaBadge } from "../visual-assets/parts";
 import { Paged } from "../Paged";
+
+/** The needs that no catalog model and no scene shows yet. */
+const missing = (data: VideoVisuals): number =>
+  data.requirements.filter((item) => item.required && resolutionTone(item.resolution) !== "good").length;
 
 /**
  * What the Video says it needs to show, whether the registry answers it, and what waits.
@@ -35,11 +40,11 @@ export function StudioVisuals({ videoId }: { videoId: string }) {
         <>
           <p>
             {translate("Revisi {revision}:", { revision: data.video_revision })}{" "}
-            {data.ready ? (
-              <span className="badge good">{translate("Semua kebutuhan wajib tersedia")}</span>
+            {missing(data) === 0 ? (
+              <span className="badge good">{translate("Semua kebutuhan visual sudah ada")}</span>
             ) : (
               <span className="badge warn">
-                {translate("{count} kebutuhan wajib masih menunggu aset", { count: data.blocked.length })}
+                {translate("{count} kebutuhan visual belum dibuat", { count: missing(data) })}
               </span>
             )}
           </p>
@@ -52,7 +57,7 @@ export function StudioVisuals({ videoId }: { videoId: string }) {
           ) : (
             <Paged items={data.requirements}>
               {(shown) => (
-                <div className="scroll" role="region" aria-label={translate("Kebutuhan visual")} tabIndex={0}>
+                <div className="scroll cards-sm" role="region" aria-label={translate("Kebutuhan visual")} tabIndex={0}>
                   <table className="w-full text-sm">
                     <caption className="visually-hidden">{translate("Kebutuhan visual Video ini")}</caption>
                     <thead>
@@ -60,7 +65,6 @@ export function StudioVisuals({ videoId }: { videoId: string }) {
                         <th scope="col">{translate("Kebutuhan")}</th>
                         <th scope="col">{translate("Kategori")}</th>
                         <th scope="col">{translate("Scene")}</th>
-                        <th scope="col">{translate("Wajib")}</th>
                         <th scope="col">{translate("Keadaan")}</th>
                         <th scope="col">{translate("Alasan")}</th>
                         <th scope="col">{translate("Tindakan")}</th>
@@ -69,23 +73,24 @@ export function StudioVisuals({ videoId }: { videoId: string }) {
                     <tbody>
                       {shown.map((item) => (
                         <tr key={item.requirement_key}>
-                          <td>
+                          <td data-label={translate("Kebutuhan")}>
+                            <div>
                             <Code>{item.requirement_key}</Code> {item.concept}
                             <p className="muted m-0">{translate("dari {source}", { source: item.source })}</p>
+                            </div>
                           </td>
-                          <td>{item.category}</td>
-                          <td>{item.scene_ids.join(", ") || "—"}</td>
-                          <td>{item.required ? translate("ya") : translate("opsional")}</td>
-                          <td>
+                          <td data-label={translate("Kategori")}>{item.category}</td>
+                          <td data-label={translate("Scene")}>{item.scene_ids.join(", ") || "—"}</td>
+                          <td data-label={translate("Keadaan")}>
                             <VaBadge
-                              label={translate(RESOLUTION_LABEL[item.resolution] ?? item.resolution)}
+                              label={resolutionLabel(item.resolution)}
                               tone={resolutionTone(item.resolution)}
                             />
                           </td>
-                          <td>{item.resolution_reason ?? "—"}</td>
-                          <td>
+                          <td data-label={translate("Alasan")}>{reasonText(item.resolution_reason)}</td>
+                          <td data-label={translate("Tindakan")}>
                             {item.demand_id ? (
-                              <a href={`#/visual-assets/demands/${item.demand_id}`}>{translate("Buka permintaan aset")}</a>
+                              <a href={`#/visual-assets/demands/${item.demand_id}`}>{translate("Buka permintaan model")}</a>
                             ) : (
                               "—"
                             )}

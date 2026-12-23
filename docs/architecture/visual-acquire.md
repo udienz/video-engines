@@ -109,6 +109,17 @@ diredistribusi juga menolak adaptasi dengan kode yang bisa ditindaklanjuti. Nama
 yang tercantum ditolak sebagai `visual.style.reserved_mark`. Persetujuan manusia tetap wajib sebelum
 aset atau gaya dipakai produksi; acquisition tidak pernah menyetujui dirinya sendiri.
 
+## Pencarian otomatis untuk permintaan
+
+`visual_assets/demand_search.py` berjalan di koordinator, satu permintaan per putaran, kalau
+`VE_VISUAL_ASSET_DEMANDS_ENABLED` dan `visual.acquire.enabled` menyala. Ia menelusuri katalog bawaan
+(`sources.py`) dan memilih entri GLB yang nama lengkapnya disebut di `concept` permintaan dan yang
+tag-nya mencakup semua `features`. Entri itu menjadi job akuisisi biasa tanpa langkah model, lalu
+masuk ke permintaan sebagai kandidat yang menunggu tinjauan. Tiap permintaan dicari sekali;
+`waiting_reason` mencatat hasilnya (`no_catalog_model`, `catalog_model_importing`,
+`candidate_waits_for_review`, `catalog_search_failed`). Membuka ulang permintaan mengulang pencarian.
+Video tidak pernah menunggu pencarian ini.
+
 ## Halaman Acquire (F05)
 
 Tab `#/visual-assets/acquire` (`AcquireResources.tsx`) memakai komponen dashboard yang sudah ada:

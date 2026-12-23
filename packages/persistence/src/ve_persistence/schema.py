@@ -2354,6 +2354,7 @@ VISUAL_REQUIREMENT_RESOLUTIONS = (
     "optional_missing",  # optional, and nothing compatible exists; never blocks packaging
     "cancelled",  # the demand or the requirement was cancelled
     "capability_gap",  # required, and nothing can satisfy it; demands are off, reason recorded
+    "made",  # the Video's own scenes draw it; never blocks packaging
 )
 VISUAL_DEMAND_STATES = ("open", "satisfied", "paused", "cancelled")
 VISUAL_CANDIDATE_STATES = ("proposed", "approved", "rejected", "quarantined")

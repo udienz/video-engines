@@ -89,8 +89,12 @@ conservative default and note it in the QA note.
    one entry per subject, prop, place or texture the Video must actually show, with
    `requirement_key`, `concept`, `category`, the `scene_ids` that need it, and the `features` and
    `actions` an asset must support. Never name an asset, file or asset ID: the engine resolves the
-   need against the approved registry. Full 3D always has its own procedural geometry. A requirement is a
-   description, not a promise that the file already exists.
+   need against the approved registry. Every requirement must be made: each scene in its
+   `scene_ids` shows it, as a drawing, a photo or a picture, and none is left for later. When you
+   draw it, give its main object the `requirement_key` as `id`. Write `concept` in English and
+   start it with the plain name of the thing ("wall clock with ..."). Use the category `prop` for
+   one rigid object, `character` for a person or an animal with a role, and otherwise the word
+   that fits (`place`, `diagram`, `texture`).
 4. Check that the Topic has an active primary domain, themes and editorial lenses from the
    taxonomy registry. Check the requested target platforms and all publish fields. Run
    `scripts/send_handoff.py`'s local `incomplete_fields(root, video_id)` helper before completing.

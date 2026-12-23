@@ -16,6 +16,7 @@ import {
   demandStateLabel,
   demandTone,
   incompatibilityText,
+  reasonText,
   resolutionLabel,
   resolutionTone,
   useOnce,
@@ -71,7 +72,7 @@ function Row({ demand, hidden }: { demand: Demand; hidden: View["hidden"] }) {
         </td>
       )}
       {!hidden.has("candidates") && <td>{demand.candidates}</td>}
-      {!hidden.has("waiting") && <td>{demand.waiting_reason ?? "—"}</td>}
+      {!hidden.has("waiting") && <td>{reasonText(demand.waiting_reason)}</td>}
       {!hidden.has("updated") && <td>{when(demand.updated_at)}</td>}
     </tr>
   );
@@ -417,7 +418,7 @@ export function DemandPage({ demandId }: { demandId: string }) {
               </span>
               {detail.waiting_reason && (
                 <span className="muted">
-                  {translate("menunggu: {reason}", { reason: detail.waiting_reason })}
+                  {translate("menunggu: {reason}", { reason: reasonText(detail.waiting_reason) })}
                 </span>
               )}
             </div>
