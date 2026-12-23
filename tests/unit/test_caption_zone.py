@@ -112,3 +112,14 @@ def test_a_portrait_perspective_label_cut_by_the_frame_edge_is_named(
     camera = {"move": "static", "from": {"pos": [0, 3.2, 10.5], "target": [0, 1.8, 0], "fov": 40}}
     scene = drawing(text, projection="perspective", camera=camera)
     assert caption_zone.cut_off(scene, *PORTRAIT) == names
+
+
+def test_a_perspective_arrow_behind_a_sphere_or_outside_the_frame_is_named() -> None:
+    camera = {"move": "static", "from": {"pos": [0, 3.2, 10.5], "target": [0, 1.8, 0], "fov": 40}}
+    ball = {"id": "ball", "kind": "sphere", "radius": 2.0, "position": [0, 2, 0]}
+    behind = {"id": "behind", "kind": "arrow", "from": [-1, 2, -1], "to": [1, 2, -1]}
+    front = {"id": "front", "kind": "arrow", "from": [-1, 2, 2.5], "to": [1, 2, 2.5]}
+    outside = {"id": "outside", "kind": "arrow", "from": [2.2, 2.4, 0.6], "to": [3.6, 2.4, 0.6]}
+    scene = drawing(ball, behind, front, outside, projection="perspective", camera=camera)
+    assert caption_zone.hidden(scene) == ["behind"]
+    assert caption_zone.cut_off(scene, *PORTRAIT) == ["outside"]

@@ -8,7 +8,8 @@ A drawing fills the whole frame and the renderer paints the caption on top of it
 and at each key of its motion, and prints the ones that enter the caption band. Shapes wider than
 most of the frame are scenery and may pass behind the caption. ``perspective`` drawings and an
 authored ``layered`` camera are named as not checked. It also prints the labels that the left or right
-edge of the frame cuts, in every projection.
+edge of the frame cuts, in every projection, and in a ``perspective`` drawing also the arrows, lines and
+rods that leave the frame and the labels and arrows that a sphere or box hides.
 
 It reports and always exits 0: a covered object never fails the task.
 """
@@ -25,15 +26,16 @@ from typing import Any
 # workers/render/hyperframes/template.html), as fractions of the frame height, two lines tall.
 BANDS = {"portrait": (0.78, 0.85), "landscape": (0.84, 0.95)}
 SCENERY = 0.6  # of the frame width
+STROKES = ("arrow", "line", "rod")
 SOLID = ("box", "rect", "plane", "circle", "ellipse", "polygon", "sphere")
 Box = tuple[float, float, float, float]
 
 
-def outline(obj: dict[str, Any]) -> list[tuple[float, float]]:
+def outline(obj: dict[str, Any]) -> list[tuple[float, ...]]:
     """Corner points of one object around its own origin."""
     kind = obj["kind"]
     if kind in ("line", "arrow", "rod"):
-        return [(p[0], p[1]) for p in (obj["from"], obj["to"])]
+        return [tuple(p) for p in (obj["from"], obj["to"])]
     if kind == "polygon":
         return [(p[0], p[1]) for p in obj["points"]]
     if kind == "label":  # about the average glyph width of the renderer's font
@@ -71,7 +73,7 @@ def places(scene: dict[str, Any], name: str) -> list[list[float]]:
 def world(scene: dict[str, Any], obj: dict[str, Any], place: list[float]) -> list[list[float]]:
     """The outline in world units, through the resting transforms of the object and its parents."""
     objects = {o["id"]: o for o in scene["objects"]}
-    points = [[x, y, 0.0] for x, y in outline(obj)]
+    points = [[p[0], p[1], p[2] if len(p) > 2 else 0.0] for p in outline(obj)]
     node: dict[str, Any] | None = obj
     while node:
         turn = math.radians(node.get("rotation", [0, 0, 0])[2])
@@ -158,20 +160,75 @@ def depth_box(
 
 
 def cut_off(scene: dict[str, Any], width: int, height: int) -> list[str]:
-    """IDs of the labels that leave the frame sideways. A camera that is not modelled reports none."""
+    """IDs of the labels, and in perspective the strokes, that leave the frame sideways."""
     camera, aspect, names = scene.get("camera") or {}, width / height, []
     for obj in scene["objects"]:
-        if obj["kind"] != "label":
+        perspective = scene["projection"] == "perspective"
+        if obj["kind"] != "label" and not (perspective and obj["kind"] in STROKES):
             continue
         for place in places(scene, obj["id"]):
             points = world(scene, obj, place)
             if scene["projection"] == "perspective":
                 stops = [camera[k] for k in ("from", "to") if k in camera]
-                sides = [depth_box(points, stop, aspect) for stop in stops]
+                parts = [points] if obj["kind"] == "label" else [[point] for point in points]
+                sides = [depth_box(part, stop, aspect) for part in parts for stop in stops]
             else:
                 layered = scene["projection"] == "layered"
                 sides = [on_frame(points, v, layered, aspect)[::2] for v in views(scene) or []]
             if any(left < 0 or right > 1 for left, right in sides):
+                names.append(obj["id"])
+                break
+    return names
+
+
+def blocks(
+    eye: list[float], point: list[float], centre: list[float], half: list[float], ball: bool
+) -> bool:
+    """Whether a sphere or an axis aligned box stands between the camera and the point."""
+    ray = [b - a for a, b in zip(eye, point, strict=True)]
+    offset = [a - c for a, c in zip(eye, centre, strict=True)]
+    if ball:
+        a = sum(v * v for v in ray)
+        b = 2 * sum(u * v for u, v in zip(offset, ray, strict=True))
+        root = b * b - 4 * a * (sum(v * v for v in offset) - half[0] ** 2)
+        return root > 0 and 0 < (-b - math.sqrt(root)) / (2 * a) < 0.98
+    near, far = 0.0, 0.98
+    for o, d, h in zip(offset, ray, half, strict=True):
+        if abs(d) < 1e-9:
+            if abs(o) > h:
+                return False
+            continue
+        low, high = sorted(((-h - o) / d, (h - o) / d))
+        near, far = max(near, low), min(far, high)
+    return near < far
+
+
+def hidden(scene: dict[str, Any]) -> list[str]:
+    """IDs of the labels and strokes of a perspective drawing that are mostly behind a sphere or box."""
+    if scene["projection"] != "perspective":
+        return []
+    camera, solids, names = scene.get("camera") or {}, [], []
+    for obj in scene["objects"]:
+        if obj["kind"] in ("sphere", "box") and obj.get("opacity", 1) >= 0.5:
+            points = world(scene, obj, obj.get("position", [0, 0, 0]))
+            centre = [sum(axis) / len(points) for axis in zip(*points, strict=True)]
+            half = [(max(axis) - min(axis)) / 2 for axis in zip(*points, strict=True)]
+            if obj["kind"] == "box":
+                half[2] = obj["size"][2] * obj.get("scale", 1) / 2
+            solids.append((centre, half, obj["kind"] == "sphere"))
+    for obj in scene["objects"]:
+        if obj["kind"] != "label" and obj["kind"] not in STROKES:
+            continue
+        for place in places(scene, obj["id"]):
+            points = world(scene, obj, place)
+            ends = [min(points), max(points)] if obj["kind"] == "label" else points
+            samples = [[a + (b - a) * i / 4 for a, b in zip(*ends, strict=True)] for i in range(5)]
+            if any(
+                sum(any(blocks(camera[k]["pos"], p, *solid) for solid in solids) for p in samples)
+                >= 3
+                for k in ("from", "to")
+                if k in camera
+            ):
                 names.append(obj["id"])
                 break
     return names
@@ -196,6 +253,7 @@ def main() -> int:
             continue
         try:
             names, cut = covered(drawing, width, height), cut_off(drawing, width, height)
+            behind = hidden(drawing)
         except (
             KeyError,
             TypeError,
@@ -204,7 +262,7 @@ def main() -> int:
             AttributeError,
             ZeroDivisionError,
         ) as exc:
-            names, cut, clear = [], [], False
+            names, cut, behind, clear = [], [], [], False
             print(f"{scene['id']}: tidak bisa diperiksa ({type(exc).__name__})")
         else:
             if names is None:
@@ -221,7 +279,9 @@ def main() -> int:
                 f"{scene['id']}: label terpotong tepi bingkai: {', '.join(cut)}. Dekatkan ke tengah atau kecilkan"
             )
     if clear:
-        print("caption: tidak ada objek flat atau layered yang tertutup, tidak ada label terpotong")
+        print(
+            "caption: tidak ada objek flat atau layered yang tertutup, tidak ada yang terpotong atau tertutup objek"
+        )
     return 0
 
 
