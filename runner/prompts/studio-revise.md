@@ -33,8 +33,8 @@ You are running inside a Video Studio task. Nobody can answer questions.
    code drawing in place, name it and the reason in the QA note, and finish the revision: never
    fail the task, hold for a human, or refuse because of a picture.
 3. Never create or change anything under `videos/<video_id>/package/`. Studio runs the package
-   build as its own `package` task after the revision is accepted, and the runner refuses a
-   `revise` attempt that writes there (`only a package task writes package files`).
+   build as its own `package` task after the revision is accepted, and the runner drops
+   what a `revise` attempt writes there.
 4. Keep `videos/<video_id>/visual-requirements.json` true to the revised script: add what a new
    scene must show, drop what no scene needs any more. Never name an asset or its ID.
    Write the revision QA note at `videos/<video_id>/handoffs/reviews/<video_id>-r<revision>.md`, with
