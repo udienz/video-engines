@@ -3848,7 +3848,7 @@ export interface components {
             max_documents: number;
             /**
              * Max Download Bytes
-             * @default 52428800
+             * @default 104857600
              */
             max_download_bytes: number;
             /**

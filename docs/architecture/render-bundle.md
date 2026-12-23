@@ -33,7 +33,7 @@ Fields the renderer does not read (the editorial producer adds `handoff_id`, `re
 The bundle is data from outside the platform. Nothing in it is executed.
 
 - Only files named by `scenes[].images` and `bundle.json` are read. Everything else in the zip is ignored.
-- Each file is at most 8 MiB.
+- Each file is at most 8 MiB, except a 3D model under `models/`, which is at most 100 MiB.
 - Images are written under generated names (`image0.svg`, `image1.png`, ...), never under the path the bundle gives, so a path such as `../x` cannot write outside the working folder. An image used by several scenes is written once.
 - SVG images are drawn by the browser as images, so scripts inside them do not run.
 

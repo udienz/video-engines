@@ -17,6 +17,7 @@ from uuid import uuid4
 from PIL import Image
 
 from ve_artifacts import IntegrityError, Measured, StagedMissingError, StorageError, object_key
+from ve_contracts.model import MAX_MODEL_BYTES
 from ve_orchestrator import artifacts
 from ve_orchestrator.errors import UnprocessableError
 
@@ -28,7 +29,7 @@ PINS = {
     "package/lib/edge.mjs": "92266aa9367e2fc7bfa6eef76a8d174ca5236ca58e003b20ac47a6992d2325ec",
     "package/wasm/sculta.wasm": "480b64e43733e04c195a6591792a0e42acb9086bc082c122cec5c95818f7b7f9",
 }
-LIMIT = 8 * 1024 * 1024
+LIMIT = MAX_MODEL_BYTES
 
 
 def failure(reason: str) -> UnprocessableError:

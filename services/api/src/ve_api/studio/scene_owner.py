@@ -32,6 +32,7 @@ from ve_api.owner_auth import CurrentOwner
 from ve_api.studio import ingest, scene_models, scenes, sculta, workflow
 from ve_api.studio.owner import _refuse, _require_unpublished, _studio_owned
 from ve_artifacts import Measured, StorageError, object_key
+from ve_contracts.model import MAX_MODEL_BYTES
 from ve_contracts.model import validate as validate_model
 from ve_orchestrator import artifacts
 from ve_orchestrator.errors import ConflictError, NotFoundError, UnprocessableError
@@ -377,14 +378,16 @@ async def upload(
     replaces: Annotated[UUID | None, Query()] = None,
 ) -> SceneResult:
     declared = int(request.headers.get("content-length") or 0)
-    if declared > MAX_UPLOAD_BYTES:
+    content_type = request.headers.get("content-type", "").split(";")[0]
+    limit = MAX_MODEL_BYTES if content_type == "model/gltf-binary" else MAX_UPLOAD_BYTES
+    if declared > limit:
         raise UnprocessableError(
             "The upload is too large", code="studio.upload_size", http_status=413
         )
     data = bytearray()
     async for chunk in request.stream():
         data += chunk
-        if len(data) > MAX_UPLOAD_BYTES:
+        if len(data) > limit:
             raise UnprocessableError(
                 "The upload is too large", code="studio.upload_size", http_status=413
             )
