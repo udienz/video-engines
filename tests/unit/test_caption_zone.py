@@ -96,3 +96,19 @@ def test_reports_and_exits_zero(
     out = capsys.readouterr().out
     assert "S1: tertutup caption: dot. Pindahkan ke atas y = -2.8" in out
     assert "S3: tidak bisa diperiksa" in out
+
+
+@pytest.mark.parametrize(("x", "names"), [(0, []), (-1.6, ["text"])])
+def test_a_portrait_perspective_label_cut_by_the_frame_edge_is_named(
+    x: float, names: list[str]
+) -> None:
+    text = {
+        "id": "text",
+        "kind": "label",
+        "text": "SIANG: PANAS",
+        "font_size": 0.42,
+        "position": [x, 3.9, 1.5],
+    }
+    camera = {"move": "static", "from": {"pos": [0, 3.2, 10.5], "target": [0, 1.8, 0], "fov": 40}}
+    scene = drawing(text, projection="perspective", camera=camera)
+    assert caption_zone.cut_off(scene, *PORTRAIT) == names
