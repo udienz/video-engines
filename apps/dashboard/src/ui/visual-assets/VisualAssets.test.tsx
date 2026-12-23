@@ -261,3 +261,48 @@ describe("Visual Asset Studio", () => {
     await vi.waitFor(() => expect(screen.getAllByText("Disetujui", { selector: "li *" })).not.toHaveLength(0));
   });
 });
+
+describe("Characters", () => {
+  const APPROVED = "55555555-5555-5555-5555-555555555555";
+  const OWN = "66666666-6666-6666-6666-666666666666";
+  const DRAFT = "77777777-7777-7777-7777-777777777777";
+  const model = (version_id: string, name: string, more: Partial<Schemas["HumanoidModel"]> = {}) => ({
+    version_id, asset_id: version_id, name, version: 1, sha256: "0".repeat(64), license_id: "MIT",
+    clips: { idle: 2, walk: 1 }, missing: ["fall"], slots: ["top" as const], colours: { top: "#336699" }, refusal: null, ...more,
+  });
+  const people: Schemas["Humanoids"] = {
+    characters: [
+      {
+        character: "man", source: "approved", choice: null, model: model(APPROVED, "Low Poly Man"),
+        reason: null, colours: {}, approved_version_id: APPROVED,
+      },
+    ],
+    models: [
+      model(APPROVED, "Low Poly Man"),
+      model(OWN, "Farmer"),
+      model(DRAFT, "Draft person", { refusal: "visual.humanoid_not_approved" }),
+    ],
+    actions: ["idle", "walk", "fall"],
+    slots: ["skin", "hair", "top", "bottom"],
+    render_gap: "render_worker_outdated",
+  };
+
+  it("replaces a character with another registered model and says what blocks the rest", async () => {
+    const PATH = "/api/v1/owner/visual-assets/humanoids";
+    replies[`GET ${PATH}`] = people;
+    replies[`PUT ${PATH}/man`] = people;
+    render(<VisualAssets route={["visual-assets", "characters"]} />);
+    const select = await screen.findByLabelText("Model");
+    screen.getByText(/belum bisa menggambar karakter/);
+    expect(screen.getByRole<HTMLOptionElement>("option", { name: /Draft person/ }).disabled).toBe(true);
+    screen.getByText(/Versi ini belum disetujui/);
+    // Only the material this model carries can be coloured.
+    screen.getByLabelText("Atasan");
+    expect(screen.queryByLabelText("Kulit")).toBeNull();
+    const save = screen.getByRole<HTMLButtonElement>("button", { name: "Simpan" });
+    expect(save.disabled).toBe(true);
+    fireEvent.change(select, { target: { value: OWN } });
+    fireEvent.click(save);
+    await vi.waitFor(() => expect(sent).toContainEqual({ method: "PUT", path: `${PATH}/man` }));
+  });
+});

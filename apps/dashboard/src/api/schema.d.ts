@@ -3001,6 +3001,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/owner/visual-assets/humanoids": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Humanoids */
+        get: operations["read_humanoids_v1_owner_visual_assets_humanoids_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/owner/visual-assets/humanoids/{character}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Choose Humanoid
+         * @description Choose who draws a character from the next package on, and in which colours.
+         */
+        put: operations["choose_humanoid_v1_owner_visual_assets_humanoids__character__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/owner/visual-assets/objects/{sha256}": {
         parameters: {
             query?: never;
@@ -4702,6 +4739,22 @@ export interface components {
             /** Status */
             status: string;
         };
+        /**
+         * CastMember
+         * @description One person of the Video and the model that draws them, as the render bundle records it.
+         */
+        CastMember: {
+            /** Asset */
+            asset?: string | null;
+            /** Character */
+            character?: string | null;
+            /** Id */
+            id: string;
+            /** Reason */
+            reason?: string | null;
+            /** Version */
+            version?: number | null;
+        };
         /** ChasePreview */
         ChasePreview: {
             /** Artifact Id */
@@ -5410,6 +5463,93 @@ export interface components {
              * Format: date-time
              */
             lease_expires_at: string;
+        };
+        /** HumanoidCharacter */
+        HumanoidCharacter: {
+            /** Approved Version Id */
+            approved_version_id: string | null;
+            /**
+             * Character
+             * @enum {string}
+             */
+            character: "man" | "woman" | "boy" | "girl";
+            /** Choice */
+            choice: string | "procedural" | null;
+            /** Colours */
+            colours: {
+                [key: string]: string;
+            };
+            model: components["schemas"]["HumanoidModel"] | null;
+            /** Reason */
+            reason: string | null;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "approved" | "owner" | "procedural";
+        };
+        /**
+         * HumanoidChoice
+         * @description ``choice`` null returns to the approved character; empty ``colours`` to its own colours.
+         */
+        HumanoidChoice: {
+            /** Choice */
+            choice?: string | "procedural" | null;
+            /** Colours */
+            colours?: {
+                [key: string]: string;
+            };
+        };
+        /**
+         * HumanoidModel
+         * @description One registered model with a skeleton. ``refusal`` says why it cannot be chosen.
+         */
+        HumanoidModel: {
+            /**
+             * Asset Id
+             * Format: uuid
+             */
+            asset_id: string;
+            /** Clips */
+            clips: {
+                [key: string]: number;
+            };
+            /** Colours */
+            colours: {
+                [key: string]: string;
+            };
+            /** License Id */
+            license_id: string | null;
+            /** Missing */
+            missing: string[];
+            /** Name */
+            name: string;
+            /** Refusal */
+            refusal: string | null;
+            /** Sha256 */
+            sha256: string;
+            /** Slots */
+            slots: string[];
+            /** Version */
+            version: number;
+            /**
+             * Version Id
+             * Format: uuid
+             */
+            version_id: string;
+        };
+        /** Humanoids */
+        Humanoids: {
+            /** Actions */
+            actions: string[];
+            /** Characters */
+            characters: components["schemas"]["HumanoidCharacter"][];
+            /** Models */
+            models: components["schemas"]["HumanoidModel"][];
+            /** Render Gap */
+            render_gap: string | null;
+            /** Slots */
+            slots: ("skin" | "hair" | "top" | "bottom")[];
         };
         /** ImageRoute */
         ImageRoute: {
@@ -6468,6 +6608,11 @@ export interface components {
          * @description Which voice, renderer, and picture models make the Video.
          */
         ProductionInfo: {
+            /**
+             * Cast
+             * @default []
+             */
+            cast: components["schemas"]["CastMember"][];
             /**
              * Image Models
              * @default []
@@ -15439,6 +15584,78 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DemandDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_humanoids_v1_owner_visual_assets_humanoids_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Humanoids"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    choose_humanoid_v1_owner_visual_assets_humanoids__character__put: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "X-CSRF-Token"?: string | null;
+                "cf-access-jwt-assertion"?: string | null;
+            };
+            path: {
+                character: "man" | "woman" | "boy" | "girl";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HumanoidChoice"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Humanoids"];
                 };
             };
             /** @description Validation Error */

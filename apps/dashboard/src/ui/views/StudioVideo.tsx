@@ -20,6 +20,7 @@ import { fromStudio, nextStep, type Action } from "../nextStep";
 import { diffLines } from "../studioDiff";
 import { Confirm } from "../studioActions";
 import { useAct } from "../useAct";
+import { humanoidReason } from "../visual-assets/api";
 import { NextStepPanel } from "./NextStep";
 import { PublicationMetadata } from "./PublicationMetadata";
 import { Review } from "./Review";
@@ -548,7 +549,7 @@ function Made({ videoId }: { videoId: string }) {
   );
   return (
     <Loaded resource={info} what={translate("info produksi")}>
-      {({ workflow_key, tts, renderer, image_models, voice_setting, renderer_alternatives = [] }) => (
+      {({ workflow_key, tts, renderer, image_models, voice_setting, renderer_alternatives = [], cast = [] }) => (
         <dl className="facts">
           <dt>{translate("Alur produksi")}</dt>
           <dd translate="no">{workflow_key ?? translate("Belum diatur (intake.render_workflow_key kosong)")}</dd>
@@ -616,6 +617,29 @@ function Made({ videoId }: { videoId: string }) {
               translate("Belum diketahui: paket render belum disusun.")
             )}
           </dd>
+          {cast.length > 0 && (
+            <>
+              <dt>{translate("Karakter")}</dt>
+              <dd>
+                <ul className="m-0 list-none p-0">
+                  {cast.map((member) => (
+                    <li key={member.id}>
+                      <span translate="no">{member.id}</span>:{" "}
+                      {member.asset ? (
+                        <span translate="no">
+                          {member.asset} v{member.version}
+                        </span>
+                      ) : (
+                        translate("figur sederhana")
+                      )}
+                      {member.reason && <small className="muted block">{humanoidReason(member.reason)}</small>}
+                    </li>
+                  ))}
+                </ul>
+                <a href="#/visual-assets/characters">{translate("Ganti model karakter")}</a>
+              </dd>
+            </>
+          )}
           <dt>{translate("Model gambar AI")}</dt>
           <dd>
             {image_models.length ? (

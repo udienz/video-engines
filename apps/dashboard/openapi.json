@@ -2382,6 +2382,64 @@
         "title": "Capability",
         "type": "object"
       },
+      "CastMember": {
+        "description": "One person of the Video and the model that draws them, as the render bundle records it.",
+        "properties": {
+          "asset": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Asset"
+          },
+          "character": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Character"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "CastMember",
+        "type": "object"
+      },
       "ChasePreview": {
         "properties": {
           "artifact_id": {
@@ -4415,6 +4473,304 @@
           "cancel_requested"
         ],
         "title": "HeartbeatView",
+        "type": "object"
+      },
+      "HumanoidCharacter": {
+        "properties": {
+          "approved_version_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved Version Id"
+          },
+          "character": {
+            "enum": [
+              "man",
+              "woman",
+              "boy",
+              "girl"
+            ],
+            "title": "Character",
+            "type": "string"
+          },
+          "choice": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "const": "procedural",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Choice"
+          },
+          "colours": {
+            "additionalProperties": {
+              "pattern": "^#[0-9a-fA-F]{6}$",
+              "type": "string"
+            },
+            "propertyNames": {
+              "enum": [
+                "skin",
+                "hair",
+                "top",
+                "bottom"
+              ]
+            },
+            "title": "Colours",
+            "type": "object"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HumanoidModel"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "source": {
+            "enum": [
+              "approved",
+              "owner",
+              "procedural"
+            ],
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "character",
+          "source",
+          "choice",
+          "model",
+          "reason",
+          "colours",
+          "approved_version_id"
+        ],
+        "title": "HumanoidCharacter",
+        "type": "object"
+      },
+      "HumanoidChoice": {
+        "additionalProperties": false,
+        "description": "``choice`` null returns to the approved character; empty ``colours`` to its own colours.",
+        "properties": {
+          "choice": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "const": "procedural",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Choice"
+          },
+          "colours": {
+            "additionalProperties": {
+              "pattern": "^#[0-9a-fA-F]{6}$",
+              "type": "string"
+            },
+            "propertyNames": {
+              "enum": [
+                "skin",
+                "hair",
+                "top",
+                "bottom"
+              ]
+            },
+            "title": "Colours",
+            "type": "object"
+          }
+        },
+        "title": "HumanoidChoice",
+        "type": "object"
+      },
+      "HumanoidModel": {
+        "description": "One registered model with a skeleton. ``refusal`` says why it cannot be chosen.",
+        "properties": {
+          "asset_id": {
+            "format": "uuid",
+            "title": "Asset Id",
+            "type": "string"
+          },
+          "clips": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "title": "Clips",
+            "type": "object"
+          },
+          "colours": {
+            "additionalProperties": {
+              "pattern": "^#[0-9a-fA-F]{6}$",
+              "type": "string"
+            },
+            "propertyNames": {
+              "enum": [
+                "skin",
+                "hair",
+                "top",
+                "bottom"
+              ]
+            },
+            "title": "Colours",
+            "type": "object"
+          },
+          "license_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "License Id"
+          },
+          "missing": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Missing",
+            "type": "array"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "refusal": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Refusal"
+          },
+          "sha256": {
+            "title": "Sha256",
+            "type": "string"
+          },
+          "slots": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Slots",
+            "type": "array"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          },
+          "version_id": {
+            "format": "uuid",
+            "title": "Version Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "version_id",
+          "asset_id",
+          "name",
+          "version",
+          "sha256",
+          "license_id",
+          "clips",
+          "missing",
+          "slots",
+          "colours",
+          "refusal"
+        ],
+        "title": "HumanoidModel",
+        "type": "object"
+      },
+      "Humanoids": {
+        "properties": {
+          "actions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Actions",
+            "type": "array"
+          },
+          "characters": {
+            "items": {
+              "$ref": "#/components/schemas/HumanoidCharacter"
+            },
+            "title": "Characters",
+            "type": "array"
+          },
+          "models": {
+            "items": {
+              "$ref": "#/components/schemas/HumanoidModel"
+            },
+            "title": "Models",
+            "type": "array"
+          },
+          "render_gap": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Render Gap"
+          },
+          "slots": {
+            "items": {
+              "enum": [
+                "skin",
+                "hair",
+                "top",
+                "bottom"
+              ],
+              "type": "string"
+            },
+            "title": "Slots",
+            "type": "array"
+          }
+        },
+        "required": [
+          "characters",
+          "models",
+          "actions",
+          "slots",
+          "render_gap"
+        ],
+        "title": "Humanoids",
         "type": "object"
       },
       "ImageRoute": {
@@ -7527,6 +7883,14 @@
       "ProductionInfo": {
         "description": "Which voice, renderer, and picture models make the Video.",
         "properties": {
+          "cast": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/CastMember"
+            },
+            "title": "Cast",
+            "type": "array"
+          },
           "image_models": {
             "default": [],
             "items": {
@@ -32653,6 +33017,194 @@
         "summary": "Satisfy Demand",
         "tags": [
           "visual-demands"
+        ]
+      }
+    },
+    "/v1/owner/visual-assets/humanoids": {
+      "get": {
+        "operationId": "read_humanoids_v1_owner_visual_assets_humanoids_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Origin"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Csrf-Token"
+            }
+          },
+          {
+            "in": "header",
+            "name": "cf-access-jwt-assertion",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cf-Access-Jwt-Assertion"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Humanoids"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Read Humanoids",
+        "tags": [
+          "visual-assets"
+        ]
+      }
+    },
+    "/v1/owner/visual-assets/humanoids/{character}": {
+      "put": {
+        "description": "Choose who draws a character from the next package on, and in which colours.",
+        "operationId": "choose_humanoid_v1_owner_visual_assets_humanoids__character__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "character",
+            "required": true,
+            "schema": {
+              "enum": [
+                "man",
+                "woman",
+                "boy",
+                "girl"
+              ],
+              "title": "Character",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Origin"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Csrf-Token"
+            }
+          },
+          {
+            "in": "header",
+            "name": "cf-access-jwt-assertion",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cf-Access-Jwt-Assertion"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HumanoidChoice"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Humanoids"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Choose Humanoid",
+        "tags": [
+          "visual-assets"
         ]
       }
     },

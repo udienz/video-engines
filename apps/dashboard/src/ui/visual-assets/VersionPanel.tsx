@@ -292,6 +292,7 @@ function ValidationList({ validations }: { validations: Validation[] }) {
             </span>
             <br />
             <span>{validationSummary(item.detail ?? {})}</span>
+            <RigReport report={item.detail?.humanoid} />
           </li>
         ))}
       </ul>
@@ -313,6 +314,31 @@ function ValidationList({ validations }: { validations: Validation[] }) {
         </details>
       )}
     </>
+  );
+}
+
+/** What a model with a skeleton can play, or why it cannot draw a person. */
+function RigReport({ report }: { report: unknown }) {
+  if (typeof report !== "object" || report === null) return null;
+  const rig = report as { issue?: string; message?: string; joints?: number; clips?: Record<string, number>; missing?: string[]; slots?: string[] };
+  if (rig.issue)
+    return (
+      <p className="m-0">
+        {translate("Tidak bisa dipakai sebagai karakter:")} <span translate="no">{rig.message || rig.issue}</span>
+      </p>
+    );
+  return (
+    <p className="m-0">
+      {translate("{joints} tulang. Gerakan: {clips}.", {
+        joints: rig.joints ?? 0,
+        clips: Object.keys(rig.clips ?? {}).join(", "),
+      })}{" "}
+      {(rig.missing ?? []).length > 0 &&
+        translate("Tidak ada: {missing}. Adegan yang memerlukannya memakai karakter bawaan.", {
+          missing: (rig.missing ?? []).join(", "),
+        })}{" "}
+      <a href="#/visual-assets/characters">{translate("Pilih sebagai karakter")}</a>
+    </p>
   );
 }
 
