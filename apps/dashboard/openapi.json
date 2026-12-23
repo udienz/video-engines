@@ -113,8 +113,8 @@
             "type": "integer"
           },
           "max_download_bytes": {
-            "default": 52428800,
-            "maximum": 52428800.0,
+            "default": 104857600,
+            "maximum": 104857600.0,
             "minimum": 1.0,
             "title": "Max Download Bytes",
             "type": "integer"
