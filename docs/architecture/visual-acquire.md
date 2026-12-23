@@ -37,7 +37,7 @@ Batas F-A7 (default server, dapat diketatkan per permintaan):
 | `max_tool_calls` | 30 | 30 |
 | `max_corrections` | 2 | 2 |
 | `max_documents` | 20 | 20 |
-| `max_download_bytes` | 50 MiB | 50 MiB |
+| `max_download_bytes` | 100 MiB | 100 MiB |
 | `max_tokens` | 60.000 | 60.000 |
 | `max_active_seconds` | 900 | 900 |
 

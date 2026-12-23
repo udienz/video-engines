@@ -121,8 +121,8 @@ set `models` to a list containing one lowercase SHA-256 from a registered
 artifact. Package those bytes under `models/<sha256>.glb`. The worker verifies
 the digest and geometry before extraction. No registry lookup or Sculta at render
 time. The same slot accepts binary GLB or UTF-8 glTF 2 with one inline octet-stream
-buffer. Limit each to 8 MiB, 12 distinct files per bundle, 50000 instanced triangles
-per model, one scene, 256 nodes, 8 embedded PNGs up to 1024 square.
+buffer. Limit each to the model limit (8 MiB then, 100 MiB since December 2026), 12 distinct files per bundle, 50000 instanced triangles
+per model, one scene, 256 nodes, 8 embedded PNGs up to 1024 square (4096 since December 2026).
 Re-export external, compressed, animated or skinned models as static assets.
 Keep original files for future use. Rebuild a missing or corrupt bundle from
 verified storage. Inspect model errors in the render log. No automatic substitution.

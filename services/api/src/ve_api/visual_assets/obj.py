@@ -17,6 +17,7 @@ import struct
 from typing import Any
 
 from ve_api.visual_assets.gltf import BIN_CHUNK, GLB_MAGIC, JSON_CHUNK, PackError, _align, _png
+from ve_contracts.model import MAX_MODEL_BYTES
 
 MAX_VERTICES = 150_000
 MAX_TRIANGLES = 50_000
@@ -131,7 +132,7 @@ def _glb(document: dict[str, Any], body: bytearray) -> bytes:
     payload = json.dumps(document, sort_keys=True, separators=(",", ":")).encode("utf-8")
     payload += b" " * (_align(len(payload)) - len(payload))
     total = 12 + 8 + len(payload) + 8 + len(body)
-    if total > 8 * 1024 * 1024:
+    if total > MAX_MODEL_BYTES:
         raise PackError("obj.too_large", "The packed model is larger than the limit")
     out = bytearray(GLB_MAGIC)
     out.extend(struct.pack("<II", 2, total))

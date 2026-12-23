@@ -29,6 +29,7 @@ from typing import Any
 
 from ve_contracts import compose_scene, compose_scene_v2
 from ve_contracts.curated_models import credit_for
+from ve_contracts.model import MAX_MODEL_BYTES
 from ve_contracts.model import validate as validate_model
 from ve_contracts.narration import text_sha256
 from ve_contracts.render_bundle import MAX_IMAGES, MAX_SCENES, MAX_SHOTS_PER_SCENE
@@ -587,7 +588,7 @@ def unpack(
                             if len(models) >= 12:
                                 raise BundleError("model.limit: use up to twelve models")
                             name = f"models/{digest}.glb"
-                            data = _read(archive, name)
+                            data = _read(archive, name, MAX_MODEL_BYTES)
                             if hashlib.sha256(data).hexdigest() != digest:
                                 raise BundleError("model.integrity: rebuild the registered model")
                             try:

@@ -29,10 +29,11 @@ from typing import Any
 from PIL import Image
 
 from ve_api.visual_assets.gltf import BIN_CHUNK, GLB_MAGIC, JSON_CHUNK, PackError, _align
+from ve_contracts.model import MAX_MODEL_BYTES
 
 MAX_IMAGE_EDGE = 1024
 MAX_IMAGES = 8
-MAX_BYTES = 8 * 1024 * 1024
+MAX_BYTES = MAX_MODEL_BYTES
 
 # An extension whose presence changes no geometry and whose removal keeps a fallback the file
 # already carries: a hint (unlit), or a preferred texture source beside the standard one.
