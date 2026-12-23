@@ -184,6 +184,8 @@ beforeEach(() => {
     "GET /api/v1/owner/studio/production-skills": [],
     "GET /api/v1/owner/studio/profiles": [],
     "GET /api/v1/owner/views": { views: {}, page_sizes: [25, 50, 100] },
+    "GET /api/v1/owner/shell": { theme: null, sidebar: null, hidden_menu: [], hideable: ["jobs", "audit"] },
+    "PATCH /api/v1/owner/shell": { theme: null, sidebar: null, hidden_menu: [], hideable: ["jobs", "audit"] },
     "GET /api/v1/owner/preferences": {
       locale: "id",
       default: "id",
@@ -1416,6 +1418,32 @@ function stubDevice(dark: boolean) {
     });
 }
 const lightPage = () => document.documentElement.classList.contains("light");
+
+describe("the account's frame and the search", () => {
+  it("leaves hidden entries out of the menu but still finds them from the keyboard", async () => {
+    replies["GET /api/v1/owner/shell"] = { theme: "light", sidebar: null, hidden_menu: ["audit"], hideable: ["jobs", "audit"] };
+    replies["GET /api/v1/owner/studio/videos"] = { items: [], total: 0, page: 1 };
+    replies["GET /api/v1/owner/inventory"] = new Response("{}", { status: 403 });
+    replies["GET /api/v1/owner/visual-assets"] = { items: [], next_cursor: null };
+    render(<App />);
+
+    const menu = await screen.findByRole("navigation", { name: "Menu utama" });
+    await waitFor(() => expect(within(menu).queryByRole("link", { name: "Log Audit" })).toBeNull());
+    expect(within(menu).getByRole("link", { name: "Pengaturan" })).toBeTruthy();
+    expect(lightPage()).toBe(true);
+
+    fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+    const box = await screen.findByRole("searchbox", { name: /Cari menu/ });
+    fireEvent.change(box, { target: { value: "Audit" } });
+    expect(screen.getByRole("link", { name: /Log Audit/ }).getAttribute("href")).toBe("#/audit");
+    // A source that refuses or is missing does not take the other results with it.
+    replies["GET /api/v1/owner/studio/schedules"] = { items: [{ schedule_key: "audit-harian" }] };
+    fireEvent.change(box, { target: { value: "audit-h" } });
+    expect(await screen.findByRole("link", { name: /audit-harian/ })).toBeTruthy();
+    fireEvent.submit(box.closest("form")!);
+    await waitFor(() => expect(window.location.hash).toBe("#/pengaturan/publikasi"));
+  });
+});
 
 describe("theme", () => {
   it("starts on the device's theme and switches with the button, remembering it", async () => {

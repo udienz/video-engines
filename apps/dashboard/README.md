@@ -42,9 +42,17 @@ The lists remember how each account left them: hidden columns, page size, sort o
 | Artifacts | no | yes | yes | none |
 | Asset library, render queue | no | no | no | yes |
 
+## Menu, search, and status
+
+Each account keeps its theme, folded sidebar, and hidden menu entries (`GET`/`PATCH /v1/owner/shell`, `src/ui/shellPrefs.ts`), so another device looks the same. Entries are hidden on Pengaturan, tab Lanjutan; Settings cannot be hidden, and "Tampilkan semua menu" brings the rest back. Hiding an entry changes the menu only: the page stays open by its address and from search, and permissions do not change.
+
+Ctrl+K or Cmd+K, or the "Cari" button, searches pages, settings tabs, and, from two characters, Studio videos, inventory packages, visual assets, production skills, and schedules (`src/ui/CommandPalette.tsx`). It uses the existing list endpoints, so a role sees only what it may read. It only navigates.
+
+An automatic retry reads "Dicoba ulang otomatis" and a held task "Perlu tindakan", so the two are not confused. A table wider than its panel fades at the right edge while there is more to scroll to (browsers with CSS scroll timelines).
+
 ## Theme
 
-Three choices: Otomatis (the default, follows the device, also while the page is open), Siang, and Malam. The button in the header switches between light and dark; Otomatis is chosen on Pengaturan, tab Lanjutan. The choice is kept in this browser (`localStorage` key `ve.theme`) and never sent to the API.
+Three choices: Otomatis (the default, follows the device, also while the page is open), Siang, and Malam. The button in the header switches between light and dark; Otomatis is chosen on Pengaturan, tab Lanjutan. The choice is kept on the account, with a copy in this browser (`localStorage` key `ve.theme`) that paints the page before the account is read.
 
 - The dark theme is the base in `src/style.css`; the light theme is the class `light` on `<html>`, which overrides only the colour variables. Write a colour as a variable, never as a value, so both themes stay in step. Every text colour holds 4.5:1 on its surface and every control edge 3:1, in both.
 - `public/theme.js` sets the class before the first paint, so the page does not flash. It is a separate file because the content security policy refuses inline scripts. A test runs it and `isLight` in `src/ui/theme.ts` on the same cases, so the two cannot drift.

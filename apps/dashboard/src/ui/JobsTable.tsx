@@ -40,7 +40,7 @@ export function Phase({ job }: { job: Job }) {
   } else if (job.awaiting_review) {
     [tone, icon, title, detail] = ["busy", "shield", "QC", translate("Menunggu tinjauan")];
   } else if (task?.state === "HOLD") {
-    [tone, icon, title] = ["warn", "pause", "HOLD"];
+    [tone, icon, title] = ["warn", "pause", stateLabel("HOLD")];
     detail = reasonLabel(task.state_reason_code);
   } else if (job.state === "SUCCEEDED") {
     icon = "check";

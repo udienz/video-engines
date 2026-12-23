@@ -9,7 +9,9 @@ import { choiceLabel } from "../labels";
 import { Failure, Loaded } from "../parts";
 import { translate, useT } from "../i18n";
 import { setLocale, useLocale } from "../preferences";
-import { applyTheme, THEMES, useTheme, type Theme } from "../theme";
+import { THEMES, useTheme, type Theme } from "../theme";
+import { chooseTheme, saveShell, useShell } from "../shellPrefs";
+import { SECTIONS } from "../sections";
 import { CredentialCard, Destinations, SETTINGS_FORM, SettingField, type FixedChoices } from "./Configuration";
 import { AiConnections, ownerOnly } from "./AiConnections";
 import { NotificationTest } from "./NotificationTest";
@@ -145,25 +147,65 @@ function Language() {
   );
 }
 
+/** Which entries the sidebar shows. Settings is not listed: it is the way back. */
+function MenuChoice() {
+  const t = useT();
+  const shell = useShell();
+  const hidden = new Set(shell.hidden_menu);
+  const toggle = (id: string) => {
+    const next = new Set(hidden);
+    if (!next.delete(id)) next.add(id);
+    saveShell({ hidden_menu: [...next] as NonNullable<Schemas["ShellPatch"]["hidden_menu"]> });
+  };
+  return (
+    <div className="stack">
+      <fieldset className="m-0 grid gap-x-4 border-0 p-0 sm:grid-cols-2 lg:grid-cols-3">
+        <legend className="sr-only">{t("Menu yang ditampilkan")}</legend>
+        {SECTIONS.filter(([id]) => shell.hideable?.includes(id)).map(([id, label]) => (
+          <label key={id} className="flex min-h-11 items-center gap-2.5">
+            <input type="checkbox" className="size-5" checked={!hidden.has(id)} onChange={() => toggle(id)} />
+            {t(label)}
+          </label>
+        ))}
+      </fieldset>
+      {hidden.size > 0 && (
+        <div className="actions">
+          <Button type="button" variant="outline" onClick={() => saveShell({ hidden_menu: [] })}>
+            {t("Tampilkan semua menu")}
+          </Button>
+        </div>
+      )}
+      {shell.failed && (
+        <p className="m-0 font-bold text-warn" role="status">
+          {t("Tampilan ini tidak bisa disimpan ke akun Anda.")}
+        </p>
+      )}
+    </div>
+  );
+}
+
 function Appearance() {
   const t = useT();
   const { theme } = useTheme();
   return (
     <>
-    <SectionCard icon="sun" title={t("Tampilan")} note={t("Tema hanya berlaku di browser ini.")}>
+    <SectionCard icon="sun" title={t("Tampilan")} note={t("Tersimpan di akun Anda, jadi berlaku juga di browser dan perangkat lain.")}>
       <div role="group" aria-label={t("Tema")} className="segmented">
         {THEMES.map((value) => (
           <Button
             key={value}
             variant={theme === value ? "default" : "outline"}
             aria-pressed={theme === value}
-            onClick={() => applyTheme(value)}
+            onClick={() => chooseTheme(value)}
           >
             {t(THEME_LABEL[value])}
           </Button>
         ))}
       </div>
       <p className="muted m-0">{t("Otomatis mengikuti pengaturan siang atau malam di perangkat.")}</p>
+    </SectionCard>
+    <SectionCard icon="menu" title={t("Menu samping")} note={t("Menu yang disembunyikan tetap bisa dibuka lewat pencarian atau alamatnya.")}>
+      <MenuChoice />
     </SectionCard>
     <SectionCard icon="language" title={t("Bahasa")} note={t("Tanggal dan angka mengikuti pilihan ini.")}>
       <Language />

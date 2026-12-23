@@ -1,3 +1,4 @@
+import { stateLabel } from "../labels";
 import { useCallback } from "react";
 import { api, unwrap, type Schemas } from "../../api/client";
 import { translate } from "../i18n";
@@ -129,7 +130,7 @@ export function Ringkasan({ summary }: { summary: Resource<Schemas["Summary"]> }
           href="#/jobs"
           icon="pause"
           tone={toneOf("hold", counts?.held_tasks)}
-          label="HOLD"
+          label={stateLabel("HOLD")}
           value={show(counts?.held_tasks)}
         />
         <Kpi

@@ -65,16 +65,18 @@ function save(view: ViewId, settings: Settings) {
   publish({ ...store, views: { ...store.views, [view]: settings }, failed: false });
   const mine = turn;
   // One after the other, so the last choice is the one that stays.
-  queue = queue.then(() =>
-    unwrap(
+  queue = queue.then(() => {
+    // Not sent once the account is gone: it would be saved under whoever signed in next.
+    if (mine !== turn) return;
+    return unwrap(
       api.PUT("/v1/owner/views/{view}", {
         params: { path: { view } },
         body: { order: "desc", hidden_columns: [], filters: {}, ...settings },
       }),
     ).catch(() => {
       if (mine === turn && store) publish({ ...store, failed: true });
-    }),
-  );
+    });
+  });
 }
 
 export type View = ReturnType<typeof useView>;
