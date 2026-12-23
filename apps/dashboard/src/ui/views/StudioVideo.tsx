@@ -19,6 +19,7 @@ import { Code, Failure, Loaded, ReasonAction, Table } from "../parts";
 import { fromStudio, nextStep, type Action } from "../nextStep";
 import { diffLines } from "../studioDiff";
 import { Confirm } from "../studioActions";
+import { StageSteps } from "../StageProgress";
 import { useAct } from "../useAct";
 import { humanoidReason } from "../visual-assets/api";
 import { NextStepPanel } from "./NextStep";
@@ -889,6 +890,7 @@ function Body({ video, reload }: { video: Detail; reload: () => void }) {
         </p>
       )}
       {act.error && <Failure error={act.error} />}
+      {video.progress && <StageSteps progress={video.progress} />}
       <NextStepPanel videoId={video.video_id} step={step}>
         {has("refresh") && (
           <Button type="button" variant="outline" onClick={reload}>

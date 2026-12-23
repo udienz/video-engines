@@ -2269,3 +2269,28 @@ def test_a_document_write_is_versioned_and_keeps_the_videos_identity(flow: Flow)
     assert (
         invalid.status_code == 422 and invalid.json()["error"]["code"] == "studio.document_invalid"
     )
+
+
+def test_progress_follows_a_video_from_the_request_to_the_render(flow: Flow) -> None:
+    def in_progress() -> list[tuple[str | None, str, str]]:
+        items = flow.api.get(f"{PREFIX}/in-progress").json()["items"]
+        return [(i["video_id"], i["progress"]["step"], i["progress"]["state"]) for i in items]
+
+    def listed() -> Any:
+        return flow.api.get(f"{PREFIX}/videos").json()["items"][0]["progress"]
+
+    # The Video row does not exist until its script is written, so the request stands in for it.
+    made = owner_post(flow, "/requests", {**BODY, "mode": "automatic"}, key="o-progress")
+    assert made.status_code == 201, made.text
+    assert in_progress() == [(None, "script", "queued")]
+    claim = flow.claim("develop")
+    assert in_progress() == [(None, "script", "working")]
+    assert flow.complete(claim, develop_files()).status_code == 200
+    assert in_progress() == [(VIDEO, "package", "queued")]
+    assert (listed()["step"], listed()["state"]) == ("package", "queued")
+    assert send_package(flow).status_code == 200
+    # Once the engine has the job it is shown as a job, and the Video says where that job is.
+    assert in_progress() == []
+    detail = flow.api.get(f"{PREFIX}/videos/{VIDEO}").json()
+    assert (detail["progress"]["step"], detail["progress"]["state"]) == ("render", "queued")
+    assert listed()["step"] == "render"

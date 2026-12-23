@@ -163,7 +163,7 @@ function Form({ presets }: { presets: Preset[] }) {
       <div className="panel" role="status">
         <h2>{translate("Permintaan diterima")}</h2>
         <p>
-          {translate("Studio menulis naskah pertama. Video muncul di daftar setelah naskahnya selesai")}
+          {translate("Studio menulis naskah pertama. Progresnya terlihat di halaman Studio dan Ringkasan; Video bisa dibuka setelah naskahnya selesai")}
           {accepted.video_id ? translate(", dan sudah bisa dibuka.") : "."}
         </p>
         <div className="actions">

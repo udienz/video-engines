@@ -41,6 +41,7 @@ const detail = (over: Record<string, unknown> = {}) => ({
   documents: [{ path: `videos/${VIDEO}/deliverable.md`, kind: "deliverable", version: 2 }],
   assets: [],
   production: null,
+  progress: { step: "script", state: "waiting_owner", phase: null, elapsed_seconds: 7200 },
   cost_usd: 0.42,
   ...over,
 });
@@ -63,6 +64,7 @@ beforeEach(() => {
     "GET /api/v1/owner/session": { subject: "sub", display_name: "Operator", csrf_token: "t" },
     "GET /api/v1/owner/summary": { orchestrator_active: true, storage_ready: true },
     "GET /api/v1/owner/studio/held-tasks": { items: [], total: 0, page: 1 },
+    "GET /api/v1/owner/studio/in-progress": { items: [] },
     "GET /api/v1/owner/studio/production": { items: [], total: 0, page: 1, page_size: 25, schedules: [], models: [] },
     "GET /api/v1/owner/studio/presets": [PRESET],
     "GET /api/v1/owner/studio/production-skills": [],
@@ -268,6 +270,8 @@ describe("Detail Video", () => {
   it("shows the script gate only while it waits, and approving posts the decision", async () => {
     window.location.hash = `#/studio/${VIDEO}`;
     render(<App />);
+    const steps = await screen.findByRole("list", { name: "Tahap pembuatan video" });
+    expect(steps.querySelector('[aria-current="step"]')?.textContent).toMatch(/Naskah.*Menunggu Anda · 2/);
     fireEvent.click(await screen.findByRole("button", { name: "Setujui naskah" }));
     await waitFor(() =>
       expect(posts.find((p) => p.path.endsWith("/gates/script_review"))?.body).toEqual({ decision: "approve", notes: null }),

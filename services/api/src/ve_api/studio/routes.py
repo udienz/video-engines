@@ -21,6 +21,7 @@ from ve_api import videos
 from ve_api.owner_auth import CurrentOwner
 from ve_api.studio import production as studio_production
 from ve_api.studio import profiles as studio_profiles
+from ve_api.studio import progress as studio_progress
 from ve_api.studio import renderers as studio_renderers
 from ve_api.studio import requests as studio_requests
 from ve_api.studio import skills as studio_skills
@@ -506,6 +507,7 @@ class StudioVideoDetail(BaseModel):
     documents: list[DocumentRow]
     assets: list[AssetRow]
     production: dict[str, Any] | None
+    progress: studio_progress.Progress | None
     cost_usd: float
     voice: dict[str, Any] | None
 
@@ -601,6 +603,7 @@ def owner_read_video(request: Request, video_id: str, who: CurrentOwner) -> Stud
             production = videos.read(conn, video_id).model_dump(mode="json")
         except NotFoundError:
             production = None
+        progress = studio_progress.read(conn, [video_id]).get(video_id)
     return StudioVideoDetail(
         video_id=video_id,
         title=video.title,
@@ -629,6 +632,7 @@ def owner_read_video(request: Request, video_id: str, who: CurrentOwner) -> Stud
         documents=[DocumentRow(**d._mapping) for d in documents],
         assets=[AssetRow(**a._mapping) for a in assets],
         production=production,
+        progress=progress,
         cost_usd=float(cost_usd),
         voice=voice,
     )

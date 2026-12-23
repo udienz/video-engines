@@ -10,6 +10,7 @@ import { translate } from "../i18n";
 import { EDITORIAL_STATUSES, editorialLabel, editorialTone } from "../labels";
 import { Code, Failure, Loaded, ReasonAction, Table } from "../parts";
 import { MODE_KEYS, gateLabel, kindLabel, modeLabel } from "../studioLabels";
+import { StageBadge, StageList } from "../StageProgress";
 import { useAct } from "../useAct";
 import { SortHead, ViewOptions } from "../tableView";
 import { useView, useWhenReady } from "../useView";
@@ -71,6 +72,7 @@ export function StudioList() {
         </Button>
       </div>
       <HeldTasks />
+      <WritingRequests />
       <section className="panel" aria-labelledby="studio-list-h">
         <header className="panel-head">
           <div>
@@ -153,7 +155,7 @@ export function StudioList() {
                                 </small>
                               )}
                             </TableCell>}
-                            {!view.hidden.has("step") && <TableCell>{row.active_task ? kindLabel(row.active_task) : "—"}</TableCell>}
+                            {!view.hidden.has("step") && <TableCell>{row.progress ? <StageBadge progress={row.progress} /> : "—"}</TableCell>}
                             {!view.hidden.has("updated") && <TableCell>{recent(row.updated_at)}</TableCell>}
                           </TableRow>
                         );
@@ -194,6 +196,22 @@ export function StudioList() {
       <StudioCosts />
       <StudioProduction />
     </div>
+  );
+}
+
+/** Requests whose Video does not exist yet, so the list below cannot show them. */
+function WritingRequests() {
+  const titleId = useId();
+  const work = useResource(useCallback(() => unwrap(api.GET("/v1/owner/studio/in-progress")), []));
+  // A held one is in the hold list above, where it can be retried.
+  const items = work.data?.items.filter((item) => !item.video_id && item.progress.state !== "held") ?? [];
+  if (work.error && !work.data) return <Failure error={work.error} onRetry={work.reload} />;
+  if (items.length === 0) return null;
+  return (
+    <section aria-labelledby={titleId} className="panel">
+      <h2 id={titleId}>{translate("Video baru yang sedang ditulis")}</h2>
+      <StageList items={items} />
+    </section>
   );
 }
 

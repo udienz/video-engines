@@ -164,6 +164,7 @@ beforeEach(() => {
       login: null,
     },
     "GET /api/v1/owner/summary": summary,
+    "GET /api/v1/owner/studio/in-progress": { items: [] },
     "GET /api/v1/owner/instances": { items: [job], next: null },
     "GET /api/v1/owner/tasks": { items: [task], next: null, server_time: NOW },
     "GET /api/v1/owner/reviews": { items: [], next: null },
@@ -263,11 +264,24 @@ describe("dashboard", () => {
 
   it("shows the counts, the control plane health, and the active job", async () => {
     detail([{ ...task, state: "RUNNING", node_id: "render" }]);
+    replies["GET /api/v1/owner/studio/in-progress"] = {
+      items: [
+        {
+          video_id: null,
+          request_id: "r1",
+          title: "Kenapa langit biru?",
+          progress: { step: "script", state: "working", phase: null, elapsed_seconds: 185 },
+        },
+      ],
+    };
     render(<App />);
 
     const numbers = await screen.findByRole("list", { name: "Ringkasan angka" });
     await waitFor(() => expect(within(numbers).getByText("3/4")).toBeTruthy());
     expect(screen.getByText("Control Plane sehat")).toBeTruthy();
+    // A request without a Video yet is listed with its step and how long it has been running.
+    expect(await screen.findByText("Kenapa langit biru?")).toBeTruthy();
+    expect(screen.getByText(/^Dikerjakan · 3/)).toBeTruthy();
     expect(await screen.findByText("9:16")).toBeTruthy();
     // A running task without a trustworthy percentage shows its phase and no bar.
     expect(screen.getByText("transcode")).toBeTruthy();

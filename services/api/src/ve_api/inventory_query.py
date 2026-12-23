@@ -135,7 +135,7 @@ class ItemPage(BaseModel):
     total_capped: bool  # True when an engine-status filter stopped at SCAN_CAP rows
 
 
-def _engine_statuses(conn: Connection, ids: list[UUID]) -> dict[UUID, EngineStatus]:
+def engine_statuses(conn: Connection, ids: list[UUID]) -> dict[UUID, EngineStatus]:
     if not ids:
         return {}
     params = {"ids": ids}
@@ -235,7 +235,7 @@ def _publications(conn: Connection, ids: list[UUID]) -> dict[UUID, tuple[datetim
 
 def _rows(conn: Connection, found: list[Any]) -> list[ItemRow]:
     ids = [row.workflow_instance_id for row in found if row.workflow_instance_id is not None]
-    engine = _engine_statuses(conn, ids)
+    engine = engine_statuses(conn, ids)
     published = _publications(conn, ids)
     return [
         ItemRow(
