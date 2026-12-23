@@ -25,9 +25,14 @@ def compatible_styles(meta: SkillMeta) -> list[str]:
     return list(meta.styles or STYLES[1:])
 
 
-def style_conflict(meta: SkillMeta, style: str | None) -> str | None:
+def style_conflict(meta: SkillMeta, style: str | None, locale: str = "id") -> str | None:
     allowed = compatible_styles(meta)
     if style and style != AUTOMATIC and style not in allowed:
+        if locale == "en":
+            return (
+                f"Skill {meta.name} does not fit the visual style {style}. "
+                f"Choose {', '.join(allowed)} or another skill."
+            )
         return (
             f"Skill {meta.name} tidak cocok dengan gaya visual {style}. "
             f"Pilih gaya {', '.join(allowed)} atau pilih skill lain."

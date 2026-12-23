@@ -148,7 +148,13 @@ def inspect_request(
     animation_2_5d_available: bool = False,
     three_d_available: bool = False,
     skills: Sequence[SkillMeta] | None = None,
+    locale: str = "id",
 ) -> VisualPlan:
+    """``locale`` is the language of the blocker messages; callers without a person keep ``id``."""
+
+    def say(indonesian: str, english: str) -> str:
+        return english if locale == "en" else indonesian
+
     if forced_mode and body.mode not in (None, forced_mode):
         raise UnprocessableError(
             f"This caller can only use mode {forced_mode}", code="studio.mode_not_allowed"
@@ -158,7 +164,12 @@ def inspect_request(
     low, high = DURATION_BOUNDS.get(str(defaults.get("_format")), (5, 3600))
     blockers: list[str] = []
     if type(seconds) is not int or not low <= seconds <= high:
-        blockers.append(f"Durasi harus {low} sampai {high} detik untuk format ini.")
+        blockers.append(
+            say(
+                f"Durasi harus {low} sampai {high} detik untuk format ini.",
+                f"Duration must be {low} to {high} seconds for this format.",
+            )
+        )
         seconds = defaults["target_seconds"]
     width, height = defaults["width"], defaults["height"]
     language = body.language or defaults["language"]
@@ -167,7 +178,12 @@ def inspect_request(
     language_code = language.split("-")[0].lower()
     if language_code not in LIBRA_LANGUAGES:
         blockers.append(
-            f"Bahasa {language} belum didukung mesin suara. Pilih salah satu bahasa yang tersedia."
+            say(
+                f"Bahasa {language} belum didukung mesin suara. "
+                "Pilih salah satu bahasa yang tersedia.",
+                f"The voice engine does not speak {language} yet. "
+                "Choose one of the listed languages.",
+            )
         )
     brief = body.input_text.casefold() if body.input_type == "brief" else ""
     direction = options.get("editorial_direction")
@@ -182,7 +198,12 @@ def inspect_request(
     )
     style = options.get("visual_style", "auto")
     if not isinstance(style, str) or style not in STYLES:
-        blockers.append("Gaya tidak dikenal. Periksa pilihan gaya visual.")
+        blockers.append(
+            say(
+                "Gaya tidak dikenal. Periksa pilihan gaya visual.",
+                "Unknown style. Check the visual style choice.",
+            )
+        )
         style = "auto"
     mentioned = mentioned_skills(brief)
     known = [meta.name for meta in skills or ()]
@@ -191,7 +212,12 @@ def inspect_request(
         if name not in names:
             close = get_close_matches(name, names, n=1, cutoff=0.84)
             if close:
-                blockers.append(f"Periksa /{name}. Apakah maksud Anda /{close[0]}?")
+                blockers.append(
+                    say(
+                        f"Periksa /{name}. Apakah maksud Anda /{close[0]}?",
+                        f"Check /{name}. Did you mean /{close[0]}?",
+                    )
+                )
     brief_skill = next((name for name in mentioned if name in known), None)
     if brief_skill is None and re.search(
         r"(?<![\w-])(?:claude[ -]animated[ -]shorts|cartoon[ -]3d[ -]short)(?![\w-])", brief
@@ -200,7 +226,13 @@ def inspect_request(
     explicit = studio_skills.selected(options.get("production_skill"))
     if brief_skill in known:
         if explicit and explicit != brief_skill:
-            blockers.append(f"Samakan skill di brief /{brief_skill} dengan pilihan {explicit}.")
+            blockers.append(
+                say(
+                    f"Samakan skill di brief /{brief_skill} dengan pilihan {explicit}.",
+                    f"The brief asks for /{brief_skill} but {explicit} is selected. "
+                    "Make them match.",
+                )
+            )
         elif not explicit:
             options = {**options, "production_skill": brief_skill}
     cartoon_alias = brief_skill in ALIASES and brief_skill not in known
@@ -208,7 +240,12 @@ def inspect_request(
         style = "cartoon-2d"
     if re.search(r"\bfull[ -]?3d\b", brief):
         if style in ("cartoon-2d", "cartoon-2.5d") or cartoon_alias:
-            blockers.append("Brief meminta Full 3D. Pilih full-3d atau sesuaikan brief dan skill.")
+            blockers.append(
+                say(
+                    "Brief meminta Full 3D. Pilih full-3d atau sesuaikan brief dan skill.",
+                    "The brief asks for Full 3D. Choose full-3d, or change the brief and skill.",
+                )
+            )
         style = "full-3d"
     elif style == "auto" and (
         cartoon_alias
@@ -220,46 +257,83 @@ def inspect_request(
     ):
         style = "cartoon-2.5d"
     if cartoon_alias and style == "full-3d" and not re.search(r"\bfull[ -]?3d\b", brief):
-        blockers.append("Skill cartoon-3d-short memakai karakter datar. Sesuaikan gaya atau brief.")
-    chosen, chosen_digest = _production_skill(options, style, skills or (), blockers)
+        blockers.append(
+            say(
+                "Skill cartoon-3d-short memakai karakter datar. Sesuaikan gaya atau brief.",
+                "The cartoon-3d-short skill uses flat characters. Change the style or the brief.",
+            )
+        )
+    chosen, chosen_digest = _production_skill(options, style, skills or (), blockers, locale)
     if style == "auto" and chosen and len(chosen.styles) == 1 and chosen.styles[0] in STYLES:
         style = chosen.styles[0]
     skill = chosen.name if chosen is not None else brief_skill
     skill_digest = chosen_digest
     skill_version = chosen.version if chosen is not None else None
     if style == "cartoon-2d" and not animation_2d_available:
-        recovery = (
+        recovery = say(
             "Studio 2D belum dibuka atau worker animasi belum online. Coba lagi setelah tersedia, "
-            "atau ubah gaya dan brief jika animasi tidak wajib."
+            "atau ubah gaya dan brief jika animasi tidak wajib.",
+            "Studio 2D is not open yet or the animation worker is offline. Try again when it is "
+            "available, or change the style and brief if animation is not required.",
         )
         if animation_2_5d_available:
-            recovery += " Kartun 2.5D tersedia jika Anda menyetujui perubahan gaya."
+            recovery += say(
+                " Kartun 2.5D tersedia jika Anda menyetujui perubahan gaya.",
+                " The 2.5D cartoon style is available if you accept that change.",
+            )
         blockers.append(recovery)
     elif style == "cartoon-2.5d" and not animation_2_5d_available:
         blockers.append(
-            "Worker animasi 2.5D belum online. Coba lagi setelah worker 2.5D tersedia, "
-            "atau ubah gaya dan brief jika animasi tidak wajib."
+            say(
+                "Worker animasi 2.5D belum online. Coba lagi setelah worker 2.5D tersedia, "
+                "atau ubah gaya dan brief jika animasi tidak wajib.",
+                "The 2.5D animation worker is offline. Try again when it is back, "
+                "or change the style and brief if animation is not required.",
+            )
         )
     elif style == "full-3d" and not three_d_available:
-        blockers.append("Worker Full 3D belum online. Coba lagi setelah worker 3D tersedia.")
+        blockers.append(
+            say(
+                "Worker Full 3D belum online. Coba lagi setelah worker 3D tersedia.",
+                "The Full 3D worker is offline. Try again when a 3D worker is available.",
+            )
+        )
     if width >= height and re.search(
         r"\b(?:9\s*:\s*16|1080\s*[x\u00d7]\s*1920|youtube shorts|"
         r"(?:format|video|orientasi)[: ]+(?:vertikal|vertical))\b",
         brief,
     ):
-        blockers.append("Brief meminta video vertikal. Pilih preset vertikal atau ubah brief.")
+        blockers.append(
+            say(
+                "Brief meminta video vertikal. Pilih preset vertikal atau ubah brief.",
+                "The brief asks for a vertical video. "
+                "Choose a vertical preset or change the brief.",
+            )
+        )
     if height >= width and re.search(
         r"\b(?:16\s*:\s*9|1920\s*[x\u00d7]\s*1080|"
         r"(?:format|video|orientasi)[: ]+horizontal)\b",
         brief,
     ):
-        blockers.append("Brief meminta video horizontal. Pilih preset horizontal atau ubah brief.")
+        blockers.append(
+            say(
+                "Brief meminta video horizontal. Pilih preset horizontal atau ubah brief.",
+                "The brief asks for a horizontal video. "
+                "Choose a horizontal preset or change the brief.",
+            )
+        )
     for value, unit in re.findall(
         r"\b(?:durasi|berdurasi|duration)\s*:?\s*(\d{1,5})\s*(detik|menit|seconds?|minutes?)\b",
         brief,
     ):
         if int(value) * (60 if unit.startswith("m") else 1) != seconds:
-            blockers.append("Durasi brief berbeda. Sesuaikan Durasi target di Pengaturan lanjutan.")
+            blockers.append(
+                say(
+                    "Durasi brief berbeda. Sesuaikan Durasi target di Pengaturan lanjutan.",
+                    "The brief names another duration. "
+                    "Set Target duration under Advanced settings.",
+                )
+            )
             break
     for name, code in (("indonesia", "id"), ("inggris", "en")):
         if (
@@ -268,7 +342,12 @@ def inspect_request(
             )
             and language.split("-")[0] != code
         ):
-            blockers.append("Bahasa berbeda dari brief. Sesuaikan pilihan Bahasa.")
+            blockers.append(
+                say(
+                    "Bahasa berbeda dari brief. Sesuaikan pilihan Bahasa.",
+                    "The brief names another language. Change the Language choice.",
+                )
+            )
     return VisualPlan(
         style=style,
         fps=defaults["fps"],
@@ -288,25 +367,33 @@ def _production_skill(
     style: str,
     skills: Sequence[SkillMeta],
     blockers: list[str],
+    locale: str = "id",
 ) -> tuple[SkillMeta | None, str | None]:
     """Resolve the chosen production skill; an explicit choice is never replaced by another."""
     wanted = studio_skills.selected(options.get("production_skill"))
     if wanted is None:
         return None, None
     meta = next((item for item in skills if item.name == wanted), None)
+    english = locale == "en"
     if meta is None or not meta.user_invocable:
         blockers.append(
-            f"Skill produksi {wanted} tidak terdaftar sebagai skill yang bisa dipilih. "
+            f"Production skill {wanted} is not listed as selectable. "
+            "Choose Automatic or a skill from the list."
+            if english
+            else f"Skill produksi {wanted} tidak terdaftar sebagai skill yang bisa dipilih. "
             "Pilih Otomatis atau skill dari daftar."
         )
         return None, None
     if not studio_skills.selectable(meta):
         blockers.append(
-            f"Skill {wanted} belum terverifikasi di bundel runner. Pasang ulang bundel yang "
+            f"Skill {wanted} is not verified in the runner bundle. Reinstall a verified bundle or "
+            "choose another skill; Studio does not replace it silently."
+            if english
+            else f"Skill {wanted} belum terverifikasi di bundel runner. Pasang ulang bundel yang "
             "terverifikasi atau pilih skill lain; Studio tidak menggantinya diam-diam."
         )
         return None, None
-    if conflict := studio_skills.style_conflict(meta, style):
+    if conflict := studio_skills.style_conflict(meta, style, locale):
         blockers.append(conflict)
         return None, None
     return meta, meta.digest

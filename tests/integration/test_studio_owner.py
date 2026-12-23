@@ -767,6 +767,16 @@ def test_a_cancelled_running_task_is_not_queued_again_by_an_expired_lease(flow: 
     assert flow.one("SELECT status FROM studio_task WHERE kind = 'package'") == "cancelled"
 
 
+def test_a_claimed_request_can_be_cancelled_and_its_result_is_refused(flow: Flow) -> None:
+    flow.request()
+    claim = flow.claim("develop")
+    task = claim["task_id"]
+    assert owner_post(flow, f"/tasks/{task}/cancel", {}).status_code == 200
+    assert flow.complete(claim, develop_files()).status_code == 409
+    assert flow.one("SELECT status FROM studio_task") == "cancelled"
+    assert flow.one("SELECT count(*) FROM studio_video") == 0
+
+
 def make_shadow(flow: Flow) -> None:
     with flow.engine.begin() as conn:
         conn.execute(
@@ -2312,8 +2322,16 @@ def test_progress_follows_a_video_from_the_request_to_the_render(flow: Flow) -> 
     made = owner_post(flow, "/requests", {**BODY, "mode": "automatic"}, key="o-progress")
     assert made.status_code == 201, made.text
     assert in_progress() == [(None, "script", "queued")]
+    # No runner has asked for work yet; the request carries the task the owner can cancel.
+    waiting = flow.api.get(f"{PREFIX}/in-progress").json()
+    assert waiting["runner"] == {"last_seen_at": None, "silent": True}
+    assert waiting["items"][0]["task_id"] == str(flow.one("SELECT task_id FROM studio_task"))
     claim = flow.claim("develop")
     assert in_progress() == [(None, "script", "working")]
+    assert flow.api.get(f"{PREFIX}/in-progress").json()["runner"]["silent"] is False
+    with flow.engine.begin() as conn:
+        conn.execute(text("UPDATE service_heartbeat SET beat_at = now() - interval '1 hour'"))
+    assert flow.api.get(f"{PREFIX}/in-progress").json()["runner"]["silent"] is True
     assert flow.complete(claim, develop_files()).status_code == 200
     assert in_progress() == [(VIDEO, "package", "queued")]
     assert (listed()["step"], listed()["state"]) == ("package", "queued")

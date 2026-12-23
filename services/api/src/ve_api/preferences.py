@@ -17,7 +17,7 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Request
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
-from sqlalchemy import delete, select
+from sqlalchemy import Connection, delete, select
 from sqlalchemy.dialects.postgresql import insert
 
 from ve_api.owner_auth import CurrentOwner
@@ -53,6 +53,14 @@ def _reply(locale: str, updated_at: datetime | None) -> Preferences:
     return Preferences(
         locale=locale, default=DEFAULT_LOCALE, options=list(OWNER_LOCALES), updated_at=updated_at
     )
+
+
+def owner_locale(conn: Connection, subject: str) -> str:
+    """The language this account reads, for messages the server writes."""
+    stored = conn.execute(
+        select(owner_preference.c.locale).where(owner_preference.c.subject == subject)
+    ).scalar_one_or_none()
+    return str(stored or DEFAULT_LOCALE)
 
 
 @router.get("/preferences")

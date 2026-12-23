@@ -28,6 +28,7 @@ from ve_persistence import audit
 log = logging.getLogger("ve_api.studio.queue")
 
 
+RUNNER_SERVICE = "studio-runner"
 LEASE_SECONDS = 120
 # Sessions that write documents take the owner's limit (``app_settings.SESSION_LIMIT_KEY``).
 AUTHORING_KINDS = frozenset({"develop", "revise", "translate"})
@@ -180,6 +181,17 @@ async def run_recovery_loop(app: Any, stop: asyncio.Event, interval: float = 60.
             await asyncio.wait_for(stop.wait(), timeout=interval)
         except TimeoutError:
             continue
+
+
+def mark_runner_seen(conn: Connection, now: datetime) -> None:
+    """Record that a runner asked for work or kept a lease, for the owner's status view."""
+    conn.execute(
+        text(
+            "INSERT INTO service_heartbeat (service, beat_at) VALUES (:s, :n) "
+            "ON CONFLICT (service) DO UPDATE SET beat_at = EXCLUDED.beat_at"
+        ),
+        {"s": RUNNER_SERVICE, "n": now},
+    )
 
 
 def claim(conn: Connection, runner: str, kinds: list[str], now: datetime) -> Claim | None:

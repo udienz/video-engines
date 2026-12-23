@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { Schemas } from "../api/client";
 import { elapsed } from "./format";
 import { translate } from "./i18n";
@@ -83,7 +84,13 @@ export function StageSteps({ progress }: { progress: Progress }) {
 }
 
 /** Studio work the engine has no job for yet; a request has no page until its script is written. */
-export function StageList({ items }: { items: Schemas["InProgressRow"][] }) {
+export function StageList({
+  items,
+  action,
+}: {
+  items: Schemas["InProgressRow"][];
+  action?: (item: Schemas["InProgressRow"]) => ReactNode;
+}) {
   return (
     <ul className="stage-list">
       {items.map((item) => (
@@ -99,6 +106,7 @@ export function StageList({ items }: { items: Schemas["InProgressRow"][] }) {
             </small>
           </span>
           <StageBadge progress={item.progress} />
+          {action?.(item)}
         </li>
       ))}
     </ul>

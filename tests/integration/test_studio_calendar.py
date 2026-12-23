@@ -210,7 +210,14 @@ def test_independent_manual_requests_are_actuals_at_creation_time(flow: Flow) ->
     assert actuals[0]["created_at"] == created_at.isoformat().replace("+00:00", "Z")
     assert actuals[0]["schedule_key"] is None
     assert actuals[0]["status"] == "accepted"
+    assert (actuals[0]["task_status"], actuals[0]["hold_reason"]) == ("queued", None)
     assert body["upcoming"] == []
+    with flow.engine.begin() as conn:
+        conn.execute(text("UPDATE studio_task SET status = 'hold', hold_reason = 'runner.error'"))
+    (held,) = calendar(
+        flow, from_time=(utcnow() - timedelta(days=3)).isoformat(), to_time=utcnow().isoformat()
+    )["manual_actuals"]
+    assert (held["task_status"], held["hold_reason"]) == ("hold", "runner.error")
 
 
 def test_calendar_filters_independent_actuals_by_language_and_status(flow: Flow) -> None:

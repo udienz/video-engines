@@ -1984,6 +1984,17 @@
             ],
             "title": "Format"
           },
+          "hold_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hold Reason"
+          },
           "language": {
             "anyOf": [
               {
@@ -2029,6 +2040,17 @@
           "status": {
             "title": "Status",
             "type": "string"
+          },
+          "task_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Task Status"
           },
           "title": {
             "anyOf": [
@@ -2086,6 +2108,8 @@
           "video_format",
           "category",
           "status",
+          "task_status",
+          "hold_reason",
           "video_id",
           "title",
           "editorial_status",
@@ -5148,10 +5172,14 @@
             },
             "title": "Items",
             "type": "array"
+          },
+          "runner": {
+            "$ref": "#/components/schemas/RunnerStatus"
           }
         },
         "required": [
-          "items"
+          "items",
+          "runner"
         ],
         "title": "InProgressList",
         "type": "object"
@@ -5172,6 +5200,18 @@
               }
             ],
             "title": "Request Id"
+          },
+          "task_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Task Id"
           },
           "title": {
             "title": "Title",
@@ -9916,6 +9956,32 @@
           "base_url"
         ],
         "title": "RouteProbe",
+        "type": "object"
+      },
+      "RunnerStatus": {
+        "properties": {
+          "last_seen_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Seen At"
+          },
+          "silent": {
+            "title": "Silent",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "last_seen_at",
+          "silent"
+        ],
+        "title": "RunnerStatus",
         "type": "object"
       },
       "SatisfyInput": {

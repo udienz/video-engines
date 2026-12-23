@@ -37,7 +37,7 @@ export function VisualStyles({
       <div className="style-grid">
         {Object.entries(styles).map(([style, rawTitle]) => {
           const unavailable = /belum tersedia/i.test(rawTitle);
-          const title = rawTitle.replace(/\s*\((?:belum )?tersedia\)\s*/i, "").trim();
+          const title = translate(rawTitle.replace(/\s*\((?:belum )?tersedia\)\s*/i, "").trim());
           const sample = samples[style];
           const hint = style === "auto" ? translate("Ikuti brief dan preset.") :
             style === "full-3d" ? translate("Visual sains dibuat dari template 3D prosedural.") : sample?.title;

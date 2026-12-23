@@ -5,6 +5,7 @@ only: the editorial task or gate while Studio works, then the engine's productio
 package. It names a step, never a percentage, because no worker measures one for these steps.
 """
 
+from datetime import datetime
 from typing import Any, Literal
 from uuid import UUID
 
@@ -13,7 +14,7 @@ from sqlalchemy import Connection, text
 
 from ve_api.intake_status import RENDER_CLASSES
 from ve_api.inventory_query import engine_statuses
-from ve_api.studio.queue import SUPERSEDED_SQL
+from ve_api.studio.queue import RUNNER_SERVICE, SUPERSEDED_SQL
 
 Step = Literal["script", "visual", "package", "render", "qc", "publish"]
 State = Literal["queued", "working", "waiting_owner", "held", "failed", "rejected"]
@@ -51,6 +52,8 @@ class InProgressRow(BaseModel):
     request_id: UUID | None
     title: str
     progress: Progress
+    # The task behind a request without a Video, so the owner can cancel it from the list.
+    task_id: UUID | None = None
 
 
 def _progress(step: Step, state: State, seconds: float, phase: str | None = None) -> Progress:
@@ -202,11 +205,34 @@ def read(conn: Connection, video_ids: list[str]) -> dict[str, Progress]:
     return found
 
 
+# A runner asks for work about once a minute and renews a lease every 30 seconds.
+RUNNER_SILENT_SECONDS = 600
+
+
+class RunnerStatus(BaseModel):
+    # Null when no runner has ever asked for work.
+    last_seen_at: datetime | None
+    silent: bool
+
+
+def runner_status(conn: Connection) -> RunnerStatus:
+    row = conn.execute(
+        text(
+            "SELECT beat_at, beat_at < now() - make_interval(secs => :s) AS silent "
+            "FROM service_heartbeat WHERE service = :name"
+        ),
+        {"s": RUNNER_SILENT_SECONDS, "name": RUNNER_SERVICE},
+    ).one_or_none()
+    if row is None:
+        return RunnerStatus(last_seen_at=None, silent=True)
+    return RunnerStatus(last_seen_at=row.beat_at, silent=row.silent)
+
+
 def overview(conn: Connection) -> list[InProgressRow]:
     """What Studio still works on, or waits for, before the engine has it as a job."""
     requests = conn.execute(
         text(
-            "SELECT r.request_id, left(r.input_text, 120) AS title, t.kind, t.status, "  # noqa: S608
+            "SELECT r.request_id, left(r.input_text, 120) AS title, t.task_id, t.kind, t.status, "  # noqa: S608
             f"{_TASK_SINCE} FROM studio_task t JOIN studio_request r USING (request_id) "
             "WHERE t.video_id IS NULL AND r.video_id IS NULL "
             f"AND t.status IN {_OPEN} ORDER BY t.created_at DESC LIMIT :limit"
@@ -217,6 +243,7 @@ def overview(conn: Connection) -> list[InProgressRow]:
         InProgressRow(
             video_id=None,
             request_id=r.request_id,
+            task_id=r.task_id,
             title=r.title,
             progress=_progress(_STEP_OF_KIND[r.kind], _STATE_OF_TASK[r.status], r.seconds),
         )

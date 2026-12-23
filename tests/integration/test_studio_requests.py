@@ -220,6 +220,15 @@ def test_owner_gets_preset_mode_and_lists_presets(
     )
     assert plan.json()["style"] == "cartoon-2.5d"
     assert len(plan.json()["blockers"]) == 2
+    # The blockers follow the account's language; a new account reads English.
+    assert "The 2.5D animation worker is offline" in " ".join(plan.json()["blockers"])
+    api.put("/v1/owner/preferences", json={"locale": "id"}, headers=headers)
+    indonesian = api.post(
+        "/v1/owner/studio/preflight",
+        json={**BODY, "input_text": "Kartun 3D berdurasi 60 detik"},
+        headers=headers,
+    )
+    assert "Worker animasi 2.5D belum online" in " ".join(indonesian.json()["blockers"])
     monkeypatch.setattr(
         "ve_api.studio.preflight.worker_available",
         lambda _conn, _lease, capability, template=None, **kwargs: (

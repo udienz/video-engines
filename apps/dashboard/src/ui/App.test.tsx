@@ -165,6 +165,7 @@ beforeEach(() => {
     },
     "GET /api/v1/owner/summary": summary,
     "GET /api/v1/owner/studio/in-progress": { items: [] },
+    "GET /api/v1/owner/studio/held-tasks": { items: [], total: 0, page: 1 },
     "GET /api/v1/owner/instances": { items: [job], next: null },
     "GET /api/v1/owner/tasks": { items: [task], next: null, server_time: NOW },
     "GET /api/v1/owner/reviews": { items: [], next: null },
@@ -274,9 +275,17 @@ describe("dashboard", () => {
         },
       ],
     };
+    replies["GET /api/v1/owner/studio/held-tasks"] = {
+      items: [{ task_id: "s1", kind: "develop", video_id: null, request_id: "r2", hold_reason: "runner.error", attempts: 1, max_attempts: 1, created_at: NOW }],
+      total: 2,
+      page: 1,
+    };
     render(<App />);
 
     const numbers = await screen.findByRole("list", { name: "Ringkasan angka" });
+    // Held Studio tasks count as work that needs the owner, and each one links to Studio.
+    await waitFor(() => expect(within(numbers).getByText(String(summary.held_tasks + 2))).toBeTruthy());
+    expect((await screen.findByRole("link", { name: "Studio: Menulis naskah" })).getAttribute("href")).toBe("#/studio");
     await waitFor(() => expect(within(numbers).getByText("3/4")).toBeTruthy());
     expect(screen.getByText("Control Plane sehat")).toBeTruthy();
     // A request without a Video yet is listed with its step and how long it has been running.

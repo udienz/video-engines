@@ -2,6 +2,7 @@
 
 import type { Schemas } from "../api/client";
 import { translate } from "./i18n";
+import { readLocale } from "./preferences";
 
 type ProductionSkill = Schemas["ProductionSkillView"];
 
@@ -26,10 +27,16 @@ export const MODES: Record<string, [string, string]> = {
 export const MODE_KEYS = Object.keys(MODES);
 export const modeLabel = (mode: string) => translate(MODES[mode]?.[0] ?? mode);
 
+/** The server sends a style as its name with an availability suffix; both parts are translated. */
+export function styleLabel(label: string): string {
+  const match = /^(.*?)\s*\(((?:belum )?tersedia)\)$/.exec(label);
+  return match ? `${translate(match[1])} (${translate(match[2])})` : translate(label);
+}
+
 /** The name of an ISO language code in the dashboard's language, falling back to the code. */
 export function languageLabel(code: string): string {
   try {
-    return new Intl.DisplayNames(["id"], { type: "language" }).of(code) ?? code;
+    return new Intl.DisplayNames([readLocale()], { type: "language" }).of(code) ?? code;
   } catch {
     return code;
   }

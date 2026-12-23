@@ -113,6 +113,8 @@ def claim(
     """Claim the next task. Long-polls for up to ``wait`` seconds; 204 when there is none."""
     chosen: list[str] = list(kinds) if kinds else list(ALL_KINDS)
     deadline = time.monotonic() + wait
+    with request.app.state.engine.begin() as conn:
+        queue.mark_runner_seen(conn, utcnow())
     while True:
         with request.app.state.engine.begin() as conn:
             claimed = queue.claim(conn, caller.name, chosen, utcnow())
@@ -128,6 +130,7 @@ def heartbeat(
     request: Request, attempt_id: UUID, body: HeartbeatBody, caller: CurrentStudioRunner
 ) -> HeartbeatView:
     with request.app.state.engine.begin() as conn:
+        queue.mark_runner_seen(conn, utcnow())
         lease, cancelled = queue.heartbeat(conn, attempt_id, body.generation, utcnow())
     return HeartbeatView(lease_expires_at=lease, cancel_requested=cancelled)
 

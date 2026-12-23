@@ -19,6 +19,7 @@ from sqlalchemy import text
 
 from ve_api import videos
 from ve_api.owner_auth import CurrentOwner
+from ve_api.preferences import owner_locale
 from ve_api.studio import production as studio_production
 from ve_api.studio import profiles as studio_profiles
 from ve_api.studio import progress as studio_progress
@@ -289,6 +290,7 @@ def _create(
     actor: audit.Actor,
     forced_mode: str | None,
     profile_key: str | None = None,
+    subject: str | None = None,
 ) -> RequestView:
     with request.app.state.engine.begin() as conn:
         availability = _availability(conn, request)
@@ -303,6 +305,7 @@ def _create(
             animation_2_5d_available=availability["animation_2_5d_available"],
             three_d_available=availability["three_d_available"],
             skills=studio_skills.catalogue(request.app.state.settings, conn),
+            locale=owner_locale(conn, subject) if subject else "id",
         )
     response.status_code = 200 if outcome.replayed else 201
     return _view(outcome)
@@ -355,6 +358,7 @@ def preflight(
             animation_2_5d_available=availability["animation_2_5d_available"],
             three_d_available=availability["three_d_available"],
             skills=studio_skills.catalogue(request.app.state.settings, conn),
+            locale=owner_locale(conn, who.subject),
         )
 
 
@@ -374,7 +378,9 @@ def owner_create_request(
     idempotency_key: Annotated[str | None, Header()] = None,
     profile_key: str | None = None,
 ) -> RequestView:
-    return _create(request, response, body, idempotency_key, who.actor, None, profile_key)
+    return _create(
+        request, response, body, idempotency_key, who.actor, None, profile_key, who.subject
+    )
 
 
 @owner_router.get("/requests/{request_id}")

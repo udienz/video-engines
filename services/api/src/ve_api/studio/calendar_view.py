@@ -24,6 +24,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import Connection, text
 
 from ve_api.studio import cron, schedule
+from ve_api.studio.queue import SUPERSEDED_SQL
 from ve_api.studio.workflow import _normal
 
 log = logging.getLogger(__name__)
@@ -123,6 +124,9 @@ class CalendarManualActual(BaseModel):
     video_format: str | None
     category: str | None
     status: str
+    # The newest editorial task of the request or its Video, and why it is held.
+    task_status: str | None
+    hold_reason: str | None
     video_id: str | None
     title: str | None
     editorial_status: str | None
@@ -303,9 +307,10 @@ def _manual_actuals(
     """Independent requests use their creation timestamp, not a planned date."""
     rows = conn.execute(
         text(
-            "SELECT r.request_id, r.created_at, r.schedule_key, r.profile_key, "
+            "SELECT r.request_id, r.created_at, r.schedule_key, r.profile_key, "  # noqa: S608
             "r.language AS request_language, "
             "p.format, r.status, r.video_id, v.editorial_status, v.language, "
+            "k.status AS task_status, k.hold_reason, "
             "v.format AS video_format, "
             "COALESCE(i.video_revision, v.video_revision) AS video_revision, "
             "s.configuration->>'category' AS category, "
@@ -319,6 +324,10 @@ def _manual_actuals(
             "AND i.package_revision = vp.package_revision WHERE vp.video_id = r.video_id "
             "ORDER BY vp.video_revision DESC, i.created_at DESC LIMIT 1) i ON true "
             "LEFT JOIN studio_family f ON f.family_id = v.family_id "
+            "LEFT JOIN LATERAL (SELECT t.status, t.hold_reason FROM studio_task t "
+            "WHERE t.request_id = r.request_id OR t.video_id = r.video_id "
+            f"ORDER BY t.status = 'hold' AND NOT {SUPERSEDED_SQL} DESC, t.created_at DESC "
+            "LIMIT 1) k ON true "
             "WHERE r.schedule_key IS NULL AND r.created_at >= :since AND r.created_at <= :until "
             "ORDER BY r.created_at DESC LIMIT :n"
         ),
