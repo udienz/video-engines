@@ -26,6 +26,7 @@ from sqlalchemy import Connection, text
 
 from ve_api.visual_assets import discovery, fetch, router_client, skills, tools
 from ve_api.visual_assets.router_client import ModelReply, RouterError
+from ve_contracts.model import MAX_MODEL_BYTES
 from ve_orchestrator.errors import ConflictError, NotFoundError
 from ve_persistence import audit
 
@@ -50,7 +51,7 @@ class AcquireLimits(BaseModel):
     max_tool_calls: int = Field(default=30, ge=0, le=30)
     max_corrections: int = Field(default=2, ge=0, le=2)
     max_documents: int = Field(default=20, ge=1, le=20)
-    max_download_bytes: int = Field(default=50 * 1024 * 1024, ge=1, le=50 * 1024 * 1024)
+    max_download_bytes: int = Field(default=MAX_MODEL_BYTES, ge=1, le=MAX_MODEL_BYTES)
     max_tokens: int = Field(default=60_000, ge=1000, le=60_000)
     max_active_seconds: int = Field(default=900, ge=30, le=900)
 

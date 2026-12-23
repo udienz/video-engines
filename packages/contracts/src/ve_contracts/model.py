@@ -19,6 +19,12 @@ def at(items: list[Any], index: int) -> Any:
     return items[index]
 
 
+# The one size limit for a 3D model, from import to the render worker.
+MAX_MODEL_BYTES = 100 * 1024 * 1024
+# The import preflight default (``max_texture_dimension``).
+MAX_TEXTURE_EDGE = 4096
+
+
 def clean(value: Any) -> None:
     if isinstance(value, dict):
         require(not value.keys() & {"uri", "extensions", "sparse", "__proto__", "constructor"})
@@ -34,7 +40,7 @@ def clean(value: Any) -> None:
 def validate(data: bytes) -> int:
     """Return the triangle count. Reject malformed data with a stable owner-facing error."""
     try:
-        require(0 < len(data) <= 8 * 1024 * 1024)
+        require(0 < len(data) <= MAX_MODEL_BYTES)
         if data.startswith(b"glTF"):
             version, size, n, kind = struct.unpack_from("<4I", data, 4)
             require(
@@ -90,7 +96,7 @@ def inspect_model(doc: dict[str, Any], buf: bytes) -> int:
         require(
             image["mimeType"] == "image/png" and header.startswith(b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR")
         )
-        require(all(0 < x <= 1024 for x in struct.unpack_from(">II", header, 16)))
+        require(all(0 < x <= MAX_TEXTURE_EDGE for x in struct.unpack_from(">II", header, 16)))
     textures = doc.get("textures", [])
     for texture in textures:
         at(images, texture["source"])

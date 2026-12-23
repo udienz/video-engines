@@ -38,6 +38,7 @@ DIGEST = re.compile(r"^[0-9a-f]{64}$")
 # tests/test_build_bundle_v3.py mengunci angkanya dan memakai fixture yang sama dengan sana.
 MAX_CLIPS = 20
 MAX_CLIP_BYTES = 40 * 1024 * 1024
+MAX_MODEL_BYTES = 100 * 1024 * 1024  # ve_contracts.model; this script runs without it
 CLIP_REF = re.compile(r"^AST-(PEXELS|PIXABAY)-([0-9A-F]{16})$")
 ROW = re.compile(r"^\| (AST-\S+) \| `([^`]+)` \| (\d+) \| `([0-9a-f]{64})` \|", re.M)
 # Renderer yang boleh diminta bundel (field `renderer`, render-bundle.md di video-engines). Both
@@ -979,7 +980,7 @@ def studio_visuals(root: Path, document: dict, files: dict[str, bytes]) -> None:
                 raise BundleError("Invalid registered model digest")
             name = f"models/{digest}.glb"
             path = root / ".studio" / name
-            if not path.is_file() or not 0 < path.stat().st_size <= 8 * 1024 * 1024:
+            if not path.is_file() or not 0 < path.stat().st_size <= MAX_MODEL_BYTES:
                 raise BundleError("Registered model missing or too large")
             data = path.read_bytes()
             if hashlib.sha256(data).hexdigest() != digest:

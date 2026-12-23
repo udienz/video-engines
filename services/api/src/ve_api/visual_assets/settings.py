@@ -75,7 +75,7 @@ class VisualAssetSettings(CommonSettings):
     acquire_max_tool_calls: int = Field(default=30, ge=0, le=30)
     acquire_max_corrections: int = Field(default=2, ge=0, le=2)
     acquire_max_documents: int = Field(default=20, ge=1, le=20)
-    acquire_max_download_bytes: int = Field(default=50 * MIB, ge=1, le=50 * MIB)
+    acquire_max_download_bytes: int = Field(default=100 * MIB, ge=1, le=100 * MIB)
     acquire_max_tokens: int = Field(default=60_000, ge=1000, le=60_000)
     acquire_max_active_seconds: int = Field(default=900, ge=30, le=900)
     acquire_skills_dir: str = ""
