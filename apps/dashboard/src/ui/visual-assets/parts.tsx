@@ -283,7 +283,8 @@ export function SavedPreview({ versionId, alt }: { versionId: string; alt: strin
   if (preview.poster_artifact_id) {
     return <img src={previewContentUrl(preview.job_id, "poster")} alt={alt} />;
   }
+  // The figure enters during the first second, so a paused preview rests after it.
   return (
-    <video src={previewContentUrl(preview.job_id, "video")} controls muted playsInline aria-label={alt} />
+    <video src={`${previewContentUrl(preview.job_id, "video")}#t=1`} controls muted playsInline aria-label={alt} />
   );
 }

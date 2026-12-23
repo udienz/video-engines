@@ -38,6 +38,7 @@ Base keyframes on the same target and property cannot overlap. Follow cannot ove
 A biped figure is a person. Set `character` to `man`, `woman`, `boy` or `girl`; the package step draws it with the 3D model the owner chose in Visual Asset Studio, in every projection. Without it the words of the `id` decide, and an unnamed person is a man.
 
 - Give one person the same `id` in every scene. The model and colours follow the `id`.
+- `height` sets the size on screen. Keep the characters' own proportions: man 1.75, woman 1.7, boy and girl 1.35. To make people larger or smaller, scale them all together; a child as tall as the adults reads as an adult.
 - `appearance` recolours `skin`, `hair`, `top` and `bottom` (`{"top":"#c0392b"}`). Set it only when the story names a colour or two people would look alike.
 - Keep `palette`, `face` and `body`: they draw the built-in figure when no model can play the scene. A creature with an unnatural skin colour and no `character` always stays the built-in figure.
 - The actions a person can play are `idle`, `walk`, `run`, `jump`, `sit`, `point` and the others the validator lists. `point` follows `facing`.
