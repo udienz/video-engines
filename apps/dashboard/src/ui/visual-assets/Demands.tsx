@@ -1,4 +1,4 @@
-import { useCallback, useId, useState } from "react";
+import { useCallback, useId, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -8,6 +8,7 @@ import { translate } from "../i18n";
 import { Code, Failure, Loaded, Panel, ReasonAction } from "../parts";
 import { useAct } from "../useAct";
 import { when } from "../format";
+import { PageNav } from "../views/Inventaris";
 import {
   demandStateLabel,
   demandTone,
@@ -57,12 +58,21 @@ function Row({ demand }: { demand: Demand }) {
   );
 }
 
+const PAGE_SIZE = 50;
+
 export function Demands() {
   const [query, set] = useHashQuery();
   const q = query.get("q") ?? "";
   const state = query.get("state") ?? "";
   const category = query.get("category") ?? "";
+  const page = Math.max(1, Number.parseInt(query.get("page") ?? "1", 10) || 1);
   const searchId = useId();
+  const search = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const text = (name: string) => String(form.get(name) ?? "").trim();
+    set({ q: text("q"), category: text("category"), page: undefined });
+  };
   const demands = useOnce(
     useCallback(
       () =>
@@ -73,12 +83,13 @@ export function Demands() {
                 q: q || undefined,
                 state: (state || undefined) as "open" | undefined,
                 category: category || undefined,
-                limit: 50,
+                limit: PAGE_SIZE,
+                page,
               },
             },
           }),
         ),
-      [q, state, category],
+      [q, state, category, page],
     ),
   );
   return (
@@ -88,19 +99,35 @@ export function Demands() {
         title="Demand Inbox"
         note={translate("Aset yang diminta oleh alur editorial. Memenuhinya melanjutkan Video yang menunggu.")}
       >
-        <div className="va-row">
+        <form className="filter" role="search" onSubmit={search}>
           <label htmlFor={searchId}>{translate("Cari")}</label>
+          {/* Keyed by the address, so a back navigation shows the text that is being searched. */}
           <Input
+            key={`q-${q}`}
             id={searchId}
-            value={q}
+            name="q"
+            type="search"
+            defaultValue={q}
+            maxLength={200}
             placeholder={translate("konsep, kategori, atau gaya")}
-            onChange={(event) => set({ q: event.target.value })}
           />
+          <label htmlFor={`${searchId}-category`}>{translate("Kategori")}</label>
+          <Input
+            key={`category-${category}`}
+            id={`${searchId}-category`}
+            name="category"
+            defaultValue={category}
+            maxLength={64}
+            placeholder="character, place, prop…"
+          />
+          <Button type="submit" variant="outline">
+            {translate("Cari")}
+          </Button>
           <label htmlFor={`${searchId}-state`}>{translate("Keadaan")}</label>
           <NativeSelect
             id={`${searchId}-state`}
             value={state}
-            onChange={(event) => set({ state: event.target.value })}
+            onChange={(event) => set({ state: event.target.value, page: undefined })}
           >
             <option value="">{translate("Semua")}</option>
             <option value="open">{translate("Terbuka")}</option>
@@ -108,23 +135,22 @@ export function Demands() {
             <option value="satisfied">{translate("Terpenuhi")}</option>
             <option value="cancelled">{translate("Dibatalkan")}</option>
           </NativeSelect>
-          <label htmlFor={`${searchId}-category`}>{translate("Kategori")}</label>
-          <Input
-            id={`${searchId}-category`}
-            value={category}
-            placeholder="character, place, prop…"
-            onChange={(event) => set({ category: event.target.value })}
-          />
-        </div>
+        </form>
         <Loaded resource={demands} what={translate("permintaan aset")}>
-          {(page: DemandPage) =>
-            page.items.length === 0 ? (
+          {(result: DemandPage) =>
+            result.items.length === 0 && result.total > 0 ? (
+              <>
+                <p className="empty">{translate("Halaman ini kosong. Daftarnya lebih pendek dari itu.")}</p>
+                <PageNav page={page} pages={Math.ceil(result.total / PAGE_SIZE)} onChange={(n) => set({ page: String(n) })} />
+              </>
+            ) : result.items.length === 0 ? (
               <p className="empty">
                 {translate(
                   "Tidak ada permintaan yang cocok. Kalau semua Video sudah punya aset yang disetujui, daftar ini memang kosong.",
                 )}
               </p>
             ) : (
+              <>
               <div
                 className="scroll"
                 role="region"
@@ -133,7 +159,7 @@ export function Demands() {
               >
                 <table className="w-full text-sm">
                   <caption className="visually-hidden">
-                    {translate("{total} permintaan aset, yang terbuka lebih dulu", { total: page.total })}
+                    {translate("{total} permintaan aset, yang terbuka lebih dulu", { total: result.total })}
                   </caption>
                   <thead>
                     <tr>
@@ -147,12 +173,23 @@ export function Demands() {
                     </tr>
                   </thead>
                   <tbody>
-                    {page.items.map((demand) => (
+                    {result.items.map((demand) => (
                       <Row key={demand.id} demand={demand} />
                     ))}
                   </tbody>
                 </table>
               </div>
+              <div className="pager-bar">
+                <p>
+                  {translate("Menampilkan {from}–{to} dari {total} permintaan", {
+                    from: (page - 1) * PAGE_SIZE + 1,
+                    to: (page - 1) * PAGE_SIZE + result.items.length,
+                    total: result.total,
+                  })}
+                </p>
+                <PageNav page={page} pages={Math.ceil(result.total / PAGE_SIZE)} onChange={(n) => set({ page: String(n) })} />
+              </div>
+              </>
             )
           }
         </Loaded>

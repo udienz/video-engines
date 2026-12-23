@@ -1505,7 +1505,6 @@ export const en: Record<string, string> = {
   "Topic {name}": "Topic {name}",
   "{title} · {count} paket": "{title} · {count} packages",
   "{total} Video": "{total} videos",
-  ", {shown} pertama ditampilkan": ", showing the first {shown}",
   "Belum ada artefak untuk Video ini.": "No artifacts for this Video yet.",
   "Paket": "Package",
   "Input render": "Render input",
@@ -1768,6 +1767,8 @@ export const en: Record<string, string> = {
   "{command} menimpa berkas lama tanpa memeriksanya.": "{command} overwrites the old file without checking it.",
   "Simpan juga salinan di password manager. Kalau database hilang, salinan itu satu-satunya cara memulihkan backup.": "Keep a copy in a password manager too. If the database is lost, that copy is the only way to restore the backup.",
   "Buang perubahan": "Discard changes",
+  "Menampilkan {from}–{to} dari {total} Video": "Showing {from}–{to} of {total} Videos",
+  "Menampilkan {from}–{to} dari {total} permintaan": "Showing {from}–{to} of {total} requests",
   "Simpan perubahan": "Save changes",
 
   // Audit feed names and export (E-UX2)

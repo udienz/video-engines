@@ -1,4 +1,5 @@
 import { useCallback, useId } from "react";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { api, unwrap } from "../../api/client";
@@ -107,28 +108,36 @@ export function Library({ status }: { status: Status | undefined }) {
         role="search"
         onSubmit={(event) => {
           event.preventDefault();
-          setQuery({ cursor: undefined });
+          const form = new FormData(event.currentTarget);
+          const text = (name: string) => String(form.get(name) ?? "").trim();
+          setQuery({ q: text("q"), category: text("category"), cursor: undefined });
         }}
       >
         <label htmlFor={searchId} className="sr-only">
           {translate("Cari aset")}
         </label>
+        {/* Keyed by the address, so a back navigation shows the text that is being searched. */}
         <Input
+          key={`q-${q}`}
           id={searchId}
+          name="q"
           type="search"
           placeholder={translate("Cari nama atau slug")}
           defaultValue={q}
-          onBlur={(event) => setQuery({ q: event.target.value, cursor: undefined })}
         />
         <label htmlFor={nextId} className="sr-only">
           {translate("Kategori")}
         </label>
         <Input
+          key={`category-${category}`}
           id={nextId}
+          name="category"
           placeholder={translate("Kategori")}
           defaultValue={category}
-          onBlur={(event) => setQuery({ category: event.target.value, cursor: undefined })}
         />
+        <Button type="submit" variant="outline">
+          {translate("Cari")}
+        </Button>
         <div className="min-w-0">
           <NativeSelect
             aria-label={translate("Status versi terbaru")}
