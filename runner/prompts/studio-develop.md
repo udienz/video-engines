@@ -91,6 +91,8 @@ conservative default and note it in the QA note.
    taxonomy registry. Check the requested target platforms and all publish fields. Run
    `scripts/send_handoff.py`'s local `incomplete_fields(root, video_id)` helper before completing.
    Correct missing fields from the brief and sources. Never submit or upload from this session.
+   Never write anything under `videos/<video_id>/package/`: only the package task does, and the runner
+   drops what a develop or revise writes there.
 5. Finish by writing `.studio/result.json`: `{"outcome": "done", "reason": "<one line>"}`, or
    `{"outcome": "needs_human", "reason": "<what is missing>"}` only for an
    unsourced core claim, unsafe input, or a policy violation.

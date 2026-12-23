@@ -457,13 +457,21 @@ def cmd_collect(args: argparse.Namespace) -> int:
     if outcome != "done":
         recovery = "result.invalid" if raw is not None else "result.missing"
         if claim["kind"] not in ("develop", "revise"):
-            args.failure_class, args.reason = "input", recovery
+            args.failure_class = "retryable" if raw is None else "input"
+            args.reason = recovery
             args.detail = "The session did not write a valid result. Review the task and retry."
             return cmd_fail(args)
     base = f"/attempts/{claim['attempt_id']}"
     files = changed_files(workdir, Path(args.claim).with_name(SNAPSHOT))
+    if claim.get("kind") != "package":
+        # Only a package task writes package files: drop a stray one, keep the rest of the work.
+        for stray in [p for p, _ in files if PACKAGE_FILE.match(p.relative_to(workdir).as_posix())]:
+            print(f"ignored: {stray.relative_to(workdir).as_posix()} (package task only)")
+        files = [f for f in files if not PACKAGE_FILE.match(f[0].relative_to(workdir).as_posix())]
     if claim["kind"] in ("develop", "revise") and not files:
-        args.failure_class, args.reason = "input", recovery or "studio.output_missing"
+        # No result and no file at all is an empty model answer, worth another attempt.
+        args.failure_class = "retryable" if recovery == "result.missing" else "input"
+        args.reason = recovery or "studio.output_missing"
         args.detail = "The session submitted no editorial output. Review the task and retry."
         return cmd_fail(args)
     try:
@@ -471,16 +479,6 @@ def cmd_collect(args: argparse.Namespace) -> int:
     except StudioError as exc:
         args.failure_class, args.reason, args.detail = "input", "scenes.invalid", str(exc)
         return cmd_fail(args)
-    if claim.get("kind") != "package":
-        stray = next(
-            (p for p, _ in files if PACKAGE_FILE.match(p.relative_to(workdir).as_posix())), None
-        )
-        if stray is not None:  # refuse before anything is uploaded
-            args.failure_class, args.reason = "input", "package.not_allowed"
-            args.detail = (
-                f"{stray.relative_to(workdir).as_posix()}: only a package task writes package files"
-            )
-            return cmd_fail(args)
     entries = []
     for path, data in files:
         rel = path.relative_to(workdir).as_posix()

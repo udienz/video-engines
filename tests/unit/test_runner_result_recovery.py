@@ -43,7 +43,7 @@ def test_materialized_files_are_not_output(
         (folder / client.RESULT).write_bytes(result)
 
     def fail(failure: argparse.Namespace) -> int:
-        assert failure.failure_class == "input"
+        assert failure.failure_class == ("retryable" if result is None else "input")
         assert (
             failure.reason
             == {
@@ -72,6 +72,9 @@ def test_recovery_submits_candidate_output_for_studio_to_judge(
     path = folder / rel
     path.parent.mkdir(parents=True)
     path.write_text("# candidate\n")
+    stray = path.parent / "package" / "decision.json"  # dropped, the rest is still submitted
+    stray.parent.mkdir()
+    stray.write_text("{}")
     if result is not None:
         (folder / client.RESULT).write_bytes(result)
     Path(args.claim).with_name(client.SNAPSHOT).write_text("{}")

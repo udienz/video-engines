@@ -281,7 +281,7 @@ if [ -n "${EDITOR_USER:-}" ] && [ -d "$RUN_DIR/secrets" ]; then
 fi
 if ! "$PYTHON" "$SESSION" "$RUN_DIR" "$PROMPT_FILE" "$TIMEOUT" "${IMAGE_ENV[@]}" 2> "$RUN_DIR/session.err"; then
   reason="$(tail -n 1 "$RUN_DIR/session.err")"
-  [[ "$reason" =~ ^(agent|claude|codex)\.[a-z0-9_]+$ ]] || reason=agent.error
+  [[ "$reason" =~ ^(agent|claude|codex|opencode)\.[a-z0-9_]+$ ]] || reason=agent.error
   fail retryable "$reason" "Studio session failed: $reason"
   exit 0
 fi
