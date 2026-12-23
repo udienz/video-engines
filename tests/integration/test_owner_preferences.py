@@ -102,3 +102,35 @@ def test_a_write_without_a_csrf_token_is_refused(
     with open_owner(engine, fresh_database_url, tmp_path, "owner-sub", SESSION, CSRF) as client:
         reply = client.put("/v1/owner/preferences", json={"locale": "en"}, headers={"Origin": BASE})
     assert reply.status_code == 401
+
+
+def test_a_list_view_follows_the_account_and_a_default_one_is_forgotten(
+    fresh_database_url: str, engine: Engine, tmp_path
+) -> None:
+    view = {"hidden_columns": ["mode"], "page_size": 50, "sort": "title", "order": "asc"}
+    view["filters"] = {"status": "completed"}
+    with open_owner(engine, fresh_database_url, tmp_path, "owner-sub", SESSION, CSRF) as client:
+        url = "/v1/owner/views/studio_videos"
+        assert client.put(url, json=view, headers=HEADERS).status_code == 200
+        # Saving the same view again writes nothing.
+        assert client.put(url, json=view, headers=HEADERS).status_code == 200
+        for bad in ({"page_size": 1000}, {"filters": {"status": "x" * 101}}, {"unknown": 1}):
+            assert client.put(url, json=bad, headers=HEADERS).status_code == 422, bad
+        assert client.put("/v1/owner/views/nothing", json={}, headers=HEADERS).status_code == 422
+        stored = client.get("/v1/owner/views").json()
+        assert stored == {"views": {"studio_videos": view}, "page_sizes": [25, 50, 100]}
+
+    # A new session of the same account reads the same view.
+    with open_owner(engine, fresh_database_url, tmp_path, "owner-sub", "s-2", "c-2") as client:
+        assert "studio_videos" in client.get("/v1/owner/views").json()["views"]
+        headers = {"Origin": BASE, "X-CSRF-Token": "c-2"}
+        # All defaults removes the row.
+        assert client.put(url, json={}, headers=headers).status_code == 200
+        assert client.get("/v1/owner/views").json()["views"] == {}
+
+    with engine.connect() as conn:
+        assert conn.execute(text("SELECT count(*) FROM owner_view")).scalar_one() == 0
+        events = conn.execute(
+            text("SELECT count(*) FROM audit_event WHERE action = 'owner.view.updated'")
+        ).scalar_one()
+    assert events == 2

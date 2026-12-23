@@ -2,7 +2,7 @@ import { useCallback, useId, useState, type FormEvent, type MouseEvent } from "r
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
-import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { TableBody, TableCell, TableHeader, TableRow } from "@/components/ui/table";
 import { api, unwrap } from "../../api/client";
 import { recent } from "../format";
 import { useHashQuery, useResource } from "../hooks";
@@ -11,11 +11,21 @@ import { EDITORIAL_STATUSES, editorialLabel, editorialTone } from "../labels";
 import { Code, Failure, Loaded, ReasonAction, Table } from "../parts";
 import { MODE_KEYS, gateLabel, kindLabel, modeLabel } from "../studioLabels";
 import { useAct } from "../useAct";
+import { SortHead, ViewOptions } from "../tableView";
+import { useView, useWhenReady } from "../useView";
 import { StudioCosts } from "./StudioCosts";
 import { StudioProduction } from "./StudioProduction";
 
 const PAGE_SIZE = 25;
-const COLUMNS = ["Video", "Mode", "Status", "Langkah berjalan", "Diperbarui"];
+/** key, header, the server's sort name */
+const COLUMNS = [
+  ["video", "Video", "title"],
+  ["mode", "Mode", "mode"],
+  ["status", "Status", "status"],
+  ["step", "Langkah berjalan", undefined],
+  ["updated", "Diperbarui", "updated"],
+] as const;
+const SORTS = ["title", "mode", "status", "updated"] as const;
 
 const openRow = (href: string) => (event: MouseEvent<HTMLElement>) => {
   if ((event.target as HTMLElement).closest("a, button")) return;
@@ -24,23 +34,28 @@ const openRow = (href: string) => (event: MouseEvent<HTMLElement>) => {
 
 export function StudioList() {
   const [query, setQuery] = useHashQuery();
-  const status = EDITORIAL_STATUSES.find((value) => value === query.get("status")) ?? "";
-  const mode = MODE_KEYS.find((value) => value === query.get("mode")) ?? "";
+  const view = useView("studio_videos", { filters: ["status", "mode"], pageSize: PAGE_SIZE, sorts: [...SORTS] });
+  const status = EDITORIAL_STATUSES.find((value) => value === view.filters.status) ?? "";
+  const mode = MODE_KEYS.find((value) => value === view.filters.mode) ?? "";
+  const sort = SORTS.find((value) => value === view.sort);
+  const { order, pageSize = PAGE_SIZE } = view;
+  const shown = COLUMNS.filter(([key]) => !view.hidden.has(key));
   const q = query.get("q") ?? "";
   const page = Math.max(1, Number.parseInt(query.get("page") ?? "1", 10) || 1);
   const ids = [useId(), useId(), useId()];
 
-  const list = useResource(
-    useCallback(
-      () =>
-        unwrap(
-          api.GET("/v1/owner/studio/videos", {
-            params: { query: { status: status || undefined, mode: mode || undefined, q: q || undefined, page } },
-          }),
-        ),
-      [status, mode, q, page],
-    ),
+  const load = useCallback(
+    () =>
+      unwrap(
+        api.GET("/v1/owner/studio/videos", {
+          params: {
+            query: { status: status || undefined, mode: mode || undefined, q: q || undefined, page, page_size: pageSize, sort, order },
+          },
+        }),
+      ),
+    [status, mode, q, page, pageSize, sort, order],
   );
+  const list = useResource(useWhenReady(view.ready, load));
 
   const search = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -65,7 +80,7 @@ export function StudioList() {
         </header>
         <form onSubmit={search} role="search" className="filter">
           <label htmlFor={ids[0]}>{translate("Status")}</label>
-          <NativeSelect id={ids[0]} value={status} onChange={(e) => setQuery({ status: e.target.value, page: undefined })}>
+          <NativeSelect id={ids[0]} value={status} onChange={(e) => view.setFilters({ status: e.target.value })}>
             <option value="">{translate("Semua")}</option>
             {EDITORIAL_STATUSES.map((value) => (
               <option key={value} value={value}>
@@ -74,7 +89,7 @@ export function StudioList() {
             ))}
           </NativeSelect>
           <label htmlFor={ids[1]}>{translate("Mode")}</label>
-          <NativeSelect id={ids[1]} value={mode} onChange={(e) => setQuery({ mode: e.target.value, page: undefined })}>
+          <NativeSelect id={ids[1]} value={mode} onChange={(e) => view.setFilters({ mode: e.target.value })}>
             <option value="">{translate("Semua")}</option>
             {MODE_KEYS.map((value) => (
               <option key={value} value={value}>
@@ -95,6 +110,7 @@ export function StudioList() {
             {translate("Cari")}
           </Button>
         </form>
+        <ViewOptions view={view} columns={COLUMNS.slice(1).map(([key, label]) => [key, translate(label)])} />
         <Loaded resource={list} what={translate("daftar Video")}>
           {(data) =>
             data.items.length === 0 ? (
@@ -110,10 +126,8 @@ export function StudioList() {
                     <caption className="visually-hidden">{translate("Video Studio")}</caption>
                     <TableHeader>
                       <TableRow>
-                        {COLUMNS.map((name) => (
-                          <TableHead key={name} scope="col">
-                            {translate(name)}
-                          </TableHead>
+                        {shown.map(([key, label, by]) => (
+                          <SortHead key={key} view={view} sort={by} label={translate(label)} />
                         ))}
                       </TableRow>
                     </TableHeader>
@@ -128,8 +142,8 @@ export function StudioList() {
                                 {row.video_id}
                               </small>
                             </TableCell>
-                            <TableCell>{modeLabel(row.mode)}</TableCell>
-                            <TableCell>
+                            {!view.hidden.has("mode") && <TableCell>{modeLabel(row.mode)}</TableCell>}
+                            {!view.hidden.has("status") && <TableCell>
                               <span className={`badge ${editorialTone(row.editorial_status)}`}>
                                 {editorialLabel(row.editorial_status)}
                               </span>
@@ -138,9 +152,9 @@ export function StudioList() {
                                   {translate("Menunggu Anda: {gate}", { gate: gateLabel(row.gate_pending) })}
                                 </small>
                               )}
-                            </TableCell>
-                            <TableCell>{row.active_task ? kindLabel(row.active_task) : "—"}</TableCell>
-                            <TableCell>{recent(row.updated_at)}</TableCell>
+                            </TableCell>}
+                            {!view.hidden.has("step") && <TableCell>{row.active_task ? kindLabel(row.active_task) : "—"}</TableCell>}
+                            {!view.hidden.has("updated") && <TableCell>{recent(row.updated_at)}</TableCell>}
                           </TableRow>
                         );
                       })}
@@ -151,7 +165,7 @@ export function StudioList() {
                   {translate("{total} Video, halaman {page} dari {pages}", {
                     total: data.total,
                     page: data.page,
-                    pages: Math.max(1, Math.ceil(data.total / PAGE_SIZE)),
+                    pages: Math.max(1, Math.ceil(data.total / pageSize)),
                   })}
                 </p>
                 <nav className="pages" aria-label={translate("Halaman")}>
@@ -166,7 +180,7 @@ export function StudioList() {
                   <Button
                     variant="outline"
                     type="button"
-                    disabled={page * PAGE_SIZE >= data.total}
+                    disabled={page * pageSize >= data.total}
                     onClick={() => setQuery({ page: String(page + 1) })}
                   >
                     {translate("Berikutnya")}

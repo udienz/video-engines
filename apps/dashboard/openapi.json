@@ -13716,6 +13716,102 @@
         "title": "VideoVisuals",
         "type": "object"
       },
+      "ViewSettings": {
+        "additionalProperties": false,
+        "description": "How one list is shown. Every field has a default, and an all-default view is not stored.",
+        "properties": {
+          "filters": {
+            "maxProperties": 8,
+            "patternProperties": {
+              "^[a-z_]+$": {
+                "maxLength": 100,
+                "type": "string"
+              }
+            },
+            "propertyNames": {
+              "maxLength": 32
+            },
+            "title": "Filters",
+            "type": "object"
+          },
+          "hidden_columns": {
+            "items": {
+              "maxLength": 32,
+              "pattern": "^[a-z_]+$",
+              "type": "string"
+            },
+            "maxItems": 12,
+            "title": "Hidden Columns",
+            "type": "array"
+          },
+          "order": {
+            "default": "desc",
+            "enum": [
+              "asc",
+              "desc"
+            ],
+            "title": "Order",
+            "type": "string"
+          },
+          "page_size": {
+            "anyOf": [
+              {
+                "enum": [
+                  25,
+                  50,
+                  100
+                ],
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null: the list's own default",
+            "title": "Page Size"
+          },
+          "sort": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "pattern": "^[a-z_]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null: the list's own order",
+            "title": "Sort"
+          }
+        },
+        "title": "ViewSettings",
+        "type": "object"
+      },
+      "Views": {
+        "properties": {
+          "page_sizes": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Page Sizes",
+            "type": "array"
+          },
+          "views": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ViewSettings"
+            },
+            "title": "Views",
+            "type": "object"
+          }
+        },
+        "required": [
+          "views",
+          "page_sizes"
+        ],
+        "title": "Views",
+        "type": "object"
+      },
       "VisualBody": {
         "properties": {
           "asset_id": {
@@ -18101,6 +18197,42 @@
               "minimum": 1,
               "title": "Page Size",
               "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "package",
+                    "title",
+                    "editorial",
+                    "updated"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sort"
+            }
+          },
+          {
+            "in": "query",
+            "name": "order",
+            "required": false,
+            "schema": {
+              "default": "desc",
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "title": "Order",
+              "type": "string"
             }
           },
           {
@@ -24291,6 +24423,48 @@
             }
           },
           {
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Page Size",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "default": "updated",
+              "enum": [
+                "title",
+                "mode",
+                "status",
+                "updated"
+              ],
+              "title": "Sort",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "order",
+            "required": false,
+            "schema": {
+              "default": "desc",
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "title": "Order",
+              "type": "string"
+            }
+          },
+          {
             "in": "header",
             "name": "origin",
             "required": false,
@@ -29515,6 +29689,197 @@
         ]
       }
     },
+    "/v1/owner/views": {
+      "get": {
+        "operationId": "read_views_v1_owner_views_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Origin"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Csrf-Token"
+            }
+          },
+          {
+            "in": "header",
+            "name": "cf-access-jwt-assertion",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cf-Access-Jwt-Assertion"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Views"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Read Views",
+        "tags": [
+          "owner-preferences"
+        ]
+      }
+    },
+    "/v1/owner/views/{view}": {
+      "put": {
+        "operationId": "write_view_v1_owner_views__view__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "view",
+            "required": true,
+            "schema": {
+              "enum": [
+                "studio_videos",
+                "inventory",
+                "inventory_videos",
+                "demands",
+                "jobs",
+                "artifacts",
+                "visual_assets",
+                "visual_queue"
+              ],
+              "title": "View",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Origin"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Csrf-Token"
+            }
+          },
+          {
+            "in": "header",
+            "name": "cf-access-jwt-assertion",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cf-Access-Jwt-Assertion"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ViewSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ViewSettings"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Write View",
+        "tags": [
+          "owner-preferences"
+        ]
+      }
+    },
     "/v1/owner/visual-assets": {
       "get": {
         "operationId": "search_assets_v1_owner_visual_assets_get",
@@ -30745,6 +31110,44 @@
               "minimum": 1,
               "title": "Page",
               "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "concept",
+                    "state",
+                    "priority",
+                    "videos",
+                    "candidates",
+                    "updated"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sort"
+            }
+          },
+          {
+            "in": "query",
+            "name": "order",
+            "required": false,
+            "schema": {
+              "default": "desc",
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "title": "Order",
+              "type": "string"
             }
           },
           {

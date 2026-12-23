@@ -58,6 +58,12 @@ router = APIRouter(prefix="/v1/owner/studio", tags=["owner-studio"])
 
 REVIEW_NOTES = "metadata/review-notes.md"
 PAGE_SIZE = 25
+_SORT = {
+    "title": "lower(f.title)",
+    "mode": "v.mode",
+    "status": "v.editorial_status",
+    "updated": "v.updated_at",
+}
 ACTIVE = ("queued", "claimed")
 
 
@@ -305,9 +311,12 @@ def list_videos(
     mode: str | None = None,
     q: Annotated[str | None, Query(max_length=100)] = None,
     page: Annotated[int, Query(ge=1)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=100)] = PAGE_SIZE,
+    sort: Literal["title", "mode", "status", "updated"] = "updated",
+    order: Literal["asc", "desc"] = "desc",
 ) -> StudioVideoList:
     where = ["TRUE"]
-    params: dict[str, Any] = {"limit": PAGE_SIZE, "offset": (page - 1) * PAGE_SIZE}
+    params: dict[str, Any] = {"limit": page_size, "offset": (page - 1) * page_size}
     if status:
         where.append("v.editorial_status = :status")
         params["status"] = status
@@ -336,7 +345,8 @@ def list_videos(
                 "AND g.video_revision = v.video_revision AND g.status = 'pending' "
                 "ORDER BY g.created_at LIMIT 1) AS gate_pending "
                 f"FROM studio_video v JOIN studio_family f USING (family_id) WHERE {clause} "
-                "ORDER BY v.updated_at DESC LIMIT :limit OFFSET :offset"
+                # Both parts come from fixed sets; the id keeps the pages stable.
+                f"ORDER BY {_SORT[sort]} {order.upper()}, v.video_id LIMIT :limit OFFSET :offset"
             ),
             params,
         ).all()

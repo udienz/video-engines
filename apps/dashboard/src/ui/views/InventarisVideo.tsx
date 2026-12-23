@@ -3,6 +3,8 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { api, unwrap, type Schemas } from "../../api/client";
 import { recent, when } from "../format";
 import { useHashQuery, useResource } from "../hooks";
+import { ViewOptions } from "../tableView";
+import { useView, useWhenReady } from "../useView";
 import { translate } from "../i18n";
 import { Loaded } from "../parts";
 import { EditorialBadge, EngineBadge, PosisiBadge, PageNav } from "./Inventaris";
@@ -99,14 +101,15 @@ function group(videos: Video[]): Topic[] {
 
 export function InventarisVideos() {
   const [query, setQuery] = useHashQuery();
-  const lang = (query.get("lang") ?? "").slice(0, 20);
-  const format = pick(FORMATS, query.get("format"));
-  const final = pick(FINALS, query.get("final"));
+  const view = useView("inventory_videos", { filters: ["lang", "format", "final"], pageSize: 100, extra: ["topic_id"] });
+  const lang = view.filters.lang.slice(0, 20);
+  const format = pick(FORMATS, view.filters.format);
+  const final = pick(FINALS, view.filters.final);
+  const { pageSize = 100 } = view;
   const topic = (query.get("topic_id") ?? "").slice(0, 200);
   const page = Math.max(1, Number.parseInt(query.get("page") ?? "1", 10) || 1);
   const ids = [useId(), useId(), useId()];
-  const list = useResource(
-    useCallback(
+  const load = useCallback(
       () =>
         unwrap(
           api.GET("/v1/owner/videos", {
@@ -117,20 +120,21 @@ export function InventarisVideos() {
                 final: final ? final === "true" : undefined,
                 topic_id: topic || undefined,
                 page,
+                page_size: pageSize,
               },
             },
           }),
         ),
-      [lang, format, final, topic, page],
-    ),
+      [lang, format, final, topic, page, pageSize],
   );
+  const list = useResource(useWhenReady(view.ready, load));
   return (
     <div className="panel inventory">
       <InventoryModes current="video" />
       <div className="inventory-tools">
         <div className="filter">
           <label htmlFor={ids[0]}>{translate("Bahasa")}</label>
-          <NativeSelect id={ids[0]} value={lang} onChange={(e) => setQuery({ lang: e.target.value, page: undefined })}>
+          <NativeSelect id={ids[0]} value={lang} onChange={(e) => view.setFilters({ lang: e.target.value })}>
             <option value="">{translate("Semua")}</option>
             {["id", "en", "ar"].map((code) => (
               <option key={code} value={code}>
@@ -139,19 +143,20 @@ export function InventarisVideos() {
             ))}
           </NativeSelect>
           <label htmlFor={ids[1]}>{translate("Format")}</label>
-          <NativeSelect id={ids[1]} value={format} onChange={(e) => setQuery({ format: e.target.value, page: undefined })}>
+          <NativeSelect id={ids[1]} value={format} onChange={(e) => view.setFilters({ format: e.target.value })}>
             <option value="">{translate("Semua")}</option>
             <option value="short">{translate("Short")}</option>
             <option value="long">{translate("Long")}</option>
           </NativeSelect>
           <label htmlFor={ids[2]}>{translate("Final")}</label>
-          <NativeSelect id={ids[2]} value={final} onChange={(e) => setQuery({ final: e.target.value, page: undefined })}>
+          <NativeSelect id={ids[2]} value={final} onChange={(e) => view.setFilters({ final: e.target.value })}>
             <option value="">{translate("Semua")}</option>
             <option value="true">{translate("Final")}</option>
             <option value="false">{translate("Belum final")}</option>
           </NativeSelect>
         </div>
       </div>
+      <ViewOptions view={view} />
       <Loaded resource={list} what={translate("Video")}>
         {(result) =>
           result.items.length === 0 && result.total > 0 ? (

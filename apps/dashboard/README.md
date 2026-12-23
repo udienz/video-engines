@@ -28,6 +28,20 @@ The choice is kept in this browser (`localStorage` key `ve.sidebar`) and never s
 
 Pengaturan has one URL per tab (`#/pengaturan/intake`, `notifikasi`, `publikasi`, `cadangan`, `lanjutan`). Managed settings are edited in place, kept while moving between tabs, and sent from the save bar; leaving Pengaturan with unsaved edits, by a link or by closing or reloading the page, asks first (declining returns to Pengaturan), and Enter in a setting field saves. The AI connection cards (text and image) keep their own save button: an edit is marked as not saved, can be discarded, and is kept across tabs like the other settings. The destination defaults, the profile editor and the schedule editor lose their input when their tab is left, so changing tabs asks first there. The question is asked by the router (`useLeaveGuard` in `src/ui/hooks.ts`); a form reports its input with `useUnsaved` (`src/ui/unsaved.tsx`). The status filters and page cursors of the job, artifact, audit, and review lists are kept in the address (`#/jobs?state=FAILED`), and the tab title names the page. Credentials are saved on their own, and deleting one asks for confirmation. Approving, rejecting, and handing off in QC & Approval also ask, naming the destination and the video.
 
+## List views
+
+The lists remember how each account left them: hidden columns, page size, sort order and dropdown filters, stored by `GET`/`PUT /v1/owner/views` so another device shows the same view (`src/ui/useView.ts`, `src/ui/tableView.tsx`). A column header that sorts orders the whole list on the server, not only the page on screen. The first column of a table cannot be hidden. Search text and page position are never remembered. A link that names a filter (or a Topic) shows exactly what it says, and the remembered filters are not applied to it or changed by it. "Reset view" forgets the choices for that list. An account that may only read can change the view on screen, and is told it was not saved.
+
+| List | Sort | Columns | Page size | Filters |
+|---|---|---|---|---|
+| Studio videos | yes | yes | yes | yes |
+| Inventory by package | yes | yes | yes | yes |
+| Asset demands | yes | yes | yes | yes |
+| Inventory by video | no | no | yes | yes |
+| Jobs | no | yes | yes | yes |
+| Artifacts | no | yes | yes | none |
+| Asset library, render queue | no | no | no | yes |
+
 ## Theme
 
 Three choices: Otomatis (the default, follows the device, also while the page is open), Siang, and Malam. The button in the header switches between light and dark; Otomatis is chosen on Pengaturan, tab Lanjutan. The choice is kept in this browser (`localStorage` key `ve.theme`) and never sent to the API.

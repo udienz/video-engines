@@ -183,6 +183,7 @@ beforeEach(() => {
     "GET /api/v1/owner/studio/presets": [],
     "GET /api/v1/owner/studio/production-skills": [],
     "GET /api/v1/owner/studio/profiles": [],
+    "GET /api/v1/owner/views": { views: {}, page_sizes: [25, 50, 100] },
     "GET /api/v1/owner/preferences": {
       locale: "id",
       default: "id",
