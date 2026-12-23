@@ -6892,7 +6892,7 @@ export interface components {
              * State
              * @enum {string}
              */
-            state: "queued" | "working" | "waiting_owner" | "held" | "failed";
+            state: "queued" | "working" | "waiting_owner" | "held" | "failed" | "rejected";
             /**
              * Step
              * @enum {string}

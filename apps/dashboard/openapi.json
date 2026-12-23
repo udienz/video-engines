@@ -8662,7 +8662,8 @@
               "working",
               "waiting_owner",
               "held",
-              "failed"
+              "failed",
+              "rejected"
             ],
             "title": "State",
             "type": "string"
