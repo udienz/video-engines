@@ -118,16 +118,18 @@ def build(files: dict[str, bytes], main: str | None = None) -> Packed:
             raise PackError("pack.no_model", "The chosen model is not in the entry")
         chosen = matches[0]
     lowered = chosen.lower()
+    siblings: dict[str, bytes] | None = None
     if lowered.endswith(".glb"):
         body = files[chosen]
         if not body.startswith(b"glTF"):
             raise PackError("pack.unreadable", "The GLB is not a binary glTF document")
+        siblings = _relative(files, chosen)
     elif lowered.endswith(".gltf"):
         body = gltf.pack(_relative(files, chosen), chosen.rsplit("/", 1)[-1])
     else:
         body = obj.pack(_relative(files, chosen), chosen.rsplit("/", 1)[-1])
     try:
-        body = normalizer.sanitize(body)
+        body = normalizer.sanitize(body, siblings)
         model.validate(body)
     except PackError:
         raise

@@ -11,8 +11,10 @@ This module removes exactly the parts a renderer can ignore safely, and refuses 
 * an extension whose only effect is a hint or an alternative texture source is dropped, and the
   fallback the file already carries is kept — the geometry, the image pixels and the material
   factors stay what their authors published;
-* every embedded image is re-encoded as PNG, because the contract reads PNG and nothing else;
-* a compressed mesh, an animation, a skin, a sparse accessor or an external reference is a
+* a texture transform that transforms nothing is dropped the same way;
+* every embedded image is re-encoded as PNG, because the contract reads PNG and nothing else, and
+  an image the pack carries beside the GLB is embedded with them;
+* a compressed mesh, an animation, a skin, a sparse accessor or a file the pack lacks is a
   refusal, because dropping it would change what the asset *is*, not just how it is stored.
 
 The conversion is deterministic — the same bytes give the same GLB — never fetches anything, and
@@ -28,7 +30,15 @@ from typing import Any
 
 from PIL import Image
 
-from ve_api.visual_assets.gltf import BIN_CHUNK, GLB_MAGIC, JSON_CHUNK, PackError, _align
+from ve_api.visual_assets.gltf import (
+    BIN_CHUNK,
+    GLB_MAGIC,
+    JSON_CHUNK,
+    PackError,
+    _align,
+    _uri_path,
+    drop_plain_texture_transform,
+)
 from ve_contracts.model import MAX_MODEL_BYTES
 
 MAX_IMAGE_EDGE = 1024
@@ -168,8 +178,11 @@ def _image_bytes(view: dict[str, Any], binary: bytes) -> bytes:
     return binary[start : start + length]
 
 
-def sanitize(data: bytes) -> bytes:
-    """Return the same model in the one shape the renderer contract accepts."""
+def sanitize(data: bytes, siblings: dict[str, bytes] | None = None) -> bytes:
+    """Return the same model in the one shape the renderer contract accepts.
+
+    ``siblings`` are the files published beside the model, keyed relative to it.
+    """
     if not 0 < len(data) <= MAX_BYTES:
         raise PackError("glb.too_large", "The model is larger than the import limit")
     document, binary = _split(data)
@@ -192,8 +205,9 @@ def sanitize(data: bytes) -> bytes:
     if len(images) > MAX_IMAGES:
         raise PackError("glb.images", "The model carries more images than one import accepts")
     for image in images:
-        if "uri" in image:
+        if "uri" in image and _uri_path(document, str(image["uri"])) not in (siblings or {}):
             raise PackError("glb.external", "An image names a file outside the model")
+    drop_plain_texture_transform(document)
     _strip(document)
     if not document.get("meshes"):
         raise PackError("glb.empty", "The model holds no mesh")
@@ -236,9 +250,12 @@ def sanitize(data: bytes) -> bytes:
     for node in document.get("nodes") or []:
         node.pop("extensions", None)
     for image in images:
-        if "bufferView" not in image:
+        if siblings and "uri" in image:
+            raw = siblings[image["uri"]]
+        elif "bufferView" in image:
+            raw = _image_bytes(views[int(image["bufferView"])], binary)
+        else:
             raise PackError("glb.texture_missing", "An image carries no data")
-        raw = _image_bytes(views[int(image["bufferView"])], binary)
         png = _png(raw)
         offset = _align(len(body))
         body.extend(b"\0" * (offset - len(body)))
