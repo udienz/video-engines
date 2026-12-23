@@ -37,7 +37,7 @@ from test_studio_requests import PRESET, _write_presets
 from test_worker_gateway import client as gateway_client  # noqa: F401
 
 from ve_api import workflows
-from ve_api.studio import legacy, production, voice_preview
+from ve_api.studio import legacy, production, progress, voice_preview
 from ve_api.studio.presets import sync_presets
 from ve_orchestrator import app_settings, destinations
 from ve_orchestrator.errors import ConflictError
@@ -2294,3 +2294,19 @@ def test_progress_follows_a_video_from_the_request_to_the_render(flow: Flow) -> 
     detail = flow.api.get(f"{PREFIX}/videos/{VIDEO}").json()
     assert (detail["progress"]["step"], detail["progress"]["state"]) == ("render", "queued")
     assert listed()["step"] == "render"
+    # The narration is its own task before the render, and its phase is shown too.
+    with flow.engine.begin() as conn:
+        conn.execute(
+            text(
+                "UPDATE task_instance SET state = 'RUNNING', phase = 'speak', task_class = 'tts' "
+                "WHERE id = (SELECT id FROM task_instance LIMIT 1)"
+            )
+        )
+    assert (listed()["state"], listed()["phase"]) == ("working", "speak")
+
+
+def test_a_finished_video_the_owner_refused_is_not_a_qc_failure() -> None:
+    stages = {"render": "done", "qc": "passed", "approval": "rejected", "publication": "none"}
+    found = progress._from_engine("failed", stages, 5, None)
+    assert found is not None
+    assert (found.step, found.state) == ("publish", "rejected")

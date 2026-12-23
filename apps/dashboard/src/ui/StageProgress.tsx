@@ -22,10 +22,12 @@ const STATES: Record<Progress["state"], [string, Tone, string]> = {
   waiting_owner: ["Menunggu Anda", "warn", "shield"],
   held: ["Ditahan", "warn", "pause"],
   failed: ["Gagal", "bad", "warning"],
+  rejected: ["Ditolak", "bad", "warning"],
 };
 
 const PHASES: Record<string, string> = {
   stage: "Menyiapkan berkas",
+  speak: "Membuat narasi",
   narrate: "Membuat narasi",
   render: "Merender gambar",
   mix: "Mencampur suara",

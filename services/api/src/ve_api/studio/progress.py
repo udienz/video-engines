@@ -16,7 +16,7 @@ from ve_api.inventory_query import engine_statuses
 from ve_api.studio.queue import SUPERSEDED_SQL
 
 Step = Literal["script", "visual", "package", "render", "qc", "publish"]
-State = Literal["queued", "working", "waiting_owner", "held", "failed"]
+State = Literal["queued", "working", "waiting_owner", "held", "failed", "rejected"]
 
 OVERVIEW_LIMIT = 20
 _STEP_OF_KIND: dict[str, Step] = {
@@ -39,7 +39,7 @@ _OPEN = "('queued', 'claimed', 'hold')"
 class Progress(BaseModel):
     step: Step
     state: State
-    # The render worker's phase (``narrate``, ``render``...), only while it renders.
+    # The worker's phase (``speak``, ``render``...), only while it narrates or renders.
     phase: str | None = None
     # Seconds since this state began, by the server's clock.
     elapsed_seconds: int
@@ -81,6 +81,8 @@ def _from_engine(
             return _progress(step, "working", seconds, phase if step == "render" else None)
         case "hold":
             return _progress(step, "held", seconds)
+        case "failed" if stages["approval"] == "rejected":
+            return _progress("publish", "rejected", seconds)
         case "failed":
             return _progress(step, "failed", seconds)
         case "awaiting_approval":
@@ -165,7 +167,7 @@ def read(conn: Connection, video_ids: list[str]) -> dict[str, Progress]:
                 "FROM task_instance WHERE workflow_instance_id = ANY(CAST(:w AS uuid[])) "
                 "GROUP BY workflow_instance_id"
             ),
-            {"w": sent, "classes": list(RENDER_CLASSES)},
+            {"w": sent, "classes": ["tts", *RENDER_CLASSES]},
         )
     }
 
