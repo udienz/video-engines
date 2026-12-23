@@ -2,6 +2,7 @@ import { useCallback, useId, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
+import { Textarea } from "@/components/ui/textarea";
 import { api, unwrap, type Schemas } from "../../api/client";
 import { intlLocale } from "../preferences";
 import { useResource } from "../hooks";
@@ -265,7 +266,7 @@ function ScheduleForm({ presets, skills, profiles, reload, item, duplicate, lang
           </span>
         </div>
         <label>{translate("Kategori")}<Input key={profileFormKey + "-category"} name="category" defaultValue={profileConfig.category} /></label>
-        <label>{translate("Instruksi editorial")}<textarea key={profileFormKey + "-instructions"} name="instructions" defaultValue={profileConfig.instructions} /></label>
+        <label>{translate("Instruksi editorial")}<Textarea key={profileFormKey + "-instructions"} name="instructions" defaultValue={profileConfig.instructions} /></label>
         <label>{translate("Topik")}<NativeSelect value={topicMode} onChange={e => setTopicMode(e.target.value)}>
           <option value="auto">{translate("Otomatis")}</option><option value="specific">{translate("Topik tertentu")}</option>
         </NativeSelect></label>
