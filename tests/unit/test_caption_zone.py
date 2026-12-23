@@ -98,6 +98,8 @@ def test_reports_and_exits_zero(
         {**words, "id": "a", "position": [0, 2, -1]},
         {**words, "id": "b", "position": [0, 4.2, 1]},
         {**words, "id": "c", "position": [0.1, 4.25, 1]},
+        {**words, "id": "f", "position": [0, 0.3, 2.5]},
+        {"id": "through", "kind": "arrow", "from": [-1.5, 0.3, 2.5], "to": [1.5, 0.35, 2.5]},
     ]
     crossing = drawing(
         {**words, "id": "d", "position": [0, 1, 0]},
@@ -120,6 +122,7 @@ def test_reports_and_exits_zero(
     assert "S4: label dilintasi garis atau bentuk: d + cut." in out
     assert "S5: tertutup objek: a." in out
     assert "S5: label bertumpuk: b + c." in out
+    assert "S5: label dilintasi garis atau bentuk: f + through." in out
 
 
 @pytest.mark.parametrize(("x", "names"), [(0, []), (-1.6, ["text"])])
