@@ -80,6 +80,49 @@ def _png(data: bytes) -> bytes:
         ) from exc
 
 
+def drop_plain_texture_transform(document: dict[str, Any]) -> None:
+    """Remove ``KHR_texture_transform`` when no use of it moves, scales or turns a texture.
+
+    Exporters write it on every texture, often holding only the texture coordinate set, which core
+    glTF says as well. A real transform is left in place, so the model is still refused.
+    """
+    name = "KHR_texture_transform"
+    uses: list[dict[str, Any]] = []
+
+    def walk(node: Any) -> None:
+        if isinstance(node, dict):
+            if isinstance(node.get("extensions"), dict) and name in node["extensions"]:
+                uses.append(node)
+            for value in node.values():
+                walk(value)
+        elif isinstance(node, list):
+            for item in node:
+                walk(item)
+
+    walk(document)
+    for info in uses:
+        plain = info["extensions"][name]
+        if (
+            not isinstance(plain, dict)
+            or plain.keys() - {"offset", "scale", "rotation", "texCoord"}
+            or plain.get("offset", [0, 0]) != [0, 0]
+            or plain.get("scale", [1, 1]) != [1, 1]
+            or plain.get("rotation", 0) != 0
+        ):
+            return
+    for info in uses:
+        plain = info["extensions"].pop(name)
+        if "texCoord" in plain:
+            info["texCoord"] = plain["texCoord"]
+        if not info["extensions"]:
+            info.pop("extensions")
+    for key in ("extensionsUsed", "extensionsRequired"):
+        if name in (document.get(key) or []):
+            document[key] = [item for item in document[key] if item != name]
+            if not document[key]:
+                document.pop(key)
+
+
 def _refuse_extensions(node: Any, path: str) -> None:
     if isinstance(node, dict):
         if "uri" in node and path != "buffers" and path != "images":
@@ -104,6 +147,7 @@ def pack(files: dict[str, bytes], main: str) -> bytes:
     version = str((document.get("asset") or {}).get("version", ""))
     if not version.startswith("2."):
         raise PackError("gltf.version", "The model is not glTF 2")
+    drop_plain_texture_transform(document)
     for section in FORBIDDEN:
         if section in document:
             raise PackError(

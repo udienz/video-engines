@@ -1,0 +1,139 @@
+"""Packing a published model keeps its colours, its textures and the way they are mapped."""
+
+from __future__ import annotations
+
+import io
+import json
+import struct
+from typing import Any
+
+import pytest
+from PIL import Image
+
+from ve_api.visual_assets import packs
+
+OBJ = """mtllib my kit.mtl
+v 0 0 0
+v 1 0 0
+v 1 1 0
+v 0 1 0
+vt 0 0
+vt 2 0
+vt 2 0.75
+usemtl Leaf Green
+f 1 2 3
+usemtl Wood
+f 1/1 3/3 4/2
+"""
+MTL = """newmtl Leaf Green
+Kd 0.5 1 0
+newmtl Leaf Red
+Kd 1 0 0
+newmtl Wood
+Kd 0 0 0
+map_Kd my wood.png
+"""
+
+
+def png() -> bytes:
+    out = io.BytesIO()
+    Image.new("RGB", (2, 2), "red").save(out, format="PNG")
+    return out.getvalue()
+
+
+def read(glb: bytes) -> tuple[dict[str, Any], bytes]:
+    length = struct.unpack_from("<I", glb, 12)[0]
+    return json.loads(glb[20 : 20 + length]), glb[28 + length :]
+
+
+def glb(document: dict[str, Any], binary: bytes) -> bytes:
+    head = json.dumps(document).encode()
+    head += b" " * (-len(head) % 4)
+    return (
+        struct.pack("<4sII", b"glTF", 2, 28 + len(head) + len(binary))
+        + struct.pack("<II", len(head), 0x4E4F534A)
+        + head
+        + struct.pack("<II", len(binary), 0x004E4942)
+        + binary
+    )
+
+
+@pytest.mark.parametrize(
+    ("header", "red"),
+    [("# Created by Kenney\n", 0.214041), ("# Blender MTL File: 'a.blend'\n", 0.5)],
+)
+def test_an_obj_keeps_each_material_and_its_texture_mapping(header: str, red: float) -> None:
+    mtl = (header + MTL).encode()
+    files = {"kit/a.obj": OBJ.encode(), "kit/my kit.mtl": mtl, "kit/my wood.png": png()}
+    document, binary = read(packs.build(files, "kit/a.obj").body)
+    green, wood = (m["pbrMetallicRoughness"] for m in document["materials"])
+    # The glTF factor is linear. Blender writes Kd that way, others write the display colour.
+    assert green["baseColorFactor"] == pytest.approx([red, 1, 0, 1])
+    # A texture replaces Kd: exporters leave Kd black beside a texture.
+    assert wood["baseColorTexture"] == {"index": 0}
+    assert "baseColorFactor" not in wood
+    primitives = document["meshes"][0]["primitives"]
+    assert [p["material"] for p in primitives] == [0, 1]
+    # Each face names its own texture coordinate; V runs the other way, and tiling survives.
+    accessor = document["accessors"][primitives[1]["attributes"]["TEXCOORD_0"]]
+    offset = document["bufferViews"][accessor["bufferView"]]["byteOffset"]
+    assert struct.unpack_from("<6f", binary, offset) == (0, 1, 2, 0.25, 2, 1)
+
+
+@pytest.mark.parametrize(
+    ("transform", "beside", "code"),
+    [
+        ({"texCoord": 0}, True, None),
+        ({"offset": [0, 0], "scale": [1, 1], "rotation": 0}, True, None),
+        ({"scale": [2, 2]}, True, "glb.extension"),
+        ({"texCoord": 0}, False, "glb.external"),
+    ],
+)
+def test_a_glb_with_a_plain_transform_and_a_texture_beside_it(
+    transform: dict[str, Any], beside: bool, code: str | None
+) -> None:
+    binary = struct.pack("<9f", 0, 0, 0, 1, 0, 0, 0, 1, 0) + struct.pack("<6f", 0, 0, 1, 0, 0, 1)
+    name = "KHR_texture_transform"
+    model = glb(
+        {
+            "asset": {"version": "2.0"},
+            "extensionsUsed": [name],
+            "extensionsRequired": [name],
+            "scenes": [{"nodes": [0]}],
+            "nodes": [{"mesh": 0}],
+            "meshes": [
+                {"primitives": [{"attributes": {"POSITION": 0, "TEXCOORD_0": 1}, "material": 0}]}
+            ],
+            "materials": [
+                {
+                    "pbrMetallicRoughness": {
+                        "baseColorTexture": {"index": 0, "extensions": {name: transform}}
+                    }
+                }
+            ],
+            "textures": [{"source": 0}],
+            "images": [{"uri": "Textures/colormap.png"}],
+            "accessors": [
+                {"bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3"},
+                {"bufferView": 1, "componentType": 5126, "count": 3, "type": "VEC2"},
+            ],
+            "bufferViews": [
+                {"buffer": 0, "byteOffset": 0, "byteLength": 36},
+                {"buffer": 0, "byteOffset": 36, "byteLength": 24},
+            ],
+            "buffers": [{"byteLength": len(binary)}],
+        },
+        binary,
+    )
+    files = {"kit/a.glb": model}
+    if beside:
+        files["kit/Textures/colormap.png"] = png()
+    if code:
+        with pytest.raises(packs.PackError) as refused:
+            packs.build(files, "kit/a.glb")
+        assert refused.value.code == code
+        return
+    document, _ = read(packs.build(files, "kit/a.glb").body)
+    assert "extensionsUsed" not in document
+    assert document["images"][0]["mimeType"] == "image/png"
+    assert "uri" not in document["images"][0]
