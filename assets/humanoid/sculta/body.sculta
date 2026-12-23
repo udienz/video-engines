@@ -1,0 +1,54 @@
+# The generic body of the family. Every number that differs between characters is a parameter of
+# the character file; the part names are what rig_humanoid.py assigns to bones.
+
+def H(rows) = [(hz + (z-712)*hk, [(x*hk, y*hk) for (x, y) in ring(0, yf, yb, w, U12)]) for (z, w, yf, yb) in rows]
+def P(x, y, z) = (x*hk, y*hk, hz + (z-712)*hk)
+
+head = loft(H([(642, 20, -42, -4), (653, 36, -48, 12), (672, 49, -52, 34), (700, 54, -54, 52), (735, 55, -55, 60), (765, 50, -50, 58), (782, 34, -36, 42)])) | mat("skin", color=c_skin, roughness=0.8)
+neck = loft([(ch_z+2, ring(0, ch_y+6, 20, 25*hk, U10)), (nk_z+8, ring(0, nk_y+9, 22, 26*hk, U10)), (hz-84*hk, ring(0, -24*hk, 25*hk, 26*hk, U10)), (hz-52*hk, ring(0, -24*hk, 28*hk, 27*hk, U10))]) | mat("skin", color=c_skin, roughness=0.8)
+nose = loft([(hz-31*hk, [(-9*hk, -48*hk), (-4*hk, -66*hk), (4*hk, -66*hk), (9*hk, -48*hk)]), (hz-26*hk, [(-10*hk, -48*hk), (-4.5*hk, -74*hk), (4.5*hk, -74*hk), (10*hk, -48*hk)]), (hz+10*hk, [(-5*hk, -48*hk), (-3*hk, -56.5*hk), (3*hk, -56.5*hk), (5*hk, -48*hk)])]) | mat("skin", color=c_skin, roughness=0.8)
+def ear(s) = loft([(hz-42*hk, ring(s*56*hk, 3*hk, 15*hk, 5*hk, U6)), (hz-29*hk, ring(s*60*hk, 2*hk, 22*hk, 10*hk, U6)), (hz-9*hk, ring(s*63*hk, 4*hk, 29*hk, 12*hk, U6)), (hz+2*hk, ring(s*62*hk, 9*hk, 27*hk, 9*hk, U6))]) | mat("skin", color=c_skin, roughness=0.8)
+ear_l = ear(1)
+ear_r = ear(-1)
+def eye(s) = sphere(1, 10, rings=8) | scale(6.6*hk, 4*hk, 10.2*hk) | move(s*23.5*hk, -52.6*hk, hz) | mat("eyes", color=(0.045, 0.035, 0.03), roughness=0.5)
+eye_l = eye(1)
+eye_r = eye(-1)
+def brow(s) = loft([(-4, [(-15, -3.4), (15, -3.4), (15, 3), (-15, 3)]), (4, [(-14, -4.2), (14, -4.2), (14, 3), (-14, 3)])]) | scale(hk, hk, hk) | rot(0, s*5, s*11) | move(s*27*hk, -53*hk, hz+20.5*hk) | mat("hair", color=c_hair, roughness=0.85)
+brow_l = brow(1)
+brow_r = brow(-1)
+mouth = tube([P(-18, -50.4, 671.5), P(-10, -52.2, 668.3), P(0, -52.7, 667.3), P(10, -52.2, 668.3), P(18, -50.4, 671.5)], r=1.1*hk) | mat("mouth", color=(0.50, 0.25, 0.15), roughness=0.8)
+
+arm_l = limb(arm, 1) | mat("skin", color=c_skin, roughness=0.8)
+arm_r = limb(arm, -1) | mat("skin", color=c_skin, roughness=0.8)
+def hx(d) = wx + d*mk
+def hh(d) = wz - d*mk
+def palm(s) = loft([(hh(56), ring(s*hx(14), -27*mk, 26*mk, 10*mk, B8)), (hh(38), ring(s*hx(13), -28*mk, 27*mk, 12.5*mk, B8)), (hh(16), ring(s*hx(7), -22*mk, 21*mk, 13.5*mk, U8)), (hh(-6), ring(s*hx(-1), -14*mk, 14*mk, 13.5*mk, U8))]) | mat("skin", color=c_skin, roughness=0.8)
+palm_l = palm(1)
+palm_r = palm(-1)
+def finger(s, y, k) = loft([(hh(56+46*k), ring(s*hx(2), (y-5)*mk, (y+5)*mk, 5.5*mk, B8)), (hh(56+30*k), ring(s*hx(9), (y-6)*mk, (y+6)*mk, 7.5*mk, B8)), (hh(56+13*k), ring(s*hx(14), (y-6.3)*mk, (y+6.3)*mk, 9*mk, B8)), (hh(48), ring(s*hx(13), (y-6.4)*mk, (y+6.4)*mk, 10*mk, B8))]) | mat("skin", color=c_skin, roughness=0.8)
+index_l = finger(1, -19.5, 0.95)
+index_r = finger(-1, -19.5, 0.95)
+middle_l = finger(1, -6.5, 1.05)
+middle_r = finger(-1, -6.5, 1.05)
+ring_l = finger(1, 6.5, 1.0)
+ring_r = finger(-1, 6.5, 1.0)
+pinky_l = finger(1, 19, 0.8)
+pinky_r = finger(-1, 19, 0.8)
+def thumb(s) = loft([(hh(64), ring(s*hx(-11), -36*mk, -26*mk, 5*mk, U6)), (hh(46), ring(s*hx(-10), -38*mk, -23*mk, 7.4*mk, U6)), (hh(28), ring(s*hx(-4), -33*mk, -15*mk, 8.5*mk, U6)), (hh(10), ring(s*hx(3), -22*mk, -4*mk, 8*mk, U6))]) | mat("skin", color=c_skin, roughness=0.8)
+thumb_l = thumb(1)
+thumb_r = thumb(-1)
+
+def sleeve(s) = loft([(0, ring(0, -sl_w*0.97, sl_w*0.97, sl_w, U10)), (7, ring(0, -sl_w*1.04, sl_w*1.04, sl_w*1.05, U10)), (sl_len*0.35, ring(s*-0.10*sl_w, -sl_w*1.1, sl_w*1.12, sl_w*0.97, U10)), (sl_len*0.74, ring(s*-0.14*sl_w, -sl_w*1.12, sl_w*1.18, sl_w*0.92, U10)), (sl_len, ring(s*0.28*sl_w, -sl_w*0.8, sl_w*0.9, sl_w*0.32, U10))]) | rot(0, -s*sl_tilt, 0) | move(s*sl_x, 0, sl_z) | mat("top", color=c_top, roughness=0.85)
+sleeve_l = sleeve(1)
+sleeve_r = sleeve(-1)
+
+hips = loft([(z, ring(0, yf, yb, w, U12)) for (z, w, yf, yb) in pelvis]) | mat("bottom", color=c_bottom, roughness=0.85)
+leg_l = limb(leg, 1) | mat("bottom", color=c_bottom, roughness=0.85)
+leg_r = limb(leg, -1) | mat("bottom", color=c_bottom, roughness=0.85)
+
+def sole(s) = loft([(0, shoe_ring(s, sh_hx, sh_tx, sh_yt+2, sh_yh-1, 0.97)), (3, shoe_ring(s, sh_hx, sh_tx, sh_yt, sh_yh, 1.03)), (18*sh_k, shoe_ring(s, sh_hx, sh_tx, sh_yt, sh_yh, 1.03))]) | mat("sole", color=c_sole, roughness=0.85)
+sole_l = sole(1)
+sole_r = sole(-1)
+def shoe(s) = loft([(17*sh_k, shoe_ring(s, sh_hx, sh_tx, sh_yt+0.03*(sh_yh-sh_yt), sh_yh-2, 0.95)), (32*sh_k, shoe_ring(s, sh_hx, sh_tx, sh_yt+0.08*(sh_yh-sh_yt), sh_yh-1, 0.92)), (45*sh_k, shoe_ring(s, sh_hx, sh_tx-5, sh_yt+0.26*(sh_yh-sh_yt), sh_yh-1, 0.80)), (60*sh_k, shoe_ring(s, sh_hx-2, sh_tx-14, sh_yt+0.46*(sh_yh-sh_yt), sh_yh-3, 0.70))]) | mat("shoes", color=c_shoes, roughness=0.8)
+shoe_l = shoe(1)
+shoe_r = shoe(-1)

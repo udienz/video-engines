@@ -1,0 +1,132 @@
+{
+  "schema_version": 1,
+  "style": "Humanoid Low Poly v1",
+  "source": {
+    "creator": "Video Engines",
+    "license_id": "MIT",
+    "license_url": "https://opensource.org/license/mit",
+    "attribution": "Humanoid Low Poly v1, Video Engines (MIT)"
+  },
+  "assets": [
+    {
+      "id": "humanoid-male-v1",
+      "character": "man",
+      "name": "Humanoid Low Poly - Man",
+      "description": "Adult man: black side-swept hair, teal short-sleeved shirt, tan trousers, brown shoes.",
+      "file": "humanoid-male-v1.glb",
+      "sha256": "d54c758faf6b42ec6d0cb0aa886a83e3e525fb6ab4d58213095fdcd7ff92c88e",
+      "bytes": 1048280,
+      "triangles": 3824,
+      "joints": 27,
+      "clips": {
+        "idle": 3.0,
+        "walk": 1.0,
+        "run": 0.633,
+        "jump": 1.133,
+        "sit": 0.9,
+        "point": 0.433,
+        "wave": 3.0,
+        "look": 12.0,
+        "talk": 6.0,
+        "fall": 0.8,
+        "carry": 3.0
+      },
+      "slots": [
+        "skin",
+        "hair",
+        "top",
+        "bottom"
+      ]
+    },
+    {
+      "id": "humanoid-female-v1",
+      "character": "woman",
+      "name": "Humanoid Low Poly - Woman",
+      "description": "Adult woman: black bob, coral short-sleeved shirt, navy trousers, brown shoes.",
+      "file": "humanoid-female-v1.glb",
+      "sha256": "df1b9af145891692339c354f9859b326da24a0307d17be5e690d217c75303906",
+      "bytes": 1067792,
+      "triangles": 3944,
+      "joints": 27,
+      "clips": {
+        "idle": 3.0,
+        "walk": 1.0,
+        "run": 0.633,
+        "jump": 1.133,
+        "sit": 0.9,
+        "point": 0.433,
+        "wave": 3.0,
+        "look": 12.0,
+        "talk": 6.0,
+        "fall": 0.8,
+        "carry": 3.0
+      },
+      "slots": [
+        "skin",
+        "hair",
+        "top",
+        "bottom"
+      ]
+    },
+    {
+      "id": "humanoid-boy-v1",
+      "character": "boy",
+      "name": "Humanoid Low Poly - Boy",
+      "description": "Boy: short black hair, yellow T-shirt, blue shorts, blue shoes.",
+      "file": "humanoid-boy-v1.glb",
+      "sha256": "b400b8defb66bc65c1f09d73a60e1442e5eaeb946960d593708dc7ff01f5ba78",
+      "bytes": 1011824,
+      "triangles": 3606,
+      "joints": 27,
+      "clips": {
+        "idle": 3.0,
+        "walk": 1.0,
+        "run": 0.633,
+        "jump": 1.133,
+        "sit": 0.9,
+        "point": 0.433,
+        "wave": 3.0,
+        "look": 12.0,
+        "talk": 6.0,
+        "fall": 0.8,
+        "carry": 3.0
+      },
+      "slots": [
+        "skin",
+        "hair",
+        "top",
+        "bottom"
+      ]
+    },
+    {
+      "id": "humanoid-girl-v1",
+      "character": "girl",
+      "name": "Humanoid Low Poly - Girl",
+      "description": "Girl: brown ponytail, lilac T-shirt, olive trousers, white shoes.",
+      "file": "humanoid-girl-v1.glb",
+      "sha256": "709e97af2e04b036f396473580bf6320a6d11b2056f2f6d2f66a36a97fa64e23",
+      "bytes": 1004348,
+      "triangles": 3556,
+      "joints": 27,
+      "clips": {
+        "idle": 3.0,
+        "walk": 1.0,
+        "run": 0.633,
+        "jump": 1.133,
+        "sit": 0.9,
+        "point": 0.433,
+        "wave": 3.0,
+        "look": 12.0,
+        "talk": 6.0,
+        "fall": 0.8,
+        "carry": 3.0
+      },
+      "slots": [
+        "skin",
+        "hair",
+        "top",
+        "bottom"
+      ]
+    }
+  ]
+}

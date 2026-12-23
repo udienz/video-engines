@@ -1,0 +1,4 @@
+# The crew-neck T-shirt of the children.
+top = loft([(z, ring(0, yf, yb, w, U12)) for (z, w, yf, yb) in torso]) | mat("top", color=c_top, roughness=0.85)
+_bore = cyl(25*hk, 60, 12, at=(0, 1, nk_z+14*hk))
+neckband = loft([(nk_z+5*hk, ring(0, nk_y-1, -nk_y+6, 33*hk, U12)), (nk_z+12*hk, ring(0, nk_y+1, -nk_y+5, 32*hk, U12)), (nk_z+18*hk, ring(0, nk_y+4, -nk_y+2, 28*hk, U12))]) | cut(_bore) | mat("top", color=c_top, roughness=0.85)
