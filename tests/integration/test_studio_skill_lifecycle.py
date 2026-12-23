@@ -667,6 +667,18 @@ def test_skill_readiness_reports_live_worker_evidence_and_recovers(
     assert detail["readiness"]["checks"]["package"] == "ok"
     assert detail["readiness"]["checks"]["capabilities"] == "failed"
 
+    # A version stored before dependencies were recorded still opens, with what it did declare.
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "UPDATE studio_skill_version SET metadata = metadata - 'dependencies' "
+                "WHERE skill_name = 'globe'"
+            )
+        )
+    legacy = client.get(f"{PREFIX}/globe")
+    assert legacy.status_code == 200, legacy.text
+    assert {item["name"] for item in legacy.json()["readiness"]["requirements"]} == set(by_name)
+
     # A worker that proves the capability and draws the template is enough to become ready.
     _worker(
         engine,
