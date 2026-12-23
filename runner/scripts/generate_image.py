@@ -265,9 +265,13 @@ def main(argv=None) -> int:
     parser.add_argument("--height", type=int, default=1920)
     parser.add_argument("--factuality", choices=("konseptual", "ilustratif"), default="ilustratif")
     args = parser.parse_args(argv)
-    url, model, key_file = (os.environ.get(n) for n in ENV)
+    providers = [
+        (label, *values)
+        for label, names in (("primary", ENV), ("fallback", FALLBACK_ENV))
+        if all(values := [os.environ.get(n, "") for n in names])
+    ]
     try:
-        if not (url and model and key_file):
+        if not providers:
             raise ImageError(", ".join(ENV) + " belum diisi; pakai diagram buatan kode")
         if not re.fullmatch(r"[A-Za-z0-9-]{1,40}", args.name):
             raise ImageError("--name hanya huruf, angka, dan '-'")
@@ -281,14 +285,21 @@ def main(argv=None) -> int:
                 f"sudah tercapai ({ai_image_count} tercatat); tetap melanjutkan",
                 file=sys.stderr,
             )
-        key = Path(key_file).expanduser().read_text().strip()
         prompt = args.prompt + STYLE
-        size = choose_size(args.width, args.height, sizes_for(url, model, key))
-        data = to_jpeg(
-            request_image(url, model, key, prompt, args.width, args.height, size),
-            args.width,
-            args.height,
-        )
+        for index, (provider, url, model, key_file) in enumerate(providers):
+            try:
+                key = Path(key_file).expanduser().read_text().strip()
+                size = choose_size(args.width, args.height, sizes_for(url, model, key))
+                data = to_jpeg(
+                    request_image(url, model, key, prompt, args.width, args.height, size),
+                    args.width,
+                    args.height,
+                )
+                break
+            except (OSError, KeyError, IndexError, ValueError) as exc:
+                if index == len(providers) - 1:
+                    raise
+                print(f"penyedia {provider} gagal ({exc}); mencoba cadangan", file=sys.stderr)
         provenance = {
             "model": model,
             "tanggal": datetime.date.today().isoformat(),
@@ -298,7 +309,7 @@ def main(argv=None) -> int:
             provenance["size"] = size
         ref = record(args.manifest, args.name, data, args.factuality, args.scene, provenance)
         log_cost(os.environ.get("VE_IMAGE_COST_USD"), ref)
-        log_provenance(data, model, prompt)
+        log_provenance(data, model, prompt, provider)
     except (OSError, KeyError, IndexError, ValueError) as exc:
         print(f"gambar tidak dibuat: {exc}", file=sys.stderr)
         return 1

@@ -1,0 +1,125 @@
+"""caption_zone names the drawn objects that the caption covers, and never fails a task."""
+
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "runner" / "scripts"))
+import caption_zone  # noqa: E402
+
+PORTRAIT, LANDSCAPE = (1080, 1920), (1920, 1080)
+
+
+def dot(y: float, **changes: Any) -> dict[str, Any]:
+    return {"id": "dot", "kind": "circle", "radius": 0.2, "position": [0, y, 0], **changes}
+
+
+def drawing(*objects: dict[str, Any], **changes: Any) -> dict[str, Any]:
+    return {"projection": "flat", "background": "#000000", "objects": list(objects), **changes}
+
+
+@pytest.mark.parametrize(
+    ("scene", "size", "names"),
+    [
+        (drawing(dot(0)), PORTRAIT, []),
+        (drawing(dot(-3)), PORTRAIT, ["dot"]),
+        (drawing(dot(-3)), LANDSCAPE, []),  # the landscape caption sits lower
+        (drawing(dot(-4)), LANDSCAPE, ["dot"]),
+        # Scenery may pass behind the caption; a label as wide may not.
+        (drawing({"id": "sea", "kind": "rect", "size": [20, 4], "position": [0, -4, 0]}), LANDSCAPE, []),
+        (
+            drawing({"id": "text", "kind": "label", "text": "x" * 60, "font_size": 0.5, "position": [0, -4, 0]}),
+            LANDSCAPE,
+            ["text"],
+        ),
+        # A line from above that ends in the band, and an object that only moves into it.
+        (drawing({"id": "ray", "kind": "line", "from": [0, 3, 0], "to": [0, -4, 0], "width": 0.1}), LANDSCAPE, ["ray"]),
+        (
+            drawing(
+                dot(0),
+                motions=[
+                    {
+                        "type": "keyframes",
+                        "target": "dot",
+                        "property": "position",
+                        "keys": [{"t": 0, "value": [0, 0, 0]}, {"t": 1, "value": [0, -4, 0]}],
+                    }
+                ],
+            ),
+            LANDSCAPE,
+            ["dot"],
+        ),
+        # A parent's position counts, and so does an authored camera.
+        (drawing({"id": "base", "kind": "circle", "radius": 0.1, "position": [0, 2, 0]}, dot(-6, parent="base")), LANDSCAPE, ["dot"]),
+        (drawing(dot(-4), camera={"move": "static", "from": {"zoom": 0.7}}), LANDSCAPE, []),
+        (drawing(dot(-4), projection="layered"), LANDSCAPE, ["dot"]),
+        (drawing(dot(-4), projection="perspective"), LANDSCAPE, None),
+    ],
+)  # fmt: skip
+def test_names_what_the_caption_covers(
+    scene: dict, size: tuple[int, int], names: list | None
+) -> None:
+    assert caption_zone.covered(scene, *size) == names
+
+
+def test_bands_match_the_renderers() -> None:
+    """The caption box is drawn by two renderers; the numbers here must follow them."""
+    remotion = (ROOT / "workers/render/remotion/src/index.tsx").read_text()
+    page = (ROOT / "workers/render/hyperframes/template.html").read_text()
+    portrait, landscape = (caption_zone.BANDS[key][0] for key in ("portrait", "landscape"))
+    assert f"wide ? height * {landscape} : height * {portrait}" in remotion
+    assert f"#caption {{ position: absolute; top: {portrait:.0%};" in page
+    assert f'#root[data-wide="true"] #caption {{ top: {landscape:.0%};' in page
+
+
+def test_reports_and_exits_zero(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture
+) -> None:
+    scenes = [{"id": f"S{n}", "narration": "Satu."} for n in (1, 2, 3)]
+    (tmp_path / "scenes.json").write_text(
+        json.dumps({"width": 1080, "height": 1920, "scenes": scenes})
+    )
+    entries = [
+        {"compose": drawing(dot(-3))},
+        {"narration": "Satu."},
+        {"compose2": {"scene": {"projection": "flat"}}},
+    ]
+    (tmp_path / "storyboard.json").write_text(json.dumps(entries))
+    monkeypatch.setattr(sys, "argv", ["caption_zone.py", str(tmp_path)])
+    assert caption_zone.main() == 0
+    out = capsys.readouterr().out
+    assert "S1: tertutup caption: dot. Pindahkan ke atas y = -2.8" in out
+    assert "S3: tidak bisa diperiksa" in out
+
+
+@pytest.mark.parametrize(("x", "names"), [(0, []), (-1.6, ["text"])])
+def test_a_portrait_perspective_label_cut_by_the_frame_edge_is_named(
+    x: float, names: list[str]
+) -> None:
+    text = {
+        "id": "text",
+        "kind": "label",
+        "text": "SIANG: PANAS",
+        "font_size": 0.42,
+        "position": [x, 3.9, 1.5],
+    }
+    camera = {"move": "static", "from": {"pos": [0, 3.2, 10.5], "target": [0, 1.8, 0], "fov": 40}}
+    scene = drawing(text, projection="perspective", camera=camera)
+    assert caption_zone.cut_off(scene, *PORTRAIT) == names
+
+
+def test_a_perspective_arrow_behind_a_sphere_or_outside_the_frame_is_named() -> None:
+    camera = {"move": "static", "from": {"pos": [0, 3.2, 10.5], "target": [0, 1.8, 0], "fov": 40}}
+    ball = {"id": "ball", "kind": "sphere", "radius": 2.0, "position": [0, 2, 0]}
+    behind = {"id": "behind", "kind": "arrow", "from": [-1, 2, -1], "to": [1, 2, -1]}
+    front = {"id": "front", "kind": "arrow", "from": [-1, 2, 2.5], "to": [1, 2, 2.5]}
+    outside = {"id": "outside", "kind": "arrow", "from": [2.2, 2.4, 0.6], "to": [3.6, 2.4, 0.6]}
+    scene = drawing(ball, behind, front, outside, projection="perspective", camera=camera)
+    assert caption_zone.hidden(scene) == ["behind"]
+    assert caption_zone.cut_off(scene, *PORTRAIT) == ["outside"]

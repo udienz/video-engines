@@ -174,7 +174,43 @@ Invalid configurations must be detected before expensive production work begins 
 
 Never silently fall back to an unsupported configuration.
 
-## 8. Definition of Done
+## 8. Design From the Existing Interface
+
+Before adding or changing a screen, look at the screens next to it and at what they are built from:
+shared primitives in `apps/dashboard/src/components/ui/`, shared parts in `src/ui/parts.tsx` and
+`src/ui/views/SectionCard.tsx`, theme tokens in `src/style.css`, and the icons in `src/ui/icons.tsx`.
+
+- Reuse those components. Extend a shared primitive only when a real need justifies it; do not
+  copy it, start a second design system, add a UI or CSS framework, or redesign a working page.
+- No visibly unstyled browser-default controls, raw placeholders, debug output or temporary
+  layouts treated as finished. A semantic native control is fine when it is styled like the rest.
+
+## 9. Visual and Interaction Standards
+
+- Use the theme tokens for type, spacing, borders, colors and states. Keep light and dark themes;
+  no hardcoded theme colors.
+- Labels, actions, focus, validation, loading, empty and error states must be understandable. No
+  decoration or copy without a practical use.
+- Every dropdown is searchable. Use `NativeSelect` (`components/ui/native-select.tsx`) for a list of
+  choices: it adds the search and keeps the native value, label and validation. Never a bare
+  `<select>`. A free-text field with suggestions may use a `<datalist>`.
+- Desktop and mobile without clipping or page overflow; keyboard and touch; meaningful labels;
+  sufficient contrast; status never by color alone.
+- All visible text goes through the translation function, in both languages.
+
+Traps that have happened here:
+
+- `.panel-head p` is hidden on phones, so information a user needs cannot live only in a card
+  header note.
+- An unknown icon name draws a circle without an error. Look at the rendered icon.
+- A control disabled while its request runs loses the keyboard focus, and a closing dialog returns
+  focus to a trigger that may be gone. jsdom shows neither.
+- With the sidebar open, three columns wrap their labels at 768 px. Check that width too.
+- A `<details>` whose open state follows data closes when the data is deleted.
+- A refusal because of the user's role is a sentence, not an error code.
+- Put a secret next to the address it is sent to.
+
+## 10. Definition of Done
 
 A UI change is complete only when:
 
@@ -187,6 +223,11 @@ A UI change is complete only when:
 - No unsupported options or invented defaults have been introduced.
 - Existing workflows remain functional.
 - Relevant tests cover the critical validation and integration paths.
+- The changed screens were looked at in a real browser. For broad UI work use phone and desktop,
+  light and dark, English and Indonesian; for a local change test the cases that matter and say
+  which were left out.
+- Known gaps are written down. If no browser or environment was available, say that the visual
+  check did not happen; passing code tests does not establish it.
 
 ## Final Rule
 

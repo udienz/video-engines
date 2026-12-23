@@ -528,13 +528,9 @@ def _incompatible(spec: Spec, asset: Any, version: Any) -> str | None:
         return f"features:{','.join(missing)}"
     actions = _actions_of(version)
     lacking = [action for action in spec.actions if normal(action) not in actions]
-    # A static prop named by `asset:<slug>` has no rig to ask for: the composition moves it whole,
-    # and the listed actions describe that motion.
-    if (
-        not actions
-        and normal(spec.category) != "character"
-        and f"asset:{asset.slug}" in spec.features
-    ):
+    # A static prop has no rig to ask for: the composition moves it whole, and the listed actions
+    # describe that motion, however the model was matched.
+    if not actions and normal(spec.category) != "character":
         lacking = []
     if lacking:
         return f"actions:{','.join(lacking)}"
@@ -627,18 +623,28 @@ def planning_assets(conn: Connection, brief: str, style: str) -> list[dict[str, 
             tag for tag in _vocabulary(row, row) if len(tag) > 2 and set(tag.split()) <= words
         )
         named = _named(brief, row.slug)
-        by_name = style == "full-3d" and (named or not features)
+        # Only full 3D lists the whole catalog. Auto gets a model the brief describes or names.
+        by_name = (style == "full-3d" and (named or not features)) or (
+            style == "auto" and named and row.format == "glb"
+        )
         if by_name:
             # `asset:<slug>` names this exact model; rights, category, projection, format
             # and declared actions still have to pass.
             features = sorted({*features, f"asset:{row.slug}"})
         if not features:
             continue
-        formats = ("glb",) if style == "full-3d" else COMPOSE2_IMAGE_FORMATS
+        # Auto draws each scene its own way: a model in a perspective scene, or an image.
+        formats: tuple[str, ...] = ("glb",) if style == "full-3d" else COMPOSE2_IMAGE_FORMATS
+        if style == "auto":
+            formats = (row.format,) if row.format in ("glb", *COMPOSE2_IMAGE_FORMATS) else ()
+        if not formats:
+            continue
         spec = Spec(
             brief,
             row.category,
-            projection.get(style, "any"),
+            "perspective"
+            if style == "auto" and row.format == "glb"
+            else projection.get(style, "any"),
             style if style != "auto" else None,
             tuple(features),
             (),

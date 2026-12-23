@@ -147,11 +147,75 @@ def test_each_style_packages_a_bundle_the_renderer_accepts(
     assert shot["params"]["projection"] == compose["projection"]
 
 
-@pytest.mark.parametrize("available", [False, True])
-def test_full_3d_uses_a_scoped_model_or_the_animated_procedural_object(
-    tmp_path: Path, available: bool
+@pytest.mark.parametrize(
+    ("cells", "version", "drawn"),
+    [
+        # one cell per scene: drawing fixture, has a picture, visual.type
+        ([("", True, None), ("flat", False, None)], 6, ["image", "compose@2"]),
+        ([("", True, None), ("layered", False, None)], 6, ["image", "compose@2"]),
+        ([("", True, None), ("s2", False, None)], 6, ["image", "compose@1"]),
+        (
+            [("flat", False, None), ("layered", False, None), ("s2", False, None)],
+            6,
+            ["compose@2", "compose@2", "compose@1"],
+        ),
+        ([("s2", False, None), ("s2", False, None)], 6, ["compose@1", "compose@1"]),
+        ([("flat", False, None), ("layered", False, None)], 5, ["compose@1", "compose@1"]),
+        # a picture and a leftover drawing in one scene
+        ([("", True, None), ("flat", True, None)], None, []),
+        ([("flat", False, None), ("flat", True, "photo")], 6, ["compose@2", "image"]),
+        ([("", True, None), ("flat", True, "drawing")], 6, ["image", "compose@2"]),
+        ([("flat", True, None), ("flat", True, None)], 5, ["compose@1", "compose@1"]),
+    ],
+)
+def test_auto_mixes_pictures_and_drawings_the_renderer_accepts(
+    tmp_path: Path, cells: list[tuple[str, bool, str | None]], version: int | None, drawn: list[str]
 ) -> None:
-    root, folder = workdir(tmp_path, "full-3d")
+    root, video_dir = workdir(tmp_path, "auto")
+    (video_dir / "assets").mkdir()
+    document, story, rows = scenes(), [], "| Ref | File | Bytes | SHA-256 |\n|---|---|---|---|\n"
+    document["scenes"] = []
+    for n, (fixture, pictured, choice) in enumerate(cells, 1):
+        scene: dict[str, Any] = {"id": f"S{n}", "narration": "Satu dua."}
+        if pictured:
+            data = b"\xff\xd8%d" % n
+            (video_dir / f"assets/s{n}.jpg").write_bytes(data)
+            rows += (
+                f"| AST-{n} | `s{n}.jpg` | {len(data)} | `{hashlib.sha256(data).hexdigest()}` |\n"
+            )
+            scene["assets"] = [f"AST-{n}"]
+        if choice:
+            scene["visual"] = {"type": choice}
+        entry: dict[str, Any] = {"narration": "Satu dua."}
+        if fixture:
+            entry["compose"] = json.loads((FIXTURES / f"{fixture}.json").read_text())
+        document["scenes"].append(scene)
+        story.append(entry)
+    (video_dir / "assets/ASSET-MANIFEST.md").write_text(rows)
+    (video_dir / "storyboard.json").write_text(json.dumps(story))
+
+    files: dict[str, bytes] = {}
+    built = build_bundle.studio_story_document(root, video_dir, document, None, files)
+
+    if version is None:  # every scene shows a picture: the version 1 path builds it
+        assert built is None
+        return
+    assert built is not None
+    assert built["schema_version"] == version
+    shots = [scene["shots"][0] for scene in built["scenes"]]
+    assert [shot.get("template", "image") for shot in shots] == drawn
+    source, public = tmp_path / "bundle.zip", tmp_path / "public"
+    public.mkdir()
+    build_bundle._write_bundle(source, built, files)
+    render.unpack(source, public, universal=True)
+
+
+@pytest.mark.parametrize("style", ["full-3d", "auto"])
+@pytest.mark.parametrize("available", [False, True])
+def test_a_3d_scene_uses_a_scoped_model_or_the_animated_procedural_object(
+    tmp_path: Path, available: bool, style: str
+) -> None:
+    root, folder = workdir(tmp_path, style)
     params = {
         "projection": "perspective",
         "background": "#102030",

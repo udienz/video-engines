@@ -33,9 +33,10 @@ Active when `.studio/task.json` exists. Skip branches, commits, pull requests, a
 collects the files. Read the owner's notes in `videos/<video_id>/metadata/review-notes.md`, change
 only what they ask for, keep scene IDs, and never reuse the ID of a removed scene. End by writing
 `.studio/result.json`. The task prompt is `prompts/studio-revise.md`.
-A revise that asks for a better picture, or finds a scene drawn from code while the Studio image
-router is configured (`VE_IMAGE_URL`, `VE_IMAGE_MODEL`, `VE_IMAGE_KEY_FILE`, strategy not
-`stock_first`), runs `python3 scripts/scene_images.py videos/<video_id>` instead of refusing the
+A revise keeps each scene's `visual` unless the notes ask for another kind. When they ask for a
+better picture, or a scene that chose `ai_image` or has no `visual` is drawn from code while the
+Studio image router is configured (`VE_IMAGE_URL`, `VE_IMAGE_MODEL`, `VE_IMAGE_KEY_FILE`, strategy
+not `stock_first`), run `python3 scripts/scene_images.py videos/<video_id>` instead of refusing the
 change; clear a scene's `assets` list first when the notes want a different picture there. A scene
 the script could not fill (router quota or rate limit) keeps its code drawing and is named in the
 QA note; it never blocks the revision.

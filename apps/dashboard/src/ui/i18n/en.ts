@@ -468,6 +468,7 @@ export const en: Record<string, string> = {
   "Kunci tersimpan tidak bisa dibuka. Periksa kunci kredensial server.": "The stored key cannot be opened. Check the server credential key.",
   "Router tidak bisa dihubungi dari server. Periksa alamatnya.": "The router cannot be reached from the server. Check its address.",
   "Router menolak kunci API. Simpan kunci yang benar.": "The router rejected the API key. Save the right key.",
+  "Model tersimpan tidak bisa membuat gambar. Pilih model gambar.": "The saved model cannot make images. Choose an image model.",
   "Router menjawab dengan galat. Periksa alamatnya (biasanya berakhiran /v1).": "The router answered with an error. Check its address (usually ending in /v1).",
   "Jawaban router bukan daftar model yang dikenal.": "The router answer is not a list of known models.",
   "Meminta daftar model ke router dengan alamat dan kunci yang tersimpan. Simpan perubahan dulu bila baru mengisinya.": "Asks the router for its models using the saved address and key. Save your changes first if you just filled them in.",

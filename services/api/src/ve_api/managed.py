@@ -451,7 +451,7 @@ def send_test_notification(request: Request, who: CurrentOwner) -> NotificationT
 class ImageRouterTestResult(BaseModel):
     outcome: Literal["ok", "failed"]
     # image.base_url_missing, image.key_missing, image.key_unreadable, image.unreachable,
-    # image.key_rejected, image.http_error, image.bad_response
+    # image.key_rejected, image.http_error, image.bad_response, image.model_not_image
     error_code: str | None
     # The model ids the router lists, for the model field; empty when the test failed.
     models: list[str]
@@ -540,6 +540,7 @@ def test_image_router(
     with request.app.state.engine.connect() as conn:
         stored = app_settings.stored(conn)
         base_url = body.base_url if body else stored.get(names.base_url)
+        image_model = (body.model or None) if body else stored.get(names.model)
         key = typed
         if key is None and (body is None or image_routes.same_address(conn, source, body.base_url)):
             try:
@@ -553,7 +554,7 @@ def test_image_router(
     if error is None and key:
         try:
             with request.app.state.http_factory() as http:
-                models = production.list_models(http, str(base_url), key)
+                models = production.list_models(http, str(base_url), key, image_model)
         except production.RouterTestError as exc:
             error = exc.code
     outcome: Literal["ok", "failed"] = "failed" if error else "ok"
